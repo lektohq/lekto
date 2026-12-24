@@ -23,7 +23,7 @@ from lekto.composition.__main__ import main
 from lekto.composition.settings import load_settings
 from lekto.core.domain.documents import DocumentChanges
 from lekto.core.services.objects import text_key
-from tests import builders
+from tests import builders, probes
 from tests.builders import PASSWORD, SECRET_KEY, TRUSTED_PROXY
 
 
@@ -453,7 +453,6 @@ def test_the_api_serves_health_and_stops_on_sigterm(tmp_path: Path) -> None:
     command = [sys.executable, "-m", "lekto.composition"]
     subprocess.run([*command, "migrate"], env=environment, check=True, capture_output=True)
 
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     with subprocess.Popen(
         [*command, "api"], env=environment, stderr=subprocess.PIPE, text=True
     ) as process:
@@ -467,14 +466,14 @@ def test_the_api_serves_health_and_stops_on_sigterm(tmp_path: Path) -> None:
                 port = event["port"]
                 break
         assert port is not None, "".join(lines)
-        with opener.open(f"http://127.0.0.1:{port}/api/v1/health", timeout=5) as answer:
+        with probes.opener.open(f"http://127.0.0.1:{port}/api/v1/health", timeout=5) as answer:
             health = json.load(answer)
         login = urllib.request.Request(
             f"http://127.0.0.1:{port}/api/v1/auth/login",
             data=json.dumps({"username": "admin", "password": PASSWORD}).encode(),
             headers={"Content-Type": "application/json"},
         )
-        with opener.open(login, timeout=5) as answer:
+        with probes.opener.open(login, timeout=5) as answer:
             signed_in = json.load(answer)
             cookie = answer.headers["Set-Cookie"]
         process.send_signal(signal.SIGTERM)

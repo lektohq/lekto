@@ -4,8 +4,6 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests-contracts.md`."
 
 import secrets
 
-import httpx2
-
 from lekto.adapters.outbound.languages import synonym_groups
 from lekto.adapters.outbound.meilisearch import MeilisearchIndex
 from lekto.composition.settings import Settings
@@ -13,7 +11,7 @@ from lekto.core.domain.ids import SpaceId, new_id
 from lekto.core.domain.search import IndexDocument, Visibility
 from tests.builders import index_document, search_query
 from tests.contracts.search_index import SearchIndexContract
-from tests.integration.services import drop, new_index
+from tests.integration.services import drop, meilisearch_client, new_index
 
 
 class TestMeilisearchIndex(SearchIndexContract):
@@ -116,12 +114,7 @@ async def test_the_settings_are_applied_once(meilisearch_settings: Settings) -> 
 
 
 async def _settings_tasks(settings: Settings, name: str) -> int:
-    assert settings.meilisearch_url is not None
-    key = settings.meilisearch_api_key
-    headers = {} if key is None else {"Authorization": f"Bearer {key.get_secret_value()}"}
-    async with httpx2.AsyncClient(
-        base_url=str(settings.meilisearch_url), headers=headers
-    ) as client:
+    async with meilisearch_client(settings) as client:
         response = await client.get("/tasks", params={"indexUids": name, "types": "settingsUpdate"})
     return int(response.json()["total"])
 

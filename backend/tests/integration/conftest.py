@@ -1,5 +1,4 @@
 import os
-import secrets
 from collections.abc import AsyncIterator
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -12,10 +11,8 @@ from lekto.core.ports.object_store import ObjectStore
 from tests import probes
 from tests.builders import SECRET_KEY, TRUSTED_PROXY
 from tests.integration.services import (
-    create_database,
-    drop_database,
     folder_store,
-    postgres,
+    new_database,
     s3_test_store,
 )
 
@@ -87,17 +84,8 @@ async def stores(
         return
     settings: Settings = request.getfixturevalue("postgres_settings")
     s3: Settings = request.getfixturevalue("s3_settings")
-    assert settings.db_name
-    name = f"{settings.db_name}_test_{secrets.token_hex(4)}"
-    await create_database(settings, name)
-    database = postgres(settings, name)
-    try:
-        await migrate(database)
-        async with s3_test_store(s3) as store:
-            yield database, store
-    finally:
-        await database.dispose()
-        await drop_database(settings, name)
+    async with new_database(settings, migrated=True) as database, s3_test_store(s3) as store:
+        yield database, store
 
 
 @pytest.fixture

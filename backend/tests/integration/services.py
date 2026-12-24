@@ -18,7 +18,7 @@ from lekto.adapters.outbound.meilisearch import MeilisearchIndex
 from lekto.adapters.outbound.ocrmypdf import OcrmypdfEngine
 from lekto.adapters.outbound.pdfium import LayoutParser, PdfiumPageRenderer, PdfiumTextLocator
 from lekto.adapters.outbound.s3 import S3ObjectStore
-from lekto.adapters.outbound.sql import Database
+from lekto.adapters.outbound.sql import Database, migrate
 from lekto.composition.container import (
     filesystem_store,
     layout_parser,
@@ -35,7 +35,9 @@ from tests.vision_stub import VisionStub
 # --- Postgres -----------------------------------------------------------------------------------
 
 
-def postgres(settings: Settings, name: str | None = None) -> Database:
+def postgres(settings: Settings, name: str | None = None, **options: Any) -> Database:
+    """The configured server's database, or the one called `name`; `options` as
+    `Database.postgres` takes them."""
     assert settings.db_host and settings.db_name and settings.db_user and settings.db_password
     return Database.postgres(
         host=settings.db_host,
@@ -43,27 +45,54 @@ def postgres(settings: Settings, name: str | None = None) -> Database:
         name=name or settings.db_name,
         user=settings.db_user,
         password=settings.db_password.get_secret_value(),
+        **options,
     )
 
 
-async def create_database(settings: Settings, name: str) -> None:
-    admin = postgres(settings)
-    try:
-        async with admin.engine.connect() as connection:
-            connection = await connection.execution_options(isolation_level="AUTOCOMMIT")
-            await connection.exec_driver_sql(f'CREATE DATABASE "{name}"')
-    finally:
-        await admin.dispose()
+def new_database_name(settings: Settings) -> str:
+    """The name of a database that does not exist yet."""
+    return f"{settings.db_name}_test_{secrets.token_hex(4)}"
+
+
+async def create_database(settings: Settings, name: str, *, migrated: bool = False) -> None:
+    """An empty database, or one with the real migrations run (`migrated`)."""
+    await _on_the_server(settings, f'CREATE DATABASE "{name}"')
+    if migrated:
+        database = postgres(settings, name)
+        try:
+            await migrate(database)
+        finally:
+            await database.dispose()
 
 
 async def drop_database(settings: Settings, name: str) -> None:
+    await _on_the_server(settings, f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+
+
+async def _on_the_server(settings: Settings, statement: str) -> None:
+    """Run what Postgres takes outside a transaction only."""
     admin = postgres(settings)
     try:
         async with admin.engine.connect() as connection:
-            connection = await connection.execution_options(isolation_level="AUTOCOMMIT")
-            await connection.exec_driver_sql(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+            autocommit = await connection.execution_options(isolation_level="AUTOCOMMIT")
+            await autocommit.exec_driver_sql(statement)
     finally:
         await admin.dispose()
+
+
+@asynccontextmanager
+async def new_database(settings: Settings, *, migrated: bool = False) -> AsyncIterator[Database]:
+    """A database of its own, as `create_database` makes it, dropped afterwards."""
+    name = new_database_name(settings)
+    try:
+        await create_database(settings, name, migrated=migrated)
+        database = postgres(settings, name)
+        try:
+            yield database
+        finally:
+            await database.dispose()
+    finally:
+        await drop_database(settings, name)
 
 
 # --- Filesystem ---------------------------------------------------------------------------------
@@ -142,14 +171,17 @@ def new_index(
     return meilisearch_index(configured, index=name, dimensions=dimensions)
 
 
-async def drop(settings: Settings, *names: str) -> None:
-    """Delete test indexes, whatever state they are in."""
+def meilisearch_client(settings: Settings) -> httpx2.AsyncClient:
+    """A client of the configured Meilisearch, beside the indexes."""
     assert settings.meilisearch_url is not None
     key = settings.meilisearch_api_key
     headers = {} if key is None else {"Authorization": f"Bearer {key.get_secret_value()}"}
-    async with httpx2.AsyncClient(
-        base_url=str(settings.meilisearch_url), headers=headers
-    ) as client:
+    return httpx2.AsyncClient(base_url=str(settings.meilisearch_url), headers=headers)
+
+
+async def drop(settings: Settings, *names: str) -> None:
+    """Delete test indexes, whatever state they are in."""
+    async with meilisearch_client(settings) as client:
         for name in names:
             await client.delete(f"/indexes/{name}")
 

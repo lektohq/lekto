@@ -3,51 +3,34 @@ with the real migrations and emptied before every test. Skips if Postgres is not
 not reachable; the CI checks that the Postgres run did not skip."""
 
 import asyncio
-import secrets
-from collections.abc import AsyncIterator, Callable, Iterator
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Iterator
 
 import pytest
 from sqlalchemy import text
 
-from lekto.adapters.outbound.sql import Database, migrate
+from lekto.adapters.outbound.sql import Database
 from lekto.adapters.outbound.sql.tables import metadata
 from lekto.composition.settings import Settings
-from tests.integration.services import create_database, drop_database, postgres
+from tests.integration.services import (
+    create_database,
+    drop_database,
+    new_database,
+    new_database_name,
+    postgres,
+)
 from tests.sql_fixtures import event_bus_factory, uow_factory, wakeup_factory
 
 __all__ = ["event_bus_factory", "uow_factory", "wakeup_factory"]
 
 
-@pytest.fixture
-def new_database_names(postgres_settings: Settings) -> Iterator[Callable[[], str]]:
-    """Names of databases that do not exist yet; they are dropped after the test."""
-    names: list[str] = []
-
-    def new_name() -> str:
-        names.append(f"{postgres_settings.db_name}_test_{secrets.token_hex(4)}")
-        return names[-1]
-
-    yield new_name
-    for name in names:
-        asyncio.run(drop_database(postgres_settings, name))
-
-
 @pytest.fixture(scope="session")
 def test_database_name(postgres_settings: Settings) -> Iterator[str]:
-    name = f"{postgres_settings.db_name}_test_{secrets.token_hex(4)}"
-
-    async def create() -> None:
-        await create_database(postgres_settings, name)
-        database = postgres(postgres_settings, name)
-        try:
-            await migrate(database)
-        finally:
-            await database.dispose()
-
-    asyncio.run(create())
-    yield name
-    asyncio.run(drop_database(postgres_settings, name))
+    name = new_database_name(postgres_settings)
+    try:
+        asyncio.run(create_database(postgres_settings, name, migrated=True))
+        yield name
+    finally:
+        asyncio.run(drop_database(postgres_settings, name))
 
 
 @pytest.fixture
@@ -61,27 +44,12 @@ async def database(postgres_settings: Settings, test_database_name: str) -> Asyn
 
 
 @pytest.fixture
-async def empty_database(
-    postgres_settings: Settings, new_database_names: Callable[[], str]
-) -> AsyncIterator[Database]:
-    async with _new_database(postgres_settings, new_database_names()) as database:
+async def empty_database(postgres_settings: Settings) -> AsyncIterator[Database]:
+    async with new_database(postgres_settings) as database:
         yield database
 
 
 @pytest.fixture
-async def model_database(
-    postgres_settings: Settings, new_database_names: Callable[[], str]
-) -> AsyncIterator[Database]:
-    async with _new_database(postgres_settings, new_database_names()) as database:
+async def model_database(postgres_settings: Settings) -> AsyncIterator[Database]:
+    async with new_database(postgres_settings) as database:
         yield database
-
-
-@asynccontextmanager
-async def _new_database(settings: Settings, name: str) -> AsyncIterator[Database]:
-    """A database created empty (`new_database_names` drops it)."""
-    await create_database(settings, name)
-    database = postgres(settings, name)
-    try:
-        yield database
-    finally:
-        await database.dispose()
