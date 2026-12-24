@@ -1,10 +1,17 @@
 import re
+from enum import StrEnum
 
 import pytest
 
 from lekto.core.domain.errors import ValidationError
+from lekto.core.domain.filters import FilterOp
+from lekto.core.domain.folder_rules import FolderOperator
+from lekto.core.domain.mail_rules import MailOperator
+from lekto.core.domain.rules import Operator
 from lekto.core.domain.text_match import (
     MAX_STARS,
+    PATH_OPERATORS,
+    TEXT_OPERATORS,
     check_pattern,
     path_regex,
     path_subject,
@@ -27,6 +34,22 @@ def test_a_text_holds_by_its_operator_regardless_of_case(
     op: str, text: str, wanted: str, holds: bool
 ) -> None:
     assert text_holds(op, text, wanted) is holds
+
+
+@pytest.mark.parametrize(
+    ("operators", "of_text"),
+    [
+        (Operator, PATH_OPERATORS),
+        (FolderOperator, PATH_OPERATORS),
+        (MailOperator, TEXT_OPERATORS),
+        (FilterOp, TEXT_OPERATORS),
+    ],
+)
+def test_every_kind_of_condition_has_the_operators_of_a_text(
+    operators: type[StrEnum], of_text: frozenset[str]
+) -> None:
+    """Under the same values, which `text_holds` compares by."""
+    assert of_text <= {op.value for op in operators}
 
 
 @pytest.mark.parametrize("op", ["near", "matches"])

@@ -589,8 +589,8 @@ class Within:
         return (self.filter is not None and self.filter.matches(view)) is self.inside
 
 
-TEXT_OPERATORS = frozenset({Operator.IS, Operator.IN, Operator.CONTAINS})
-"""The operators by which a condition on a text or a link field compares texts."""
+FIELD_TEXT_OPERATORS = frozenset({Operator.IS, Operator.IN, Operator.CONTAINS})
+"""The operators by which a condition on a custom field of texts or links compares texts."""
 TEXT_FIELDS = frozenset(
     {
         ConditionField.MAIL_SENDER,
@@ -615,7 +615,7 @@ def compares_text(condition: Condition, field: FieldDefinition | None) -> bool:
         return (
             field is not None
             and field.data_type in (FieldType.TEXT, FieldType.LINK)
-            and condition.op in TEXT_OPERATORS
+            and condition.op in FIELD_TEXT_OPERATORS
         )
     return condition.field in TEXT_FIELDS
 

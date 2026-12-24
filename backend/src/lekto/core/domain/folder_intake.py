@@ -28,7 +28,7 @@ from lekto.core.domain.ids import (
     UserId,
 )
 from lekto.core.domain.reasons import Reason
-from lekto.core.domain.text_match import MATCHES, PathMatches, text_holds
+from lekto.core.domain.text_match import PathMatches, TextOp, text_holds
 from lekto.core.domain.validation import require_utc
 
 STABLE_AFTER = timedelta(seconds=30)
@@ -133,7 +133,7 @@ class PathFacts:
     def holds(self, trait: str, op: str, wanted: str) -> bool:
         """Whether a condition on one of `paths` holds; an empty one holds none."""
         text = self.paths[trait]
-        if op == MATCHES:
+        if op == TextOp.MATCHES:
             return bool(text) and self.matches.get((trait, wanted), False)
         return bool(text) and text_holds(op, text, wanted)
 
