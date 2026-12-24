@@ -1,14 +1,9 @@
 <script lang="ts">
-	import ArrowDown from '@lucide/svelte/icons/arrow-down';
-	import ArrowUp from '@lucide/svelte/icons/arrow-up';
-	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import type { Snippet } from 'svelte';
-	import IconButton from '#lib/components/IconButton.svelte';
+	import RowButtons from '#lib/components/rules/RowButtons.svelte';
 	import InfoHint from '#lib/components/InfoHint.svelte';
 	import { cardVariants } from '#lib/components/ui/card/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
-	import { m } from '#lib/paraglide/messages.js';
-	import { moveKeepingFocus, removeKeepingFocus } from '#lib/rules/row-focus.ts';
 	import { cn } from '#lib/utils.ts';
 
 	// A row of a rule's conditions or actions, the same for document and mail rules: its label
@@ -58,40 +53,7 @@
 			</span>
 		{/if}
 		{@render children()}
-		{#if moves || onremove}
-			<div class="ml-auto flex gap-0.5">
-				{#if moves}
-					<IconButton
-						data-row="up"
-						label={name ? m.rule_move_up_of({ name }) : m.rule_move_up()}
-						hint={m.rule_move_up()}
-						disabled={!onup}
-						onclick={(event) => void moveKeepingFocus(event.currentTarget, () => onup?.())}
-					>
-						<ArrowUp aria-hidden="true" />
-					</IconButton>
-					<IconButton
-						data-row="down"
-						label={name ? m.rule_move_down_of({ name }) : m.rule_move_down()}
-						hint={m.rule_move_down()}
-						disabled={!ondown}
-						onclick={(event) => void moveKeepingFocus(event.currentTarget, () => ondown?.())}
-					>
-						<ArrowDown aria-hidden="true" />
-					</IconButton>
-				{/if}
-				{#if onremove}
-					<IconButton
-						data-row="remove"
-						label={name ? m.rule_remove_of({ name }) : m.rule_remove()}
-						hint={m.rule_remove()}
-						onclick={(event) => void removeKeepingFocus(event.currentTarget, onremove)}
-					>
-						<Trash2 aria-hidden="true" />
-					</IconButton>
-				{/if}
-			</div>
-		{/if}
+		<RowButtons {name} {moves} {onup} {ondown} {onremove} />
 	</div>
 	{#if error}<Field.Error id={errorId}>{error}</Field.Error>{/if}
 </div>

@@ -377,6 +377,7 @@ the building blocks.
 | `rules/DateTrigger`        | The date a rule runs on, or a retention period: base, shift, end     | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/AddActionMenu`      | "Aktion hinzufügen"                                                  | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/RuleRow`            | A row of a rule's conditions or actions, with moving it              | [Intake channels](DESIGN.md#intake-channels)                 |
+| `rules/RowButtons`         | The buttons of a row or group of a rule: up, down, remove            | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/ValueInput`         | One value of a field in its JSON form                                | [Fields](DESIGN.md#fields)                                   |
 | `rules/MailValueInput`     | The value of what a mail was marked with                             | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/RuleView`           | A document rule to read                                              | [Intake channels](DESIGN.md#intake-channels)                 |
