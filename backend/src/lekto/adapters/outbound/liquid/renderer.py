@@ -52,6 +52,10 @@ from lekto.core.ports.templates import TemplateRenderer
 _UNDEFINED = re.compile(r"^'?(?P<path>.+?)'? is undefined$")
 _LOCATION = re.compile(r"' (?P<line>\d+):(?P<column>\d+)\n")
 _FORBIDDEN_TAGS = ("include", "render")
+LOOP_NAMES = frozenset({"forloop", "tablerowloop"})
+"""What Liquid gives a template in its loops. python-liquid 3.0 names them among the values a
+template takes from outside; a test fails once it no longer does
+(`.knowledge/decisions/2026-12-23-python-liquid-3.md`)."""
 
 
 def parse_locale(text: str) -> str:
@@ -336,7 +340,12 @@ class LiquidTemplateRenderer(TemplateRenderer):
         if unknown:
             raise ValidationError(f"invalid template: unknown filter {unknown[0]!r}")
         _check_arguments(parsed.nodes)
-        return frozenset(parsed.global_variable_paths())
+        return frozenset(
+            variable["path"]
+            for name, variables in parsed.analyze().globals.items()
+            if name not in LOOP_NAMES
+            for variable in variables
+        )
 
     def render(self, template: str, values: Mapping[str, TemplateValue]) -> str:
         parsed = self._parse(template)
