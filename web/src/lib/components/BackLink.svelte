@@ -1,6 +1,7 @@
 <script lang="ts">
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import { gotoWithState } from '#lib/held-state.ts';
+	import { isPlainClick } from '#lib/view-or-open.ts';
 
 	// The way back to the place a page came from. With `back`, that (the history after a jump,
 	// `lib/way-back.ts`); with `state`, `href` with the history entry it had (the words of a
@@ -13,8 +14,7 @@
 	}: { href: string; label: string; state?: App.PageState; back?: () => void } = $props();
 
 	function follow(event: MouseEvent) {
-		if (!(state || back) || event.button !== 0 || event.metaKey || event.ctrlKey) return;
-		if (event.shiftKey) return;
+		if (!(state || back) || !isPlainClick(event)) return;
 		event.preventDefault();
 		if (back) back();
 		else void gotoWithState(href, state ?? {});

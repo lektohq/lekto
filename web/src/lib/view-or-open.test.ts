@@ -1,6 +1,6 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DOUBLE_MS, LONG_MS, viewOrOpen } from './view-or-open.ts';
+import { DOUBLE_MS, isPlainClick, LONG_MS, viewOrOpen } from './view-or-open.ts';
 
 let link: HTMLAnchorElement;
 let detach: () => void;
@@ -106,5 +106,19 @@ describe('a link that shows a document first', () => {
 		expect(click(1, { metaKey: true }).defaultPrevented).toBe(false);
 		vi.advanceTimersByTime(DOUBLE_MS);
 		expect(view).not.toHaveBeenCalled();
+	});
+});
+
+describe('a plain click', () => {
+	it('is one of the main button without a key, which no one has taken', () => {
+		const clicked = (init: MouseEventInit = {}) =>
+			new MouseEvent('click', { cancelable: true, ...init });
+		expect(isPlainClick(clicked())).toBe(true);
+		for (const key of ['metaKey', 'ctrlKey', 'shiftKey', 'altKey'])
+			expect(isPlainClick(clicked({ [key]: true })), key).toBe(false);
+		expect(isPlainClick(clicked({ button: 1 }))).toBe(false);
+		const taken = clicked();
+		taken.preventDefault();
+		expect(isPlainClick(taken)).toBe(false);
 	});
 });
