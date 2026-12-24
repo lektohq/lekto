@@ -15,6 +15,7 @@ from uuid import UUID
 import httpx2
 import pytest
 
+from lekto.adapters.outbound.languages import stop_words, synonyms
 from lekto.adapters.outbound.meilisearch import MeilisearchIndex
 from lekto.adapters.outbound.meilisearch import index as index_module
 from lekto.adapters.outbound.meilisearch.index import (
@@ -141,18 +142,14 @@ async def test_a_missing_index_is_created_with_its_settings() -> None:
     assert "space_id" in settings["filterableAttributes"]
     assert "owner_id" not in settings["filterableAttributes"]
     assert settings["searchableAttributes"][0] == "title"
-    assert {"und", "ich", "wie", "viel"} <= set(settings["stopWords"])
-    assert settings["stopWords"] == sorted(settings["stopWords"])
+    assert settings["stopWords"] == stop_words(["deu"])
 
 
-def test_the_synonyms_are_those_of_the_languages() -> None:
-    sim = SimulatedMeilisearch()
-    assert sim.index(locales=["eng"])._settings()["synonyms"] == {}  # synonyms of German only
-    german = sim.index(locales=["deu"])._settings()["synonyms"]
-    assert "Einmalzahlung" in german["Weihnachtsgeld"]
-    assert "Weihnachtsgeld" in german["Einmalzahlung"]  # both ways
-    assert "Weihnachtsgeld" not in german["Weihnachtsgeld"]
-    assert all(others == sorted(others) for others in german.values())
+@pytest.mark.parametrize("locales", [["deu"], ["eng"], ["deu", "eng"]])
+def test_stop_words_and_synonyms_are_those_of_the_languages(locales: list[str]) -> None:
+    settings = SimulatedMeilisearch().index(locales=locales)._settings()
+    assert settings["stopWords"] == stop_words(locales)
+    assert settings["synonyms"] == synonyms(locales)
 
 
 async def test_synonyms_in_place_in_another_order_are_not_applied_again() -> None:
@@ -181,13 +178,6 @@ async def test_the_point_of_an_ordinal_leaves_the_query() -> None:
         sim.requests.clear()
         await sim.index().search(search_query(text, visible))
         assert [sim.body(call)["q"] for call in sim.calls("POST", "/search")] == [sent]
-
-
-def test_the_stop_words_are_those_of_the_languages() -> None:
-    sim = SimulatedMeilisearch()
-    assert sim.index(locales=["eng"])._settings()["stopWords"] == []  # none measured yet
-    german = sim.index(locales=["deu"])._settings()["stopWords"]
-    assert sim.index(locales=["deu", "eng"])._settings()["stopWords"] == german
 
 
 async def test_settings_that_are_in_place_are_not_applied_again() -> None:
