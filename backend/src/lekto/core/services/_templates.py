@@ -8,11 +8,20 @@ from zoneinfo import ZoneInfo
 from lekto.core.domain.codes import Code
 from lekto.core.domain.documents import Document
 from lekto.core.domain.fields import FieldDefinition, field_to_json
-from lekto.core.domain.ids import DocumentTypeId, EventId
+from lekto.core.domain.ids import DocumentTypeId, EventId, RuleId
 from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.links import DOCUMENT, Links
 from lekto.core.domain.periods import local_day
-from lekto.core.domain.templates import EVENT, TemplateValue, template_values
+from lekto.core.domain.templates import (
+    DOCUMENT_ID,
+    EVENT,
+    EVENT_VALUES,
+    LANE,
+    LINK,
+    RULE_VALUES,
+    TemplateValue,
+    template_values,
+)
 from lekto.core.domain.webhooks import webhook_timestamp
 from lekto.core.ports.unit_of_work import UnitOfWork
 from lekto.core.services._access import space_label
@@ -67,15 +76,18 @@ def event_values(
 ) -> dict[str, TemplateValue]:
     """`event` as a webhook's template sees it, with what it says beyond its document
     (`details`: `event.date` and `event.day` of `document.date_reached`)."""
-    event: dict[str, TemplateValue] = {
-        "id": str(event_id),
-        "type": type,
-        "occurred_at": webhook_timestamp(occurred_at),
-    }
+    event: dict[str, TemplateValue] = dict(
+        zip(EVENT_VALUES, (str(event_id), type, webhook_timestamp(occurred_at)), strict=True)
+    )
     for key, value in (details or {}).items():
         if isinstance(value, str):
             event[key] = value
     return {EVENT: event}
+
+
+def rule_named(id: RuleId, name: str) -> JsonObject:
+    """The rule that sends or asks, as a webhook's body names it."""
+    return dict(zip(RULE_VALUES, (str(id), name), strict=True))
 
 
 async def webhook_values(
@@ -96,11 +108,11 @@ async def webhook_values(
     values = await document_values(
         uow, document, document.document_type_id, fields, codes, zone=zone, editor=editor
     )
-    values["document_id"] = str(document.id)
+    values[DOCUMENT_ID] = str(document.id)
     if document.lane is not None:
-        values["lane"] = document.lane.value
+        values[LANE] = document.lane.value
     if (link := document_link(links, document)) is not None:
-        values["link"] = link
+        values[LINK] = link
     return values
 
 

@@ -28,7 +28,7 @@ from lekto.core.domain.links import TASK_RESULT, Links
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.tasks import TOKEN_PREFIX, Task, TaskKind, TaskStatus, TaskStep
-from lekto.core.domain.templates import RULE, STEPS, TASK, TemplateValue, json_value
+from lekto.core.domain.templates import RULE, STEPS, TASK, TASK_VALUES, TemplateValue, json_value
 from lekto.core.domain.webhooks import (
     BodyFormat,
     Webhook,
@@ -207,12 +207,10 @@ class TaskDesk:
         now: datetime,
     ) -> bytes | str:
         """The request's body; why not, if it cannot be made."""
-        about: JsonObject = {
-            "id": str(task.id),
-            "callback": callback,
-            "token": token,
-            "deadline": webhook_timestamp(ends),
-        }
+        deadline = webhook_timestamp(ends)
+        about: JsonObject = dict(
+            zip(TASK_VALUES, (str(task.id), callback, token, deadline), strict=True)
+        )
         request = ask.request
         webhook = ask.webhook
         if request.contract is not None:
@@ -222,7 +220,7 @@ class TaskDesk:
                 "kind": task.kind.value,
                 "document_id": str(task.document_id),
                 "run": task.run,
-                "deadline": about["deadline"],
+                "deadline": deadline,
                 "callback": callback,
                 "token": token,
             }

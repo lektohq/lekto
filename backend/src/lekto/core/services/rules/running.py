@@ -109,6 +109,7 @@ from lekto.core.ports.unit_of_work import UnitOfWork
 from lekto.core.services._access import may_reach, space_label
 from lekto.core.services._push_queue import RULE_PARAM, queue_push
 from lekto.core.services._tags import tag_tree
+from lekto.core.services._templates import rule_named
 from lekto.core.services._trash import put_in_trash
 from lekto.core.services.inbox import MODEL_NODES, arrived, field_checks, latest_entries
 from lekto.core.services.objects import load_codes, load_text
@@ -803,7 +804,7 @@ class Send:
     @property
     def rule(self) -> JsonObject:
         """The rule as the request names it."""
-        return {"id": str(self.rule_id), "name": self.name}
+        return rule_named(self.rule_id, self.name)
 
 
 CHECKED = "rules"

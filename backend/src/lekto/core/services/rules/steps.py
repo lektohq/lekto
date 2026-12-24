@@ -58,7 +58,7 @@ from lekto.core.ports.templates import TemplateRenderer
 from lekto.core.ports.unit_of_work import UnitOfWork
 from lekto.core.services._path_patterns import path_matches
 from lekto.core.services._rejudge import rejudged
-from lekto.core.services._templates import document_json, webhook_values
+from lekto.core.services._templates import document_json, rule_named, webhook_values
 from lekto.core.services.relations import referred_types
 from lekto.core.services.rules.running import (
     PatternKey,
@@ -288,7 +288,7 @@ class Walker:
             values=await webhook_values(
                 self.uow, state, self.links, self.prepared.codes, zone=zone, editor=editor
             ),
-            rule={"id": str(rule.id), "name": rule.definition.name},
+            rule=rule_named(rule.id, rule.definition.name),
             steps=dict(steps),
         )
         ask = Ask(
