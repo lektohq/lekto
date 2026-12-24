@@ -9,18 +9,15 @@
 
 	// Where a name proposed for this document stands (web/DESIGN.md, "What the signals propose"):
 	// open, "vorgeschlagen" (`note`, `Clock`) with who proposed it and when, and that it waits; or
-	// rejected, "verworfen" (`red`) with who rejected it and when, and the note in a box. `name`
-	// false leaves the name out (it stands before, as a candidate's).
+	// rejected, "verworfen" (`red`) with who rejected it and when, and the note in a box.
 	let {
 		proposal,
 		document,
-		users,
-		name = true
+		users
 	}: {
 		proposal: Proposal;
 		document: string;
 		users: readonly UserName[];
-		name?: boolean;
 	} = $props();
 
 	const by = $derived(proposerAt(proposal, document, users, session.user?.id));
@@ -30,7 +27,7 @@
 
 <span class="flex min-w-0 flex-col gap-1">
 	<span class="flex flex-wrap items-center gap-2">
-		{#if name}<span class="font-medium">{proposal.name}</span>{/if}
+		<span class="font-medium">{proposal.name}</span>
 		{#if proposal.status === 'rejected'}
 			<Badge variant="red">{m.proposal_state_rejected()}</Badge>
 		{:else}
