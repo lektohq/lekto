@@ -4,23 +4,11 @@ import { formatDate } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { serverDay } from '#lib/server-day.svelte.ts';
 import DocumentStateMarks from './DocumentStateMarks.svelte';
+import { resubmissionOf, retentionOf } from '#lib/testing/documents.ts';
 import { fixedDate, FAR_EAST } from '#lib/testing/time.ts';
 
-const resubmission = (day: string) => ({
-	day,
-	note: '',
-	set_at: '2026-01-08T09:00:00Z',
-	set_by: null,
-	rule_id: null
-});
-const retention = (until: string) => ({
-	until,
-	kept_for_good: false,
-	origin: 'manual' as const,
-	source_id: null,
-	set_by: null,
-	set_at: null
-});
+const resubmission = (day: string) => resubmissionOf({ day });
+const retention = (until: string) => retentionOf({ until });
 
 describe('DocumentStateMarks', () => {
 	it('shows nothing for a document without a state', () => {

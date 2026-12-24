@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { calls, fakeApi, json, noContent } from '#lib/testing/api.ts';
+import { calls, fakeApi, json, noContent, ruleDates } from '#lib/testing/api.ts';
 import { documentOf, processingOf } from '#lib/testing/documents.ts';
 import { nodeState } from '#lib/testing/pipeline.ts';
 import { signIn } from '#lib/testing/session.ts';
@@ -410,7 +410,7 @@ describe('resubmission and hidden', () => {
 				resubmission: null,
 				rules: [{ id: 'resubmit', name: 'Wiedervorlage' }]
 			}),
-			'GET /api/v1/rules/dates': () => ({ time: '06:00', time_zone: 'Europe/Berlin' }),
+			...ruleDates(),
 			'PUT /api/v1/documents/doc-1/hidden': () => noContent(),
 			'DELETE /api/v1/documents/doc-1/hidden': () => noContent()
 		});

@@ -5,30 +5,32 @@ import { formatDate, formatMoment } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { presetDay } from '#lib/resubmission.ts';
 import { serverDay } from '#lib/server-day.svelte.ts';
-import { fakeApi, noContent, recording, type Sent } from '#lib/testing/api.ts';
+import { fakeApi, noContent, recording, type Sent, ruleDates } from '#lib/testing/api.ts';
+import { resubmissionOf, ruleReviewOf } from '#lib/testing/documents.ts';
 import { FAR_EAST, fixedDate, settled } from '#lib/testing/time.ts';
 import RuleReviews from './RuleReviews.svelte';
 
 const since = '2026-01-15T05:00:00Z';
-/** A review a rule asked; `byResubmission`: its rule counts from the resubmission. */
-const review = (ruleId: string, rule: string, text: string, byResubmission = false) => ({
-	reason: { code: 'text' as const, params: { text }, rule },
-	rule_id: ruleId,
+const other = ruleReviewOf({
+	text: 'Betrag prüfen',
+	rule: 'Prüfen',
+	rule_id: 'check',
 	version: 1,
-	since,
-	by_resubmission: byResubmission
+	since
 });
+/** The review of a rule that counts from the resubmission, and that of another rule. */
 const reviews = [
-	review('resubmit', 'Wiedervorlage', 'Zahlung prüfen', true),
-	review('check', 'Prüfen', 'Betrag prüfen')
+	ruleReviewOf({
+		text: 'Zahlung prüfen',
+		rule: 'Wiedervorlage',
+		rule_id: 'resubmit',
+		version: 1,
+		since,
+		by_resubmission: true
+	}),
+	other
 ];
-const due = {
-	day: serverDay.today(),
-	note: 'Zahlung prüfen',
-	set_at: '2026-01-08T09:00:00Z',
-	set_by: 'erika',
-	rule_id: null
-};
+const due = resubmissionOf({ day: serverDay.today() });
 let sent: Sent[] = [];
 
 beforeEach(() => {
@@ -38,7 +40,7 @@ beforeEach(() => {
 		fakeApi(
 			recording(
 				{
-					'GET /api/v1/rules/dates': () => ({ time: '06:00', time_zone: 'Europe/Berlin' }),
+					...ruleDates(),
 					'POST /api/v1/documents/doc-1/resubmission/later': () => noContent()
 				},
 				sent
@@ -132,7 +134,7 @@ describe('RuleReviews', () => {
 	});
 
 	it('offers "Später" only beside a review a rule on the resubmission asked', async () => {
-		const others = [review('check', 'Prüfen', 'Betrag prüfen')];
+		const others = [other];
 		render(RuleReviews, {
 			documentId: 'doc-1',
 			reviews: others,
@@ -194,7 +196,7 @@ describe('RuleReviews', () => {
 		);
 		render(RuleReviews, {
 			documentId: 'doc-1',
-			reviews: [review('switched-off', 'Wiedervorlage', 'Zahlung prüfen', true)],
+			reviews: [{ ...reviews[0], rule_id: 'switched-off' }],
 			confirmable: true,
 			resubmission: due,
 			editable: true,

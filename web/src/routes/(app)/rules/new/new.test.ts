@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { beforeNavigate } from '$app/navigation';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi, masterData } from '#lib/testing/api.ts';
+import { fakeApi, masterData, ruleDates } from '#lib/testing/api.ts';
 import { testPage } from '#lib/testing/page-state.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
 import Page from './+page.svelte';
@@ -36,7 +36,7 @@ beforeEach(() => {
 				],
 				users: [{ id: 'u1', username: 'john', active: true }]
 			}),
-			'GET /api/v1/rules/dates': () => ({ time: '06:00', time_zone: 'Europe/Berlin' }),
+			...ruleDates(),
 			'POST /api/v1/rules/dates/sample': () => null,
 			'POST /api/v1/templates/preview': () => ({
 				used: [],

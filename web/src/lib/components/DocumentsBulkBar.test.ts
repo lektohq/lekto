@@ -7,7 +7,7 @@ import { NODE_LABELS } from '#lib/node-labels.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { forgetPipeline } from '#lib/pipeline.ts';
 import { choose } from '#lib/testing/select.ts';
-import { fakeApi } from '#lib/testing/api.ts';
+import { fakeApi, ruleDates } from '#lib/testing/api.ts';
 import { BulkRun } from '#lib/bulk.svelte.ts';
 import { MAX_CHOSEN } from '#lib/bulk.ts';
 import DocumentsBulkBar from './DocumentsBulkBar.svelte';
@@ -198,7 +198,7 @@ describe('the selection bar of the documents', () => {
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
-				'GET /api/v1/rules/dates': () => ({ time: '06:00', time_zone: 'Europe/Berlin' }),
+				...ruleDates(),
 				'POST /api/v1/documents/bulk': async (request) => {
 					sent.push(await request.json());
 					return { ...op, status: 'queued', done: 0 };

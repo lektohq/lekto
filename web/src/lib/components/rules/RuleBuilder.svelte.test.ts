@@ -5,7 +5,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { RuleForm } from '#lib/rules/form.svelte.ts';
 import { newAction, newCondition, newModel } from '#lib/rules/model.ts';
 import RuleBuilder from './RuleBuilder.svelte';
-import { fakeApi, recording, type Sent } from '#lib/testing/api.ts';
+import { fakeApi, recording, type Sent, ruleDates } from '#lib/testing/api.ts';
 import { fieldOf, lookupOf } from '#lib/testing/master-data.ts';
 
 const lookup = lookupOf({
@@ -171,7 +171,7 @@ describe('the trigger date in the builder', () => {
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
-				'GET /api/v1/rules/dates': () => ({ time: '07:00', time_zone: 'UTC' })
+				...ruleDates()
 			})
 		);
 		const model = $state(newModel());
@@ -206,7 +206,7 @@ describe('the trigger date in the builder', () => {
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
-				'GET /api/v1/rules/dates': () => ({ time: '07:00', time_zone: 'UTC' }),
+				...ruleDates(),
 				'POST /api/v1/rules/dates/sample': () => null
 			})
 		);
@@ -281,7 +281,7 @@ describe('a rule of a space in the builder', () => {
 		const api = fakeApi(
 			recording(
 				{
-					'GET /api/v1/rules/dates': () => ({ time: '07:00', time_zone: 'UTC' }),
+					...ruleDates(),
 					'POST /api/v1/rules/dates/sample': () => null,
 					'GET /api/v1/documents': () => ({ items: [], next_cursor: null }),
 					'POST /api/v1/templates/preview': () => ({
@@ -351,7 +351,7 @@ describe('the documents a rule by date previews its templates with', () => {
 			fakeApi(
 				recording(
 					{
-						'GET /api/v1/rules/dates': () => ({ time: '07:00', time_zone: 'UTC' }),
+						...ruleDates(),
 						'POST /api/v1/rules/dates/sample': () => sample,
 						'GET /api/v1/documents': () => ({
 							items: [{ id: 'd1', title: 'Mietvertrag' }],

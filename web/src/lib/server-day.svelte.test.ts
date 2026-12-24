@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import DocumentStateMarks from '#lib/components/DocumentStateMarks.svelte';
 import { calls, fakeApi, problem } from '#lib/testing/api.ts';
 import { serverDay, ServerDay } from './server-day.svelte.ts';
+import { retentionOf } from '#lib/testing/documents.ts';
 
 // 11:00 UTC on 15 December: the 16th on Kiritimati, the 15th in Berlin and New York.
 const MOMENT = new Date('2026-12-15T11:00:00Z');
@@ -66,14 +67,7 @@ describe('ServerDay', () => {
 				render(DocumentStateMarks, {
 					document: {
 						resubmission: null,
-						retention: {
-							until: '2036-12-31',
-							kept_for_good: false,
-							origin: 'document_type',
-							source_id: 't',
-							set_by: null,
-							set_at: null
-						},
+						retention: retentionOf(),
 						hidden: null
 					}
 				})

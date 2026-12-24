@@ -2,8 +2,13 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/sve
 import userEvent from '@testing-library/user-event';
 import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { calls, fakeApi, json, noContent, type Routes } from '#lib/testing/api.ts';
-import { documentOf as documentWith, processingOf } from '#lib/testing/documents.ts';
+import { calls, fakeApi, json, noContent, type Routes, ruleDates } from '#lib/testing/api.ts';
+import {
+	documentOf as documentWith,
+	processingOf,
+	resubmissionOf,
+	ruleReviewOf
+} from '#lib/testing/documents.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { streamEvents } from '#lib/testing/events.ts';
 import { settled } from '#lib/testing/time.ts';
@@ -827,15 +832,7 @@ describe('DocumentForm', () => {
 
 	it('confirms a green document a rule put up for review as it is', async () => {
 		const onconfirmed = vi.fn();
-		const reviews = [
-			{
-				reason: { code: 'text' as const, params: { text: 'Kündigungsfrist endet' }, rule: 'Frist' },
-				rule_id: 'r1',
-				version: 3,
-				since: '2027-03-17T06:00:00Z',
-				by_resubmission: false
-			}
-		];
+		const reviews = [ruleReviewOf()];
 		const green = { ...documentOf('completed', 'green'), reviews };
 		render(DocumentForm, props({ document: green, review: null, onconfirmed }));
 		const box = screen.getByRole('status', { name: m.inbox_group_review() });
@@ -854,29 +851,13 @@ describe('DocumentForm', () => {
 
 	it('puts off a due resubmission beside the review of its rule, and moves on', async () => {
 		const onconfirmed = vi.fn();
-		const due = {
-			day: serverDay.today(),
-			note: 'Zahlung prüfen',
-			set_at: '2027-03-10T09:00:00Z',
-			set_by: OWNER,
-			rule_id: null
-		};
+		const due = resubmissionOf({ day: serverDay.today() });
 		serve({
-			'GET /api/v1/rules/dates': () => ({ time: '06:00', time_zone: 'Europe/Berlin' }),
+			...ruleDates(),
 			'POST /api/v1/documents/doc-1/resubmission/later': () => noContent()
 		});
 		const reviews = [
-			{
-				reason: {
-					code: 'text' as const,
-					params: { text: 'Zahlung prüfen' },
-					rule: 'Wiedervorlage'
-				},
-				rule_id: 'r1',
-				version: 1,
-				since: '2027-03-17T06:00:00Z',
-				by_resubmission: true
-			}
+			ruleReviewOf({ text: due.note, rule: 'Wiedervorlage', by_resubmission: true })
 		];
 		const green = { ...documentOf('completed', 'green'), reviews, resubmission: due };
 		render(DocumentForm, props({ document: green, review: null, onconfirmed }));
@@ -889,15 +870,7 @@ describe('DocumentForm', () => {
 	});
 
 	it('leaves the confirming of a yellow document under a rule review to its form', () => {
-		const reviews = [
-			{
-				reason: { code: 'text' as const, params: { text: 'Kündigungsfrist endet' }, rule: 'Frist' },
-				rule_id: 'r1',
-				version: 3,
-				since: '2027-03-17T06:00:00Z',
-				by_resubmission: false
-			}
-		];
+		const reviews = [ruleReviewOf()];
 		render(DocumentForm, props({ document: { ...documentOf('review'), reviews } }));
 		const box = screen.getByRole('status', { name: m.inbox_group_review() });
 		expect(within(box).getByText('Kündigungsfrist endet')).toBeTruthy();
@@ -906,15 +879,7 @@ describe('DocumentForm', () => {
 	});
 
 	it('does not confirm a green document under a rule review while the form holds changes', async () => {
-		const reviews = [
-			{
-				reason: { code: 'text' as const, params: { text: 'Kündigungsfrist endet' }, rule: 'Frist' },
-				rule_id: 'r1',
-				version: 3,
-				since: '2027-03-17T06:00:00Z',
-				by_resubmission: false
-			}
-		];
+		const reviews = [ruleReviewOf()];
 		const green = { ...documentOf('completed', 'green'), reviews };
 		render(DocumentForm, props({ document: green, review: null }));
 		const box = screen.getByRole('status', { name: m.inbox_group_review() });

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { isoDayUtc, utcDay, DAY_MS } from '#lib/dates.ts';
 import { quoted } from '#lib/i18n.ts';
-import { fakeApi, recording, type Sent } from '#lib/testing/api.ts';
+import { fakeApi, recording, type Sent, ruleDates } from '#lib/testing/api.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { presetDay, weekdayDate } from '#lib/resubmission.ts';
 import { serverDay } from '#lib/server-day.svelte.ts';
@@ -11,10 +11,7 @@ import { settled, fixedDate, FAR_EAST } from '#lib/testing/time.ts';
 import ResubmitDialog from './ResubmitDialog.svelte';
 
 beforeEach(() => {
-	vi.stubGlobal(
-		'fetch',
-		fakeApi({ 'GET /api/v1/rules/dates': () => ({ time: '06:00', time_zone: 'Europe/Berlin' }) })
-	);
+	vi.stubGlobal('fetch', fakeApi(ruleDates()));
 });
 
 /** What the field's description says. */
@@ -97,15 +94,7 @@ describe('ResubmitDialog', () => {
 
 	it('keeps the day chosen and asks for the run once while its caller reads anew', async () => {
 		const sent: Sent[] = [];
-		vi.stubGlobal(
-			'fetch',
-			fakeApi(
-				recording(
-					{ 'GET /api/v1/rules/dates': () => ({ time: '06:00', time_zone: 'Europe/Berlin' }) },
-					sent
-				)
-			)
-		);
+		vi.stubGlobal('fetch', fakeApi(recording(ruleDates(), sent)));
 		const given = {
 			open: true,
 			title: m.document_resubmit(),

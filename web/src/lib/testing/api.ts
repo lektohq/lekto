@@ -5,6 +5,7 @@
  */
 import { vi } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
+import { serverDay } from '#lib/server-day.svelte.ts';
 
 type Schemas = components['schemas'];
 type Problem = Schemas['Problem'];
@@ -190,6 +191,12 @@ export function masterData(given: Partial<Record<MasterData, unknown[]>> = {}): 
 		'intake-folders'
 	];
 	return Object.fromEntries(lists.map((list) => [`GET /api/v1/${list}`, () => given[list] ?? []]));
+}
+
+/** The route that says when the rules by date run: at `time` in the server's zone
+ * (`tests/setup.ts`). */
+export function ruleDates(time = '06:00'): Routes {
+	return { 'GET /api/v1/rules/dates': () => ({ time, time_zone: serverDay.zone }) };
 }
 
 /** The requests a fake answered without a route, since `tests/setup.ts` last asked. */

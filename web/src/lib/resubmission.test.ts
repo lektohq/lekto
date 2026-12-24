@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { formatDate } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { resubmissionOf, retentionOf } from '#lib/testing/documents.ts';
 import { lookupOf } from '#lib/testing/master-data.ts';
 import {
 	isDue,
@@ -17,26 +18,15 @@ import {
 	resubmissionRuleModel,
 	retentionDay,
 	retentionOrigin,
-	type Resubmission,
 	type Retention
 } from './resubmission.ts';
 
-const resubmission: Resubmission = {
+const resubmission = resubmissionOf({
 	day: '2026-12-15',
-	note: '',
 	set_at: '2026-12-01T09:00:00Z',
-	set_by: 'erika',
-	rule_id: null
-};
-
-const retention: Retention = {
-	until: '2036-12-31',
-	kept_for_good: false,
-	origin: 'document_type',
-	source_id: 'invoice',
-	set_by: null,
-	set_at: null
-};
+	set_by: 'erika'
+});
+const retention = retentionOf();
 
 const lookup = lookupOf({
 	documentTypes: [{ id: 'invoice', name: 'Rechnung' }],

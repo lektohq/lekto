@@ -114,6 +114,51 @@ export function summaryOf(counts: Partial<Summary> = {}): Summary {
 	};
 }
 
+type Resubmission = components['schemas']['ResubmissionOut'];
+type Retention = components['schemas']['RetentionOut'];
+type RuleReview = components['schemas']['RuleReviewOut'];
+
+/** A resubmission on 15 January 2026, set by the owner a week before, with a note. */
+export function resubmissionOf(changes: Partial<Resubmission> = {}): Resubmission {
+	return {
+		day: '2026-01-15',
+		note: 'Zahlung prüfen',
+		set_at: '2026-01-08T09:00:00Z',
+		set_by: OWNER,
+		rule_id: null,
+		...changes
+	};
+}
+
+/** A retention date from the period of the document type `invoice`. */
+export function retentionOf(changes: Partial<Retention> = {}): Retention {
+	return {
+		until: '2036-12-31',
+		kept_for_good: false,
+		origin: 'document_type',
+		source_id: 'invoice',
+		set_by: null,
+		set_at: null,
+		...changes
+	};
+}
+
+/** The review the rule `Frist` asked for with a text of its own: "Kündigungsfrist endet". */
+export function ruleReviewOf({
+	text = 'Kündigungsfrist endet',
+	rule = 'Frist',
+	...changes
+}: { text?: string; rule?: string } & Partial<RuleReview> = {}): RuleReview {
+	return {
+		reason: { code: 'text', params: { text }, rule },
+		rule_id: 'r1',
+		version: 3,
+		since: '2027-03-17T06:00:00Z',
+		by_resubmission: false,
+		...changes
+	};
+}
+
 type Files = components['schemas']['DocumentFilesOut'];
 
 /** The files of a document as received: one PDF, its first version, no archive copy. */

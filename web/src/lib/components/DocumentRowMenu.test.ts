@@ -2,10 +2,11 @@ import { fireEvent, render, screen } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
-import { fakeApi, noContent, recording, type Sent } from '#lib/testing/api.ts';
+import { fakeApi, noContent, recording, type Sent, ruleDates } from '#lib/testing/api.ts';
 import { presetDay } from '#lib/resubmission.ts';
 import { serverDay } from '#lib/server-day.svelte.ts';
 import DocumentRowMenu from './DocumentRowMenu.svelte';
+import { resubmissionOf } from '#lib/testing/documents.ts';
 
 let sent: Sent[] = [];
 
@@ -17,7 +18,7 @@ beforeEach(() => {
 			recording(
 				{
 					'GET /api/v1/documents/doc-1/resubmission': () => ({ resubmission: null, rules: [] }),
-					'GET /api/v1/rules/dates': () => ({ time: '06:00', time_zone: 'Europe/Berlin' }),
+					...ruleDates(),
 					'PUT /api/v1/documents/doc-1/resubmission': () => ({}),
 					'PUT /api/v1/documents/doc-1/hidden': () => ({}),
 					'DELETE /api/v1/documents/doc-1/hidden': () => noContent()
@@ -91,13 +92,7 @@ describe('DocumentRowMenu', () => {
 	it('resubmits it anew with the note it has', async () => {
 		const resubmitted = {
 			...document(false),
-			resubmission: {
-				day: '2026-01-15',
-				note: 'Zahlung prüfen',
-				set_at: '2026-01-08T09:00:00Z',
-				set_by: null,
-				rule_id: null
-			}
+			resubmission: resubmissionOf()
 		};
 		render(DocumentRowMenu, {
 			document: resubmitted,

@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { formatDate } from '#lib/i18n.ts';
-import { fakeApi, problem, recording, type Sent } from '#lib/testing/api.ts';
+import { fakeApi, problem, recording, type Sent, ruleDates } from '#lib/testing/api.ts';
 import { settled, fixedDate } from '#lib/testing/time.ts';
 import { fieldOf, lookupOf } from '#lib/testing/master-data.ts';
 import { newDate, type DateNode } from '#lib/rules/model.ts';
@@ -37,7 +37,7 @@ function serve(sample: Sample | null | ((date: { base: string }) => Sample | nul
 	const api = fakeApi(
 		recording(
 			{
-				'GET /api/v1/rules/dates': () => ({ time: '07:00', time_zone: 'Europe/Berlin' }),
+				...ruleDates('07:00'),
 				'POST /api/v1/rules/dates/sample': async (request) =>
 					typeof sample === 'function' ? sample((await request.json()).date) : sample
 			},
@@ -242,7 +242,7 @@ describe('the trigger date in the rule builder', () => {
 		let release: (answer: Sample | Response) => void = () => {};
 		let asks = 0;
 		const api = fakeApi({
-			'GET /api/v1/rules/dates': () => ({ time: '07:00', time_zone: 'Europe/Berlin' }),
+			...ruleDates('07:00'),
 			'POST /api/v1/rules/dates/sample': () => {
 				asks++;
 				if (asks > 1) return later ?? problem(500);
@@ -285,7 +285,7 @@ describe('the trigger date in the rule builder', () => {
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
-				'GET /api/v1/rules/dates': () => ({ time: '07:00', time_zone: 'Europe/Berlin' }),
+				...ruleDates('07:00'),
 				'POST /api/v1/rules/dates/sample': () => (failing ? problem(500) : contract)
 			})
 		);
