@@ -427,6 +427,10 @@ def refused(request: httpx2.Request) -> httpx2.Response:
     raise httpx2.ConnectError(f"{request.url} {SECRET}", request=request)
 
 
+def no_connection(request: httpx2.Request) -> httpx2.Response:
+    raise httpx2.ConnectTimeout(f"{request.url} {SECRET}", request=request)
+
+
 def refused_by_the_proxy(request: httpx2.Request) -> httpx2.Response:
     raise httpx2.ProxyError(f"407 http://user:{SECRET}@proxy.example", request=request)
 
@@ -436,6 +440,7 @@ def refused_by_the_proxy(request: httpx2.Request) -> httpx2.Response:
     [
         (untrusted, "the TLS certificate was not accepted"),
         (refused, "cannot connect"),
+        (no_connection, "no connection in time"),
         (refused_by_the_proxy, "request failed: ProxyError"),
     ],
 )
@@ -455,17 +460,6 @@ def test_the_text_names_the_service_where_it_is_given() -> None:
     failure = httpx2.ConnectError("refused")
     assert failure_text(failure, "Meilisearch") == "cannot reach Meilisearch: cannot connect"
     assert failure_text(failure) == "cannot connect"
-
-
-@pytest.mark.parametrize("ask", [openai, anthropic, embeddings])
-async def test_a_model_nobody_connects_to_is_not_said_to_have_had_the_whole_time(
-    ask: Callable[[Transport], Awaitable[None]],
-) -> None:
-    def silent(request: httpx2.Request) -> httpx2.Response:
-        raise httpx2.ConnectTimeout("no answer", request=request)
-
-    with pytest.raises(Exception, match=r"^cannot reach model\.example: no answer in time$"):
-        await ask(httpx2.MockTransport(silent))
 
 
 # --- one place that makes them --------------------------------------------------------------------

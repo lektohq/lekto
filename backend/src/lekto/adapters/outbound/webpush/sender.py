@@ -24,7 +24,7 @@ from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-from lekto.adapters.outbound.http_client import async_client, failure_text
+from lekto.adapters.outbound.http_client import NO_ANSWER, async_client, failure_text
 from lekto.core.domain.encoding import base64url, from_base64url
 from lekto.core.domain.json_value import compact_json
 from lekto.core.domain.push import PushDevice, PushMessage
@@ -142,7 +142,7 @@ class WebPushSender(PushSender):
                 async with async_client(TIMEOUT, self._transport, proxy=True) as client:
                     response = await client.post(device.endpoint, content=body, headers=headers)
                     status = response.status_code
-        except TimeoutError, httpx2.TimeoutException:
+        except NO_ANSWER:
             error = f"no answer within {TIMEOUT:g} seconds"
         except httpx2.HTTPError as failure:
             error = failure_text(failure)

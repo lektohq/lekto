@@ -22,7 +22,7 @@ import time
 
 import httpx2
 
-from lekto.adapters.outbound.http_client import async_client, failure_text
+from lekto.adapters.outbound.http_client import NO_ANSWER, async_client, failure_text
 from lekto.adapters.outbound.http_client.resolver import (
     NotPublicError,
     Resolver,
@@ -87,7 +87,7 @@ class HttpWebhookSender(WebhookSender):
             error = REFUSED
         except _UnresolvedError:
             error = UNRESOLVED
-        except TimeoutError, httpx2.TimeoutException:
+        except NO_ANSWER:
             error = f"no answer within {limit:g} seconds"
         except httpx2.HTTPError as failure:
             error = failure_text(failure)

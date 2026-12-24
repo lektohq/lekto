@@ -36,7 +36,7 @@ from uuid import UUID
 
 import httpx2
 
-from lekto.adapters.outbound.http_client import async_client, excerpt, failure_text
+from lekto.adapters.outbound.http_client import NO_ANSWER, async_client, excerpt, failure_text
 from lekto.adapters.outbound.languages import stop_words, synonyms, words
 from lekto.core.domain.errors import SearchIndexError, SearchUnavailableError
 from lekto.core.domain.ids import DocumentId, FieldId
@@ -621,7 +621,7 @@ class MeilisearchIndex(SearchIndex):
     async def _send(self, method: str, path: str, **arguments: Any) -> httpx2.Response:
         try:
             response = await self._client.request(method, path, **arguments)
-        except httpx2.TimeoutException:
+        except NO_ANSWER:
             raise SearchUnavailableError("Meilisearch did not answer in time") from None
         except httpx2.HTTPError as failure:
             raise SearchUnavailableError(failure_text(failure, "Meilisearch")) from None

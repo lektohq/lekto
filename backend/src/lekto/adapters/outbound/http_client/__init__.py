@@ -10,7 +10,7 @@ Why it is built so: `.knowledge/architecture/security-baseline.md`.
 
 import ssl
 from collections.abc import Mapping
-from typing import Any, TypedDict
+from typing import Any, Final, TypedDict
 from urllib.parse import urlsplit
 
 import httpx2
@@ -19,6 +19,9 @@ EXCERPT = 300
 """Characters of a service's error message kept in an error."""
 CONNECT_TIMEOUT = 5.0
 """Seconds to connect, within a request's limit."""
+NO_ANSWER: Final = (TimeoutError, httpx2.ReadTimeout, httpx2.WriteTimeout, httpx2.PoolTimeout)
+"""What ends a request whose time ran out, but for `ConnectTimeout`: there no connection came in
+the time for it, long before the time for the answer was over (`describe_failure`)."""
 
 
 class CertificatesError(httpx2.TransportError):
@@ -102,6 +105,8 @@ def describe_failure(failure: httpx2.HTTPError) -> str:
         if isinstance(cause, ssl.SSLError):
             return "TLS handshake failed"
         cause = cause.__cause__ or cause.__context__
+    if isinstance(failure, httpx2.ConnectTimeout):
+        return "no connection in time"
     if isinstance(failure, httpx2.TimeoutException):
         return "no answer in time"
     if isinstance(failure, httpx2.ConnectError):

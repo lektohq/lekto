@@ -26,6 +26,7 @@ from typing import Any
 import httpx2
 
 from lekto.adapters.outbound.http_client import (
+    NO_ANSWER,
     ProtocolError,
     async_client,
     endpoint_of,
@@ -114,9 +115,7 @@ class JsonClient:
         try:
             async with asyncio.timeout(self._timeout):
                 response = await self._client.post(self._url, content=body)
-        except httpx2.ConnectTimeout as failure:  # long before `timeout`
-            raise self._error(failure_text(failure, endpoint_of(self._url))) from None
-        except TimeoutError, httpx2.TimeoutException:
+        except NO_ANSWER:
             raise self._error(f"no answer within {self._timeout:g} seconds") from None
         except httpx2.HTTPError as failure:
             raise self._error(failure_text(failure, endpoint_of(self._url))) from None
