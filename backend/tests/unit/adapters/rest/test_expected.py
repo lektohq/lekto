@@ -68,22 +68,24 @@ async def test_a_series_as_the_api_gives_it(api: Api) -> None:
 
 async def test_where_a_document_stands_in_its_series(api: Api) -> None:
     owner = await api.user()
-    _, (first, middle, last) = await monthly_series(api, owner)
+    _, (_, middle, newest) = await monthly_series(api, owner)
     alone = await upload(api, auth(owner))
-    found = await api.client.get(f"{PREFIX}/documents/{middle.id}/series", headers=auth(owner))
-    place = found.json()
-    assert (place["cadence"], place["documents"], place["next_date"]) == ("monthly", 3, None)
-    assert (place["previous"]["id"], place["next"]["id"]) == (str(first.id), str(last.id))
-    newest = await api.client.get(
-        f"{PREFIX}/documents/{last.id}/series?tz=Europe/Berlin", headers=auth(owner)
+    found = await api.client.get(
+        f"{PREFIX}/documents/{newest.id}/series?tz=Europe/Berlin", headers=auth(owner)
     )
-    assert {key: newest.json()[key] for key in ("next", "next_date", "state")} == {
+    place = found.json()
+    assert place | {"previous": place["previous"]["id"]} == {
+        "cadence": "monthly",
+        "number": None,
+        "documents": 3,
+        "previous": str(middle.id),
         "next": None,
         "next_date": "2026-10-15",
+        "next_period": None,
         "state": "soon",
     }
     none = await api.client.get(f"{PREFIX}/documents/{alone}/series", headers=auth(owner))
     assert (none.status_code, none.json()) == (200, None)
     stranger = await api.user("stranger")
-    hidden = await api.client.get(f"{PREFIX}/documents/{middle.id}/series", headers=auth(stranger))
+    hidden = await api.client.get(f"{PREFIX}/documents/{newest.id}/series", headers=auth(stranger))
     assert hidden.status_code == 404

@@ -173,3 +173,12 @@ async def test_the_place_of_a_document_leaves_out_the_hidden_ones(world: World) 
     assert place is not None
     assert place.next is None and place.state is not None  # the newest of the visible ones
     assert place.previous == documents[1]
+
+
+async def test_the_place_between_two_documents_expects_none(world: World) -> None:
+    bills = await Bills.of(world)
+    first, middle, last = [await bills.add(date(2026, month, 15)) for month in (7, 8, 9)]
+    place = await world.expected.place(bills.owner, middle.id)
+    assert place is not None
+    assert (place.previous, place.next, place.state) == (first, last, None)
+    assert len(place.series.documents) == 3

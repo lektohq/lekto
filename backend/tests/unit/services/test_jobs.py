@@ -154,8 +154,9 @@ async def test_an_admin_queues_a_failed_job_again(world: World) -> None:
 
     assert (retried.job.id, retried.state, retried.retry) == (logo, JobState.DUE, None)
     assert retried.job.run_at == NOW + timedelta(minutes=1)
-    with pytest.raises(ConflictError):
+    with pytest.raises(ConflictError) as raised:
         await world.jobs.retry(Actor(admin.id), logo)
+    assert raised.value.reason.code is ReasonCode.JOB_NOT_FAILED
 
 
 async def test_the_list_pages_through_the_open_jobs_of_a_kind(world: World) -> None:

@@ -35,8 +35,9 @@ async def failed_jobs(api: Api) -> tuple[str, str, str]:
     return str(document.id), str(step), str(logo)
 
 
-async def test_every_user_sees_the_jobs_admins_their_errors(api: Api) -> None:
-    document, step, logo = await failed_jobs(api)
+async def test_every_user_reads_the_summary_and_the_list(api: Api) -> None:
+    """Who sees the error, the document and a way to retry: `services/test_jobs.py`."""
+    document, step, _ = await failed_jobs(api)
     admin, user = await api.admin(), await api.user()
 
     summary = await api.client.get(f"{PREFIX}/jobs/summary", headers=auth(user))
@@ -50,47 +51,52 @@ async def test_every_user_sees_the_jobs_admins_their_errors(api: Api) -> None:
         "failed": 1,
         "done": 0,
     }
-    assert summary.json()["last_started_at"] is not None
 
     failed = f"{PREFIX}/jobs?state=failed"
-    by_user = (await api.client.get(failed, headers=auth(user))).json()
-    by_admin = (await api.client.get(failed, headers=auth(admin))).json()
-    assert by_user["total"] == by_admin["total"] == 2
-    assert by_user["next_offset"] is None
-    seen = {item["id"]: item for item in by_admin["items"]}
-    assert seen[step]["document"] == {"id": document, "title": seen[step]["document"]["title"]}
-    assert (seen[step]["node"], seen[step]["retry"], seen[step]["error"]) == (
-        "ocr",
-        "document",
-        "broken pipeline.node",
-    )
-    assert (seen[logo]["retry"], seen[logo]["error"]) == ("job", "broken contacts.logo")
-    for item in by_user["items"]:
-        assert (item["error"], item["retry"]) == (None, None)
-    hidden = next(item for item in by_user["items"] if item["id"] == step)
-    assert (hidden["document"], hidden["document_hidden"]) == (None, True)
+    assert (await api.client.get(failed, headers=auth(user))).json()["next_offset"] is None
+    first = (await api.client.get(f"{failed}&limit=1", headers=auth(user))).json()
+    assert (len(first["items"]), first["total"], first["next_offset"]) == (1, 2, 1)
 
-    open_jobs = (await api.client.get(f"{PREFIX}/jobs", headers=auth(user))).json()
-    assert all(item["state"] in {"running", "due", "planned"} for item in open_jobs["items"])
-    page = (await api.client.get(f"{failed}&limit=1", headers=auth(user))).json()
-    assert (len(page["items"]), page["next_offset"]) == (1, 1)
+    page = (await api.client.get(failed, headers=auth(admin))).json()
+    (item,) = [item for item in page["items"] if item["id"] == step]
+    now = f"{builders.NOW:%Y-%m-%dT%H:%M:%SZ}"
+    assert item | {"document": item["document"]["id"]} == {
+        "id": step,
+        "kind": "pipeline.node",
+        "state": "failed",
+        "attempts": 1,
+        "run_at": f"{builders.NOW - timedelta(days=1):%Y-%m-%dT%H:%M:%SZ}",
+        "started_at": now,
+        "finished_at": now,
+        "document": document,
+        "document_hidden": False,
+        "node": "ocr",
+        "contact": None,
+        "error": "broken pipeline.node",
+        "retry": "document",
+    }
 
 
-async def test_an_admin_tries_a_failed_job_again(api: Api) -> None:
+async def test_without_a_state_the_list_shows_the_open_jobs(api: Api) -> None:
+    await failed_jobs(api)
+    async with api.container.unit_of_work() as uow:
+        waiting = await uow.jobs.enqueue("search.index", {}, run_at=builders.NOW)
+        await uow.commit()
+    listed = (await api.client.get(f"{PREFIX}/jobs", headers=auth(await api.user()))).json()
+    assert [(item["id"], item["state"]) for item in listed["items"]] == [(str(waiting), "due")]
+
+
+async def test_a_retry_answers_the_queued_job_or_why_not(api: Api) -> None:
     _, step, logo = await failed_jobs(api)
     admin, user = await api.admin(), await api.user()
 
-    assert (
-        await api.client.post(f"{PREFIX}/jobs/{logo}/retry", headers=auth(user))
-    ).status_code == 403
+    refused = await api.client.post(f"{PREFIX}/jobs/{logo}/retry", headers=auth(user))
+    assert refused.status_code == 403
     in_document = await api.client.post(f"{PREFIX}/jobs/{step}/retry", headers=auth(admin))
     assert in_document.status_code == 409
     assert in_document.json()["reason"]["code"] == "job_retry_in_document"
     retried = await api.client.post(f"{PREFIX}/jobs/{logo}/retry", headers=auth(admin))
-    assert retried.status_code == 200
-    assert (retried.json()["state"], retried.json()["attempts"]) == ("due", 0)
-    again = await api.client.post(f"{PREFIX}/jobs/{logo}/retry", headers=auth(admin))
-    assert (again.status_code, again.json()["reason"]["code"]) == (409, "job_not_failed")
+    assert (retried.status_code, retried.json()["state"]) == (200, "due")
 
 
 async def test_the_durations_of_the_done_jobs(api: Api) -> None:
