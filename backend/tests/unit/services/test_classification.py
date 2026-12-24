@@ -63,7 +63,7 @@ from lekto.core.domain.pipeline import (
     ProcessingStatus,
 )
 from lekto.core.domain.reading import PageReading, PageWords, reading_to_json, readings_to_json
-from lekto.core.domain.reasons import ReasonCode, because, written
+from lekto.core.domain.reasons import Reason, ReasonCode, because, written
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.users import Role
 from lekto.core.domain.verdict import FactsView, judge_contact
@@ -226,8 +226,8 @@ async def test_two_unfit_answers_fail_the_signal(world: World) -> None:
     injected = proposal() | {"space": "Shared", "owner": "mallory"}
     result = await signal_step(world, model(injected)).run(await document_with(world))
     assert result.outcome is Outcome.FAILED
-    assert result.reason == (
-        "the model's answer does not fit the schema: the answer: unexpected owner, space"
+    assert result.reasons == (
+        because(ReasonCode.ANSWER_UNFIT, detail="the answer: unexpected owner, space"),
     )
     assert output(result)["attempts"] == 2
     assert len(output(result)["answers"]) == 2
@@ -468,9 +468,8 @@ async def test_an_unknown_contact_is_proposed_as_new(world: World) -> None:
     assert contact.suggestion is None
     assert result.changes.contact_id is UNSET
     assert result.result.outcome is Outcome.UNCERTAIN
-    assert (result.result.reason or "").startswith(
-        "contact: no contact matches 'Elektro Huber'; a new contact is proposed"
-    )
+    new = because(ReasonCode.CONTACT_NEW_PROPOSED, sender="Elektro Huber")
+    assert result.result.reasons[0] == new.for_field("contact")
 
 
 async def test_a_contact_absent_from_the_text_is_only_suggested(
@@ -479,7 +478,7 @@ async def test_a_contact_absent_from_the_text_is_only_suggested(
     result = await classify(world, proposal(sender={"value": "AOK Bayern", "evidence": None}))
     contact = checks(result.result)["contact"]
     assert contact.outcome is Outcome.UNCERTAIN
-    assert contact.reason == "the contact 'AOK Bayern' does not appear in the text"
+    assert contact.reasons == (because(ReasonCode.CONTACT_NOT_IN_TEXT, contact="AOK Bayern"),)
     assert contact.suggestion == str(seeded.contacts["AOK Bayern"].id)
     assert contact.confidence < builders.THRESHOLDS.accept
 
@@ -491,8 +490,12 @@ async def test_a_similar_contact_is_suggested(world: World, seeded: Seeded) -> N
     contact = checks(result.result)["contact"]
     assert contact.outcome is Outcome.UNCERTAIN
     assert contact.suggestion == str(seeded.contacts["Stadtwerke Musterstadt GmbH"].id)
-    assert contact.reason == (
-        "'Stadtwerk Musterstadt Netz' is only similar to the contact 'Stadtwerke Musterstadt GmbH'"
+    assert contact.reasons == (
+        because(
+            ReasonCode.SENDER_ONLY_SIMILAR,
+            sender="Stadtwerk Musterstadt Netz",
+            contact="Stadtwerke Musterstadt GmbH",
+        ),
     )
     thresholds = builders.THRESHOLDS
     assert thresholds.suggest <= contact.confidence < thresholds.accept
@@ -507,7 +510,9 @@ async def test_the_contact_itself_must_be_named(world: World, seeded: Seeded) ->
     contact = checks(result.result)["contact"]
     assert contact.outcome is Outcome.UNCERTAIN
     assert contact.suggestion == str(seeded.contacts["Stadtwerke Musterstadt GmbH"].id)
-    assert contact.reason == "the contact 'Stadtwerke Musterstadt GmbH' does not appear in the text"
+    assert contact.reasons == (
+        because(ReasonCode.CONTACT_NOT_IN_TEXT, contact="Stadtwerke Musterstadt GmbH"),
+    )
 
 
 async def test_ambiguous_contacts_are_uncertain(world: World) -> None:
@@ -516,7 +521,7 @@ async def test_ambiguous_contacts_are_uncertain(world: World) -> None:
     result = await classify(world, proposal(sender={"value": "Muster", "evidence": None}), text)
     contact = checks(result.result)["contact"]
     assert contact.outcome is Outcome.UNCERTAIN
-    assert contact.reason == "'Muster' matches several contacts"
+    assert contact.reasons == (because(ReasonCode.SENDER_MATCHES_SEVERAL, sender="Muster"),)
 
 
 async def test_an_identifier_in_the_text_backs_the_contact(world: World, seeded: Seeded) -> None:
@@ -538,7 +543,7 @@ async def test_an_identifier_in_the_text_backs_the_contact(world: World, seeded:
 @pytest.mark.usefixtures("seeded")
 async def test_no_contact(world: World) -> None:
     result = await classify(world, proposal(sender={"value": None, "evidence": None}))
-    assert checks(result.result)["contact"].reason == "no contact recognised"
+    assert checks(result.result)["contact"].reasons == (because(ReasonCode.CONTACT_NONE),)
 
 
 @pytest.mark.usefixtures("seeded")
@@ -580,29 +585,29 @@ async def test_tags_set_by_hand_are_neither_listed_nor_set(world: World, seeded:
 @pytest.mark.parametrize(
     ("value", "evidence", "reason", "suggestion"),
     [
-        ("2026-03-31", None, "no quoted passage", "2026-03-31"),
+        ("2026-03-31", None, because(ReasonCode.QUOTE_MISSING), "2026-03-31"),
         (
             "2026-03-30",
             "Musterstadt, 31.03.2026",
-            "the quoted passage does not show the value",
+            because(ReasonCode.QUOTE_WITHOUT_VALUE),
             "2026-03-30",
         ),
         (
             "2026-03-31",
             "31.03.2025",
-            "the quoted passage does not appear in the text",
+            because(ReasonCode.QUOTE_NOT_IN_TEXT),
             "2026-03-31",
         ),
-        ("31.13.2026", None, "'31.13.2026' is not a date", None),
-        ("2026-02-30", None, "'2026-02-30' is not a date", None),
-        ("1850-03-31", None, "1850-03-31 is not plausible", None),
-        ("2030-03-31", None, "2030-03-31 is not plausible", None),
-        (None, None, "no date recognised", None),
+        ("31.13.2026", None, because(ReasonCode.NOT_A_DATE, value="31.13.2026"), None),
+        ("2026-02-30", None, because(ReasonCode.NOT_A_DATE, value="2026-02-30"), None),
+        ("1850-03-31", None, because(ReasonCode.DATE_IMPLAUSIBLE, date="1850-03-31"), None),
+        ("2030-03-31", None, because(ReasonCode.DATE_IMPLAUSIBLE, date="2030-03-31"), None),
+        (None, None, because(ReasonCode.DATE_NONE), None),
     ],
 )
 @pytest.mark.usefixtures("seeded")
 async def test_uncertain_dates(
-    world: World, value: str | None, evidence: str | None, reason: str, suggestion: str | None
+    world: World, value: str | None, evidence: str | None, reason: Reason, suggestion: str | None
 ) -> None:
     text = INVOICE + "\nGültig bis 31.03.2030, gegründet 31.03.1850\n"
     result = await classify(
@@ -610,7 +615,7 @@ async def test_uncertain_dates(
     )
     check = checks(result.result)["document_date"]
     assert check.outcome is Outcome.UNCERTAIN
-    assert check.reason == reason
+    assert check.reasons == (reason,)
     assert check.suggestion == suggestion
     assert result.changes.document_date is UNSET
 
@@ -627,7 +632,7 @@ async def test_nothing_recognised_fails(world: World) -> None:
     result = await judge(world, await document_with(world), FakeLanguageModel())
     assert isinstance(result, NodeResult)
     assert result.outcome is Outcome.FAILED
-    assert result.reason == "nothing recognised: no contact, document type or date"
+    assert result.reasons == (because(ReasonCode.NOTHING_RECOGNISED),)
 
 
 @pytest.mark.usefixtures("seeded")
@@ -638,9 +643,10 @@ async def test_without_a_model_a_person_classifies(world: World) -> None:
     assert outcome.result.model_version == "judge"
     assert outcome.result.input == {"signals": {"signal_facts": "facts", "signal_llm": "abstained"}}
     found = checks(outcome.result)
-    assert found["contact"].reason == "no contact recognised (the language model did not answer)"
-    assert found["document_date"].reason == (
-        f"no date recognised: the language model gave none ({NO_MODEL})"
+    assert found["contact"].reasons == (because(ReasonCode.CONTACT_NONE_NO_MODEL),)
+    no_model = because(ReasonCode.NO_LANGUAGE_MODEL).to_json()
+    assert found["document_date"].reasons == (
+        because(ReasonCode.DATE_NONE_FROM_MODEL, why=no_model),
     )
     assert outcome.changes == DocumentChanges()
 
@@ -730,13 +736,13 @@ async def test_verified_fields_are_applied(world: World) -> None:
                 }
             },
             "Rechnungsbetrag",
-            "'Rechnungsbetrag': the quoted passage does not show the value",
+            because(ReasonCode.QUOTE_WITHOUT_VALUE).about("Rechnungsbetrag"),
             {"amount": "99.99", "currency": "EUR"},
         ),
         (
             {"a3": {"value": {"amount": "84.20", "currency": "EUR"}, "evidence": None}},
             "Rechnungsbetrag",
-            "'Rechnungsbetrag': no quoted passage",
+            because(ReasonCode.QUOTE_MISSING).about("Rechnungsbetrag"),
             {"amount": "84.20", "currency": "EUR"},
         ),
         (
@@ -747,61 +753,63 @@ async def test_verified_fields_are_applied(world: World) -> None:
                 }
             },
             "Rechnungsbetrag",
-            "'Rechnungsbetrag': the currency USD does not appear in the text",
+            because(ReasonCode.CURRENCY_NOT_IN_TEXT, currency="USD").about("Rechnungsbetrag"),
             {"amount": "84.20", "currency": "USD"},
         ),
         (
             {"a3": {"value": "zwölf Euro", "evidence": None}},
             "Rechnungsbetrag",
-            "'zwölf Euro' is not a valid value of 'Rechnungsbetrag' (amount)",
+            because(
+                ReasonCode.VALUE_INVALID, value="zwölf Euro", field="Rechnungsbetrag", type="amount"
+            ),
             None,
         ),
         (
             {"a4": {"value": None, "evidence": None}},
             "Rechnungsnummer",
-            "'Rechnungsnummer' was not found",
+            because(ReasonCode.FIELD_NOT_FOUND, field="Rechnungsnummer"),
             None,
         ),
         (
             {"a4": {"value": "R-2026-0816", "evidence": "Rechnung Nr. R-2026-0815"}},
             "Rechnungsnummer",
-            "'Rechnungsnummer': the quoted passage does not show the value",
+            because(ReasonCode.QUOTE_WITHOUT_VALUE).about("Rechnungsnummer"),
             "R-2026-0816",
         ),
         (
             {"a4": {"value": "R-2026-0815", "evidence": "Rechnung Nr. R-2026-0815 vom"}},
             "Rechnungsnummer",
-            "'Rechnungsnummer': the quoted passage does not appear in the text",
+            because(ReasonCode.QUOTE_NOT_IN_TEXT).about("Rechnungsnummer"),
             "R-2026-0815",
         ),
         (
             {"a2": {"value": "2026-04-16", "evidence": "Zahlbar bis 15.04.2026."}},
             "Fällig am",
-            "'Fällig am': the quoted passage does not show the value",
+            because(ReasonCode.QUOTE_WITHOUT_VALUE).about("Fällig am"),
             "2026-04-16",
         ),
         (
             {"a1": {"value": True, "evidence": None}},
             "Bezahlt",
-            "'Bezahlt': no quoted passage",
+            because(ReasonCode.QUOTE_MISSING).about("Bezahlt"),
             True,
         ),
         (
             {"a1": {"value": True, "evidence": "Nr."}},
             "Bezahlt",
-            "'Bezahlt': the quoted passage is too short to show the value",
+            because(ReasonCode.QUOTE_TOO_SHORT).about("Bezahlt"),
             True,
         ),
         (
             {"a1": {"value": True, "evidence": "31"}},
             "Bezahlt",
-            "'Bezahlt': the quoted passage does not appear in the text",
+            because(ReasonCode.QUOTE_NOT_IN_TEXT).about("Bezahlt"),
             True,
         ),
         (
             {"a4": {"value": "R-2026", "evidence": "Rechnung Nr. R-2026-0815"}},
             "Rechnungsnummer",
-            "'Rechnungsnummer': the quoted passage does not show the value",
+            because(ReasonCode.QUOTE_WITHOUT_VALUE).about("Rechnungsnummer"),
             "R-2026",
         ),
         (
@@ -812,18 +820,18 @@ async def test_verified_fields_are_applied(world: World) -> None:
                 }
             },
             "Rechnungsbetrag",
-            "'Rechnungsbetrag': the currency BIS does not appear in the text",
+            because(ReasonCode.CURRENCY_NOT_IN_TEXT, currency="BIS").about("Rechnungsbetrag"),
             {"amount": "84.20", "currency": "BIS"},
         ),
     ],
 )
 async def test_uncertain_fields(
-    world: World, answer: dict[str, Any], name: str, reason: str, suggestion: object
+    world: World, answer: dict[str, Any], name: str, reason: Reason, suggestion: object
 ) -> None:
     seeded, result = await extract(world, extraction(**answer))
     check = field_check(seeded, result, name)
     assert check.outcome is Outcome.UNCERTAIN
-    assert check.reason == reason
+    assert check.reasons == (reason,)
     assert check.suggestion == suggestion
     assert seeded.fields[name].id not in result.changes.fields
     assert result.result.outcome is Outcome.UNCERTAIN
@@ -838,7 +846,7 @@ async def test_a_date_equal_to_the_document_date_is_only_suggested(
     result = await read_fields(world, document, answer)
     check = field_check(seeded, result, "Fällig am")
     assert check.outcome is Outcome.UNCERTAIN
-    assert check.reason == "'Fällig am': the same date as the document date"
+    assert check.reasons == (because(ReasonCode.SAME_AS_DOCUMENT_DATE).about("Fällig am"),)
     assert check.suggestion == "2026-03-31"
     assert seeded.fields["Fällig am"].id not in result.changes.fields
 
@@ -945,7 +953,8 @@ async def test_an_amount_without_any_currency_in_the_text_is_in_the_default_one(
             Decimal("2987.45"), currency
         )
     else:
-        assert (check.reason or "").endswith("does not appear in the text")
+        not_shown = because(ReasonCode.CURRENCY_NOT_IN_TEXT, currency="EUR")
+        assert check.reasons == (not_shown.about("Rechnungsbetrag"),)
 
 
 @pytest.mark.parametrize(
@@ -1012,7 +1021,7 @@ async def test_a_long_number_the_model_gives_with_an_exponent_is_no_value(
     )
     check = field_check(seeded, result, "Rechnungsbetrag")
     assert check.outcome is Outcome.UNCERTAIN
-    assert "is not a valid value" in (check.reason or "")
+    assert [reason.code for reason in check.reasons] == [ReasonCode.VALUE_INVALID]
     assert check.suggestion is None
     assert seeded.fields["Rechnungsbetrag"].id not in result.changes.fields
 
@@ -1031,20 +1040,20 @@ Netto-Verdienst 310,00 EUR
     ("value", "evidence", "reason"),
     [
         # The label alone, the value from a fragment ten lines below.
-        ("620,00 EUR", "Gesamt-Brutto", "the quoted passage does not show the value"),
-        ("620,00 EUR", "620", "the quoted passage does not show the value"),
-        ("620,00 EUR", None, "no quoted passage"),
+        ("620,00 EUR", "Gesamt-Brutto", because(ReasonCode.QUOTE_WITHOUT_VALUE)),
+        ("620,00 EUR", "620", because(ReasonCode.QUOTE_WITHOUT_VALUE)),
+        ("620,00 EUR", None, because(ReasonCode.QUOTE_MISSING)),
         ("310,00 EUR", "Netto-Verdienst 310,00 EUR", None),
     ],
 )
 async def test_the_quoted_passage_must_show_the_value(
-    world: World, value: str, evidence: str | None, reason: str | None
+    world: World, value: str, evidence: str | None, reason: Reason | None
 ) -> None:
     seeded, result = await extract(
         world, extraction(a3={"value": value, "evidence": evidence}), BROKEN_SCAN
     )
     check = field_check(seeded, result, "Rechnungsbetrag")
-    assert check.reason == (None if reason is None else f"'Rechnungsbetrag': {reason}")
+    assert check.reasons == (() if reason is None else (reason.about("Rechnungsbetrag"),))
     assert check.ok is (reason is None)
 
 
@@ -1057,9 +1066,13 @@ def recognised(*readings: PageReading) -> NodeResult:
     ("readings", "located", "reason"),
     [
         # The quote's page: a broken scan, 10 % of its words unsure.
-        ((PageReading(1, 224, 23),), 1, "page 1 was poorly read (10% of its words unsure)"),
+        ((PageReading(1, 224, 23),), 1, because(ReasonCode.PAGE_POORLY_READ, page=1, share=0.1027)),
         ((PageReading(1, 224, 23), PageReading(2, 400, 8)), 2, None),  # the quote on a good page
-        ((PageReading(1, 224, 23), PageReading(2, 400, 8)), None, "page 1 was poorly read"),
+        (
+            (PageReading(1, 224, 23), PageReading(2, 400, 8)),
+            None,
+            because(ReasonCode.PAGE_POORLY_READ, page=1, share=0.1027),
+        ),
         ((PageReading(1, 409, 8),), None, None),  # a good scan
         ((), None, None),  # text of its own, or recognised before readings
     ],
@@ -1069,7 +1082,7 @@ async def test_a_value_on_a_poorly_read_page_is_only_suggested(
     seeded: Seeded,
     readings: tuple[PageReading, ...],
     located: int | None,
-    reason: str | None,
+    reason: Reason | None,
 ) -> None:
     document = await document_with(world, INVOICE, seeded.types["Rechnung"])
     await record(world, document, Node.OCR, recognised(*readings))
@@ -1084,7 +1097,7 @@ async def test_a_value_on_a_poorly_read_page_is_only_suggested(
     if reason is None:
         assert amount.ok
         return
-    assert (amount.reason or "").startswith(f"'Rechnungsbetrag': {reason}")
+    assert amount.reasons == (reason.about("Rechnungsbetrag"),)
     assert amount.suggestion == {"amount": "84.20", "currency": "EUR"}
     assert seeded.fields["Rechnungsbetrag"].id not in result.changes.fields
 
@@ -1099,7 +1112,7 @@ async def test_the_document_date_on_a_poorly_read_page_is_only_suggested(world: 
     result = await judge(world, document, model(proposal()))
     assert isinstance(result, MetadataResult)
     check = checks(result.result)["document_date"]
-    assert check.reason == "page 1 was poorly read (10% of its words unsure)"
+    assert check.reasons == (because(ReasonCode.PAGE_POORLY_READ, page=1, share=0.1027),)
     assert check.suggestion == "2026-03-31"
     assert result.changes.document_date is UNSET
 
@@ -1115,7 +1128,7 @@ async def test_the_readings_are_those_of_the_latest_ocr_that_made_a_text(world: 
     result = await judge(world, document, model(proposal()))
     assert isinstance(result, MetadataResult)
     check = checks(result.result)["document_date"]
-    assert check.reason == "page 1 was poorly read (10% of its words unsure)"
+    assert check.reasons == (because(ReasonCode.PAGE_POORLY_READ, page=1, share=0.1027),)
 
 
 # --- how sure the reading is: content, the value's surroundings, its own words ---------------
@@ -1123,7 +1136,7 @@ async def test_the_readings_are_those_of_the_latest_ocr_that_made_a_text(world: 
 PAYSLIP_DATE: JsonObject = {"value": "2022-06-24", "evidence": "Datum «oso: see 24.06.2022"}
 AROUND_HEADER = {"Personalnummer": 30, "Brutto/Netto-Bezüge": 40, "004711": 50}
 """Three words of the header around the pay slip's date, read unsure."""
-AROUND_THE_DATE = "the text around the value was poorly read (3 of 20 content words unsure)"
+AROUND_THE_DATE = because(ReasonCode.SURROUNDINGS_POORLY_READ, unsure=3, words=20)
 
 
 async def scanned(
@@ -1181,14 +1194,14 @@ async def test_a_date_read_sure_among_noise_is_applied(world: World) -> None:
 async def test_a_page_read_before_content_was_counted_keeps_the_old_rule(world: World) -> None:
     _, document = await scanned(world, counted=False, kept=False)
     check = await judged_date(world, document)
-    assert check.reason == "page 1 was poorly read (10% of its words unsure)"
+    assert check.reasons == (because(ReasonCode.PAGE_POORLY_READ, page=1, share=0.097),)
     assert check.suggestion == "2022-06-24"
 
 
 async def test_a_date_read_unsure_on_a_well_read_page_is_only_suggested(world: World) -> None:
     _, document = await scanned(world, scan(PAYSLIP, {"24.06.2022": 30}))
     check = await judged_date(world, document)
-    assert check.reason == "the value was read unsure (30%)"
+    assert check.reasons == (because(ReasonCode.VALUE_READ_UNSURE, unsure=30),)
     assert check.suggestion == "2022-06-24" and check.value is None
 
 
@@ -1223,7 +1236,7 @@ async def test_the_poorly_read_place_names_itself_first(world: World) -> None:
     unsure = {"24.06.2022": 30, **AROUND_HEADER}
     _, document = await scanned(world, scan(BAD_TABLE, unsure))
     check = await judged_date(world, document)
-    assert check.reason == AROUND_THE_DATE  # before the value's own 30 %
+    assert check.reasons == (AROUND_THE_DATE,)  # before the value's own 30 %
 
 
 @pytest.mark.usefixtures("seeded")
@@ -1262,7 +1275,7 @@ async def test_reprocessing_after_the_ocr_judges_the_kept_words_again(world: Wor
     )
     await pipeline.reprocess_from(Actor(owner.id), document.id, Node.JUDGE)
     await world.drain(pipeline)
-    assert (await date_check()).reason == AROUND_THE_DATE
+    assert (await date_check()).reasons == (AROUND_THE_DATE,)
     assert len(ocr.calls) == 1
 
 
@@ -1288,7 +1301,7 @@ async def test_without_the_value_s_words_the_page_decides_by_its_content(
 ) -> None:
     _, document = await scanned(world, BAD_TABLE, kept=kept, on_page=on_page)
     check = await judged_date(world, document, located=located)
-    assert check.reason == "page 1 was poorly read (9% of its content words unsure)"
+    assert check.reasons == (because(ReasonCode.PAGE_POORLY_READ_CONTENT, page=1, share=0.0918),)
     assert check.suggestion == "2022-06-24"
 
 
@@ -1303,7 +1316,7 @@ async def test_words_that_do_not_show_the_value_leave_the_page_to_decide(world: 
     )
     _, document = await scanned(world, BAD_TABLE, read=read)
     check = await judged_date(world, document)
-    assert check.reason == "page 1 was poorly read (9% of its content words unsure)"
+    assert check.reasons == (because(ReasonCode.PAGE_POORLY_READ_CONTENT, page=1, share=0.0918),)
 
 
 async def test_a_value_whose_quote_has_no_place_is_found_among_the_words(world: World) -> None:
@@ -1317,7 +1330,7 @@ async def test_a_value_whose_quote_has_no_place_is_found_among_the_words(world: 
 async def test_a_value_found_among_the_words_must_be_read_sure(world: World) -> None:
     _, document = await scanned(world, scan(PAYSLIP, {"24.06.2022": 30}))
     check = await judged_date(world, document, located=False)
-    assert check.reason == "the value was read unsure (30%)"
+    assert check.reasons == (because(ReasonCode.VALUE_READ_UNSURE, unsure=30),)
 
 
 async def test_a_value_standing_twice_without_a_place_leaves_the_page_to_decide(
@@ -1332,7 +1345,7 @@ async def test_a_value_standing_twice_without_a_place_leaves_the_page_to_decide(
     )
     _, document = await scanned(world, BAD_TABLE, read=read)
     check = await judged_date(world, document, located=False)
-    assert check.reason is not None and check.reason.startswith("page 1 was poorly read")
+    assert check.reasons == (because(ReasonCode.PAGE_POORLY_READ_CONTENT, page=1, share=0.0914),)
 
 
 class TwoPlaces(FakeTextLocator):
@@ -1373,19 +1386,19 @@ RECEIPT = (
 @pytest.mark.parametrize(
     ("lines", "reason"),
     [
-        (RECEIPT, "page 1 was poorly read (11% of its content words unsure)"),  # 2 of 19
+        (RECEIPT, because(ReasonCode.PAGE_POORLY_READ_CONTENT, page=1, share=0.1053)),  # 2 of 19
         (scan(RECEIPT, {"erhalten": 93, "Musterladen": 93}), None),
     ],
 )
 async def test_with_too_few_words_around_the_value_the_page_decides(
-    world: World, lines: tuple[ScanLine, ...], reason: str | None
+    world: World, lines: tuple[ScanLine, ...], reason: Reason | None
 ) -> None:
     """A receipt of 19 content words: 18 besides the date are too few for its surroundings."""
     _, document = await scanned(world, lines)
     text = "\n".join(line.text for line in lines)
     date_check: JsonObject = {"value": "2022-06-24", "evidence": "Datum 24.06.2022"}
     check = await judged_date(world, document, text=text, date_check=date_check)
-    assert check.reason == reason
+    assert check.reasons == (() if reason is None else (reason,))
     assert check.ok is (reason is None)
 
 
@@ -1399,7 +1412,9 @@ async def test_an_amount_read_unsure_on_a_well_read_page_is_only_suggested(world
     seeded, document = await scanned(world)
     result = await extracted(world, document, "412.33", "Lohnsteuer 412,33")
     check = field_check(seeded, result, "Rechnungsbetrag")
-    assert check.reason == "'Rechnungsbetrag': the value was read unsure (31%)"
+    assert check.reasons == (
+        because(ReasonCode.VALUE_READ_UNSURE, unsure=31).about("Rechnungsbetrag"),
+    )
     assert check.suggestion == {"amount": "412.33", "currency": "EUR"}
     assert seeded.fields["Rechnungsbetrag"].id not in result.changes.fields
 
@@ -1408,9 +1423,8 @@ async def test_an_amount_read_sure_in_a_badly_read_table_is_only_suggested(world
     seeded, document = await scanned(world, BAD_TABLE)
     result = await extracted(world, document, "317.22", "Rentenversicherung 9,30 % 317,22")
     check = field_check(seeded, result, "Rechnungsbetrag")
-    assert check.reason == (
-        "'Rechnungsbetrag': the text around the value was poorly read"
-        " (9 of 20 content words unsure)"
+    assert check.reasons == (
+        because(ReasonCode.SURROUNDINGS_POORLY_READ, unsure=9, words=20).about("Rechnungsbetrag"),
     )
     assert check.suggestion == {"amount": "317.22", "currency": "EUR"}
 
@@ -1427,9 +1441,11 @@ async def test_an_amount_read_sure_is_applied_also_when_it_is_misread(world: Wor
     )
 
 
-@pytest.mark.parametrize(("confidence", "reason"), [(93, None), (45, "read unsure (45%)")])
+@pytest.mark.parametrize(
+    ("confidence", "reason"), [(93, None), (45, because(ReasonCode.VALUE_READ_UNSURE, unsure=45))]
+)
 async def test_a_period_is_matched_as_the_quote_check_reads_it(
-    world: World, confidence: int, reason: str | None
+    world: World, confidence: int, reason: Reason | None
 ) -> None:
     seeded, document = await scanned(world, scan(PAYSLIP, {"Juni": confidence}))
     period = builders.field(
@@ -1456,7 +1472,7 @@ async def test_a_period_is_matched_as_the_quote_check_reads_it(
     if reason is None:
         assert check.ok and check.value == {"start": "2022-06-01", "end": "2022-06-30"}
     else:
-        assert check.reason == f"'Bezugszeitraum': the value was {reason}"
+        assert check.reasons == (reason.about("Bezugszeitraum"),)
 
 
 async def test_values_are_read_as_written_in_german(world: World) -> None:
@@ -1497,7 +1513,7 @@ async def test_fields_without_a_model(world: World, seeded: Seeded) -> None:
     assert isinstance(outcome, MetadataResult)
     assert outcome.result.outcome is Outcome.UNCERTAIN
     number = field_check(seeded, outcome, "Rechnungsnummer")
-    assert number.reason == f"'Rechnungsnummer' was not read: {NO_MODEL}"
+    assert number.reasons == (because(ReasonCode.FIELD_NOT_READ_NO_MODEL, field="Rechnungsnummer"),)
     assert field_check(seeded, outcome, "Bezahlt").ok
     assert outcome.changes.fields == {}
 
@@ -1546,7 +1562,9 @@ async def test_a_field_set_by_hand_is_never_asked_for(world: World, seeded: Seed
     assert "Rechnungsnummer" not in request.task and "Bezahlt" not in request.task
     assert outcome.result.outcome is Outcome.OK
     check = field_check(seeded, outcome, "Rechnungsnummer")
-    assert check.ok and check.reason == "'Rechnungsnummer' is set by hand"
+    assert check.ok and check.reasons == (
+        because(ReasonCode.FIELD_SET_BY_HAND, field="Rechnungsnummer"),
+    )
     assert number.id not in outcome.changes.fields and paid.id not in outcome.changes.fields
 
 
@@ -1566,7 +1584,9 @@ async def test_a_new_version_leaves_a_field_set_by_hand_as_it_is(
     answer: JsonObject = {"fields": {"a1": given["a1"], "a2": given["a2"], "a3": given["a3"]}}
     outcome = await read_fields(world, document, answer)
     check = field_check(seeded, outcome, "Rechnungsnummer")
-    assert check.ok and check.reason == "'Rechnungsnummer' is set by hand"
+    assert check.ok and check.reasons == (
+        because(ReasonCode.FIELD_SET_BY_HAND, field="Rechnungsnummer"),
+    )
     assert number.id not in outcome.changes.fields
 
 
@@ -1728,8 +1748,8 @@ async def test_judging_again_asks_for_no_field(world: World, seeded: Seeded, web
     async with world.uow() as uow:
         assert await uow.tasks.list_for_run(document.id, Node.FIELDS, 1) == []
     assert outcome.result.outcome is Outcome.UNCERTAIN
-    assert field_check(seeded, outcome, "Rechnungsnummer").reason == (
-        "'Rechnungsnummer' was not found"
+    assert field_check(seeded, outcome, "Rechnungsnummer").reasons == (
+        because(ReasonCode.FIELD_NOT_FOUND, field="Rechnungsnummer"),
     )
     assert outcome.changes.fields == {seeded.fields["Bezahlt"].id: True}
 
@@ -1742,7 +1762,9 @@ async def test_an_optional_field_the_model_misreads_is_uncertain(
     outcome = await read_fields(world, document, extraction())
     paid = field_check(seeded, outcome, "Bezahlt")
     assert paid.outcome is Outcome.UNCERTAIN
-    assert paid.reason == "'vielleicht' is not a valid value of 'Bezahlt' (boolean)"
+    assert paid.reasons == (
+        because(ReasonCode.VALUE_INVALID, value="vielleicht", field="Bezahlt", type="boolean"),
+    )
     assert outcome.result.outcome is Outcome.UNCERTAIN
 
 
@@ -1762,10 +1784,10 @@ async def test_the_title_comes_from_the_model(world: World, seeded: Seeded) -> N
     assert document.title == "scan"  # the file name
     title = await titled(world, document)
     assert title is not None
-    assert (title.value, title.outcome, title.reason) == (
+    assert (title.value, title.outcome, title.reasons) == (
         "Stromrechnung März 2026",
         Outcome.OK,
-        None,
+        (),
     )
 
 

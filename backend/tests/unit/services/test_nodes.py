@@ -165,7 +165,7 @@ async def test_a_damaged_file_goes_red_at_once(world: World) -> None:
     log = await world.documents.processing_log(Actor(owner.id), document.id)
     for node in failed:
         entry = next(entry for entry in log if entry.node is node)
-        assert entry.result.reason == "the file is damaged or not a valid document"
+        assert entry.result.reasons == (because(ReasonCode.FILE_DAMAGED),)
     assert not await world.object_store.exists(archive_key(document.id))
 
 
@@ -175,7 +175,7 @@ async def test_an_archive_that_is_not_pdfa_is_uncertain(world: World) -> None:
     assert document.processing.outcomes[Node.OCR] is Outcome.UNCERTAIN
     entry = await logged(world, owner, document, Node.OCR)
     assert entry.node is Node.OCR
-    assert entry.result.reason == "the archive could not be made PDF/A"
+    assert entry.result.reasons == (because(ReasonCode.ARCHIVE_NOT_PDFA),)
     assert "note" not in entry.result.output
 
 
@@ -184,7 +184,7 @@ async def test_the_engines_reason_for_a_plain_pdf_is_in_the_log(world: World) ->
     owner, document = await ingest(world, pipeline(world, ocr=NotPdfa(note)), "scan.pdf")
     assert document.lane is Lane.YELLOW
     entry = await logged(world, owner, document, Node.OCR)
-    assert entry.result.reason == f"the archive could not be made PDF/A; {note}"
+    assert entry.result.reasons == (because(ReasonCode.ARCHIVE_NOT_PDFA), written(note))
     assert entry.result.output["note"] == note
 
 
@@ -193,7 +193,7 @@ async def test_a_signature_left_out_of_the_archive_is_ok_with_a_note(world: Worl
     assert document.lane is Lane.GREEN
     entry = await logged(world, owner, document, Node.OCR)
     assert entry.node is Node.OCR and entry.result.outcome is Outcome.OK
-    assert entry.result.reason == "signature not carried"
+    assert entry.result.reasons == (written("signature not carried"),)
     assert entry.result.output["note"] == "signature not carried"
     assert "rgb" not in entry.result.output
 
@@ -211,7 +211,7 @@ async def test_a_document_without_text_goes_red(world: World) -> None:
     assert document.lane is Lane.RED
     assert document.processing.failed() == (Node.PARSE,)
     entry = (await world.documents.processing_log(Actor(owner.id), document.id))[-1]
-    assert entry.result.reason == "no text recognised: the pages are blank or hold only pictures"
+    assert entry.result.reasons == (because(ReasonCode.NO_TEXT),)
     assert await world.object_store.exists(text_key(document.id))  # kept for inspection
 
 

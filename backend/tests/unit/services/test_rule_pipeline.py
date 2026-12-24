@@ -24,6 +24,7 @@ from lekto.core.domain.pipeline import (
     Outcome,
     ProcessingStatus,
 )
+from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rule_planner import Mode
 from lekto.core.domain.rules import (
@@ -173,7 +174,7 @@ async def test_a_required_field_set_by_hand_waits_for_a_person(world: World) -> 
     (open,) = item.open
     assert open.node is Node.APPLY_RULES
     (check,) = open.fields
-    assert check.reason == "'ASN' is set by hand and has no value yet"
+    assert check.reasons == (because(ReasonCode.FIELD_BY_HAND_MISSING, field="ASN"),)
     with pytest.raises(OpenFieldsError, match="ASN"):
         await r.pipeline().confirm(
             Actor(owner.id), document.id, DocumentChanges(fields={asn.id: None})
@@ -226,7 +227,7 @@ async def test_a_rule_does_not_replace_the_models_value(world: World) -> None:
         open.fields for open in (await r.documents.review(Actor(owner.id), document.id)).open
     ]
     assert check.field == "contact"
-    assert check.reason == "rules: the model set another value ('Model')"
+    assert check.reasons == (because(ReasonCode.RULES_MODEL_VALUE_OTHER, value="'Model'"),)
     assert check.suggestion == str(rule.id)
 
     # The owner takes the rule's value; it is not yellow again.
@@ -337,7 +338,9 @@ async def test_a_withdrawn_edit_right_stops_the_rule_from_filing(world: World) -
     (open,) = (await r.documents.review(Actor(owner.id), document.id)).open
     (check,) = open.fields
     assert check.field == "space"
-    assert check.reason == "rule 'Office': no right to file into space 'Office' (any more)"
+    assert check.reasons == (
+        because(ReasonCode.SPACE_NO_RIGHT_ANY_MORE, space="Office").by_rule("Office"),
+    )
 
     # Keeping the space: the rule is refused again, but the document is filed.
     await r.pipeline().confirm(Actor(owner.id), document.id, DocumentChanges())

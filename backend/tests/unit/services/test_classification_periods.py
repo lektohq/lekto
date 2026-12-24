@@ -12,6 +12,7 @@ from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.master_data import DocumentType
 from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import Outcome
+from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.services.classification.answers import extract_schema, field_keys
 from lekto.core.services.classification.prompts import (
     extract_task,
@@ -73,19 +74,19 @@ async def test_a_period_shown_by_its_quote_is_applied(world: World) -> None:
     ("value", "evidence", "reason", "suggested"),
     [
         # The quote shows another day of the text, not the month.
-        (SEPTEMBER, "Erstellt am 05.10.2026", "the quoted passage does not show the value", True),
+        (SEPTEMBER, "Erstellt am 05.10.2026", because(ReasonCode.QUOTE_WITHOUT_VALUE), True),
         # A week the text shows from Monday to Sunday is a span of its two dates.
         (
             {"start": "2026-09-14", "end": "2026-09-21"},
             "Woche 38: 14.09.2026 bis 20.09.2026, 38,5 Stunden",
-            "the quoted passage does not show the value",
+            because(ReasonCode.QUOTE_WITHOUT_VALUE),
             True,
         ),
         # The model's stand-in for a period the text does not give.
         (
             {"start": "2026-10-05", "end": "2026-10-05"},
             "Erstellt am 05.10.2026",
-            "the same day as the document date",
+            because(ReasonCode.SAME_DAY_AS_DOCUMENT_DATE),
             True,
         ),
         ({"start": "1850-01-01", "end": "1850-12-31"}, "1850", None, False),
@@ -94,12 +95,12 @@ async def test_a_period_shown_by_its_quote_is_applied(world: World) -> None:
     ],
 )
 async def test_uncertain_periods(
-    world: World, value: Any, evidence: str, reason: str | None, suggested: bool
+    world: World, value: Any, evidence: str, reason: Reason | None, suggested: bool
 ) -> None:
     check, result, period = await read(world, value, evidence)
     assert check.outcome is Outcome.UNCERTAIN
     if reason is not None:
-        assert check.reason == f"'Bezugszeitraum': {reason}"
+        assert check.reasons == (reason.about("Bezugszeitraum"),)
     assert (check.suggestion is not None) is suggested
     assert period.id not in result.changes.fields
     assert result.result.outcome is Outcome.UNCERTAIN
@@ -115,9 +116,7 @@ async def test_a_month_without_its_year_takes_that_of_the_document_date(world: W
     text = TIMESHEET.replace("September 2026", "September")
     check, result, period = await read(world, SEPTEMBER, "Abrechnungsmonat: September", text)
     assert check.outcome is Outcome.UNCERTAIN
-    assert check.reason == (
-        "'Bezugszeitraum': no year given; the year of the document date is assumed"
-    )
+    assert check.reasons == ((because(ReasonCode.PERIOD_NO_YEAR).about("Bezugszeitraum"),))
     assert check.suggestion == SEPTEMBER
     assert period.id not in result.changes.fields
 

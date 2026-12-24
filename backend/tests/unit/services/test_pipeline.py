@@ -45,7 +45,7 @@ from lekto.core.domain.pipeline import (
     Outcome,
     ProcessingStatus,
 )
-from lekto.core.domain.reasons import ReasonCode, because
+from lekto.core.domain.reasons import ReasonCode, because, written
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role, User
@@ -176,7 +176,7 @@ async def test_uncertain_step_ends_yellow(world: World) -> None:
     assert stored.lane is Lane.YELLOW
     log = await world.documents.processing_log(Actor(owner.id), stored.id)
     classify = next(entry for entry in log if entry.node is Node.JUDGE)
-    assert classify.result.reason == "new contact"
+    assert classify.result.reasons == (written("new contact"),)
 
 
 async def test_failed_result_stops_red(world: World) -> None:
@@ -255,7 +255,9 @@ async def test_exhausted_retries_end_red_and_retry_recovers(world: World) -> Non
     assert stored.lane is Lane.RED
     log = await world.documents.processing_log(Actor(owner.id), stored.id)
     assert log[-1].result.outcome is Outcome.FAILED
-    assert log[-1].result.reason == "OSError: scanner glitch"
+    assert log[-1].result.reasons == (
+        because(ReasonCode.NODE_CRASHED, error="OSError", detail="scanner glitch"),
+    )
     ocr_job = next(
         job for job in world.database.jobs.values() if job.payload["node"] == Node.OCR.value
     )

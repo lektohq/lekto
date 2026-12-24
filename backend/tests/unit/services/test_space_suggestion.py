@@ -16,6 +16,7 @@ from lekto.core.domain.identifiers import Identifier, IdentifierKind
 from lekto.core.domain.inbox import InboxTab
 from lekto.core.domain.pipeline import Lane, Node, Outcome, ProcessingStatus
 from lekto.core.domain.profiles import Profile
+from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import RuleScope
 from lekto.core.domain.spaces import Space, SpaceRole
@@ -165,7 +166,7 @@ async def test_a_wider_space_is_suggested_and_the_document_stays(world: World) -
     check = space_check(result)
     assert check.outcome is Outcome.UNCERTAIN
     assert check.suggestion == str(shared.id)
-    assert check.reason == "suggests another space, which shows it to more people or more of it"
+    assert check.reasons == (because(ReasonCode.SPACE_SHOWS_MORE),)
     named_by_kind(check)
     assert result.space is None
     assert result.result.outcome is Outcome.UNCERTAIN
@@ -404,7 +405,7 @@ async def test_the_model_s_recipient_only_warns(world: World) -> None:
     check = space_check(result)
     assert check.outcome is Outcome.OK
     assert check.unseen_by == (str(erika.id),)
-    assert check.reason == "names someone who would not see it there"
+    assert check.reasons == (because(ReasonCode.SPACE_NAMED_UNSEEN),)
     assert result.space is None
 
 
