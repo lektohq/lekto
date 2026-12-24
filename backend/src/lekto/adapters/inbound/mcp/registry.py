@@ -32,7 +32,8 @@ from starlette.requests import Request
 from lekto.adapters.inbound.mcp.names import similar_names
 from lekto.adapters.inbound.schemas import refuse_nul
 from lekto.core.domain.errors import DomainError, SearchUnavailableError
-from lekto.core.domain.rights import ADMIN_RIGHTS, READ_RIGHTS, ROLE_RIGHTS, TokenRight, holds
+from lekto.core.domain.reasons import ReasonCode, because
+from lekto.core.domain.rights import TokenRight, holds
 from lekto.core.services.auth import Principal
 
 DOMAINS = (
@@ -126,7 +127,7 @@ class ToolSpec:
     def refusal(self, principal: Principal | None, arguments: object = None) -> str | None:
         """Why `principal` may not use the tool, called with `arguments`; None if they may."""
         if principal is None:
-            return "authentication is required"
+            return because(ReasonCode.AUTHENTICATION_REQUIRED).text
         needs = self.needs
         if (
             self.dry_run_needs is not None
@@ -140,15 +141,9 @@ class ToolSpec:
             if right.for_admins and not principal.user.is_active_admin:
                 return "only admins may use this tool"
             if right.for_roles and not holds(principal.user.held, right):
-                return f"this needs the right {right.value}, which a role gives"
-            rights = principal.rights or frozenset()
-            if (
-                self.tool_class is not ToolClass.READ
-                and needs is self.needs
-                and rights <= READ_RIGHTS | HELD_RIGHTS
-            ):
-                return "this API token may only read"
-            return f"this API token lacks the right {right.value}"
+                return because(ReasonCode.RIGHT_MISSING, right=right.value).text
+            reads = self.tool_class is ToolClass.READ or needs is not self.needs
+            return principal.lacks(right, reads=reads).text
         return None
 
     def unknown(self, arguments: object) -> str | None:
@@ -167,10 +162,6 @@ class ToolSpec:
             )
             return f"unknown argument {str(name)!r}; {hint}"
         return None
-
-
-HELD_RIGHTS = ADMIN_RIGHTS | ROLE_RIGHTS
-"""What a user holds beyond the areas; a token with only these and read rights only reads."""
 
 
 def _needs(right: TokenRight, admin: TokenRight | None = None) -> frozenset[TokenRight]:

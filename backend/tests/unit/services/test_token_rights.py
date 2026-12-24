@@ -4,12 +4,15 @@ acting through an API token has only as the token carries them
 managing; the intake, master data, the system. Without one the admin acts as a user with the
 same spaces; a user gains nothing from carrying one they do not hold."""
 
+from dataclasses import replace
+
 import pytest
 
 from lekto.core.domain.document_facts import FactCriterion
 from lekto.core.domain.documents import Channel
 from lekto.core.domain.errors import NotFoundError, PermissionDeniedError
 from lekto.core.domain.identifiers import IdentifierKind
+from lekto.core.domain.identity import ApiToken
 from lekto.core.domain.mail import Mailbox
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.reasons import ReasonCode
@@ -17,7 +20,9 @@ from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role, User
 from lekto.core.ports.repository import CountBy, DocumentFilter
+from lekto.core.services.auth import Principal
 from lekto.core.services.profiles import ProfileService
+from tests import builders
 from tests.builders import UNCERTAIN, Returns, incoming
 from tests.mails import LOGIN
 from tests.unit.services.support import World
@@ -220,3 +225,27 @@ async def _mailbox(world: World, admin: User) -> Mailbox:
         username=LOGIN.username,
         password=LOGIN.password,
     )
+
+
+@pytest.mark.parametrize(
+    ("rights", "reads", "code"),
+    [
+        ({TokenRight.DOCUMENTS_READ}, False, ReasonCode.READ_ONLY_TOKEN),
+        # The right of a role changes nothing by itself: without an area that writes it reads.
+        ({TokenRight.DOCUMENTS_READ, TokenRight.MANAGE_TAGS}, False, ReasonCode.READ_ONLY_TOKEN),
+        ({TokenRight.DOCUMENTS_READ, MANAGE}, False, ReasonCode.READ_ONLY_TOKEN),
+        ({TokenRight.RULES_WRITE}, False, ReasonCode.TOKEN_LACKS_RIGHT),
+        ({TokenRight.RULES_READ}, True, ReasonCode.TOKEN_LACKS_RIGHT),
+    ],
+)
+def test_a_token_that_only_reads_is_told_so_where_something_is_changed(
+    rights: set[TokenRight], reads: bool, code: ReasonCode
+) -> None:
+    holder = replace(builders.user(), granted=frozenset({TokenRight.MANAGE_TAGS}))
+    token, _ = ApiToken.issue(
+        user_id=holder.id, name="t", rights=frozenset(rights), now=builders.NOW
+    )
+    caller = Principal(user=holder, api_token=token)
+    needed = TokenRight.DOCUMENTS_READ if reads else TokenRight.DOCUMENTS_WRITE
+    assert not caller.may(needed)
+    assert caller.lacks(needed, reads=reads).code is code

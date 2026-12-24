@@ -1809,6 +1809,7 @@ async def test_an_upload_token_gets_no_tool(api: Api, scene: Scene) -> None:
     )
     assert response.status_code == 403
     assert response.json()["detail"] == "this API token may only upload documents"
+    assert response.json()["reason"]["code"] == "upload_only_token"
 
 
 async def test_proposals_list_names_a_title_only_with_documents_read(api: Api) -> None:

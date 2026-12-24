@@ -34,7 +34,7 @@ from lekto.core.domain.identity import (
 )
 from lekto.core.domain.ids import UserId
 from lekto.core.domain.reasons import ReasonCode, because
-from lekto.core.domain.rights import ADMIN_RIGHTS, READ_RIGHTS, ROLE_RIGHTS, Actor, TokenRight
+from lekto.core.domain.rights import READ_RIGHTS, Actor, TokenRight
 from lekto.core.services.auth import Principal, SignedIn
 from lekto.core.services.oidc import FLOW_LIFETIME
 
@@ -166,10 +166,7 @@ def _check_right(request: Request, principal: Principal) -> None:
         raise PermissionDeniedError(because(ReasonCode.UPLOAD_ONLY_TOKEN))
     if needed is None or principal.may(needed):
         return
-    rights = principal.rights or frozenset()
-    if needed not in READ_RIGHTS and rights <= READ_RIGHTS | ADMIN_RIGHTS | ROLE_RIGHTS:
-        raise PermissionDeniedError(because(ReasonCode.READ_ONLY_TOKEN))
-    raise PermissionDeniedError(because(ReasonCode.TOKEN_LACKS_RIGHT, right=needed.value))
+    raise PermissionDeniedError(principal.lacks(needed, reads=needed in READ_RIGHTS))
 
 
 def _needs_session(dependant: Dependant) -> bool:

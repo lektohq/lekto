@@ -71,7 +71,7 @@ from lekto.core.domain.identity import (
 )
 from lekto.core.domain.ids import ApiTokenId, SessionId, UserId
 from lekto.core.domain.reasons import Reason, ReasonCode, because
-from lekto.core.domain.rights import Actor, TokenRight, holds
+from lekto.core.domain.rights import AREA_RIGHTS, READ_RIGHTS, Actor, TokenRight, holds
 from lekto.core.domain.users import User
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.identity import DecryptionError, PasswordHasher, SecretCipher, Totp
@@ -146,6 +146,14 @@ class Principal:
         """Whether the caller's rights include `right` (a right of a role or an admin right
         also needs the user to hold it now, `User.may`)."""
         return holds(self.rights, right) and self.user.may(right)
+
+    def lacks(self, right: TokenRight, *, reads: bool) -> Reason:
+        """Why the caller's token does not do what needs `right`, which it does not carry; a
+        token whose rights only read is told so, unless what is asked for only `reads` too."""
+        areas = (self.rights or frozenset()) & AREA_RIGHTS
+        if not reads and areas <= READ_RIGHTS:
+            return because(ReasonCode.READ_ONLY_TOKEN)
+        return because(ReasonCode.TOKEN_LACKS_RIGHT, right=right.value)
 
     @property
     def only_uploads(self) -> bool:
