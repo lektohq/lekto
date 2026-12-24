@@ -92,10 +92,9 @@ def arrival(request: pytest.FixtureRequest) -> Arrival:
 
 
 @pytest.fixture
-def world(arrival: Arrival, monkeypatch: pytest.MonkeyPatch) -> World:
+def world(arrival: Arrival) -> World:
     """The services in the zone of the arrival; the clock stands at it."""
-    monkeypatch.setattr(builders, "ZONE", arrival.zone)
-    world = World()
+    world = World(zone=arrival.zone)
     world.clock.set(arrival.at)
     return world
 

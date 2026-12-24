@@ -21,12 +21,7 @@ from tests import builders
 from tests.builders import NOW, incoming
 from tests.unit.services.support import World
 
-RETENTION = timedelta(days=7)
 LEASE = timedelta(minutes=5)
-
-
-def jobs(world: World) -> JobsService:
-    return JobsService(world.uow, world.clock, retention=RETENTION)
 
 
 async def finish(
@@ -76,7 +71,7 @@ async def test_the_summary_counts_the_jobs_by_kind_and_state(world: World) -> No
     await finish(world, kinds=["search.index"])
     await finish(world, error="timeout", kinds=["contacts.logo"])
 
-    summary = await jobs(world).summary(Actor(viewer.id))
+    summary = await world.jobs.summary(Actor(viewer.id))
 
     assert summary.kinds == (
         KindSummary("contacts.logo", {JobState.FAILED: 1}),
@@ -84,7 +79,7 @@ async def test_the_summary_counts_the_jobs_by_kind_and_state(world: World) -> No
     )
     assert summary.last_started == NOW + timedelta(seconds=10)
     assert summary.now == NOW + timedelta(seconds=10)
-    assert summary.kept_since == summary.now - RETENTION
+    assert summary.kept_since == summary.now - builders.RETENTION
     assert summary.kinds[1].count(JobState.RUNNING) == 0
 
 
@@ -94,8 +89,8 @@ async def test_a_job_names_a_document_only_to_those_who_may_read_it(world: World
     assert owner is not None
     stranger = await world.user("stranger")
 
-    mine = await jobs(world).list(Actor(owner), states=[JobState.FAILED])
-    theirs = await jobs(world).list(Actor(stranger.id), states=[JobState.FAILED])
+    mine = await world.jobs.list(Actor(owner), states=[JobState.FAILED])
+    theirs = await world.jobs.list(Actor(stranger.id), states=[JobState.FAILED])
 
     [view] = mine.jobs
     assert (view.job.id, view.state, view.node) == (failed, JobState.FAILED, Node.OCR)
@@ -119,9 +114,9 @@ async def test_errors_and_retries_are_for_who_manages_the_system(world: World) -
 
     keeper = await world.user("keeper")
     await world.roles.create(Actor(admin.id), "System", [TokenRight.MANAGE_SYSTEM], [keeper.id])
-    seen = await jobs(world).list(Actor(admin.id), states=[JobState.FAILED])
-    by_role = await jobs(world).list(Actor(keeper.id), states=[JobState.FAILED])
-    by_user = await jobs(world).list(Actor(document.uploaded_by), states=[JobState.FAILED])
+    seen = await world.jobs.list(Actor(admin.id), states=[JobState.FAILED])
+    by_role = await world.jobs.list(Actor(keeper.id), states=[JobState.FAILED])
+    by_user = await world.jobs.list(Actor(document.uploaded_by), states=[JobState.FAILED])
 
     views = {view.job.id: view for view in seen.jobs}
     assert (views[failed].error, views[failed].retry) == (
@@ -149,17 +144,17 @@ async def test_an_admin_queues_a_failed_job_again(world: World) -> None:
     world.clock.advance(timedelta(minutes=1))
 
     with pytest.raises(PermissionDeniedError):
-        await jobs(world).retry(Actor(document.uploaded_by), logo)
+        await world.jobs.retry(Actor(document.uploaded_by), logo)
     with pytest.raises(ConflictError) as raised:
-        await jobs(world).retry(Actor(admin.id), failed)
+        await world.jobs.retry(Actor(admin.id), failed)
     assert raised.value.reason is not None
     assert raised.value.reason.code is ReasonCode.JOB_RETRY_IN_DOCUMENT
-    retried = await jobs(world).retry(Actor(admin.id), logo)
+    retried = await world.jobs.retry(Actor(admin.id), logo)
 
     assert (retried.job.id, retried.state, retried.retry) == (logo, JobState.DUE, None)
     assert retried.job.run_at == NOW + timedelta(minutes=1)
     with pytest.raises(ConflictError):
-        await jobs(world).retry(Actor(admin.id), logo)
+        await world.jobs.retry(Actor(admin.id), logo)
 
 
 async def test_the_list_pages_through_the_open_jobs_of_a_kind(world: World) -> None:
@@ -169,10 +164,10 @@ async def test_the_list_pages_through_the_open_jobs_of_a_kind(world: World) -> N
     await queue(world, "contacts.logo", {}, timedelta(0))
     world.clock.advance(timedelta(seconds=10))
 
-    first = await jobs(world).list(
+    first = await world.jobs.list(
         Actor(viewer.id), states=OPEN_STATES, kind="search.index", offset=0, limit=2
     )
-    rest = await jobs(world).list(
+    rest = await world.jobs.list(
         Actor(viewer.id), states=OPEN_STATES, kind="search.index", offset=2, limit=10
     )
 
@@ -199,20 +194,20 @@ async def test_durations_of_the_jobs_done_within_the_retention(world: World) -> 
             await uow.jobs.complete(job, now=world.clock.now(), result={"sections": 1})
             await uow.commit()
 
-    durations = await jobs(world).durations(Actor(viewer.id))
+    durations = await world.jobs.durations(Actor(viewer.id))
 
     [index] = durations.kinds
     assert (index.kind, index.count) == ("search.index", 3)
     assert (index.wait_median, index.wait_p90) == (timedelta(seconds=3), timedelta(seconds=5))
     assert (index.run_median, index.run_p90) == (timedelta(seconds=4), timedelta(seconds=30))
-    assert durations.since == world.clock.now() - RETENTION
+    assert durations.since == world.clock.now() - builders.RETENTION
 
 
 async def test_durations_come_from_the_latest_jobs_of_a_kind_and_are_kept_a_minute(
     world: World,
 ) -> None:
     viewer = await world.user()
-    service = JobsService(world.uow, world.clock, retention=RETENTION, sample=2)
+    service = JobsService(world.uow, world.clock, retention=builders.RETENTION, sample=2)
     for ran in [100, 2, 4]:  # the earliest one falls out of the sample
         await queue(world, "search.index", {}, world.clock.now() - NOW)
         async with world.uow() as uow:

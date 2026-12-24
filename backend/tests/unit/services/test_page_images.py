@@ -14,10 +14,8 @@ from lekto.adapters.outbound.memory.language_model import NO_IMAGES
 from lekto.adapters.outbound.memory.processing import FAKE_JPEG, FAKE_WEBP
 from lekto.core.domain.documents import Document
 from lekto.core.domain.exchanges import SentImage, exchanges_from_json
-from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.pipeline import Node, NodeResult, Outcome
 from lekto.core.domain.reasons import ReasonCode, because
-from lekto.core.ports.llm import StructuredRequest
 from lekto.core.ports.pages import PAGE_MEDIA_TYPE
 from lekto.core.services.classification import nodes
 from lekto.core.services.classification.nodes import IMAGES, IMAGES_REFUSED, FieldsNode
@@ -37,8 +35,8 @@ from tests.unit.services.classification_support import (
     extraction,
     fields_step,
     model,
-    policy_with,
     proposal,
+    signal_step,
 )
 from tests.unit.services.support import World
 
@@ -60,24 +58,7 @@ async def with_pages(world: World, document: Document, count: int, stored: int) 
 
 
 def signal(world: World, fake: FakeLanguageModel, images: int) -> ModelSignal:
-    return ModelSignal(
-        world.uow,
-        world.object_store,
-        fake,
-        world.clock,
-        policy_with(page_images=images),
-        zone=world.zone,
-        pages=FakePageRenderer(),
-    )
-
-
-def refusing(answer: JsonObject) -> FakeLanguageModel:
-    """A model that takes no images; it answers without them."""
-
-    def respond(request: StructuredRequest) -> JsonObject | str:
-        return {"facts": []} if request.schema_name == FACTS_SCHEMA else answer
-
-    return FakeLanguageModel(respond, takes_images=False)
+    return signal_step(world, fake, pages=FakePageRenderer(), page_images=images)
 
 
 @pytest.mark.usefixtures("seeded")
@@ -156,7 +137,7 @@ async def test_where_the_endpoint_refuses_the_images_the_node_asks_without(
     world: World, caplog: pytest.LogCaptureFixture
 ) -> None:
     document = await with_pages(world, await document_with(world), count=2, stored=2)
-    fake = refusing(proposal())
+    fake = model(proposal(), takes_images=False)
     with caplog.at_level(logging.WARNING, logger=nodes.__name__):
         result = await signal(world, fake, images=2).run(document)
     assert result.outcome is Outcome.OK
@@ -194,7 +175,7 @@ async def test_the_fields_node_sends_them_too(world: World, seeded: Seeded) -> N
         "pages": [{"page": 1, **SCALED}],
     }
 
-    fake = refusing(extraction())
+    fake = model(extraction(), takes_images=False)
     result = await node(fake).run(document)
     assert isinstance(result, MetadataResult)
     assert [len(request.images) for request in fake.requests] == [1, 0]

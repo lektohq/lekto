@@ -19,13 +19,12 @@ from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import User
 from lekto.core.services.rules import RuleService
-from tests.builders import TEMPLATES
 from tests.unit.services.rules_support import ZONE, RuleWorld, rule_world
 from tests.unit.services.support import World
 
 
 def rules_in(r: RuleWorld, zone: ZoneInfo) -> RuleService:
-    return RuleService(r.world.uow, r.world.clock, TEMPLATES, r.matcher, zone=zone)
+    return r.world.wired(settings={"zone": zone}).rules
 
 
 def on(field: FieldDefinition, bound: Bound | None = None, days: int = 0) -> DateTrigger:

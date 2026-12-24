@@ -3,6 +3,7 @@ logged with what was sent; and the advice to ask for it."""
 
 from datetime import timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -31,7 +32,7 @@ from tests import builders
 from tests.builders import Returns
 from tests.unit.services.support import World, ingest
 
-MODEL = {"vision_base_url": "https://vlm.example/v1", "vision_model": "fake-vlm"}
+MODEL: dict[str, Any] = {"vision_base_url": "https://vlm.example/v1", "vision_model": "fake-vlm"}
 """The settings of a vision language model."""
 
 

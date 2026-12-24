@@ -15,7 +15,6 @@ from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.rules import ForceReview, RuleScope
 from tests.unit.services.rules_support import RuleWorld, channel_api, definition, rule_world
 from tests.unit.services.support import World
-from tests.unit.services.test_presets import presets
 
 REVIEW = definition("Check", channel_api(), ForceReview("check"))
 
@@ -24,7 +23,7 @@ type Way = Callable[[RuleWorld, Actor, RuleId], Awaitable[Any]]
 MANAGING: dict[str, Way] = {
     "change": lambda r, actor, id: r.rules.change(actor, id, REVIEW),
     "switch": lambda r, actor, id: r.rules.set_enabled(actor, id, False),
-    "export": lambda r, actor, id: presets(r.world).export(actor, PresetKind.RULE, id),
+    "export": lambda r, actor, id: r.world.presets.export(actor, PresetKind.RULE, id),
     "delete": lambda r, actor, id: r.rules.delete(actor, id),
 }
 """The ways that need the right to change the rule."""

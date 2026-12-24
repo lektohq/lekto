@@ -9,6 +9,7 @@ import json
 import threading
 from collections.abc import Sequence
 from datetime import timedelta
+from typing import Any
 
 import pytest
 
@@ -39,7 +40,7 @@ POOR = PageReading(page=1, words=40, unsure=10)  # a quarter of its words unsure
 WELL = PageWords(1, (ReadWord("Rechnung", 96, Box(0.1, 0.1, 0.2, 0.02), 0.02),))
 
 
-def settings(read: VisionRead) -> dict[str, str]:
+def settings(read: VisionRead) -> dict[str, Any]:
     """The settings of a vision language model that reads as `read` says."""
     return {
         "vision_base_url": "https://vlm.example/v1",

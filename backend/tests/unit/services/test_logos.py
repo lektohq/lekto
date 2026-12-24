@@ -521,8 +521,7 @@ async def test_the_row_is_written_before_the_file(world: World) -> None:
         uow.contacts.update = recorded  # type: ignore[method-assign, assignment]
         return uow
 
-    logos = LogoService(recording, world.clock, world.object_store, world.images)
-    await logos.upload(Actor(admin.id), contact.id, PNG)
+    await world.wired(unit_of_work=recording).logos.upload(Actor(admin.id), contact.id, PNG)
     assert order == ["update", "put"]
 
 

@@ -132,10 +132,10 @@ ZONE = ZoneInfo("Europe/Berlin")
 """The zone of `TZ` in the service tests."""
 
 
-def service_settings(**values: Any) -> Settings:
-    """The shipped defaults with `values` (`settings_of`), the days counted in `ZONE`."""
+def service_settings(*, zone: ZoneInfo = ZONE, **values: Any) -> Settings:
+    """The shipped defaults with `values` (`settings_of`), the days counted in `zone`."""
     settings = settings_of(**values)
-    settings._time_zone = ZONE.key
+    settings._time_zone = zone.key
     return settings
 
 

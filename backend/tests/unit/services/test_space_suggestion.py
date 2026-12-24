@@ -28,7 +28,6 @@ from lekto.core.services.classification.signals import (
 )
 from lekto.core.services.inbox import open_nodes
 from lekto.core.services.pipeline import MetadataResult
-from lekto.core.services.rules import RuleService
 from tests import builders, person_numbers
 from tests.unit.services.classification_support import (
     INVOICE,
@@ -40,7 +39,7 @@ from tests.unit.services.classification_support import (
     responder,
     signal_step,
 )
-from tests.unit.services.rules_support import ZONE, FakeMatcher, files_into
+from tests.unit.services.rules_support import files_into
 from tests.unit.services.support import World
 
 
@@ -288,8 +287,7 @@ async def test_sure_it_stays_does_not_hold_back_a_rule_that_files_it(world: Worl
     """The model names the uploader's own space (alone, nothing else knows it): no model
     value, so a trusted rule files it into Haushalt as it would without an answer."""
     john, _, shared = await household(world)
-    rules = RuleService(world.uow, world.clock, builders.TEMPLATES, FakeMatcher(), zone=ZONE)
-    await rules.create(Actor(john.id), RuleScope.SPACE, files_into(shared))
+    await world.rules.create(Actor(john.id), RuleScope.SPACE, files_into(shared))
     document = await arrive(world, john, proposal(space="s1"))
     assert document.space_id == shared.id
     assert document.lane is Lane.GREEN
@@ -300,8 +298,7 @@ async def test_rules_that_file_it_into_the_suggested_space_settle_the_suggestion
     world: World,
 ) -> None:
     john, _, shared = await household(world)
-    rules = RuleService(world.uow, world.clock, builders.TEMPLATES, FakeMatcher(), zone=ZONE)
-    await rules.create(Actor(john.id), RuleScope.SPACE, files_into(shared))
+    await world.rules.create(Actor(john.id), RuleScope.SPACE, files_into(shared))
     document = await arrive(world, john, proposal(space="s2"))
     assert document.space_id == shared.id
     assert document.lane is Lane.GREEN

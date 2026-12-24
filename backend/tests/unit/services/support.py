@@ -188,9 +188,11 @@ class World:
     and adapters of services built anew (`wired`). `test_world_wiring.py` holds it to the
     container."""
 
-    def __init__(self, *, groups: ProviderGroups | None = None) -> None:
-        """`groups`: the identity provider's groups give roles."""
-        self._values: dict[str, Any] = {"public_url": LINK_BASE}
+    def __init__(
+        self, *, groups: ProviderGroups | None = None, zone: ZoneInfo = builders.ZONE
+    ) -> None:
+        """`groups`: the identity provider's groups give roles. `zone`: the days count in it."""
+        self._values: dict[str, Any] = {"public_url": LINK_BASE, "zone": zone}
         if groups is not None:
             self._values |= {
                 "oidc_issuer": "https://idp.example.org",
@@ -218,9 +220,9 @@ class World:
         **adapters: Any,
     ) -> Services:
         """The services built anew on what is stored here, with `executors` for their nodes,
-        `settings` of the services (not one the container's adapters take) and `adapters` in
-        the place of the world's. The nodes in `keep` are those the container has; any other
-        does nothing and passes."""
+        `settings` of the services (their `zone` too, but not one the container's adapters
+        take) and `adapters` in the place of the world's. The nodes in `keep` are those the
+        container has; any other does nothing and passes."""
         services = build_services(
             replace(self.container, **adapters),
             builders.service_settings(**self._values | dict(settings or {})),

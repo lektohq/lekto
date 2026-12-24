@@ -139,9 +139,11 @@ def extraction(**values: Any) -> JsonObject:
     return {"fields": defaults | values}
 
 
-def model(*answers: JsonObject | str, facts: JsonObject | str | None = None) -> FakeLanguageModel:
+def model(
+    *answers: JsonObject | str, facts: JsonObject | str | None = None, takes_images: bool = True
+) -> FakeLanguageModel:
     """Answers in turn; the last one again and again. The request for the facts (`facts-4`)
-    it answers with `facts`, by default with none."""
+    it answers with `facts`, by default with none. Refuses images unless it `takes_images`."""
     remaining = list(answers)
 
     def respond(request: StructuredRequest) -> JsonObject | str:
@@ -149,7 +151,7 @@ def model(*answers: JsonObject | str, facts: JsonObject | str | None = None) -> 
             return {"facts": []} if facts is None else facts
         return remaining.pop(0) if len(remaining) > 1 else remaining[0]
 
-    return FakeLanguageModel(respond)
+    return FakeLanguageModel(respond, takes_images=takes_images)
 
 
 async def document_with(
@@ -181,9 +183,21 @@ class ModelSignal(LlmSignal):
         return result
 
 
-def signal_step(world: World, fake: FakeLanguageModel | None, **policy: Any) -> ModelSignal:
+def signal_step(
+    world: World,
+    fake: FakeLanguageModel | None,
+    *,
+    pages: FakePageRenderer | None = None,
+    **policy: Any,
+) -> ModelSignal:
     return ModelSignal(
-        world.uow, world.object_store, fake, world.clock, policy_with(**policy), zone=world.zone
+        world.uow,
+        world.object_store,
+        fake,
+        world.clock,
+        policy_with(**policy),
+        zone=world.zone,
+        pages=pages,
     )
 
 

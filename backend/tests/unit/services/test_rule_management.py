@@ -39,7 +39,7 @@ from lekto.core.domain.rules import (
     StepCondition,
 )
 from lekto.core.domain.spaces import SpaceRole
-from lekto.core.services.rules import RuleService, management
+from lekto.core.services.rules import management
 from lekto.core.services.template_previews import TemplatePreview, TemplatePreviewService
 from tests import builders
 from tests.builders import TEMPLATES
@@ -656,7 +656,7 @@ async def test_fixed_values_with_braces_block_nothing(world: World) -> None:
 async def test_a_pattern_is_checked_by_the_matcher_that_runs_it(world: World) -> None:
     """Of the `regex` package, which knows Unicode properties that `re` refuses."""
     r = await rule_world(world)
-    rules = RuleService(world.uow, world.clock, TEMPLATES, RegexPatternMatcher(0.2), zone=ZONE)
+    rules = world.wired(patterns=RegexPatternMatcher(0.2)).rules
     admin = r.admin.id
     street = await r.tag("Street")
     accepted = definition("Umlauts", text_matches(r"\p{L}+straße"), AddTags(frozenset({street.id})))
