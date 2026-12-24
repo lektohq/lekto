@@ -58,6 +58,7 @@ cd migration && uv run ruff check . && uv run ruff format --check . && uv run my
 uv run --project backend yamllint .                # YAML files, in the root
 uv run --project backend zensical build --strict   # docs/, docs-site/, zensical.toml, in the root
 cd backend && uv run pytest tests/unit/test_docs.py    # docs/: bold labels, links
+python3 -m unittest discover -s .github/scripts    # .github/, Docker files, versions, in the root
 ```
 
 A failing test names what to do (`web/openapi.json` out of date, `API_VERSION`, `web/api-history`).

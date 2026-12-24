@@ -21,7 +21,8 @@ class NodeVersionTest(unittest.TestCase):
         self.assertEqual(set(FROM_NODE.findall(dockerfile)), {version})
 
     def test_the_workflows_take_it_from_the_file(self) -> None:
-        for workflow in sorted((ROOT / ".github/workflows").glob("*.yml")):
+        github = ROOT / ".github"
+        for workflow in [*github.glob("workflows/*.yml"), *github.glob("actions/*/*.yml")]:
             text = workflow.read_text(encoding="utf-8")
             self.assertNotRegex(text, r"(?m)^\s*node-version:", workflow.name)
 

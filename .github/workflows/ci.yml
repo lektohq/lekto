@@ -95,7 +95,7 @@ jobs:
           # that reads versions as the core does (test_image_versions).
           read='^web/(src/routes/|src/lib/(jobs\.ts|folder-fields\.ts|mail-traits\.ts|rules/(model\.ts|check-cases\.json)|tag-scopes\.json|template-key-cases\.json|templates/(liquid|values)\.ts)$|package\.json$|messages/en\.json$|api-history/)|^examples/|^docs/|^docs-site/_redirects$|^docker/|^deploy/|^\.devcontainer/|(^|/)README\.md$|^\.github/scripts/image_tags\.py$'
           backend_tests="$code|^migration/|$read"
-          web="^web/|^\.github/workflows/ci\.yml$"
+          web="^web/|^\.github/(workflows/ci\.yml$|actions/pnpm/)"
           # The Playwright specs drive the real API and worker.
           e2e="$web|^backend/src/"
           # The Compose examples, the commands of the documentation (test_service_images), the
@@ -108,7 +108,7 @@ jobs:
           # repository pylekto_api.py reads: the fingerprint of an API it takes from the backend,
           # API_VERSION with the recorded fingerprint, the migration client's lock file and the API
           # description (test_pylekto_api).
-          release="^docker/|^docs/run/|^\.github/(scripts|workflows)/|(^|/)Dockerfile$|^(backend|migration)/\.python-version$|^web/\.node-version$|^renovate\.json$|^web/pnpm-workspace\.yaml$|^\.devcontainer/(siblings\.sh|uv|compose\.yml|docker-group\.sh)$|^lekto\.code-workspace$|^\.claude/settings\.json$|^backend/tests/api_shape\.py$|^backend/src/lekto/adapters/inbound/rest/version\.py$|^migration/uv\.lock$|^web/openapi\.json$"
+          release="^docker/|^docs/run/|^\.github/(actions|scripts|workflows)/|(^|/)Dockerfile$|^(backend|migration)/\.python-version$|^web/\.node-version$|^renovate\.json$|^web/pnpm-workspace\.yaml$|^\.devcontainer/(siblings\.sh|uv|compose\.yml|docker-group\.sh)$|^lekto\.code-workspace$|^\.claude/settings\.json$|^backend/tests/api_shape\.py$|^backend/src/lekto/adapters/inbound/rest/version\.py$|^migration/uv\.lock$|^web/openapi\.json$"
           # The examples with their tests.
           examples="^examples/|^\.github/workflows/ci\.yml$"
           # The YAML files, yamllint's config and what tells it which files are ours.
@@ -397,25 +397,9 @@ jobs:
         working-directory: backend
       - run: python3 -m unittest discover -s .github/scripts -p test_service_images.py
       - if: needs.changes.outputs.guards_web == 'true'
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          package_json_file: web/package.json
-      - if: needs.changes.outputs.guards_web == 'true'
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: web/.node-version
-      - id: store
-        if: needs.changes.outputs.guards_web == 'true'
-        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-        working-directory: web
-      - if: needs.changes.outputs.guards_web == 'true'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.store.outputs.path }}
-          key: pnpm-${{ hashFiles('web/pnpm-lock.yaml') }}
+        uses: ./.github/actions/pnpm
       - if: needs.changes.outputs.guards_web == 'true'
         run: |
-          pnpm install --frozen-lockfile
           pnpm exec prettier --check '**/*.md'
           pnpm exec vitest run tests/design-system.test.ts src/lib/shortcuts-docs.test.ts
         working-directory: web
@@ -454,27 +438,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          package_json_file: web/package.json
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: web/.node-version
-      - id: store
-        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-      - id: pnpm-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.store.outputs.path }}
-          key: pnpm-${{ hashFiles('web/pnpm-lock.yaml') }}
-      - run: pnpm install --frozen-lockfile
+      - id: pnpm
+        uses: ./.github/actions/pnpm
       - if: >-
           matrix.part == 'lint' && env.WRITE_CACHE == 'true'
-          && steps.pnpm-cache.outputs.cache-hit != 'true'
+          && steps.pnpm.outputs.cached != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ steps.store.outputs.path }}
-          key: ${{ steps.pnpm-cache.outputs.cache-primary-key }}
+          path: ${{ steps.pnpm.outputs.store }}
+          key: ${{ steps.pnpm.outputs.key }}
       - run: ${{ matrix.run }}
 
   # The Playwright specs (web/tests/e2e), all of them, in a browser against the built UI: the
@@ -512,23 +484,10 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          package_json_file: web/package.json
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: web/.node-version
-      - id: store
-        working-directory: web
-        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.store.outputs.path }}
-          key: pnpm-${{ hashFiles('web/pnpm-lock.yaml') }}
+      - uses: ./.github/actions/pnpm
       - name: Build the UI and get its browser
         working-directory: web
         run: |
-          pnpm install --frozen-lockfile
           # With the living style guide, which the visual spec takes its images of.
           VITE_LEKTO_STYLEGUIDE=1 pnpm build
           pnpm exec playwright install --with-deps "$BROWSER"
