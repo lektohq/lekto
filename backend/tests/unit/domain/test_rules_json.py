@@ -229,7 +229,7 @@ VALID_RULE: JsonObject = {
         ({"priority": "high"}, "priority: expected a whole number"),
         ({"priority": 1.5}, "priority: expected a whole number"),
         ({"triggers": "ingest"}, "triggers: expected a list"),
-        ({"triggers": ["upload"]}, "triggers: unknown value 'upload'"),
+        ({"triggers": ["upload"]}, "triggers: one of .*, not 'upload'"),
         ({"actions": {"type": "force_review"}}, "actions: expected a list"),
         ({"actions": [{"type": "delete"}]}, r"actions\[0\].type: unknown action 'delete'"),
         (
@@ -249,7 +249,7 @@ VALID_RULE: JsonObject = {
             {"triggers": ["date"], "date": {"base": "added", "when": "now"}},
             "date: unknown key 'when'",
         ),
-        ({"triggers": ["date"], "date": {"base": "due"}}, "date.base: unknown value 'due'"),
+        ({"triggers": ["date"], "date": {"base": "due"}}, "date.base: one of .*, not 'due'"),
         ({"triggers": ["date"], "date": {"base": "field"}}, "date: field_id is given exactly"),
         (
             {"triggers": ["date"], "date": {"base": "added", "shift": {"count": 1.5}}},
@@ -257,11 +257,11 @@ VALID_RULE: JsonObject = {
         ),
         (
             {"triggers": ["date"], "date": {"base": "added", "shift": {"count": 1, "unit": "h"}}},
-            "date.shift.unit: unknown value 'h'",
+            "date.shift.unit: one of .*, not 'h'",
         ),
         (
             {"triggers": ["date"], "date": {"base": "added", "end_of": "week"}},
-            "date.end_of: unknown value 'week'",
+            "date.end_of: one of .*, not 'week'",
         ),
         ({"conditions": []}, "conditions: expected an object"),
         (

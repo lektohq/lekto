@@ -180,8 +180,8 @@ INVALID_CONDITIONS: list[tuple[JsonObject, str]] = [
     ({"field": "contact", "op": "present", "field_id": ID}, "field_id is given exactly"),
     ({"field": "field", "op": "present", "field_id": "x"}, "field_id: 'x' is no id"),
     # unknown names
-    ({"field": "amount", "op": "is", "value": "1"}, "field: unknown value 'amount'"),
-    ({"field": "contact", "op": "between", "value": ID}, "op: unknown value 'between'"),
+    ({"field": "amount", "op": "is", "value": "1"}, "field: one of .*, not 'amount'"),
+    ({"field": "contact", "op": "between", "value": ID}, "op: one of .*, not 'between'"),
     ({"field": "contact", "op": "present", "negate": True}, "unknown key 'negate'"),
 ]
 

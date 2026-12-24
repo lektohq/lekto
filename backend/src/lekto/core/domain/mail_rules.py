@@ -40,7 +40,13 @@ from lekto.core.domain.condition_tree import Group
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.ids import DocumentTypeId, MailboxId, MailRuleId, UserId, new_id
 from lekto.core.domain.intake import rule_order as rule_order
-from lekto.core.domain.json_value import JsonValue, require_object
+from lekto.core.domain.json_value import (
+    JsonValue,
+    require_known,
+    require_list,
+    require_object,
+    require_text,
+)
 from lekto.core.domain.mail import MAX_FOLDER, MailAction, MailStep, check_steps, step_to_json
 from lekto.core.domain.mail_intake import MailDecision, MailParts, MailRecord, letters
 from lekto.core.domain.mail_message import MailMessage, address_texts
@@ -170,18 +176,14 @@ def steps_to_json(steps: tuple[MailStep, ...]) -> list[JsonValue]:
 
 def steps_from_json(data: JsonValue) -> tuple[MailStep, ...]:
     """The steps of `data`, checked as a rule's (`check_steps`); ValidationError otherwise."""
-    if not isinstance(data, list):
-        raise ValidationError("after: expected a list")
     steps = []
-    for index, item in enumerate(data):
+    for index, item in enumerate(require_list(data, "after")):
         where = f"after[{index}]"
         object_ = require_object(item, where)
-        unknown = sorted(set(object_) - {"action", "value"})
-        if unknown:
-            raise ValidationError(f"{where}: unknown key '{unknown[0]}'")
+        require_known(object_, {"action", "value"}, where)
         value = object_.get("value")
-        if value is not None and not isinstance(value, str):
-            raise ValidationError(f"{where}.value: expected a text")
+        if value is not None:
+            value = require_text(value, f"{where}.value")
         try:
             steps.append(MailStep(MailAction(str(object_.get("action"))), value))
         except (ValueError, ValidationError) as error:

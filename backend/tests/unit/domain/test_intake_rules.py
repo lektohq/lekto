@@ -168,7 +168,7 @@ FOLDER_CHANNEL = Channel(
     text_op="contains",
     no_op=("file_type", "contains", "pdf"),
     repair={},
-    no_value=r"^conditions\.all\[0\]\.value: expected a text",
+    no_value=r"^conditions\.all\[0\]\.value: expected text",
 )
 CHANNELS = pytest.mark.parametrize("channel", [MAIL, FOLDER_CHANNEL], ids=lambda c: c.name)
 
@@ -303,7 +303,7 @@ def test_every_refusal_of_conditions_in_json_names_where_it_is(channel: Channel)
         ),
         (
             {"all": [{"field": field, "op": text_op, "value": 1}]},
-            r"^conditions\.all\[0\]\.value: expected a text",
+            r"^conditions\.all\[0\]\.value: expected text",
         ),
         (
             {"all": [{"field": field, "op": text_op}]},

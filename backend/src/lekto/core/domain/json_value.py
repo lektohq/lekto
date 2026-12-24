@@ -7,9 +7,11 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-domain.md`.
 
 import json
 import math
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
+from enum import StrEnum
 from typing import Any, TypeGuard
 from uuid import UUID
 
@@ -215,3 +217,53 @@ def require_uuid(value: JsonValue, where: str) -> UUID:
     if found is None:
         raise ValidationError(f"{where}: {value!r} is no id")
     return found
+
+
+def require_text(value: JsonValue, where: str) -> str:
+    found = as_text(value)
+    if found is None:
+        raise ValidationError(f"{where}: expected text")
+    return found
+
+
+def require_bool(value: JsonValue, where: str) -> bool:
+    found = as_bool(value)
+    if found is None:
+        raise ValidationError(f"{where}: expected true or false")
+    return found
+
+
+def require_int(value: JsonValue, where: str) -> int:
+    found = as_int(value)
+    if found is None:
+        raise ValidationError(f"{where}: expected a whole number")
+    return found
+
+
+def require_list(value: JsonValue, where: str) -> list[JsonValue]:
+    if not isinstance(value, list):
+        raise ValidationError(f"{where}: expected a list")
+    return value
+
+
+def require_texts(value: JsonValue, where: str) -> tuple[str, ...]:
+    found = as_texts(value)
+    if not isinstance(value, list) or len(found) != len(value):
+        raise ValidationError(f"{where}: expected a list of texts")
+    return found
+
+
+def require_member[E: StrEnum](kind: type[E], value: JsonValue, where: str) -> E:
+    """The member of `kind` that `value` names."""
+    try:
+        return kind(str(value))
+    except ValueError:
+        allowed = ", ".join(item.value for item in kind)
+        raise ValidationError(f"{where}: one of {allowed}, not {value!r}") from None
+
+
+def require_known(value: Mapping[str, JsonValue], keys: Collection[str], where: str) -> None:
+    """No key of an object is another than `keys`."""
+    unknown = sorted(set(value) - set(keys))
+    if unknown:
+        raise ValidationError(f"{where}: unknown key '{unknown[0]}'")

@@ -4,9 +4,6 @@
 form (see `rules`).
 """
 
-from collections.abc import Mapping
-from enum import StrEnum
-
 from lekto.core.domain.condition_tree import group_from_json as tree_from_json
 from lekto.core.domain.condition_tree import group_to_json as tree_to_json
 from lekto.core.domain.date_trigger import Bound, DateBase, DateTrigger
@@ -22,7 +19,18 @@ from lekto.core.domain.ids import (
     UserId,
     WebhookId,
 )
-from lekto.core.domain.json_value import JsonObject, JsonValue, require_object, require_uuid
+from lekto.core.domain.json_value import (
+    JsonObject,
+    JsonValue,
+    require_bool,
+    require_int,
+    require_known,
+    require_list,
+    require_member,
+    require_object,
+    require_text,
+    require_uuid,
+)
 from lekto.core.domain.rules import (
     DEFAULT_PRIORITY,
     DEFAULT_TRIGGERS,
@@ -87,18 +95,18 @@ def date_trigger_to_json(trigger: DateTrigger) -> JsonObject:
 def date_trigger_from_json(data: JsonValue, where: str = "date") -> DateTrigger:
     """ValidationError, naming the place, if `data` is no trigger `date`."""
     object_ = require_object(data, where)
-    _only(object_, {"base", "field_id", "bound", "shift", "end_of"}, where)
+    require_known(object_, {"base", "field_id", "bound", "shift", "end_of"}, where)
     field_id = object_.get("field_id")
     bound = object_.get("bound")
     end = object_.get("end_of")
     shift = object_.get("shift")
     try:
         return DateTrigger(
-            base=_enum(DateBase, object_.get("base"), f"{where}.base"),
+            base=require_member(DateBase, object_.get("base"), f"{where}.base"),
             field_id=None if field_id is None else FieldId(require_uuid(field_id, "field_id")),
-            bound=None if bound is None else _enum(Bound, bound, f"{where}.bound"),
+            bound=None if bound is None else require_member(Bound, bound, f"{where}.bound"),
             shift=None if shift is None else _shift(shift, f"{where}.shift"),
-            end_of=None if end is None else _enum(End, end, f"{where}.end_of"),
+            end_of=None if end is None else require_member(End, end, f"{where}.end_of"),
         )
     except ValidationError as error:
         if str(error).startswith(where):
@@ -108,11 +116,11 @@ def date_trigger_from_json(data: JsonValue, where: str = "date") -> DateTrigger:
 
 def _shift(data: JsonValue, where: str) -> Shift:
     object_ = require_object(data, where)
-    _only(object_, {"count", "unit"}, where)
+    require_known(object_, {"count", "unit"}, where)
     count = object_.get("count")
     if isinstance(count, bool) or not isinstance(count, int) or abs(count) > MAX_SHIFT:
         raise ValidationError(f"{where}.count: a whole number from -{MAX_SHIFT} to {MAX_SHIFT}")
-    return Shift(count, _enum(Unit, object_.get("unit"), f"{where}.unit"))
+    return Shift(count, require_member(Unit, object_.get("unit"), f"{where}.unit"))
 
 
 def group_to_json(group: Group[Condition]) -> JsonObject:
@@ -184,26 +192,19 @@ def action_to_json(action: Action) -> JsonObject:
 def definition_from_json(data: JsonValue) -> RuleDefinition:
     """ValidationError, naming the place, if `data` is no valid definition."""
     object_ = require_object(data, "rule")
-    _only(object_, {"name", "priority", "triggers", "conditions", "actions", "date"}, "rule")
-    triggers = object_.get("triggers", sorted(trigger.value for trigger in DEFAULT_TRIGGERS))
-    if not isinstance(triggers, list):
-        raise ValidationError("triggers: expected a list")
-    actions = object_.get("actions")
-    if not isinstance(actions, list):
-        raise ValidationError("actions: expected a list")
-    priority = object_.get("priority", DEFAULT_PRIORITY)
-    if not isinstance(priority, int):
-        raise ValidationError("priority: expected a whole number")
-    name = object_.get("name")
-    if not isinstance(name, str):
-        raise ValidationError("name: expected text")
+    require_known(
+        object_, {"name", "priority", "triggers", "conditions", "actions", "date"}, "rule"
+    )
+    defaults = _strings(sorted(trigger.value for trigger in DEFAULT_TRIGGERS))
+    triggers = require_list(object_.get("triggers", defaults), "triggers")
+    actions = require_list(object_.get("actions"), "actions")
     # `null`: an update dropped every condition (`RuleDefinition.conditions`).
     dropped = "conditions" in object_ and object_["conditions"] is None
     date = object_.get("date")
     return RuleDefinition(
-        name=name,
-        priority=priority,
-        triggers=frozenset(_enum(Trigger, item, "triggers") for item in triggers),
+        name=require_text(object_.get("name"), "name"),
+        priority=require_int(object_.get("priority", DEFAULT_PRIORITY), "priority"),
+        triggers=frozenset(require_member(Trigger, item, "triggers") for item in triggers),
         date=None if date is None else date_trigger_from_json(date),
         conditions=None if dropped else group_from_json(object_.get("conditions"), "conditions"),
         actions=tuple(
@@ -218,7 +219,7 @@ def group_from_json(data: JsonValue, where: str = "conditions") -> Group[Conditi
 
 def condition_from_json(data: JsonValue, where: str = "condition") -> Condition:
     object_ = require_object(data, where)
-    _only(
+    require_known(
         object_,
         {"field", "op", "value", "field_id", "case_sensitive", "path", "fact_kind"},
         where,
@@ -226,22 +227,20 @@ def condition_from_json(data: JsonValue, where: str = "condition") -> Condition:
     fact_kind = object_.get("fact_kind")
     field_id = object_.get("field_id")
     path = object_.get("path")
-    if path is not None and not isinstance(path, str):
-        raise ValidationError(f"{where}.path: expected text")
-    case_sensitive = object_.get("case_sensitive", False)
-    if not isinstance(case_sensitive, bool):
-        raise ValidationError(f"{where}.case_sensitive: expected true or false")
+    if path is not None:
+        path = require_text(path, f"{where}.path")
+    case_sensitive = require_bool(object_.get("case_sensitive", False), f"{where}.case_sensitive")
     try:
         return Condition(
-            field=_enum(ConditionField, object_.get("field"), f"{where}.field"),
-            op=_enum(Operator, object_.get("op"), f"{where}.op"),
+            field=require_member(ConditionField, object_.get("field"), f"{where}.field"),
+            op=require_member(Operator, object_.get("op"), f"{where}.op"),
             value=object_.get("value"),
             field_id=None if field_id is None else FieldId(require_uuid(field_id, "field_id")),
             case_sensitive=case_sensitive,
             path=path,
             fact_kind=None
             if fact_kind is None
-            else _enum(IdentifierKind, fact_kind, f"{where}.fact_kind"),
+            else require_member(IdentifierKind, fact_kind, f"{where}.fact_kind"),
         )
     except ValidationError as error:
         raise ValidationError(f"{where}: {error}") from None
@@ -253,91 +252,73 @@ def action_from_json(data: JsonValue, where: str = "action") -> Action:
     try:
         match kind:
             case "set_space":
-                _only(object_, {"type", "space_id"}, where)
+                require_known(object_, {"type", "space_id"}, where)
                 return SetSpace(SpaceId(require_uuid(object_.get("space_id"), "space_id")))
             case "set_contact":
-                _only(object_, {"type", "contact_id"}, where)
+                require_known(object_, {"type", "contact_id"}, where)
                 return SetContact(ContactId(require_uuid(object_.get("contact_id"), "contact_id")))
             case "set_document_type":
-                _only(object_, {"type", "document_type_id"}, where)
+                require_known(object_, {"type", "document_type_id"}, where)
                 type_id = require_uuid(object_.get("document_type_id"), "document_type_id")
                 return SetDocumentType(DocumentTypeId(type_id))
             case "set_topic":
-                _only(object_, {"type", "topic_id"}, where)
+                require_known(object_, {"type", "topic_id"}, where)
                 return SetTopic(TagId(require_uuid(object_.get("topic_id"), "topic_id")))
             case "set_title":
-                _only(object_, {"type", "template"}, where)
-                template = object_.get("template")
-                if not isinstance(template, str):
-                    raise ValidationError("template: expected text")
-                return SetTitle(template)
+                require_known(object_, {"type", "template"}, where)
+                return SetTitle(require_text(object_.get("template"), "template"))
             case "add_tags" | "remove_tags":
-                _only(object_, {"type", "tag_ids"}, where)
-                ids = object_.get("tag_ids")
-                if not isinstance(ids, list):
-                    raise ValidationError("tag_ids: expected a list")
+                require_known(object_, {"type", "tag_ids"}, where)
+                ids = require_list(object_.get("tag_ids"), "tag_ids")
                 tags = frozenset(TagId(require_uuid(item, "tag_ids")) for item in ids)
                 return AddTags(tags) if kind == "add_tags" else RemoveTags(tags)
             case "set_field":
-                _only(object_, {"type", "field_id", "value"}, where)
+                require_known(object_, {"type", "field_id", "value"}, where)
                 return SetField(
                     FieldId(require_uuid(object_.get("field_id"), "field_id")),
                     object_.get("value"),
                 )
             case "force_review":
-                _only(object_, {"type", "reason"}, where)
-                reason = object_.get("reason")
-                if not isinstance(reason, str):
-                    raise ValidationError("reason: expected text")
-                return ForceReview(reason)
+                require_known(object_, {"type", "reason"}, where)
+                return ForceReview(require_text(object_.get("reason"), "reason"))
             case "send_webhook":
-                _only(object_, {"type", "webhook_id"}, where)
+                require_known(object_, {"type", "webhook_id"}, where)
                 return SendWebhook(WebhookId(require_uuid(object_.get("webhook_id"), "webhook_id")))
             case "notify":
-                _only(object_, {"type", "recipients", "user_ids", "title", "text"}, where)
-                title, text = object_.get("title"), object_.get("text", "")
-                if not isinstance(title, str) or not isinstance(text, str):
-                    raise ValidationError("title, text: expected text")
-                users = object_.get("user_ids", [])
-                if not isinstance(users, list):
-                    raise ValidationError("user_ids: expected a list")
+                require_known(object_, {"type", "recipients", "user_ids", "title", "text"}, where)
+                users = require_list(object_.get("user_ids", []), "user_ids")
                 recipients = object_.get("recipients", Recipients.EDITORS.value)
-                if recipients not in tuple(Recipients):
-                    raise ValidationError(f"recipients: {recipients!r}")
                 return Notify(
-                    title=title,
-                    text=text,
-                    recipients=Recipients(str(recipients)),
+                    title=require_text(object_.get("title"), "title"),
+                    text=require_text(object_.get("text", ""), "text"),
+                    recipients=require_member(Recipients, recipients, "recipients"),
                     user_ids=frozenset(UserId(require_uuid(item, "user_ids")) for item in users),
                 )
             case "set_resubmission":
-                _only(object_, {"type", "date", "note"}, where)
-                note = object_.get("note", "")
-                if not isinstance(note, str):
-                    raise ValidationError("note: expected text")
+                require_known(object_, {"type", "date", "note"}, where)
+                note = require_text(object_.get("note", ""), "note")
                 return SetResubmission(date_trigger_from_json(object_.get("date"), "date"), note)
             case "hide":
-                _only(object_, {"type"}, where)
+                require_known(object_, {"type"}, where)
                 return Hide()
             case "trash":
-                _only(object_, {"type"}, where)
+                require_known(object_, {"type"}, where)
                 return MoveToTrash()
             case "ask_webhook":
-                _only(object_, {"type", "name", "webhook_id", "timeout_seconds", "missing"}, where)
-                name = object_.get("name")
-                if not isinstance(name, str):
-                    raise ValidationError("name: expected text")
+                require_known(
+                    object_, {"type", "name", "webhook_id", "timeout_seconds", "missing"}, where
+                )
                 timeout = object_.get("timeout_seconds", AskWebhook.timeout_seconds)
-                if isinstance(timeout, bool) or not isinstance(timeout, int):
-                    raise ValidationError("timeout_seconds: expected a whole number")
                 return AskWebhook(
-                    name=name,
+                    name=require_text(object_.get("name"), "name"),
                     webhook_id=WebhookId(require_uuid(object_.get("webhook_id"), "webhook_id")),
-                    timeout_seconds=timeout,
-                    missing=_enum(Missing, object_.get("missing", Missing.RED.value), "missing"),
+                    timeout_seconds=require_int(timeout, "timeout_seconds"),
+                    missing=require_member(
+                        Missing, object_.get("missing", Missing.RED.value), "missing"
+                    ),
                 )
             case "condition":
-                _only(object_, {"type", "conditions"}, where)
+                require_known(object_, {"type", "conditions"}, where)
                 # `null`: an update dropped every condition of the step (`StepCondition`).
                 if "conditions" in object_ and object_["conditions"] is None:
                     return StepCondition(None)
@@ -352,16 +333,3 @@ def action_from_json(data: JsonValue, where: str = "action") -> Action:
 
 def _strings(items: list[str]) -> list[JsonValue]:
     return list(items)
-
-
-def _only(data: Mapping[str, JsonValue], allowed: set[str], where: str) -> None:
-    unknown = sorted(set(data) - allowed)
-    if unknown:
-        raise ValidationError(f"{where}: unknown key '{unknown[0]}'")
-
-
-def _enum[E: StrEnum](kind: type[E], value: JsonValue, where: str) -> E:
-    try:
-        return kind(str(value))
-    except ValueError:
-        raise ValidationError(f"{where}: unknown value {value!r}") from None

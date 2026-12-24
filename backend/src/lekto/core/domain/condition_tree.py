@@ -11,7 +11,14 @@ from dataclasses import dataclass
 from typing import Literal
 
 from lekto.core.domain.errors import ValidationError
-from lekto.core.domain.json_value import JsonObject, JsonValue, require_object
+from lekto.core.domain.json_value import (
+    JsonObject,
+    JsonValue,
+    require_bool,
+    require_known,
+    require_list,
+    require_object,
+)
 
 type GroupMode = Literal["all", "any"]
 
@@ -87,15 +94,9 @@ def group_from_json[C](
     if len(modes) != 1:
         raise ValidationError(f"{where}: a group has exactly one of 'all' and 'any'")
     mode: GroupMode = "all" if modes[0] == "all" else "any"
-    unknown = sorted(set(object_) - {mode, "not"})
-    if unknown:
-        raise ValidationError(f"{where}: unknown key '{unknown[0]}'")
-    negate = object_.get("not", False)
-    if not isinstance(negate, bool):
-        raise ValidationError(f"{where}.not: expected true or false")
-    items = object_[mode]
-    if not isinstance(items, list):
-        raise ValidationError(f"{where}.{mode}: expected a list")
+    require_known(object_, {mode, "not"}, where)
+    negate = require_bool(object_.get("not", False), f"{where}.not")
+    items = require_list(object_[mode], f"{where}.{mode}")
     parsed: list[C | Group[C]] = []
     for index, item in enumerate(items):
         place = f"{where}.{mode}[{index}]"

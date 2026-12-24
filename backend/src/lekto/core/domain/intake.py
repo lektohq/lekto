@@ -23,7 +23,13 @@ from lekto.core.domain.changes import UNSET, Unset, apply_changes
 from lekto.core.domain.condition_tree import Group, check_limits, group_from_json, group_to_json
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.ids import SpaceId, UserId
-from lekto.core.domain.json_value import JsonObject, JsonValue, require_object
+from lekto.core.domain.json_value import (
+    JsonObject,
+    JsonValue,
+    require_known,
+    require_object,
+    require_text,
+)
 from lekto.core.domain.permissions import can_file_into
 from lekto.core.domain.reasons import Reason, ReasonCode
 from lekto.core.domain.rules import DEFAULT_PRIORITY, check_priority
@@ -130,16 +136,14 @@ def condition_from_json[Field: StrEnum, Operator: StrEnum, C](
     `where`. The keys come first, then the field, the operator and the value; what `build`
     refuses comes with the place."""
     object_ = require_object(data, where)
-    unknown = sorted(set(object_) - {"field", "op", "value"})
-    if unknown:
-        raise ValidationError(f"{where}: unknown key '{unknown[0]}'")
+    require_known(object_, {"field", "op", "value"}, where)
     field, op, value = (object_.get(key) for key in ("field", "op", "value"))
     if str(field) not in fields:
         raise ValidationError(f"{where}.field: no field '{field}'")
     if str(op) not in operators:
         raise ValidationError(f"{where}.op: no operator '{op}'")
-    if not (isinstance(value, str) or (value is None and without_value)):
-        raise ValidationError(f"{where}.value: expected a text")
+    if value is not None or not without_value:
+        value = require_text(value, f"{where}.value")
     try:
         return build(fields(str(field)), operators(str(op)), value)
     except ValidationError as error:

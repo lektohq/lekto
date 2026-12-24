@@ -30,11 +30,19 @@ from lekto.core.domain.json_value import (
     loads,
     objects_in,
     plain,
+    require_bool,
     require_date,
+    require_int,
+    require_known,
+    require_list,
+    require_member,
     require_object,
+    require_text,
+    require_texts,
     require_uuid,
     same_json,
 )
+from lekto.core.domain.pipeline import Outcome
 from lekto.core.domain.reading import readings_from_json
 
 
@@ -179,3 +187,35 @@ def test_the_objects_of_a_text_with_words_between_them() -> None:
     assert values('{"a": NaN} {"a": 1}') == [None, {"a": 1}]  # no JSON number: none
     with pytest.raises(ValueError, match=f"more than {MAX_OBJECTS}"):
         objects_in("{" * 500_000)
+
+
+@pytest.mark.parametrize(
+    ("read", "value", "found", "refused", "message"),
+    [
+        (require_text, "x", "x", 20260101, "at: expected text"),
+        (require_bool, False, False, 0, "at: expected true or false"),
+        (require_int, 3, 3, True, "at: expected a whole number"),
+        (require_list, [1], [1], "x", "at: expected a list"),
+        (require_texts, ["a"], ("a",), ["a", 1], "at: expected a list of texts"),
+        (require_date, "2026-01-01", date(2026, 1, 1), 20260101, "at: 20260101 is no date"),
+    ],
+)
+def test_input_must_be_of_its_kind(
+    read: Callable[[JsonValue, str], object],
+    value: JsonValue,
+    found: object,
+    refused: JsonValue,
+    message: str,
+) -> None:
+    assert read(value, "at") == found
+    with pytest.raises(ValidationError, match=message):
+        read(refused, "at")
+
+
+def test_input_names_a_member_and_only_known_keys() -> None:
+    assert require_member(Outcome, "ok", "at") is Outcome.OK
+    with pytest.raises(ValidationError, match=r"at: one of ok, .*, not 'fine'"):
+        require_member(Outcome, "fine", "at")
+    require_known({"a": 1}, {"a", "b"}, "at")
+    with pytest.raises(ValidationError, match="at: unknown key 'c'"):
+        require_known({"c": 1, "d": 1}, {"a"}, "at")
