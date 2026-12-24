@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
+import type { ComponentProps } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { monthPeriod, NO_FILTERS, yearPeriod } from '#lib/filters.ts';
 import { formatDate, formatNumber } from '#lib/i18n.ts';
@@ -16,6 +17,38 @@ afterEach(() => {
 	phone.override(null);
 });
 
+type Period = ComponentProps<typeof PeriodFacet>['period'];
+const NO_PERIOD: Period = { dateFrom: null, dateTo: null, period: null };
+
+/** The facet on a phone, its track 500 px wide: its two handles, and what it told. */
+function handlesOf(years: ComponentProps<typeof PeriodFacet>['years'], period: Period) {
+	phone.override(true);
+	vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(
+		DOMRect.fromRect({ x: 0, y: 0, width: 500, height: 44 })
+	);
+	const onchange = vi.fn();
+	const { unmount } = render(PeriodFacet, {
+		years,
+		undated: 0,
+		period,
+		showCounts: true,
+		onchange
+	});
+	return {
+		onchange,
+		unmount,
+		from: screen.getByRole('slider', { name: m.facet_period_from() }),
+		to: screen.getByRole('slider', { name: m.facet_period_to() })
+	};
+}
+
+/** A finger on `handle`, moved to each of `to` (pixels from the left), let go. */
+async function dragTo(handle: HTMLElement, to: number[]) {
+	await fireEvent.pointerDown(handle, { pointerId: 1 });
+	for (const clientX of to) await fireEvent.pointerMove(handle, { pointerId: 1, clientX });
+	await fireEvent.pointerUp(handle, { pointerId: 1 });
+}
+
 describe('PeriodFacet', () => {
 	it('picks "last year" by the day it is clicked, not the day it opened', async () => {
 		fixedDate(new Date(2026, 11, 31, 23, 59));
@@ -23,7 +56,7 @@ describe('PeriodFacet', () => {
 		render(PeriodFacet, {
 			years: [],
 			undated: 0,
-			period: { dateFrom: null, dateTo: null, period: null },
+			period: NO_PERIOD,
 			showCounts: false,
 			onchange
 		});
@@ -78,7 +111,7 @@ describe('the name of a year', () => {
 		render(PeriodFacet, {
 			years: [{ year: now, count: 12345, months: [] }],
 			undated: 0,
-			period: { dateFrom: null, dateTo: null, period: null },
+			period: NO_PERIOD,
 			showCounts: true,
 			onchange: vi.fn()
 		});
@@ -103,7 +136,7 @@ describe('the axis of the years', () => {
 		const props = {
 			archive: years(20).map((year) => year.year),
 			undated: 0,
-			period: { dateFrom: null, dateTo: null, period: null },
+			period: NO_PERIOD,
 			showCounts: true,
 			onchange: vi.fn()
 		};
@@ -120,7 +153,6 @@ describe('the axis of the years', () => {
 
 describe('the bar "Früher" before a long gap', () => {
 	const now = new Date().getFullYear();
-	const NO_PERIOD = { dateFrom: null, dateTo: null, period: null };
 	/** The years `of`, each with one document, or with `count` where it names one. */
 	const yearsOf = (of: number[], count: Record<number, number> = {}) =>
 		of.map((year) => ({ year, count: count[year] ?? 1, months: [] }));
@@ -141,11 +173,7 @@ describe('the bar "Früher" before a long gap', () => {
 		period: null
 	});
 
-	function facet(
-		archive: number[],
-		period: { dateFrom: string | null; dateTo: string | null; period: null } = NO_PERIOD,
-		choice = yearsOf(archive)
-	) {
+	function facet(archive: number[], period = NO_PERIOD, choice = yearsOf(archive)) {
 		const onchange = vi.fn();
 		const view = render(PeriodFacet, {
 			years: choice,
@@ -284,29 +312,8 @@ describe('the bar "Früher" before a long gap', () => {
 		/** The track: 500 px, "Früher" 82 px, a gap of 8, then 82 px a year. */
 		const middle = (place: number) => (place === 0 ? 41 : 8 + (place + 0.5) * 82);
 
-		function handles(period: { dateFrom: string | null; dateTo: string | null; period: null }) {
-			phone.override(true);
-			Object.defineProperty(Element.prototype, 'setPointerCapture', {
-				configurable: true,
-				value: () => {}
-			});
-			vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(
-				DOMRect.fromRect({ x: 0, y: 0, width: 500, height: 44 })
-			);
-			const { onchange } = facet(SHORT, period);
-			return {
-				onchange,
-				from: screen.getByRole('slider', { name: m.facet_period_from() }),
-				to: screen.getByRole('slider', { name: m.facet_period_to() })
-			};
-		}
-		async function drag(handle: HTMLElement, to: number[]) {
-			await fireEvent.pointerDown(handle, { pointerId: 1 });
-			for (const place of to) {
-				await fireEvent.pointerMove(handle, { pointerId: 1, clientX: middle(place) });
-			}
-			await fireEvent.pointerUp(handle, { pointerId: 1 });
-		}
+		const handles = (period: Period) => handlesOf(yearsOf(SHORT), period);
+		const drag = (handle: HTMLElement, to: number[]) => dragTo(handle, to.map(middle));
 
 		it('stands at its start, which a tap without a move leaves, the axis after it', async () => {
 			const { onchange, from, to } = handles(NO_PERIOD);
@@ -354,45 +361,33 @@ describe('the handles of a phone', () => {
 		{ year: now - 4, count: 1, months: [] }
 	];
 
-	/** The handles on a phone, the track 100 px a year wide; `period` as the filters hold it. */
-	function handles(period: {
-		dateFrom: string | null;
-		dateTo: string | null;
-		period: null | 'last_year';
-	}) {
-		phone.override(true);
-		// Pointer capture and the size of the bars by hand.
-		Object.defineProperty(Element.prototype, 'setPointerCapture', {
-			configurable: true,
-			value: () => {}
-		});
-		vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(
-			DOMRect.fromRect({ x: 0, y: 0, width: 500, height: 44 })
-		);
-		const onchange = vi.fn();
-		const { unmount } = render(PeriodFacet, {
-			years,
-			undated: 0,
-			period,
-			showCounts: true,
-			onchange
-		});
-		return {
-			onchange,
-			unmount,
-			from: screen.getByRole('slider', { name: m.facet_period_from() }),
-			to: screen.getByRole('slider', { name: m.facet_period_to() })
-		};
-	}
-
+	/** The handles over these years, 100 px a year. */
+	const handles = (period: Period) => handlesOf(years, period);
 	/** A finger on `handle`, moved to the bar of each year of `to` (index from the left), let go. */
-	async function drag(handle: HTMLElement, to: number[]) {
-		await fireEvent.pointerDown(handle, { pointerId: 1 });
-		for (const index of to) {
-			await fireEvent.pointerMove(handle, { pointerId: 1, clientX: index * 100 + 50 });
-		}
-		await fireEvent.pointerUp(handle, { pointerId: 1 });
-	}
+	const drag = (handle: HTMLElement, to: number[]) =>
+		dragTo(
+			handle,
+			to.map((index) => index * 100 + 50)
+		);
+
+	it('choose the years, every year at both ends', async () => {
+		const { onchange, from, to } = handles(NO_PERIOD);
+		expect([from.getAttribute('aria-valuenow'), to.getAttribute('aria-valuenow')]).toEqual([
+			String(now - 4),
+			String(now)
+		]);
+		from.focus();
+		await userEvent.setup().keyboard('{ArrowRight}');
+		expect(onchange).toHaveBeenLastCalledWith({
+			dateFrom: yearPeriod(now - 3).dateFrom,
+			dateTo: yearPeriod(now).dateTo,
+			period: null
+		});
+		// No bar to tap: a finger's handles choose.
+		expect(
+			screen.queryByRole('group', { name: m.facet_years() })?.querySelector('button[data-year]')
+		).toBeFalsy();
+	});
 
 	it('keeps a quick pick or a month on a tap without a move', async () => {
 		const quick = handles({ ...yearPeriod(now - 1), period: 'last_year' });
@@ -419,7 +414,7 @@ describe('the handles of a phone', () => {
 	});
 
 	it('lets go of the finger once the drag ended', async () => {
-		const { onchange, to } = handles({ dateFrom: null, dateTo: null, period: null });
+		const { onchange, to } = handles(NO_PERIOD);
 		await drag(to, [3]);
 		expect(onchange).toHaveBeenCalledTimes(1);
 		// A late cancel or move of that pointer does nothing more.
@@ -496,9 +491,10 @@ describe('PeriodFacet in the filter bar', () => {
 		for (const month of within(months).getAllByRole('button')) {
 			expect(month.hasAttribute('title')).toBe(false);
 		}
-		const september = within(months).getByRole('button', { name: monthName(8) });
-		expect(september.hasAttribute('data-tooltip-trigger')).toBe(true);
-		expect(await tooltipOf(user, september)).toContain(september.getAttribute('aria-label'));
+		const month = formatDate(new Date(2026, 8, 1), { month: 'long', year: 'numeric' });
+		const name = m.facet_month_count({ month, count: formatNumber(8) });
+		const september = within(months).getByRole('button', { name });
+		expect(await tooltipOf(user, september)).toBe(name);
 	});
 
 	it('goes back to the year from a chosen month', async () => {
@@ -532,7 +528,6 @@ describe('the bars of the years', () => {
 			count: index + 1,
 			months: []
 		}));
-	const NO_PERIOD = { dateFrom: null, dateTo: null, period: null };
 
 	it('tells a quick pick from the bar of the same days', async () => {
 		const user = userEvent.setup();
@@ -601,41 +596,6 @@ describe('the bars of the years', () => {
 			} finally {
 				phone.override(null);
 			}
-		}
-	});
-
-	it('chooses the years with two handles on a phone, every year at both ends', async () => {
-		const user = userEvent.setup();
-		phone.override(true);
-		try {
-			const onchange = vi.fn();
-			render(PeriodFacet, {
-				years: span(5),
-				undated: 0,
-				period: NO_PERIOD,
-				showCounts: true,
-				onchange
-			});
-			const now = new Date().getFullYear();
-			const from = screen.getByRole('slider', { name: m.facet_period_from() });
-			const to = screen.getByRole('slider', { name: m.facet_period_to() });
-			expect([from.getAttribute('aria-valuenow'), to.getAttribute('aria-valuenow')]).toEqual([
-				String(now - 4),
-				String(now)
-			]);
-			from.focus();
-			await user.keyboard('{ArrowRight}');
-			expect(onchange).toHaveBeenLastCalledWith({
-				dateFrom: yearPeriod(now - 3).dateFrom,
-				dateTo: yearPeriod(now).dateTo,
-				period: null
-			});
-			// No bar to tap: a finger's handles choose.
-			expect(
-				screen.queryByRole('group', { name: m.facet_years() })?.querySelector('button[data-year]')
-			).toBeFalsy();
-		} finally {
-			phone.override(null);
 		}
 	});
 });
