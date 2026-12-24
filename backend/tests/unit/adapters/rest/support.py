@@ -338,6 +338,41 @@ PEOPLE = ["owner", "reader", "writer", "stranger", "admin"]
 """The actors who can sign in. Each acts with their API token; `Scene.session` signs one in."""
 
 
+async def upload_many(api: Api, headers: dict[str, str], count: int) -> list[str]:
+    """That many documents, processed together: `0.pdf` and so on, the first the oldest."""
+    ids = [
+        await upload(
+            api,
+            headers,
+            content=unique_pdf(str(number)),
+            filename=f"{number}.pdf",
+            drain=False,
+        )
+        for number in range(count)
+    ]
+    await api.drain()
+    return ids
+
+
+def ids_of(response: httpx2.Response) -> list[str]:
+    """The ids of the documents on a page of a list or of the search, in its order."""
+    assert response.status_code == 200, response.text
+    return [item.get("document", item)["id"] for item in response.json()["items"]]
+
+
+async def listed_ids(api: Api, headers: dict[str, str], **params: Any) -> list[str]:
+    """The ids of the documents in the list, read to its end, one on a page."""
+    found: list[str] = []
+    cursor = None
+    while True:
+        query = {**params, "limit": 1, **({"cursor": cursor} if cursor else {})}
+        page = await api.client.get(DOCUMENTS, params=query, headers=headers)
+        found += ids_of(page)
+        cursor = page.json()["next_cursor"]
+        if cursor is None:
+            return found
+
+
 @dataclass
 class Scene:
     api: Api

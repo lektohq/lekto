@@ -8,7 +8,7 @@ import json
 from datetime import timedelta
 
 from tests.api import auth
-from tests.unit.adapters.rest.support import DOCUMENTS, Api, unique_pdf, upload
+from tests.unit.adapters.rest.support import DOCUMENTS, Api, ids_of, unique_pdf, upload
 
 TRASH = f"{DOCUMENTS}/trash"
 
@@ -31,7 +31,7 @@ async def test_the_trash_lists_counts_and_restores(api: Api) -> None:
     rest = await api.client.get(
         TRASH, params={"limit": 2, "cursor": first["next_cursor"]}, headers=o
     )
-    assert [item["id"] for item in rest.json()["items"]] == [ids[0]]
+    assert ids_of(rest) == [ids[0]]
     assert rest.json()["next_cursor"] is None
     refused = await api.client.get(TRASH, params={"cursor": "nope"}, headers=o)
     assert refused.status_code == 422
@@ -111,13 +111,18 @@ async def test_only_admins_delete_for_good(api: Api) -> None:
     assert (await api.client.delete(f"{TRASH}/{id}", headers=auth(admin))).status_code == 404
 
 
+async def a_file_in_the_trash(api: Api, headers: dict[str, str]) -> tuple[bytes, str]:
+    """A file and the document of it in the trash."""
+    content = unique_pdf("twice")
+    id = await upload(api, headers, content=content)
+    await api.client.delete(f"{DOCUMENTS}/{id}", headers=headers)
+    return content, id
+
+
 async def test_a_file_in_the_trash_comes_in_red_and_is_decided(api: Api) -> None:
     owner = await api.user()
     o = auth(owner)
-    content = unique_pdf("twice")
-    old = await upload(api, o, content=content)
-    await api.drain()
-    await api.client.delete(f"{DOCUMENTS}/{old}", headers=o)
+    content, old = await a_file_in_the_trash(api, o)
 
     held = await upload(api, o, content=content)
     details = (await api.client.get(f"{DOCUMENTS}/{held}", headers=o)).json()
@@ -145,10 +150,7 @@ async def test_a_file_in_the_trash_comes_in_red_and_is_decided(api: Api) -> None
 async def test_a_held_upload_is_discarded_or_replaced_by_the_old_one(api: Api) -> None:
     owner = await api.user()
     o = auth(owner)
-    content = unique_pdf("twice")
-    old = await upload(api, o, content=content)
-    await api.drain()
-    await api.client.delete(f"{DOCUMENTS}/{old}", headers=o)
+    content, old = await a_file_in_the_trash(api, o)
 
     held = await upload(api, o, content=content)
     assert (await api.client.post(f"{DOCUMENTS}/{held}/discard", headers=o)).status_code == 204

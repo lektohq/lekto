@@ -21,7 +21,15 @@ from lekto.core.domain.spaces import SpaceRole
 from lekto.core.ports.search_index import MAX_HITS, MAX_LIMIT
 from lekto.core.services.objects import structure_key, text_key
 from tests.api import auth
-from tests.unit.adapters.rest.support import DENIED, Api, Scene, indexed_scene, reindex, upload
+from tests.unit.adapters.rest.support import (
+    DENIED,
+    Api,
+    Scene,
+    ids_of,
+    indexed_scene,
+    reindex,
+    upload,
+)
 
 SEARCH = f"{PREFIX}/documents/search"
 
@@ -36,10 +44,8 @@ async def found(scene: Scene, actor: str, **params: Any) -> set[str]:
             params={"limit": 1, **params, "offset": offset},
             headers=scene.headers[actor],
         )
-        assert response.status_code == 200, response.text
-        page = response.json()
-        ids |= {item["document"]["id"] for item in page["items"]}
-        offset = page["next_offset"]
+        ids |= set(ids_of(response))
+        offset = response.json()["next_offset"]
     return ids
 
 

@@ -12,18 +12,22 @@ from tests.unit.adapters.rest.support import Api, post, unique_pdf, upload
 DOUBLE = "{{ field.brutto | times: 2 }}"
 
 
+async def number_field(
+    api: Api, name: str, headers: dict[str, str], *, template: str | None = None
+) -> dict[str, Any]:
+    """A field for a number, written by hand or computed from its `template`."""
+    body = {"name": name, "data_type": "number", "assignment": "manual"}
+    if template is not None:
+        body |= {"assignment": "template", "template": template}
+    field: dict[str, Any] = await post(api, "/fields", body, headers)
+    return field
+
+
 async def test_a_field_computed_from_its_template(api: Api) -> None:
     admin, owner = await api.admin(), await api.user()
     a, o = auth(admin), auth(owner)
-    gross = await post(
-        api, "/fields", {"name": "Brutto", "data_type": "number", "assignment": "manual"}, a
-    )
-    double = await post(
-        api,
-        "/fields",
-        {"name": "Doppelt", "data_type": "number", "assignment": "template", "template": DOUBLE},
-        a,
-    )
+    gross = await number_field(api, "Brutto", a)
+    double = await number_field(api, "Doppelt", a, template=DOUBLE)
     assert (double["assignment"], double["template"]) == ("template", DOUBLE)
     assert gross["template"] is None
     document = await upload(api, o)
@@ -63,12 +67,8 @@ async def test_a_field_computed_from_its_template(api: Api) -> None:
 async def test_computing_anew_and_what_switching_would_change(api: Api) -> None:
     admin, owner = await api.admin(), await api.user()
     a, o = auth(admin), auth(owner)
-    gross = await post(
-        api, "/fields", {"name": "Brutto", "data_type": "number", "assignment": "manual"}, a
-    )
-    note = await post(
-        api, "/fields", {"name": "Notiz", "data_type": "number", "assignment": "manual"}, a
-    )
+    gross = await number_field(api, "Brutto", a)
+    note = await number_field(api, "Notiz", a)
     document = await upload(api, o)
     await api.client.patch(
         f"{PREFIX}/documents/{document}",
@@ -108,9 +108,7 @@ async def test_a_template_field_s_template_is_previewed_with_what_it_sees(api: A
     admin, owner = await api.admin(), await api.user()
     a, o = auth(admin), auth(owner)
     await post(api, "/document-types", {"name": "Rechnung"}, a)
-    gross = await post(
-        api, "/fields", {"name": "Brutto", "data_type": "number", "assignment": "manual"}, a
-    )
+    gross = await number_field(api, "Brutto", a)
     document = await upload(api, o)
     await api.client.patch(
         f"{PREFIX}/documents/{document}", json={"fields": {gross["id"]: "4"}}, headers=o
@@ -145,15 +143,8 @@ async def test_what_lekto_computed_and_what_a_template_sees_of_other_documents(
     invoice = await post(api, "/document-types", {"name": "Rechnung"}, a)
     assert invoice["key"] == "rechnung"
     contact = await post(api, "/contacts", {"name": "Stadtwerke"}, a)
-    gross = await post(
-        api, "/fields", {"name": "Brutto", "data_type": "number", "assignment": "manual"}, a
-    )
-    double = await post(
-        api,
-        "/fields",
-        {"name": "Doppelt", "data_type": "number", "assignment": "template", "template": DOUBLE},
-        a,
-    )
+    gross = await number_field(api, "Brutto", a)
+    double = await number_field(api, "Doppelt", a, template=DOUBLE)
     first = await upload(api, o, content=unique_pdf("first"))
     second = await upload(api, o, content=unique_pdf("second"))
     for document, day, value in ((first, "2026-10-01", "3"), (second, "2026-11-01", "4")):

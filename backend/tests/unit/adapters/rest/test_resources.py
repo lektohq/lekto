@@ -5,6 +5,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 import json
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
+from functools import partial
 from typing import Any
 from uuid import UUID
 
@@ -21,7 +22,15 @@ from lekto.core.domain.validation import MAX_REFERENCES
 from lekto.core.services.objects import archive_key
 from tests.api import auth
 from tests.builders import PASSWORD, SAMPLES
-from tests.unit.adapters.rest.support import Api, post, unique_pdf, upload
+from tests.unit.adapters.rest.support import (
+    Api,
+    ids_of,
+    listed_ids,
+    post,
+    unique_pdf,
+    upload,
+    upload_many,
+)
 
 
 async def test_an_amount_given_names_an_active_currency(api: Api) -> None:
@@ -164,13 +173,7 @@ async def test_metadata_with_master_data_and_fields(api: Api) -> None:
 async def test_listing_filters_and_pages(api: Api) -> None:
     admin, owner = await api.admin(), await api.user()
     tag = await post(api, "/tags", {"name": "tax"}, auth(admin))
-    ids = []
-    for number in range(3):
-        content = unique_pdf(str(number))
-        ids.append(
-            await upload(api, auth(owner), content=content, filename=f"{number}.pdf", drain=False)
-        )
-    await api.drain()
+    ids = await upload_many(api, auth(owner), 3)
     await api.client.patch(
         f"{PREFIX}/documents/{ids[1]}", json={"tag_ids": [tag["id"]]}, headers=auth(owner)
     )
@@ -179,12 +182,12 @@ async def test_listing_filters_and_pages(api: Api) -> None:
     rest = await api.client.get(
         f"{PREFIX}/documents", params={"cursor": page["next_cursor"]}, headers=auth(owner)
     )
-    assert [item["id"] for item in rest.json()["items"]] == [ids[0]]
+    assert ids_of(rest) == [ids[0]]
     assert rest.json()["next_cursor"] is None
     tagged = await api.client.get(
         f"{PREFIX}/documents", params={"tag_id": tag["id"], "lane": "green"}, headers=auth(owner)
     )
-    assert [item["id"] for item in tagged.json()["items"]] == [ids[1]]
+    assert ids_of(tagged) == [ids[1]]
     # Several contacts: documents of one of them.
     first, second = [
         await post(api, "/contacts", {"name": name}, auth(admin)) for name in ("Nord", "Süd")
@@ -200,7 +203,7 @@ async def test_listing_filters_and_pages(api: Api) -> None:
         params=[("contact_id", first["id"]), ("contact_id", second["id"])],
         headers=auth(owner),
     )
-    assert {item["id"] for item in either.json()["items"]} == {ids[0], ids[2]}
+    assert set(ids_of(either)) == {ids[0], ids[2]}
     for bad in ({"cursor": "!!"}, {"limit": 0}, {"limit": 201}, {"lane": "blue"}):
         response = await api.client.get(f"{PREFIX}/documents", params=bad, headers=auth(owner))
         assert response.status_code == 422, bad
@@ -212,13 +215,7 @@ async def test_listing_sorts_by_date_title_and_field_and_filters_by_field(api: A
     note = await post(api, "/fields", definition, auth(admin))
     due_field = {"name": "Due", "data_type": "date", "document_type_ids": None}
     due = await post(api, "/fields", due_field, auth(admin))
-    ids = []
-    for number in range(3):
-        content = unique_pdf(str(10 + number))
-        ids.append(
-            await upload(api, auth(owner), content=content, filename=f"{number}.pdf", drain=False)
-        )
-    await api.drain()
+    ids = await upload_many(api, auth(owner), 3)
     changes = [
         {
             "title": "Zahnarzt",
@@ -234,16 +231,7 @@ async def test_listing_sorts_by_date_title_and_field_and_filters_by_field(api: A
         )
         assert response.status_code == 200, response.text
 
-    async def listed(**params: Any) -> list[str]:
-        found: list[str] = []
-        cursor = None
-        while True:
-            query = {**params, "limit": 1, **({"cursor": cursor} if cursor else {})}
-            page = await api.client.get(f"{PREFIX}/documents", params=query, headers=auth(owner))
-            assert page.status_code == 200, page.text
-            found += [item["id"] for item in page.json()["items"]]
-            if (cursor := page.json()["next_cursor"]) is None:
-                return found
+    listed = partial(listed_ids, api, auth(owner))
 
     # Newest document date first, a page at a time; without a date last.
     assert await listed(sort="-document_date") == [ids[0], ids[1], ids[2]]
@@ -328,13 +316,7 @@ async def test_a_period_of_a_field_without_dates_is_refused_everywhere(
 async def test_counts_for_the_filters_of_the_documents(api: Api) -> None:
     admin, owner = await api.admin(), await api.user()
     nord = await post(api, "/contacts", {"name": "Nord"}, auth(admin))
-    ids = []
-    for number in range(3):
-        content = unique_pdf(str(20 + number))
-        ids.append(
-            await upload(api, auth(owner), content=content, filename=f"{number}.pdf", drain=False)
-        )
-    await api.drain()
+    ids = await upload_many(api, auth(owner), 3)
     changes = [
         {"contact_id": nord["id"], "document_date": "2026-09-30"},
         {"contact_id": nord["id"], "document_date": "2025-12-24"},
@@ -658,7 +640,7 @@ async def test_moving_and_deleting(api: Api) -> None:
     assert trashed.status_code == 200
     assert trashed.json()["trash"]["reason"] == "deleted"
     listed = await api.client.get(f"{PREFIX}/documents", headers=auth(owner))
-    assert document not in [item["id"] for item in listed.json()["items"]]
+    assert document not in ids_of(listed)
 
 
 async def test_moving_into_a_space_one_only_reads_names_it(api: Api) -> None:
@@ -953,9 +935,9 @@ async def test_when_a_document_came_in_is_set_and_orders_the_list(api: Api) -> N
     assert len((await api.client.get(f"{url}/log", headers=o)).json()) == len(log)
     # Sorted by when they came in, the first arrival is the older one now.
     listed = await api.client.get(f"{PREFIX}/documents?sort=-created_at", headers=o)
-    assert [item["id"] for item in listed.json()["items"]] == [second, first]
+    assert ids_of(listed) == [second, first]
     oldest = await api.client.get(f"{PREFIX}/documents?sort=created_at", headers=o)
-    assert [item["id"] for item in oldest.json()["items"]] == [first, second]
+    assert ids_of(oldest) == [first, second]
     # Never ahead, always with a time zone, never null.
     for wrong in ("2999-01-01T00:00:00Z", "2023-01-02T09:30:00", None):
         response = await api.client.patch(url, json={"created_at": wrong}, headers=o)
@@ -1314,7 +1296,7 @@ async def test_tags_with_scopes_trees_and_groups(api: Api) -> None:
     async def listed(**params: Any) -> list[str]:
         response = await api.client.get(f"{PREFIX}/documents", params=params, headers=o)
         assert response.status_code == 200, response.text
-        return [item["id"] for item in response.json()["items"]]
+        return ids_of(response)
 
     assert await listed(tag_id=insurance["id"]) == [document]
     assert await listed(contact_group_id=insurer["id"]) == [document]
@@ -1538,7 +1520,7 @@ async def test_topics_at_contacts_identifiers_and_documents(api: Api) -> None:
         page = await api.client.get(
             f"{PREFIX}/documents", params={"topic_id": topic["id"]}, headers=o
         )
-        assert [item["id"] for item in page.json()["items"]] == found
+        assert ids_of(page) == found
     second = await upload(api, o, content=unique_pdf("1"), filename="second.pdf")
     await api.client.patch(
         f"{PREFIX}/documents/{second}",
@@ -1553,7 +1535,7 @@ async def test_topics_at_contacts_identifiers_and_documents(api: Api) -> None:
     ):
         params = [("topic_id", topic["id"]) for topic in topics]
         page = await api.client.get(f"{PREFIX}/documents", params=params, headers=o)
-        assert [item["id"] for item in page.json()["items"]] == found, page.text
+        assert ids_of(page) == found, page.text
     counted = await api.client.get(
         f"{PREFIX}/tags", params={"scope": "topic", "document_counts": True}, headers=o
     )

@@ -29,6 +29,7 @@ from tests.unit.adapters.rest.support import (
     Api,
     api_with,
     file_part,
+    ids_of,
     sample_file,
     unique_pdf,
     upload,
@@ -632,12 +633,12 @@ async def test_the_list_names_documents_by_id(api: Api) -> None:
 
     listed = await api.client.get(DOCUMENTS, params=params, headers=auth(owner))
     assert listed.status_code == 200, listed.text
-    assert {item["id"] for item in listed.json()["items"]} == {first, second}
+    assert set(ids_of(listed)) == {first, second}
     counted = await api.client.get(f"{DOCUMENTS}/count", params=params, headers=auth(owner))
     assert counted.json()["total"] == 2
     facets = await api.client.get(f"{DOCUMENTS}/facets", params=params, headers=auth(owner))
     assert facets.status_code == 200, facets.text
-    assert third not in {item["id"] for item in listed.json()["items"]}
+    assert third not in set(ids_of(listed))
 
     wrong = await api.client.get(DOCUMENTS, params={"ids": "1234"}, headers=auth(owner))
     assert wrong.status_code == 422

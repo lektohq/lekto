@@ -20,7 +20,7 @@ from lekto.core.domain.ids import DocumentId
 from lekto.core.domain.labels import grid_layout
 from lekto.core.domain.locations import Box
 from tests.api import auth
-from tests.unit.adapters.rest.support import DOCUMENTS, Api, api_with, upload
+from tests.unit.adapters.rest.support import DOCUMENTS, Api, api_with, ids_of, upload
 
 TEXT = """\
 Lekto Test GmbH
@@ -266,7 +266,7 @@ async def test_documents_are_found_by_their_facts(facts_api: Api) -> None:
         response = await api.client.get(DOCUMENTS, params=params, headers=auth(owner))
         if response.status_code != 200:
             return response.status_code
-        return [item["id"] for item in response.json()["items"]]
+        return ids_of(response)
 
     assert await listed("invoice_number:R 1001") == [document]
     assert await listed("invoice_number", "invoice_number:") == [document]

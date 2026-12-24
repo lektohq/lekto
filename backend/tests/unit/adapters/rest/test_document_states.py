@@ -19,6 +19,7 @@ from tests.unit.adapters.rest.support import (
     Scene,
     api_with,
     build_scene,
+    ids_of,
     indexed_scene,
     post,
     reindex,
@@ -61,7 +62,7 @@ async def test_editors_set_a_resubmission_readers_do_not_see_it(api: Api) -> Non
     async def listed(user: dict[str, str], **params: str) -> set[str]:
         answer = await api.client.get(DOCUMENTS, params=params, headers=user)
         assert answer.status_code == 200, answer.text
-        return {item["id"] for item in answer.json()["items"]}
+        return set(ids_of(answer))
 
     assert scene.green in await listed(owner, resubmission="true")
     assert scene.green not in await listed(reader, resubmission="true")
@@ -143,7 +144,7 @@ async def test_a_document_kept_until_today_is_expired_on_the_day_in_the_zone_of_
 
         expired = {"expired": "true"}
         listed = await api.client.get(DOCUMENTS, params=expired, headers=owner)
-        assert [item["id"] for item in listed.json()["items"]] == [scene.green]
+        assert ids_of(listed) == [scene.green]
         counted = await api.client.get(f"{DOCUMENTS}/count", params=expired, headers=owner)
         assert counted.json()["total"] == 1
         summed = await api.client.get(
@@ -155,7 +156,7 @@ async def test_a_document_kept_until_today_is_expired_on_the_day_in_the_zone_of_
         searched = await api.client.post(
             f"{DOCUMENTS}/search", json={"q": "pdf"}, params=expired, headers=owner
         )
-        assert [item["document"]["id"] for item in searched.json()["items"]] == [scene.green]
+        assert ids_of(searched) == [scene.green]
         stream = await api.client.get(f"{DOCUMENTS}/stream", params=expired, headers=owner)
         lanes = stream.json()["lanes"]
         assert [item["id"] for lane in lanes for item in lane["documents"]] == [scene.green]
@@ -299,7 +300,7 @@ async def test_a_retention_date_by_hand_holds_until_it_is_reset(api: Api) -> Non
         False,
     )
     expired = await api.client.get(DOCUMENTS, params={"expired": "true"}, headers=owner)
-    assert [item["id"] for item in expired.json()["items"]] == [scene.green]
+    assert ids_of(expired) == [scene.green]
     never = await api.client.put(path, json={"never": True}, headers=owner)
     assert never.json()["retention"]["kept_for_good"] is True
     assert never.json()["retention"]["until"] is None
@@ -349,7 +350,7 @@ async def test_a_hidden_document_is_found_only_when_asked_for(api: Api) -> None:
 
     async def listed(**params: str) -> set[str]:
         answer = await api.client.get(DOCUMENTS, params=params, headers=owner)
-        return {item["id"] for item in answer.json()["items"]}
+        return set(ids_of(answer))
 
     assert scene.green not in await listed()
     assert await listed(hidden="true") == {scene.green}
