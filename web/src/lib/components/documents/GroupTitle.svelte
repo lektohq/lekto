@@ -2,7 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
 	import { Separator } from '#lib/components/ui/separator/index.ts';
-	import { TONE_ICONS } from '#lib/tones.ts';
+	import { TONE_ICONS, TONE_TEXT } from '#lib/tones.ts';
 
 	// The title of a group of the documents list: a month, a contact, how soon a deadline is,
 	// with how many it holds and what they add up to (a lens);
@@ -36,8 +36,8 @@
 	size="card"
 	class={[
 		'sticky top-(--group-top) z-20 -my-2 flex h-10 items-center gap-3 bg-background',
-		(tone === 'overdue' || tone === 'intervene') && 'text-lane-red-foreground',
-		(tone === 'soon' || tone === 'review') && 'text-lane-yellow-foreground',
+		(tone === 'overdue' || tone === 'intervene') && TONE_TEXT.red,
+		(tone === 'soon' || tone === 'review') && TONE_TEXT.yellow,
 		tone === 'new' && 'text-brand'
 	]}
 >

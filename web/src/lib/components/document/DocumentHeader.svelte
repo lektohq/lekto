@@ -47,6 +47,7 @@
 	import { isReprocessNode, progress, reprocessable, type GraphNode } from '#lib/pipeline.ts';
 	import { phone } from '#lib/phone.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
+	import { TONE_TEXT } from '#lib/tones.ts';
 	import { cn } from '#lib/utils.ts';
 	import { adviceText, visionAvailable, type Reading, type Vision } from '#lib/vision.ts';
 	import DocumentBackLink from '#lib/components/document/DocumentBackLink.svelte';
@@ -405,7 +406,7 @@
 								<ScanText aria-hidden="true" />
 								{m.vision_read()}
 								{#if advice}
-									<span class="ml-auto text-xs text-lane-yellow-foreground">
+									<span class="ml-auto text-xs {TONE_TEXT.yellow}">
 										{m.vision_recommended()}
 									</span>
 								{/if}

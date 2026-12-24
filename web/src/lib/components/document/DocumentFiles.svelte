@@ -427,12 +427,7 @@
 								<span class="flex min-w-0 flex-col gap-0.5 @3xl:items-center">
 									<span class="text-sm font-semibold">{STEPS[step.kind].label()}</span>
 									{#if step.open}
-										<span
-											class={cn(
-												'text-xs font-medium',
-												red ? 'text-lane-red-foreground' : 'text-lane-yellow-foreground'
-											)}
-										>
+										<span class={cn('text-xs font-medium', red ? TONE_TEXT.red : TONE_TEXT.yellow)}>
 											{m.files_step_pending()}
 										</span>
 									{:else}

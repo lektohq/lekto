@@ -8,6 +8,7 @@
 	import { formatNumber, formatMoment } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { glanceSeconds, type Glance } from '#lib/runs.ts';
+	import { TONE_TEXT } from '#lib/tones.ts';
 	import { cn } from '#lib/utils.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
@@ -43,10 +44,10 @@
 		completed: LANE_LABELS.green
 	};
 	const statusText: Record<Status, string> = {
-		processing: 'text-lane-running-foreground',
-		review: 'text-lane-yellow-foreground',
-		failed: 'text-lane-red-foreground',
-		completed: 'text-lane-green-foreground'
+		processing: TONE_TEXT.running,
+		review: TONE_TEXT.yellow,
+		failed: TONE_TEXT.red,
+		completed: TONE_TEXT.green
 	};
 
 	const current = $derived(glanceOf(shown));

@@ -11,6 +11,7 @@
 	import type { Proposal } from '#lib/proposals.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import { TONE_TEXT } from '#lib/tones.ts';
 	import { cn } from '#lib/utils.ts';
 
 	// The values the signals proposed for an open field, best first, with what each signal
@@ -112,7 +113,7 @@
 					</span>
 				{/if}
 				{#if disputed(candidate)}
-					<span class="inline-flex items-center gap-1 text-xs text-lane-red-foreground">
+					<span class="inline-flex items-center gap-1 text-xs {TONE_TEXT.red}">
 						<CircleAlert class="size-3.5" aria-hidden="true" />
 						{m.candidate_contradicted()}
 					</span>

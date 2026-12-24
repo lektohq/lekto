@@ -44,7 +44,7 @@
 	import { cn } from '#lib/utils.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
-	import { TONE_HALO, type Tone } from '#lib/tones.ts';
+	import { TONE_HALO, TONE_TEXT, type Tone } from '#lib/tones.ts';
 	import Loading from '#lib/components/Loading.svelte';
 	import MaintenanceDialog from '#lib/components/system/MaintenanceDialog.svelte';
 	import { session } from '#lib/session.svelte.ts';
@@ -370,7 +370,7 @@
 									<Table.Row>
 										<Table.Cell
 											colspan={anyRetry ? 8 : 7}
-											class="pt-0 pl-0 text-xs whitespace-normal text-lane-red-foreground"
+											class="pt-0 pl-0 text-xs whitespace-normal {TONE_TEXT.red}"
 										>
 											{m.jobs_last_error()} <span class="font-mono">{job.error}</span>
 										</Table.Cell>

@@ -2073,9 +2073,15 @@ describe('the design system (web/DESIGN.md)', () => {
 		).toEqual([]);
 	});
 
-	it('takes the ground, the edge and the ring of a lane from tones.ts, never written by hand', () => {
-		const LANE = /(?<![\w-])(?:bg|border|ring)-lane-\w+/;
-		expect(offenders((source) => line(source, LANE), { except: ['/src/lib/tones.ts'] })).toEqual(
+	it('takes the classes of a tone from tones.ts, never written by hand', () => {
+		// "Colour roles": ground, edge, ring and text of a lane and of a note, with every variant.
+		const TONE =
+			/(?<![\w-])(?:bg|text|border|ring|fill|stroke|outline|decoration|divide|shadow|from|via|to)-(?:lane-[\w-]+|note(?:-foreground)?)(?![\w-])/;
+		for (const own of ['text-lane-red-foreground', 'hover:bg-lane-green/40', 'bg-note-foreground'])
+			expect(TONE.test(own), own).toBe(true);
+		for (const other of ['text-notebook', 'filing-note', 'text-muted-foreground'])
+			expect(TONE.test(other), other).toBe(false);
+		expect(offenders((source) => line(source, TONE), { except: ['/src/lib/tones.ts'] })).toEqual(
 			[]
 		);
 	});

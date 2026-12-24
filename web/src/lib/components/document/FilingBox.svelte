@@ -17,6 +17,7 @@
 	import { unseenText } from '#lib/space-suggestion.ts';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { TONE_TEXT } from '#lib/tones.ts';
 
 	type Document = components['schemas']['DocumentDetails'];
 
@@ -109,7 +110,7 @@
 	>
 		<div class="flex items-center gap-2.5">
 			<TriangleAlert
-				class="size-4.5 shrink-0 text-lane-yellow-foreground"
+				class="size-4.5 shrink-0 {TONE_TEXT.yellow}"
 				aria-hidden="true"
 				strokeWidth={2.2}
 			/>

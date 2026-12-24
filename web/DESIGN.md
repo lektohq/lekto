@@ -70,14 +70,13 @@ card. Every value a chart shows also stands as text.
 **Lane tones:** a mark of a lane (badge, chip, step of the processing band, counter) has the lane's
 ground, its text in the lane's foreground, and a border in the foreground at low opacity. In light
 mode there are no dark fills. One map, `tones.ts`, turns a lane or tone into these classes. Nobody
-writes the classes by hand. A mark without text (a step of the processing band, a rail, a bar) is
-`LANE_MARK`: the ground with the chip's edge, drawn inside. A small mark (a dot of the timeline,
-of the counts, of the matrix, `AlertDot`) is `TONE_DOT`: the ground in a full edge of 1.5 px,
-`border-dot`. That is the one
-width of a border around a box outside Tailwind's scale; an outline without a ground (waiting,
-skipped) takes it too (`WAITING_DOT`). A stripe too thin for a ground is `LANE_STRIPE`, a dot with
-a halo beside a sentence (the worker, the index) `TONE_HALO`; a lane in a chart takes the colours of
-`LANE_CHART`.
+writes the classes by hand; a text or an icon in a tone's colour takes `TONE_TEXT`. A mark without
+text (a step of the processing band, a rail, a bar) is `LANE_MARK`: the ground with the chip's edge,
+drawn inside. A small mark (a dot of the timeline, of the counts, of the matrix, `AlertDot`) is
+`TONE_DOT`: the ground in a full edge of 1.5 px, `border-dot`. That is the one width of a border
+around a box outside Tailwind's scale; an outline without a ground (waiting, skipped) takes it too
+(`WAITING_DOT`). A stripe too thin for a ground is `LANE_STRIPE`, a dot with a halo beside a
+sentence (the worker, the index) `TONE_HALO`; a lane in a chart takes the colours of `LANE_CHART`.
 
 Tags have their own palette (twelve colours tuned for both modes, or an own `#rrggbb`). `chipLook()`
 in `lib/chips.ts` draws it. The text follows the contrast.

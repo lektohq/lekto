@@ -106,6 +106,10 @@ export const TONE_TEXT: Record<Tone, string> = {
 	primary: 'text-brand'
 };
 
+/** A bar that measures (how sure the classifier is, how alike a document): the colour of notes, on
+ * a muted track. No lane, as it judges nothing. */
+export const SHARE_BAR = 'bg-note-foreground';
+
 /** A full line in a tone's text colour: a border, or below the ring around what is open. */
 export const TONE_LINE: Record<Tone, string> = {
 	green: 'border-lane-green-foreground',

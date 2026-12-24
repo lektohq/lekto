@@ -39,7 +39,7 @@
 	import { object } from '#lib/json.ts';
 	import { neighbourList, pageBars } from '#lib/signals.ts';
 	import { classifierRanks, ocrNotes, pageCharacters } from '#lib/step-details.ts';
-	import { LANE_MARK, TONE_DOT } from '#lib/tones.ts';
+	import { LANE_MARK, SHARE_BAR, TONE_DOT, TONE_TEXT } from '#lib/tones.ts';
 	import { cn } from '#lib/utils.ts';
 	import Eyebrow from '#lib/components/page/Eyebrow.svelte';
 	import * as Card from '#lib/components/ui/card/index.ts';
@@ -114,7 +114,7 @@
 {#snippet bar(fill: number, threshold: number | null, faint: boolean)}
 	<span class="relative h-1.5 rounded-full bg-muted" aria-hidden="true">
 		<span
-			class={cn('block h-1.5 rounded-full bg-note-foreground', faint && 'opacity-60')}
+			class={cn('block h-1.5 rounded-full', SHARE_BAR, faint && 'opacity-60')}
 			style:width="{fill * 100}%"
 		></span>
 		{#if threshold !== null}
@@ -148,7 +148,7 @@
 			<ul class="flex flex-col gap-1 text-sm">
 				{#each notes as note (note)}
 					<li class="flex items-start gap-2">
-						<Info class="mt-0.5 size-4 shrink-0 text-note-foreground" aria-hidden="true" />
+						<Info class="mt-0.5 size-4 shrink-0 {TONE_TEXT.note}" aria-hidden="true" />
 						{note}
 					</li>
 				{/each}

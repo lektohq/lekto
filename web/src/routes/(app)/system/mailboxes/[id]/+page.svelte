@@ -35,6 +35,7 @@
 	import { rememberedPageSize } from '#lib/page-size.ts';
 	import LogCard from '#lib/components/LogCard.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { TONE_TEXT } from '#lib/tones.ts';
 	import { cn } from '#lib/utils.ts';
 
 	// The page of a mailbox, built as the page of a webhook: its head with the state of its
@@ -187,7 +188,7 @@
 							<span
 								class={cn(
 									'block text-xs',
-									item.next_rule ? 'text-lane-yellow-foreground' : 'text-muted-foreground'
+									item.next_rule ? TONE_TEXT.yellow : 'text-muted-foreground'
 								)}
 							>
 								{note}
@@ -219,7 +220,7 @@
 						{#if item.steps.length}
 							{stepsDone(item)}
 							{#each failedSteps(item) as failed (failed)}
-								<span class="block text-xs text-lane-yellow-foreground">{failed}</span>
+								<span class="block text-xs {TONE_TEXT.yellow}">{failed}</span>
 							{/each}
 						{:else}
 							<span class="text-muted-foreground">–</span>

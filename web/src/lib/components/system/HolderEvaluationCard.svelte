@@ -20,6 +20,7 @@
 	import { formatNumber } from '#lib/i18n.ts';
 	import { kindLabel, type IdentifierKind } from '#lib/identifiers.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { TONE_TEXT } from '#lib/tones.ts';
 	import { cn } from '#lib/utils.ts';
 
 	// The holders against the decisions at the contacts (admins): per kind
@@ -102,10 +103,7 @@
 		{#each ['learned_rejected', 'refused_confirmed'] as const as outcome (outcome)}
 			{@const wrong = tally[outcome]}
 			<Table.Cell
-				class={cn(
-					'text-right tabular-nums',
-					wrong > 0 ? 'text-lane-red-foreground' : 'text-muted-foreground'
-				)}
+				class={cn('text-right tabular-nums', wrong > 0 ? TONE_TEXT.red : 'text-muted-foreground')}
 			>
 				{#if of > 0}{@render count(measure, outcome, wrong)}{:else}–{/if}
 			</Table.Cell>

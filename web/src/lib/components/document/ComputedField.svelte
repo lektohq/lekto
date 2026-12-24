@@ -18,6 +18,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { WRITTEN_BY } from '#lib/runs.ts';
 	import { session } from '#lib/session.svelte.ts';
+	import { TONE_TEXT } from '#lib/tones.ts';
 	import { cn } from '#lib/utils.ts';
 
 	type Preview = components['schemas']['TemplatePreviewOut'];
@@ -114,7 +115,7 @@
 	{/snippet}
 	<div class="flex flex-col gap-3 text-sm max-sm:px-4 max-sm:pb-4">
 		<p class="flex items-center gap-2 font-semibold">
-			<Braces class="size-4 shrink-0 text-note-foreground" aria-hidden="true" />
+			<Braces class="size-4 shrink-0 {TONE_TEXT.note}" aria-hidden="true" />
 			{m.computed_info_title({ name: field.name })}
 		</p>
 		<CodeBlock><TemplateText text={field.template ?? ''} /></CodeBlock>

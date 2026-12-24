@@ -32,6 +32,7 @@
 	import { session } from '#lib/session.svelte.ts';
 	import { readAnew } from '#lib/review.ts';
 	import TypeIcon from '#lib/components/TypeIcon.svelte';
+	import { TONE_TEXT } from '#lib/tones.ts';
 	import { cn } from '#lib/utils.ts';
 	import { cardVariants } from '#lib/components/ui/card/index.ts';
 
@@ -300,7 +301,7 @@
 	{:else if card && check}
 		<div class="flex items-center gap-2">
 			<TriangleAlert
-				class="size-4 shrink-0 text-lane-yellow-foreground"
+				class="size-4 shrink-0 {TONE_TEXT.yellow}"
 				aria-hidden="true"
 				strokeWidth={2.2}
 			/>

@@ -29,7 +29,7 @@
 	import { session } from '#lib/session.svelte.ts';
 	import { cn } from '#lib/utils.ts';
 	import { eventLabel, sendTest, switchedOffFailing } from '#lib/webhooks.ts';
-	import type { Tone } from '#lib/tones.ts';
+	import { TONE_TEXT, type Tone } from '#lib/tones.ts';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
 	import WebhookMarks from '#lib/components/WebhookMarks.svelte';
@@ -316,10 +316,7 @@
 				</Table.Row>
 				{#if delivery.error}
 					<Table.Row>
-						<Table.Cell
-							colspan={6}
-							class="pt-0 pl-0 text-xs whitespace-normal text-lane-red-foreground"
-						>
+						<Table.Cell colspan={6} class="pt-0 pl-0 text-xs whitespace-normal {TONE_TEXT.red}">
 							{delivery.reason ? reasonText(delivery.reason) : delivery.error}
 						</Table.Cell>
 					</Table.Row>
