@@ -8,7 +8,7 @@ from typing import Protocol
 from uuid import UUID
 
 from lekto.core.domain.errors import ConcurrencyError
-from lekto.core.domain.jobs import Job
+from lekto.core.domain.jobs import Job, payload_id
 from lekto.core.domain.progress import Progress
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
@@ -94,7 +94,7 @@ class ProgressJobs[Id: UUID, Of: Progress]:
 
     async def _attempt(self, job: Job) -> None:
         try:
-            id = self._id(UUID(str(job.payload[self._key])))
+            id = self._id(payload_id(job.payload, self._key))
         except (KeyError, ValueError) as error:
             await self._jobs.invalid(job, error)
             return

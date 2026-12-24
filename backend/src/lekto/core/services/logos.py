@@ -23,7 +23,6 @@ import logging
 from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from uuid import UUID
 
 from lekto.core.domain import media_types
 from lekto.core.domain.appearance import ContactLogo, LogoSource
@@ -37,7 +36,7 @@ from lekto.core.domain.errors import (
     ValidationError,
 )
 from lekto.core.domain.ids import ContactId
-from lekto.core.domain.jobs import Job, RetryPolicy
+from lekto.core.domain.jobs import Job, JobKey, RetryPolicy, payload_id
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.master_data import Contact
 from lekto.core.domain.reasons import ReasonCode, because
@@ -319,7 +318,7 @@ async def _enqueue(uow: UnitOfWork, contact: ContactId, domain: str | None, now:
 
 def _logo_payload(contact: ContactId, domain: str | None) -> JsonObject:
     """The payload of a `LOGO_JOB`: a fetch from `domain`, or one an admin asked for (None)."""
-    return {"contact_id": str(contact), "domain": domain, "asked": domain is None}
+    return {JobKey.CONTACT: str(contact), "domain": domain, "asked": domain is None}
 
 
 def _payload_logo(payload: JsonObject) -> tuple[ContactId, str | None, bool]:
@@ -327,7 +326,7 @@ def _payload_logo(payload: JsonObject) -> tuple[ContactId, str | None, bool]:
     ValueError for a payload that is none."""
     domain = payload.get("domain")
     return (
-        ContactId(UUID(str(payload["contact_id"]))),
+        ContactId(payload_id(payload, JobKey.CONTACT)),
         domain if isinstance(domain, str) else None,
         bool(payload.get("asked")),
     )

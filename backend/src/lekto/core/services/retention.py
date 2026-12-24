@@ -37,7 +37,7 @@ from lekto.core.domain.events import (
     LaneChanged,
 )
 from lekto.core.domain.ids import DocumentId, DocumentTypeId, FieldId, TagId
-from lekto.core.domain.jobs import Job
+from lekto.core.domain.jobs import Job, payload_id
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.master_data import DocumentType, TagScope
 from lekto.core.domain.periods import local_day
@@ -431,5 +431,5 @@ def _given[T](value: T | None) -> T:
 
 def _source_payload(payload: JsonObject) -> tuple[DocumentTypeId | None, TagId | None]:
     if _TYPE in payload:
-        return DocumentTypeId(UUID(str(payload[_TYPE]))), None
-    return None, TagId(UUID(str(payload[_TAG])))
+        return DocumentTypeId(payload_id(payload, _TYPE)), None
+    return None, TagId(payload_id(payload, _TAG))

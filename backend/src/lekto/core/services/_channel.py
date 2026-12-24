@@ -37,7 +37,7 @@ from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.events import DomainEvent
 from lekto.core.domain.ids import DocumentId, SpaceId, UserId
 from lekto.core.domain.intake import ChannelRule, ChannelStatus, Fallback, first_match
-from lekto.core.domain.jobs import Job
+from lekto.core.domain.jobs import Job, payload_id
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.push import PushKind, subject_params
 from lekto.core.domain.reasons import Reason, ReasonCode, because
@@ -73,7 +73,7 @@ class ChannelJob[I: UUID]:
 
     def of(self, payload: JsonObject) -> I:
         """The channel of a `payload`; KeyError or ValueError for a payload that is none."""
-        return self.id(UUID(str(payload[self.field])))
+        return self.id(payload_id(payload, self.field))
 
     def key(self, id: UUID) -> str:
         """The dedup key of the channel's one job."""

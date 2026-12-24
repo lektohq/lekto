@@ -3,9 +3,29 @@
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
+from uuid import UUID
 
 from lekto.core.domain.ids import JobId
 from lekto.core.domain.json_value import JsonObject
+
+
+class JobKey(StrEnum):
+    """The keys under which a payload names what a job is about: the page of the jobs shows
+    it."""
+
+    DOCUMENT = "document_id"
+    CONTACT = "contact_id"
+    NODE = "node"
+
+
+def payload_id(payload: JsonObject, key: str) -> UUID:
+    """The id under `key` of a job's payload; KeyError or ValueError without one."""
+    return UUID(str(payload[key]))
+
+
+def optional_id(payload: JsonObject, key: str) -> UUID | None:
+    """As `payload_id`; None for one that is not there."""
+    return None if payload.get(key) is None else payload_id(payload, key)
 
 
 class JobStatus(StrEnum):

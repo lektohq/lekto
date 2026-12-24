@@ -15,12 +15,11 @@ from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Self
-from uuid import UUID
 
 from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import ConcurrencyError
 from lekto.core.domain.ids import DocumentId, JobId
-from lekto.core.domain.jobs import Job, JobStatus, RetryPolicy
+from lekto.core.domain.jobs import Job, JobKey, JobStatus, RetryPolicy, payload_id
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.push import PushKind
@@ -63,7 +62,7 @@ class NodeJob:
     run: int
 
     def to_json(self) -> JsonObject:
-        return document_payload(self.document_id) | {"node": self.node.value, "run": self.run}
+        return document_payload(self.document_id) | {JobKey.NODE: self.node.value, "run": self.run}
 
     @classmethod
     def from_json(cls, payload: JsonObject) -> Self:
@@ -71,7 +70,7 @@ class NodeJob:
         run = payload["run"]
         if not isinstance(run, int):
             raise ValueError(f"invalid node job payload {payload!r}")
-        return cls(payload_document(payload), Node(str(payload["node"])), run)
+        return cls(payload_document(payload), Node(str(payload[JobKey.NODE])), run)
 
 
 async def enqueue_nodes(
@@ -94,13 +93,13 @@ async def enqueue_nodes(
 
 def document_payload(id: DocumentId) -> JsonObject:
     """The payload of a job about one document."""
-    return {"document_id": str(id)}
+    return {JobKey.DOCUMENT: str(id)}
 
 
 def payload_document(payload: JsonObject) -> DocumentId:
     """The document of a `document_payload`; KeyError or ValueError for a payload that is
     none."""
-    return DocumentId(UUID(str(payload["document_id"])))
+    return DocumentId(payload_id(payload, JobKey.DOCUMENT))
 
 
 class JobRunner:

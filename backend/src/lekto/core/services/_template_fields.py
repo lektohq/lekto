@@ -11,7 +11,6 @@ before (`.knowledge/plans/template-fields.md`, decision 10)."""
 import re
 from collections.abc import Iterable, Mapping
 from datetime import datetime
-from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from lekto.core.domain.documents import Document, DocumentChanges
@@ -23,6 +22,7 @@ from lekto.core.domain.ids import (
     FieldId,
     SpaceId,
 )
+from lekto.core.domain.jobs import optional_id, payload_id
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.periods import local_day
 from lekto.core.domain.pipeline import (
@@ -92,10 +92,10 @@ async def queue_compute(
 def payload_cause(payload: JsonObject) -> tuple[Cause, DocumentId | None]:
     """The cause of a `COMPUTE_JOB` and the document it follows; a job queued before causes
     were kept follows a change."""
-    source = payload.get(SOURCE)
+    source = optional_id(payload, SOURCE)
     return (
         Cause(str(payload.get(CAUSE, Cause.FOLLOW.value))),
-        None if source is None else DocumentId(UUID(str(source))),
+        None if source is None else DocumentId(source),
     )
 
 
@@ -127,8 +127,8 @@ def payload_recompute(payload: JsonObject) -> tuple[FieldId | None, SpaceId | No
     """The field or the space of a `RECOMPUTE_JOB`, and why."""
     if _FIELD in payload:
         cause = Cause(str(payload.get(CAUSE, Cause.TEMPLATE.value)))
-        return FieldId(UUID(str(payload[_FIELD]))), None, cause
-    return None, SpaceId(UUID(str(payload[_SPACE]))), Cause.SPACE
+        return FieldId(payload_id(payload, _FIELD)), None, cause
+    return None, SpaceId(payload_id(payload, _SPACE)), Cause.SPACE
 
 
 MAX_SERIES = 10_000

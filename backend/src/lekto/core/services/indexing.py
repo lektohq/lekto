@@ -67,7 +67,7 @@ from lekto.core.domain.events import (
 )
 from lekto.core.domain.fields import FieldValue, Money, Url
 from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, TagId
-from lekto.core.domain.jobs import OPEN_STATES, FinishedJob, Job, JobState, RetryPolicy
+from lekto.core.domain.jobs import OPEN_STATES, FinishedJob, Job, JobState, RetryPolicy, payload_id
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.periods import Period, PeriodKind
 from lekto.core.domain.pipeline import SIGNALS
@@ -128,7 +128,7 @@ def refresh_payload(kind: RefreshKind, id: UUID) -> JsonObject:
 
 def _refreshed(payload: JsonObject) -> tuple[RefreshKind, UUID]:
     """What a `REFRESH_JOB` refreshes (`refresh_payload`)."""
-    return RefreshKind(str(payload["kind"])), UUID(str(payload["id"]))
+    return RefreshKind(str(payload["kind"])), payload_id(payload, "id")
 
 
 def _index_key(document: DocumentId) -> str:

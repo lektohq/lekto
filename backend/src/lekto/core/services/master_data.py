@@ -45,7 +45,7 @@ from lekto.core.domain.ids import (
     TagId,
     UserId,
 )
-from lekto.core.domain.jobs import Job
+from lekto.core.domain.jobs import Job, optional_id, payload_id
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.master_data import (
     MAX_ALIASES,
@@ -1494,10 +1494,10 @@ def _normalise_payload(tag: TagId, after: DocumentId | None) -> JsonObject:
 
 def _payload_normalise(payload: JsonObject) -> tuple[TagId, DocumentId | None]:
     """What a `_normalise_payload` holds; KeyError or ValueError for a payload that is none."""
-    after = payload.get("after")
+    after = optional_id(payload, "after")
     return (
-        TagId(UUID(str(payload["tag_id"]))),
-        None if after is None else DocumentId(UUID(str(after))),
+        TagId(payload_id(payload, "tag_id")),
+        None if after is None else DocumentId(after),
     )
 
 

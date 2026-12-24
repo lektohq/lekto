@@ -17,7 +17,7 @@ from enum import StrEnum
 
 from lekto.core.domain.errors import ConflictError
 from lekto.core.domain.ids import ContactId, DocumentId, JobId
-from lekto.core.domain.jobs import FinishedJob, Job, JobState
+from lekto.core.domain.jobs import FinishedJob, Job, JobKey, JobState
 from lekto.core.domain.json_value import as_uuid
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.reasons import ReasonCode, because
@@ -230,11 +230,11 @@ class _Viewer:
         state = job.state(now)
         admin = self._user.may(TokenRight.MANAGE_SYSTEM)
         document, hidden = None, False
-        if (document_id := as_uuid(job.payload.get("document_id"))) is not None:
+        if (document_id := as_uuid(job.payload.get(JobKey.DOCUMENT))) is not None:
             document = await self._documents.ref(DocumentId(document_id))
             hidden = document is None
         contact = None
-        if (contact_id := as_uuid(job.payload.get("contact_id"))) is not None:
+        if (contact_id := as_uuid(job.payload.get(JobKey.CONTACT))) is not None:
             contact = await self._contact(ContactId(contact_id))
         retry = None
         if admin and state is JobState.FAILED:
@@ -246,7 +246,7 @@ class _Viewer:
             state=state,
             document=document,
             document_hidden=hidden,
-            node=_node(job.payload.get("node")),
+            node=_node(job.payload.get(JobKey.NODE)),
             contact=contact,
             error=job.last_error if admin else None,
             retry=retry,

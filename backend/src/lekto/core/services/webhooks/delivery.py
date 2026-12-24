@@ -69,7 +69,7 @@ from lekto.core.domain.events import (
     DomainEvent,
 )
 from lekto.core.domain.ids import DocumentId, EventId, SpaceId, TaskId, UserId, WebhookId, new_id
-from lekto.core.domain.jobs import Job, RetryPolicy
+from lekto.core.domain.jobs import Job, JobKey, RetryPolicy, optional_id, payload_id
 from lekto.core.domain.json_value import JsonObject, as_object
 from lekto.core.domain.links import Links
 from lekto.core.domain.permissions import edits_in_reach, in_reach
@@ -154,7 +154,7 @@ class Delivery:
             "event_id": str(self.event_id),
             "type": self.type,
             "occurred_at": self.occurred_at.isoformat(),
-            "document_id": None if self.document_id is None else str(self.document_id),
+            JobKey.DOCUMENT: None if self.document_id is None else str(self.document_id),
         }
         if self.rule is not None:
             payload["rule"] = self.rule
@@ -173,15 +173,15 @@ class Delivery:
         """KeyError, TypeError or ValueError for a payload that is none."""
 
         def optional[T](key: str, kind: Callable[[UUID], T]) -> T | None:
-            value = payload.get(key)
-            return None if value is None else kind(UUID(str(value)))
+            value = optional_id(payload, key)
+            return None if value is None else kind(value)
 
         return cls(
-            webhook_id=WebhookId(UUID(str(payload["webhook_id"]))),
-            event_id=EventId(UUID(str(payload["event_id"]))),
+            webhook_id=WebhookId(payload_id(payload, "webhook_id")),
+            event_id=EventId(payload_id(payload, "event_id")),
             type=str(payload["type"]),
             occurred_at=datetime.fromisoformat(str(payload["occurred_at"])),
-            document_id=optional("document_id", DocumentId),
+            document_id=optional(JobKey.DOCUMENT, DocumentId),
             rule=as_object(payload.get("rule")),
             task_id=optional("task_id", TaskId),
             related_id=optional("related_id", DocumentId),
