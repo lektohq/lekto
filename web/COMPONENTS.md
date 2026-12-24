@@ -211,6 +211,9 @@ the building blocks.
 | `documents/StreamView` | The documents in lanes by series                                      | [Lists](DESIGN.md#lists)                                           |
 | `DocumentsBulkBar`     | The selection bar of the documents list                               | [Lists](DESIGN.md#lists)                                           |
 | `BulkFieldDialog`      | "Feld setzen" on many documents                                       | [Lists](DESIGN.md#lists)                                           |
+| `BulkTagsDialog`       | "Tags ändern" on many documents                                       | [Lists](DESIGN.md#lists)                                           |
+| `BulkValueDialog`      | One value (contact, type, topic, space) set on many documents         | [Lists](DESIGN.md#lists)                                           |
+| `BulkReprocessDialog`  | "Neu verarbeiten" for many documents                                  | [Lists](DESIGN.md#lists)                                           |
 | `ReprocessFields`      | The fields of "Neu verarbeiten", for one document and for many        | [Lists](DESIGN.md#lists)                                           |
 | `FilterPanel`          | The filters beside the list, or in a sheet on a phone                 | [Filter bar](DESIGN.md#filter-bar)                                 |
 | `FilterSearch`         | One search over every value the filters know                          | [Filter bar](DESIGN.md#filter-bar)                                 |
