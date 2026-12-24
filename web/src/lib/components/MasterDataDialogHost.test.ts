@@ -1,5 +1,5 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
-import userEvent from '@testing-library/user-event';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { iconLabel } from '#lib/icons/labels.ts';
 import type { Item } from '#lib/masterdata-api.ts';
@@ -608,22 +608,66 @@ describe('looks', () => {
 		expect([body.icon, body.color]).toEqual(['piggy-bank', 'teal']);
 	});
 
-	it('keeps the documents of a type for a period, and says what it would mean today', async () => {
-		const outlook = vi.fn(() => ({ documents: 120, expired: 4 }));
+	it('gives a document type an icon and no colour', async () => {
+		render(WithDialogs);
+		masterDataDialogs.open('document-types', PAYSLIP);
+		expect(await screen.findByDisplayValue('Lohnabrechnung')).toBeTruthy();
+		expect(screen.getByRole('button', { name: m.icon_choose() })).toBeTruthy();
+		expect(screen.queryByRole('radiogroup')).toBeNull();
+	});
+});
+
+describe('retention', () => {
+	const LOHNARTEN = tag('g2', ['Lohnarten'], null, 'document_type');
+
+	/** Chooses in the open dialog to keep the documents for a period, the one offered first. */
+	async function forPeriod(user: UserEvent) {
+		const modes = screen.getByRole('group', { name: m.retention_section() });
+		await user.click(within(modes).getByRole('button', { name: m.retention_mode_period() }));
+	}
+
+	it.each([
+		['a type', 'document-types', PAYSLIP, 'Lohnabrechnung', `document-types/${PAYSLIP}`],
+		['a group of types', 'type-groups', LOHNARTEN, 'Lohnarten', 'tags/g2'],
+		['a document tag', 'tags', TAGS[1], 'Health', 'tags/t2']
+	] as const)(
+		'keeps the documents of %s for a period, once asked what it would mean',
+		async (_, kind, item, name, path) => {
+			const outlook = vi.fn(() => ({ documents: 7, expired: 0 }));
+			serve({
+				[`POST /api/v1/${path}/retention-outlook`]: outlook,
+				[`PATCH /api/v1/${path}`]: () => ({}),
+				[`PUT /api/v1/${path}/fields`]: () => []
+			});
+			const user = userEvent.setup();
+			render(WithDialogs);
+			masterDataDialogs.open(kind, item as Item | string);
+			expect(await screen.findByDisplayValue(name)).toBeTruthy();
+			await forPeriod(user);
+			expect(
+				await screen.findByText(m.retention_outlook({ documents: usageLabel(7) }))
+			).toBeTruthy();
+			expect(outlook).toHaveBeenCalledTimes(1);
+			await user.click(screen.getByRole('button', { name: m.save() }));
+			expect((await sentTo(fetchMock, `PATCH /api/v1/${path}`)).retention).toEqual(
+				dateToApi(newPeriod())
+			);
+		}
+	);
+
+	it('says what a period is and how many documents are past it today', async () => {
 		serve({
-			[`POST /api/v1/document-types/${PAYSLIP}/retention-outlook`]: outlook,
-			[`PATCH /api/v1/document-types/${PAYSLIP}`]: () => ({}),
-			[`PUT /api/v1/document-types/${PAYSLIP}/fields`]: () => []
+			[`POST /api/v1/document-types/${PAYSLIP}/retention-outlook`]: () => ({
+				documents: 120,
+				expired: 4
+			})
 		});
 		const user = userEvent.setup();
 		render(WithDialogs);
 		masterDataDialogs.open('document-types', PAYSLIP);
 		expect(await screen.findByDisplayValue('Lohnabrechnung')).toBeTruthy();
-		const modes = screen.getByRole('group', { name: m.retention_section() });
-		expect(within(modes).getByRole('button', { name: m.retention_none() }).ariaPressed).toBe(
-			'true'
-		);
-		await user.click(within(modes).getByRole('button', { name: m.retention_mode_period() }));
+		expect(screen.getByRole('button', { name: m.retention_none() }).ariaPressed).toBe('true');
+		await forPeriod(user);
 		expect(
 			screen.getByText(m.retention_period_line({ when: describeDate(newPeriod(), null) }))
 		).toBeTruthy();
@@ -631,16 +675,9 @@ describe('looks', () => {
 			await screen.findByText(m.retention_outlook_expired({ documents: usageLabel(4) }))
 		).toBeTruthy();
 		expect(screen.getByText(m.retention_outlook({ documents: usageLabel(120) }))).toBeTruthy();
-		expect(outlook).toHaveBeenCalledTimes(1);
-		await user.click(screen.getByRole('button', { name: m.save() }));
-		await waitFor(async () =>
-			expect(
-				(await sentTo(fetchMock, `PATCH /api/v1/document-types/${PAYSLIP}`)).retention
-			).toEqual(dateToApi(newPeriod()))
-		);
 	});
 
-	it('sends no period that stays, and offers none at a topic', async () => {
+	it('sends no period that stays', async () => {
 		serve({
 			[`GET /api/v1/document-types/${PAYSLIP}`]: () => ({
 				id: PAYSLIP,
@@ -660,16 +697,9 @@ describe('looks', () => {
 		expect(never.ariaPressed).toBe('true');
 		expect(screen.getByText(m.retention_never_line())).toBeTruthy();
 		await user.click(screen.getByRole('button', { name: m.save() }));
-		await waitFor(async () =>
-			expect(await sentTo(fetchMock, `PATCH /api/v1/document-types/${PAYSLIP}`)).not.toHaveProperty(
-				'retention'
-			)
+		expect(await sentTo(fetchMock, `PATCH /api/v1/document-types/${PAYSLIP}`)).not.toHaveProperty(
+			'retention'
 		);
-		masterDataDialogs.finishAll();
-		masterDataDialogs.close();
-		masterDataDialogs.open('topics', TAGS[4] as Item);
-		expect(await screen.findByDisplayValue('Arbeit')).toBeTruthy();
-		expect(screen.queryByRole('group', { name: m.retention_section() })).toBeNull();
 	});
 
 	it('keeps the documents of a tag for good, one without a period taking the one above', async () => {
@@ -679,50 +709,16 @@ describe('looks', () => {
 		expect(await screen.findByText(m.retention_inherit_line())).toBeTruthy();
 		await user.click(screen.getByRole('button', { name: m.retention_mode_never() }));
 		await user.click(screen.getByRole('button', { name: m.save() }));
-		await waitFor(async () =>
-			expect((await sentTo(fetchMock, 'PATCH /api/v1/tags/t2')).retention).toEqual({ never: true })
-		);
+		expect((await sentTo(fetchMock, 'PATCH /api/v1/tags/t2')).retention).toEqual({ never: true });
 	});
 
-	it('keeps the documents of a type group for a period, asked of the tags and sent to them', async () => {
-		const group = tag('g2', ['Lohnarten'], null, 'document_type');
-		const outlook = vi.fn(() => ({ documents: 7, expired: 0 }));
-		serve({
-			'POST /api/v1/tags/g2/retention-outlook': outlook,
-			'PATCH /api/v1/tags/g2': () => group
-		});
-		const user = userEvent.setup();
+	it.each([
+		['a group of contacts', 'contact-groups', TAGS[3]],
+		['a topic', 'topics', TAGS[4]]
+	] as const)('offers no period to %s', async (_, kind, item) => {
 		render(WithDialogs);
-		masterDataDialogs.open('type-groups', group as Item);
-		expect(await screen.findByDisplayValue('Lohnarten')).toBeTruthy();
-		const modes = screen.getByRole('group', { name: m.retention_section() });
-		await user.click(within(modes).getByRole('button', { name: m.retention_mode_period() }));
-		expect(await screen.findByText(m.retention_outlook({ documents: usageLabel(7) }))).toBeTruthy();
-		expect(outlook).toHaveBeenCalledTimes(1);
-		await user.click(screen.getByRole('button', { name: m.save() }));
-		await waitFor(async () =>
-			expect((await sentTo(fetchMock, 'PATCH /api/v1/tags/g2')).retention).toEqual(
-				dateToApi(newPeriod())
-			)
-		);
-	});
-
-	it('asks what a period of a document tag would mean of the tags, not of the types', async () => {
-		const outlook = vi.fn(() => ({ documents: 3, expired: 0 }));
-		serve({ 'POST /api/v1/tags/t2/retention-outlook': outlook });
-		const user = userEvent.setup();
-		render(WithDialogs);
-		masterDataDialogs.open('tags', TAGS[1] as Item);
-		await user.click(await screen.findByRole('button', { name: m.retention_mode_period() }));
-		expect(await screen.findByText(m.retention_outlook({ documents: usageLabel(3) }))).toBeTruthy();
-		expect(outlook).toHaveBeenCalledTimes(1);
-		expect(calls(fetchMock).join(' ')).not.toContain('/api/v1/document-types/');
-	});
-
-	it('offers no period to a group of contacts or a topic', async () => {
-		render(WithDialogs);
-		masterDataDialogs.open('contact-groups', TAGS[3] as Item);
-		expect(await screen.findByDisplayValue('Insurer')).toBeTruthy();
+		masterDataDialogs.open(kind, item as Item);
+		expect(await screen.findByDisplayValue(item.name)).toBeTruthy();
 		expect(screen.queryByRole('group', { name: m.retention_section() })).toBeNull();
 	});
 
@@ -738,8 +734,7 @@ describe('looks', () => {
 		render(WithDialogs);
 		masterDataDialogs.open('document-types', PAYSLIP);
 		await vi.waitFor(() => expect(screen.getByDisplayValue('Lohnabrechnung')).toBeTruthy());
-		const modes = screen.getByRole('group', { name: m.retention_section() });
-		await user.click(within(modes).getByRole('button', { name: m.retention_mode_period() }));
+		await forPeriod(user);
 		await elapse(300);
 		await vi.waitFor(() =>
 			expect(screen.getByText(m.retention_outlook({ documents: usageLabel(120) }))).toBeTruthy()
@@ -768,8 +763,7 @@ describe('looks', () => {
 		render(WithDialogs);
 		masterDataDialogs.open('document-types', PAYSLIP);
 		expect(await screen.findByDisplayValue('Lohnabrechnung')).toBeTruthy();
-		const modes = screen.getByRole('group', { name: m.retention_section() });
-		await user.click(within(modes).getByRole('button', { name: m.retention_mode_period() }));
+		await forPeriod(user);
 		await waitFor(() => expect(late.asked).toBe(1));
 		await user.type(screen.getByLabelText(m.rule_date_count()), '5');
 		expect(await screen.findByText(m.retention_outlook({ documents: usageLabel(2) }))).toBeTruthy();
@@ -778,8 +772,17 @@ describe('looks', () => {
 		expect(screen.getByText(m.retention_outlook({ documents: usageLabel(2) }))).toBeTruthy();
 		expect(screen.queryByText(m.retention_outlook({ documents: usageLabel(1) }))).toBeNull();
 	});
+});
 
-	it('closes a document tag, which lets its assignment rest; a group has no such switch', async () => {
+describe('closing a tag', () => {
+	// "Insurance" closed, and "Health" below it closed with it.
+	const CLOSED_BRANCH = [
+		{ ...TAGS[0], closed_at: '2026-11-30T12:00:00Z', closed: true },
+		{ ...TAGS[1], closed_at: null, closed: true },
+		...TAGS.slice(2)
+	];
+
+	it('closes a document tag, which lets its assignment rest', async () => {
 		const user = userEvent.setup();
 		render(WithDialogs);
 		masterDataDialogs.open('tags', TAGS[1] as Item);
@@ -794,19 +797,14 @@ describe('looks', () => {
 		expect(screen.queryByText(m.tag_manual_line())).toBeNull();
 		await user.click(screen.getByRole('button', { name: m.save() }));
 		expect((await sentTo(fetchMock, 'PATCH /api/v1/tags/t2')).closed).toBe(true);
-		masterDataDialogs.finishAll();
-		masterDataDialogs.close();
+	});
+
+	it('has no switch at a group', async () => {
+		render(WithDialogs);
 		masterDataDialogs.open('contact-groups', TAGS[3] as Item);
 		expect(await screen.findByDisplayValue('Insurer')).toBeTruthy();
 		expect(screen.queryByRole('switch', { name: m.tag_closed() })).toBeNull();
 	});
-
-	// "Insurance" closed, and "Health" below it closed with it.
-	const CLOSED_BRANCH = [
-		{ ...TAGS[0], closed_at: '2026-11-30T12:00:00Z', closed: true },
-		{ ...TAGS[1], closed_at: null, closed: true },
-		...TAGS.slice(2)
-	];
 
 	it('saves a tag closed with its parent without closing it itself', async () => {
 		const user = userEvent.setup();
@@ -856,15 +854,9 @@ describe('looks', () => {
 			parent_id: null
 		});
 	});
+});
 
-	it('gives a document type an icon and no colour', async () => {
-		render(WithDialogs);
-		masterDataDialogs.open('document-types', PAYSLIP);
-		expect(await screen.findByDisplayValue('Lohnabrechnung')).toBeTruthy();
-		expect(screen.getByRole('button', { name: m.icon_choose() })).toBeTruthy();
-		expect(screen.queryByRole('radiogroup')).toBeNull();
-	});
-
+describe('a contact’s logo', () => {
 	it('shows where a contact’s logo came from, and uploads, removes and fetches one', async () => {
 		const user = userEvent.setup();
 		render(WithDialogs);
