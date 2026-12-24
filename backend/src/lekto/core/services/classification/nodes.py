@@ -54,7 +54,7 @@ from lekto.core.domain.evidence import (
     read_period,
     truth_value,
 )
-from lekto.core.domain.exchanges import ModelCall, SentImage, retry_note, tokens_of
+from lekto.core.domain.exchanges import TOKENS, ModelCall, SentImage, retry_note, tokens_of
 from lekto.core.domain.facts import Strength
 from lekto.core.domain.fields import (
     FieldDefinition,
@@ -628,7 +628,7 @@ class LlmSignal(_ModelStep):
         chosen = {key: space.id for key, space in offer.spaces.items()}
         facts = await self._facts(document, sent, calls, images)
         output = _answered(answers, answer.raw) | facts.output
-        output["tokens"] = [
+        output[TOKENS] = [
             *tokens_of(item.usage for item in answers),
             *tokens_of((item.usage for item in facts.answers), request=FACTS_SCHEMA),
         ]
@@ -1992,5 +1992,5 @@ def _answered(answers: Sequence[StructuredAnswer], answer: JsonValue) -> JsonObj
     return {
         "attempts": len(answers),
         "answer": answer,
-        "tokens": tokens_of(item.usage for item in answers),
+        TOKENS: tokens_of(item.usage for item in answers),
     }

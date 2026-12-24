@@ -10,6 +10,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-events.md`.
 import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from enum import StrEnum
 
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.json_value import (
@@ -206,6 +207,21 @@ def with_run(runs: Sequence[RunExchange], exchange: RunExchange) -> list[RunExch
     return sorted([*kept, exchange], key=lambda run: run.run)
 
 
+TOKENS = "tokens"
+"""Where a node's output in the log keeps the tokens of its model calls (`tokens_of`)."""
+
+
+class TokenKind(StrEnum):
+    """The tokens of a model call the log counts: the input, of it those read from the cache
+    and those written to it; the output, of it those of thinking."""
+
+    PROMPT = "prompt"
+    CACHED = "cached"
+    WRITTEN = "written"
+    COMPLETION = "completion"
+    THINKING = "thinking"
+
+
 def tokens_of(usages: Iterable[JsonObject], *, request: str | None = None) -> list[JsonValue]:
     """Per model call (a page, or once more after an answer that did not fit) its tokens and
     the endpoint's usage report as it came, as the log keeps them: `prompt` and `completion`
@@ -217,15 +233,17 @@ def tokens_of(usages: Iterable[JsonObject], *, request: str | None = None) -> li
     tokens: list[JsonValue] = []
     for usage in usages:
         entry: JsonObject = {
-            "prompt": prompt_tokens(usage),
-            "completion": as_int(usage.get("completion_tokens", usage.get("output_tokens"))),
+            TokenKind.PROMPT.value: prompt_tokens(usage),
+            TokenKind.COMPLETION.value: as_int(
+                usage.get("completion_tokens", usage.get("output_tokens"))
+            ),
         }
         if (cached := cached_tokens(usage)) is not None:
-            entry["cached"] = cached
+            entry[TokenKind.CACHED.value] = cached
         if (written := as_int(usage.get("cache_creation_input_tokens"))) is not None:
-            entry["written"] = written
+            entry[TokenKind.WRITTEN.value] = written
         if (thinking := thinking_tokens(usage)) is not None:
-            entry["thinking"] = thinking
+            entry[TokenKind.THINKING.value] = thinking
         if request is not None:
             entry["request"] = request
         tokens.append(entry | {"usage": usage})

@@ -25,6 +25,7 @@ from typing import Protocol, Self
 
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.evidence import DocumentText
+from lekto.core.domain.exchanges import TOKENS
 from lekto.core.domain.json_value import (
     JsonObject,
     JsonValue,
@@ -609,7 +610,7 @@ class OcrOutput:
             output["rgb"] = True
         if self.vision is not None:
             output["vision"] = self.vision
-            output["tokens"] = list(self.tokens)
+            output[TOKENS] = list(self.tokens)
         if self.tesseract:
             output["tesseract"] = readings_to_json(self.tesseract)
         return output
@@ -625,7 +626,7 @@ class OcrOutput:
             readings=readings_from_json(data.get("readings")),
             read_again=as_bool(data.get("read_again")) is True,
             vision=as_object(data.get("vision")),
-            tokens=tuple(as_list(data.get("tokens"))),
+            tokens=tuple(as_list(data.get(TOKENS))),
             rgb=as_bool(data.get("rgb")) is True,
             tesseract=readings_from_json(data.get("tesseract")),
         )

@@ -56,6 +56,7 @@ from lekto.core.domain.documents import (
     DocumentChanges,
     changed_fields,
 )
+from lekto.core.domain.exchanges import TOKENS
 from lekto.core.domain.fields import FieldDefinition, field_from_json, field_to_json
 from lekto.core.domain.identifiers import Identifier, IdentifierKind
 from lekto.core.domain.ids import (
@@ -162,8 +163,8 @@ class CaseResult:
     # The documents it is related with, either way (by case name; one of the training corpus as
     # `corpus:<its name>`, another by its id), with the relation's state.
     relations: frozenset[tuple[str, str]] = frozenset()
-    # The tokens of its model calls as the log keeps them (`output.tokens` of each node's run:
-    # `prompt`, `cached`, `written`, `completion`, `thinking`, where the endpoint says).
+    # The tokens of its model calls as the log keeps them (`TOKENS` of each node's output, by
+    # `TokenKind`, where the endpoint says).
     tokens: tuple[JsonValue, ...] = ()
 
 
@@ -573,7 +574,7 @@ def _result(
         tokens=tuple(
             call
             for entry in log
-            if isinstance(calls := entry.result.output.get("tokens"), list)
+            if isinstance(calls := entry.result.output.get(TOKENS), list)
             for call in calls
         ),
     )
