@@ -16,8 +16,8 @@ from lekto.adapters.inbound.mcp.names import (
     Names,
     identifier_kind,
     member_labels,
-    similar_names,
     space_label,
+    unknown_name,
 )
 from lekto.adapters.inbound.mcp.output import compact
 from lekto.adapters.inbound.mcp.registry import Tools, principal_of
@@ -348,9 +348,7 @@ def _named_rule(
     wanted = name_key(name)
     named = [rule for rule in rules if name_key(rule.current.definition.name) == wanted]
     if not named:
-        alike = similar_names(name, {rule.current.definition.name for rule in rules})
-        hint = f"; similar: {', '.join(alike)}" if alike else ""
-        raise ValidationError(f"no rule named '{name}'{hint}")
+        raise unknown_name("rule", name, (rule.current.definition.name for rule in rules))
     where = {id(rule): _where(rule, spaces) for rule in named}
     if space is not None:
         found = [rule for rule in named if name_key(where[id(rule)]) == name_key(space)]

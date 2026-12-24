@@ -121,9 +121,15 @@ def find(kind: str, name: str, names: dict[UUID, str]) -> UUID:
     for id, existing in names.items():
         if name_key(existing) == wanted:
             return id
-    similar = similar_names(name, names.values())
+    raise unknown_name(kind, name, names.values())
+
+
+def unknown_name(kind: str, name: str, names: Iterable[str]) -> ValidationError:
+    """The error for a `kind` of thing no one of `names` is of the name `name`, with similar
+    ones."""
+    similar = similar_names(name, names)
     hint = f"; similar: {', '.join(similar)}" if similar else ""
-    raise ValidationError(f"no {kind} named {name!r}{hint}")
+    return ValidationError(f"no {kind} named {name!r}{hint}")
 
 
 def similar_names(name: str, names: Iterable[str]) -> list[str]:
@@ -149,9 +155,7 @@ def identifier_kind(name: str, what: str) -> IdentifierKind:
     try:
         return IdentifierKind(name.strip().lower())
     except ValueError:
-        alike = similar_names(name, [kind.value for kind in IdentifierKind])
-        hint = f"; similar: {', '.join(alike)}" if alike else ""
-        raise ValidationError(f"no kind of {what} named '{name}'{hint}") from None
+        raise unknown_name(f"kind of {what}", name, IdentifierKind) from None
 
 
 def person_label(person: SeenUser) -> str:
