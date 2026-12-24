@@ -512,7 +512,9 @@ class World:
             await uow.users.update(stored)
             await uow.commit()
 
-    async def add(self, *items: Contact | DocumentType | Tag | FieldDefinition) -> None:
+    async def add(
+        self, *items: Contact | DocumentType | Tag | FieldDefinition | Space | Document
+    ) -> None:
         """Stored directly, without the service: no right is asked for, no event comes."""
         async with self.uow() as uow:
             for item in items:
@@ -525,6 +527,10 @@ class World:
                         await uow.tags.add(item)
                     case FieldDefinition():
                         await uow.fields.add(item)
+                    case Space():
+                        await uow.spaces.add(item)
+                    case Document():
+                        await uow.documents.add(item)
             await uow.commit()
 
     async def mark_confirmed(self, document: Document) -> None:
@@ -562,24 +568,23 @@ class World:
     async def stored(
         self,
         owner: User,
-        text: str,
+        text: str | None = None,
         *,
         space: Space | None = None,
         contact: Contact | None = None,
         confirmed: bool = False,
     ) -> Document:
-        """A document of `owner` that went through the pipeline, with `text` as its parsed text,
-        stored directly; in their personal space unless another is given."""
+        """A document of `owner` that went through the pipeline, with `text` as its parsed text
+        where one is given, stored directly; in their personal space unless another is given."""
         document = builders.processed(owner, space or await self.personal_space(owner))
         if contact is not None:
             changes = DocumentChanges(contact_id=contact.id)
             document.apply_changes(changes, {}, self.clock.now())
         if confirmed:
             document.mark_confirmed(self.clock.now())
-        async with self.uow() as uow:
-            await uow.documents.add(document)
-            await uow.commit()
-        await self.put_text(document, text)
+        await self.add(document)
+        if text is not None:
+            await self.put_text(document, text)
         return document
 
     async def arrive(

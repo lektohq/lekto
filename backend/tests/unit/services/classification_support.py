@@ -160,9 +160,7 @@ async def document_with(
     owner = await world.user()
     document = builders.document(owner, await world.personal_space(owner))
     document.document_type_id = None if type is None else type.id
-    async with world.uow() as uow:
-        await uow.documents.add(document)
-        await uow.commit()
+    await world.add(document)
     await world.put_text(document, text)
     return document
 

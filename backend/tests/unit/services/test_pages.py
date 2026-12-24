@@ -10,10 +10,7 @@ async def test_every_document_once_a_page_at_a_time(world: World) -> None:
     owner = await world.user()
     space = await world.personal_space(owner)
     documents = [builders.document(owner, space) for _ in range(5)]
-    async with world.uow() as uow:
-        for document in documents:
-            await uow.documents.add(document)
-        await uow.commit()
+    await world.add(*documents)
 
     pages = [page async for page in document_pages(world.uow, size=2)]
 
@@ -24,9 +21,7 @@ async def test_every_document_once_a_page_at_a_time(world: World) -> None:
 async def test_only_what_the_filter_matches(world: World) -> None:
     owner = await world.user()
     space = await world.personal_space(owner)
-    async with world.uow() as uow:
-        await uow.documents.add(builders.document(owner, space))
-        await uow.commit()
+    await world.add(builders.document(owner, space))
 
     confirmed = [page async for page in document_pages(world.uow, DocumentFilter(confirmed=True))]
 

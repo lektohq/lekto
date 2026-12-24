@@ -66,9 +66,7 @@ async def household(
 
 async def johns_invoice(world: World, john: User) -> Document:
     document = builders.document(john, await world.personal_space(john))
-    async with world.uow() as uow:
-        await uow.documents.add(document)
-        await uow.commit()
+    await world.add(document)
     await world.put_text(document, INVOICE)
     return document
 
@@ -368,9 +366,7 @@ async def erikas_profile(world: World, erika: User, *, tax: str | None = None) -
 
 async def johns_upload_of(world: World, john: User, text: str) -> Document:
     document = builders.document(john, await world.personal_space(john))
-    async with world.uow() as uow:
-        await uow.documents.add(document)
-        await uow.commit()
+    await world.add(document)
     await world.put_text(document, text)
     return document
 

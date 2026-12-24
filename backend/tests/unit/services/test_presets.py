@@ -385,9 +385,7 @@ lenses:
 async def test_an_import_and_a_proposal_of_a_name_wait_for_the_same_lock(world: World) -> None:
     admin = await world.user(role=Role.ADMIN)
     document = builders.run_pipeline(builders.document(admin, await world.personal_space(admin)))
-    async with world.uow() as uow:
-        await uow.documents.add(document)
-        await uow.commit()
+    await world.add(document)
     text = """
 document_types:
   - name: Invoice

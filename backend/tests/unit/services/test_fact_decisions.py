@@ -189,11 +189,7 @@ async def test_only_editors_and_admins_decide(world: World) -> None:
     owner, reader, admin = await world.user(), await world.user(), await world.user(role=Role.ADMIN)
     shared = await world.spaces.create(Actor(owner.id), "Shared")
     await world.spaces.set_member(Actor(owner.id), shared.id, reader.id, SpaceRole.READ)
-    document = builders.processed(owner, shared, content="shared reminder")
-    async with world.uow() as uow:
-        await uow.documents.add(document)
-        await uow.commit()
-    await world.put_text(document, REMINDER)
+    document = await world.stored(owner, REMINDER, space=shared)
     await apply_facts(world, document)
     reject = decide(FactAction.REJECT, K.INVOICE_NUMBER, "M77")
     with pytest.raises(PermissionDeniedError):

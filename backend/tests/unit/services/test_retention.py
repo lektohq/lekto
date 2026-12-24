@@ -103,9 +103,7 @@ class Setup:
         document.document_date = day
         document.fields = dict(fields or {})
         document.lane = lane
-        async with self.world.uow() as uow:
-            await uow.documents.add(document)
-            await uow.commit()
+        await self.world.add(document)
         return document
 
     async def kept(self, document: Document) -> Retention | None:

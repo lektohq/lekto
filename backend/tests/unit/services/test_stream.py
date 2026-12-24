@@ -39,9 +39,7 @@ class Scene(StoredScene):
         document.apply_changes(
             DocumentChanges(contact_id=contact, document_type_id=kind, document_date=day), {}, NOW
         )
-        async with self.world.uow() as uow:
-            await uow.documents.add(document)
-            await uow.commit()
+        await self.world.add(document)
         return document
 
     async def relate(self, newer: Document, older: Document) -> None:

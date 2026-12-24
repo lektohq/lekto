@@ -123,9 +123,7 @@ async def test_the_classifier_names_spaces_among_the_uploader_s_candidates(world
     is one class for everyone; a space the uploader cannot file into is none of theirs."""
     owner, stranger = await world.user(), await world.user()
     shared = builders.space(owner, "Haushalt")
-    async with world.uow() as uow:
-        await uow.spaces.add(shared)
-        await uow.commit()
+    await world.add(shared)
     service = ClassifierService(
         world.uow, world.object_store, world.clock, FakeClassifier(), builders.CLASSIFIER
     )

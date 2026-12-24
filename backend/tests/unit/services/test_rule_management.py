@@ -442,9 +442,7 @@ async def test_the_editors_of_a_space_make_its_rules(world: World) -> None:
     with pytest.raises(ValidationError, match="global rule belongs to no space"):
         await r.rules.create(Actor(r.admin.id), RuleScope.GLOBAL, title, space=household.id)
     # Its rules go with the space.
-    async with world.uow() as uow:
-        await uow.documents.add(builders.processed(editor, household))
-        await uow.commit()
+    await world.add(builders.processed(editor, household))
     with pytest.raises(ConflictError, match="not empty"):
         await world.spaces.delete(Actor(editor.id), household.id)
 

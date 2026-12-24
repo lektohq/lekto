@@ -526,17 +526,12 @@ async def test_a_deleted_user_is_no_choice(world: World, choice: str) -> None:
             space = await world.spaces.create(as_admin, "Household")
             call = world.spaces.set_member(as_admin, space.id, gone.id, SpaceRole.READ)
         case "hand_over_to_the_old_space":
-            document = builders.processed(admin, await world.personal_space(admin))
-            async with world.uow() as uow:
-                await uow.documents.add(document)
-                await uow.commit()
+            document = await world.stored(admin)
             call = world.documents.move(as_admin, document.id, personal.id)
         case "new_editor":
             leaving = await world.account("leaving")
             archive = await world.spaces.create(Actor(leaving.id), "Archive")
-            async with world.uow() as uow:
-                await uow.documents.add(builders.processed(leaving, archive))
-                await uow.commit()
+            await world.add(builders.processed(leaving, archive))
             call = world.users.delete_user(
                 as_admin,
                 leaving.id,
@@ -584,10 +579,7 @@ async def test_a_restored_user_who_is_not_active_receives_no_hand_over(world: Wo
     await world.users.delete_user(Actor(admin.id), alice.id)
     await world.users.restore(Actor(admin.id), alice.id)
     personal = await world.personal_space(alice)
-    document = builders.processed(admin, await world.personal_space(admin))
-    async with world.uow() as uow:
-        await uow.documents.add(document)
-        await uow.commit()
+    document = await world.stored(admin)
 
     with pytest.raises(NotFoundError):
         await world.documents.move(Actor(admin.id), document.id, personal.id)
@@ -600,9 +592,7 @@ async def test_a_deactivated_user_is_no_new_editor_of_a_space(world: World) -> N
     admin = await world.account("root", Role.ADMIN)
     erika, john = await world.account("erika"), await world.account("john")
     archive = await world.spaces.create(Actor(erika.id), "Archive")
-    async with world.uow() as uow:
-        await uow.documents.add(builders.processed(erika, archive))
-        await uow.commit()
+    await world.add(builders.processed(erika, archive))
     await world.users.update(Actor(admin.id), john.id, active=False)
     settle = {archive.id: Settlement(Settle.EDITOR, editor=john.id)}
 
@@ -658,10 +648,8 @@ async def test_spaces_that_stop_deleting_a_user_need_a_decision(world: World) ->
     alice, bob = await world.account("alice"), await world.account("bob")
     household = await world.spaces.create(Actor(alice.id), "Household")
     await world.spaces.set_member(Actor(alice.id), household.id, bob.id, SpaceRole.READ)
-    async with world.uow() as uow:
-        await uow.documents.add(builders.processed(alice, await uow.spaces.get_personal(bob.id)))
-        await uow.commit()
     bobs = await world.personal_space(bob)
+    await world.stored(alice, space=bobs)
 
     assert await world.users.removal(Actor(admin.id), bob.id) == [
         BlockingSpace(bobs.id, bobs.name, True, 1, (Settle.MOVE_TO,))
@@ -687,12 +675,8 @@ async def test_deleting_a_user_settles_their_spaces(world: World) -> None:
     empty = await world.spaces.create(Actor(erika.id), "Empty")
     archive = await world.spaces.create(Actor(erika.id), "Archive")
     target = await world.spaces.create(Actor(admin.id), "Target")
-    async with world.uow() as uow:
-        letters = [builders.processed(erika, erikas) for _ in range(2)]
-        bill, kept = builders.processed(erika, household), builders.processed(erika, archive)
-        for document in [*letters, bill, kept]:
-            await uow.documents.add(document)
-        await uow.commit()
+    letters = [await world.stored(erika) for _ in range(2)]
+    bill, kept = [await world.stored(erika, space=space) for space in (household, archive)]
 
     await world.users.delete_user(
         Actor(admin.id),
@@ -723,10 +707,8 @@ async def test_a_deletion_that_cannot_settle_changes_nothing(world: World) -> No
     erika, john = await world.account("erika"), await world.account("john")
     erikas = await world.personal_space(erika)
     full = await world.spaces.create(Actor(erika.id), "Full")
-    async with world.uow() as uow:
-        for space in (erikas, full):
-            await uow.documents.add(builders.processed(erika, space))
-        await uow.commit()
+    for space in (erikas, full):
+        await world.stored(erika, space=space)
     elsewhere = await world.spaces.create(Actor(john.id), "Elsewhere")
     settle = {erikas.id: Settlement(Settle.MOVE_TO, move_to=full.id)}
     # Into a space that goes as well, or: removing a space that holds documents.

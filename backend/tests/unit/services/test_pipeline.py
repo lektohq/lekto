@@ -350,6 +350,16 @@ async def test_a_fallback_the_pipeline_completes_after_the_last_attempt(world: W
     assert entry.result == Unavailable.FALLBACK
 
 
+async def skip_pages(world: World, *documents: Document) -> None:
+    """Leave `documents` as revision 0010 leaves those from before the pages node."""
+    async with world.uow() as uow:
+        for document in documents:
+            stored = await uow.documents.get(document.id)
+            stored.processing.nodes[Node.PAGES] = NodeState(status=NodeStatus.SKIPPED)
+            await uow.documents.update(stored)
+        await uow.commit()
+
+
 async def test_skipped_pages_are_caught_up_on_without_a_new_run(world: World) -> None:
     owner, document = await receive(world)
     await world.drain()
@@ -359,12 +369,7 @@ async def test_skipped_pages_are_caught_up_on_without_a_new_run(world: World) ->
     processing = await world.pipeline().receive(
         Actor(owner.id), incoming(b"%PDF-1.7 p"), filename="p.pdf"
     )
-    async with world.uow() as uow:  # as revision 0010 leaves documents from before the node
-        for id in (document.id, red.id, processing.id):
-            stored = await uow.documents.get(id)
-            stored.processing.nodes[Node.PAGES] = NodeState(status=NodeStatus.SKIPPED)
-            await uow.documents.update(stored)
-        await uow.commit()
+    await skip_pages(world, document, red, processing)
     world.database.outbox.clear()
 
     pages = Returns(builders.OK)
@@ -400,11 +405,7 @@ async def test_skipped_pages_are_caught_up_on_without_a_new_run(world: World) ->
 async def test_a_failed_catch_up_keeps_the_node_skipped_and_blocks_nothing(world: World) -> None:
     owner, document = await receive(world)
     await world.drain()
-    async with world.uow() as uow:
-        stored = await uow.documents.get(document.id)
-        stored.processing.nodes[Node.PAGES] = NodeState(status=NodeStatus.SKIPPED)
-        await uow.documents.update(stored)
-        await uow.commit()
+    await skip_pages(world, document)
     pipeline = world.pipeline({Node.PAGES: Returns(FAILED)})
     assert await pipeline.catch_up(Node.PAGES) == 1
     await world.drain(pipeline)
@@ -422,11 +423,7 @@ async def test_a_failed_catch_up_keeps_the_node_skipped_and_blocks_nothing(world
 async def test_a_catch_up_job_is_stale_once_the_document_runs_again(world: World) -> None:
     owner, document = await receive(world)
     await world.drain()
-    async with world.uow() as uow:
-        stored = await uow.documents.get(document.id)
-        stored.processing.nodes[Node.PAGES] = NodeState(status=NodeStatus.SKIPPED)
-        await uow.documents.update(stored)
-        await uow.commit()
+    await skip_pages(world, document)
     pages = Returns(builders.OK)
     pipeline = world.pipeline({Node.PAGES: pages})
     assert await pipeline.catch_up(Node.PAGES) == 1
@@ -500,11 +497,7 @@ async def test_only_admins_queue_the_maintenance_over_every_document(world: Worl
     admin asks; a user may not."""
     owner, document = await receive(world)
     await world.drain()
-    async with world.uow() as uow:  # a document from before the pages node
-        stored = await uow.documents.get(document.id)
-        stored.processing.nodes[Node.PAGES] = NodeState(status=NodeStatus.SKIPPED)
-        await uow.documents.update(stored)
-        await uow.commit()
+    await skip_pages(world, document)
     admin = await world.user(role=Role.ADMIN)
     pipeline = world.pipeline()
     for request in (
@@ -580,9 +573,7 @@ async def test_a_reader_learns_which_green_document_holds_the_file(world: World)
     personal = await world.personal_space(owner)
     green = builders.processed(owner, personal)
     green.sha256 = Sha256.of(b"%PDF-1.7 green")
-    async with world.uow() as uow:
-        await uow.documents.add(green)
-        await uow.commit()
+    await world.add(green)
     await world.spaces.set_member(Actor(owner.id), personal.id, reader.id, SpaceRole.READ)
     with pytest.raises(DuplicateDocumentError) as info:
         await world.pipeline().receive(
@@ -599,9 +590,7 @@ async def test_a_duplicate_in_the_target_is_named_only_to_who_reads_it(world: Wo
     await world.spaces.set_member(Actor(owner.id), shared.id, editor.id, SpaceRole.EDIT)
     held = builders.document(owner, shared)
     held.sha256 = Sha256.of(PDF)
-    async with world.uow() as uow:
-        await uow.documents.add(held)
-        await uow.commit()
+    await world.add(held)
     admin = await world.user(role=Role.ADMIN)
     with pytest.raises(DuplicateDocumentError) as info:
         await world.pipeline().receive(

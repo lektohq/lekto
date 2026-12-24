@@ -275,15 +275,8 @@ async def test_a_proposal_is_told_to_who_may_still_create_its_kind(world: World)
     )
     for user in (admin, clerk):
         await with_device(world, service, user)
-    space = await world.personal_space(kim)
-    document = builders.run_pipeline(builders.document(kim, space))
-    async with world.uow() as uow:
-        await uow.documents.add(document)
-        await uow.commit()
-    other = builders.run_pipeline(builders.document(kim, space))
-    async with world.uow() as uow:
-        await uow.documents.add(other)
-        await uow.commit()
+    document = await world.stored(kim)
+    other = await world.stored(kim)
     ticket = ProposalKind.DOCUMENT_TYPE, "Ticket"
     await world.proposals.propose(Actor(kim.id), document.id, *ticket)
     await world.proposals.propose(Actor(kim.id), other.id, *ticket)
@@ -320,11 +313,7 @@ async def test_a_proposal_without_titles_names_neither_the_name_nor_its_proposer
     await service.set_preferences(
         Actor(admin.id), kinds=frozenset({PushKind.PROPOSALS}), titles=False
     )
-    space = await world.personal_space(kim)
-    document = builders.run_pipeline(builders.document(kim, space))
-    async with world.uow() as uow:
-        await uow.documents.add(document)
-        await uow.commit()
+    document = await world.stored(kim)
     proposed = await world.proposals.propose(
         Actor(kim.id), document.id, ProposalKind.CONTACT, "Praxis Muster"
     )

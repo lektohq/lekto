@@ -41,10 +41,7 @@ async def test_the_list_finds_the_expired_and_resubmitted_documents_as_the_calle
     )
     resubmitted.resubmit(Resubmission(day=today, at=now, by=owner.id), now)
     hidden.hide(Hidden(at=now, by=owner.id))
-    async with world.uow() as uow:
-        for document in (expired, later, resubmitted, hidden):
-            await uow.documents.add(document)
-        await uow.commit()
+    await world.add(expired, later, resubmitted, hidden)
 
     async def found(user: Actor, filter: DocumentFilter, everyone: bool = False) -> set[object]:
         listed = await world.documents.query(user, filter, all_users=everyone)
@@ -85,9 +82,7 @@ async def test_today_is_the_day_in_the_zone_of_tz(world: World) -> None:
         until=date(2026, 10, 7), origin=RetentionOrigin.MANUAL, by=owner.id, at=builders.NOW
     )
     document.set_retention(until, builders.NOW)
-    async with world.uow() as uow:
-        await uow.documents.add(document)
-        await uow.commit()
+    await world.add(document)
     actor, expired = Actor(owner.id), DocumentFilter(expired=True)
     assert await world.documents.count(actor, expired) == 0
 

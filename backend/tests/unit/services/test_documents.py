@@ -552,10 +552,7 @@ async def test_a_document_is_found_by_the_end_of_its_id(world: World) -> None:
     one.id = DocumentId(UUID(hex="1" * 20 + twin))
     two.id = DocumentId(UUID(hex="2" * 20 + "ff" + twin[2:]))
     hidden.id = DocumentId(UUID(hex="3" * 20 + twin))
-    async with world.uow() as uow:
-        for document in (one, two, hidden):
-            await uow.documents.add(document)
-        await uow.commit()
+    await world.add(one, two, hidden)
     documents = world.documents
 
     assert await documents.resolve(Actor(owner.id), one.id.hex[-12:]) == one.id

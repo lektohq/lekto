@@ -83,9 +83,7 @@ async def seed(
     """A document of the owner; green, or still in processing."""
     space = space or await world.personal_space(owner)
     document = builders.processed(owner, space) if green else builders.document(owner, space)
-    async with world.uow() as uow:
-        await uow.documents.add(document)
-        await uow.commit()
+    await world.add(document)
     return document
 
 
@@ -127,9 +125,7 @@ async def test_only_those_who_may_read_the_document_are_told(world: World) -> No
     owner, friend, stranger = await world.user(), await world.user(), await world.user()
     shared = builders.space(owner, "shared")
     shared.set_member(friend.id, SpaceRole.READ)
-    async with world.uow() as uow:
-        await uow.spaces.add(shared)
-        await uow.commit()
+    await world.add(shared)
     in_shared = await seed(world, owner, shared)
     private = await seed(world, owner)
     yellow = await seed(world, owner, shared, green=False)
@@ -158,14 +154,10 @@ async def test_the_review_of_a_green_document_is_told_only_to_its_editors(
     shared = builders.space(owner, "shared")
     shared.set_member(friend.id, SpaceRole.READ)
     shared.set_member(editor.id, SpaceRole.EDIT)
-    async with world.uow() as uow:
-        await uow.spaces.add(shared)
-        await uow.commit()
+    await world.add(shared)
     green = await seed(world, owner, shared)
     yellow = builders.processed(owner, shared, {Node.JUDGE: UNCERTAIN})
-    async with world.uow() as uow:
-        await uow.documents.add(yellow)
-        await uow.commit()
+    await world.add(yellow)
     green.ask_review([RuleReview(written("check").by_rule("Audit"), RuleId(new_id()), 1, NOW)], NOW)
     green.confirm_review(NOW)
     review_required, confirmed = green.pull_events()
@@ -210,9 +202,7 @@ async def test_a_resubmission_is_told_only_to_its_editors(world: World) -> None:
     owner, friend = await world.user(), await world.user()
     shared = builders.space(owner, "shared")
     shared.set_member(friend.id, SpaceRole.READ)
-    async with world.uow() as uow:
-        await uow.spaces.add(shared)
-        await uow.commit()
+    await world.add(shared)
     green = await seed(world, owner, shared)
     green.resubmit(Resubmission(day=NOW.date(), note="Frist", at=NOW, by=owner.id), NOW)
     (changed,) = green.pull_events()
@@ -243,9 +233,7 @@ async def test_a_full_body_carries_no_resubmission(world: World) -> None:
     owner, reader = await world.user(), await world.user()
     shared = builders.space(owner, "shared")
     shared.set_member(reader.id, SpaceRole.READ)
-    async with world.uow() as uow:
-        await uow.spaces.add(shared)
-        await uow.commit()
+    await world.add(shared)
     document = await seed(world, owner, shared)
     day = NOW.date() + timedelta(days=7)
     async with world.uow() as uow:
@@ -277,9 +265,7 @@ async def test_a_relation_is_told_only_to_who_reads_both_documents(world: World)
     owner, friend = await world.user(), await world.user()
     shared = builders.space(owner, "shared")
     shared.set_member(friend.id, SpaceRole.READ)
-    async with world.uow() as uow:
-        await uow.spaces.add(shared)
-        await uow.commit()
+    await world.add(shared)
     invoice, reminder = await seed(world, owner, shared), await seed(world, owner)
     service = world.webhook_delivery()
     mine, _ = await hook(world, owner)
@@ -302,9 +288,7 @@ async def test_a_relation_is_told_only_to_who_reads_both_documents(world: World)
     # told, until they lose the invoice's space; the letter they still read.
     other = builders.space(owner, "other")
     other.set_member(friend.id, SpaceRole.READ)
-    async with world.uow() as uow:
-        await uow.spaces.add(other)
-        await uow.commit()
+    await world.add(other)
     letter = await seed(world, owner, other)
     await service.on_event(related(letter, invoice))
     assert len(deliveries(world)) == 4
@@ -326,9 +310,7 @@ async def test_an_admins_webhooks_report_their_reach_only(world: World) -> None:
     admin, user = await world.user(role=Role.ADMIN), await world.user()
     shared = builders.space(user, "shared")
     shared.set_member(admin.id, SpaceRole.READ)
-    async with world.uow() as uow:
-        await uow.spaces.add(shared)
-        await uow.commit()
+    await world.add(shared)
     foreign = await seed(world, user)
     in_share = await seed(world, user, shared)
     unfinished = await seed(world, user, shared, green=False)
@@ -729,12 +711,7 @@ async def described(world: World, owner: User) -> Document:
     document.title = "Strom März"
     document.contact_id, document.document_type_id = contact.id, kind.id
     document.fields = {amount.id: Money(Decimal("120.50"), "EUR")}
-    async with world.uow() as uow:
-        await uow.contacts.add(contact)
-        await uow.document_types.add(kind)
-        await uow.fields.add(amount)
-        await uow.documents.add(document)
-        await uow.commit()
+    await world.add(contact, kind, amount, document)
     return document
 
 
@@ -978,9 +955,7 @@ async def test_a_lost_right_drops_the_delivery_without_sending(world: World) -> 
     owner, friend = await world.user(), await world.user()
     shared = builders.space(owner, "shared")
     shared.set_member(friend.id, SpaceRole.READ)
-    async with world.uow() as uow:
-        await uow.spaces.add(shared)
-        await uow.commit()
+    await world.add(shared)
     document = await seed(world, owner, shared)
     webhook, _ = await hook(world, friend)
     service = world.webhook_delivery()

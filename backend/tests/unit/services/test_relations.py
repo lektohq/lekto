@@ -28,9 +28,7 @@ async def stored(world: World, owner: User, space: Space, dated: date | None) ->
     document = builders.processed(owner, space)
     if dated is not None:
         document.apply_changes(DocumentChanges(document_date=dated), {}, NOW)
-    async with world.uow() as uow:
-        await uow.documents.add(document)
-        await uow.commit()
+    await world.add(document)
     return document
 
 
@@ -72,9 +70,7 @@ async def test_relating_before_the_first_run_stopped_is_early(world: World) -> N
     original = await stored(world, owner, space, date(2026, 1, 31))
     arriving = builders.document(owner, space)
     assert arriving.first_run_open
-    async with world.uow() as uow:
-        await uow.documents.add(arriving)
-        await uow.commit()
+    await world.add(arriving)
     await service(world).relate(Actor(owner.id), arriving.id, original.id)
     assert await verdicts(world, arriving.id) == [(RELATIONS, Verdict.EARLY)]
 
