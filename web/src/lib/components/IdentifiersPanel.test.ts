@@ -190,7 +190,7 @@ describe('IdentifiersPanel', () => {
 		const user = userEvent.setup();
 		render(IdentifiersPanel);
 		await screen.findByRole('list', { name: m.master_identifiers() });
-		const customer = () => screen.getByRole('button', { name: m.open_open({ value: '12345678' }) });
+		const customer = () => screen.getByRole('button', { name: /^12345678/ });
 		// As a row of the master data: the value with its source, kind and contact below, the
 		// documents a bare number.
 		const [value, below] = customer().querySelectorAll(':scope > span > span');
@@ -456,7 +456,7 @@ describe('IdentifiersPanel', () => {
 			await screen.findByRole('button', { name: new RegExp(`^${m.open_suggestions()}`) })
 		);
 		await user.click(
-			await screen.findByRole('button', { name: m.open_open({ value: SUGGESTION.written }) })
+			await screen.findByRole('button', { name: new RegExp(`^${SUGGESTION.written}`) })
 		);
 		const dialog = await screen.findByRole('dialog');
 		// The text names whose profile takes it.

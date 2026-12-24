@@ -10,8 +10,7 @@
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
-	import Loading from '#lib/components/Loading.svelte';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
+	import PanelState from '#lib/components/PanelState.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -214,11 +213,7 @@
 	}
 </script>
 
-{#if problem}
-	<LoadProblem {problem} onretry={load} />
-{:else if enabled === null || devices === null}
-	<Loading />
-{:else}
+<PanelState {problem} loading={enabled === null || devices === null} onretry={load}>
 	<Card.Root>
 		<Card.Header>
 			<Card.Title class="flex flex-wrap items-center gap-2">
@@ -309,7 +304,7 @@
 			<Card.Title bind:ref={devicesTitle}>{m.notifications_devices()}</Card.Title>
 		</Card.Header>
 		<Card.Content>
-			{#if devices.length === 0}
+			{#if !devices?.length}
 				<EmptyNote size="line">{m.notifications_none()}</EmptyNote>
 			{:else}
 				<ul class="divide-y">
@@ -342,7 +337,7 @@
 			{/if}
 		</Card.Content>
 	</Card.Root>
-{/if}
+</PanelState>
 
 <ConfirmDialog
 	bind:open={() => removing !== null, (open) => !open && (removing = null)}

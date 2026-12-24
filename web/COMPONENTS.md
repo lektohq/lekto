@@ -323,7 +323,7 @@ the building blocks.
 | `MasterPages`          | One page of a master data list at a time                                | [Master data tabs](DESIGN.md#master-data-tabs)               |
 | `MasterItemRow`        | The row of a contact, a type or a field: name, chips, what it holds     | [Master data tabs](DESIGN.md#master-data-tabs)               |
 | `MasterRow`            | A row of a master data list                                             | [Master data tabs](DESIGN.md#master-data-tabs)               |
-| `PanelState`           | A master data panel's problem, loading or nothing to list               | [States](DESIGN.md#states)                                   |
+| `PanelState`           | A panel's problem, loading or nothing to list                           | [States](DESIGN.md#states)                                   |
 | `FactLine`             | What else an item holds, in one line                                    | [Master data tabs](DESIGN.md#master-data-tabs)               |
 | `UsageCount`           | How often an item is used, a link to where                              | [Master data tabs](DESIGN.md#master-data-tabs)               |
 | `FieldTypeTile`        | A field's data type at the start of its row                             | [Master data tabs](DESIGN.md#master-data-tabs)               |
@@ -339,6 +339,7 @@ the building blocks.
 | `RejectProposalDialog` | Rejecting a proposal, with a note for who proposed it                   | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
 | `IdentifiersEditor`    | Identifiers, one line each under their kind (a contact's, a user's own) | [Lists](DESIGN.md#lists)                                     |
 | `OpenIdentifierDialog` | An open identifier opened from the list                                 | [Lists](DESIGN.md#lists)                                     |
+| `AdviceBadge`          | What the documents of an open identifier recommend                      | [Lists](DESIGN.md#lists)                                     |
 | `AssignmentList`       | What belongs to an item, out of many: rows and a search to add          | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
 | `MasterDataDialog`     | Create or change a contact, document type or tag                        | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
 | `MasterDataDialogHost` | The master data dialogs, for every page                                 | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |

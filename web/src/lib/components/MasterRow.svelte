@@ -25,6 +25,7 @@
 		onopen,
 		editLabel,
 		viewing = false,
+		pressed,
 		usage = [],
 		before,
 		lead,
@@ -36,6 +37,8 @@
 		editLabel: string;
 		/** The person may not change the item: its editor only shows it. */
 		viewing?: boolean;
+		/** On a phone, while a tap chooses the row: whether it is chosen (`editLabel` then names it). */
+		pressed?: boolean;
 		usage?: Usage[];
 		before?: Snippet;
 		lead?: Snippet;
@@ -57,6 +60,8 @@
 				columns ? 'min-h-18' : 'min-h-14',
 				before ? 'pl-1' : 'pl-4'
 			)}
+			aria-label={pressed === undefined ? undefined : editLabel}
+			aria-pressed={pressed}
 			onclick={onopen}
 		>
 			{@render lead?.()}
