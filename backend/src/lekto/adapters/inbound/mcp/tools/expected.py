@@ -10,17 +10,17 @@ from lekto.adapters.inbound.context import ApiContext
 from lekto.adapters.inbound.limits import listed
 from lekto.adapters.inbound.mcp.output import compact
 from lekto.adapters.inbound.mcp.registry import Tools, principal_of
-from lekto.adapters.inbound.series import SERIES
+from lekto.adapters.inbound.series import MISSED, SERIES
 from lekto.core.domain.ids import short_id
 from lekto.core.domain.rights import TokenRight
-from lekto.core.domain.series import SOON, SeriesState
+from lekto.core.domain.series import SOON, Cadence, SeriesState
 
 
 class SeriesOut(BaseModel):
     contact: str
     document_type: str
     number: str | None
-    cadence: str
+    cadence: Cadence
     interval_days: int
     spread_days: int
     documents: int
@@ -28,7 +28,7 @@ class SeriesOut(BaseModel):
     last_date: date
     next_date: date
     next_period: str | None
-    state: str
+    state: SeriesState
 
 
 class ExpectedOut(BaseModel):
@@ -47,7 +47,7 @@ def add_expected_tools(tools: Tools, context: ApiContext) -> None:
     async def expected_list(
         ctx: Context,
         include_ended: Annotated[
-            bool, Field(description="Also the series that ended (two dates missed).")
+            bool, Field(description=f"Also the series that ended ({MISSED}).")
         ] = False,
     ) -> str:
         user = principal_of(ctx).actor
@@ -62,7 +62,7 @@ def add_expected_tools(tools: Tools, context: ApiContext) -> None:
                     contact=item.contact,
                     document_type=item.document_type,
                     number=None if key.number is None else key.number[1],
-                    cadence=item.series.cadence.value,
+                    cadence=item.series.cadence,
                     interval_days=item.series.interval,
                     spread_days=item.series.spread,
                     documents=len(item.series.documents),
@@ -70,7 +70,7 @@ def add_expected_tools(tools: Tools, context: ApiContext) -> None:
                     last_date=last.document_date,
                     next_date=item.series.next_date,
                     next_period=item.series.next_notation,
-                    state=item.state.value,
+                    state=item.state,
                 )
             )
         return compact(ExpectedOut(series=series))

@@ -9,3 +9,5 @@ SERIES = (
     f"({in_words(MIN_DAYS_DOCUMENTS)} where it is no calendar step)"
 )
 """What the documents of a series share, and how many make one."""
+MISSED = "two dates missed"
+"""When a series has ended (`SeriesState.ENDED`)."""
