@@ -7,7 +7,8 @@
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
 import type { components } from '#lib/api/schema.ts';
-import { formatList, formatPercent } from '#lib/i18n.ts';
+import { sourceChips, type SourceChip } from '#lib/candidates.ts';
+import { formatList } from '#lib/i18n.ts';
 import { holderOf, spaceNameFor, userLabel, type Lookup } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { knownSpace, newReaders, receiverOf } from '#lib/space-suggestion.ts';
@@ -25,18 +26,12 @@ export interface Viewer {
 /** What a choice does: the document stays, moves into another space, or goes to another user. */
 export type FilingKind = 'stay' | 'move' | 'hand_over';
 
-export interface FilingChip {
-	text: string;
-	/** The signal is sure of the space: it counts for the judge. */
-	strong: boolean;
-}
-
 export interface FilingOption {
 	/** The space it leads to. */
 	value: string;
 	kind: FilingKind;
 	title: string;
-	chips: FilingChip[];
+	chips: SourceChip[];
 	/** What changes for whom; empty where the caller cannot tell. */
 	consequence: string;
 	/** The caller may put it there (a space they edit, a hand-over, or where it lies). */
@@ -183,29 +178,15 @@ export function filingChips(
 	sources: readonly Source[],
 	lookup: Lookup,
 	target: string
-): FilingChip[] {
-	const chips: FilingChip[] = [];
-	for (const source of sources) {
-		if (source.signal === 'signal_llm') {
-			if (source.recipient) {
-				const holder = holderOf(lookup.users, target);
-				if (holder)
-					chips.push({ text: m.filing_chip_recipient({ name: userLabel(holder) }), strong: true });
-			}
-			chips.push({ text: m.filing_chip_model(), strong: source.names });
-		} else if (source.signal === 'signal_neighbours') {
-			chips.push({
-				text: m.filing_chip_neighbours({ votes: source.votes ?? 0, found: source.found ?? 0 }),
-				strong: source.names
-			});
-		} else if (source.signal === 'signal_classifier') {
-			chips.push({
-				text: m.filing_chip_classifier({ score: formatPercent(source.score ?? 0) }),
-				strong: source.names
-			});
-		}
-	}
-	return chips;
+): SourceChip[] {
+	const holder = holderOf(lookup.users, target);
+	return sources.flatMap((source) => {
+		const chips = sourceChips(source);
+		if (source.signal !== 'signal_llm' || !source.recipient || !holder) return chips;
+		const [model, ...rest] = chips;
+		const text = m.filing_chip_recipient({ name: userLabel(holder) });
+		return [{ ...model, text, strong: true }, ...rest];
+	});
 }
 
 /**

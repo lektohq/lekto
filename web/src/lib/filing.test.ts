@@ -130,8 +130,7 @@ describe('filing', () => {
 		]);
 		expect(filing.lead).toBe(m.filing_lead_hand_over({ name: 'Jane Doe' }));
 		expect(filing.options[0].chips.map((chip) => chip.text)).toEqual([
-			m.filing_chip_recipient({ name: 'Jane Doe' }),
-			m.filing_chip_model()
+			m.filing_chip_recipient({ name: 'Jane Doe' })
 		]);
 		expect(filing.options[1].title).toBe(m.filing_stay({ space: m.space_personal() }));
 		expect(initialChoice(filing)).toBe(ERIKAS);

@@ -1155,7 +1155,7 @@ describe('DocumentForm', () => {
 			expect(screen.getByText(m.filing_lead_hand_over({ name: 'erika' }))).toBeTruthy();
 			expect((radio(m.move_hand_over({ name: 'erika' })) as HTMLInputElement).checked).toBe(true);
 			expect(screen.getByText(m.filing_chip_recipient({ name: 'erika' }))).toBeTruthy();
-			expect(screen.getByText(m.filing_chip_neighbours({ votes: 5, found: 5 }))).toBeTruthy();
+			expect(screen.getByText(m.candidate_neighbours({ votes: 5, found: 5 }))).toBeTruthy();
 			expect(
 				screen.getByText(
 					`${m.filing_hand_over_gone()} ${m.filing_hand_over_new({ name: 'erika' })}`
@@ -1182,7 +1182,7 @@ describe('DocumentForm', () => {
 			expect(
 				screen.getAllByRole('radio').every((input) => !(input as HTMLInputElement).checked)
 			).toBe(true);
-			expect(screen.getByText(m.filing_chip_neighbours({ votes: 4, found: 5 }))).toBeTruthy();
+			expect(screen.getByText(m.candidate_neighbours({ votes: 4, found: 5 }))).toBeTruthy();
 			expect(screen.getByTestId('filing-unseen').textContent).toContain(
 				m.space_named_unseen({ names: 'erika' })
 			);
