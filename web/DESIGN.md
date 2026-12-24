@@ -1001,9 +1001,9 @@ the review banner and a failed step of a document, the notes of its steps and ru
 do not see, the cut stream, the sign-in error, the search note of the documents list. One look:
 `rounded-xl`, `px-3.5 py-3`, the variant's icon (a `note` always `Info`); text and buttons in the
 body, with `class` for a row (`flex flex-wrap items-center`). A button in an alert is a `Button` of
-its variants, never coloured in the alert's tone; its action is the primary one. `Alert` is
-`role="alert"` by default; a note that is no warning passes `role="status"` (it changes) or
-`role="note"` (it stands). Not a hint and so no `Alert`: the figures of the search check,
+its variants, never coloured in the alert's tone; its action is the primary one. A `warning`
+and a `caution` are `role="alert"`, the others `role="note"`; one that changes and is no alarm
+passes `role="status"`. Not a hint and so no `Alert`: the figures of the search check,
 `StatTile`s in the tones of the lanes ("Cards").
 
 Toasts (`svelte-sonner`) confirm an action that has finished ("Gespeichert", "3 Dokumente

@@ -73,7 +73,7 @@
 
 {#snippet note()}
 	{#if warning}
-		<Alert.Root variant="note" role="note" data-testid="filing-unseen">
+		<Alert.Root variant="note" data-testid="filing-unseen">
 			<Alert.Description>{warning}</Alert.Description>
 		</Alert.Root>
 	{/if}

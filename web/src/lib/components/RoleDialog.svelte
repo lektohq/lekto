@@ -179,7 +179,7 @@
 			{/if}
 		</div>
 
-		<Alert.Root role="note">
+		<Alert.Root>
 			<Lock aria-hidden="true" />
 			<Alert.Description>{m.role_admins_only()}</Alert.Description>
 		</Alert.Root>

@@ -868,7 +868,7 @@
 
 		{#if reviewing}
 			{#each nodeNotes as note (note.node)}
-				<Alert.Root role="note">
+				<Alert.Root>
 					<Alert.Description>
 						<span class="font-medium text-foreground">{NODE_LABELS[note.node]()}:</span>
 						{reasonsText(note.reasons, note.reason, labelled(lookup))}
@@ -876,7 +876,7 @@
 				</Alert.Root>
 			{/each}
 			{#each ruleNotes as note (note.field)}
-				<Alert.Root role="note">
+				<Alert.Root>
 					<Alert.Description>
 						<span class="font-medium text-foreground">{fieldLabel(note.field, lookup)}:</span>
 						{reasonsText(note.reasons, note.reason, { field: (name) => fieldLabel(name, lookup) })}

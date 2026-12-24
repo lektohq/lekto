@@ -477,7 +477,7 @@
 				</Field.Field>
 			{/if}
 			{#if wasTemplate && assignment !== 'template'}
-				<Alert.Root variant="note" role="note">
+				<Alert.Root variant="note">
 					<Alert.Description>
 						{valued === 1
 							? m.field_left_template_one()

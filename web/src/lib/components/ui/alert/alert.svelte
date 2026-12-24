@@ -35,6 +35,8 @@
 
 	// The admonitions bring their icon.
 	const ICONS = { note: Info, tip: Lightbulb, warning: TriangleAlert, caution: OctagonAlert };
+	// Only what warns is read out at once.
+	const ALARMS: readonly AlertVariant[] = ['warning', 'caution'];
 
 	let {
 		ref = $bindable(null),
@@ -50,7 +52,7 @@
 <div
 	bind:this={ref}
 	data-slot="alert"
-	role="alert"
+	role={ALARMS.includes(variant) ? 'alert' : 'note'}
 	class={cn(alertVariants({ variant }), className)}
 	{...restProps}
 >
