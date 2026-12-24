@@ -78,8 +78,8 @@ class SqlSpaceRepository(SqlRepository[SpaceId, Space], SpaceRepository):
             ],
         )
 
-    async def _delete_children(self, ids: list[UUID]) -> None:
-        await self._tx.write(delete(t.space_members).where(t.space_members.c.space_id.in_(ids)))
+    async def _delete_children(self, id: UUID) -> None:
+        await self._tx.write(delete(t.space_members).where(t.space_members.c.space_id == id))
 
 
 def visible_to(user: UserId, documents: FromClause = t.documents) -> ColumnElement[bool]:

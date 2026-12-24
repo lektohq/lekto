@@ -742,9 +742,9 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
             ],
         )
 
-    async def _delete_children(self, ids: list[UUID]) -> None:
+    async def _delete_children(self, id: UUID) -> None:
         for table in (t.document_tags, t.document_fields, t.document_questions):
-            await self._tx.write(delete(table).where(table.c.document_id.in_(ids)))
+            await self._tx.write(delete(table).where(table.c.document_id == id))
 
 
 _IN_USE = t.documents.c.trashed_at.is_(None)

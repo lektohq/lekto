@@ -130,7 +130,7 @@ class SqlRepository[K: UUID, E: Entity[UUID]]:
                 raise NotFoundError(self.kind, id)
             raise ConcurrencyError(f"{self.kind} {id} was changed concurrently")
         entity.version = version + 1
-        await self._delete_children([id])
+        await self._delete_children(id)
         await self._write_children(entity)
 
     def _changed(self, entity: E) -> Values:
@@ -166,7 +166,7 @@ class SqlRepository[K: UUID, E: Entity[UUID]]:
     async def _write_children(self, entity: E) -> None:
         """Insert the rows of child tables."""
 
-    async def _delete_children(self, ids: list[UUID]) -> None:
+    async def _delete_children(self, id: UUID) -> None:
         """Delete the rows of child tables."""
 
     async def _insert_many(self, table: Table, rows: list[Values]) -> None:

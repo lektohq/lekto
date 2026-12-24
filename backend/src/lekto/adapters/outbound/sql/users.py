@@ -10,6 +10,7 @@ from lekto.adapters.outbound.sql import tables as t
 from lekto.adapters.outbound.sql.repositories import (
     SqlRepository,
     Values,
+    chunks,
     rights_column,
     stored_rights,
 )
@@ -52,11 +53,11 @@ class SqlUserRepository(SqlRepository[UserId, User], UserRepository):
         ids = [row.id for row in rows]
         roles: dict[UUID, set[RoleId]] = {id: set() for id in ids}
         granted: dict[UUID, set[TokenRight]] = {id: set() for id in ids}
-        if ids:
+        for chunk in chunks(ids):
             given = (
                 select(t.user_roles.c.user_id, t.user_roles.c.role_id, t.roles.c.rights)
                 .join(t.roles, t.roles.c.id == t.user_roles.c.role_id)
-                .where(t.user_roles.c.user_id.in_(ids))
+                .where(t.user_roles.c.user_id.in_(chunk))
             )
             for row in (await self._tx.read(given)).all():
                 roles[row.user_id].add(RoleId(row.role_id))
@@ -84,8 +85,8 @@ class SqlUserRepository(SqlRepository[UserId, User], UserRepository):
             [{"user_id": entity.id, "role_id": role} for role in sorted(entity.roles)],
         )
 
-    async def _delete_children(self, ids: list[UUID]) -> None:
-        await self._tx.write(delete(t.user_roles).where(t.user_roles.c.user_id.in_(ids)))
+    async def _delete_children(self, id: UUID) -> None:
+        await self._tx.write(delete(t.user_roles).where(t.user_roles.c.user_id == id))
 
 
 class SqlRoleRepository(SqlRepository[RoleId, CustomRole], RoleRepository):
@@ -188,9 +189,9 @@ class SqlProfileRepository(SqlRepository[UserId, Profile], ProfileRepository):
 
     async def remove(self, id: UserId) -> None:
         """The aliases and identifiers hang on the user, not on the profile: deleted first."""
-        await self._delete_children([id])
+        await self._delete_children(id)
         await super().remove(id)
 
-    async def _delete_children(self, ids: list[UUID]) -> None:
+    async def _delete_children(self, id: UUID) -> None:
         for table in (t.user_aliases, t.user_identifiers, t.user_declined_identifiers):
-            await self._tx.write(delete(table).where(table.c.user_id.in_(ids)))
+            await self._tx.write(delete(table).where(table.c.user_id == id))

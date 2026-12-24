@@ -103,9 +103,9 @@ class SqlCredentialRepository(SqlRepository[UserId, Credential], CredentialRepos
             ],
         )
 
-    async def _delete_children(self, ids: list[UUID]) -> None:
+    async def _delete_children(self, id: UUID) -> None:
         codes = t.recovery_codes
-        await self._tx.write(delete(codes).where(codes.c.user_id.in_(ids)))
+        await self._tx.write(delete(codes).where(codes.c.user_id == id))
 
 
 def _credential_values(credential: Credential) -> dict[str, Any]:

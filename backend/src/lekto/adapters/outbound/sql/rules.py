@@ -167,37 +167,23 @@ class SqlRuleRepository(SqlRepository[RuleId, Rule], RuleRepository):
         )
 
     async def _entities(self, rows: Sequence[Row[Any]]) -> list[Rule]:
-        if not rows:
-            return []
         versions = t.rule_versions
-        # Only the current versions.
-        current = {
-            (row.rule_id, row.number): _version(row)
-            for row in (
-                await self._tx.read(
-                    select(versions).where(
-                        tuple_(versions.c.rule_id, versions.c.number).in_(
-                            [(row.id, row.current_version) for row in rows]
-                        )
-                    )
-                )
-            ).all()
-        }
-        links = t.title_pattern_rules
-        managed = {
-            link.rule_id: DocumentTypeId(link.document_type_id)
-            for link in (
-                await self._tx.read(
-                    select(links).where(links.c.rule_id.in_([row.id for row in rows]))
-                )
-            ).all()
-        }
+        current: dict[UUID, RuleVersion] = {}
+        for chunk in chunks(rows):
+            # Only the current versions.
+            wanted = [(row.id, row.current_version) for row in chunk]
+            found = await self._tx.read(
+                select(versions).where(tuple_(versions.c.rule_id, versions.c.number).in_(wanted))
+            )
+            current |= {row.rule_id: _version(row) for row in found}
+        links = await self._children(t.title_pattern_rules, "rule_id", [row.id for row in rows])
+        managed = {id: DocumentTypeId(link.document_type_id) for id, [link] in links.items()}
         return [
             Rule(
                 id=RuleId(row.id),
                 scope=RuleScope(row.scope),
                 space_id=None if row.space_id is None else SpaceId(row.space_id),
-                current=current[(row.id, row.current_version)],
+                current=current[row.id],
                 enabled=row.enabled,
                 disabled_reason=next(
                     iter(stored_reasons(row.disabled_reasons, row.disabled_reason)), None

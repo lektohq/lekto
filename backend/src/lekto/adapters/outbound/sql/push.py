@@ -7,7 +7,7 @@ from uuid import UUID
 from sqlalchemy import Row, delete, select
 
 from lekto.adapters.outbound.sql import tables as t
-from lekto.adapters.outbound.sql.repositories import SqlRepository, Values
+from lekto.adapters.outbound.sql.repositories import SqlRepository, Values, chunks
 from lekto.core.domain.ids import ApiTokenId, DocumentId, PushDeviceId, UserId
 from lekto.core.domain.push import PendingNotice, PushDevice, PushKind, PushPreferences
 from lekto.core.ports.push import PushDeviceRepository, PushPreferencesRepository
@@ -34,12 +34,13 @@ class SqlPushDeviceRepository(SqlRepository[PushDeviceId, PushDevice], PushDevic
         return result.rowcount
 
     async def remove_for_tokens(self, tokens: Collection[ApiTokenId]) -> int:
-        if not tokens:
-            return 0
-        result = await self._tx.write(
-            delete(self.table).where(self.table.c.api_token_id.in_(list(tokens)))
-        )
-        return result.rowcount
+        removed = 0
+        for chunk in chunks(tokens):
+            result = await self._tx.write(
+                delete(self.table).where(self.table.c.api_token_id.in_(chunk))
+            )
+            removed += result.rowcount
+        return removed
 
     def _values(self, entity: PushDevice) -> Values:
         return {
