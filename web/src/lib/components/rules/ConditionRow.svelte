@@ -18,7 +18,6 @@
 	import type { Lookup } from '#lib/masterdata.svelte.ts';
 	import { readNumber } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { own } from '#lib/utils.ts';
 	import {
 		CHANNEL_LABELS,
 		fieldLabel,
@@ -32,7 +31,7 @@
 		CHANNELS,
 		CONDITION_FIELDS,
 		isRegex,
-		PATH_FIELDS,
+		comparedKind,
 		sourceOf,
 		SOURCE_PARTS,
 		SOURCES,
@@ -106,6 +105,7 @@
 	// "Feld". The mailbox and the folder only where they are known (an admin's); the part a
 	// condition has stays.
 	const source = $derived(sourceOf(condition.field));
+	const compared = $derived(comparedKind(condition.field));
 	const offered = $derived(subjects ?? (steps === null ? CONDITION_FIELDS : STEP_CONDITION_FIELDS));
 	const conditionFieldOptions = $derived([
 		...offered
@@ -201,12 +201,6 @@
 				? String(condition.value)
 				: '')
 	);
-	/** The fields of a mail's marks, and which mark each is. */
-	const MAIL_TRAITS: Record<string, 'importance' | 'flag' | 'keyword'> = {
-		mail_importance: 'importance',
-		mail_flag: 'flag',
-		mail_keyword: 'keyword'
-	};
 	const operatorOptions = $derived(
 		operators.map((op) => ({
 			value: op,
@@ -217,35 +211,36 @@
 	/** A contact or a document type is chosen by searching (`SearchSelect`): the title of its
 	 * picker; null for the other fields. */
 	const searched = $derived(
-		condition.field === 'contact'
+		compared === 'contact'
 			? m.picker_title_contact()
-			: condition.field === 'document_type' || condition.field === 'relation'
+			: compared === 'document_type'
 				? m.picker_title_type()
 				: null
 	);
 	/** What a mail was marked with has its own input, the one a mail rule has too. */
-	const trait = $derived(own(MAIL_TRAITS, condition.field) ?? null);
+	const trait = $derived(
+		compared === 'importance' || compared === 'flag' || compared === 'keyword' ? compared : null
+	);
 	/** A document rule has no mailbox: the keywords of every mailbox. */
 	const keywords = $derived(
 		[...new Set((lookup.mailboxes ?? []).flatMap((entry) => entry.keywords))].sort()
 	);
 	/** The choices of an id field or the channel. */
 	const choices = $derived.by(() => {
-		switch (condition.field) {
+		switch (compared) {
 			case 'contact':
 				return lookup.contacts.map((entry) => ({ value: entry.id, label: entry.name }));
 			case 'document_type':
-			case 'relation':
 				return lookup.documentTypes.map((entry) => ({ value: entry.id, label: entry.name }));
 			case 'channel':
 				return CHANNELS.map((channel) => ({ value: channel, label: CHANNEL_LABELS[channel]() }));
-			case 'mail_mailbox':
+			case 'mailbox':
 			case 'folder':
 				return (namesFor(condition.field) ?? []).map((entry) => ({
 					value: entry.id,
 					label: entry.name
 				}));
-			case 'field':
+			case null:
 				return field?.data_type === 'choice'
 					? field.choices.map((choice) => ({ value: choice, label: choice }))
 					: null;
@@ -273,10 +268,8 @@
 		condition.field === 'text' || condition.op === 'contains' || condition.op === 'matches'
 	);
 	/** `matches` on a path takes a pattern of paths (`**`/post), no regular expression. */
-	const pattern = $derived(condition.op === 'matches' && PATH_FIELDS.includes(condition.field));
+	const pattern = $derived(condition.op === 'matches' && compared === 'path');
 	const valueLabel = m.rule_condition_value();
-	/** The dates of a document a condition compares with a day. */
-	const DATED: readonly ConditionField[] = ['document_date', 'resubmission', 'retention'];
 	const invalid = $derived(Boolean(error));
 </script>
 
@@ -478,7 +471,7 @@
 					]}
 					onchange={(next) => (condition.value = next === 'true')}
 				/>
-			{:else if DATED.includes(condition.field)}
+			{:else if compared === 'day'}
 				<DateInput
 					label={valueLabel}
 					{invalid}

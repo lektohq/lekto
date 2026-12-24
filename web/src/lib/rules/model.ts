@@ -23,7 +23,7 @@ import {
 } from '#lib/rules/tree.ts';
 import { emptyValue, isMoney, isPeriod } from '#lib/fields.ts';
 import { FOLDER_FIELD_OPERATORS } from '#lib/folder-fields.ts';
-import { isKeyword, MAIL_FIELD_OPERATORS, MAIL_TEXT_FIELDS } from '#lib/mail-traits.ts';
+import { isKeyword, MAIL_FIELD_OPERATORS, type MailField } from '#lib/mail-traits.ts';
 import { readIsoDay } from '#lib/dates.ts';
 import { readPeriod, writePeriod } from '#lib/periods.ts';
 import { TIMEOUT } from '#lib/tasks.ts';
@@ -217,14 +217,81 @@ export const SOURCE_PARTS: Record<Source, readonly ConditionField[]> = {
 	folder: CONDITION_FIELDS.filter((field) => sourceOf(field) === 'folder')
 };
 
-/** The conditions on a path: `matches` takes a pattern of paths there (`*`, `**`, `?`), no
- * regular expression. */
-export const PATH_FIELDS: readonly ConditionField[] = ['folder_subfolder', 'folder_filename'];
+/** What a condition compares its field with: an id chosen by name (`REFERENCES`), one of a fixed
+ * list, a day, a text, a path (`matches` takes a pattern of paths there, `*`, `**`, `?`, no
+ * regular expression), yes or no, or what a step answered. */
+export type ComparedKind =
+	| 'contact'
+	| 'document_type'
+	| 'tag'
+	| 'mailbox'
+	| 'folder'
+	| 'channel'
+	| 'importance'
+	| 'flag'
+	| 'keyword'
+	| 'day'
+	| 'text'
+	| 'path'
+	| 'yes_no'
+	| 'answer';
+
+const COMPARED: Record<Exclude<ConditionField, 'field'>, ComparedKind> = {
+	contact: 'contact',
+	contact_group: 'tag',
+	document_type: 'document_type',
+	document_type_group: 'tag',
+	topic: 'tag',
+	tags: 'tag',
+	channel: 'channel',
+	text: 'text',
+	document_date: 'day',
+	resubmission: 'day',
+	retention: 'day',
+	hidden: 'yes_no',
+	step: 'answer',
+	fact: 'text',
+	relation: 'document_type',
+	mail_mailbox: 'mailbox',
+	mail_sender: 'text',
+	mail_recipient: 'text',
+	mail_to: 'text',
+	mail_cc: 'text',
+	mail_subject: 'text',
+	mail_importance: 'importance',
+	mail_keyword: 'keyword',
+	mail_flag: 'flag',
+	folder: 'folder',
+	folder_subfolder: 'path',
+	folder_filename: 'path'
+};
+
+/** What a condition on `field` compares with; null for a field of the documents, whose type
+ * tells (`FIELD_TYPE_OPERATORS`). */
+export function comparedKind(field: ConditionField): ComparedKind | null {
+	return field === 'field' ? null : COMPARED[field];
+}
+
+/** What is chosen by name and kept as an id. */
+const REFERENCES: ReadonlySet<ComparedKind | null> = new Set([
+	'contact',
+	'document_type',
+	'tag',
+	'mailbox',
+	'folder'
+] as const);
+
+/** The part of the mail a condition looks at, by the mail rules' name of it; null for other
+ * fields and the mailbox. */
+export function mailPart(field: ConditionField): MailField | null {
+	const parts = Object.keys(MAIL_FIELD_OPERATORS) as MailField[];
+	return parts.find((part) => field === `mail_${part}`) ?? null;
+}
 
 /** Whether a condition runs a regular expression: `matches`, but on a path a pattern. Only
  * then it may heed the case. */
 export function isRegex(condition: Pick<ConditionNode, 'field' | 'op'>): boolean {
-	return condition.op === 'matches' && !PATH_FIELDS.includes(condition.field);
+	return condition.op === 'matches' && comparedKind(condition.field) !== 'path';
 }
 
 /** A `[…]` of a pattern, as the core reads it: what stands in it is no `*` of the pattern. */
@@ -718,13 +785,7 @@ function singleKey(action: ApiAction | ActionNode): string | null {
 export function referencedIds(node: ConditionNode | ActionNode): string[] {
 	if ('kind' in node && node.kind === 'condition') {
 		const ids: string[] = node.fieldId ? [node.fieldId] : [];
-		if (
-			node.field === 'contact' ||
-			node.field === 'document_type' ||
-			node.field === 'relation' ||
-			node.field === 'topic' ||
-			isTagField(node.field)
-		) {
+		if (REFERENCES.has(comparedKind(node.field))) {
 			const values = Array.isArray(node.value) ? node.value : [node.value];
 			ids.push(...values.filter((value): value is string => typeof value === 'string'));
 		}
@@ -934,48 +995,39 @@ function checkValue(
 	field: FieldInfo | null,
 	value: Value
 ): Problem | null {
-	const textual = condition.op === 'contains' || condition.op === 'matches';
-	if (condition.field === 'step') return checkStepValue(condition.op, value);
-	if (
-		condition.field === 'text' ||
-		(condition.field === 'field' && textual) ||
-		condition.field === 'fact' ||
-		MAIL_TEXT_FIELDS.some((part) => condition.field === `mail_${part}`) ||
-		PATH_FIELDS.includes(condition.field)
-	) {
-		const problem = checkText(value, isRegex(condition) ? LIMITS.pattern : LIMITS.text);
-		if (problem || condition.op !== 'matches' || isRegex(condition)) return problem;
-		return isPathPattern(value as string) ? null : { code: 'pattern' };
-	}
-	switch (condition.field) {
+	const text = () => checkText(value, isRegex(condition) ? LIMITS.pattern : LIMITS.text);
+	const kind = comparedKind(condition.field);
+	switch (kind) {
+		case 'text':
+			return text();
+		case 'path':
+			if (condition.op !== 'matches') return text();
+			return text() ?? (isPathPattern(value as string) ? null : { code: 'pattern' });
+		case 'answer':
+			return checkStepValue(condition.op, value);
 		case 'contact':
 		case 'document_type':
-		case 'relation':
-		case 'topic':
-		case 'tags':
-		case 'contact_group':
-		case 'document_type_group':
-		case 'channel':
-		case 'mail_mailbox':
+		case 'tag':
+		case 'mailbox':
 		case 'folder':
-		case 'mail_importance':
-		case 'mail_flag':
+		case 'channel':
+		case 'importance':
+		case 'flag':
 			return typeof value === 'string' && value !== '' ? null : { code: 'choose' };
-		case 'mail_keyword':
+		case 'keyword':
 			return typeof value === 'string' && isKeyword(value) ? null : { code: 'value' };
-		case 'document_date':
-		case 'resubmission':
-		case 'retention':
+		case 'day':
 			return isDate(value) ? null : { code: 'date' };
-		case 'hidden':
+		case 'yes_no':
 			return typeof value === 'boolean' ? null : { code: 'value' };
-		case 'field':
+		case null:
+			if (condition.op === 'contains' || condition.op === 'matches') return text();
 			if (field?.data_type === 'period' && (condition.op === 'gt' || condition.op === 'lt')) {
 				return isDate(value) ? null : { code: 'date' };
 			}
 			return field ? checkFieldValue(field, value) : null;
 		default:
-			return null;
+			return kind satisfies never;
 	}
 }
 
