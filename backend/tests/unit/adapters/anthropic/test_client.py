@@ -13,6 +13,8 @@ import httpx2
 import pytest
 
 from lekto.adapters.outbound.anthropic import AnthropicLanguageModel
+from lekto.adapters.outbound.anthropic.client import MAX_TOKENS
+from lekto.adapters.outbound.http_client.anthropic import VERSION
 from lekto.adapters.outbound.http_client.model_api import json_body
 from lekto.core.domain.errors import ImagesRefusedError, LanguageModelError
 from lekto.core.ports.llm import SCHEMA_MESSAGE
@@ -128,14 +130,14 @@ async def test_sends_the_fixed_form_with_one_mark_on_the_document(
     (request,) = endpoint.requests
     assert str(request.url) == BASE_URL + "/messages"
     assert request.headers["authorization"] == "Bearer sk-ant-test"
-    assert request.headers["anthropic-version"] == "2026-10-21"
+    assert request.headers["anthropic-version"] == VERSION
     assert request.headers["content-type"] == "application/json"
     assert "x-api-key" not in request.headers
     schema = json.dumps(REQUEST.schema, ensure_ascii=False, separators=(",", ":"))
     # The system prompt as a field; document, task and schema as the person's messages.
     assert endpoint.body() == {
         "model": "claude-sonnet-5-5",
-        "max_tokens": 16_000,
+        "max_tokens": MAX_TOKENS,
         "system": REQUEST.system,
         "messages": [
             {

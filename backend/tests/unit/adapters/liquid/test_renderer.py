@@ -151,22 +151,24 @@ def test_a_chain_of_filters_stops_at_the_first_result_too_large() -> None:
         (
             '{{ "a" | append: big }}',
             {"big": "b" * MAX_RESULT},
-            "'append' has more than 10000 characters",
+            f"'append' has more than {MAX_RESULT} characters",
         ),
         (
             "{{ list | concat: list | size }}",
-            {"list": ["c"] * 6000},
-            "'concat' has more than 10000 entries",
+            {"list": ["c"] * (MAX_RESULT // 2 + 1)},
+            f"'concat' has more than {MAX_RESULT} entries",
         ),
         (
             "{{ list | concat: list | size }}",
-            {"list": ["c" * 6000]},
-            "'concat' has more than 10000 characters",
+            {"list": ["c" * (MAX_RESULT // 2 + 1)]},
+            f"'concat' has more than {MAX_RESULT} characters",
         ),
         (
-            "{% assign n = 1" + "0" * 4000 + " %}{{ n | times: n | times: n }}",
+            "{% assign n = 1"
+            + "0" * (MAX_RESULT // 3)
+            + " %}{{ n | times: n | times: n | times: n }}",
             {},
-            "'times' has more than 10000 digits",
+            f"'times' has more than {MAX_RESULT} digits",
         ),
     ],
     ids=["text", "list entries", "list characters", "number"],
@@ -187,7 +189,10 @@ def test_replace_and_join_are_refused_before_they_multiply() -> None:
     long = "x" * MAX_RESULT
     values: dict[str, TemplateValue] = {"long": long, "many": ["a"] * 5000}
     for template in ('{{ long | replace: "x", long }}', "{{ many | join: long }}"):
-        with at_most(1), pytest.raises(ValidationError, match="has more than 10000 characters"):
+        with (
+            at_most(1),
+            pytest.raises(ValidationError, match=f"has more than {MAX_RESULT} characters"),
+        ):
             renderer.render(template, values)
 
 

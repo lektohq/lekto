@@ -11,6 +11,7 @@ from datetime import timedelta
 import pytest
 
 from lekto.adapters.outbound.system import run_process
+from lekto.adapters.outbound.system.process import TAIL
 
 SHOW_ENVIRONMENT = (
     "import json, os; "
@@ -50,7 +51,7 @@ async def test_a_child_that_takes_too_long_is_killed() -> None:
 async def test_the_end_of_the_error_output_is_kept_as_far_as_asked() -> None:
     script = "import sys; sys.stderr.write('a' * 5000 + 'b' * 5000)"
     default = await run_process([sys.executable, "-c", script], timeout=timedelta(seconds=30))
-    assert default.stderr == "b" * 4000
+    assert default.stderr == "b" * TAIL
     more = await run_process(
         [sys.executable, "-c", script], timeout=timedelta(seconds=30), tail=8000
     )

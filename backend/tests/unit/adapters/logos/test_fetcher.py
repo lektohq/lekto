@@ -15,7 +15,7 @@ import pytest
 from PIL import Image
 
 from lekto.adapters.outbound.logos import HttpLogoFetcher
-from lekto.adapters.outbound.logos.fetcher import MAX_REDIRECTS, MAX_SIZE, _pixels
+from lekto.adapters.outbound.logos.fetcher import MAX_REDIRECTS, MAX_SIZE, MAX_TRIES, _pixels
 from lekto.composition.container import USER_AGENT
 from lekto.core.domain.errors import LogoFetchError
 from tests.contracts.images import LOGO_PNG, image
@@ -170,15 +170,16 @@ async def test_without_a_page_the_favicon_of_the_domain(web: Web) -> None:
     assert logo.url == "https://nord.example/favicon.ico"
 
 
-async def test_takes_at_most_four_icons(web: Web) -> None:
+async def test_takes_no_more_icons_than_it_may(web: Web) -> None:
     web.site("nord.example")
     links = "".join(
-        f'<link rel="icon" href="/{n}.png" sizes="{200 - n}x{200 - n}">' for n in range(8)
+        f'<link rel="icon" href="/{n}.png" sizes="{200 - n}x{200 - n}">'
+        for n in range(2 * MAX_TRIES)
     )
     web.serve("nord.example", "/", html(links))
     with pytest.raises(LogoFetchError):
         await fetcher(web).fetch("nord.example")
-    assert len(web.requests) == 1 + 4
+    assert len(web.requests) == 1 + MAX_TRIES
 
 
 async def test_a_long_page_is_read_as_far_as_the_limit(web: Web) -> None:
@@ -291,7 +292,7 @@ async def test_follows_at_most_three_redirects(web: Web) -> None:
 
 async def test_refuses_what_is_too_large(web: Web) -> None:
     web.site("nord.example")
-    big = png(64) + bytes(1024 * 1024)
+    big = png(64) + bytes(MAX_SIZE)
     web.serve("nord.example", "/announced", answer("image/png", big))
     web.serve(
         "nord.example",

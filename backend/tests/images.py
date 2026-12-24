@@ -8,6 +8,7 @@ import pytest
 from PIL import Image
 
 import lekto.adapters.outbound.imaging
+from lekto.core.ports.images import MAX_DOCUMENT_PIXELS
 
 
 def _chunk(kind: bytes, data: bytes) -> bytes:
@@ -32,6 +33,12 @@ def stated_png(path: Path, width: int, height: int) -> Path:
     """`png_claiming` as a file."""
     path.write_bytes(png_claiming(width, height))
     return path
+
+
+def over_the_document_limit(path: Path) -> Path:
+    """A PNG that states one row more than a document's image may have."""
+    width = 10_000
+    return stated_png(path, width, MAX_DOCUMENT_PIXELS // width + 1)
 
 
 def icon_of(*pictures: bytes, side: int = 16) -> bytes:

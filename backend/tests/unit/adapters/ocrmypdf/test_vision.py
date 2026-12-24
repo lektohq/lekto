@@ -18,11 +18,13 @@ from ocrmypdf import OcrOptions
 from ocrmypdf.hocrtransform import BoundingBox
 from PIL import Image
 
+from lekto.adapters.outbound.http_client.anthropic import VERSION
 from lekto.adapters.outbound.ocrmypdf import plugin
 from lekto.adapters.outbound.ocrmypdf.plugin import VisionOcrEngine, page_element
 from lekto.adapters.outbound.ocrmypdf.vision import (
     CONFIG_ENV,
     KEY_FILE,
+    MAX_TOKENS,
     SCHEMA,
     SYSTEM,
     Line,
@@ -205,10 +207,10 @@ def test_anthropic_s_api_gets_the_page_as_an_image_block_and_the_form_of_the_ans
     (request,) = requests
     assert str(request.url) == "https://api.anthropic.com/v1/messages"
     assert request.headers["Authorization"] == "Bearer sk-ant-secret"
-    assert request.headers["anthropic-version"] == "2026-10-21"
+    assert request.headers["anthropic-version"] == VERSION
     body = json.loads(request.content)
     assert body["model"] == "claude-sonnet-5-5"
-    assert body["max_tokens"] == 16_000
+    assert body["max_tokens"] == MAX_TOKENS
     # The system prompt with the one mark: every further page reads it from the cache.
     assert body["system"] == [
         {"type": "text", "text": SYSTEM, "cache_control": {"type": "ephemeral"}}

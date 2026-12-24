@@ -10,12 +10,16 @@ import pytest
 from PIL import ExifTags, Image
 
 from lekto.adapters.outbound.pdfium import PdfiumPageRenderer
-from lekto.adapters.outbound.pdfium.pages import MAX_EDGE, page_scale
+from lekto.adapters.outbound.pdfium.pages import DEFAULT_WIDTH, MAX_EDGE, page_scale
 from lekto.core.domain import media_types
 from lekto.core.ports.llm import model_image_size
 from tests.builders import SAMPLES
 from tests.contracts.processing import PageRendererContract
-from tests.images import bomb_on_page_two, stated_png, too_large_on_page_two
+from tests.images import (
+    bomb_on_page_two,
+    over_the_document_limit,
+    too_large_on_page_two,
+)
 
 
 @pytest.fixture
@@ -91,7 +95,7 @@ async def test_an_image_over_the_limit_is_refused_before_it_is_decoded(
     from lekto.core.domain.errors import UnprocessableDocumentError
 
     for source, media_type in (
-        (stated_png(tmp_path / "large.png", 11_000, 11_000), media_types.PNG),
+        (over_the_document_limit(tmp_path / "large.png"), media_types.PNG),
         (too_large_on_page_two(tmp_path / "large.tiff", monkeypatch), media_types.TIFF),
     ):
         target = tmp_path / source.suffix[1:]
@@ -130,7 +134,7 @@ async def test_a_huge_page_renders_at_the_page_width(tmp_path: Path) -> None:
         source, media_type=media_types.PDF, target=target
     )
     assert rendered.pages == 2
-    assert size(target / "1.webp") == ("WEBP", 1200, 1200)
+    assert size(target / "1.webp") == ("WEBP", DEFAULT_WIDTH, DEFAULT_WIDTH)
     assert size(target / "2.webp")[2] <= MAX_EDGE
 
 
@@ -145,7 +149,7 @@ async def test_a_photo_turned_by_its_exif_renders_upright_at_the_page_width(
     target = tmp_path / "pages"
     target.mkdir()
     await PdfiumPageRenderer().render_pages(source, media_type=media_types.JPEG, target=target)
-    assert size(target / "1.webp") == ("WEBP", 1200, 1600)
+    assert size(target / "1.webp") == ("WEBP", DEFAULT_WIDTH, DEFAULT_WIDTH * 4 // 3)
 
 
 async def test_a_palette_image_with_transparency_turns_white_when_made_small(
@@ -161,9 +165,9 @@ async def test_a_palette_image_with_transparency_turns_white_when_made_small(
     await PdfiumPageRenderer().render_pages(source, media_type=media_types.PNG, target=target)
     with Image.open(target / "1.webp") as page:
         rgb = page.convert("RGB")
-        assert rgb.size == (1200, 600)
+        assert rgb.size == (DEFAULT_WIDTH, DEFAULT_WIDTH // 2)
         assert rgb.getpixel((100, 300)) == (255, 255, 255)  # transparent: white paper
-        pixel = rgb.getpixel((1100, 300))
+        pixel = rgb.getpixel((DEFAULT_WIDTH - 100, 300))
         assert isinstance(pixel, tuple)
         red, green, blue = pixel
         assert red > 150 and green < 80 and blue < 80
@@ -175,7 +179,7 @@ async def test_a_bilevel_scan_is_made_small_in_grey(tmp_path: Path) -> None:
     target = tmp_path / "pages"
     target.mkdir()
     await PdfiumPageRenderer().render_pages(source, media_type=media_types.TIFF, target=target)
-    assert size(target / "1.webp") == ("WEBP", 1200, round(3508 * 1200 / 2480))
+    assert size(target / "1.webp") == ("WEBP", DEFAULT_WIDTH, round(3508 * DEFAULT_WIDTH / 2480))
 
 
 def webp(width: int, height: int) -> bytes:

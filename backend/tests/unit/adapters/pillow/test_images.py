@@ -8,9 +8,11 @@ import time
 import pytest
 from PIL import Image, ImageOps
 
+from lekto.adapters.outbound.logos.fetcher import MAX_SIZE
 from lekto.adapters.outbound.pillow import PillowImageNormaliser
 from lekto.adapters.outbound.pillow.images import MAX_JPEG_SCANS
 from lekto.core.domain.errors import ImageError, UnsupportedMediaTypeError
+from lekto.core.ports.images import MAX_ICON_ENTRIES
 from tests.contracts.images import ImageNormaliserContract, image
 from tests.images import icon_of, png_claiming
 
@@ -105,7 +107,7 @@ async def test_refuses_an_icon_whose_picture_hides_its_size_behind_a_decoy(
         )
     assert time.monotonic() - started < 0.5  # refused before anything was decoded
     with pytest.raises(ImageError, match="pictures"):
-        await image_normaliser.normalise(icon_of(*[image((16, 16))] * 65))
+        await image_normaliser.normalise(icon_of(*[image((16, 16))] * (MAX_ICON_ENTRIES + 1)))
     with pytest.raises(ImageError, match="pictures"):
         await image_normaliser.normalise(icon_of())
 
@@ -158,7 +160,7 @@ async def test_refuses_a_jpeg_of_many_scans_before_decoding_it(
     image_normaliser: PillowImageNormaliser,
 ) -> None:
     bomb = progressive(29_000)
-    assert len(bomb) < 1024 * 1024
+    assert len(bomb) < MAX_SIZE  # of a logo that is fetched
     started = time.monotonic()
     with pytest.raises(ImageError, match="scans"):
         await image_normaliser.normalise(bomb)
