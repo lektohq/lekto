@@ -13,6 +13,7 @@ by one: each tag a held-out document carries is tested, each tag a signal names 
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-judge.md`."""
 
 import logging
+from bisect import bisect_right
 from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -35,7 +36,7 @@ TARGET = 0.98
 CLASSIFIER_STEPS = tuple(round(0.5 + step * 0.05, 2) for step in range(10))
 """The classifier thresholds measured: 0.50 to 0.95."""
 
-SIMILARITY_STEPS = (0.0, *(round(0.5 + step * 0.05, 2) for step in range(10)))
+SIMILARITY_STEPS = (0.0, *CLASSIFIER_STEPS)
 """The least similarity of a neighbour measured: none, then 0.50 to 0.95."""
 
 ENOUGH = 20
@@ -346,7 +347,5 @@ def _votes(found: Sequence[tuple[_Truth, tuple[Neighbour, ...]]], target: Target
 
 
 def _step(similarity: float) -> float:
-    """The step of 0.05 a similarity falls in, from 0.50 up to 0.95; `0.0` below 0.50."""
-    if similarity < 0.5:
-        return 0.0
-    return min(0.95, int(similarity * 100 + 1e-9) // 5 * 5 / 100)
+    """The highest of `SIMILARITY_STEPS` that `similarity` reaches."""
+    return SIMILARITY_STEPS[max(0, bisect_right(SIMILARITY_STEPS, similarity) - 1)]
