@@ -1,6 +1,5 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/plans/trash.md`.
-	import ListChecks from '@lucide/svelte/icons/list-checks';
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import X from '@lucide/svelte/icons/x';
@@ -13,6 +12,7 @@
 	import { bulkDocuments } from '#lib/bulk.ts';
 	import { BulkRun } from '#lib/bulk.svelte.ts';
 	import { openBeam } from '#lib/beam.svelte.ts';
+	import { Chosen } from '#lib/chosen.svelte.ts';
 	import DocumentLink from '#lib/components/DocumentLink.svelte';
 	import { coalesced, LIST_PAUSE_MS } from '#lib/coalesce.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
@@ -21,6 +21,7 @@
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import Loading from '#lib/components/Loading.svelte';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
+	import SelectionMode from '#lib/components/SelectionMode.svelte';
 	import SelectionBar from '#lib/components/SelectionBar.svelte';
 	import SelectionChooser from '#lib/components/SelectionChooser.svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
@@ -71,17 +72,17 @@
 	const uid = $props.id();
 	let total = $state<number | null>(null);
 	let selectionMode = $state(false);
-	let chosen = $state<Record<string, true>>({});
+	const chosen = new Chosen();
 	let restoring = $state<string | null>(null);
 	let asking = $state(false);
 	const run = new BulkRun(() => {
-		chosen = {};
+		chosen.clear();
 		void refresh();
 	});
 
 	const users = $derived(lookup.value?.users ?? []);
 	const admin = $derived(session.isAdmin);
-	const selection = $derived(Object.keys(chosen));
+	const selection = $derived([...chosen]);
 	const restorable = (document: Document) => canRestore(document, session.user);
 	// Something to do with a selection: admins delete for good, editors restore.
 	const restorableAny = $derived(list.items.some(restorable));
@@ -89,7 +90,9 @@
 	// The mode ends by itself where nothing is left to do (the list changed).
 	const selecting = $derived(selectionMode && selectable);
 	// A restore of the chosen ones does something where at least one of them may be restored.
-	const restorableChosen = $derived(list.items.some((item) => chosen[item.id] && restorable(item)));
+	const restorableChosen = $derived(
+		list.items.some((item) => chosen.has(item.id) && restorable(item))
+	);
 	const busy = $derived(run.busy);
 	// How long the trash keeps a document, as one of them shows it (`LEKTO_TRASH_DAYS`).
 	const kept = $derived(list.items[0]?.trash ? keptFor(list.items[0].trash) : null);
@@ -114,18 +117,13 @@
 
 	async function refresh() {
 		await Promise.all([list.refresh(), count()]);
-		const shown = new Set(list.items.map((item) => item.id));
-		chosen = Object.fromEntries(
-			Object.keys(chosen)
-				.filter((id) => shown.has(id))
-				.map((id) => [id, true])
-		);
+		chosen.keep(list.items.map((item) => item.id));
 	}
 
 	$effect(() => {
 		void scope.allUsers;
 		void events.generation;
-		chosen = {};
+		chosen.clear();
 		void list.reload();
 		void count();
 	});
@@ -154,29 +152,22 @@
 		};
 	});
 
-	function toggle(id: string, on: boolean) {
-		const next = { ...chosen };
-		if (on) next[id] = true;
-		else delete next[id];
-		chosen = next;
-	}
-
 	// In the selection mode a click anywhere in a row (of the table, or of the list on a phone)
 	// chooses it or lets it go; the box and its label (the title with the lines below) turn it
 	// themselves.
 	function chooseRow(event: MouseEvent, id: string) {
 		if (event.target instanceof Element && event.target.closest('label, input')) return;
-		toggle(id, !chosen[id]);
+		chosen.turn(id, !chosen.has(id));
 	}
 
 	function endSelecting() {
 		selectionMode = false;
-		chosen = {};
+		chosen.clear();
 	}
 
 	/** Every document shown chosen: the pages loaded so far. */
 	function choosePage() {
-		chosen = Object.fromEntries(list.items.map((item) => [item.id, true as const]));
+		chosen.addAll(list.items.map((item) => item.id));
 	}
 
 	async function restore(document: Document) {
@@ -236,7 +227,7 @@ Before the count on a desktop, after it on a phone. -->
 {#snippet chooser()}
 	<SelectionChooser disabled={busy}>
 		<DropdownMenu.Item onSelect={choosePage}>{m.bulk_select_page()}</DropdownMenu.Item>
-		<DropdownMenu.Item disabled={selection.length === 0} onSelect={() => (chosen = {})}>
+		<DropdownMenu.Item disabled={selection.length === 0} onSelect={() => chosen.clear()}>
 			{m.bulk_select_none()}
 		</DropdownMenu.Item>
 		<DropdownMenu.Separator />
@@ -308,9 +299,9 @@ it: a tap chooses it. -->
 		{#if selecting}
 			<ChoiceBox
 				class={cn('shrink-0', phone.current && 'mt-0.5')}
-				checked={Boolean(chosen[document.id])}
+				checked={chosen.has(document.id)}
 				aria-label={m.bulk_select_document({ title: document.title })}
-				onchange={(event) => toggle(document.id, event.currentTarget.checked)}
+				onchange={(event) => chosen.turn(document.id, event.currentTarget.checked)}
 			/>
 			<span class={cn('flex min-w-0 flex-1 flex-col', className)}>
 				{@render heading(document, below)}
@@ -381,15 +372,10 @@ it: a tap chooses it. -->
 	>
 		{#snippet actions()}
 			{#if list.items.length > 0 && selectable}
-				<Button
-					variant="outline"
-					class={cn(selecting && 'border-primary bg-panel text-primary')}
-					aria-pressed={selecting}
-					onclick={() => (selecting ? endSelecting() : (selectionMode = true))}
-				>
-					<ListChecks aria-hidden="true" />
-					{m.bulk_mode()}
-				</Button>
+				<SelectionMode
+					on={selecting}
+					onchange={(on) => (on ? (selectionMode = true) : endSelecting())}
+				/>
 			{/if}
 		{/snippet}
 	</PageHeader>
@@ -413,7 +399,7 @@ it: a tap chooses it. -->
 							class={cn(
 								'flex items-start gap-3 px-4 py-3',
 								selecting && 'cursor-pointer',
-								chosen[document.id] && 'bg-panel'
+								chosen.has(document.id) && 'bg-panel'
 							)}
 							onclick={selecting ? (event) => chooseRow(event, document.id) : undefined}
 						>
@@ -439,7 +425,11 @@ it: a tap chooses it. -->
 						{#each list.items as document (document.id)}
 							{@const trash = document.trash}
 							<Table.Row
-								class={cn('h-14', selecting && 'cursor-pointer', chosen[document.id] && 'bg-panel')}
+								class={cn(
+									'h-14',
+									selecting && 'cursor-pointer',
+									chosen.has(document.id) && 'bg-panel'
+								)}
 								onclick={selecting ? (event) => chooseRow(event, document.id) : undefined}
 							>
 								<Table.Cell class="pl-4">

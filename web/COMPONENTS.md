@@ -144,6 +144,7 @@ the building blocks.
 | `DetailList`       | A few facts of one thing, each a label and a value                 | [Lists](DESIGN.md#lists)                                     |
 | `FoldedGroup`      | Rows that rarely matter, folded away at the end of a card or list  | [Lists](DESIGN.md#lists)                                     |
 | `SelectionBar`     | The bar of a list whose items are chosen many at once              | [Lists](DESIGN.md#lists)                                     |
+| `SelectionMode`    | "Auswählen" beside a list: its selection mode on and off           | [Lists](DESIGN.md#lists)                                     |
 | `SelectionChooser` | "Auswählen" of a selection bar: a page, every hit, none            | [Lists](DESIGN.md#lists)                                     |
 | `StatTile`         | One figure with its word below                                     | [Cards](DESIGN.md#cards)                                     |
 | `ui/progress`      | How far a run on many has come                                     | [Lists](DESIGN.md#lists)                                     |

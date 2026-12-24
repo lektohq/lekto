@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
 	import { PAGES, documentHref } from '#lib/addresses.ts';
+	import { Chosen } from '#lib/chosen.svelte.ts';
 	import { scrollBehavior } from '#lib/motion.ts';
 	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import LayoutGrid from '@lucide/svelte/icons/layout-grid';
@@ -11,7 +12,6 @@
 	import Waypoints from '@lucide/svelte/icons/waypoints';
 	import StreamView from '#lib/components/documents/StreamView.svelte';
 	import Info from '@lucide/svelte/icons/info';
-	import ListChecks from '@lucide/svelte/icons/list-checks';
 	import X from '@lucide/svelte/icons/x';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
@@ -138,6 +138,7 @@
 	import { visibleSections } from '#lib/sections.ts';
 	import PageTitle from '#lib/components/page/PageTitle.svelte';
 	import SearchField from '#lib/components/SearchField.svelte';
+	import SelectionMode from '#lib/components/SelectionMode.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import PhoneSheet from '#lib/components/PhoneSheet.svelte';
 	import Loading from '#lib/components/Loading.svelte';
@@ -492,33 +493,33 @@
 	// search and filters (`allHits`). What the list shows changing lets go of them; the mode stays
 	// until the person ends it.
 	let selecting = $state(false);
-	let chosen = $state<string[]>([]);
+	const chosen = new Chosen();
 	let allHits = $state(false);
 	const pageIds = $derived(list.items.map((item) => item.document.id));
-	const isChosen = (id: string) => allHits || chosen.includes(id);
+	const isChosen = (id: string) => allHits || chosen.has(id);
 	const hits = $derived(
 		!list.loaded ? null : searching ? Math.min(list.total, MAX_HITS) : list.total
 	);
-	const chosenCount = $derived(allHits ? (hits ?? 0) : chosen.length);
+	const chosenCount = $derived(allHits ? (hits ?? 0) : chosen.size);
 	const beyondPage = $derived(!allHits && hits !== null && hits > pageIds.length);
 
 	function choose(id: string, on: boolean) {
 		if (allHits) {
 			// One taken out of all: the page stays chosen, the rest of the hits not.
 			allHits = false;
-			chosen = pageIds.filter((item) => item !== id);
+			chosen.clear();
+			chosen.addAll(pageIds.filter((item) => item !== id));
 			return;
 		}
-		chosen = on ? [...chosen, id] : chosen.filter((item) => item !== id);
+		chosen.turn(id, on);
 	}
 
 	function choosePage() {
-		if (allHits) return;
-		chosen = [...new Set([...chosen, ...pageIds])];
+		if (!allHits) chosen.addAll(pageIds);
 	}
 
 	function letGo() {
-		chosen = [];
+		chosen.clear();
 		allHits = false;
 	}
 
@@ -555,7 +556,7 @@
 	}
 
 	function selection(): BulkSelection {
-		if (!allHits) return { ids: chosen, query: {} };
+		if (!allHits) return { ids: [...chosen], query: {} };
 		return { ids: null, query: listQuery(), words: searching ? query : undefined };
 	}
 
@@ -573,7 +574,7 @@
 		for (const item of list.items) seen.set(item.document.id, item.document);
 	});
 	const chosenDocuments: Document[] = $derived(
-		chosen.flatMap((id) => {
+		[...chosen].flatMap((id) => {
 			const known = list.items.find((item) => item.document.id === id)?.document ?? seen.get(id);
 			return known ? [known] : [];
 		})
@@ -585,7 +586,7 @@
 			? searching || !facets
 				? null
 				: hitTypes(facets.document_types, filters.types)
-			: chosenDocuments.length === chosen.length
+			: chosenDocuments.length === chosen.size
 				? countTypes(chosenDocuments.map((document) => document.document_type_id ?? null))
 				: null
 	);
@@ -1040,15 +1041,12 @@ row of filters, on a desktop narrow by the title. -->
 {/snippet}
 
 {#snippet selectButton(compact: boolean)}
-	<IconButton
-		variant="outline"
-		class={cn(compact && 'shrink-0', selecting && 'border-primary bg-panel text-primary')}
-		label={m.bulk_mode()}
-		aria-pressed={selecting}
-		onclick={() => (selecting ? endSelecting() : (selecting = true))}
-	>
-		<ListChecks aria-hidden="true" />
-	</IconButton>
+	<SelectionMode
+		icon
+		class={compact ? 'shrink-0' : ''}
+		on={selecting}
+		onchange={(on) => (on ? (selecting = true) : endSelecting())}
+	/>
 {/snippet}
 
 {#snippet bulkBar()}
