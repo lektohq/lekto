@@ -22,6 +22,7 @@ from lekto.core.domain.webhooks import MAX_HEADER_NAME, MAX_HEADER_VALUE, MAX_HE
 from lekto.core.services.presets import (
     CatalogEntry,
     Decision,
+    ImportAction,
     Imported,
     ImportResult,
     PlannedReference,
@@ -270,7 +271,10 @@ class PresetImportedOut(BaseModel):
     kind: PresetKind
     name: str
     id: UUID
-    action: str = Field(description="`created`, `changed`, `kept` or `mapped`.")
+    action: ImportAction = Field(
+        description="What the import did with it: `created` it, `changed` the one here, or `kept` "
+        "the one here of its name or took the one it was `mapped` to, both as they are."
+    )
 
     @classmethod
     def of(cls, imported: Imported) -> PresetImportedOut:

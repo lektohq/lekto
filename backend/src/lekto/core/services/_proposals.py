@@ -9,7 +9,7 @@ from uuid import UUID
 from lekto.core.domain.errors import NotFoundError, ValidationError
 from lekto.core.domain.events import ProposalChanged
 from lekto.core.domain.ids import DocumentId, ProposalId, UserId
-from lekto.core.domain.jobs import optional_id, payload_id
+from lekto.core.domain.jobs import JobKind, optional_id, payload_id
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.proposals import Proposal, ProposalKind, ProposalStatus
 from lekto.core.domain.reasons import ReasonCode, because
@@ -17,7 +17,7 @@ from lekto.core.domain.rights import holds
 from lekto.core.domain.users import User
 from lekto.core.ports.unit_of_work import UnitOfWork
 
-SETTLE_JOB = "proposals.settle"
+SETTLE_JOB = JobKind.PROPOSALS_SETTLE
 """Payload: `proposal_id`, `made_id` (what was created from it), `spared` (optional: the
 document it was created from, which the person reviewing it decides)."""
 

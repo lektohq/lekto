@@ -25,7 +25,7 @@ from lekto.adapters.inbound.schemas import MAX_POSITION, maybe
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.identifiers import MAX_IDENTIFIER_VALUE, normalise_identifier
 from lekto.core.domain.ids import short_id
-from lekto.core.domain.jobs import JobState
+from lekto.core.domain.jobs import JobKind, JobState
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.open_identifiers import OpenSource
 from lekto.core.domain.rights import Actor, TokenRight
@@ -91,7 +91,7 @@ class RuleDetailOut(RuleOut):
 
 
 class JobKindOut(BaseModel):
-    kind: str
+    kind: JobKind
     running: int
     due: int
     planned: int

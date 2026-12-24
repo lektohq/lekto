@@ -2,6 +2,7 @@
 Why it is built so: `.knowledge/architecture/lekto-reasons-rest-schemas.md`."""
 
 from datetime import datetime
+from enum import StrEnum
 from typing import Annotated, Any, Literal, Self
 from uuid import UUID
 
@@ -168,6 +169,16 @@ class PreferencesBody(RequestBody):
     @classmethod
     def of(cls, user: User) -> Self:
         return cls(character_keys=user.character_keys)
+
+
+class OidcFailure(StrEnum):
+    """Why signing in or linking through the identity provider failed: the `error` in the
+    address the browser comes back to."""
+
+    DENIED = "denied"
+    FAILED = "failed"
+    CONFLICT = "conflict"
+    PROVIDER = "provider"
 
 
 class Me(BaseModel):

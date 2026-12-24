@@ -5,12 +5,12 @@ from collections.abc import Iterable
 from datetime import datetime, timedelta
 
 from lekto.core.domain.ids import UserId
-from lekto.core.domain.jobs import payload_id
+from lekto.core.domain.jobs import JobKind, payload_id
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.push import KIND_RIGHTS, PushKind
 from lekto.core.ports.unit_of_work import UnitOfWork
 
-PUSH_JOB = "push.send"
+PUSH_JOB = JobKind.PUSH_SEND
 """A notification for one person and one kind, sent `PUSH_DELAY` after what caused it."""
 
 PUSH_DELAY = timedelta(seconds=60)

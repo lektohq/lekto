@@ -23,6 +23,7 @@ from lekto.adapters.inbound.rest.auth import (
     dependency_calls,
 )
 from lekto.adapters.inbound.rest.paths import MCP_PATH, PREFIX
+from lekto.adapters.inbound.rest.schemas.account import OidcFailure
 from lekto.adapters.inbound.rest.schemas.documents import ImportedMetadataIn
 from lekto.adapters.inbound.rest.schemas.events import EventMessage
 from lekto.adapters.inbound.rest.schemas.external import TaskAnswer
@@ -125,6 +126,8 @@ EXTENSIONS: dict[str, Callable[[], object]] = {
     "x-actions": lambda: sorted(action.value for action in Action),
     # The nouns a reason of the kind `thing` names, for clients to word.
     "x-things": lambda: sorted(thing.value for thing in Thing),
+    # The `error` a failed sign-in at the identity provider puts in the address of the web UI.
+    "x-oidc-errors": lambda: sorted(OidcFailure),
     # The kinds of identifiers and whose they are (clients offer them by these).
     "x-identifier-kinds": identifier_kinds,
     # The legal forms a name is compared without (clients leave them out of initials).

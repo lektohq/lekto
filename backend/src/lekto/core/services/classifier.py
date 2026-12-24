@@ -43,7 +43,7 @@ from lekto.core.domain.identifiers import (
     type_of,
 )
 from lekto.core.domain.ids import ClassifierModelId, UserId
-from lekto.core.domain.jobs import Job, RetryPolicy
+from lekto.core.domain.jobs import Job, JobKind, RetryPolicy
 from lekto.core.domain.profiles import Person
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
@@ -66,8 +66,8 @@ from lekto.core.services.profiles import matching_persons
 
 log = logging.getLogger(__name__)
 
-CHECK_JOB = "classifier.check"
-TRAIN_JOB = "classifier.train"
+CHECK_JOB = JobKind.CLASSIFIER_CHECK
+TRAIN_JOB = JobKind.CLASSIFIER_TRAIN
 _TRAIN_RETRY = RetryPolicy(max_attempts=3, delay=timedelta(minutes=5))
 _COMMIT_ATTEMPTS = 3  # a contact changed while the learned identifiers were written: again
 HOLDOUT_FROM = 50  # examples from which a share is held out to measure the model

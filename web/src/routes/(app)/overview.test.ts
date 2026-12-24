@@ -34,7 +34,7 @@ const series = (state: Expected['state'], changes: Partial<Expected> = {}): Expe
 const JOBS = jobsSummaryOf(
 	{
 		'contacts.logo': { due: 3, failed: 2, done: 10 },
-		'documents.index': { running: 1, done: 40 }
+		'search.index': { running: 1, done: 40 }
 	},
 	{
 		last_started_at: '2026-10-27T11:59:56Z',
@@ -107,7 +107,7 @@ describe('Übersicht', () => {
 				'GET /api/v1/expected': () => [],
 				'GET /api/v1/jobs/summary': () => ({
 					...JOBS,
-					kinds: jobsSummaryOf({ 'documents.index': { done: 4 } }).kinds
+					kinds: jobsSummaryOf({ 'search.index': { done: 4 } }).kinds
 				})
 			})
 		);

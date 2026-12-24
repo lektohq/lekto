@@ -73,7 +73,7 @@ export interface paths {
 		};
 		/**
 		 * Return from the identity provider
-		 * @description The provider sends the browser here. Signs in (new session cookie; a session the browser had ends) or completes a link, then redirects to the path given at the start. If that fails, the browser goes to the web UI instead: `/ui/login?error=<code>` (while linking: `/ui/settings?error=<code>`) with `denied` (the provider did not sign the user in), `failed` (the flow expired or does not match, no account is linked to this sign-in, or none can be made of it), `conflict` (the provider's account is linked to another user) or `provider` (the provider cannot be reached or answered wrongly).
+		 * @description The provider sends the browser here. Signs in (new session cookie; a session the browser had ends) or completes a link, then redirects to the path given at the start. If that fails, the browser goes to the web UI instead: `/ui/login?error=<code>` (while linking: `/ui/settings?error=<code>`) with `denied` (the provider did not sign the user in), `failed` (the flow expired or does not match, no account is linked to this sign-in, or none can be made of it), `conflict` (the provider's account is linked to another user) or `provider` (the provider cannot be reached or answered wrongly); the codes stand in the document's `x-oidc-errors`.
 		 */
 		get: operations['oidc_callback_api_v1_auth_oidc_callback_get'];
 		put?: never;
@@ -8979,6 +8979,12 @@ export interface components {
 		 */
 		IdentifierSource: 'manual' | 'learned' | 'rejected';
 		/**
+		 * ImportAction
+		 * @description What an import did with a thing.
+		 * @enum {string}
+		 */
+		ImportAction: 'created' | 'changed' | 'kept' | 'mapped';
+		/**
 		 * Importance
 		 * @enum {string}
 		 */
@@ -9368,6 +9374,43 @@ export interface components {
 			 */
 			since: string;
 		};
+		/**
+		 * JobKind
+		 * @description What a job does. The service that runs a kind names it (`job_kinds`).
+		 * @enum {string}
+		 */
+		JobKind:
+			| 'pipeline.catch_up'
+			| 'pipeline.facts'
+			| 'pipeline.node'
+			| 'pipeline.rejudge'
+			| 'pipeline.relate'
+			| 'pipeline.reparse'
+			| 'proposals.settle'
+			| 'fields.compute'
+			| 'fields.follow'
+			| 'fields.recompute'
+			| 'search.index'
+			| 'search.rebuild'
+			| 'search.reconcile'
+			| 'search.refresh'
+			| 'classifier.check'
+			| 'classifier.train'
+			| 'contacts.logo'
+			| 'webhooks.deliver'
+			| 'tags.normalise'
+			| 'rules.apply'
+			| 'rules.dates'
+			| 'retention.compute'
+			| 'retention.source'
+			| 'maintenance.cleanup'
+			| 'updates.check'
+			| 'documents.bulk'
+			| 'documents.remove_files'
+			| 'mail.fetch'
+			| 'folder.scan'
+			| 'push.send'
+			| 'tasks.expire';
 		/** JobOut */
 		JobOut: {
 			/**
@@ -9376,11 +9419,10 @@ export interface components {
 			 */
 			id: string;
 			/**
-			 * Kind
-			 * @description What the job does, as Lekto names it internally (`pipeline.node`, `search.index`, `webhooks.deliver`, ...); new kinds may come.
+			 * @description What the job does; new kinds may come.
 			 * @example pipeline.node
 			 */
-			kind: string;
+			kind: components['schemas']['JobKind'];
 			state: components['schemas']['JobState'];
 			/**
 			 * Attempts
@@ -9499,11 +9541,10 @@ export interface components {
 		/** KindDurationsOut */
 		KindDurationsOut: {
 			/**
-			 * Kind
-			 * @description What the job does, as Lekto names it internally (`pipeline.node`, `search.index`, `webhooks.deliver`, ...); new kinds may come.
+			 * @description What the job does; new kinds may come.
 			 * @example pipeline.node
 			 */
-			kind: string;
+			kind: components['schemas']['JobKind'];
 			/**
 			 * Count
 			 * @description Jobs done within the retention period.
@@ -9533,11 +9574,10 @@ export interface components {
 		/** KindSummaryOut */
 		KindSummaryOut: {
 			/**
-			 * Kind
-			 * @description What the job does, as Lekto names it internally (`pipeline.node`, `search.index`, `webhooks.deliver`, ...); new kinds may come.
+			 * @description What the job does; new kinds may come.
 			 * @example pipeline.node
 			 */
-			kind: string;
+			kind: components['schemas']['JobKind'];
 			/**
 			 * Running
 			 * @description Claimed by a worker now.
@@ -12267,11 +12307,8 @@ export interface components {
 			 * Format: uuid
 			 */
 			id: string;
-			/**
-			 * Action
-			 * @description `created`, `changed`, `kept` or `mapped`.
-			 */
-			action: string;
+			/** @description What the import did with it: `created` it, `changed` the one here, or `kept` the one here of its name or took the one it was `mapped` to, both as they are. */
+			action: components['schemas']['ImportAction'];
 		};
 		/**
 		 * PresetIn
@@ -44610,7 +44647,7 @@ export interface operations {
 			query?: {
 				/** @description Repeat for several. */
 				state?: components['schemas']['JobState'][] | null;
-				kind?: string | null;
+				kind?: components['schemas']['JobKind'] | null;
 				offset?: number;
 				limit?: number;
 			};

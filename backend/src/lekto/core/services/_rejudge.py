@@ -28,14 +28,14 @@ from lekto.core.domain.classification import CONTACT, DOCUMENT_TYPE, CheckField,
 from lekto.core.domain.document_facts import DocumentFact
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, Key, matches
 from lekto.core.domain.ids import DocumentId
-from lekto.core.domain.jobs import optional_id, payload_id
+from lekto.core.domain.jobs import JobKind, optional_id, payload_id
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.names import best_match
 from lekto.core.domain.pipeline import REJUDGE, NodeResult, NodeRun, Outcome
 from lekto.core.domain.validation import name_key
 from lekto.core.ports.unit_of_work import UnitOfWork
 
-REJUDGE_JOB = "pipeline.rejudge"
+REJUDGE_JOB = JobKind.PIPELINE_REJUDGE
 """Job kind of judging again the documents that proposed a name of a contact or type, or show an
 identifier of a contact; payload: `RejudgeJob`."""
 

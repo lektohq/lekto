@@ -25,6 +25,7 @@ from lekto.core.domain.classification import (
 )
 from lekto.core.domain.documents import Document
 from lekto.core.domain.ids import DocumentId
+from lekto.core.domain.jobs import JobKind
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.pipeline import NodeResult, Outcome
 from lekto.core.domain.relations import (
@@ -43,7 +44,7 @@ from lekto.core.services.relations import RELATIONS_LOCK, Direction, find_pair, 
 RELATE = "relate-2"
 """The version of the recognition, in the log entries of the node."""
 
-RELATE_JOB = "pipeline.relate"
+RELATE_JOB = JobKind.PIPELINE_RELATE
 """Job kind of finding a document's relations outside processing: after a person decided its
 contact, type, date, fields or facts, and for every document (`lekto relate`); payload: the
 document id. Processing and log stay as they are."""

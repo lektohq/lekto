@@ -22,7 +22,7 @@ from lekto.core.domain.ids import (
     FieldId,
     SpaceId,
 )
-from lekto.core.domain.jobs import optional_id, payload_id
+from lekto.core.domain.jobs import JobKind, optional_id, payload_id
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.periods import local_day
 from lekto.core.domain.pipeline import (
@@ -60,13 +60,13 @@ from lekto.core.services._jobs import document_payload
 from lekto.core.services._templates import Names, document_values
 from lekto.core.services.expected import in_series, series_numbers
 
-COMPUTE_JOB = "fields.compute"
+COMPUTE_JOB = JobKind.FIELDS_COMPUTE
 """Compute the template fields of one document (`document`), for a `Cause` (`cause`; a document
 whose change it follows, `source`)."""
-FOLLOW_JOB = "fields.follow"
+FOLLOW_JOB = JobKind.FIELDS_FOLLOW
 """A document changed (`document`): compute its template fields and queue `COMPUTE_JOB` for the
 documents whose template fields read it."""
-RECOMPUTE_JOB = "fields.recompute"
+RECOMPUTE_JOB = JobKind.FIELDS_RECOMPUTE
 """Queue `COMPUTE_JOB` for every document of a field's types (`field`, with the `cause`), or
 for the documents of a space and those related to them (`space`), whose members changed."""
 _FIELD = "field"

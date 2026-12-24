@@ -45,7 +45,7 @@ from lekto.core.domain.ids import (
     TagId,
     UserId,
 )
-from lekto.core.domain.jobs import Job, optional_id, payload_id
+from lekto.core.domain.jobs import Job, JobKind, optional_id, payload_id
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.master_data import (
     MAX_ALIASES,
@@ -122,7 +122,7 @@ MASTER_DATA_LOCK = "master-data"
 """Held while a tag is made or changed, before the tree is read, and while a name is proposed or
 the item that settles its proposals is created, before the proposals are read: one waits for the
 other and sees what it did."""
-NORMALISE_JOB = "tags.normalise"
+NORMALISE_JOB = JobKind.TAGS_NORMALISE
 """Payload: `tag_id` of a tag that got another parent, `after` (optional) the document the step
 starts after (`normalise_tagged`)."""
 NORMALISE_BATCH = 200

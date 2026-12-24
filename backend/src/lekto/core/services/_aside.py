@@ -13,7 +13,7 @@ from lekto.core.domain.events import DocumentUpdated
 from lekto.core.domain.first_runs import FACTS
 from lekto.core.domain.identifiers import Identifier
 from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId
-from lekto.core.domain.jobs import Job, RetryPolicy
+from lekto.core.domain.jobs import Job, JobKind, RetryPolicy
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.pipeline import Lane, Node, NodeResult, NodeStatus, Outcome, ProcessingStatus
 from lekto.core.ports.clock import Clock
@@ -30,10 +30,10 @@ from lekto.core.services.relations import RELATIONS_LOCK, relation_events
 
 QUIET = "quiet"
 """Key of a relate job's payload: what it finds raises no events (the run over the stock)."""
-REPARSE_JOB = "pipeline.reparse"
+REPARSE_JOB = JobKind.PIPELINE_REPARSE
 """Job kind of reading a document's text again (`PipelineService.reparse`); payload: `NodeJob`
 of the node `parse`."""
-FACTS_JOB = "pipeline.facts"
+FACTS_JOB = JobKind.PIPELINE_FACTS
 """Job kind of reading a document's facts outside processing (`read-facts`): the codes on its
 pages and the identifiers it shows; payload: document id. Processing and log stay as they are."""
 WAITING = DocumentFilter(lanes=frozenset({Lane.YELLOW, Lane.RED}), confirmed=False)

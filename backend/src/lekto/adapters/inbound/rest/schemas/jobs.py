@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 
 from lekto.adapters.inbound.rest.schemas.common import following_offset, ms
 from lekto.adapters.inbound.schemas import DocumentRefOut
-from lekto.core.domain.jobs import JobState
+from lekto.core.domain.jobs import JobKind, JobState
 from lekto.core.domain.pipeline import Node
 from lekto.core.services.jobs import (
     JobDurations,
@@ -19,15 +19,11 @@ from lekto.core.services.jobs import (
     RetryWay,
 )
 
-KIND = Field(
-    description="What the job does, as Lekto names it internally (`pipeline.node`, "
-    "`search.index`, `webhooks.deliver`, ...); new kinds may come.",
-    examples=["pipeline.node"],
-)
+KIND = Field(description="What the job does; new kinds may come.", examples=["pipeline.node"])
 
 
 class KindSummaryOut(BaseModel):
-    kind: str = KIND
+    kind: JobKind = KIND
     running: int = Field(description="Claimed by a worker now.")
     due: int = Field(description="Queued, their time has come: waiting for a worker.")
     planned: int = Field(description="Queued for later: a repetition or a recurring job.")
@@ -70,7 +66,7 @@ class JobsSummaryOut(BaseModel):
 
 class JobOut(BaseModel):
     id: UUID
-    kind: str = KIND
+    kind: JobKind = KIND
     state: JobState
     attempts: int = Field(
         description="Attempts that counted, the current one included; claims given back "
@@ -104,7 +100,7 @@ class JobOut(BaseModel):
         job = view.job
         return cls(
             id=job.id,
-            kind=job.kind,
+            kind=JobKind(job.kind),
             state=view.state,
             attempts=job.tries,
             run_at=job.run_at,
@@ -140,7 +136,7 @@ class JobPageOut(BaseModel):
 
 
 class KindDurationsOut(BaseModel):
-    kind: str = KIND
+    kind: JobKind = KIND
     count: int = Field(description="Jobs done within the retention period.")
     wait_median_ms: float = Field(description="From due to started, median.")
     wait_p90_ms: float = Field(description="From due to started, 90th percentile.")

@@ -8,7 +8,7 @@ import type { components } from '#lib/api/schema.ts';
 import { describeValue, fieldLabel } from '#lib/describe.ts';
 import { isPassing } from '#lib/errors.ts';
 import { formatNumber } from '#lib/i18n.ts';
-import type { JobsSummary } from '#lib/jobs.ts';
+import type { JobKind, JobsSummary } from '#lib/jobs.ts';
 import { spaceNameFor, type Lookup } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { labelled, reasonText, reasonsText } from '#lib/reasons.ts';
@@ -18,7 +18,7 @@ export type Application = components['schemas']['RuleApplicationOut'];
 export type ApplyRequest = components['schemas']['ApplyRequest'];
 
 /** The job kind of rule applications. */
-const APPLY_JOB = 'rules.apply';
+const APPLY_JOB: JobKind = 'rules.apply';
 
 export function hasConflict(item: PreviewItem): boolean {
 	return item.conflicts.length > 0;

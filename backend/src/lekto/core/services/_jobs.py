@@ -19,7 +19,7 @@ from typing import Self
 from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import ConcurrencyError
 from lekto.core.domain.ids import DocumentId, JobId
-from lekto.core.domain.jobs import Job, JobKey, JobStatus, RetryPolicy, payload_id
+from lekto.core.domain.jobs import Job, JobKey, JobKind, JobStatus, RetryPolicy, payload_id
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.push import PushKind
@@ -49,7 +49,7 @@ type Compute = Callable[[UnitOfWork, DocumentId], Awaitable[JsonObject]]
 """What a job does to a document, in the commit that ends it; what the job reports."""
 
 
-NODE_JOB = "pipeline.node"
+NODE_JOB = JobKind.PIPELINE_NODE
 """Job kind of a pipeline node; payload: `NodeJob`."""
 
 

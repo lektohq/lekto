@@ -37,6 +37,7 @@ from lekto.adapters.inbound.rest.schemas.account import (
     LinkOut,
     LoginRequest,
     Me,
+    OidcFailure,
     OidcInfo,
     OidcLinkBegin,
     PasswordChange,
@@ -467,10 +468,12 @@ async def oidc_login(context: Context, oidc: Oidc, next: Next = None) -> Redirec
         "The provider sends the browser here. Signs in (new session cookie; a session the "
         "browser had ends) or completes a link, then redirects to the path given at the start. "
         "If that fails, the browser goes to the web UI instead: `/ui/login?error=<code>` (while "
-        "linking: `/ui/settings?error=<code>`) with `denied` (the provider did not sign the "
-        "user in), `failed` (the flow expired or does not match, no account is linked to this "
-        "sign-in, or none can be made of it), `conflict` (the provider's account is linked to "
-        "another user) or `provider` (the provider cannot be reached or answered wrongly)."
+        f"linking: `/ui/settings?error=<code>`) with `{OidcFailure.DENIED}` (the provider did not "
+        f"sign the user in), `{OidcFailure.FAILED}` (the flow expired or does not match, no "
+        "account is linked to this sign-in, or none can be made of it), "
+        f"`{OidcFailure.CONFLICT}` (the provider's account is linked to another user) or "
+        f"`{OidcFailure.PROVIDER}` (the provider cannot be reached or answered wrongly); the codes "
+        "stand in the document's `x-oidc-errors`."
     ),
     response_class=RedirectResponse,
     responses={
@@ -491,7 +494,7 @@ async def oidc_callback(
     # as a code in the page's address (`/ui/login?error=<code>`, or the settings while linking).
     failed = f"{UI_PREFIX}/settings" if caller is not None else f"{UI_PREFIX}/login"
     if error is not None or code is None or state is None:
-        return _oidc_failure(failed, "denied", context)
+        return _oidc_failure(failed, OidcFailure.DENIED, context)
     try:
         outcome = await oidc.complete(
             request.cookies.get(flow_cookie_name(context)),
@@ -501,15 +504,15 @@ async def oidc_callback(
             current_session=None if caller is None or caller.session is None else caller.session.id,
         )
     except AuthenticationError:
-        return _oidc_failure(failed, "failed", context)
+        return _oidc_failure(failed, OidcFailure.FAILED, context)
     except ConflictError:
-        return _oidc_failure(failed, "conflict", context)
+        return _oidc_failure(failed, OidcFailure.CONFLICT, context)
     except IdentityProviderError:
-        return _oidc_failure(failed, "provider", context)
+        return _oidc_failure(failed, OidcFailure.PROVIDER, context)
     except DomainError:
         # Any other refusal, such as a user name of the provider Lekto refuses for an account
         # it creates: the browser goes back as well, not to a problem document.
-        return _oidc_failure(failed, "failed", context)
+        return _oidc_failure(failed, OidcFailure.FAILED, context)
     response = RedirectResponse(outcome.redirect_to, status_code=303)
     clear_flow_cookie(response, context)
     if outcome.signed_in is not None:
@@ -517,7 +520,7 @@ async def oidc_callback(
     return response
 
 
-def _oidc_failure(path: str, code: str, context: ApiContext) -> RedirectResponse:
+def _oidc_failure(path: str, code: OidcFailure, context: ApiContext) -> RedirectResponse:
     """Back to the web UI with the reason, and the flow's cookie gone."""
     response = RedirectResponse(f"{path}?{urlencode({'error': code})}", status_code=303)
     clear_flow_cookie(response, context)

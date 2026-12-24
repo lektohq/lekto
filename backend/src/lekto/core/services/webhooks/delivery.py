@@ -69,7 +69,7 @@ from lekto.core.domain.events import (
     DomainEvent,
 )
 from lekto.core.domain.ids import DocumentId, EventId, SpaceId, TaskId, UserId, WebhookId, new_id
-from lekto.core.domain.jobs import Job, JobKey, RetryPolicy, optional_id, payload_id
+from lekto.core.domain.jobs import Job, JobKey, JobKind, RetryPolicy, optional_id, payload_id
 from lekto.core.domain.json_value import JsonObject, as_object
 from lekto.core.domain.links import Links
 from lekto.core.domain.permissions import edits_in_reach, in_reach
@@ -125,7 +125,7 @@ from lekto.core.services.webhooks.policy import WebhookPolicy
 log = logging.getLogger(__name__)
 
 SUBSCRIBER = "webhooks.fanout"
-DELIVER_JOB = "webhooks.deliver"
+DELIVER_JOB = JobKind.WEBHOOKS_DELIVER
 """Payload: a `Delivery`."""
 
 

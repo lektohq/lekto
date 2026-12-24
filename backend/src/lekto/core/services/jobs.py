@@ -17,7 +17,7 @@ from enum import StrEnum
 
 from lekto.core.domain.errors import ConflictError
 from lekto.core.domain.ids import ContactId, DocumentId, JobId
-from lekto.core.domain.jobs import FinishedJob, Job, JobKey, JobState
+from lekto.core.domain.jobs import FinishedJob, Job, JobKey, JobKind, JobState
 from lekto.core.domain.json_value import as_uuid
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.reasons import ReasonCode, because
@@ -53,7 +53,7 @@ class RetryWay(StrEnum):
 class KindSummary:
     """How many jobs of a kind stand in each state; a state without any is left out."""
 
-    kind: str
+    kind: JobKind
     counts: Mapping[JobState, int]
 
     def count(self, state: JobState) -> int:
@@ -98,7 +98,7 @@ class KindDurations:
     """How long the done jobs of a kind waited (from due to started) and ran (from started to
     done), as median and 90th percentile."""
 
-    kind: str
+    kind: JobKind
     count: int
     wait_median: timedelta
     wait_p90: timedelta
@@ -112,7 +112,7 @@ class JobDurations:
     since: datetime
 
 
-def durations_of(kind: str, jobs: Collection[FinishedJob]) -> KindDurations | None:
+def durations_of(kind: JobKind, jobs: Collection[FinishedJob]) -> KindDurations | None:
     """The durations of `jobs` (all of `kind`); None without any."""
     waits = [max(timedelta(0), job.started_at - job.run_at) for job in jobs]
     runs = [max(timedelta(0), job.finished_at - job.started_at) for job in jobs]
@@ -138,9 +138,9 @@ class JobsService:
         async with self._uow() as uow:
             await load_actor(uow, actor)
             overview = await uow.jobs.overview(now=now)
-        counts: dict[str, dict[JobState, int]] = defaultdict(dict)
+        counts: dict[JobKind, dict[JobState, int]] = defaultdict(dict)
         for item in overview.counts:
-            counts[item.kind][item.state] = item.count
+            counts[JobKind(item.kind)][item.state] = item.count
         kinds = tuple(KindSummary(kind, counts[kind]) for kind in sorted(counts))
         return JobsSummary(kinds, overview.last_started, now, now - self._retention)
 
@@ -149,7 +149,7 @@ class JobsService:
         actor: Actor,
         *,
         states: Collection[JobState],
-        kind: str | None = None,
+        kind: JobKind | None = None,
         offset: int = 0,
         limit: int = PAGE_SIZE,
     ) -> JobsPage:
@@ -182,7 +182,7 @@ class JobsService:
             async with self._uow() as uow:
                 overview = await uow.jobs.overview(now=now)
                 kinds = sorted(
-                    {item.kind for item in overview.counts if item.state is JobState.DONE}
+                    {JobKind(item.kind) for item in overview.counts if item.state is JobState.DONE}
                 )
                 found = [
                     durations_of(

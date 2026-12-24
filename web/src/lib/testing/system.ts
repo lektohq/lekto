@@ -7,6 +7,7 @@ type Mailbox = Schemas['MailboxOut'];
 type IntakeFolder = Schemas['IntakeFolderOut'];
 type Webhook = Schemas['WebhookOut'];
 type JobsSummary = Schemas['JobsSummaryOut'];
+type JobKind = Schemas['JobKind'];
 type KindSummary = Schemas['KindSummaryOut'];
 
 const SET_UP = '2026-11-04T10:00:00Z';
@@ -115,12 +116,12 @@ export function webhookOf(overrides: Partial<Webhook> = {}): Webhook {
 
 /** The jobs of each kind, the counts not given 0, as of 2026-10-24 12:00. */
 export function jobsSummaryOf(
-	kinds: Record<string, Partial<Omit<KindSummary, 'kind'>>>,
+	kinds: Partial<Record<JobKind, Partial<Omit<KindSummary, 'kind'>>>>,
 	overrides: Partial<JobsSummary> = {}
 ): JobsSummary {
 	return {
 		kinds: Object.entries(kinds).map(([kind, counts]) => ({
-			kind,
+			kind: kind as JobKind,
 			running: 0,
 			due: 0,
 			planned: 0,

@@ -49,6 +49,7 @@ from lekto.core.domain.folder_rules import FolderRule, unfit
 from lekto.core.domain.ids import DocumentId, IntakeFolderId, new_id
 from lekto.core.domain.intake import megabytes
 from lekto.core.domain.intake_folders import AfterTaking, IntakeFolder, IntakeFolderStatus
+from lekto.core.domain.jobs import JobKind
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.push import PushKind, PushParam
 from lekto.core.domain.reasons import Reason, ReasonCode, because
@@ -69,7 +70,7 @@ from lekto.core.services.pipeline import IncomingFile, PipelineService
 
 log = logging.getLogger(__name__)
 
-SCAN_JOB = "folder.scan"
+SCAN_JOB = JobKind.FOLDER_SCAN
 """Job kind of a folder's run; payload: the folder's id under `folder_id`."""
 SCAN = ChannelJob(SCAN_JOB, "folder_id", "folder", IntakeFolderId)
 
