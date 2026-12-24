@@ -21,6 +21,7 @@ from tests.unit.adapters.rest.support import (
     build_scene,
     indexed_scene,
     post,
+    reindex,
     unique_pdf,
     upload,
 )
@@ -137,10 +138,7 @@ async def test_a_document_kept_until_today_is_expired_on_the_day_in_the_zone_of_
             headers=owner,
         )
         assert valued.status_code == 200, valued.text
-        indexing = api.services.indexing
-        assert indexing is not None
-        await indexing.reconcile()  # the index learns the date (the worker's part)
-        await builders.drain(indexing)
+        await reindex(api)
         api.clock.set(AFTER_MIDNIGHT)
 
         expired = {"expired": "true"}

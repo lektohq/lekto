@@ -17,9 +17,8 @@ from lekto.core.domain.pipeline import Node
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.services.objects import structure_key, text_key
-from tests import builders
 from tests.api import auth
-from tests.unit.adapters.rest.support import DENIED, Api, Scene, indexed_scene, upload
+from tests.unit.adapters.rest.support import DENIED, Api, Scene, indexed_scene, reindex, upload
 
 SEARCH = f"{PREFIX}/documents/search"
 
@@ -275,10 +274,7 @@ async def test_the_places_of_the_words_of_a_hit(api: Api) -> None:
     await store.put(text_key(id), text.encode(), content_type="text/plain")
     layout = json.dumps(grid_layout(text)).encode()
     await store.put(structure_key(id), layout, content_type="application/json")
-    indexing = api.services.indexing
-    assert indexing is not None
-    await indexing.reconcile()
-    await builders.drain(indexing)
+    await reindex(api)
 
     url = f"{PREFIX}/documents/{document}/search-places"
     response = await api.client.post(url, json={"q": "Strom Rechnung"}, headers=o)

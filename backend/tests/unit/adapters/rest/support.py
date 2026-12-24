@@ -340,11 +340,16 @@ async def build_scene(api: Api) -> Scene:
     )
 
 
-async def indexed_scene(api: Api) -> Scene:
-    """The scene with its documents in the search index."""
-    scene = await build_scene(api)
+async def reindex(api: Api) -> None:
+    """Bring the search index up to date, as the worker does."""
     indexing = api.services.indexing
     assert indexing is not None
     await indexing.reconcile()
     await builders.drain(indexing)
+
+
+async def indexed_scene(api: Api) -> Scene:
+    """The scene with its documents in the search index."""
+    scene = await build_scene(api)
+    await reindex(api)
     return scene
