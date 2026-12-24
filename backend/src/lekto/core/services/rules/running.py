@@ -265,7 +265,7 @@ async def prepare(
         codes = await load_codes(store, document.id) or ()
     if not any(rule.definition.uses_text for rule in rules):
         return Prepared(codes=codes)
-    if document.processing.outcome(Node.PARSE) not in (Outcome.OK, Outcome.UNCERTAIN):
+    if not document.processing.has_text:
         return Prepared(codes=codes)
     try:
         markdown = await load_text(store, document.id)

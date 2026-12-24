@@ -30,7 +30,7 @@ from lekto.core.domain.errors import (
 from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, ProposalId, TagId, UserId
 from lekto.core.domain.jobs import Job, RetryPolicy
 from lekto.core.domain.master_data import TagScope
-from lekto.core.domain.pipeline import Node, Outcome, ProcessingStatus
+from lekto.core.domain.pipeline import Node, ProcessingStatus
 from lekto.core.domain.proposals import (
     PROPOSAL_KIND,
     Proposal,
@@ -326,7 +326,7 @@ def _waits(document: Document) -> bool:
     return (
         document.confirmed_at is None
         and processing.status in (ProcessingStatus.REVIEW, ProcessingStatus.FAILED)
-        and processing.outcome(Node.PARSE) in (Outcome.OK, Outcome.UNCERTAIN)
+        and processing.has_text
     )
 
 

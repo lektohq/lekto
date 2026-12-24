@@ -127,6 +127,11 @@ class Outcome(StrEnum):
     UNCERTAIN = "uncertain"  # a person has to confirm
     FAILED = "failed"  # after all retries; a person has to intervene
 
+    @property
+    def open(self) -> bool:
+        """Whether a person has something to do."""
+        return self is not Outcome.OK
+
 
 class Lane(StrEnum):
     GREEN = "green"

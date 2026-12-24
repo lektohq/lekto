@@ -219,7 +219,7 @@ def open_nodes(document: Document, log: Sequence[NodeRun]) -> tuple[OpenNode, ..
     result = []
     for node in NODES:
         outcome = document.processing.outcome(node)
-        if outcome not in (Outcome.UNCERTAIN, Outcome.FAILED):
+        if outcome is None or not outcome.open:
             continue
         entry = latest.get(node)
         reasons = entry.result.reasons if entry is not None else ()
@@ -818,8 +818,7 @@ async def _position(
 async def _open(uow: UnitOfWork, user: User, document: Document) -> tuple[OpenNode, ...]:
     """What is open in the document, as `user` may see it (`_access.readable_log`); its log is
     read only if a node is uncertain or failed."""
-    outcomes = document.processing.outcomes.values()
-    if not any(outcome in (Outcome.UNCERTAIN, Outcome.FAILED) for outcome in outcomes):
+    if not any(outcome.open for outcome in document.processing.outcomes.values()):
         return ()
     entries = await readable_log(uow, user, await uow.processing_log.list_for(document.id))
     return open_nodes(document, entries)

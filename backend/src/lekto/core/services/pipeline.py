@@ -999,9 +999,7 @@ class PipelineService:
 
         def facts(document: Document) -> tuple[JsonObject, str] | None:
             processing = document.processing
-            if processing.status is ProcessingStatus.PROCESSING:
-                return None
-            if processing.outcome(Node.PARSE) not in (Outcome.OK, Outcome.UNCERTAIN):
+            if processing.status is ProcessingStatus.PROCESSING or not processing.has_text:
                 return None
             return document_payload(document.id), f"{document.id}:facts"
 
