@@ -163,37 +163,51 @@
 	const personId = (person: FoundPerson) => `person:${person.user_id}`;
 	const numberId = (number: DocumentNumber) => `number:${number.kind}:${number.value}`;
 
+	/** What each row marks on the pages, and what the mark says, by the row's id. */
+	const marks = $derived(
+		new Map<string, { spans: Span[]; label: string }>([
+			...(facts.codes ?? []).map(
+				(code, index) =>
+					[codeId(index), { spans: codeSpans(facts, code), label: code.format }] as const
+			),
+			...(facts.persons ?? []).map(
+				(person) => [personId(person), { spans: person.spans ?? [], label: person.name }] as const
+			),
+			...(facts.numbers ?? []).map(
+				(number) =>
+					[numberId(number), { spans: number.spans ?? [], label: kindLabel(number.kind) }] as const
+			),
+			...(facts.decided ?? []).map(
+				(fact) =>
+					[decidedId(fact), { spans: fact.spans ?? [], label: kindLabel(fact.kind) }] as const
+			),
+			...[...facts.named, ...facts.identifiers].map(
+				(entry) => [entryId(entry), { spans: entry.spans ?? [], label: entryLabel(entry) }] as const
+			)
+		])
+	);
+
 	$effect(() => {
-		const id = active;
+		const mark = active === null ? undefined : marks.get(active);
 		void clicks;
-		const scroll = reveal;
+		const scroll = reveal && active !== null;
 		reveal = false;
-		if (id === null) {
-			onmark([], false, '');
-			return;
-		}
-		if (id.startsWith('code:')) {
-			const code = facts.codes?.[Number(id.slice(5))];
-			onmark(code ? codeSpans(facts, code) : [], scroll, code?.format ?? '');
-			return;
-		}
-		if (id.startsWith('person:')) {
-			const person = facts.persons?.find((item) => personId(item) === id);
-			onmark(person?.spans ?? [], scroll, person?.name ?? '');
-			return;
-		}
-		if (id.startsWith('number:')) {
-			const number = facts.numbers?.find((item) => numberId(item) === id);
-			onmark(number?.spans ?? [], scroll, number ? kindLabel(number.kind) : '');
-			return;
-		}
-		if (id.startsWith('decided:')) {
-			const fact = facts.decided?.find((item) => decidedId(item) === id);
-			onmark(fact?.spans ?? [], scroll, fact ? kindLabel(fact.kind) : '');
-			return;
-		}
-		const entry = [...facts.named, ...facts.identifiers].find((item) => entryId(item) === id);
-		onmark(entry?.spans ?? [], scroll, entry ? entryLabel(entry) : '');
+		onmark(mark?.spans ?? [], scroll, mark?.label ?? '');
+	});
+
+	/** A row that marks its stretches while the pointer is on it: the row, and its button, which
+	 * keeps the marks. */
+	const rowOf = (id: string) => ({
+		role: 'presentation',
+		onmouseenter: () => (hover = id),
+		onmouseleave: () => (hover = null)
+	});
+	const markOf = (id: string) => ({
+		type: 'button' as const,
+		'aria-pressed': pinned === id,
+		onclick: () => pin(id),
+		onfocus: () => (hover = id),
+		onblur: () => (hover = null)
 	});
 
 	/** What a mark of the entry on the page says: the kind of an identifier, a contact's name. */
@@ -322,21 +336,12 @@
 {/snippet}
 
 {#snippet keptRow(id: string, fact: KeptFact, spans: Span[])}
-	<div
-		class={cn('rounded-xl transition-colors', active === id && 'bg-panel')}
-		onmouseenter={() => (hover = id)}
-		onmouseleave={() => (hover = null)}
-		role="presentation"
-	>
+	<div class={cn('rounded-xl transition-colors', active === id && 'bg-panel')} {...rowOf(id)}>
 		<div class="flex items-center gap-2">
 			<button
-				type="button"
+				{...markOf(id)}
 				class="flex min-w-0 flex-1 flex-col items-start gap-0.5 px-2.5 py-2 text-left"
-				aria-pressed={pinned === id}
 				disabled={spans.length === 0}
-				onclick={() => pin(id)}
-				onfocus={() => (hover = id)}
-				onblur={() => (hover = null)}
 			>
 				<span class="text-xs font-medium text-muted-foreground">
 					{kindLabel(fact.kind)}
@@ -389,21 +394,9 @@
 	{@const id = entryId(entry)}
 	{@const identifier = 'kind' in entry ? entry : null}
 	{@const named = 'kind' in entry ? null : entry}
-	<div
-		class={cn('rounded-xl transition-colors', active === id && 'bg-panel')}
-		onmouseenter={() => (hover = id)}
-		onmouseleave={() => (hover = null)}
-		role="presentation"
-	>
+	<div class={cn('rounded-xl transition-colors', active === id && 'bg-panel')} {...rowOf(id)}>
 		<div class="flex items-center gap-2 px-2.5 py-2">
-			<button
-				type="button"
-				class="flex min-w-0 flex-1 flex-col items-start gap-0.5 text-left"
-				aria-pressed={pinned === id}
-				onclick={() => pin(id)}
-				onfocus={() => (hover = id)}
-				onblur={() => (hover = null)}
-			>
+			<button {...markOf(id)} class="flex min-w-0 flex-1 flex-col items-start gap-0.5 text-left">
 				<span class="text-xs font-medium text-muted-foreground">
 					{identifier
 						? kindLabel(identifier.kind)
@@ -674,19 +667,10 @@
 			</div>
 			{#each facts.persons as person (person.user_id)}
 				{@const id = personId(person)}
-				<div
-					class={cn('rounded-xl transition-colors', active === id && 'bg-panel')}
-					onmouseenter={() => (hover = id)}
-					onmouseleave={() => (hover = null)}
-					role="presentation"
-				>
+				<div class={cn('rounded-xl transition-colors', active === id && 'bg-panel')} {...rowOf(id)}>
 					<button
-						type="button"
+						{...markOf(id)}
 						class="flex w-full min-w-0 flex-col items-start gap-0.5 px-2.5 py-2 text-left"
-						aria-pressed={pinned === id}
-						onclick={() => pin(id)}
-						onfocus={() => (hover = id)}
-						onblur={() => (hover = null)}
 					>
 						<span class="text-xs font-medium text-muted-foreground">
 							{strengthLabel(person.strength)}
@@ -723,18 +707,12 @@
 				{@const id = codeId(index)}
 				<div
 					class={cn('flex gap-3 rounded-xl p-2.5 transition-colors', active === id && 'bg-panel')}
-					onmouseenter={() => (hover = id)}
-					onmouseleave={() => (hover = null)}
-					role="presentation"
+					{...rowOf(id)}
 				>
 					<button
-						type="button"
+						{...markOf(id)}
 						class="shrink-0 self-start rounded-lg"
 						aria-label={m.codes_mark({ format: code.format })}
-						aria-pressed={pinned === id}
-						onclick={() => pin(id)}
-						onfocus={() => (hover = id)}
-						onblur={() => (hover = null)}
 					>
 						<CodeThumb {documentId} {code} />
 					</button>
