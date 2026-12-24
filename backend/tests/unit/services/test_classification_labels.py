@@ -13,6 +13,7 @@ from lekto.core.domain.documents import Document
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.labels import LabelCheck, LabelOutcome, grid_layout
 from lekto.core.domain.pipeline import Node, Outcome
+from lekto.core.domain.reasons import ReasonCode
 from lekto.core.services.classification import nodes
 from lekto.core.services.objects import structure_key
 from lekto.core.services.pipeline import MetadataResult
@@ -102,7 +103,7 @@ async def test_a_value_apart_from_its_label_is_only_suggested(world: World) -> N
     assert amount.label == LabelCheck("Arbeitspreis", LabelOutcome.APART)
     assert (amount.outcome, amount.value, amount.confidence) == (Outcome.UNCERTAIN, None, 0)
     assert amount.suggestion == {"amount": "84.20", "currency": "EUR"}
-    assert [reason.code.value for reason in amount.reasons] == ["label_apart"]
+    assert [reason.code for reason in amount.reasons] == [ReasonCode.LABEL_APART]
     assert amount.reasons[0].params["label"] == "Arbeitspreis"
     assert seeded.fields["Rechnungsbetrag"].id not in result.changes.fields
     others = [check for key, check in checks.items() if check is not amount]
@@ -237,5 +238,5 @@ async def test_a_value_only_suggested_keeps_its_suggestion_and_reasons_apart_fro
     assert (apart.ok, apart.value) == (False, None)
     assert apart.suggestion == beside.suggestion == {"amount": "84.20", "currency": "EUR"}
     assert apart.reasons == beside.reasons
-    assert "label_apart" not in [reason.code.value for reason in apart.reasons]
+    assert ReasonCode.LABEL_APART not in [reason.code for reason in apart.reasons]
     assert replace(apart, label=None) == replace(beside, label=None)

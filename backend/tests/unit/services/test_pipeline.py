@@ -51,7 +51,7 @@ from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role, User
 from lekto.core.ports.unit_of_work import UnitOfWork
 from lekto.core.services._aside import FACTS_JOB, REPARSE_JOB
-from lekto.core.services._jobs import NODE_JOB
+from lekto.core.services._jobs import LEASE, NODE_JOB, STOPPED
 from lekto.core.services.objects import original_key
 from lekto.core.services.pipeline import CATCH_UP_JOB, MetadataResult, PipelineService
 from lekto.core.services.relating import RELATE_JOB
@@ -223,14 +223,14 @@ async def test_exceptions_are_retried_with_backoff(world: World) -> None:
     owner, document = await receive(world, pipeline)
     # The pages, and the first attempt of the OCR, which fails.
     assert await world.drain(pipeline) == len(Node.SEPARATE.successors)
-    assert not await pipeline.run_next_job()  # waits 30 s
+    assert not await pipeline.run_next_job()  # waits
     waiting = await world.documents.get(Actor(owner.id), document.id)
     assert waiting.processing.nodes[Node.OCR] == NodeState()  # not shown as running meanwhile
     assert NodeDeferred.type in world.event_types()
-    world.clock.advance(timedelta(seconds=30))
+    world.clock.advance(builders.RETRY.delay)
     assert await pipeline.run_next_job()  # attempt 2 fails
-    world.clock.advance(timedelta(seconds=59))
-    assert not await pipeline.run_next_job()  # waits 60 s
+    world.clock.advance(builders.RETRY.delay * 2 - timedelta(seconds=1))
+    assert not await pipeline.run_next_job()  # waits twice as long
     world.clock.advance(timedelta(seconds=1))
     await world.drain(pipeline)  # attempt 3 succeeds, the rest follows
     assert flaky.calls == 3
@@ -242,12 +242,13 @@ async def test_exceptions_are_retried_with_backoff(world: World) -> None:
 
 
 async def test_exhausted_retries_end_red_and_retry_recovers(world: World) -> None:
-    broken = Raises(times=3)
+    attempts = builders.RETRY.max_attempts
+    broken = Raises(times=attempts)
     pipeline = world.pipeline({Node.OCR: broken})
     owner, document = await receive(world, pipeline)
-    for _ in range(3):
+    for attempt in range(attempts):
         assert await world.drain(pipeline)
-        world.clock.advance(timedelta(minutes=5))
+        world.clock.advance(builders.RETRY.delay * 2**attempt)
     assert not await pipeline.run_next_job()
     stored = await world.documents.get(Actor(owner.id), document.id)
     assert stored.lane is Lane.RED
@@ -265,7 +266,7 @@ async def test_exhausted_retries_end_red_and_retry_recovers(world: World) -> Non
     await world.drain(pipeline)
     stored = await world.documents.get(Actor(owner.id), stored.id)
     assert stored.lane is Lane.GREEN
-    assert broken.calls == 4
+    assert broken.calls == attempts + 1
 
 
 class Unavailable:
@@ -286,9 +287,10 @@ class Unavailable:
 
 async def drain_with_waits(world: World, pipeline: PipelineService) -> None:
     """Every job, the deferred ones once they are due."""
-    for _ in range(5):
+    for attempt in range(builders.RETRY.max_attempts):
         await world.drain(pipeline)
-        world.clock.advance(timedelta(minutes=5))
+        world.clock.advance(builders.RETRY.delay * 2**attempt)
+    await world.drain(pipeline)
 
 
 async def test_a_signal_whose_service_is_back_runs_again(world: World) -> None:
@@ -307,11 +309,11 @@ async def test_a_signal_whose_service_is_back_runs_again(world: World) -> None:
 async def test_a_signal_whose_service_stays_away_abstains_after_the_last_attempt(
     world: World,
 ) -> None:
-    neighbours = Unavailable(times=10)
+    neighbours = Unavailable(times=builders.RETRY.max_attempts + 1)
     pipeline = world.pipeline({Node.SIGNAL_NEIGHBOURS: neighbours})
     owner, document = await receive(world, pipeline)
     await drain_with_waits(world, pipeline)
-    assert neighbours.calls == 3  # the retry policy's attempts
+    assert neighbours.calls == builders.RETRY.max_attempts
     log = await world.documents.processing_log(Actor(owner.id), document.id)
     (entry,) = [item for item in log if item.node is Node.SIGNAL_NEIGHBOURS]
     assert entry.result == Unavailable.FALLBACK  # it abstains instead of failing
@@ -645,15 +647,15 @@ async def test_stale_jobs_are_skipped(world: World) -> None:
 async def crash(world: World) -> None:
     """A worker claims the next job and dies; its lease runs out."""
     async with world.uow() as uow:
-        assert await uow.jobs.claim(now=world.clock.now(), lease=timedelta(minutes=10))
+        assert await uow.jobs.claim(now=world.clock.now(), lease=LEASE)
         await uow.commit()
-    world.clock.advance(timedelta(minutes=10))
+    world.clock.advance(LEASE)
 
 
 async def test_a_step_that_keeps_killing_the_worker_ends_red(world: World) -> None:
     owner, document = await receive(world)
     postpone(world, Node.PAGES, timedelta(hours=1))
-    for _ in range(3):
+    for _ in range(builders.RETRY.max_attempts):
         await crash(world)
     ocr = Returns(FAILED)
     pipeline = world.pipeline({Node.OCR: ocr})
@@ -662,7 +664,9 @@ async def test_a_step_that_keeps_killing_the_worker_ends_red(world: World) -> No
     stored = await world.documents.get(Actor(owner.id), document.id)
     assert stored.lane is Lane.RED
     log = await world.documents.processing_log(Actor(owner.id), document.id)
-    assert log[-1].result.reason is not None and "ran out of time" in log[-1].result.reason
+    assert log[-1].result.reasons == (
+        because(ReasonCode.NODE_ATTEMPTS_EXHAUSTED, attempts=builders.RETRY.max_attempts),
+    )
     assert not await pipeline.run_next_job()
 
 
@@ -675,7 +679,7 @@ async def test_a_worker_that_lost_its_claim_stores_nothing(world: World) -> None
         async def run(self, document: Document) -> NodeResult:
             world.clock.advance(node_lease(world.settings) + timedelta(minutes=1))
             async with world.uow() as uow:
-                assert await uow.jobs.claim(now=world.clock.now(), lease=timedelta(minutes=10))
+                assert await uow.jobs.claim(now=world.clock.now(), lease=LEASE)
                 await uow.commit()
             return FAILED
 
@@ -769,7 +773,7 @@ async def test_a_cancelled_step_releases_its_job_at_once(world: World) -> None:
         JobStatus.QUEUED,
         0,
         world.clock.now(),
-        "interrupted: the worker stopped",
+        STOPPED,
     )
     await world.drain()  # another worker takes it over without waiting for the lease
     world.clock.advance(timedelta(hours=1))

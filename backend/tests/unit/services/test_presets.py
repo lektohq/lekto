@@ -15,7 +15,7 @@ from lekto.core.domain.fields import FieldType
 from lekto.core.domain.filters import conditions_from_json
 from lekto.core.domain.lenses import Grouping, LensChanges, LensFilter
 from lekto.core.domain.master_data import Assignment, TagScope
-from lekto.core.domain.presets import MAX_THINGS, PresetFile, PresetKind
+from lekto.core.domain.presets import MAX_PRESET_BYTES, MAX_THINGS, PresetFile, PresetKind
 from lekto.core.domain.proposals import ProposalKind
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.retention_periods import RetentionPeriod
@@ -26,6 +26,7 @@ from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role
 from lekto.core.services.master_data import MASTER_DATA_LOCK
 from lekto.core.services.presets import (
+    CATALOG_FOR,
     Decision,
     PresetStatus,
     PresetTarget,
@@ -410,7 +411,7 @@ document_types:
 async def test_a_preset_too_large_or_with_too_many_things_is_refused(world: World) -> None:
     admin = Actor((await world.user(role=Role.ADMIN)).id)
     with pytest.raises(ValidationError) as large:
-        await world.presets.preview(admin, Source(yaml="# " + "x" * 1_048_576))
+        await world.presets.preview(admin, Source(yaml="#" * (MAX_PRESET_BYTES + 1)))
     assert large.value.reason.code is ReasonCode.PRESET_TOO_LARGE
     many = "tags:\n" + "".join(f"  - name: T{index}\n" for index in range(MAX_THINGS + 1))
     with pytest.raises(ValidationError) as count:
@@ -460,7 +461,7 @@ async def test_the_catalog_lists_the_presets_read_once_an_hour(world: World) -> 
     assert unknown.value.reason.code is ReasonCode.PRESET_NOT_FOUND
 
     source.error = "GitHub answered 502"
-    world.clock.advance(timedelta(minutes=61))
+    world.clock.advance(CATALOG_FOR + timedelta(minutes=1))
     with pytest.raises(PresetsUnavailableError) as unreachable:
         await service.catalog(admin)
     assert unreachable.value.reason.code is ReasonCode.PRESET_SOURCE_UNREACHABLE

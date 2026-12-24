@@ -2,15 +2,14 @@
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
 
-from datetime import timedelta
-
 import pytest
 
 from lekto.core.domain.errors import AuthenticationError, ConflictError, PermissionDeniedError
 from lekto.core.domain.identity import ExternalIdentity, LoginMethod
+from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.users import Role, User
-from lekto.core.services.oidc import OidcOutcome, OidcService, OidcStart
+from lekto.core.services.oidc import FLOW_LIFETIME, OidcOutcome, OidcService, OidcStart
 from tests.builders import NOW, PASSWORD
 from tests.unit.services.support import World
 
@@ -128,7 +127,7 @@ async def test_the_flow_must_match_and_be_fresh(world: World) -> None:
             await service.complete(flow, state=state, code=code)
 
     late = await service.begin()
-    world.clock.advance(timedelta(minutes=10))
+    world.clock.advance(FLOW_LIFETIME)
     with pytest.raises(AuthenticationError):
         await round_trip(service, world, late, "sub-alice")
 
@@ -172,10 +171,10 @@ async def test_linking_needs_the_password(world: World) -> None:
     service = world.oidc()
     with pytest.raises(PermissionDeniedError) as wrong:
         await service.begin_link(Actor(alice.id), "not the password")
-    assert wrong.value.reason.code.value == "wrong_password"
+    assert wrong.value.reason.code is ReasonCode.WRONG_PASSWORD
     with pytest.raises(ConflictError) as without:
         await service.begin_link(Actor(nopass.id), PASSWORD)
-    assert without.value.reason.code.value == "oidc_password_first"
+    assert without.value.reason.code is ReasonCode.OIDC_PASSWORD_FIRST
     assert await service.links(Actor(alice.id)) == []
 
 

@@ -16,7 +16,9 @@ from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.users import Role
 from lekto.core.services._jobs import NODE_JOB, JobRunner, NodeJob
+from lekto.core.services.indexing import INDEX_JOB
 from lekto.core.services.jobs import JobsService, KindSummary, RetryWay
+from lekto.core.services.logos import LOGO_JOB
 from tests import builders
 from tests.builders import NOW, incoming
 from tests.unit.services.support import World
@@ -63,19 +65,19 @@ async def document_of(world: World) -> tuple[Document, JobId]:
 
 async def test_the_summary_counts_the_jobs_by_kind_and_state(world: World) -> None:
     viewer = await world.user()
-    await queue(world, "search.index", {}, timedelta(0))
-    await queue(world, "search.index", {}, timedelta(seconds=1))
-    await queue(world, "search.index", {}, timedelta(hours=1))
-    await queue(world, "contacts.logo", {}, timedelta(0))
+    await queue(world, INDEX_JOB, {}, timedelta(0))
+    await queue(world, INDEX_JOB, {}, timedelta(seconds=1))
+    await queue(world, INDEX_JOB, {}, timedelta(hours=1))
+    await queue(world, LOGO_JOB, {}, timedelta(0))
     world.clock.advance(timedelta(seconds=10))
-    await finish(world, kinds=["search.index"])
-    await finish(world, error="timeout", kinds=["contacts.logo"])
+    await finish(world, kinds=[INDEX_JOB])
+    await finish(world, error="timeout", kinds=[LOGO_JOB])
 
     summary = await world.jobs.summary(Actor(viewer.id))
 
     assert summary.kinds == (
-        KindSummary("contacts.logo", {JobState.FAILED: 1}),
-        KindSummary("search.index", {JobState.DUE: 1, JobState.PLANNED: 1, JobState.DONE: 1}),
+        KindSummary(LOGO_JOB, {JobState.FAILED: 1}),
+        KindSummary(INDEX_JOB, {JobState.DUE: 1, JobState.PLANNED: 1, JobState.DONE: 1}),
     )
     assert summary.last_started == NOW + timedelta(seconds=10)
     assert summary.now == NOW + timedelta(seconds=10)
@@ -106,9 +108,9 @@ async def test_errors_and_retries_are_for_who_manages_the_system(world: World) -
     async with world.uow() as uow:
         contact = builders.contact("Stadtwerke")
         await uow.contacts.add(contact)
-        await uow.jobs.enqueue("contacts.logo", {"contact_id": str(contact.id)}, run_at=NOW)
+        await uow.jobs.enqueue(LOGO_JOB, {"contact_id": str(contact.id)}, run_at=NOW)
         await uow.commit()
-    logo = await finish(world, error="timeout after 10 s", kinds=["contacts.logo"])
+    logo = await finish(world, error="timeout after 10 s", kinds=[LOGO_JOB])
     admin = await world.user("admin", role=Role.ADMIN)
     assert document.uploaded_by is not None
 
@@ -137,8 +139,8 @@ async def test_errors_and_retries_are_for_who_manages_the_system(world: World) -
 
 async def test_an_admin_queues_a_failed_job_again(world: World) -> None:
     document, failed = await document_of(world)
-    await queue(world, "contacts.logo", {}, timedelta(0))
-    logo = await finish(world, error="timeout", kinds=["contacts.logo"])
+    await queue(world, LOGO_JOB, {}, timedelta(0))
+    logo = await finish(world, error="timeout", kinds=[LOGO_JOB])
     admin = await world.user("admin", role=Role.ADMIN)
     assert document.uploaded_by is not None
     world.clock.advance(timedelta(minutes=1))
@@ -160,15 +162,15 @@ async def test_an_admin_queues_a_failed_job_again(world: World) -> None:
 async def test_the_list_pages_through_the_open_jobs_of_a_kind(world: World) -> None:
     viewer = await world.user()
     for n in range(5):
-        await queue(world, "search.index", {}, timedelta(seconds=n))
-    await queue(world, "contacts.logo", {}, timedelta(0))
+        await queue(world, INDEX_JOB, {}, timedelta(seconds=n))
+    await queue(world, LOGO_JOB, {}, timedelta(0))
     world.clock.advance(timedelta(seconds=10))
 
     first = await world.jobs.list(
-        Actor(viewer.id), states=OPEN_STATES, kind="search.index", offset=0, limit=2
+        Actor(viewer.id), states=OPEN_STATES, kind=INDEX_JOB, offset=0, limit=2
     )
     rest = await world.jobs.list(
-        Actor(viewer.id), states=OPEN_STATES, kind="search.index", offset=2, limit=10
+        Actor(viewer.id), states=OPEN_STATES, kind=INDEX_JOB, offset=2, limit=10
     )
 
     assert (len(first.jobs), len(rest.jobs), first.total, rest.total) == (2, 3, 5, 5)
@@ -180,12 +182,12 @@ async def test_the_list_pages_through_the_open_jobs_of_a_kind(world: World) -> N
 async def test_durations_of_the_jobs_done_within_the_retention(world: World) -> None:
     viewer = await world.user()
     # Done eight days ago: outside the retention.
-    await queue(world, "search.index", {}, timedelta(0))
-    await finish(world, kinds=["search.index"])
+    await queue(world, INDEX_JOB, {}, timedelta(0))
+    await finish(world, kinds=[INDEX_JOB])
     world.clock.advance(timedelta(days=8))
     for waited, ran in [(1, 2), (3, 4), (5, 30)]:
         now = world.clock.now() - NOW
-        await queue(world, "search.index", {}, now)
+        await queue(world, INDEX_JOB, {}, now)
         world.clock.advance(timedelta(seconds=waited))
         async with world.uow() as uow:
             job = await uow.jobs.claim(now=world.clock.now(), lease=LEASE)
@@ -197,7 +199,7 @@ async def test_durations_of_the_jobs_done_within_the_retention(world: World) -> 
     durations = await world.jobs.durations(Actor(viewer.id))
 
     [index] = durations.kinds
-    assert (index.kind, index.count) == ("search.index", 3)
+    assert (index.kind, index.count) == (INDEX_JOB, 3)
     assert (index.wait_median, index.wait_p90) == (timedelta(seconds=3), timedelta(seconds=5))
     assert (index.run_median, index.run_p90) == (timedelta(seconds=4), timedelta(seconds=30))
     assert durations.since == world.clock.now() - builders.RETENTION
@@ -209,15 +211,15 @@ async def test_durations_come_from_the_latest_jobs_of_a_kind_and_are_kept_a_minu
     viewer = await world.user()
     service = JobsService(world.uow, world.clock, retention=builders.RETENTION, sample=2)
     for ran in [100, 2, 4]:  # the earliest one falls out of the sample
-        await queue(world, "search.index", {}, world.clock.now() - NOW)
+        await queue(world, INDEX_JOB, {}, world.clock.now() - NOW)
         async with world.uow() as uow:
             job = await uow.jobs.claim(now=world.clock.now(), lease=LEASE)
             assert job is not None
             world.clock.advance(timedelta(seconds=ran))
             await uow.jobs.complete(job, now=world.clock.now())
             await uow.commit()
-    await queue(world, "contacts.logo", {}, world.clock.now() - NOW)
-    await finish(world, kinds=["contacts.logo"])
+    await queue(world, LOGO_JOB, {}, world.clock.now() - NOW)
+    await finish(world, kinds=[LOGO_JOB])
 
     first = await service.durations(Actor(viewer.id))
     [logo, index] = first.kinds
@@ -226,10 +228,10 @@ async def test_durations_come_from_the_latest_jobs_of_a_kind_and_are_kept_a_minu
         timedelta(seconds=2),
         timedelta(seconds=4),
     )
-    assert (logo.kind, logo.count) == ("contacts.logo", 1)
+    assert (logo.kind, logo.count) == (LOGO_JOB, 1)
 
-    await queue(world, "search.index", {}, world.clock.now() - NOW)
-    await finish(world, kinds=["search.index"])
+    await queue(world, INDEX_JOB, {}, world.clock.now() - NOW)
+    await finish(world, kinds=[INDEX_JOB])
     world.clock.advance(timedelta(seconds=59))
     assert await service.durations(Actor(viewer.id)) == first  # kept
     world.clock.advance(timedelta(seconds=2))

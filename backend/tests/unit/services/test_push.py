@@ -16,7 +16,7 @@ from lekto.core.domain.identity import ViaToken
 from lekto.core.domain.ids import RuleId, new_id
 from lekto.core.domain.jobs import Job, JobStatus
 from lekto.core.domain.pipeline import Node
-from lekto.core.domain.proposals import ProposalKind
+from lekto.core.domain.proposals import ProposalKind, ProposalStatus
 from lekto.core.domain.push import PushDevice, PushKind, PushMessage
 from lekto.core.domain.reasons import written
 from lekto.core.domain.rights import Actor, TokenRight
@@ -290,7 +290,7 @@ async def test_a_proposal_is_told_to_who_may_still_create_its_kind(world: World)
         ("Fare", 1),
         ("Ticket", 2),
     ]
-    assert fare.proposal.status.value == "open"
+    assert fare.proposal.status is ProposalStatus.OPEN
     assert {message.url for message in messages} == {"/ui/admin/master-data?tab=proposals"}
     assert {message.params["by"] for message in messages} == {kim.label}
     # Neither replaces the other, on the device or at the push service.

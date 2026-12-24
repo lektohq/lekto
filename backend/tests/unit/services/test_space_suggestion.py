@@ -213,7 +213,7 @@ async def test_a_space_where_a_reader_would_edit_is_only_suggested(world: World)
     assert isinstance(result, MetadataResult)
     check = space_check(result)
     assert (check.outcome, check.suggestion) == (Outcome.UNCERTAIN, str(shared.id))
-    assert [reason.code.value for reason in check.reasons] == ["space_shows_more"]
+    assert [reason.code for reason in check.reasons] == [ReasonCode.SPACE_SHOWS_MORE]
     assert result.space is None
 
 

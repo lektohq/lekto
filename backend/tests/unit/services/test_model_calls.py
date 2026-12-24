@@ -138,6 +138,10 @@ class Calls:
         return [entry for entry in log if entry.node is node][-1].result
 
 
+ANSWER_WITHIN = timedelta(minutes=10)
+"""How long the webhooks of `calls` have for an answer."""
+
+
 async def calls(world: World, *kinds: ModelCallKind, text: str = INVOICE) -> Calls:
     admin = await world.user(role=Role.ADMIN)
     seeded = await seed(world)
@@ -149,7 +153,7 @@ async def calls(world: World, *kinds: ModelCallKind, text: str = INVOICE) -> Cal
                 url=URL,
                 event_types=[],
                 signed=False,
-                model_call=ModelCallRole(kind, timedelta(minutes=10)),
+                model_call=ModelCallRole(kind, ANSWER_WITHIN),
             )
         ).webhook
         for kind in kinds or tuple(ModelCallKind)
@@ -218,7 +222,7 @@ async def test_a_webhook_proposes_and_extracts_and_the_lanes_come_as_with_the_mo
         1,
     )
     assert task["token"] == request.headers["lekto-task-token"]
-    assert task["deadline"] == "2026-10-06T12:10:00Z"
+    assert datetime.fromisoformat(task["deadline"]) == world.clock.now() + ANSWER_WITHIN
     sent = context["document"]
     assert (sent["filename"], sent["pages"], sent["text"]) == ("a.pdf", 2, INVOICE)
     assert len(sent["page_images"]) == 2 and "/files/content.json?" in sent["structure"]
@@ -521,7 +525,7 @@ async def test_the_links_give_the_files_until_the_deadline(world: World) -> None
     await world.documents.delete(Actor(f.admin.id), document.id)
     with pytest.raises(ConflictError):
         await fetch(sent["page_images"][0])
-    world.clock.advance(timedelta(minutes=10))
+    world.clock.advance(ANSWER_WITHIN)
     with pytest.raises(AuthenticationError):
         await fetch(sent["structure"])
 
@@ -567,7 +571,7 @@ async def test_an_error_or_no_answer_makes_the_document_red(world: World, error:
     if error:
         await f.answer(request, {"status": "error", "reason": "the model is down"})
     else:
-        world.clock.advance(timedelta(minutes=10))
+        world.clock.advance(ANSWER_WITHIN)
         await f.run()
     document = await f.world.reload(document)
     assert document.lane is Lane.RED
