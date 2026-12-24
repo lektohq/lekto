@@ -15,16 +15,18 @@ import asyncio
 import hashlib
 import os
 import tempfile
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, BinaryIO, cast
 
 from fastapi.exceptions import RequestValidationError
+from fastapi.routing import APIRoute, iter_route_contexts
 from pydantic import ValidationError
 from python_multipart.exceptions import MultipartParseError
 from python_multipart.multipart import MultipartParser, parse_options_header
 from starlette.requests import Request
+from starlette.routing import BaseRoute
 
 from lekto.adapters.inbound.problems import MAX_INPUT_ERRORS
 from lekto.adapters.inbound.rest.schemas.common import SENT_AS_FILE, FormFields, NoFields
@@ -37,6 +39,7 @@ if TYPE_CHECKING:
     from python_multipart.multipart import MultipartCallbacks
 
 FILE_FIELD = "file"
+MULTIPART = "multipart/form-data"
 _FIELD_LIMIT = 1024
 """Bytes of a text field."""
 _OVERHEAD = 64 * 1024
@@ -122,8 +125,8 @@ async def read_uploads[F: FormFields](
     (`Uploads.remove`); on error nothing is left behind."""
     content_type, options = parse_options_header(request.headers.get("content-type"))
     boundary = options.get(b"boundary")
-    if content_type != b"multipart/form-data" or not boundary:
-        raise MalformedUploadError("expected multipart/form-data with a boundary")
+    if content_type != MULTIPART.encode() or not boundary:
+        raise MalformedUploadError(f"expected {MULTIPART} with a boundary")
     limits = fields.LIMITS
     body_limit = max_size + _OVERHEAD + sum(limits.values())
     length = request.headers.get("content-length")
@@ -338,6 +341,19 @@ class _State:
             self._error = error
 
 
+def form_routes(routes: Sequence[BaseRoute]) -> Iterator[tuple[str, str]]:
+    """Method and path of the operations that take a form (`form_body`): they read it
+    themselves, up to a limit of their own."""
+    for context in iter_route_contexts(routes):
+        route = context.original_route
+        if not isinstance(route, APIRoute):
+            continue
+        body = (route.openapi_extra or {}).get("requestBody", {})
+        if MULTIPART in body.get("content", {}):
+            for method in context.methods or ():
+                yield method, str(context.path_format)
+
+
 def upload_body(file: str, fields: type[FormFields]) -> dict[str, Any]:
     """The OpenAPI request body (`openapi_extra`) of an upload read with `read_upload`: the file
     part, described by `file`, and the text `fields`."""
@@ -355,7 +371,7 @@ def form_body(
         "requestBody": {
             "required": True,
             "content": {
-                "multipart/form-data": {
+                MULTIPART: {
                     "schema": {
                         "type": "object",
                         "additionalProperties": False,

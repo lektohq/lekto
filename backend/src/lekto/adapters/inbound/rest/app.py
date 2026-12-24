@@ -60,6 +60,7 @@ from lekto.adapters.inbound.rest.headers import NO_FRAMES, NO_REFERRER
 from lekto.adapters.inbound.rest.middleware import Compress, LimitRequestBody, NoStore
 from lekto.adapters.inbound.rest.paths import HEALTH_PATH, LOGIN_PATH, PREFIX
 from lekto.adapters.inbound.rest.ui import UI_PREFIX, ui_routes
+from lekto.adapters.inbound.rest.upload import form_routes
 from lekto.adapters.inbound.rest.version import API_VERSION
 from lekto.adapters.inbound.waiting import dispatch_events
 from lekto.core.domain.links import TASK_RESULT
@@ -138,31 +139,6 @@ def create_app(context: ApiContext, mounts: Sequence[Mount] = ()) -> FastAPI:
     app.state.context = context
     app.state.hub = hub
     problems.install(app)
-    app.add_middleware(
-        LimitRequestBody,
-        limit=context.max_request_size,
-        # The uploads (every route that reads one with `read_upload(s)`) and the answers to
-        # tasks have their own limits.
-        exempt={
-            ("POST", f"{PREFIX}/documents"),
-            ("POST", f"{PREFIX}/documents/{{id}}/versions"),
-            ("POST", f"{PREFIX}/documents/{{id}}/edit"),
-            ("POST", f"{PREFIX}/documents/{{id}}/edit/pages"),
-            ("PUT", master_data.LOGO_PATH),
-            ("POST", PREFIX + TASK_RESULT),
-        },
-        # The sign-in reads at most `LOGIN_MAX_BODY`.
-        limits={("POST", LOGIN_PATH): account.LOGIN_MAX_BODY},
-    )
-    app.add_middleware(
-        NoStore,
-        prefix=PREFIX,
-        public=(HEALTH_PATH, DOCS_PATH, f"{PREFIX}/openapi.json"),
-        # Logos may be cached; a logo's URL changes with it.
-        cacheable=(master_data.LOGO_PATH,),
-    )
-    # Outermost: it compresses every answer as it leaves, the web UI's files too.
-    app.add_middleware(Compress, plain=(f"{PREFIX}/auth/",))
     for router in (
         account.public,
         account.router,
@@ -207,6 +183,23 @@ def create_app(context: ApiContext, mounts: Sequence[Mount] = ()) -> FastAPI:
         health.router,
     ):
         app.include_router(router, prefix=PREFIX)
+    app.add_middleware(
+        LimitRequestBody,
+        limit=context.max_request_size,
+        # The forms with files and the answers to tasks have limits of their own.
+        exempt={*form_routes(app.routes), ("POST", PREFIX + TASK_RESULT)},
+        # The sign-in reads at most `LOGIN_MAX_BODY`.
+        limits={("POST", LOGIN_PATH): account.LOGIN_MAX_BODY},
+    )
+    app.add_middleware(
+        NoStore,
+        prefix=PREFIX,
+        public=(HEALTH_PATH, DOCS_PATH, f"{PREFIX}/openapi.json"),
+        # Logos may be cached; a logo's URL changes with it.
+        cacheable=(master_data.LOGO_PATH,),
+    )
+    # Outermost: it compresses every answer as it leaves, the web UI's files too.
+    app.add_middleware(Compress, plain=(f"{PREFIX}/auth/",))
     app.add_route(
         DOCS_PATH, _docs(app.title, ui=context.ui_directory is not None), include_in_schema=False
     )

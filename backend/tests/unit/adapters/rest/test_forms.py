@@ -11,13 +11,26 @@ import pytest
 
 from lekto.adapters.inbound.problems import MAX_INPUT_ERRORS
 from lekto.adapters.inbound.rest.master_data import LOGO_PATH
+from lekto.adapters.outbound.memory import fake_pdf
+from tests import builders
 from tests.api import auth
 from tests.contracts.images import image
-from tests.unit.adapters.rest.support import DOCUMENTS, Api, file_part, post, unique_pdf, upload
+from tests.unit.adapters.rest.support import (
+    DOCUMENTS,
+    Api,
+    api_with,
+    file_part,
+    post,
+    unique_pdf,
+    upload,
+)
 
 type Headers = dict[str, str]
 type Parts = list[tuple[str, Any]]
 
+ADDED = json.dumps(
+    [{"pages": [{"page": 1}], "replaces": True}, {"pages": [{"source": 1, "page": 1}]}]
+)
 TURNED = json.dumps([{"pages": [{"page": 1, "rotate": 90}], "replaces": True}])
 
 
@@ -86,6 +99,26 @@ def codes(response: Any) -> dict[str, str]:
 
 def test_every_form_is_tried_here(api: Api) -> None:
     assert set(FORMS) == set(text_fields(api))
+
+
+@pytest.mark.parametrize("operation", FORMS)
+async def test_a_form_has_a_limit_of_its_own(operation: str) -> None:
+    """The bound on request bodies (`LEKTO_API_MAX_REQUEST_SIZE`) is not a form's: a larger file
+    is taken, or refused by the limit of the upload."""
+    limit = int(builders.DEFAULT_SETTINGS.api_max_request_size)
+    big = ("big.pdf", fake_pdf(1, "x" * 2 * limit), "application/octet-stream")
+    async with api_with(max_upload=4 * limit) as api:
+        headers = auth(await api.admin())
+        seed, form, taken = FORMS[operation]
+        id = await seed(api, headers)
+        parts = [(name, part if name == "parts" else big) for name, part in form]
+        if operation.endswith("/edit"):
+            parts = [("parts", (None, ADDED)), ("files", big)]
+        answer = await send(api, operation, id, parts, headers)
+    if operation == f"PUT {LOGO_PATH}":
+        assert answer.json()["reason"]["code"] == "upload_too_large"
+    else:
+        assert answer.status_code == taken, answer.text
 
 
 TEXT, FILE = (None, "x"), ("x.pdf", b"x", "application/pdf")

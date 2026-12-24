@@ -271,25 +271,3 @@ async def test_a_file_whose_pages_cannot_be_read_is_refused_saying_why(tmp_path:
             assert answer.status_code == 422, answer.text
             assert answer.json()["reason"]["code"].startswith("pdf_unreadable")
         assert "page 2: Failed to load page" in answers[1].json()["detail"]
-
-
-@pytest.mark.parametrize("route", ["versions", "edit/pages", "edit"])
-async def test_a_file_above_the_request_limit_is_no_upload_too_large(route: str) -> None:
-    """A new version and a file added to an edit are uploads: their limit is
-    `LEKTO_API_MAX_UPLOAD_SIZE`, not the bound on request bodies (`LEKTO_API_MAX_REQUEST_SIZE`)."""
-    limit = int(builders.DEFAULT_SETTINGS.api_max_request_size)
-    async with api_with(max_upload=4 * limit) as api:
-        client = api.client
-        owner = await api.user()
-        id = await upload(api, auth(owner))
-        big = fake_pdf(1, "x" * 2 * limit)
-        url = f"{DOCUMENTS}/{id}/{route}"
-        if route == "edit":
-            parts = [
-                {"pages": [{"page": 1}], "replaces": True},
-                {"pages": [{"source": 1, "page": 1}]},
-            ]
-            response = await client.post(url, **form(parts, ("big.pdf", big)), headers=auth(owner))
-        else:
-            response = await client.post(url, files=file_part("big.pdf", big), headers=auth(owner))
-    assert response.status_code in (200, 202), response.text
