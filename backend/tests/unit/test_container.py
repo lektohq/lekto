@@ -6,7 +6,7 @@ import importlib
 import inspect
 import json
 import pkgutil
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
 from dataclasses import MISSING, fields, is_dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
@@ -64,6 +64,7 @@ from lekto.core.domain import media_types
 from lekto.core.domain.date_trigger import DateBase, DateTrigger
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.events import DocumentReceived, DomainEvent, LaneChanged, ReviewRequired
+from lekto.core.domain.identifiers import FREE_MAIL, IdentifierKind, normalise_identifier
 from lekto.core.domain.ids import DocumentId, new_id
 from lekto.core.domain.intake import Fallback
 from lekto.core.domain.intake_folders import IntakeFolderChanges
@@ -778,6 +779,25 @@ def test_the_policies_take_each_setting_as_set() -> None:
     assert (thresholds.classifier, thresholds.similarity) == (classifier.thresholds, 0.7)
     assert container.search_policy_of(values).meaning_min_score == 0.4
     assert values.items_of("pdf_separator_codes") == ("PATCHT", "SEP")
+
+
+@pytest.fixture
+def free_mail() -> Iterator[None]:
+    """Leaves the free mail domains as they are without a setting."""
+    yield
+    FREE_MAIL.add_of_instance(())
+
+
+@pytest.mark.usefixtures("free_mail")
+def test_an_instance_adds_free_mail_domains() -> None:
+    values = settings(master_data_contact_free_mail_domains="Mail.example, post.example,")
+    build_services(build_memory_container(settings=values), values)
+    assert all(domain in FREE_MAIL for domain in ("mail.example", "post.example", "gmail.com"))
+    with pytest.raises(ValidationError, match=r"'mail\.example' is a free mail provider"):
+        normalise_identifier(IdentifierKind.EMAIL_DOMAIN, "info@mail.example")
+    # Those of the setting alone: another start without it knows none of them.
+    build_services(build_memory_container())
+    assert "mail.example" not in FREE_MAIL
 
 
 def counting_days() -> set[type]:

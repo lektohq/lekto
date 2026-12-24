@@ -41,6 +41,10 @@ evidence for that contact ([How Lekto decides](deciding.md#the-judgement)).
 | **Personnel number** | yes; it marks the employer |
 | **Domain (e-mail, web)** | no: a person enters it; it also finds the contact's logo |
 
+The domain of a mail provider where anyone can have an address (`gmail.com`, `gmx.de`, `orange.fr`)
+is no identifier. Lekto knows the common ones; an instance adds others with
+[`LEKTO_MASTER_DATA_CONTACT_FREE_MAIL_DOMAINS`](../reference/configuration.md#classification).
+
 Every identifier is unique across all contacts and users. One can point to a topic of its
 contact (**Topic of the identifier**: a personnel number to "Work"), and then backs the contact
 and the topic together. A number can also name the user it belongs to (**Belongs to**): the

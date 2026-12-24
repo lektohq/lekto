@@ -382,6 +382,8 @@ contacts:
   matchThreshold: 0.9
   # Similarity needed to suggest an existing contact.
   suggestThreshold: 0.75
+  # Domains of mail providers beside those Lekto knows, comma-separated.
+  freeMailDomains: ""
   # Allow contact logo lookups on public HTTPS websites.
   fetchLogos: false
 

@@ -82,6 +82,7 @@ from lekto.adapters.outbound.zxing import ZxingCodeReader
 from lekto.composition.configuration import configuration_view
 from lekto.composition.database import open_database
 from lekto.composition.settings import Settings
+from lekto.core.domain.identifiers import FREE_MAIL
 from lekto.core.domain.jobs import WORK_LEASE_MARGIN, RetryPolicy
 from lekto.core.domain.links import Links
 from lekto.core.domain.pipeline import Node
@@ -894,6 +895,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
     (without a language model, classification is uncertain), then the rules and filing.
     """
     settings = settings or Settings.model_construct()
+    FREE_MAIL.add_of_instance(settings.items_of("master_data_contact_free_mail_domains"))
     uow, clock, store = container.unit_of_work, container.clock, container.object_store
     language = container.templates.writing.language
     vision_read = VisionRead(settings.vision_read)

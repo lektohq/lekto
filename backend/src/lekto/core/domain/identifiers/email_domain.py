@@ -1,5 +1,5 @@
-"""The domain of a contact's e-mail and web addresses (not a free mail provider's); found in the
-addresses of a text; it also stands for its subdomains (`service.stadtwerke.de` for
+"""The domain of a contact's e-mail and web addresses (not one of free mail, `FREE_MAIL`); found
+in the addresses of a text; it also stands for its subdomains (`service.stadtwerke.de` for
 `stadtwerke.de`).
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-identifiers.md`.
@@ -17,20 +17,9 @@ from lekto.core.domain.identifiers.base import (
     IdentifierType,
 )
 from lekto.core.domain.identifiers.email_address import EMAIL
+from lekto.core.domain.identifiers.free_mail import DOMAIN, FREE_MAIL
 from lekto.core.domain.reasons import ReasonCode, because
 
-FREE_MAIL = frozenset(
-    {
-        *("aol.com", "arcor.de", "bluewin.ch", "freenet.de", "gmail.com", "googlemail.com"),
-        *("gmx.at", "gmx.ch", "gmx.de", "gmx.net", "hotmail.com", "hotmail.de", "icloud.com"),
-        *("live.com", "live.de", "mail.de", "mailbox.org", "me.com", "msn.com", "online.de"),
-        *("outlook.com", "outlook.de", "posteo.de", "proton.me", "protonmail.com"),
-        *("t-online.de", "web.de", "yahoo.com", "yahoo.de"),
-    }
-)
-"""Domains of free mail providers."""
-
-_FORM = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}")
 _WEB = re.compile(r"(?<![a-z0-9@.-])(?:https?://(?:www\.)?|www\.)((?:[a-z0-9-]+\.)+[a-z]{2,63})")
 
 
@@ -43,10 +32,10 @@ class EmailDomain(IdentifierType):
 
     def normalise(self, raw: str) -> str:
         """In lower case, from an e-mail or web address too (without `mailto:`, the part before
-        `@`, `http(s)://`, `www.` and a path); not a free mail provider's."""
+        `@`, `http(s)://`, `www.` and a path); not one of free mail (`FREE_MAIL`)."""
         value = raw.strip().lower().removeprefix("mailto:").rpartition("@")[2]
         value = re.sub(r"^(?:https?://)?(?:www\.)?", "", value).split("/")[0].rstrip(".")
-        if not _FORM.fullmatch(value):
+        if not DOMAIN.fullmatch(value):
             raise ValidationError(because(ReasonCode.NOT_DOMAIN, value=raw))
         if value in FREE_MAIL:
             raise ValidationError(because(ReasonCode.FREE_MAIL_DOMAIN, value=value))
