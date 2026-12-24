@@ -11,8 +11,10 @@
 	import { describeError } from '#lib/errors.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { type JobsSummary, kindLabel, totals, workersStill } from '#lib/jobs.ts';
+	import { latest } from '#lib/latest.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { TONE_ICONS } from '#lib/tones.ts';
+	import { pollWhileVisible } from '#lib/visible.ts';
 
 	// The jobs on the overview: the failed ones by kind (admins try them again on the page
 	// "System"), else whether a worker takes jobs; no line under them. In a
@@ -23,20 +25,20 @@
 	let summary = $state<JobsSummary | null>(null);
 	let problem = $state<string | null>(null);
 
+	const begin = latest();
 	async function load() {
+		const current = begin();
 		try {
-			summary = await unwrap(api.GET('/api/v1/jobs/summary'));
+			const found = await unwrap(api.GET('/api/v1/jobs/summary'));
+			if (!current()) return;
+			summary = found;
 			problem = null;
 		} catch (error) {
-			problem = describeError(error);
+			if (current()) problem = describeError(error);
 		}
 	}
 
-	onMount(() => {
-		void load();
-		const timer = setInterval(() => document.visibilityState === 'visible' && void load(), POLL);
-		return () => clearInterval(timer);
-	});
+	onMount(() => pollWhileVisible(load, POLL));
 
 	const all = $derived(summary ? totals(summary.kinds) : null);
 	const failed = $derived((summary?.kinds ?? []).filter((kind) => kind.failed > 0));

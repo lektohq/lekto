@@ -32,6 +32,7 @@
 		type JobState,
 		type JobsSummary
 	} from '#lib/jobs.ts';
+	import { latest } from '#lib/latest.ts';
 	import { NODE_LABELS } from '#lib/node-labels.ts';
 	import { rememberedPageSize } from '#lib/page-size.ts';
 	import { Pager } from '#lib/paging.svelte.ts';
@@ -45,6 +46,7 @@
 	import Loading from '#lib/components/Loading.svelte';
 	import MaintenanceDialog from '#lib/components/system/MaintenanceDialog.svelte';
 	import { session } from '#lib/session.svelte.ts';
+	import { pollWhileVisible } from '#lib/visible.ts';
 
 	// The tab "Jobs" of the page "System": whether a worker takes jobs, how many stand where,
 	// and the jobs as a table, the open ones in the order the workers take them (what runs next
@@ -82,12 +84,16 @@
 		return { items: found.items, total: found.total };
 	}, rememberedPageSize('jobs'));
 
+	const begin = latest();
 	async function loadSummary() {
+		const current = begin();
 		try {
-			summary = await unwrap(api.GET('/api/v1/jobs/summary'));
+			const found = await unwrap(api.GET('/api/v1/jobs/summary'));
+			if (!current()) return;
+			summary = found;
 			problem = null;
 		} catch (failure) {
-			problem = describeError(failure);
+			if (current()) problem = describeError(failure);
 		}
 	}
 
@@ -100,20 +106,16 @@
 	}
 
 	async function refresh() {
-		await loadSummary();
 		void jobs.refresh();
+		await loadSummary();
 	}
 
 	onMount(() => {
-		void loadSummary();
-		void loadDurations();
-		void jobs.reload();
-		const visible = () => document.visibilityState === 'visible';
-		const fast = setInterval(() => visible() && void refresh(), POLL);
-		const slow = setInterval(() => visible() && void loadDurations(), SLOW_POLL);
+		const fast = pollWhileVisible(refresh, POLL);
+		const slow = pollWhileVisible(loadDurations, SLOW_POLL);
 		return () => {
-			clearInterval(fast);
-			clearInterval(slow);
+			fast();
+			slow();
 		};
 	});
 

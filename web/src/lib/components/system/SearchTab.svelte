@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { latest } from '#lib/latest.ts';
 	import { TONE_HALO } from '#lib/tones.ts';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import ListChecks from '@lucide/svelte/icons/list-checks';
@@ -24,6 +25,7 @@
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Separator } from '#lib/components/ui/separator/index.ts';
+	import { pollWhileVisible } from '#lib/visible.ts';
 
 	// The tab "Search index" of the page "System": how much of the documents
 	// the index holds, with vectors, what is still to do and how long an indexing takes; who manages the
@@ -43,24 +45,23 @@
 	let checking = $state(false);
 	let rebuildAsked = $state(false);
 
+	const begin = latest();
 	async function load() {
+		const current = begin();
 		try {
-			status = await unwrap(api.GET('/api/v1/search/status'));
+			const found = await unwrap(api.GET('/api/v1/search/status'));
+			if (!current()) return;
+			status = found;
 			problem = null;
 		} catch (failure) {
+			if (!current()) return;
 			const code = failure instanceof ApiError ? failure.problem?.reason?.code : undefined;
 			if (code === 'search_not_configured') missing = true;
 			else problem = describeError(failure);
 		}
 	}
 
-	onMount(() => {
-		void load();
-		const timer = setInterval(() => {
-			if (document.visibilityState === 'visible' && !missing) void load();
-		}, POLL);
-		return () => clearInterval(timer);
-	});
+	onMount(() => pollWhileVisible(() => !missing && load(), POLL));
 
 	async function runCheck() {
 		if (checking) return;

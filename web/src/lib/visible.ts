@@ -1,6 +1,7 @@
 /**
- * Something a tab holds only while it is looked at (the connection for its events): a hidden tab
- * lets go of what it holds and takes it up again when it is shown.
+ * Something a tab holds only while it is looked at (the connection for its events), or asks
+ * again and again: a hidden tab lets go of what it holds, asks nothing, and takes both up again
+ * when it is shown.
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-app.md`.
  */
@@ -41,5 +42,23 @@ export function whileVisible(
 	return () => {
 		clearTimeout(timer);
 		document.removeEventListener('visibilitychange', change);
+	};
+}
+
+/** Call `run` now if the tab shows, every `ms` while it does, and at once when it shows again.
+ * Returns the function that ends it. */
+export function pollWhileVisible(run: () => unknown, ms: number): () => void {
+	let timer: ReturnType<typeof setInterval> | undefined;
+	const end = whileVisible(
+		() => {
+			void run();
+			timer = setInterval(() => void run(), ms);
+		},
+		() => clearInterval(timer),
+		0
+	);
+	return () => {
+		end();
+		clearInterval(timer);
 	};
 }
