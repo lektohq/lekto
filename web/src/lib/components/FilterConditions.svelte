@@ -19,6 +19,7 @@
 		type FilterTree
 	} from '#lib/filter-tree.ts';
 	import type { Filters } from '#lib/filters.ts';
+	import { latest } from '#lib/latest.ts';
 	import type { Lookup } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { conditionsOf, levelOf, TREE_LIMITS } from '#lib/rules/tree.ts';
@@ -70,19 +71,19 @@
 	async function seal() {
 		const conditions = currentConditions();
 		const json = JSON.stringify(conditions);
-		const mine = ++latest;
+		const current = begin();
 		if (json === applied) return;
 		const from = filters.conditions;
 		try {
 			const ref = await sealConditions(conditions);
-			if (mine !== latest || !ours(from)) return;
+			if (!current() || !ours(from)) return;
 			applied = json;
 			problem = null;
 			taken = ref;
 			// On the filters as they stand now: what changed beside them meanwhile stays.
 			onchange({ ...filters, conditions: ref });
 		} catch (error) {
-			if (mine !== latest || !ours(from)) return;
+			if (!current() || !ours(from)) return;
 			// Under the tree while it is there; a toast once the dialog has closed.
 			if (closed) reportError(error);
 			else problem = describeError(error);
@@ -104,7 +105,7 @@
 	 * conditions, so that no change of the person's seals them again. */
 	export function discard() {
 		apply.cancel();
-		latest += 1;
+		begin();
 	}
 
 	const count = $derived(conditionsOf(tree).length);

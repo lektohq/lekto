@@ -862,6 +862,8 @@ describe('the design system (web/DESIGN.md)', () => {
 	it('keeps the line of a switch row as short, each text it may say', () => {
 		const long = offenders((source) => {
 			for (const tag of tags(source, 'SwitchRow')) {
+				// One whose label says it all has none.
+				if (!/\bline\b/.test(tag)) continue;
 				const line = /\bline=\{([\s\S]*?)\}\s*(?:\w[\w:-]*=|\/?>)/.exec(tag)?.[1] ?? '';
 				const keys = [...line.matchAll(/\bm\.(\w+)\(/g)].map((match) => match[1]);
 				// The operations of a role have their lines in a table.

@@ -16,7 +16,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
-	import { Switch } from '#lib/components/ui/switch/index.ts';
+	import SwitchRow from '#lib/components/SwitchRow.svelte';
 	import { without } from '#lib/entries.ts';
 	import { describeError, reportError } from '#lib/errors.ts';
 	import { getLocale, formatMoment } from '#lib/i18n.ts';
@@ -190,21 +190,21 @@
 
 	// A switch takes effect at once (web/DESIGN.md, "Saving and leaving"). Only the latest
 	// switch's answer, or its failure, sets them: an earlier one coming last changes nothing.
-	let latestSave = 0;
+	const beginSave = latest();
 	async function save(nextKinds: Kind[], nextTitles: boolean) {
 		const before = { kinds, titles };
-		const request = ++latestSave;
+		const current = beginSave();
 		kinds = nextKinds;
 		titles = nextTitles;
 		try {
 			const saved = await unwrap(
 				api.PUT('/api/v1/push/preferences', { body: { kinds: nextKinds, titles: nextTitles } })
 			);
-			if (request !== latestSave) return;
+			if (!current()) return;
 			kinds = saved.kinds;
 			titles = saved.titles;
 		} catch (failure) {
-			if (request === latestSave) ({ kinds, titles } = before);
+			if (current()) ({ kinds, titles } = before);
 			reportError(failure);
 		}
 	}
@@ -280,12 +280,11 @@
 		<Card.Content>
 			<ul class="divide-y">
 				{#each shown as item (item.kind)}
-					<li class="flex min-h-11 items-center justify-between gap-3 py-2">
-						<span>{item.label()}</span>
-						<Switch
-							checked={kinds.includes(item.kind)}
-							onCheckedChange={(on) => toggle(item.kind, on)}
-							aria-label={item.label()}
+					<li class="py-2">
+						<SwitchRow
+							class="min-h-7"
+							label={item.label()}
+							bind:checked={() => kinds.includes(item.kind), (on) => toggle(item.kind, on)}
 						/>
 					</li>
 				{/each}
@@ -296,17 +295,12 @@
 	<Card.Root>
 		<Card.Header><Card.Title>{m.notifications_lock_screen()}</Card.Title></Card.Header>
 		<Card.Content>
-			<div class="flex min-h-11 items-center justify-between gap-3">
-				<div class="flex flex-col">
-					<span>{m.notifications_titles()}</span>
-					<span class="text-sm text-muted-foreground">{m.notifications_titles_hint()}</span>
-				</div>
-				<Switch
-					checked={titles}
-					onCheckedChange={(on) => void save(kinds, on)}
-					aria-label={m.notifications_titles()}
-				/>
-			</div>
+			<SwitchRow
+				class="min-h-11"
+				label={m.notifications_titles()}
+				line={m.notifications_titles_hint()}
+				bind:checked={() => titles, (on) => void save(kinds, on)}
+			/>
 		</Card.Content>
 	</Card.Root>
 

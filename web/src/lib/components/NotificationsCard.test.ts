@@ -12,6 +12,10 @@ import { settled } from '#lib/testing/time.ts';
 
 afterEach(() => session.clear());
 
+/** The words that name a switch, by the label its row gives it. */
+const labelOf = (item: Element) =>
+	document.getElementById(item.getAttribute('aria-labelledby') ?? '')?.textContent ?? '';
+
 describe('NotificationsCard', () => {
 	it('keeps the latest switch when an earlier answer comes last', async () => {
 		const user = userEvent.setup();
@@ -124,9 +128,7 @@ describe('NotificationsCard', () => {
 			serve();
 			const view = render(NotificationsCard);
 			await screen.findByRole('switch', { name: m.notifications_kind_waiting() });
-			const names = screen
-				.getAllByRole('switch')
-				.map((item) => item.getAttribute('aria-label') ?? item.textContent ?? '');
+			const names = screen.getAllByRole('switch').map((item) => labelOf(item));
 			view.unmount();
 			return names;
 		}
