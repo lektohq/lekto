@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { m } from './paraglide/messages.js';
 import {
 	History,
 	addPages,
@@ -12,6 +13,7 @@ import {
 	sourcesOn,
 	splitOff,
 	startStack,
+	summaryOf,
 	toggleCut,
 	turn,
 	unchanged,
@@ -141,5 +143,41 @@ describe('page-edit', () => {
 		const place = requestPlaces([false, true, false], used);
 		expect([0, 2, 3].map(place)).toEqual([0, 1, 2]);
 		expect([...sourcesOn(startStack(2, (page) => `p${page}`))]).toEqual([]);
+	});
+});
+
+describe('summaryOf', () => {
+	const bill = { id: 'd1', title: 'Rechnung' };
+	const policy = { id: 'd2', title: 'Police' };
+
+	it('makes the next version of the one part that replaces, a new document of the others', () => {
+		const { becomes, gone } = summaryOf([bill], {
+			target: 'd1',
+			replacing: 0,
+			versions: { d1: 2 }
+		});
+		expect(becomes(0)).toBe(m.page_edit_version_of({ version: '3', title: 'Rechnung' }));
+		expect(becomes(1)).toBe(m.page_edit_new());
+		expect(gone).toBeNull();
+	});
+
+	it('leaves the number out while the versions are not known', () => {
+		const { becomes } = summaryOf([bill], { target: 'd1', replacing: 0, versions: {} });
+		expect(becomes(0)).toBe(m.page_edit_version_of_any({ title: 'Rechnung' }));
+	});
+
+	it('deletes the document no part replaces', () => {
+		const { gone } = summaryOf([bill], { target: 'd1', replacing: null, versions: { d1: 1 } });
+		expect(gone).toEqual({ titles: ['Rechnung'], line: m.page_edit_gone_lost() });
+	});
+
+	it('counts the versions of every merged document and deletes those that are not the goal', () => {
+		const { becomes, gone } = summaryOf([bill, policy], {
+			target: 'd2',
+			replacing: 0,
+			versions: { d1: 2, d2: 3 }
+		});
+		expect(becomes(0)).toBe(m.page_edit_version_of({ version: '6', title: 'Police' }));
+		expect(gone).toEqual({ titles: ['Rechnung'], line: m.merge_moved({ target: 'Police' }) });
 	});
 });

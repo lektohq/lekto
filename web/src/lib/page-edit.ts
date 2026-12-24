@@ -201,6 +201,51 @@ export function partRanges(stack: Stack): [number, number][] {
 	});
 }
 
+/** What applying the parts makes of the documents whose pages are on the stack (the edited one
+ * first; more than one is a merge): `replacing`, the part that becomes the next version of the
+ * document `target` (in a merge; else of the edited one), `versions`, how many versions each
+ * has, once known. */
+export function summaryOf(
+	documents: readonly { id: string; title: string }[],
+	{
+		target,
+		replacing,
+		versions
+	}: { target: string; replacing: number | null; versions: Readonly<Record<string, number>> }
+): {
+	/** What the part at `index` becomes. */
+	becomes: (index: number) => string;
+	/** What is deleted, and what follows from it; null: nothing. */
+	gone: { titles: string[]; line: string } | null;
+} {
+	const merging = documents.length > 1;
+	const goal = (merging && documents.find((item) => item.id === target)) || documents[0];
+	// In a merge every document's versions become the goal's first, so the next follows all.
+	const version = documents.every((item) => item.id in versions)
+		? documents.reduce((sum, item) => sum + versions[item.id], 0) + 1
+		: null;
+	const becomes = (index: number) => {
+		if (replacing !== index) return m.page_edit_new();
+		return version === null
+			? m.page_edit_version_of_any({ title: goal.title })
+			: m.page_edit_version_of({ version: String(version), title: goal.title });
+	};
+	if (merging) {
+		const others = documents.filter((item) => item.id !== goal.id);
+		return {
+			becomes,
+			gone: {
+				titles: others.map((item) => item.title),
+				line: m.merge_moved({ target: goal.title })
+			}
+		};
+	}
+	return {
+		becomes,
+		gone: replacing === null ? { titles: [goal.title], line: m.page_edit_gone_lost() } : null
+	};
+}
+
 /** Earlier stacks to go back to, and those undone to go forward to again. */
 export class History {
 	#past: Stack[] = [];
