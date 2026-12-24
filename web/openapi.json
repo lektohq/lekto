@@ -48380,7 +48380,7 @@
           },
           "grouping": {
             "$ref": "#/components/schemas/Grouping",
-            "description": "What the documents stand under: `month` of their document date, `due`: how soon `due_field_id` is due (overdue, within seven days, later, none), `document_type`, `contact`.",
+            "description": "What the documents stand under: `month` of their document date, `due`: how soon `due_field_id` is due (overdue, within 7 days, later, none), `document_type`, `contact`.",
             "default": "none"
           },
           "layout": {
@@ -48408,7 +48408,7 @@
               }
             ],
             "title": "Due Field Id",
-            "description": "A date field: the deadline of the documents (yellow from seven days before, red after)."
+            "description": "A date field: the deadline of the documents (due soon, yellow in the web UI, from 7 days before, red after)."
           }
         },
         "additionalProperties": false,
@@ -49214,7 +49214,7 @@
                 "type": "null"
               }
             ],
-            "description": "What the documents stand under: `month` of their document date, `due`: how soon `due_field_id` is due (overdue, within seven days, later, none), `document_type`, `contact`."
+            "description": "What the documents stand under: `month` of their document date, `due`: how soon `due_field_id` is due (overdue, within 7 days, later, none), `document_type`, `contact`."
           },
           "layout": {
             "anyOf": [
@@ -49254,7 +49254,7 @@
               }
             ],
             "title": "Due Field Id",
-            "description": "A date field: the deadline of the documents (yellow from seven days before, red after)."
+            "description": "A date field: the deadline of the documents (due soon, yellow in the web UI, from 7 days before, red after)."
           }
         },
         "additionalProperties": false,
@@ -52364,6 +52364,30 @@
               "qwen3:8b"
             ]
           },
+          "input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Tokens",
+            "description": "All tokens of the input, read from `usage` in either form, those read from the cache and written to it included; null where the endpoint reported none."
+          },
+          "output_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Tokens",
+            "description": "All tokens of the output, read from `usage` in either form; null where the endpoint reported none."
+          },
           "usage": {
             "additionalProperties": true,
             "type": "object",
@@ -52383,6 +52407,8 @@
           "answer",
           "read",
           "model",
+          "input_tokens",
+          "output_tokens",
           "usage"
         ],
         "title": "ModelCallOut",
@@ -64865,6 +64891,7 @@
     "condition_depth": 5,
     "mail_text_length": 500,
     "keyword_length": 100,
-    "bulk_documents": 10000
+    "bulk_documents": 10000,
+    "due_soon_days": 7
   }
 }

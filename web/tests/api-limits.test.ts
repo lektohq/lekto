@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import openapi from '../openapi.json';
+import { DUE_SOON_DAYS } from '#lib/card-fields.ts';
 import { CODE_MAX } from '#lib/components/CodeDialog.svelte';
 import { INBOX_PAGE_MAX } from '#lib/document-view.ts';
 import { HOLDER_CASES_MAX } from '#lib/holder-cases.ts';
@@ -222,7 +223,8 @@ const NAMED: [label: string, ours: number, name: string][] = [
 	['TREE_LIMITS.depth', TREE_LIMITS.depth, 'condition_depth'],
 	['MAIL_TEXT_MAX', MAIL_TEXT_MAX, 'mail_text_length'],
 	['KEYWORD_MAX', KEYWORD_MAX, 'keyword_length'],
-	['MAX_DOCUMENTS', MAX_DOCUMENTS, 'bulk_documents']
+	['MAX_DOCUMENTS', MAX_DOCUMENTS, 'bulk_documents'],
+	['DUE_SOON_DAYS', DUE_SOON_DAYS, 'due_soon_days']
 ];
 
 const named = (openapi as unknown as { 'x-limits': Record<string, number> })['x-limits'];

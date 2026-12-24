@@ -34,7 +34,12 @@ from lekto.core.domain.documents import (
     Document,
     RuleReview,
 )
-from lekto.core.domain.exchanges import ModelCall, RunExchange
+from lekto.core.domain.exchanges import (
+    ModelCall,
+    RunExchange,
+    completion_tokens,
+    prompt_tokens,
+)
 from lekto.core.domain.fields import decimal_text
 from lekto.core.domain.ids import DocumentId, RuleId
 from lekto.core.domain.imports import MAX_REVIEW_REASON, MAX_REVIEWS
@@ -842,6 +847,14 @@ class ModelCallOut(BaseModel):
         "discarded. Null where it read the whole answer, and for a call without a document."
     )
     model: str = Field(examples=["qwen3:8b"])
+    input_tokens: int | None = Field(
+        description="All tokens of the input, read from `usage` in either form, those read from "
+        "the cache and written to it included; null where the endpoint reported none."
+    )
+    output_tokens: int | None = Field(
+        description="All tokens of the output, read from `usage` in either form; null where the "
+        "endpoint reported none."
+    )
     usage: dict[str, Any] = Field(
         description=(
             "The endpoint's usage report as it sent it: OpenAI's (`prompt_tokens`, "
@@ -870,6 +883,8 @@ class ModelCallOut(BaseModel):
             if (part := call.read_part()) is None
             else AnswerPartOut(start=part[0], end=part[1]),
             model=call.model,
+            input_tokens=prompt_tokens(call.usage),
+            output_tokens=completion_tokens(call.usage),
             usage=dict(call.usage),
         )
 

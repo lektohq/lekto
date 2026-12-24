@@ -32,6 +32,7 @@ from lekto.core.domain.condition_tree import MAX_DEPTH
 from lekto.core.domain.fields import SORTABLE_TYPES
 from lekto.core.domain.folder_rules import OPERATORS as FOLDER_OPERATORS
 from lekto.core.domain.identifiers import catalog as identifier_kinds
+from lekto.core.domain.lenses import DUE_SOON
 from lekto.core.domain.mail_rules import OPERATORS as MAIL_OPERATORS
 from lekto.core.domain.mail_traits import MAX_KEYWORD, MAX_MAIL_TEXT
 from lekto.core.domain.names import LEGAL_FORMS
@@ -145,6 +146,7 @@ EXTENSIONS: dict[str, Callable[[], object]] = {
         "mail_text_length": MAX_MAIL_TEXT,  # characters a mail's text is compared with
         "keyword_length": MAX_KEYWORD,  # characters of a mail's keyword
         "bulk_documents": MAX_DOCUMENTS,  # documents of one action on many
+        "due_soon_days": DUE_SOON.days,  # before its deadline a document is due soon
     },
 }
 """What the core knows and clients read from the document instead of keeping it themselves."""

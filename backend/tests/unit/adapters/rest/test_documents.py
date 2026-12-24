@@ -19,6 +19,7 @@ from lekto.core.domain.documents import Sha256
 from lekto.core.domain.errors import UnprocessableDocumentError
 from lekto.core.domain.exchanges import ModelCall, RunExchange, SentImage, exchanges_to_json
 from lekto.core.domain.ids import DocumentId
+from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.pipeline import Node
 from lekto.core.services.objects import exchanges_key, original_key
 from tests.api import auth
@@ -441,6 +442,8 @@ async def test_the_model_exchanges_are_listed_per_run(api: Api) -> None:
                     "answer": "{}",
                     "read": None,
                     "model": "m",
+                    "input_tokens": None,
+                    "output_tokens": None,
                     "usage": {"total_tokens": 9},
                 }
                 for images in ([], [{"page": 1, "width": 900, "height": 1273}])
@@ -449,7 +452,8 @@ async def test_the_model_exchanges_are_listed_per_run(api: Api) -> None:
     ]
     # An answer that corrected itself: the part read, the last object; the rest discarded.
     answer = '{"a": 1}\n\nWait — corrected: {"a": 2}'
-    corrected = ModelCall(system="s", document="d", task="t", answer=answer, model="m", usage={})
+    usage: JsonObject = {"input_tokens": 12, "cache_read_input_tokens": 30, "output_tokens": 3}
+    corrected = ModelCall(system="s", document="d", task="t", answer=answer, model="m", usage=usage)
     await api.container.object_store.put(
         exchanges_key(id, Node.SIGNAL_LLM),
         json.dumps(exchanges_to_json([RunExchange(run=1, calls=(corrected,))])).encode(),
@@ -459,6 +463,7 @@ async def test_the_model_exchanges_are_listed_per_run(api: Api) -> None:
     (sent,) = listed.json()[0]["calls"]
     assert (sent["answer"], sent["read"]) == (answer, {"start": 28, "end": 36})
     assert answer[28:36] == '{"a": 2}'
+    assert (sent["input_tokens"], sent["output_tokens"]) == (42, 3)
     wrong = await api.client.get(f"{url}/exchanges/parse", headers=auth(owner))
     assert wrong.status_code == 422
 

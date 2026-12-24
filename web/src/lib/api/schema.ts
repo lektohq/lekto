@@ -9730,7 +9730,7 @@ export interface components {
 			/** Sort Field Id */
 			sort_field_id?: string | null;
 			/**
-			 * @description What the documents stand under: `month` of their document date, `due`: how soon `due_field_id` is due (overdue, within seven days, later, none), `document_type`, `contact`.
+			 * @description What the documents stand under: `month` of their document date, `due`: how soon `due_field_id` is due (overdue, within 7 days, later, none), `document_type`, `contact`.
 			 * @default none
 			 */
 			grouping: components['schemas']['Grouping'];
@@ -9743,7 +9743,7 @@ export interface components {
 			card_field_ids?: string[];
 			/**
 			 * Due Field Id
-			 * @description A date field: the deadline of the documents (yellow from seven days before, red after).
+			 * @description A date field: the deadline of the documents (due soon, yellow in the web UI, from 7 days before, red after).
 			 */
 			due_field_id?: string | null;
 		};
@@ -9975,7 +9975,7 @@ export interface components {
 			sort?: components['schemas']['LensSort'] | null;
 			/** Sort Field Id */
 			sort_field_id?: string | null;
-			/** @description What the documents stand under: `month` of their document date, `due`: how soon `due_field_id` is due (overdue, within seven days, later, none), `document_type`, `contact`. */
+			/** @description What the documents stand under: `month` of their document date, `due`: how soon `due_field_id` is due (overdue, within 7 days, later, none), `document_type`, `contact`. */
 			grouping?: components['schemas']['Grouping'] | null;
 			layout?: components['schemas']['Layout'] | null;
 			/**
@@ -9985,7 +9985,7 @@ export interface components {
 			card_field_ids?: string[] | null;
 			/**
 			 * Due Field Id
-			 * @description A date field: the deadline of the documents (yellow from seven days before, red after).
+			 * @description A date field: the deadline of the documents (due soon, yellow in the web UI, from 7 days before, red after).
 			 */
 			due_field_id?: string | null;
 		};
@@ -11401,6 +11401,16 @@ export interface components {
 			 * @example qwen3:8b
 			 */
 			model: string;
+			/**
+			 * Input Tokens
+			 * @description All tokens of the input, read from `usage` in either form, those read from the cache and written to it included; null where the endpoint reported none.
+			 */
+			input_tokens: number | null;
+			/**
+			 * Output Tokens
+			 * @description All tokens of the output, read from `usage` in either form; null where the endpoint reported none.
+			 */
+			output_tokens: number | null;
 			/**
 			 * Usage
 			 * @description The endpoint's usage report as it sent it: OpenAI's (`prompt_tokens`, `completion_tokens`) or Anthropic's (`input_tokens` beside `cache_creation_input_tokens` and `cache_read_input_tokens`, `output_tokens`), with some endpoints (Ollama through OpenWebUI) durations and speeds; empty if none.

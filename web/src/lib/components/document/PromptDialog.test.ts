@@ -15,6 +15,8 @@ const call = (system: string): Call =>
 		images: [],
 		answer: '{}',
 		model: 'qwen3:8b',
+		input_tokens: 12,
+		output_tokens: 3,
 		usage: { prompt_tokens: 12, completion_tokens: 3 }
 	}) as unknown as Call;
 
@@ -99,6 +101,8 @@ describe('PromptDialog', () => {
 			images: [],
 			answer: '{}',
 			model: 'm',
+			input_tokens: 100,
+			output_tokens: 3,
 			usage: { prompt_tokens: 100, completion_tokens: 3 }
 		} as unknown as Call;
 		const again = { ...sent, retry: 'not JSON' } as unknown as Call;
@@ -133,6 +137,8 @@ describe('PromptDialog', () => {
 			],
 			answer: '{}',
 			model: 'm',
+			input_tokens: 3100,
+			output_tokens: 3,
 			usage: { prompt_tokens: 3100, completion_tokens: 3 }
 		} as unknown as Call;
 		render(PromptDialog, { open: true, title: 'Prompt', meta: 'm', calls: [sent] });

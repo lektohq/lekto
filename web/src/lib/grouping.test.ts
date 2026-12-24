@@ -51,7 +51,7 @@ describe('grouping the documents', () => {
 		];
 		expect(grouped(items, 'due')).toEqual([
 			[m.lens_group_overdue(), 'overdue', ['overdue']],
-			[m.lens_group_soon(), 'soon', ['soon']],
+			[m.lens_group_soon({ days: '7' }), 'soon', ['soon']],
 			[m.lens_group_later(), null, ['later']],
 			[m.lens_group_no_due(), null, ['none']]
 		]);

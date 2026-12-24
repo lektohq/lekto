@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { callTokens, speed, splitInput, usageOf } from './usage.ts';
+import { speed, splitInput, usageOf } from './usage.ts';
 
 describe('usageOf', () => {
 	it('sums the attempts and reads the durations of Ollama', () => {
@@ -126,14 +126,6 @@ describe("Anthropic's report", () => {
 			{ prompt: 2400, completion: 30, written: 0, usage: { cache_creation_input_tokens: 0 } }
 		];
 		expect(usageOf({ tokens })?.written).toBe(1800);
-	});
-
-	it("gives a call's input and output in either form", () => {
-		expect(callTokens(report)).toEqual({ input: 3620, output: 400 });
-		expect(callTokens({ input_tokens: 12, output_tokens: 3 })).toEqual({ input: 12, output: 3 });
-		const openai = { prompt_tokens: 2400, completion_tokens: 30, cache_read_input_tokens: 2000 };
-		expect(callTokens(openai)).toEqual({ input: 2400, output: 30 });
-		expect(callTokens({})).toEqual({ input: null, output: null });
 	});
 });
 

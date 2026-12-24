@@ -6,8 +6,8 @@
  * own, those without one last, the documents of a group in the order of the list.
  */
 
-import { dueOf } from '#lib/card-fields.ts';
-import { formatDate } from '#lib/i18n.ts';
+import { DUE_SOON_DAYS, dueOf } from '#lib/card-fields.ts';
+import { formatDate, formatNumber } from '#lib/i18n.ts';
 import type { Grouping } from '#lib/lenses.ts';
 import { byMonth, type Sort } from '#lib/listing.ts';
 import type { Lookup } from '#lib/masterdata.svelte.ts';
@@ -98,7 +98,7 @@ export function groupDocuments<T>(
 				(key) =>
 					({
 						overdue: m.lens_group_overdue(),
-						soon: m.lens_group_soon(),
+						soon: m.lens_group_soon({ days: formatNumber(DUE_SOON_DAYS) }),
 						later: m.lens_group_later()
 					})[key] ?? m.lens_group_no_due(),
 				(key) => (key === 'overdue' || key === 'soon' ? key : null),

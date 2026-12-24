@@ -144,6 +144,8 @@ const exchange = {
 			images: [],
 			answer: '{"contact": null}',
 			model: 'qwen3:8b',
+			input_tokens: 2318,
+			output_tokens: 184,
 			usage: { prompt_tokens: 2318, completion_tokens: 184 }
 		}
 	]
