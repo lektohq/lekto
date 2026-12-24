@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import cast
 from uuid import UUID
 
+from lekto.adapters.inbound.check_names import check_label, named_value
 from lekto.adapters.inbound.evaluation.cases import (
     Case,
     EvaluationSet,
@@ -44,7 +45,6 @@ from lekto.core.domain.classification import (
     SPACE,
     TAGS,
     TOPIC,
-    CheckField,
     FieldCheck,
     field_id_of,
     field_key,
@@ -73,7 +73,6 @@ from lekto.core.domain.labels import grid_layout
 from lekto.core.domain.master_data import TagScope
 from lekto.core.domain.pipeline import CORRECTED, TRUNCATED, Lane, Node, NodeRun, ProcessingStatus
 from lekto.core.domain.rights import Actor
-from lekto.core.domain.sorting import sort_key
 from lekto.core.domain.users import Role, User
 from lekto.core.ports.object_store import ObjectStore
 from lekto.core.services.classifier import ClassifierService
@@ -128,6 +127,9 @@ class MasterData:
     # The personal spaces as an expected `space` names them: `own` for the uploader's,
     # `personal space of <username>` for the others'.
     spaces: dict[SpaceId, str] = field(default_factory=dict)
+
+    def space(self, id: SpaceId) -> str:
+        return self.spaces.get(id, str(id))
 
 
 @dataclass(frozen=True)
@@ -466,7 +468,7 @@ async def _corrected(
         if changes != DocumentChanges():
             await environment.documents.change_metadata(Actor(owner.id), id, changes)
     corrected = {
-        _field_label(name, master)
+        check_label(name, master)
         for entry in await environment.documents.processing_log(Actor(owner.id), id)
         for record in (entry.result.input, entry.result.output)
         for name in _strings(record.get(CORRECTED))
@@ -536,7 +538,7 @@ def _result(
 ) -> CaseResult:
     by_hand = {field_key(item.id) for item in master.fields.values() if not item.is_read}
     checks = {
-        _field_label(field, master): check
+        check_label(field, master): check
         for field, check in field_checks(log).items()
         if field not in by_hand
     }
@@ -578,33 +580,10 @@ def _result(
 
 
 def _resolved(check: FieldCheck, master: MasterData) -> JsonValue:
-    """The checked value, or else the suggestion (a topic's too: it is always OK), with
-    contact, type, topic and tag ids as names."""
+    """The checked value, or else the suggestion (a topic's too: it is always OK), with names
+    for ids."""
     value = check.value if check.ok and check.value is not None else check.suggestion
-    names: dict[str, str]
-    match check.field:
-        case CheckField.CONTACT:
-            names = {str(id): name for id, name in master.contacts.items()}
-        case CheckField.DOCUMENT_TYPE:
-            names = {str(id): name for id, name in master.document_types.items()}
-        case CheckField.TOPIC:
-            names = {str(id): name for id, name in master.topics.items()}
-        case CheckField.TAGS:
-            names = {str(id): name for id, name in master.tags.items()}
-            labels = sorted((names.get(item, item) for item in _strings(value)), key=sort_key)
-            return list[JsonValue](labels)
-        case CheckField.SPACE:
-            names = {str(id): name for id, name in master.spaces.items()}
-        case _:
-            return value
-    return names.get(value, value) if isinstance(value, str) else value
-
-
-def _field_label(field: str, master: MasterData) -> str:
-    for id, definition in master.fields.items():
-        if field == field_key(id):
-            return definition.name
-    return field
+    return named_value(check.field, value, master)
 
 
 def _violations(

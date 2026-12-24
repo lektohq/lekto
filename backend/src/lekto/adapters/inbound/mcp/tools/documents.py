@@ -12,6 +12,7 @@ from uuid import UUID
 from mcp.server.mcpserver import Context, Image
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
+from lekto.adapters.inbound.check_names import check_label, named_value
 from lekto.adapters.inbound.context import ApiContext
 from lekto.adapters.inbound.mcp.names import FORMER_ACCOUNT, Names
 from lekto.adapters.inbound.mcp.names import people as names_of_people
@@ -36,7 +37,6 @@ from lekto.core.domain.fields import FieldValue, field_from_input, field_to_json
 from lekto.core.domain.ids import (
     DocumentId,
     FieldId,
-    SpaceId,
     UserId,
     short_id,
 )
@@ -769,10 +769,10 @@ def open_out(item: OpenNode, names: Names) -> OpenOut:
         reason=item.reason,
         fields=[
             CheckOut(
-                field=_field_label(check.field, names),
+                field=check_label(check.field, names),
                 reason="; ".join(reason.text for reason in check.reasons) or None,
                 proposed=check.proposed,
-                suggestion=_named(check.field, check.suggestion, names),
+                suggestion=named_value(check.field, check.suggestion, names),
             )
             for check in item.fields
         ],
@@ -795,14 +795,14 @@ def rule_run_out(report: RuleReport, names: Names) -> RuleRunOut:
         scope=report.scope.value,
         applied=[
             EffectOut(
-                field=_field_label(effect.field, names),
-                old=_named(effect.field, effect.old, names),
-                new=_named(effect.field, effect.new, names),
+                field=check_label(effect.field, names),
+                old=named_value(effect.field, effect.old, names),
+                new=named_value(effect.field, effect.new, names),
             )
             for effect in report.applied
         ],
         notes=[
-            NoteOut(field=_field_label(note.field, names), kind=note.kind, reason=note.reason.text)
+            NoteOut(field=check_label(note.field, names), kind=note.kind, reason=note.reason.text)
             for note in report.notes
         ],
     )
@@ -822,31 +822,6 @@ def log_out(entry: NodeRun, users: dict[UserId, str]) -> LogEntryOut:
         by=None if not isinstance(by, str) else users.get(UserId(UUID(by)), FORMER_ACCOUNT),
         via_token=via.get("name") if isinstance(via, dict) else None,  # type: ignore[arg-type]
     )
-
-
-def _field_label(field: str, names: Names) -> str:
-    id = field_id_of(field)
-    return field if id is None else names.field_name(id)
-
-
-def _named(field: str, value: JsonValue, names: Names) -> JsonValue:
-    """A value of `field` with names for ids: a suggestion, or what a rule changed (one tag)."""
-    if not isinstance(value, str | list):
-        return value
-    match field:
-        case CheckField.CONTACT if isinstance(value, str):
-            return names.contact(UUID(value))
-        case CheckField.DOCUMENT_TYPE if isinstance(value, str):
-            return names.document_type(UUID(value))
-        case CheckField.TOPIC if isinstance(value, str):
-            return names.topic(UUID(value))
-        case CheckField.SPACE if isinstance(value, str):
-            return names.space(SpaceId(UUID(value)))
-        case CheckField.TAGS if isinstance(value, str):
-            return names.tag_names([UUID(value)])[0]
-        case CheckField.TAGS if isinstance(value, list):
-            return list[JsonValue](names.tag_names(UUID(str(item)) for item in value))
-    return value
 
 
 def changes_of(given: ChangesIn, names: Names) -> DocumentChanges:
