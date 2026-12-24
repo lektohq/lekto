@@ -365,7 +365,7 @@ class JobQueueContract:
         async with uow_factory() as uow:
             jobs = await uow.jobs.find(now=NOW, states=list(JobState), kind="test", limit=9)
             assert len(jobs) == 1
-            assert {user.username for user in await uow.users.list_all()} >= {"first", "second"}
+            assert {user.username for user in await uow.users.list_all()} == {"first", "second"}
 
     async def test_coalesce_key_while_queued(self, uow_factory: UnitOfWorkFactory) -> None:
         first = await enqueue(uow_factory, coalesce_key="index:a")

@@ -688,7 +688,7 @@ class UnitOfWorkContract:
         users = [builders.user() for _ in range(3)]
         await seed(uow_factory, *users)
         async with uow_factory() as uow:
-            assert {user.id for user in await uow.users.list_all()} >= {u.id for u in users}
+            assert {user.id for user in await uow.users.list_all()} == {u.id for u in users}
 
     # --- spaces --------------------------------------------------------------------------------
 
@@ -751,7 +751,7 @@ class UnitOfWorkContract:
             assert accessible == {bob_personal.id, shared.id}
             assert await uow.spaces.list_accessible(carol.id) == []
             every = {space.id for space in await uow.spaces.list_all()}
-            assert every >= {alice_personal.id, bob_personal.id, shared.id}
+            assert every == {alice_personal.id, bob_personal.id, shared.id}
 
     async def test_a_space_goes_with_its_members_and_rules(
         self, uow_factory: UnitOfWorkFactory
@@ -989,7 +989,11 @@ class UnitOfWorkContract:
             await uow.commit()
         async with uow_factory() as uow:
             # The groups stay; what was in them went with the contact and the type.
-            assert {tag.id for tag in await uow.tags.list_all()} >= {insurer.id, bills.id}
+            assert {tag.id for tag in await uow.tags.list_all()} == {
+                insurer.id,
+                employer.id,
+                bills.id,
+            }
             await uow.tags.remove(employer.id)
             await uow.commit()
 
@@ -2003,7 +2007,7 @@ class UnitOfWorkContract:
         assert len(expected) == 0  # the stranger sees nothing
         async with uow_factory() as uow:
             every = await uow.documents.query(DocumentFilter(), limit=100)
-            assert {d.id for d in every} >= {d.id for d in documents}
+            assert {d.id for d in every} == {d.id for d in documents}
             yellow = DocumentFilter(lanes=frozenset({Lane.YELLOW}), spaces=frozenset({shared.id}))
             yellow_ids = {d.id for d in await uow.documents.query(yellow, limit=100)}
             assert yellow_ids == {d.id for d in documents if d.lane is Lane.YELLOW}
