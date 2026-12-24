@@ -35,6 +35,7 @@
 		type GraphNode,
 		type Node
 	} from '#lib/pipeline.ts';
+	import { storedValue } from '#lib/review.ts';
 	import { changesOf, headlineOf } from '#lib/run-summary.ts';
 	import {
 		beside,
@@ -238,9 +239,9 @@
 	const decided = $derived(
 		isCurrent
 			? decidedBy(judged.findLast(isConfirmation), {
-					contact: document.contact_id,
-					document_type: document.document_type_id,
-					topic: document.topic_id,
+					contact: storedValue(document, 'contact'),
+					document_type: storedValue(document, 'document_type'),
+					topic: storedValue(document, 'topic'),
 					space: document.space_id
 				})
 			: new Map<string, unknown>()

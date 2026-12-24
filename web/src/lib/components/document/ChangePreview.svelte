@@ -12,6 +12,7 @@
 	import { formatDate, formatList } from '#lib/i18n.ts';
 	import { spaceNameFor, userName, type Lookup } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { isBasicField, storedValue } from '#lib/review.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { cn } from '#lib/utils.ts';
 
@@ -35,12 +36,10 @@
 		if (key === 'title') return document.title;
 		if (key === 'document_date')
 			return document.document_date ? formatDate(document.document_date) : null;
-		const ids: Record<string, string | null | undefined> = {
-			contact: document.contact_id,
-			document_type: document.document_type_id,
-			topic: document.topic_id
-		};
-		if (key in ids) return ids[key] ? describeValue(ids[key], lookup) : null;
+		if (isBasicField(key)) {
+			const value = storedValue(document, key);
+			return value?.length ? describeValue(value, lookup) : null;
+		}
 		if (key.startsWith('field:')) {
 			const id = key.slice('field:'.length);
 			const value = (document.fields as Record<string, unknown> | undefined)?.[id];

@@ -85,7 +85,17 @@
 	import { phone } from '#lib/phone.svelte.ts';
 	import { withMade } from '#lib/picking.ts';
 	import { quoted, formatNumber } from '#lib/i18n.ts';
-	import { fieldId, initialValue, isRuleField, readAnew, type ReviewValue } from '#lib/review.ts';
+	import {
+		fieldId,
+		initialValue,
+		isRuleField,
+		readAnew,
+		type ReviewValue,
+		BASIC_FIELDS,
+		isBasicField,
+		storedValue,
+		type BasicField
+	} from '#lib/review.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { openSpaceCheck, suggestedSpace, unseenBy, unseenHere } from '#lib/space-suggestion.ts';
 	import { cn } from '#lib/utils.ts';
@@ -259,6 +269,22 @@
 			contact,
 			topic,
 			documentType,
+	const set: Record<BasicField, (value: ReviewValue) => void> = {
+		contact: (value) => chooseContact(value as string),
+		topic: (value) => (topic = value as string),
+		document_type: (value) => (documentType = value as string),
+		document_date: (value) => (date = value as string),
+		tags: (value) => (tags = [...(value as string[])])
+	};
+	/** The basic fields as the form holds them now, in the form of the API. */
+	const basic: Record<BasicField, string | string[] | null> = $derived({
+		contact: contact || null,
+		topic: topic || null,
+		document_type: documentType || null,
+		document_date: date || null,
+		tags: [...tags]
+	});
+
 			tags,
 			values,
 			spaceChoice,
@@ -270,11 +296,7 @@
 		const id = fieldId(key);
 		if (id !== null) {
 			if (fieldOf(key)?.assignment !== 'template') values[id] = value as InputValue;
-		} else if (key === 'contact') chooseContact(value as string);
-		else if (key === 'topic') topic = value as string;
-		else if (key === 'document_type') documentType = value as string;
-		else if (key === 'document_date') date = value as string;
-		else if (key === 'tags') tags = [...(value as string[])];
+		} else if (isBasicField(key)) set[key](value);
 	}
 
 	// The form starts from the stored state (and, for open fields, the model's suggestions),
@@ -306,12 +328,7 @@
 	function stored(key: string): ApiValue | string[] | null {
 		const id = fieldId(key);
 		if (id !== null) return document.fields[id] ?? null;
-		if (key === 'contact') return document.contact_id;
-		if (key === 'topic') return document.topic_id;
-		if (key === 'document_type') return document.document_type_id;
-		if (key === 'document_date') return document.document_date;
-		if (key === 'tags') return document.tag_ids;
-		return null;
+		return isBasicField(key) ? storedValue(document, key) : null;
 	}
 
 	// The topics of the chosen contact, and only those, for everyone: a topic
@@ -482,11 +499,9 @@
 				// A template field is Lekto's: never sent.
 				if (field?.assignment === 'template') delete fields[id];
 				else if (field) fields[id] = toApi(field.data_type, values[id]);
-			} else if (check.field === 'contact') changes.contact_id = contact || null;
-			else if (check.field === 'topic') changes.topic_id = topic || null;
-			else if (check.field === 'document_type') changes.document_type_id = documentType || null;
-			else if (check.field === 'document_date') changes.document_date = date || null;
-			else if (check.field === 'tags') changes.tag_ids = [...tags];
+			} else if (isBasicField(check.field)) {
+				Object.assign(changes, { [BASIC_FIELDS[check.field]]: basic[check.field] });
+			}
 		}
 		if (Object.keys(fields).length > 0) changes.fields = fields;
 		else delete changes.fields;
@@ -724,12 +739,7 @@
 		const field = fieldOf(key);
 		if (field?.assignment === 'template') return stored(key);
 		if (field) return toApi(field.data_type, values[field.id]);
-		if (key === 'contact') return contact || null;
-		if (key === 'topic') return topic || null;
-		if (key === 'document_type') return documentType || null;
-		if (key === 'document_date') return date || null;
-		if (key === 'tags') return tags;
-		return null;
+		return isBasicField(key) ? basic[key] : null;
 	}
 
 	function applies(key: string): boolean {
