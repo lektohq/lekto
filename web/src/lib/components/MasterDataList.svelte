@@ -260,4 +260,4 @@
 	</PanelState>
 </div>
 
-{#snippet chip(tag: Tag)}<TagChip {tag} group size="sm" />{/snippet}
+{#snippet chip(tag: Tag)}<TagChip {tag} look="group" size="sm" />{/snippet}

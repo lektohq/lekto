@@ -84,8 +84,7 @@
 							color: item.color,
 							icon: item.icon
 						}}
-						topic={look === 'topic'}
-						group={look === 'group'}
+						{look}
 						{size}
 						pressed={active}
 						excluded={left}

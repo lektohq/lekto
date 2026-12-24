@@ -319,7 +319,7 @@
 						{item.source === 'learned' ? m.identifier_learned() : m.identifier_rejected()}
 					</Badge>
 				{/if}
-				{#if topic}<TagChip tag={topic} topic size="sm" />{/if}
+				{#if topic}<TagChip tag={topic} look="topic" size="sm" />{/if}
 				{#if withUsers && item.user_id}
 					<Badge variant="outline">{userName(users ?? [], item.user_id)}</Badge>
 				{/if}

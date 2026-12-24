@@ -4,6 +4,7 @@
 	import TagChip from '#lib/components/TagChip.svelte';
 	import TypeIcon from '#lib/components/TypeIcon.svelte';
 	import type { FilterChip } from '#lib/filter-chips.ts';
+	import { lookOf } from '#lib/tag-scopes.ts';
 
 	// A chosen value of the filters as the chip that lets it go (web/DESIGN.md, "Filter bar"),
 	// the same in the rows of the filter bar and above the list (`ActiveFilters`): a tag, topic or
@@ -27,8 +28,7 @@
 {#if chip.tag}
 	<TagChip
 		tag={chip.tag}
-		group={chip.shape === 'outline'}
-		topic={chip.shape === 'square'}
+		look={lookOf(chip.tag.scope)}
 		excluded={chip.state === 'not'}
 		{size}
 		{onremove}
@@ -36,7 +36,7 @@
 	/>
 {:else}
 	<Chip
-		variant={chip.shape === 'outline' ? 'outline' : 'selected'}
+		variant={chip.outlined ? 'outline' : 'selected'}
 		{mark}
 		{size}
 		{onremove}

@@ -528,8 +528,7 @@
 							icon,
 							color
 						}}
-						topic={isTopic}
-						group={isGroup}
+						look={isTopic ? 'topic' : isGroup ? 'group' : 'tag'}
 						size="md"
 					/>
 					<span class="text-xs">

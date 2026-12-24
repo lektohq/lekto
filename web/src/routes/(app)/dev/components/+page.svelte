@@ -662,7 +662,7 @@
 
 <svelte:head><title>{m.dev_components_title()} · {m.app_name()}</title></svelte:head>
 
-{#snippet chip(tag: SampleTag)}<TagChip {tag} group size="sm" />{/snippet}
+{#snippet chip(tag: SampleTag)}<TagChip {tag} look="group" size="sm" />{/snippet}
 
 <div class="flex flex-col gap-6">
 	<PageHeader title={m.dev_components_title()} subtitle={m.dev_components_hint()} />
@@ -821,7 +821,7 @@
 			<TagChip
 				tag={TAGS[2]}
 				size="sm"
-				topic
+				look="topic"
 				onremove={() => {}}
 				removeLabel={m.dev_sample_remove()}
 			/>

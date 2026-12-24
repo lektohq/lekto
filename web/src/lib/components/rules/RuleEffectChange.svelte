@@ -4,6 +4,7 @@
 	import { describeValue, fieldLabel } from '#lib/describe.ts';
 	import type { Lookup, Tag } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { lookOf } from '#lib/tag-scopes.ts';
 
 	// One change a rule makes, as the head of a dry run's group says it (web/DESIGN.md, "A rule's
 	// dry run"): the field, the old value struck through where it is the same on every document,
@@ -38,7 +39,7 @@
 {#snippet chip(id: unknown)}
 	{@const tag = tagOf(id)}
 	{#if tag}
-		<TagChip {tag} topic={tag.scope === 'topic'} size="sm" />
+		<TagChip {tag} look={lookOf(tag.scope)} size="sm" />
 	{:else}
 		<span class="font-medium">{describeValue(id, lookup)}</span>
 	{/if}

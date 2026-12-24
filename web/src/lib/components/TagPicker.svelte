@@ -173,8 +173,7 @@
 	{#each chips as tag (tag.id)}
 		<TagChip
 			{tag}
-			group={isGroup}
-			topic={isTopic}
+			look={lookOf(scope)}
 			interactive
 			onremove={disabled
 				? undefined

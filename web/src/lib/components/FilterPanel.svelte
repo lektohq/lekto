@@ -466,7 +466,7 @@
 						{#if suggestion.tag}
 							<TagChip
 								tag={suggestion.tag}
-								topic={suggestion.look === 'topic'}
+								look={suggestion.look === 'topic' ? 'topic' : 'tag'}
 								{size}
 								pressed={false}
 								onclick={() => set(suggestion.take)}

@@ -46,7 +46,7 @@
 		searched,
 		TAG_KIND_ORDER
 	} from '#lib/tag-kinds.ts';
-	import { SCOPE_RULES } from '#lib/tag-scopes.ts';
+	import { SCOPE_RULES, lookOf } from '#lib/tag-scopes.ts';
 	import { below, ofScope, visibleRows } from '#lib/tags.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
@@ -326,11 +326,7 @@
 										{/if}
 									{/snippet}
 									<span class="flex max-w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-										<TagChip
-											tag={{ ...tag, path: [tag.name] }}
-											topic={tag.scope === 'topic'}
-											group={SCOPE_RULES[tag.scope].group}
-										/>
+										<TagChip tag={{ ...tag, path: [tag.name] }} look={lookOf(tag.scope)} />
 										{#each hints(tag) as hint (hint)}
 											<Badge variant="muted">
 												{hint}
