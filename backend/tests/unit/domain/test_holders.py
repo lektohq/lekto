@@ -30,7 +30,7 @@ from lekto.core.domain.holders import (
     merged_holder,
     only_in_bookings,
 )
-from lekto.core.domain.identifiers import IdentifierKind, Key, identifiers_in
+from lekto.core.domain.identifiers import IdentifierKind, Key, identifiers_in, places_in
 from lekto.core.domain.reasons import Reason, ReasonCode
 
 IBAN = IdentifierKind.IBAN
@@ -55,7 +55,7 @@ def holders_of(
 ) -> dict[Key, Holder]:
     """The holders in `text`; the numbers whose value is in `foot` stand at the foot of the
     page."""
-    facts = facts_at(text, standing(text, identifiers_in(text)))
+    facts = facts_at(text, standing(text, identifiers_in(text), places_in(text)))
 
     def top(start: int, end: int) -> float:
         written = text[start:end].replace(" ", "")

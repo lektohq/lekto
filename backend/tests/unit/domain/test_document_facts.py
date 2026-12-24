@@ -39,7 +39,9 @@ TEXT = "Kundennummer: 12345678\nBitte überweisen Sie auf DE02 1203 0000 0000 20
 def test_facts_are_found_as_the_text_reads_with_where_they_come_from() -> None:
     assert identifiers_in(TEXT) == {IBAN, CUSTOMER}
     coded = (IdentifierKind.IBAN, "DE89370400440532013000")
-    customer, iban, code = facts_at(TEXT, standing(TEXT, {IBAN, CUSTOMER}), {IBAN, coded})
+    customer, iban, code = facts_at(
+        TEXT, standing(TEXT, {IBAN, CUSTOMER}, places_in(TEXT)), {IBAN, coded}
+    )
 
     assert (customer.key, customer.origins) == (CUSTOMER, frozenset({FactOrigin.PATTERN}))
     assert (customer.written, customer.position) == ("12345678", TEXT.index("12345678"))
@@ -79,7 +81,7 @@ def test_a_fact_stands_where_its_reader_took_it() -> None:
 
 
 def test_a_person_s_decision_outlasts_what_is_found_again() -> None:
-    customer, iban = facts_at(TEXT, standing(TEXT, {IBAN, CUSTOMER}))
+    customer, iban = facts_at(TEXT, standing(TEXT, {IBAN, CUSTOMER}, places_in(TEXT)))
     rejected = replace(customer, state=FactState.REJECTED)
     corrected = replace(iban, value="DE89370400440532013000", state=FactState.CORRECTED)
     other = replace(customer, kind=IdentifierKind.CONTRACT_NUMBER, value="4711", position=None)

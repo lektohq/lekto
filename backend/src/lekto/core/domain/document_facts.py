@@ -179,17 +179,14 @@ def public(facts: Iterable[DocumentFact]) -> list[DocumentFact]:
 
 
 def standing(
-    text: str, in_text: Iterable[Key], places: Mapping[Key, int] | None = None
+    text: str, in_text: Iterable[Key], places: Mapping[Key, int]
 ) -> dict[Key, tuple[int, int] | None]:
     """Where each identifier in `text` (`in_text`) stands first: where its reader took it
     (`places`: in the normalised text, `places_in`), else where its value stands first; None
     if it stands nowhere as its kind writes it. A search of the whole text for each
     (`kept_facts.TextFacts` keeps the result)."""
     normalised = normalise(text) if places else ""
-    return {
-        key: _first(text, normalised, *key, None if places is None else places.get(key))
-        for key in in_text
-    }
+    return {key: _first(text, normalised, *key, places.get(key)) for key in in_text}
 
 
 def facts_at(
