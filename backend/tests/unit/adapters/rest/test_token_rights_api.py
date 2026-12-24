@@ -9,8 +9,7 @@ from lekto.adapters.inbound.rest.auth import RIGHT_KEY
 from lekto.composition.openapi import openapi_document
 from lekto.core.domain.users import Role
 from tests.api import auth, bearer
-from tests.builders import SAMPLES
-from tests.unit.adapters.rest.support import Api, post, unique_pdf, upload
+from tests.unit.adapters.rest.support import Api, post, sample_file, unique_pdf, upload
 
 HOME_ASSISTANT = [
     "documents:read",
@@ -103,7 +102,7 @@ async def test_home_assistant_counts_the_household_and_reads_nothing_of_others(
     """An admin's token as Home Assistant's: the numbers of every user, its own documents, no
     one else's, no management."""
     admin, owner = await api.admin(), await api.user()
-    files = {"file": ("scan.pdf", (SAMPLES / "scan.pdf").read_bytes(), "application/pdf")}
+    files = sample_file()
     uploaded = await api.client.post(f"{PREFIX}/documents", files=files, headers=auth(owner))
     assert uploaded.status_code == 202, uploaded.text
     document = uploaded.json()["id"]

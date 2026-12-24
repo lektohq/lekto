@@ -18,6 +18,7 @@ from pydantic import BaseModel, TypeAdapter
 
 import lekto.adapters.inbound
 from lekto.adapters.inbound.mcp.tools.documents import ChangesIn
+from lekto.adapters.inbound.problems import PROBLEM_JSON
 from lekto.adapters.inbound.rest import (
     HEALTH_PATH,
     OIDC_CALLBACK_PATH,
@@ -28,8 +29,6 @@ from lekto.adapters.inbound.rest.app import DOCS_PATH, FAVICON_PATH, SWAGGER_PAT
 from lekto.adapters.inbound.schemas import FieldValueIn, RequestBody
 from tests.builders import PASSWORD, SECRET_KEY
 from tests.unit.adapters.rest.support import Api, api_with
-
-PROBLEM = "application/problem+json"
 
 
 async def test_health_is_ok_without_authentication(api: Api) -> None:
@@ -360,9 +359,9 @@ async def test_errors_are_documented_as_problems_with_examples(api: Api) -> None
                 if not status.startswith(("4", "5")) or path.endswith("/health"):
                     continue
                 content = response["content"]
-                assert list(content) == [PROBLEM], (path, method, status)
-                assert content[PROBLEM]["schema"] == {"$ref": "#/components/schemas/Problem"}
-                assert content[PROBLEM]["example"]["status"] == int(status)
+                assert list(content) == [PROBLEM_JSON], (path, method, status)
+                assert content[PROBLEM_JSON]["schema"] == {"$ref": "#/components/schemas/Problem"}
+                assert content[PROBLEM_JSON]["example"]["status"] == int(status)
     upload = schema["paths"][f"{PREFIX}/documents"]["post"]
     statuses = {"202", "400", "401", "403", "404", "409", "413", "415", "422", "500"}
     assert set(upload["responses"]) == statuses

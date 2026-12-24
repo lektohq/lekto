@@ -9,6 +9,7 @@ from uuid import UUID
 
 import pytest
 
+from lekto.adapters.inbound.problems import PROBLEM_JSON
 from lekto.adapters.inbound.rest import PREFIX
 from lekto.core.domain.errors import SearchUnavailableError
 from lekto.core.domain.ids import DocumentId
@@ -160,7 +161,7 @@ async def test_bad_parameters_are_unprocessable(api: Api, params: dict[str, Any]
     body = {"q": params.pop("q")} if "q" in params else {}
     response = await api.client.post(SEARCH, json=body, params=params, headers=auth(user))
     assert response.status_code == 422
-    assert response.headers["content-type"] == "application/problem+json"
+    assert response.headers["content-type"] == PROBLEM_JSON
 
 
 async def test_search_is_not_a_document_id(api: Api) -> None:

@@ -46,8 +46,8 @@ from lekto.core.domain.users import User
 from lekto.core.ports.embeddings import EmbeddingResult
 from tests import builders
 from tests.api import Stream, auth, listen, serving, until
-from tests.builders import NOW, SAMPLES, UNCERTAIN, settings_of
-from tests.unit.adapters.rest.support import Api, api_with
+from tests.builders import NOW, UNCERTAIN, settings_of
+from tests.unit.adapters.rest.support import Api, api_with, sample_file
 
 EVENTS = f"{PREFIX}/events"
 
@@ -88,7 +88,7 @@ async def test_events_reach_only_users_who_may_read_the_document(api: Api) -> No
     async with serving(api.app) as url, httpx2.AsyncClient(base_url=url, timeout=10) as client:
         streams, tasks = await listening(client, (owner, reader, stranger, admin))
 
-        files = {"file": ("scan.pdf", (SAMPLES / "scan.pdf").read_bytes(), "x/y")}
+        files = sample_file()
         response = await client.post(
             f"{PREFIX}/documents",
             files=files,
@@ -204,9 +204,9 @@ async def test_a_changed_proposal_reaches_who_decides_and_who_proposed_it(api: A
 async def test_a_stream_for_one_document(api: Api) -> None:
     owner, stranger = await api.user(), await api.user()
     async with serving(api.app) as url, httpx2.AsyncClient(base_url=url, timeout=10) as client:
-        files = {"file": ("scan.pdf", (SAMPLES / "scan.pdf").read_bytes(), "x/y")}
+        files = sample_file()
         first = (await client.post(f"{PREFIX}/documents", files=files, headers=auth(owner))).json()
-        other = {"file": ("photo.jpg", (SAMPLES / "photo.jpg").read_bytes(), "x/y")}
+        other = sample_file("photo.jpg")
         await asyncio.sleep(0.1)  # the received events of both are delivered before listening
 
         hidden = await client.get(
@@ -416,7 +416,7 @@ async def test_a_token_hears_what_its_rights_open(api: Api) -> None:
     with `system:read` (`.knowledge/plans/token-rights.md`)."""
     admin, owner = await api.admin(), await api.user()
     hub = EventHub(api.services.documents)
-    files = {"file": ("scan.pdf", (SAMPLES / "scan.pdf").read_bytes(), "application/pdf")}
+    files = sample_file()
     uploaded = await api.client.post(f"{PREFIX}/documents", files=files, headers=auth(owner))
     document = DocumentId(UUID(uploaded.json()["id"]))
     reading = frozenset({TokenRight.DOCUMENTS_READ})

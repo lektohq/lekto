@@ -11,6 +11,7 @@ import pytest
 from fastapi.routing import APIRoute, iter_route_contexts
 
 from lekto import __version__
+from lekto.adapters.inbound.problems import PROBLEM_JSON
 from lekto.adapters.inbound.rest import PREFIX
 from lekto.adapters.inbound.rest.app import DOCS_PATH
 from lekto.adapters.inbound.rest.auth import CSRF_HEADER, READS_KEY
@@ -25,8 +26,8 @@ from lekto.core.domain.identity import (
 from lekto.core.domain.rights import Actor
 from tests import builders
 from tests.api import auth, bearer
-from tests.builders import PASSWORD, SAMPLES
-from tests.unit.adapters.rest.support import Api, api_with
+from tests.builders import PASSWORD
+from tests.unit.adapters.rest.support import Api, api_with, sample_file
 
 PUBLIC = {
     ("POST", f"{PREFIX}/auth/login"),
@@ -38,7 +39,6 @@ PUBLIC = {
 BESIDE = {DOCS_PATH, f"{PREFIX}/openapi.json"}
 """The public routes beside the API's own (`add_route`, FastAPI's OpenAPI document)."""
 NEW_PASSWORD = "another long passphrase"
-PROBLEM = "application/problem+json"
 
 
 def templates(api: Api) -> list[tuple[str, str]]:
@@ -74,7 +74,7 @@ async def test_every_other_route_needs_authentication(api: Api) -> None:
         for headers in ({}, {"Authorization": "Bearer lekto_wrong"}, {"Authorization": "Basic x"}):
             response = await api.client.request(method, path, headers=headers, json={})
             assert response.status_code == 401, (method, path, headers, response.text)
-            assert response.headers["content-type"] == PROBLEM
+            assert response.headers["content-type"] == PROBLEM_JSON
             assert response.headers["www-authenticate"] == "Bearer"
         api.client.cookies.set("__Host-lekto_session", "forged")
         response = await api.client.request(method, path, json={})
@@ -525,7 +525,7 @@ async def test_an_upload_token_uploads_and_does_nothing_else(api: Api) -> None:
         Actor(user.id), "shortcut", TokenScope.UPLOAD
     )
     headers = bearer(token)
-    files = {"file": ("scan.pdf", (SAMPLES / "scan.pdf").read_bytes(), "application/pdf")}
+    files = sample_file()
     uploaded = await api.client.post(f"{PREFIX}/documents", files=files, headers=headers)
     assert uploaded.status_code == 202, uploaded.text
     document = uploaded.json()["id"]
@@ -547,7 +547,7 @@ async def test_an_upload_token_uploads_and_does_nothing_else(api: Api) -> None:
 async def test_a_read_token_does_not_upload(api: Api) -> None:
     user = await api.user()
     _, token = await api.services.auth.create_api_token(Actor(user.id), "reader", TokenScope.READ)
-    files = {"file": ("scan.pdf", (SAMPLES / "scan.pdf").read_bytes(), "application/pdf")}
+    files = sample_file()
     refused = await api.client.post(f"{PREFIX}/documents", files=files, headers=bearer(token))
     assert refused.status_code == 403
     assert refused.json()["reason"]["code"] == "read_only_token"

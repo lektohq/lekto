@@ -30,7 +30,7 @@ def imported_steps(api: Api) -> None:
     imported_nodes(api)
 
 
-async def upload(
+async def bring_over(
     api: Api, headers: dict[str, str], *, name: str = "scan.pdf", **fields: str
 ) -> Any:
     return await api.client.post(DOCUMENTS, files=sample_file(name), data=fields, headers=headers)
@@ -78,14 +78,14 @@ async def test_the_metadata_of_an_upload_refuses_a_nul_and_unknown_keys(
     api: Api, body: dict[str, Any]
 ) -> None:
     admin = await api.admin()
-    refused = await upload(api, auth(admin), channel="migration", metadata=json.dumps(body))
+    refused = await bring_over(api, auth(admin), channel="migration", metadata=json.dumps(body))
     assert refused.status_code == 422, refused.text
 
 
 async def test_an_admin_uploads_for_another_owner_with_the_metadata(api: Api) -> None:
     admin, owner = await api.admin(), await api.user()
     data = await master_data(api, admin)
-    response = await upload(
+    response = await bring_over(
         api, auth(admin), channel="migration", uploaded_by=str(owner.id), metadata=metadata(data)
     )
     assert response.status_code == 202, response.text
@@ -127,7 +127,7 @@ async def test_the_metadata_say_when_the_document_came_in_at_the_source(api: Api
     data = await master_data(api, admin)
 
     async def migrated(created_at: str) -> Any:
-        return await upload(
+        return await bring_over(
             api,
             auth(admin),
             channel="migration",
@@ -169,7 +169,7 @@ async def test_a_red_document_keeps_the_metadata_and_gets_them_when_retried(api:
     pipeline.replace_executor(Node.OCR, FailsOnce(pipeline.executor(Node.OCR)))
     admin, owner = await api.admin(), await api.user()
     data = await master_data(api, admin)
-    response = await upload(
+    response = await bring_over(
         api, auth(admin), channel="migration", uploaded_by=str(owner.id), metadata=metadata(data)
     )
     assert response.status_code == 202, response.text
@@ -201,7 +201,7 @@ async def test_a_red_document_keeps_the_metadata_and_gets_them_when_retried(api:
 
 async def test_the_original_hash_is_in_the_details(api: Api) -> None:
     owner = await api.user()
-    response = await upload(api, auth(owner))
+    response = await bring_over(api, auth(owner))
     document = (await api.client.get(response.json()["status_url"], headers=auth(owner))).json()
     assert document["sha256"] == hashlib.sha256((SAMPLES / "scan.pdf").read_bytes()).hexdigest()
 
@@ -209,7 +209,7 @@ async def test_the_original_hash_is_in_the_details(api: Api) -> None:
 async def test_an_admin_files_into_any_space_in_another_users_name(api: Api) -> None:
     admin, owner, other = await api.admin(), await api.user(), await api.user()
     theirs = await post(api, "/spaces", {"name": "Work"}, auth(other))
-    response = await upload(
+    response = await bring_over(
         api, auth(admin), uploaded_by=str(owner.id), space_id=theirs["id"], channel="migration"
     )
     assert response.status_code == 202, response.text
@@ -218,12 +218,12 @@ async def test_an_admin_files_into_any_space_in_another_users_name(api: Api) -> 
     assert (document["space_id"], document["uploaded_by"]) == (theirs["id"], str(owner.id))
     assert (await api.client.get(url, headers=auth(owner))).status_code == 404  # no member
     # A user files only into spaces they edit.
-    refused = await upload(api, auth(owner), name="photo.jpg", space_id=theirs["id"])
+    refused = await bring_over(api, auth(owner), name="photo.jpg", space_id=theirs["id"])
     assert refused.status_code == 404
     members = [{"user_id": str(owner.id), "role": "edit"}]
     mine = await post(api, "/spaces", {"name": "Mine", "members": members}, auth(admin))
     assert _roles(mine["members"]) == members
-    response = await upload(
+    response = await bring_over(
         api, auth(admin), uploaded_by=str(owner.id), space_id=mine["id"], name="photo.jpg"
     )
     assert response.status_code == 202, response.text
@@ -233,10 +233,10 @@ async def test_an_admin_files_into_any_space_in_another_users_name(api: Api) -> 
 
 async def test_a_file_uploaded_for_anyone_exists_once(api: Api) -> None:
     admin, one, two = await api.admin(), await api.user(), await api.user()
-    first = await upload(api, auth(admin), uploaded_by=str(one.id))
+    first = await bring_over(api, auth(admin), uploaded_by=str(one.id))
     assert first.status_code == 202
     for fields in ({"uploaded_by": str(one.id)}, {"uploaded_by": str(two.id)}, {}):
-        again = await upload(api, auth(admin), **fields)
+        again = await bring_over(api, auth(admin), **fields)
         assert again.status_code == 409
         assert again.json()["existing_document_id"] == first.json()["id"]  # admins read it
 
@@ -244,23 +244,23 @@ async def test_a_file_uploaded_for_anyone_exists_once(api: Api) -> None:
 async def test_only_admins_name_the_uploader_or_give_metadata(api: Api) -> None:
     admin, user, owner = await api.admin(), await api.user(), await api.user()
     data = await master_data(api, admin)
-    response = await upload(api, auth(user), uploaded_by=str(owner.id))
+    response = await bring_over(api, auth(user), uploaded_by=str(owner.id))
     assert response.status_code == 403
-    response = await upload(api, auth(user), channel="migration", metadata=metadata(data))
+    response = await bring_over(api, auth(user), channel="migration", metadata=metadata(data))
     assert response.status_code == 403
     # Naming themselves is no change.
-    assert (await upload(api, auth(user), uploaded_by=str(user.id))).status_code == 202
+    assert (await bring_over(api, auth(user), uploaded_by=str(user.id))).status_code == 202
 
 
 async def test_only_admins_upload_through_the_channel_migration(api: Api) -> None:
     """The channel tells where a document came from; a user's own upload is no migration, with
     a session, an API token or an upload token alike."""
     admin, user = await api.admin(), await api.user()
-    refused = await upload(api, auth(user), channel="migration")
+    refused = await bring_over(api, auth(user), channel="migration")
     assert refused.status_code == 403
     reason = refused.json()["reason"]
     assert (reason["code"], reason["params"]["action"]) == ("admins_only", "upload_as_migration")
-    taken = await upload(api, auth(admin), channel="migration")
+    taken = await bring_over(api, auth(admin), channel="migration")
     assert taken.status_code == 202, taken.text
 
 
@@ -278,14 +278,14 @@ async def test_an_upload_token_uploads_for_its_own_user_alone(api: Api) -> None:
             ({"channel": "migration"}, ["channel"]),
             ({"channel": "migration", "metadata": metadata(data)}, ["channel", "metadata"]),
         ]:
-            refused = await upload(api, bearer(shortcut), **fields)
+            refused = await bring_over(api, bearer(shortcut), **fields)
             assert refused.status_code == 403, refused.text
             reason = refused.json()["reason"]
             assert reason == {"code": "upload_only_token_fields", "params": {"fields": named}}
     _, shortcut = await api.services.auth.create_api_token(
         Actor(admin.id), "phone", TokenScope.UPLOAD
     )
-    taken = await upload(api, bearer(shortcut))
+    taken = await bring_over(api, bearer(shortcut))
     assert taken.status_code == 202, taken.text
     document = (await api.client.get(taken.json()["status_url"], headers=auth(admin))).json()
     assert document["uploaded_by"] == str(admin.id)
@@ -293,21 +293,21 @@ async def test_an_upload_token_uploads_for_its_own_user_alone(api: Api) -> None:
 
 async def test_an_uploader_who_is_gone_or_inactive_is_not_found(api: Api) -> None:
     admin, owner = await api.admin(), await api.user()
-    unknown = await upload(api, auth(admin), uploaded_by=str(UUID(int=5)))
+    unknown = await bring_over(api, auth(admin), uploaded_by=str(UUID(int=5)))
     assert unknown.status_code == 404
     await api.services.users.update(Actor(admin.id), owner.id, active=False)
-    inactive = await upload(api, auth(admin), uploaded_by=str(owner.id))
+    inactive = await bring_over(api, auth(admin), uploaded_by=str(owner.id))
     assert inactive.status_code == 404
-    assert (await upload(api, auth(admin), uploaded_by="not-a-uuid")).status_code == 422
+    assert (await bring_over(api, auth(admin), uploaded_by="not-a-uuid")).status_code == 422
 
 
 async def test_a_deactivated_admin_and_a_read_token_can_neither(api: Api) -> None:
     admin, owner, boss = await api.admin(), await api.user(), await api.admin()
     _, token = await api.services.auth.create_api_token(Actor(admin.id), "read", TokenScope.READ)
-    response = await upload(api, bearer(token), uploaded_by=str(owner.id))
+    response = await bring_over(api, bearer(token), uploaded_by=str(owner.id))
     assert response.status_code == 403
     await api.services.users.update(Actor(boss.id), admin.id, active=False)
-    response = await upload(api, auth(admin), uploaded_by=str(owner.id))
+    response = await bring_over(api, auth(admin), uploaded_by=str(owner.id))
     assert response.status_code == 401
 
 
@@ -360,7 +360,7 @@ async def test_metadata_needs_the_channel_and_must_fit_the_master_data(api: Api)
             "review",
         ),
     ]:
-        response = await upload(api, headers, uploaded_by=str(owner.id), **fields)
+        response = await bring_over(api, headers, uploaded_by=str(owner.id), **fields)
         assert response.status_code == 422, (fields, response.text)
         assert text in response.json()["detail"], response.json()
     # Nothing was stored.
@@ -383,7 +383,7 @@ async def test_the_metadata_give_a_number_with_decimals_as_text(api: Api) -> Non
         return body.replace('"@"', value)
 
     for number in (exact, "84.2", "84.0", "1e2"):
-        response = await upload(
+        response = await bring_over(
             api,
             auth(admin),
             channel="migration",
@@ -392,7 +392,7 @@ async def test_the_metadata_give_a_number_with_decimals_as_text(api: Api) -> Non
         )
         assert response.status_code == 422, (number, response.text)
         assert 'as text, e.g. "84.20"' in response.json()["detail"]
-    response = await upload(
+    response = await bring_over(
         api,
         auth(admin),
         channel="migration",
@@ -409,7 +409,7 @@ async def test_metadata_may_be_long(api: Api) -> None:
     admin, owner = await api.admin(), await api.user()
     data = await master_data(api, admin)
     notes = {data["note"]["id"]: "x" * 20_000}
-    response = await upload(
+    response = await bring_over(
         api,
         auth(admin),
         uploaded_by=str(owner.id),
@@ -418,7 +418,7 @@ async def test_metadata_may_be_long(api: Api) -> None:
     )
     assert response.status_code == 202, response.text
     too_long = {data["note"]["id"]: "x" * 60_000}
-    response = await upload(
+    response = await bring_over(
         api,
         auth(admin),
         name="photo.jpg",
@@ -431,7 +431,7 @@ async def test_metadata_may_be_long(api: Api) -> None:
 
 async def test_a_migrated_document_without_metadata_is_processed_as_usual(api: Api) -> None:
     admin = await api.admin()
-    response = await upload(api, auth(admin), channel="migration")
+    response = await bring_over(api, auth(admin), channel="migration")
     assert response.status_code == 202
     await api.drain()
     document = (await api.client.get(response.json()["status_url"], headers=auth(admin))).json()
@@ -442,7 +442,7 @@ async def test_a_migrated_document_without_metadata_is_processed_as_usual(api: A
 async def test_reprocessing_applies_the_metadata_again(api: Api) -> None:
     admin, owner = await api.admin(), await api.user()
     data = await master_data(api, admin)
-    response = await upload(
+    response = await bring_over(
         api, auth(admin), channel="migration", uploaded_by=str(owner.id), metadata=metadata(data)
     )
     await api.drain()
@@ -467,7 +467,7 @@ async def test_a_review_holds_the_document_until_a_person_decides(api: Api) -> N
     data = await master_data(api, admin)
     contact = "Paperless correspondent 'Sonstiges': resolve it in Lekto"
     review = [{"reason": contact, "field": "contact"}, {"reason": "owned by 'scanner'"}]
-    response = await upload(
+    response = await bring_over(
         api,
         auth(admin),
         channel="migration",
@@ -506,7 +506,7 @@ async def test_a_review_holds_the_document_until_a_person_decides(api: Api) -> N
 async def test_what_the_source_system_lacks_a_person_decides(api: Api) -> None:
     admin, owner = await api.admin(), await api.user()
     data = await master_data(api, admin)
-    response = await upload(
+    response = await bring_over(
         api,
         auth(admin),
         channel="migration",
@@ -577,7 +577,7 @@ async def test_a_review_of_the_migration_may_come_with_its_code(api: Api) -> Non
         "code": "paperless_correspondent_review",
         "params": {"name": "Sonstiges"},
     }
-    response = await upload(
+    response = await bring_over(
         api,
         auth(admin),
         channel="migration",
@@ -600,7 +600,7 @@ async def test_a_review_of_the_migration_may_come_with_its_code(api: Api) -> Non
         {**coded, "params": {}},  # the name is missing
         {**coded, "code": "from_the_future"},
     ):
-        refused = await upload(
+        refused = await bring_over(
             api,
             auth(admin),
             channel="migration",
@@ -623,7 +623,7 @@ async def test_with_another_type_what_the_source_system_knew_is_not_applied_agai
         for name in ("Number", "Order")
     ]
     note = data["note"]["id"]
-    response = await upload(
+    response = await bring_over(
         api,
         auth(admin),
         channel="migration",
@@ -660,7 +660,7 @@ async def test_a_review_of_a_field_with_a_value_keeps_it(api: Api) -> None:
     admin, owner = await api.admin(), await api.user()
     data = await master_data(api, admin)
     amount = f"field:{data['amount']['id']}"
-    response = await upload(
+    response = await bring_over(
         api,
         auth(admin),
         channel="migration",
@@ -703,7 +703,7 @@ async def test_an_admin_aligns_a_migrated_document_without_confirming_it(api: Ap
         },
         auth(owner),
     )
-    response = await upload(
+    response = await bring_over(
         api, auth(admin), channel="migration", uploaded_by=str(owner.id), metadata=metadata(data)
     )
     url = response.json()["status_url"]
@@ -723,7 +723,7 @@ async def test_an_admin_aligns_a_migrated_document_without_confirming_it(api: Ap
 
     # One that waits for a review stays unconfirmed; the person's confirmation keeps the value.
     review = [{"reason": "resolve the contact", "field": "contact"}]
-    response = await upload(
+    response = await bring_over(
         api,
         auth(admin),
         channel="migration",
@@ -747,10 +747,10 @@ async def test_an_admin_aligns_a_migrated_document_without_confirming_it(api: Ap
 async def test_only_an_admin_aligns_and_only_a_migrated_document(api: Api) -> None:
     admin, owner = await api.admin(), await api.user()
     data = await master_data(api, admin)
-    migrated = await upload(
+    migrated = await bring_over(
         api, auth(admin), channel="migration", uploaded_by=str(owner.id), metadata=metadata(data)
     )
-    own = await upload(api, auth(owner), name="photo.jpg")
+    own = await bring_over(api, auth(owner), name="photo.jpg")
     await api.drain()
     body = {"title": "Aligned"}
     for path in ("", "/dry-run"):
@@ -864,7 +864,7 @@ async def test_rules_run_and_trust_the_imported_values(api: Api) -> None:
         },
         auth(owner),
     )
-    response = await upload(
+    response = await bring_over(
         api, auth(admin), channel="migration", uploaded_by=str(owner.id), metadata=metadata(data)
     )
     await api.drain()

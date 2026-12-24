@@ -15,13 +15,13 @@ from lekto.core.services.logos import LOGO_MAX_SIZE
 from lekto.core.services.objects import logo_key
 from tests.api import auth
 from tests.contracts.images import SVG, image
-from tests.unit.adapters.rest.support import Api, api_with
+from tests.unit.adapters.rest.support import Api, api_with, file_part
 
 PNG = image((180, 120))
 
 
-async def upload(api: Api, contact: str, data: bytes, headers: dict[str, str]) -> Response:
-    files = {"file": ("logo", data, "application/octet-stream")}
+async def put_logo(api: Api, contact: str, data: bytes, headers: dict[str, str]) -> Response:
+    files = file_part("logo", data)
     return await api.client.put(f"{PREFIX}/contacts/{contact}/logo", files=files, headers=headers)
 
 
@@ -36,7 +36,7 @@ async def test_an_uploaded_logo_is_read_by_everyone_and_may_be_cached(api: Api) 
     admin, user = await api.admin(), await api.user()
     a = auth(admin)
     contact = await contact_of(api, a)
-    response = await upload(api, contact, PNG, a)
+    response = await put_logo(api, contact, PNG, a)
     assert response.status_code == 200, response.text
     logo = response.json()["logo"]
     assert (logo["source"], logo["domain"]) == ("uploaded", None)
@@ -54,7 +54,7 @@ async def test_an_uploaded_logo_is_read_by_everyone_and_may_be_cached(api: Api) 
 
     # Another logo is another URL.
     api.clock.advance(timedelta(seconds=5))
-    again = await upload(api, contact, image((64, 64), "JPEG"), a)
+    again = await put_logo(api, contact, image((64, 64), "JPEG"), a)
     assert again.json()["logo"]["url"] != logo["url"]
 
 
@@ -62,7 +62,7 @@ async def test_a_logo_is_removed_and_the_contact_shows_its_initials(api: Api) ->
     admin = await api.admin()
     a = auth(admin)
     contact = await contact_of(api, a)
-    await upload(api, contact, image((64, 64), "WEBP"), a)
+    await put_logo(api, contact, image((64, 64), "WEBP"), a)
     removed = await api.client.delete(f"{PREFIX}/contacts/{contact}/logo", headers=a)
     assert removed.status_code == 204
     after = await api.client.get(f"{PREFIX}/contacts/{contact}", headers=a)
@@ -97,7 +97,7 @@ async def test_only_small_png_jpeg_or_webp_images_are_taken(
 ) -> None:
     admin = await api.admin()
     contact = await contact_of(api, auth(admin))
-    response = await upload(api, contact, data, auth(admin))
+    response = await put_logo(api, contact, data, auth(admin))
     assert response.status_code == status, response.text
     if status != 200:
         stored = await api.client.get(f"{PREFIX}/contacts/{contact}", headers=auth(admin))
@@ -107,9 +107,9 @@ async def test_only_small_png_jpeg_or_webp_images_are_taken(
 async def test_only_admins_upload_and_remove_logos(api: Api) -> None:
     admin, user = await api.admin(), await api.user()
     contact = await contact_of(api, auth(admin))
-    refused = await upload(api, contact, PNG, auth(user))
+    refused = await put_logo(api, contact, PNG, auth(user))
     assert refused.status_code == 403
-    await upload(api, contact, PNG, auth(admin))
+    await put_logo(api, contact, PNG, auth(admin))
     kept = await api.client.delete(f"{PREFIX}/contacts/{contact}/logo", headers=auth(user))
     assert kept.status_code == 403
     anonymous = await api.client.get(f"{PREFIX}/contacts/{contact}/logo")
@@ -120,7 +120,7 @@ async def test_only_admins_upload_and_remove_logos(api: Api) -> None:
 async def test_a_logo_goes_with_its_contact(api: Api) -> None:
     admin = await api.admin()
     contact = await contact_of(api, auth(admin))
-    await upload(api, contact, PNG, auth(admin))
+    await put_logo(api, contact, PNG, auth(admin))
     deleted = await api.client.delete(f"{PREFIX}/contacts/{contact}", headers=auth(admin))
     assert deleted.status_code == 204
     assert not await api.container.object_store.exists(logo_key(ContactId(UUID(contact))))
@@ -154,7 +154,7 @@ async def test_an_admin_has_the_logo_fetched(fetching: Api) -> None:
     assert (asked.status_code, asked.content) == (202, b"")
     assert await api.services.logos.run_next_job()
 
-    await upload(api, contact, PNG, a)
+    await put_logo(api, contact, PNG, a)
     uploaded = await api.client.post(url, headers=a)
     assert uploaded.status_code == 409, uploaded.text
     bare = await api.client.post(f"{PREFIX}/contacts", json={"name": "Bare"}, headers=a)

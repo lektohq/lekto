@@ -1103,7 +1103,7 @@ async def test_spaces(api: Api) -> None:
 async def test_a_contacts_logo_is_read_by_all_and_changed_by_admins(api: Api) -> None:
     scene = await build_scene(api)
     url = f"{PREFIX}/contacts/{scene.contact}/logo"
-    files = {"file": ("logo.png", image((64, 64)), "image/png")}
+    files = file_part("logo.png", image((64, 64)))
     for actor, status in {**NOT_ADMIN, **DENIED}.items():
         response = await api.client.put(url, files=files, headers=scene.headers[actor])
         assert response.status_code == status, actor

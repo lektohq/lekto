@@ -13,7 +13,7 @@ from uuid import UUID
 
 import pytest
 
-from lekto.adapters.inbound.problems import MAX_INPUT_ERRORS
+from lekto.adapters.inbound.problems import MAX_INPUT_ERRORS, PROBLEM_JSON
 from lekto.adapters.inbound.rest.schemas.documents import UploadFields
 from lekto.core.domain.documents import Sha256
 from lekto.core.domain.errors import UnprocessableDocumentError
@@ -30,13 +30,13 @@ from tests.unit.adapters.rest.support import (
     MAX_UPLOAD,
     Api,
     api_with,
+    file_part,
     sample_file,
     unique_pdf,
     upload,
 )
 
 SIGNALS = ("signal_llm", "signal_classifier", "signal_neighbours", "signal_facts")
-PROBLEM = "application/problem+json"
 
 
 async def test_upload_is_accepted_and_processed(api: Api) -> None:
@@ -104,7 +104,7 @@ async def test_a_file_exists_once_per_installation(api: Api) -> None:
     first = await api.client.post(DOCUMENTS, files=sample_file(), headers=auth(owner))
     again = await api.client.post(DOCUMENTS, files=sample_file(), headers=auth(owner))
     assert again.status_code == 409
-    assert again.headers["content-type"] == PROBLEM
+    assert again.headers["content-type"] == PROBLEM_JSON
     assert again.json()["existing_document_id"] == first.json()["id"]
     assert again.json()["title"] == "Conflict"
     # Another user who cannot see it learns only that the file is there.
@@ -116,7 +116,7 @@ async def test_a_file_exists_once_per_installation(api: Api) -> None:
 
 async def test_unsupported_files_are_rejected(api: Api) -> None:
     owner = await api.user()
-    file = {"file": ("letter.pdf", (SAMPLES / "unsupported.docx").read_bytes(), "x/y")}
+    file = file_part("letter.pdf", (SAMPLES / "unsupported.docx").read_bytes())
     response = await api.client.post(DOCUMENTS, files=file, headers=auth(owner))
     assert response.status_code == 415
     assert "unsupported file type" in response.json()["detail"]
@@ -127,7 +127,7 @@ async def test_unsupported_files_are_rejected(api: Api) -> None:
 
 async def test_an_empty_file_is_refused_as_empty(api: Api) -> None:
     owner = await api.user()
-    file = {"file": ("letter.pdf", b"", "application/pdf")}
+    file = file_part("letter.pdf", b"")
     response = await api.client.post(DOCUMENTS, files=file, headers=auth(owner))
     assert response.status_code == 422
     assert response.json()["reason"]["code"] == "file_empty"
@@ -143,7 +143,7 @@ async def test_a_photo_is_accepted(api: Api) -> None:
 
 async def test_a_too_large_file_is_rejected(api: Api) -> None:
     owner = await api.user()
-    files = {"file": ("big.pdf", b"%PDF-1.7\n" + b"x" * MAX_UPLOAD, "application/pdf")}
+    files = file_part("big.pdf", b"%PDF-1.7\n" + b"x" * MAX_UPLOAD)
     response = await api.client.post(DOCUMENTS, files=files, headers=auth(owner))
     assert response.status_code == 413
     assert response.json()["detail"] == f"the file is larger than {MAX_UPLOAD} bytes"
@@ -302,7 +302,7 @@ def test_the_form_is_described_by_its_fields() -> None:
 
 async def test_the_filename_is_reduced_to_its_last_segment(api: Api) -> None:
     owner = await api.user()
-    files = {"file": ("../../etc/rechnung.pdf", (SAMPLES / "scan.pdf").read_bytes(), "x/y")}
+    files = file_part("../../etc/rechnung.pdf", (SAMPLES / "scan.pdf").read_bytes())
     response = await api.client.post(DOCUMENTS, files=files, headers=auth(owner))
     status = await api.client.get(response.json()["status_url"], headers=auth(owner))
     assert status.json()["original_filename"] == "rechnung.pdf"
@@ -312,7 +312,7 @@ async def test_the_filename_is_reduced_to_its_last_segment(api: Api) -> None:
 async def test_a_filename_may_hold_any_letter(api: Api) -> None:
     owner = await api.user()
     name = "Ertr\u00e4gnisaufstellung \u2013 2024 \u20ac.pdf"  # beyond Latin-1
-    files = {"file": (name, (SAMPLES / "scan.pdf").read_bytes(), "x/y")}
+    files = file_part(name, (SAMPLES / "scan.pdf").read_bytes())
     response = await api.client.post(DOCUMENTS, files=files, headers=auth(owner))
     assert response.status_code == 202, response.text
     status = await api.client.get(response.json()["status_url"], headers=auth(owner))
@@ -328,7 +328,7 @@ async def test_received_files_are_removed(
     await api.client.post(DOCUMENTS, files=sample_file(), headers=auth(owner))
     await api.client.post(DOCUMENTS, files=sample_file(), headers=auth(owner))  # duplicate
     await api.client.post(DOCUMENTS, files=sample_file("unsupported.docx"), headers=auth(owner))
-    big = {"file": ("big.pdf", b"x" * (MAX_UPLOAD + 1), "x/y")}
+    big = file_part("big.pdf", b"x" * (MAX_UPLOAD + 1))
     await api.client.post(DOCUMENTS, files=big, headers=auth(owner))
     assert list(tmp_path.iterdir()) == []
 
@@ -356,7 +356,7 @@ async def test_others_see_a_document_only_through_a_share_once_green(api: Api) -
     for path in (url, f"{url}/log"):
         missing = await api.client.get(path, headers=auth(stranger))
         assert missing.status_code == 404
-        assert missing.headers["content-type"] == PROBLEM
+        assert missing.headers["content-type"] == PROBLEM_JSON
 
 
 async def test_the_text_is_read_in_pieces(api: Api) -> None:
@@ -542,7 +542,7 @@ async def test_reprocess_validates_the_step(api: Api) -> None:
     for body in ({"from_node": "receive"}, {"from_node": "nope"}, {}):
         invalid = await api.client.post(f"{url}/reprocess", json=body, headers=auth(owner))
         assert invalid.status_code == 422, body
-        assert invalid.headers["content-type"] == PROBLEM
+        assert invalid.headers["content-type"] == PROBLEM_JSON
         assert "from_node" in invalid.json()["detail"]
     misspelt = await api.client.post(
         f"{url}/reprocess", json={"from_node": "parse", "frm_node": "ocr"}, headers=auth(owner)
@@ -602,7 +602,7 @@ async def test_unexpected_errors_are_problems_without_details(
     async with api.new_client(raise_app_exceptions=False) as client:
         response = await client.get(f"{DOCUMENTS}/{UUID(int=1)}", headers=auth(owner))
     assert response.status_code == 500
-    assert response.headers["content-type"] == PROBLEM
+    assert response.headers["content-type"] == PROBLEM_JSON
     assert response.json()["detail"] == "an unexpected error occurred"
     assert "secret" not in response.text
 
@@ -612,7 +612,7 @@ async def test_uploads_have_their_own_limit() -> None:
     content = b"%PDF-1.7\n%" + b"0" * (2 * 1024 * 1024 - 64 * 1024) + b"\n%%EOF\n"
     async with api_with(max_upload=2 * 1024 * 1024) as api:
         owner = await api.admin()
-        files = {"file": ("big.pdf", content, "application/pdf")}
+        files = file_part("big.pdf", content)
         response = await api.client.post(DOCUMENTS, files=files, headers=auth(owner))
     assert response.status_code == 202, response.text
 

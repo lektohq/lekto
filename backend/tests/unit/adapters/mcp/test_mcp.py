@@ -20,6 +20,7 @@ from lekto.adapters.inbound.limits import MAX_SELECTED
 from lekto.adapters.inbound.mcp.names import OTHER_SPACE
 from lekto.adapters.inbound.mcp.server import instructions
 from lekto.adapters.inbound.mcp.tools.trash import span
+from lekto.adapters.inbound.problems import PROBLEM_JSON
 from lekto.adapters.inbound.rest import PREFIX
 from lekto.adapters.inbound.schemas import MAX_POSITION
 from lekto.core.domain.classification import FieldCheck, checks_to_json
@@ -155,7 +156,7 @@ async def test_without_a_valid_token_the_answer_is_401(api: Api, headers: dict[s
     response = await ask_for_tools(api.client, headers)
     assert response.status_code == 401
     assert response.headers["www-authenticate"] == "Bearer"
-    assert response.headers["content-type"].startswith("application/problem+json")
+    assert response.headers["content-type"].startswith(PROBLEM_JSON)
 
 
 @pytest.mark.parametrize("actor", ["expired_token", "revoked_token", "deactivated"])

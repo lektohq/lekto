@@ -10,7 +10,7 @@ from uuid import UUID
 
 import pytest
 
-from lekto.adapters.inbound.problems import MAX_INPUT_ERRORS
+from lekto.adapters.inbound.problems import MAX_INPUT_ERRORS, PROBLEM_JSON
 from lekto.adapters.inbound.rest import PREFIX
 from lekto.adapters.inbound.rest.account import LOGIN_MAX_BODY
 from lekto.core.domain.ids import DocumentId, new_id
@@ -1235,7 +1235,7 @@ async def test_bodies_without_length_are_bounded_while_read(api: Api) -> None:
         headers={**auth(user), "content-type": "application/json"},
     )
     assert response.status_code == 413
-    assert response.headers["content-type"] == "application/problem+json"
+    assert response.headers["content-type"] == PROBLEM_JSON
     assert response.json()["detail"] == "the request body is larger than 1048576 bytes"
 
 
