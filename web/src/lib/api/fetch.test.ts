@@ -26,6 +26,7 @@ function hooks(overrides: Partial<SessionHooks> = {}): SessionHooks {
 		csrfToken: () => 'token-1',
 		refreshCsrfToken: vi.fn(async () => 'token-2'),
 		unauthorized: vi.fn(),
+		rightRefused: vi.fn(),
 		...overrides
 	};
 }
@@ -125,6 +126,39 @@ describe('apiFetch', () => {
 
 		expect(response.status).toBe(403);
 		expect(fetchMock).toHaveBeenCalledOnce();
+	});
+
+	it.each(['right_missing', 'admins_only'])('reports a call refused with %s', async (code) => {
+		const session = hooks();
+		setSessionHooks(session);
+		const refused = () => json({ status: 403, reason: { code, params: {} } }, 403);
+		fetchMock.mockImplementation(async () => refused());
+
+		const response = await apiFetch(new Request(`${ORIGIN}/api/v1/mailboxes`));
+		expect(session.rightRefused).toHaveBeenCalledOnce();
+		// The caller still reads the reason.
+		expect((await response.json()).reason.code).toBe(code);
+
+		await apiFetch(new Request(`${ORIGIN}/api/v1/mailboxes`, { method: 'POST', body: '{}' }));
+		expect(session.rightRefused).toHaveBeenCalledTimes(2);
+		expect(session.refreshCsrfToken).not.toHaveBeenCalled();
+
+		// The answer to the retry counts, too.
+		fetchMock.mockResolvedValueOnce(stale());
+		await apiFetch(new Request(`${ORIGIN}/api/v1/mailboxes`, { method: 'POST', body: '{}' }));
+		expect(session.rightRefused).toHaveBeenCalledTimes(3);
+	});
+
+	it('reports no right for another refusal', async () => {
+		const session = hooks();
+		setSessionHooks(session);
+		fetchMock.mockResolvedValueOnce(
+			json({ status: 403, reason: { code: 'editors_only', params: {} } }, 403)
+		);
+		await apiFetch(new Request(`${ORIGIN}/api/v1/spaces`, { method: 'POST', body: '{}' }));
+		fetchMock.mockResolvedValueOnce(new Response('Forbidden', { status: 403 }));
+		await apiFetch(new Request(`${ORIGIN}/api/v1/spaces`));
+		expect(session.rightRefused).not.toHaveBeenCalled();
 	});
 
 	it('reports an expired session', async () => {
