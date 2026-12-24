@@ -60,11 +60,11 @@ from lekto.core.domain.facts import (
 )
 from lekto.core.domain.fields import (
     MAX_SUMMED_FIELDS,
-    SORTABLE_TYPES,
     SUMMED_TYPES,
     FieldDefinition,
     FieldType,
     FieldValue,
+    sortable,
 )
 from lekto.core.domain.filters import FilterCondition, Without
 from lekto.core.domain.first_runs import Decision
@@ -360,11 +360,8 @@ def _number_shown(user: User, fact: DocumentFact) -> bool:
 
 async def _check_sortable(uow: UnitOfWork, order: DocumentOrder) -> None:
     """ValidationError if `order` sorts by a field that is missing or of another type than
-    `SORTABLE_TYPES`."""
-    if order.field is None:
-        return
-    definition = await uow.fields.find(order.field)
-    if definition is None or definition.data_type not in SORTABLE_TYPES:
+    one a list sorts by (`sortable`)."""
+    if order.field is not None and not sortable(await uow.fields.find(order.field)):
         raise ValidationError(because(ReasonCode.SORT_FIELD_INVALID))
 
 

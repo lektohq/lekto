@@ -18,7 +18,7 @@ from zoneinfo import ZoneInfo
 
 from lekto.core.domain.changes import UNSET
 from lekto.core.domain.errors import ConflictError, NotFoundError, ValidationError
-from lekto.core.domain.fields import SORTABLE_TYPES, FieldDefinition, FieldType, holds_dates
+from lekto.core.domain.fields import FieldDefinition, holds_dates, is_date, sortable
 from lekto.core.domain.filters import lens_ids
 from lekto.core.domain.ids import FieldId, LensId
 from lekto.core.domain.lenses import Grouping, Lens, LensChanges, LensFilter
@@ -161,13 +161,9 @@ def _check_fields(lens: Lens, definitions: dict[FieldId, FieldDefinition]) -> No
     for id in lens.card_field_ids:
         if id not in definitions:
             raise ValidationError(because(ReasonCode.CARD_FIELD_UNKNOWN, id=str(id)))
-    due = None if lens.due_field_id is None else definitions.get(lens.due_field_id)
-    if lens.due_field_id is not None and (due is None or due.data_type is not FieldType.DATE):
+    if lens.due_field_id is not None and not is_date(definitions.get(lens.due_field_id)):
         raise ValidationError(because(ReasonCode.DUE_FIELD_NOT_DATE))
-    sorted_by = None if lens.sort_field_id is None else definitions.get(lens.sort_field_id)
-    if lens.sort_field_id is not None and (
-        sorted_by is None or sorted_by.data_type not in SORTABLE_TYPES
-    ):
+    if lens.sort_field_id is not None and not sortable(definitions.get(lens.sort_field_id)):
         raise ValidationError(because(ReasonCode.SORT_FIELD_INVALID))
     if _ranged(lens.filter) and not _dated(lens.filter, definitions):
         raise ValidationError(because(ReasonCode.FIELD_FILTER_NOT_DATED))
@@ -235,17 +231,15 @@ class _Existing:
             field_to=filter.field_to if _dated(filter, self.fields) else None,
             facts=tuple(item for item in filter.facts if self.admin or not of_a_person(item)),
         )
-        due = self.fields.get(lens.due_field_id) if lens.due_field_id else None
-        due_kept = due is not None and due.data_type is FieldType.DATE
-        sorted_by = self.fields.get(lens.sort_field_id) if lens.sort_field_id else None
-        sort_kept = sorted_by is not None and sorted_by.data_type in SORTABLE_TYPES
+        due_kept = lens.due_field_id is not None and is_date(self.fields.get(lens.due_field_id))
+        sort_kept = lens.sort_field_id is None or sortable(self.fields.get(lens.sort_field_id))
         changes = LensChanges(
             filter=kept if kept != filter else UNSET,
             card_field_ids=tuple(id for id in lens.card_field_ids if id in self.fields),
             due_field_id=UNSET if due_kept or lens.due_field_id is None else None,
             grouping=Grouping.NONE if lens.grouping is Grouping.DUE and not due_kept else UNSET,
-            sort=None if lens.sort_field_id is not None and not sort_kept else UNSET,
-            sort_field_id=None if lens.sort_field_id is not None and not sort_kept else UNSET,
+            sort=UNSET if sort_kept else None,
+            sort_field_id=UNSET if sort_kept else None,
         )
         pruned = replace(lens)
         pruned.change(changes, now=lens.updated_at)

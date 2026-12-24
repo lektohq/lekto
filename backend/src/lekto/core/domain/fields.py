@@ -372,6 +372,16 @@ def holds_dates(field: FieldDefinition | None) -> bool:
     return field is not None and field.data_type in DATED_TYPES
 
 
+def is_date(field: FieldDefinition | None) -> bool:
+    """Whether `field` is there and holds a day: only such a field is the deadline of a lens."""
+    return field is not None and field.data_type is FieldType.DATE
+
+
+def sortable(field: FieldDefinition | None) -> bool:
+    """Whether `field` is there and a list sorts by it (`SORTABLE_TYPES`)."""
+    return field is not None and field.data_type in SORTABLE_TYPES
+
+
 # --- values as JSON ----------------------------------------------------------------------
 
 
