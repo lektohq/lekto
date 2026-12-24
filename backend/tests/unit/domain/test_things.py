@@ -17,6 +17,7 @@ from lekto.core.domain.mail import MailAction
 from lekto.core.domain.master_data import TagScope
 from lekto.core.domain.reasons import PARAMETERS, ReasonCode, Thing, because
 from lekto.core.services.documents import DocumentFile
+from tests.source_files import python_files
 
 SOURCES = Path(lekto.__file__).parent
 THINGS = {thing.value for thing in Thing}
@@ -109,7 +110,7 @@ WAYS = [
 def _nouns_in_code() -> list[dict[str, str]]:
     """Every noun written as a text in the code, with a place it stands at, for each way."""
     found: list[dict[str, str]] = [{} for _ in WAYS]
-    for path in sorted(SOURCES.rglob("*.py")):
+    for path in python_files(SOURCES, at_least=400):
         place = path.relative_to(SOURCES).as_posix()
         if place in NO_NOUN_FILES:
             continue
