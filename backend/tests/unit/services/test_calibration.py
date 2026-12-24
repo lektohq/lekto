@@ -17,6 +17,7 @@ from lekto.adapters.inbound.evaluation.calibration_report import (
 from lekto.adapters.outbound.memory import (
     FakeClassifier,
 )
+from lekto.core.domain.classifier import Target
 from lekto.core.domain.documents import Document
 from lekto.core.domain.ids import ContactId, DocumentTypeId, TagId, new_id
 from lekto.core.domain.json_value import JsonObject, JsonValue
@@ -32,7 +33,6 @@ from lekto.core.services.calibration import (
     Curve,
     NeighboursFailingError,
     Step,
-    Target,
     _step,
 )
 from lekto.core.services.classification.signals import abstained

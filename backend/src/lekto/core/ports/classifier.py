@@ -8,7 +8,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from lekto.core.domain.classifier import ClassCounts
+from lekto.core.domain.classifier import ClassCounts, Target
 from lekto.core.domain.ids import ContactId, DocumentTypeId, TagId
 from lekto.core.domain.json_value import JsonObject
 
@@ -27,6 +27,22 @@ class TrainingExample:
     topic: TagId | None = None
     space: str | None = None
     labelled: bool = True
+
+    def label(self, target: Target) -> ContactId | DocumentTypeId | TagId | str | None:
+        """What a person said the document is of `target` (not the tags, which are many); None
+        if they said nothing of it, or that it has none."""
+        if target is Target.SPACE:
+            return self.space
+        if not self.labelled:
+            return None
+        match target:
+            case Target.CONTACT:
+                return self.contact
+            case Target.DOCUMENT_TYPE:
+                return self.document_type
+            case Target.TOPIC:
+                return self.topic
+        raise ValueError(f"no single label: {target}")
 
 
 @dataclass(frozen=True)
@@ -47,6 +63,20 @@ class Prediction:
     tags: Mapping[TagId, float] = field(default_factory=dict)
     topics: Sequence[tuple[TagId, float]] = ()
     spaces: Sequence[tuple[str, float]] = ()  # by label, as `TrainingExample.space`
+
+    def best(self, target: Target) -> tuple[ContactId | DocumentTypeId | TagId | str, float] | None:
+        """The class of `target` it names first, with its probability; None if it knows none.
+        Not the tags, of which it names each on its own."""
+        match target:
+            case Target.CONTACT:
+                return next(iter(self.contacts), None)
+            case Target.DOCUMENT_TYPE:
+                return next(iter(self.document_types), None)
+            case Target.TOPIC:
+                return next(iter(self.topics), None)
+            case Target.SPACE:
+                return next(iter(self.spaces), None)
+        raise ValueError(f"no single class: {target}")
 
     @property
     def known_contacts(self) -> frozenset[ContactId]:

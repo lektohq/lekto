@@ -2,6 +2,7 @@
 
 from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime
+from enum import StrEnum
 
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.ids import ClassifierModelId, new_id
@@ -29,6 +30,16 @@ MIN_CLASSES = 2
 """The classes a target needs to be learned."""
 
 
+class Target(StrEnum):
+    """What a classifier learns, each on its own."""
+
+    CONTACT = "contact"
+    DOCUMENT_TYPE = "document_type"
+    TOPIC = "topic"
+    SPACE = "space"
+    TAGS = "tags"
+
+
 @dataclass(frozen=True, kw_only=True)
 class ClassCounts:
     """How many classes of each target a model learned, so can name."""
@@ -49,7 +60,8 @@ class ClassCounts:
 @dataclass(frozen=True, kw_only=True)
 class Accuracy:
     """How well a model trained without the `tested` examples held out names theirs: the share
-    whose contact and whose type it names first; None where none of them has one."""
+    whose contact and whose type it names first, of those that have one (the model always names
+    one, so an example without says nothing of it); None where none has one."""
 
     tested: int
     contact: float | None

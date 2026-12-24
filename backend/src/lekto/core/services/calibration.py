@@ -17,10 +17,10 @@ from bisect import bisect_right
 from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from enum import StrEnum
 
+from lekto.core.domain.classifier import Target
 from lekto.core.domain.verdict import Neighbour, majority, most, voting
-from lekto.core.ports.classifier import Prediction, TrainingExample
+from lekto.core.ports.classifier import TrainingExample
 from lekto.core.services.classification.signals import (
     NeighboursSignal,
     abstained_reason,
@@ -41,14 +41,6 @@ SIMILARITY_STEPS = (0.0, *CLASSIFIER_STEPS)
 
 ENOUGH = 20
 """The fewest values a step must name for its share to count towards a suggestion."""
-
-
-class Target(StrEnum):
-    CONTACT = "contact"
-    DOCUMENT_TYPE = "document_type"
-    TOPIC = "topic"
-    SPACE = "space"
-    TAGS = "tags"
 
 
 @dataclass(frozen=True)
@@ -120,19 +112,11 @@ GIVE_UP = 10
 """Failures in a row of looking for similar documents after which the calibration stops."""
 
 _NOTHING = "nothing"
-"""What a confirmed document without a contact or type is: a value a signal names for it is
-wrong."""
+"""What a confirmed document without a contact or type is: a value a signal names for it from a
+threshold on is wrong."""
 
-
-@dataclass(frozen=True)
-class _Truth:
-    contact: object
-    document_type: object
-    topic: object
-    tags: frozenset[object] = frozenset()
-
-    def of(self, target: Target) -> object:
-        return getattr(self, target.value)
+type _Near = tuple[TrainingExample, tuple[Neighbour, ...]]
+"""A held-out document and the similar ones found for it."""
 
 
 class CalibrationService:
@@ -149,7 +133,7 @@ class CalibrationService:
         held, examples = await self._classifier.held_out()
         if not held:
             return None
-        found: list[tuple[_Truth, tuple[Neighbour, ...]]] = []
+        found: list[_Near] = []
         unavailable = failing = 0
         abstained: Counter[str] = Counter()
         labelled = [item for item in held if item.example.labelled]
@@ -175,7 +159,7 @@ class CalibrationService:
                     if reason is not None:
                         abstained[reason.code.value] += 1
                     else:
-                        found.append((_truth(item.example), neighbours_view(result.output) or ()))
+                        found.append((item.example, neighbours_view(result.output) or ()))
                 if progress is not None:
                     progress(done, len(labelled))
         searched = self._neighbours is not None
@@ -208,38 +192,19 @@ class CalibrationService:
         )
 
 
-def _truth(example: TrainingExample) -> _Truth:
-    """What a person said the document is; one without a contact or type is `_NOTHING` of it
-    (not so for a topic)."""
-    return _Truth(
-        _NOTHING if example.contact is None else example.contact,
-        _NOTHING if example.document_type is None else example.document_type,
-        example.topic,
-        frozenset(example.tags),
-    )
-
-
 def _label(example: TrainingExample, target: Target) -> object:
-    """What a person said the document is; None where it teaches nothing of `target`."""
-    if target is Target.SPACE:
-        return example.space
-    return _truth(example).of(target) if example.labelled else None
-
-
-def _best(prediction: Prediction, target: Target) -> tuple[object, float] | None:
-    ranking: Sequence[tuple[object, float]] = {
-        Target.CONTACT: prediction.contacts,
-        Target.DOCUMENT_TYPE: prediction.document_types,
-        Target.TOPIC: prediction.topics,
-        Target.SPACE: prediction.spaces,
-    }[target]
-    return (ranking[0][0], ranking[0][1]) if ranking else None
+    """What a person said the document is; one without a contact or type is `_NOTHING` of it
+    (not so for a topic). None where it teaches nothing of `target`."""
+    label = example.label(target)
+    if label is None and example.labelled and target in (Target.CONTACT, Target.DOCUMENT_TYPE):
+        return _NOTHING
+    return label
 
 
 def _classifier_curve(held: Sequence[HeldOut], target: Target) -> Curve:
     """The classifier names its best class from the threshold on (`verdict._top`)."""
     answers = [
-        (wanted, _best(item.prediction, target))
+        (wanted, item.prediction.best(target))
         for item in held
         if (wanted := _label(item.example, target)) is not None
     ]
@@ -286,12 +251,12 @@ def _carried(neighbour: Neighbour, target: Target) -> object:
     }[target]
 
 
-def _neighbours_curve(
-    found: Sequence[tuple[_Truth, tuple[Neighbour, ...]]], target: Target
-) -> Curve:
+def _neighbours_curve(found: Sequence[_Near], target: Target) -> Curve:
     """The neighbours at least as similar as each step name the value a majority of them
     carries (two at least, more than half; for a contact, no other carried by two)."""
-    answers = [(truth.of(target), near) for truth, near in found if truth.of(target) is not None]
+    answers = [
+        (wanted, near) for example, near in found if (wanted := _label(example, target)) is not None
+    ]
     steps = []
     for least in SIMILARITY_STEPS:
         named = right = 0
@@ -306,30 +271,30 @@ def _neighbours_curve(
     return Curve(target, len(answers), tuple(steps))
 
 
-def _neighbours_tags(found: Sequence[tuple[_Truth, tuple[Neighbour, ...]]]) -> Curve:
+def _neighbours_tags(found: Sequence[_Near]) -> Curve:
     """The neighbours that vote at each step name every tag most of them carry (`most`)."""
     steps = []
     for least in SIMILARITY_STEPS:
         named = right = 0
-        for truth, near in found:
+        for example, near in found:
             kept = voting(near, least)
             votes = Counter(tag for item in kept for tag in item.tags)
             for tag, count in votes.items():
                 if most(count, len(kept)):
                     named += 1
-                    right += tag in truth.tags
+                    right += tag in example.tags
         steps.append(Step(least, named, right))
-    return Curve(Target.TAGS, sum(len(truth.tags) for truth, _ in found), tuple(steps))
+    return Curve(Target.TAGS, sum(len(example.tags) for example, _ in found), tuple(steps))
 
 
-def _votes(found: Sequence[tuple[_Truth, tuple[Neighbour, ...]]], target: Target) -> Curve:
+def _votes(found: Sequence[_Near], target: Target) -> Curve:
     """How often one neighbour carries the held-out document's value of `target`, by its
     similarity: a step per 0.05 from 0.50 up, and one (`0.0`) for those below."""
     counted: Counter[float] = Counter()
     carrying: Counter[float] = Counter()
     tested = 0
-    for truth, near in found:
-        wanted = truth.of(target)
+    for example, near in found:
+        wanted = _label(example, target)
         if wanted is None:
             continue
         tested += 1

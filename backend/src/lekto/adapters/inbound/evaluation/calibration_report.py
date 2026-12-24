@@ -7,8 +7,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from math import floor
 
+from lekto.core.domain.classifier import Target
 from lekto.core.domain.verdict import ClassifierThresholds
-from lekto.core.services.calibration import ENOUGH, TARGET, Calibration, Curve, Step, Target
+from lekto.core.services.calibration import ENOUGH, TARGET, Calibration, Curve, Step
 
 _TITLES = {
     Target.CONTACT: "Contact",
