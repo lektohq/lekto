@@ -9,7 +9,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-composition.md`.
 import logging
 
 from lekto.composition.errors import ConfigurationError
-from lekto.composition.settings import Settings
+from lekto.composition.settings import Settings, named, variable_of
 from lekto.core.domain.errors import ConflictError, ValidationError
 from lekto.core.services.users import UserService
 
@@ -26,8 +26,11 @@ async def ensure_first_admin(users: UserService, settings: Settings) -> None:
             settings.admin_username, settings.admin_password.get_secret_value()
         )
     except ConflictError as error:
-        raise ConfigurationError(f"LEKTO_ADMIN_USERNAME: {error}") from None
+        raise ConfigurationError(f"{named('admin_username')}: {error}") from None
     except ValidationError as error:
-        raise ConfigurationError(f"LEKTO_ADMIN_PASSWORD: {error}") from None
+        raise ConfigurationError(f"{named('admin_password')}: {error}") from None
     if created is None:
-        log.info("an admin exists; LEKTO_ADMIN_USERNAME and LEKTO_ADMIN_PASSWORD are ignored")
+        log.info(
+            f"an admin exists; {variable_of('admin_username')} and "
+            f"{variable_of('admin_password')} are ignored"
+        )

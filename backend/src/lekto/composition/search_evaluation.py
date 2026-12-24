@@ -38,7 +38,7 @@ from lekto.composition.container import (
 )
 from lekto.composition.errors import ConfigurationError
 from lekto.composition.evaluation import build_environment, fake_model_for, slug
-from lekto.composition.settings import Settings, reported
+from lekto.composition.settings import Settings, named, reported
 from lekto.core.ports.llm import LanguageModel
 from lekto.core.ports.search_index import SearchIndex
 from lekto.core.services.indexing import IndexingService
@@ -186,7 +186,9 @@ def _backends(
         name = WORDS if embeddings is None else embeddings.model
         return [Backend(name, embeddings, memory)], "memory", "in memory", []
     if settings.meilisearch_url is None:
-        raise ConfigurationError("LEKTO_MEILISEARCH_URL is not set; use --fake or configure it")
+        raise ConfigurationError(
+            f"{named('meilisearch_url')} is not set; use --fake or configure it"
+        )
     if words_only:
         return (
             [Backend(WORDS, None, _meilisearch(settings))],
@@ -195,12 +197,14 @@ def _backends(
             [],
         )
     if settings.embedding_base_url is None:
-        raise ConfigurationError("LEKTO_EMBEDDING_BASE_URL is not set; use --fake or configure it")
+        raise ConfigurationError(
+            f"{named('embedding_base_url')} is not set; use --fake or configure it"
+        )
     names = list(
         dict.fromkeys(models or ([settings.embedding_model] if settings.embedding_model else []))
     )
     if not names:
-        raise ConfigurationError("no model: pass --models or set LEKTO_EMBEDDING_MODEL")
+        raise ConfigurationError(f"no model: pass --models or set {named('embedding_model')}")
     meilisearch = _meilisearch(settings)
     clients = [
         openai_embeddings(settings.model_copy(update={"embedding_model": name})) for name in names

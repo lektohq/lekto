@@ -55,12 +55,13 @@ from lekto.composition.search_evaluation import (
 from lekto.composition.settings import (
     API_ROLES,
     CONFIG_FILE_VARIABLE,
-    ENV_PREFIX,
     ONE_API_ONLY,
     WORKER_ROLES,
     Settings,
     find_unknown_variables,
     load_settings,
+    named,
+    variable_of,
 )
 from lekto.composition.train import run_training
 from lekto.composition.worker import run_worker
@@ -113,10 +114,10 @@ def main(argv: Sequence[str] = ()) -> int:
         **settings.describe(),
     )
     for name in settings.ignored:
-        variable = ENV_PREFIX + name.upper()
+        variable = variable_of(name)
         selector = ONE_API_ONLY[name][0]
-        chosen = f"{ENV_PREFIX}{selector.upper()}={getattr(settings, selector)}"
-        log.warning(f"{variable} does not apply to {chosen} and is ignored", variable=variable)
+        chosen = named(selector, getattr(settings, selector))
+        log.warning(f"{named(name)} does not apply to {chosen} and is ignored", variable=variable)
     for variable, host in external_endpoints(settings).items():
         log.warning(
             f"document content is sent to {host}, outside the local network",
@@ -132,7 +133,7 @@ def main(argv: Sequence[str] = ()) -> int:
 
     if command in SERVICES and settings.role not in SERVICES[command]:
         log.error(
-            f"the {command} does not run with LEKTO_ROLE={settings.role}",
+            f"the {command} does not run with {named('role', settings.role)}",
             command=command,
             role=settings.role,
         )
@@ -147,7 +148,7 @@ def public_key_of(private: str) -> str:
 def _vapid_key() -> int:
     """A new key for web push, as the line of an environment file, and its public key."""
     private = new_private_key()
-    print(f"LEKTO_PUSH_VAPID_PRIVATE_KEY={private}")
+    print(f"{variable_of('push_vapid_private_key')}={private}")
     print(f"# public key (browsers get it from GET /api/v1/push): {public_key_of(private)}")
     return 0
 
@@ -198,7 +199,9 @@ HELP: Mapping[str, str] = {
     "reparse": "queue reading the text of every document again",
     "train": "train the classifier from the confirmed documents now",
     "calibrate": "measure the classifier's thresholds and the neighbours' least similarities",
-    "vapid-key": "print a new VAPID key for notifications (LEKTO_PUSH_VAPID_PRIVATE_KEY)",
+    "vapid-key": (
+        f"print a new VAPID key for notifications ({variable_of('push_vapid_private_key')})"
+    ),
     "presets": "check preset files as lektohq/lekto-presets holds them (presets check DIR)",
 }
 ENV_FILE = (
@@ -207,7 +210,7 @@ ENV_FILE = (
 )
 CONFIG = (
     "the configuration file (YAML, TOML or JSON) for what the environment does not set; "
-    "instead of LEKTO_CONFIG_FILE"
+    f"instead of {CONFIG_FILE_VARIABLE}"
 )
 
 
@@ -316,9 +319,9 @@ def _check(settings: Settings, arguments: argparse.Namespace) -> int:
     for name in IMAGE_SETTINGS:
         value = str(getattr(settings, name))
         if "\n" in value or "\r" in value:
-            print(f"LEKTO_{name.upper()} must be a single line", file=sys.stderr)
+            print(f"{variable_of(name)} must be a single line", file=sys.stderr)
             return 1
-        lines.append(f"LEKTO_{name.upper()}={value}")
+        lines.append(f"{variable_of(name)}={value}")
     print("\n".join(lines))
     return 0
 
@@ -424,7 +427,7 @@ async def _fetch_logos(services: Services) -> int:
         return await services.logos.request_all()
     except LogoFetchDisabledError as error:
         raise ConfigurationError(
-            f"{error}: set LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED=true"
+            f"{error}: set {named('master_data_contact_logo_fetch_enabled', 'true')}"
         ) from None
 
 

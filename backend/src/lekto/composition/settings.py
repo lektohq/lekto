@@ -543,12 +543,12 @@ class Settings(BaseSettings):
         if self.db_ssl_root_cert is not None:
             if self.db_ssl_mode not in ("verify-ca", "verify-full"):
                 problems.append(
-                    f"{_named('db_ssl_root_cert')} needs "
-                    f"{_named('db_ssl_mode', 'verify-ca or verify-full')}: only those check the "
+                    f"{named('db_ssl_root_cert')} needs "
+                    f"{named('db_ssl_mode', 'verify-ca or verify-full')}: only those check the "
                     "server's certificate"
                 )
             if not self.db_ssl_root_cert.is_file():
-                problems.append(f"{_named('db_ssl_root_cert')}: no file at {self.db_ssl_root_cert}")
+                problems.append(f"{named('db_ssl_root_cert')}: no file at {self.db_ssl_root_cert}")
         if self.storage_type == "s3":
             problems += _missing(
                 self,
@@ -564,12 +564,12 @@ class Settings(BaseSettings):
             and self.api_forwarded_allow_ips is None
         ):
             problems.append(
-                f"{_named('api_forwarded_allow_ips')} is required with "
-                f"{_named('session_cookie_secure', 'true')}: secure cookies need a TLS-terminating "
+                f"{named('api_forwarded_allow_ips')} is required with "
+                f"{named('session_cookie_secure', 'true')}: secure cookies need a TLS-terminating "
                 "proxy in front of Lekto; name its address "
                 "(`*` only if the proxy sets X-Forwarded-For itself, replacing what clients "
                 "send). For development over plain HTTP set "
-                f"{_named('session_cookie_secure', 'false')}"
+                f"{named('session_cookie_secure', 'false')}"
             )
         if (
             self.role in API_ROLES
@@ -577,38 +577,38 @@ class Settings(BaseSettings):
             and not (self.ui_dir / "index.html").is_file()
         ):
             problems.append(
-                f"{_named('ui_dir')}: no index.html in {self.ui_dir}; point it at the built web UI "
+                f"{named('ui_dir')}: no index.html in {self.ui_dir}; point it at the built web UI "
                 "or leave it unset to serve the API only"
             )
         if self.secret_key is None:
             # The API encrypts TOTP and webhook secrets, the worker decrypts the latter to sign.
-            problems.append(f"{_named('secret_key')} is required")
+            problems.append(f"{named('secret_key')} is required")
         if self.secret_key is not None:
             try:
                 key = decode_key(self.secret_key.get_secret_value())
             except ValueError as error:
                 problems.append(
-                    f"{_named('secret_key')}: {error}; create one with `openssl rand -base64 32`"
+                    f"{named('secret_key')}: {error}; create one with `openssl rand -base64 32`"
                 )
             else:
                 if self.session_cookie_secure and key == decode_key(DEVELOPMENT_SECRET_KEY):
                     problems.append(
-                        f"{_named('secret_key')} is the development key from the repository; "
+                        f"{named('secret_key')} is the development key from the repository; "
                         "create one with `openssl rand -base64 32`"
                     )
         if (self.admin_username is None) != (self.admin_password is None):
             problems.append(
-                f"{_named('admin_username')} and {_named('admin_password')} must be set together"
+                f"{named('admin_username')} and {named('admin_password')} must be set together"
             )
         if self.session_max_age < self.session_idle_timeout:
             problems.append(
-                f"{_named('session_max_age')} must not be shorter than "
-                f"{_named('session_idle_timeout')}"
+                f"{named('session_max_age')} must not be shorter than "
+                f"{named('session_idle_timeout')}"
             )
         problems += self._oidc_problems()
         if (self.push_vapid_private_key is None) != (self.push_subject is None):
             problems.append(
-                f"{_named('push_vapid_private_key')} and {_named('push_subject')} must be set "
+                f"{named('push_vapid_private_key')} and {named('push_subject')} must be set "
                 "together"
             )
         if self.push_vapid_private_key is not None:
@@ -616,17 +616,17 @@ class Settings(BaseSettings):
                 vapid_key_of(self.push_vapid_private_key.get_secret_value())
             except ValueError:
                 problems.append(
-                    f"{_named('push_vapid_private_key')}: not a VAPID private key (32 bytes, "
+                    f"{named('push_vapid_private_key')}: not a VAPID private key (32 bytes, "
                     "base64url); create one with `lekto vapid-key`"
                 )
         for prefix in ("llm", "embedding", "vision"):
             url, model = f"{prefix}_base_url", f"{prefix}_model"
             if (getattr(self, url) is None) != (getattr(self, model) is None):
-                problems.append(f"{_named(url)} and {_named(model)} must be set together")
+                problems.append(f"{named(url)} and {named(model)} must be set together")
         if self.vision_read != "request" and self.vision_base_url is None:
             problems.append(
-                f"{_named('vision_read', self.vision_read)} needs a vision language model "
-                f"({_named('vision_base_url')} and {_named('vision_model')})"
+                f"{named('vision_read', self.vision_read)} needs a vision language model "
+                f"({named('vision_base_url')} and {named('vision_model')})"
             )
         if (
             self.meilisearch_url is not None
@@ -634,14 +634,14 @@ class Settings(BaseSettings):
             and self.embedding_dimensions is None
         ):
             problems.append(
-                f"{_named('embedding_dimensions')} is required with {_named('meilisearch_url')} "
-                f"and {_named('embedding_base_url')}: the search index is set up for vectors of "
+                f"{named('embedding_dimensions')} is required with {named('meilisearch_url')} "
+                f"and {named('embedding_base_url')}: the search index is set up for vectors of "
                 "that length (`bge-m3`: 1024)"
             )
         if self.master_data_contact_suggest_threshold > self.master_data_contact_match_threshold:
             problems.append(
-                f"{_named('master_data_contact_suggest_threshold')} must not be above "
-                f"{_named('master_data_contact_match_threshold')}"
+                f"{named('master_data_contact_suggest_threshold')} must not be above "
+                f"{named('master_data_contact_match_threshold')}"
             )
         if problems:
             # A ConfigurationError, not a ValueError: pydantic does not wrap it.
@@ -658,18 +658,18 @@ class Settings(BaseSettings):
         if not any(given):
             return []
         if not all(given):
-            return [f"{', '.join(_named(name) for name in names)} must be set together"]
+            return [f"{', '.join(named(name) for name in names)} must be set together"]
         problems = []
         assert self.oidc_issuer is not None
         if not re.fullmatch(r"https://[^\s/?#]+(/[^\s?#]*)?", self.oidc_issuer):
-            problems.append(f"{_named('oidc_issuer')}: must be an https URL without query")
+            problems.append(f"{named('oidc_issuer')}: must be an https URL without query")
         if "openid" not in self.oidc_scopes.split():
-            problems.append(f"{_named('oidc_scopes')}: must contain 'openid'")
+            problems.append(f"{named('oidc_scopes')}: must contain 'openid'")
         if self.public_url is None:
-            problems.append(f"{_named('public_url')} is required with OIDC (for the redirect URI)")
+            problems.append(f"{named('public_url')} is required with OIDC (for the redirect URI)")
         if self.oidc_admin_group is not None and self.oidc_groups_claim is None:
             problems.append(
-                f"{_named('oidc_admin_group')} needs {_named('oidc_groups_claim')}: the claim "
+                f"{named('oidc_admin_group')} needs {named('oidc_groups_claim')}: the claim "
                 "that names the groups"
             )
         return problems
@@ -785,7 +785,7 @@ class _SecretFileSource(PydanticBaseSettingsSource):
         environ = _given(os.environ)
         values: dict[str, Any] = {}
         for name in secret_fields(self.settings_cls):
-            variable = _env(name)
+            variable = variable_of(name)
             file_variable = variable + FILE_SUFFIX
             path = environ.get(file_variable)
             if path is None:
@@ -854,7 +854,9 @@ def read_settings_file(path: Path) -> SettingsFile:
                     problems.append(str(error))
                 secret_files[name] = value.strip()
         elif key in ENVIRONMENT_ONLY:
-            problems.append(f"{key} is set in the environment as {_env(key)}, not in the file")
+            problems.append(
+                f"{key} is set in the environment as {variable_of(key)}, not in the file"
+            )
         elif key in Settings.model_fields:
             if isinstance(value, list):
                 if key not in LIST_SEPARATORS:
@@ -914,7 +916,7 @@ def _unknown_key(key: str) -> str | None:
     if meant in ENVIRONMENT_ONLY:
         return (
             f"{key} is no setting; did you mean {meant}? It is set in the environment as "
-            f"{_env(meant)}"
+            f"{variable_of(meant)}"
         )
     return f"{key} is no setting; did you mean {meant}?"
 
@@ -957,16 +959,16 @@ def _mask_userinfo(text: str) -> str:
     return _URL_USERINFO.sub("***@", text)
 
 
-def _env(field_name: str) -> str:
+def variable_of(field_name: str) -> str:
     """The variable of a setting: `llm_max_text` is `LEKTO_LLM_MAX_TEXT`."""
     return ENV_PREFIX + field_name.upper()
 
 
-def _named(field_name: str, value: object = None) -> str:
+def named(field_name: str, value: object = None) -> str:
     """A setting as a message names it: its variable, with `=value` if one is given; while a
     configuration file is read (`LEKTO_CONFIG_FILE`) its key there too, as in
     `LEKTO_API_FORWARDED_ALLOW_IPS (api.forwarded_allow_ips in the file)` (`key_of`)."""
-    named = _env(field_name) if value is None else f"{_env(field_name)}={value}"
+    named = variable_of(field_name) if value is None else f"{variable_of(field_name)}={value}"
     if config_file_path() is None or field_name in ENVIRONMENT_ONLY:
         return named
     return f"{named} ({key_of(field_name)} in the file)"
@@ -975,14 +977,14 @@ def _named(field_name: str, value: object = None) -> str:
 def reported(settings: Settings, *field_names: str) -> dict[str, object]:
     """The values of settings under the names of their variables, for a report; a setting
     without a value as empty text."""
-    values = {_env(name): getattr(settings, name) for name in field_names}
+    values = {variable_of(name): getattr(settings, name) for name in field_names}
     return {name: "" if value is None else value for name, value in values.items()}
 
 
 def _missing(settings: Settings, selector: str, *names: str) -> list[str]:
     value = getattr(settings, selector)
     return [
-        f"{_named(name)} is required when {_named(selector, value)}"
+        f"{named(name)} is required when {named(selector, value)}"
         for name in names
         if getattr(settings, name) is None
     ]
@@ -1000,8 +1002,8 @@ def find_unknown_variables(environ: Mapping[str, str] | None = None) -> list[str
     """`LEKTO_` variables that match no setting; usually typos. The migration client's
     `LEKTO_MIGRATION_*` and the image's `LEKTO_VERSION` are left alone."""
     environ = os.environ if environ is None else environ
-    secrets = {_env(name) + FILE_SUFFIX for name in secret_fields(Settings)}
-    known = {_env(name) for name in Settings.model_fields} | secrets
+    secrets = {variable_of(name) + FILE_SUFFIX for name in secret_fields(Settings)}
+    known = {variable_of(name) for name in Settings.model_fields} | secrets
     known |= {VERSION_VARIABLE, CONFIG_FILE_VARIABLE}
     return sorted(
         key
@@ -1146,8 +1148,8 @@ def _secret_files(
     variables = _given(environ)
     found: dict[str, str] = {}
     for name in secret_fields(Settings):
-        if sources[name] == "environment" and _env(name) not in variables:
-            found[name] = variables[_env(name) + FILE_SUFFIX].strip()
+        if sources[name] == "environment" and variable_of(name) not in variables:
+            found[name] = variables[variable_of(name) + FILE_SUFFIX].strip()
         elif sources[name] == "file" and file is not None and name in file.secret_files:
             found[name] = file.secret_files[name]
     return found
@@ -1159,7 +1161,7 @@ def _sources(environ: Mapping[str, str], file: Mapping[str, str]) -> dict[str, S
     secrets = set(secret_fields(Settings))
     sources: dict[str, Source] = {}
     for name in Settings.model_fields:
-        variable = _env(name)
+        variable = variable_of(name)
         if variable in given or (name in secrets and variable + FILE_SUFFIX in given):
             sources[name] = "environment"
         else:
@@ -1178,7 +1180,7 @@ def _format(error: ValidationError, sources: Mapping[str, Source], path: Path | 
     lines: list[str] = []
     for item in error.errors():
         name = str(item["loc"][0])
-        where = f"{name} in {path}" if sources.get(name) == "file" else _env(name)
+        where = f"{name} in {path}" if sources.get(name) == "file" else variable_of(name)
         line = f"{where}: {item['msg']}"
         if name not in secrets:
             line += f" (got {_mask_userinfo(repr(item['input']))})"

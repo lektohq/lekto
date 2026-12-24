@@ -23,7 +23,7 @@ from lekto.composition.container import (
     neighbours_policy_of,
 )
 from lekto.composition.errors import ConfigurationError
-from lekto.composition.settings import Settings
+from lekto.composition.settings import Settings, named
 from lekto.core.services.calibration import Calibration, CalibrationService
 from lekto.core.services.classification.signals import NeighboursSignal
 from lekto.core.services.classifier import HOLDOUT_FROM
@@ -42,7 +42,7 @@ async def run_calibration(
 ) -> CalibrationRun:
     if settings.classifier_type == "none":
         raise ConfigurationError(
-            "LEKTO_CLASSIFIER_TYPE is none: there is no classifier to calibrate"
+            f"{named('classifier_type')} is none: there is no classifier to calibrate"
         )
     report = (output or DEFAULT_OUTPUT).resolve()
     # Before measuring: where the report goes must take it.

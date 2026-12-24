@@ -39,7 +39,7 @@ from lekto.composition.container import (
     retry_policy_of,
 )
 from lekto.composition.errors import ConfigurationError
-from lekto.composition.settings import Settings, reported
+from lekto.composition.settings import Settings, named, reported
 from lekto.core.domain.documents import Document
 from lekto.core.domain.pipeline import NODES, Node, NodeResult, Outcome
 from lekto.core.ports.llm import LanguageModel
@@ -197,7 +197,7 @@ async def run_evaluation(
     if not fake:
         if settings.llm_base_url is None:
             raise ConfigurationError(
-                "LEKTO_LLM_BASE_URL is not set; configure a model or use --fake"
+                f"{named('llm_base_url')} is not set; configure a model or use --fake"
             )
         model = language_model_of(settings)
     try:
