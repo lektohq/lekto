@@ -94,9 +94,7 @@ class MaintenanceService:
 
     async def schedule(self) -> None:
         """Make sure a cleanup is queued; due at once unless one is queued already."""
-        async with self._uow() as uow:
-            await uow.jobs.enqueue(CLEANUP_JOB, {}, run_at=self._clock.now(), dedup_key=CLEANUP_JOB)
-            await uow.commit()
+        await self._jobs.schedule(CLEANUP_JOB, self._clock.now())
 
     async def run_next_job(self) -> bool:
         """Run a due housekeeping job. Returns False if none was due."""
@@ -128,11 +126,9 @@ class MaintenanceService:
         except Exception as error:
             if await self._jobs.claim_lost(job, error):
                 return
-            log.warning(
-                "removing files failed", extra={"document_id": str(document)}, exc_info=True
+            await self._jobs.failed(
+                job, error, _REMOVE_RETRY, "removing files failed", document_id=str(document)
             )
-            run_at = _REMOVE_RETRY.next_run(job.tries, self._clock.now())
-            await self._jobs.again(job, repr(error), run_at)
             return
         log.info(
             "files of a deleted document removed",
@@ -162,14 +158,10 @@ class MaintenanceService:
                 inbox = await uow.inbox.purge(before=now - DONE_PERIOD)
                 mails = await _forget_old_mails(uow, now)
                 files = await _prune_folder_records(uow)
-                await uow.jobs.complete(job, now=now)
-                await uow.jobs.enqueue(CLEANUP_JOB, {}, run_at=next_run, dedup_key=CLEANUP_JOB)
+                await self._jobs.round_done(uow, job, next_run)
                 await uow.commit()
         except Exception as error:
-            if await self._jobs.claim_lost(job, error):
-                return
-            log.exception("cleanup failed")
-            await self._jobs.again(job, repr(error), next_run)
+            await self._jobs.round_failed(job, error, next_run, "cleanup failed")
             return
         log.info(
             "cleanup done",

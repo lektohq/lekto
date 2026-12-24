@@ -6,7 +6,10 @@ from datetime import timedelta
 
 import pytest
 
+from lekto.adapters.outbound.memory.instance import MemoryInstanceRepository
 from lekto.adapters.outbound.memory.releases import FakeReleaseFeed
+from lekto.core.domain.errors import ConcurrencyError
+from lekto.core.domain.jobs import JobStatus
 from lekto.core.domain.releases import Release
 from lekto.core.domain.rights import Actor
 from lekto.core.services.updates import FIRST_LOOK, UpdateService
@@ -51,6 +54,28 @@ async def test_it_looks_shortly_after_the_start_and_then_every_hour(world: World
     assert await builders.drain(updates) == 1
     assert (await updates.status(user)).latest == release("0.17.0")
     assert feed.asked == 2
+
+
+async def test_a_look_that_cannot_be_stored_comes_again_at_once(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A row changed meanwhile fails the look like any error: it is not left running until its
+    lease runs out."""
+    updates = service(world, FakeReleaseFeed([release("0.16.0")]))
+    await updates.schedule()
+    world.clock.advance(FIRST_LOOK)
+
+    async def changed(self: object, check: object) -> None:
+        raise ConcurrencyError("the instance was changed")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(MemoryInstanceRepository, "record_update_check", changed)
+        assert await updates.run_next_job()
+    (job,) = world.database.jobs.values()
+    assert (job.status, job.run_at) == (JobStatus.QUEUED, world.clock.now() + FIRST_LOOK)
+    world.clock.advance(FIRST_LOOK)
+    assert await builders.drain(updates) == 1
+    assert (await updates.status(Actor((await world.user()).id))).latest == release("0.16.0")
 
 
 async def test_a_failed_look_keeps_the_last_and_comes_again(

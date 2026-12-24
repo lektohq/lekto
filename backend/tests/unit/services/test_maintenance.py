@@ -105,7 +105,7 @@ async def test_a_failed_cleanup_is_tried_again_later(world: World) -> None:
     assert (job.status, job.run_at, job.last_error) == (
         JobStatus.QUEUED,
         world.clock.now() + MAINTENANCE_INTERVAL,
-        "OSError('disk full')",
+        "OSError: disk full",
     )
 
 

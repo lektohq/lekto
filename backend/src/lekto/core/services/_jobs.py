@@ -200,6 +200,29 @@ class JobRunner:
         )
         await self.again(job, reason_of(error), policy.next_run(job.tries, self._clock.now()))
 
+    async def schedule(self, kind: str, run_at: datetime) -> None:
+        """Make sure the recurring job `kind` is queued: due at `run_at`, unless one is queued
+        already."""
+        async with self._uow() as uow:
+            await uow.jobs.enqueue(kind, {}, run_at=run_at, dedup_key=kind)
+            await uow.commit()
+
+    async def round_done(self, uow: UnitOfWork, job: Job, next_run: datetime) -> None:
+        """Complete a round of a recurring job and queue the next one, in the transaction of
+        what it did."""
+        await uow.jobs.complete(job, now=self._clock.now())
+        await uow.jobs.enqueue(job.kind, {}, run_at=next_run, dedup_key=job.kind)
+
+    async def round_failed(
+        self, job: Job, error: Exception, next_run: datetime, message: str
+    ) -> None:
+        """A round of a recurring job raised `error`: logged, and the job runs again at
+        `next_run`, unless its claim was lost."""
+        if await self.claim_lost(job, error):
+            return
+        log.error(message, extra={"job_id": str(job.id), "kind": job.kind}, exc_info=error)
+        await self.again(job, reason_of(error), next_run)
+
     async def still_claimed(self, job: Job) -> bool:
         async with self._uow() as uow:
             current = await uow.jobs.get(job.id)
