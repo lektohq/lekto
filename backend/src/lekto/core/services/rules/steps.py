@@ -33,7 +33,6 @@ from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.ids import RuleId, SpaceId
 from lekto.core.domain.json_value import JsonObject, JsonValue
-from lekto.core.domain.permissions import edits_in_reach
 from lekto.core.domain.pipeline import PERSON, Node, NodeRun
 from lekto.core.domain.reasons import Reason
 from lekto.core.domain.rule_conditions import (
@@ -63,7 +62,12 @@ from lekto.core.ports.templates import TemplateRenderer
 from lekto.core.ports.unit_of_work import UnitOfWork
 from lekto.core.services._path_patterns import path_matches
 from lekto.core.services._rejudge import rejudged
-from lekto.core.services._templates import Names, document_json, rule_named, webhook_values
+from lekto.core.services._templates import (
+    Names,
+    document_json,
+    owner_values,
+    rule_named,
+)
 from lekto.core.services.relations import referred_types
 from lekto.core.services.rules.running import (
     PatternKey,
@@ -287,16 +291,12 @@ class Walker:
         """What the webhook is asked with: the document as the steps before left it, and what
         its body's template sees."""
         state = await self._after(way)
-        # As when the webhook hears of the document: its owner's rights say what it sees.
-        owner = await self.uow.users.find(webhook.owner_id)
-        space = await self.uow.spaces.get(state.space_id)
-        editor = owner is not None and edits_in_reach(owner, state, space)
         links, zone = self.run.links, self.run.zone
         names = await Names.load(self.uow)
         return TaskRequest(
             document=await document_json(names, state, links, zone=zone),
-            values=await webhook_values(
-                names, state, links, self.run.prepared.codes, zone=zone, editor=editor
+            values=await owner_values(
+                names, webhook, state, links, self.run.prepared.codes, zone=zone
             ),
             rule=rule_named(way.rule.id, way.rule.definition.name),
             steps=dict(way.steps),

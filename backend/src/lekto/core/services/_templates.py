@@ -9,12 +9,14 @@ from zoneinfo import ZoneInfo
 
 from lekto.core.domain.codes import Code
 from lekto.core.domain.documents import Document
+from lekto.core.domain.errors import MissingValueError, ValidationError
 from lekto.core.domain.fields import FieldDefinition, field_to_json
 from lekto.core.domain.ids import ContactId, DocumentTypeId, EventId, RuleId, SpaceId, TagId, UserId
 from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.links import DOCUMENT, Links
 from lekto.core.domain.master_data import Contact, DocumentType
 from lekto.core.domain.periods import local_day
+from lekto.core.domain.permissions import edits_in_reach
 from lekto.core.domain.spaces import Space, space_label
 from lekto.core.domain.templates import (
     DOCUMENT_ID,
@@ -22,11 +24,13 @@ from lekto.core.domain.templates import (
     EVENT_VALUES,
     LANE,
     LINK,
+    RULE,
     RULE_VALUES,
     TemplateValue,
     template_values,
 )
-from lekto.core.domain.webhooks import webhook_timestamp
+from lekto.core.domain.webhooks import Webhook, rendered_body, webhook_timestamp
+from lekto.core.ports.templates import TemplateRenderer
 from lekto.core.ports.unit_of_work import UnitOfWork
 from lekto.core.services._access import user_labels
 
@@ -164,6 +168,42 @@ async def webhook_values(
     if (link := document_link(links, document)) is not None:
         values[LINK] = link
     return values
+
+
+async def owner_values(
+    names: Names,
+    webhook: Webhook,
+    document: Document,
+    links: Links | None,
+    codes: Iterable[Code] = (),
+    *,
+    zone: ZoneInfo,
+) -> dict[str, TemplateValue]:
+    """The values the template of `webhook` sees of `document` as its owner sees it
+    (`webhook_values`)."""
+    owner = await names.uow.users.find(webhook.owner_id)
+    space = await names.uow.spaces.get(document.space_id)
+    editor = owner is not None and edits_in_reach(owner, document, space)
+    return await webhook_values(names, document, links, codes, zone=zone, editor=editor)
+
+
+def webhook_body(
+    templates: TemplateRenderer,
+    webhook: Webhook,
+    values: dict[str, TemplateValue],
+    rule: JsonObject | None,
+) -> bytes | str:
+    """The body the template of `webhook` makes of `values` and of `rule`, the rule that sends or
+    asks (`rule_named`); why not, if it cannot be made."""
+    assert webhook.body_template is not None
+    if rule is not None:
+        values = {**values, RULE: {key: str(value) for key, value in rule.items()}}
+    try:
+        return rendered_body(templates.render(webhook.body_template, values))
+    except MissingValueError as missing:
+        return f"the template writes a missing value: {missing.path}"
+    except (ValidationError, ValueError) as invalid:
+        return str(invalid)
 
 
 async def document_json(

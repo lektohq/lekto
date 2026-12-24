@@ -72,7 +72,7 @@ PLACES: dict[tuple[str, str], tuple[str, ...]] = {
     ("lekto.core.services.webhooks.delivery", "_owners_who_may_read"): (
         "webhooks, document.updated and document.date_reached",
     ),
-    ("lekto.core.services.webhooks.delivery", "_body"): ("a webhook's template body",),
+    ("lekto.core.services._templates", "owner_values"): ("a webhook's template body",),
     ("lekto.core.services.template_previews", "_values"): ("the template preview",),
     ("lekto.core.services._template_fields", "shown"): ("template fields",),
     ("lekto.core.services._template_fields", "computed_for"): ("template fields",),
@@ -83,9 +83,6 @@ NO_READER = {
     ("lekto.core.domain.rule_planner", "_values"): "a rule acts for the editors of its space",
     ("lekto.core.services._templates", "document_values"): "hands its caller's `editor` on",
     ("lekto.core.services._templates", "webhook_values"): "hands its caller's `editor` on",
-    ("lekto.core.services.rules.steps", "_request"): (
-        "a rule asks while the document is processed, where only its editors reach it"
-    ),
 }
 """Places that build a template's values where no reader of the document comes, and why."""
 

@@ -57,9 +57,7 @@ from zoneinfo import ZoneInfo
 
 from lekto.core.domain.codes import Code
 from lekto.core.domain.errors import (
-    MissingValueError,
     TooManyAttemptsError,
-    ValidationError,
 )
 from lekto.core.domain.events import (
     DateReached,
@@ -86,7 +84,7 @@ from lekto.core.domain.tasks import (
     Task,
     TaskStatus,
 )
-from lekto.core.domain.templates import RULE
+from lekto.core.domain.templates import DOCUMENT_ID
 from lekto.core.domain.webhooks import (
     MODEL_CALLS,
     RULE_SEND,
@@ -97,7 +95,6 @@ from lekto.core.domain.webhooks import (
     WebhookDelivery,
     event_body,
     headers_from_bytes,
-    rendered_body,
     signed_headers,
 )
 from lekto.core.ports.clock import Clock
@@ -109,7 +106,13 @@ from lekto.core.ports.webhook_sender import WebhookRequest, WebhookResponse, Web
 from lekto.core.services._access import load_actor, may_reach
 from lekto.core.services._jobs import JobRunner
 from lekto.core.services._push_queue import queue_push
-from lekto.core.services._templates import Names, document_json, event_values, webhook_values
+from lekto.core.services._templates import (
+    Names,
+    document_json,
+    event_values,
+    owner_values,
+    webhook_body,
+)
 from lekto.core.services.objects import load_codes
 from lekto.core.services.tasks.settling import end_task
 from lekto.core.services.webhooks.management import (
@@ -626,26 +629,17 @@ class WebhookDeliveryService:
                     rule=rule,
                     details=details,
                 )
-        assert webhook.body_template is not None
         values = event_values(event_id, event_type, occurred_at, details)
         if document is not None:
-            owner = await uow.users.find(webhook.owner_id)
-            space = await uow.spaces.get(document.space_id)
-            editor = owner is not None and edits_in_reach(owner, document, space)
-            values |= await webhook_values(
-                await Names.load(uow), document, self._links, codes, zone=self._zone, editor=editor
+            values |= await owner_values(
+                await Names.load(uow), webhook, document, self._links, codes, zone=self._zone
             )
         elif document_id is not None:
-            values["document_id"] = str(document_id)
-        if rule is not None:
-            values[RULE] = {key: str(value) for key, value in rule.items() if value is not None}
-        try:
-            return rendered_body(self._templates.render(webhook.body_template, values))
-        except MissingValueError as missing:
-            error = f"the template writes a missing value: {missing.path}"
-        except (ValidationError, ValueError) as invalid:
-            error = str(invalid)
-        return WebhookResponse(status_code=None, duration_ms=0, error=error)
+            values[DOCUMENT_ID] = str(document_id)
+        body = webhook_body(self._templates, webhook, values, rule)
+        if isinstance(body, bytes):
+            return body
+        return WebhookResponse(status_code=None, duration_ms=0, error=body)
 
     async def _send(
         self,

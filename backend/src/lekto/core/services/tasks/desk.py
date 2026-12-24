@@ -20,7 +20,6 @@ from typing import Protocol
 from uuid import UUID
 
 from lekto.core.domain.documents import Document
-from lekto.core.domain.errors import MissingValueError, ValidationError
 from lekto.core.domain.identity import hash_token, new_token
 from lekto.core.domain.ids import EventId, TaskId
 from lekto.core.domain.json_value import JsonObject, compact_json
@@ -28,18 +27,17 @@ from lekto.core.domain.links import TASK_RESULT, Links
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.tasks import TOKEN_PREFIX, Task, TaskKind, TaskStatus, TaskStep
-from lekto.core.domain.templates import RULE, STEPS, TASK, TASK_VALUES, TemplateValue, json_value
+from lekto.core.domain.templates import STEPS, TASK, TASK_VALUES, TemplateValue, json_value
 from lekto.core.domain.webhooks import (
     BodyFormat,
     Webhook,
     event_body,
-    rendered_body,
     webhook_timestamp,
 )
 from lekto.core.ports.identity import SecretCipher
 from lekto.core.ports.templates import TemplateRenderer
 from lekto.core.ports.unit_of_work import UnitOfWork
-from lekto.core.services._templates import event_values
+from lekto.core.services._templates import event_values, webhook_body
 from lekto.core.services.tasks.files import file_link
 from lekto.core.services.tasks.settling import end_task, wake_queue
 from lekto.core.services.webhooks.delivery import TaskRequestText, queue_task_delivery
@@ -240,22 +238,14 @@ class TaskDesk:
                 task=about,
                 steps=request.steps,
             )
-        assert webhook.body_template is not None
         values: dict[str, TemplateValue] = {
             **request.values,
             **event_values(EventId(task.id), task.kind.value, now),
             TASK: {key: str(value) for key, value in about.items()},
         }
-        if request.rule is not None:
-            values[RULE] = {key: str(value) for key, value in request.rule.items()}
         if (steps := json_value(request.steps)) is not None:
             values[STEPS] = steps
-        try:
-            return rendered_body(self._templates.render(webhook.body_template, values))
-        except MissingValueError as missing:
-            return f"the template writes a missing value: {missing.path}"
-        except (ValidationError, ValueError) as invalid:
-            return str(invalid)
+        return webhook_body(self._templates, webhook, values, request.rule)
 
 
 async def _room(uow: UnitOfWork, webhook: Webhook) -> bool:
