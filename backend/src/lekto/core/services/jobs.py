@@ -10,7 +10,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-pipeline.md`.
 """
 
 from collections import defaultdict
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
@@ -51,17 +51,13 @@ class RetryWay(StrEnum):
 
 @dataclass(frozen=True)
 class KindSummary:
-    """The jobs of a kind by state."""
+    """How many jobs of a kind stand in each state; a state without any is left out."""
 
     kind: str
-    running: int = 0
-    due: int = 0
-    planned: int = 0
-    failed: int = 0
-    done: int = 0
+    counts: Mapping[JobState, int]
 
-    def count(self, states: Collection[JobState]) -> int:
-        return sum(getattr(self, state.value) for state in states)
+    def count(self, state: JobState) -> int:
+        return self.counts.get(state, 0)
 
 
 @dataclass(frozen=True)
@@ -142,10 +138,10 @@ class JobsService:
         async with self._uow() as uow:
             await load_actor(uow, actor)
             overview = await uow.jobs.overview(now=now)
-        counts: dict[str, dict[str, int]] = defaultdict(dict)
+        counts: dict[str, dict[JobState, int]] = defaultdict(dict)
         for item in overview.counts:
-            counts[item.kind][item.state.value] = item.count
-        kinds = tuple(KindSummary(kind, **states) for kind, states in sorted(counts.items()))
+            counts[item.kind][item.state] = item.count
+        kinds = tuple(KindSummary(kind, counts[kind]) for kind in sorted(counts))
         return JobsSummary(kinds, overview.last_started, now, now - self._retention)
 
     async def list(

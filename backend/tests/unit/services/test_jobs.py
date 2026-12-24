@@ -78,13 +78,13 @@ async def test_the_summary_counts_the_jobs_by_kind_and_state(world: World) -> No
     summary = await jobs(world).summary(Actor(viewer.id))
 
     assert summary.kinds == (
-        KindSummary("contacts.logo", failed=1),
-        KindSummary("search.index", due=1, planned=1, done=1),
+        KindSummary("contacts.logo", {JobState.FAILED: 1}),
+        KindSummary("search.index", {JobState.DUE: 1, JobState.PLANNED: 1, JobState.DONE: 1}),
     )
     assert summary.last_started == NOW + timedelta(seconds=10)
     assert summary.now == NOW + timedelta(seconds=10)
     assert summary.kept_since == summary.now - RETENTION
-    assert summary.kinds[1].count(OPEN_STATES) == 2
+    assert summary.kinds[1].count(JobState.RUNNING) == 0
 
 
 async def test_a_job_names_a_document_only_to_those_who_may_read_it(world: World) -> None:

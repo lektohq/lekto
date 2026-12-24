@@ -38,11 +38,11 @@ class KindSummaryOut(BaseModel):
     def of(cls, summary: KindSummary) -> KindSummaryOut:
         return cls(
             kind=summary.kind,
-            running=summary.running,
-            due=summary.due,
-            planned=summary.planned,
-            failed=summary.failed,
-            done=summary.done,
+            running=summary.count(JobState.RUNNING),
+            due=summary.count(JobState.DUE),
+            planned=summary.count(JobState.PLANNED),
+            failed=summary.count(JobState.FAILED),
+            done=summary.count(JobState.DONE),
         )
 
 

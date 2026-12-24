@@ -289,13 +289,13 @@ def add_reference_tools(tools: Tools, context: ApiContext) -> None:
                 jobs=[
                     JobKindOut(
                         kind=item.kind,
-                        running=item.running,
-                        due=item.due,
-                        planned=item.planned,
-                        failed=item.failed,
+                        running=item.count(JobState.RUNNING),
+                        due=item.count(JobState.DUE),
+                        planned=item.count(JobState.PLANNED),
+                        failed=item.count(JobState.FAILED),
                     )
                     for item in jobs.kinds
-                    if item.running or item.due or item.planned or item.failed
+                    if any(item.count(state) for state in JobState if state is not JobState.DONE)
                 ],
                 search=search,
                 classifier=classifier,
