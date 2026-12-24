@@ -656,6 +656,22 @@ class Document:
         self.processing.vision = True
         return due
 
+    @property
+    def _undecided(self) -> bool:
+        """In the inbox by its lane, and not being processed."""
+        return self.lane in (Lane.YELLOW, Lane.RED) and self.processing.status in (
+            ProcessingStatus.REVIEW,
+            ProcessingStatus.FAILED,
+            ProcessingStatus.COMPLETED,
+        )
+
+    @property
+    def confirmable(self) -> bool:
+        """Whether a person can confirm it now: out of yellow or red (`confirm`), or a green
+        one under a review (`confirm_review`)."""
+        at_work = self.processing.running() + self.processing.delegated()
+        return self.under_review or (self._undecided and not at_work)
+
     def confirm(self, resume_at: Node, now: datetime) -> tuple[Node, ...]:
         """A person has decided what was uncertain or failed (the inbox): the results of the
         nodes that are not run again count as OK from now on, processing runs again from
@@ -668,11 +684,7 @@ class Document:
         Only for documents in the inbox (yellow or red, not being processed, no node still
         running after a failure). Extracting fields needs a parsed text."""
         processing = self.processing
-        if self.lane not in (Lane.YELLOW, Lane.RED) or processing.status not in (
-            ProcessingStatus.REVIEW,
-            ProcessingStatus.FAILED,
-            ProcessingStatus.COMPLETED,
-        ):
+        if not self._undecided:
             raise InvalidTransitionError(
                 because(ReasonCode.NOT_WAITING_FOR_CONFIRMATION, id=str(self.id))
             )

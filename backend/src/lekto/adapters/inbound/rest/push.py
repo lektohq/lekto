@@ -11,6 +11,7 @@ from lekto.adapters.inbound.rest.schemas.push import (
     PushDeviceIn,
     PushDeviceOut,
     PushPreferencesBody,
+    PushPreferencesOut,
     PushSettingsOut,
     PushTestOut,
 )
@@ -103,11 +104,11 @@ async def test_device(id: UUID, user: CurrentUser, context: Context) -> PushTest
     "/preferences",
     summary="What the caller is told about",
     description="Every kind is on and titles are named until the caller changes it.",
-    response_model=PushPreferencesBody,
+    response_model=PushPreferencesOut,
     responses=problem_responses(401),
 )
-async def get_preferences(user: CurrentUser, context: Context) -> PushPreferencesBody:
-    return PushPreferencesBody.of(await context.services.push.preferences(user))
+async def get_preferences(user: CurrentUser, context: Context) -> PushPreferencesOut:
+    return PushPreferencesOut.of(await context.services.push.preferences(user))
 
 
 @router.put(
@@ -117,13 +118,13 @@ async def get_preferences(user: CurrentUser, context: Context) -> PushPreference
         "A notification of a kind left out is not sent; documents waiting meanwhile are named "
         "in the next notification once `waiting` is on again."
     ),
-    response_model=PushPreferencesBody,
+    response_model=PushPreferencesOut,
     responses=problem_responses(401, 409, 422),
 )
 async def set_preferences(
     body: PushPreferencesBody, user: CurrentUser, context: Context
-) -> PushPreferencesBody:
-    preferences = await context.services.push.set_preferences(
+) -> PushPreferencesOut:
+    choice = await context.services.push.set_preferences(
         user, kinds=body.kinds_domain(), titles=body.titles
     )
-    return PushPreferencesBody.of(preferences)
+    return PushPreferencesOut.of(choice)

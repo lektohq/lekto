@@ -54,6 +54,8 @@ export function documentOf(changes: Partial<Document> = {}): Document {
 		document_date: null,
 		fields: {},
 		lane: 'green',
+		confirmable:
+			changes.lane === 'yellow' || changes.lane === 'red' || (changes.reviews?.length ?? 0) > 0,
 		first_lane: null,
 		page_count: 1,
 		confirmed_at: null,

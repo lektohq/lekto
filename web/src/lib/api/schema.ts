@@ -6069,6 +6069,7 @@ export interface components {
 		 * @example {
 		 *       "access": "edit",
 		 *       "channel": "web",
+		 *       "confirmable": false,
 		 *       "contact_id": "01999d5e-3333-7c1e-b6a3-2f4d5e6f7a8b",
 		 *       "created_at": "2026-04-02T08:15:00Z",
 		 *       "document_date": "2026-03-31",
@@ -6175,6 +6176,11 @@ export interface components {
 			};
 			/** @description None while processing runs. */
 			lane: components['schemas']['Lane'] | null;
+			/**
+			 * Confirmable
+			 * @description Whether it waits for a person who may edit it to confirm it (`POST /documents/{id}/confirm`): yellow or red and not being processed, or green under a review rules asked for (`reviews`).
+			 */
+			confirmable: boolean;
 			/** @description The lane the document's first processing run ended in by itself, where it first stopped: `green` went through without a review, `yellow` needed one, `red` failed. It never changes afterwards, neither by a confirmation nor by a later run. Null while the first run is still processing, and for older documents whose processing log does not tell. */
 			first_lane: components['schemas']['Lane'] | null;
 			/**
@@ -6238,6 +6244,7 @@ export interface components {
 		 * @example {
 		 *       "access": "edit",
 		 *       "channel": "web",
+		 *       "confirmable": false,
 		 *       "contact_id": "01999d5e-3333-7c1e-b6a3-2f4d5e6f7a8b",
 		 *       "created_at": "2026-04-02T08:15:00Z",
 		 *       "document_date": "2026-03-31",
@@ -6344,6 +6351,11 @@ export interface components {
 			};
 			/** @description None while processing runs. */
 			lane: components['schemas']['Lane'] | null;
+			/**
+			 * Confirmable
+			 * @description Whether it waits for a person who may edit it to confirm it (`POST /documents/{id}/confirm`): yellow or red and not being processed, or green under a review rules asked for (`reviews`).
+			 */
+			confirmable: boolean;
 			/** @description The lane the document's first processing run ended in by itself, where it first stopped: `green` went through without a review, `yellow` needed one, `red` failed. It never changes afterwards, neither by a confirmation nor by a later run. Null while the first run is still processing, and for older documents whose processing log does not tell. */
 			first_lane: components['schemas']['Lane'] | null;
 			/**
@@ -10044,6 +10056,7 @@ export interface components {
 		 * @example {
 		 *       "access": "edit",
 		 *       "channel": "web",
+		 *       "confirmable": false,
 		 *       "contact_id": "01999d5e-3333-7c1e-b6a3-2f4d5e6f7a8b",
 		 *       "created_at": "2026-04-02T08:15:00Z",
 		 *       "document_date": "2026-03-31",
@@ -10151,6 +10164,11 @@ export interface components {
 			};
 			/** @description None while processing runs. */
 			lane: components['schemas']['Lane'] | null;
+			/**
+			 * Confirmable
+			 * @description Whether it waits for a person who may edit it to confirm it (`POST /documents/{id}/confirm`): yellow or red and not being processed, or green under a review rules asked for (`reviews`).
+			 */
+			confirmable: boolean;
 			/** @description The lane the document's first processing run ended in by itself, where it first stopped: `green` went through without a review, `yellow` needed one, `red` failed. It never changes afterwards, neither by a confirmation nor by a later run. Null while the first run is still processing, and for older documents whose processing log does not tell. */
 			first_lane: components['schemas']['Lane'] | null;
 			/**
@@ -12951,7 +12969,7 @@ export interface components {
 		PushPreferencesBody: {
 			/**
 			 * Kinds
-			 * @description What the caller is told about: `waiting` (documents wait in their inbox), `rule` (a rule notifies them, in its own words), `webhook_disabled` (one of their webhooks was switched off), with `manage:intake` `mailbox_failed` (a mailbox fails to fetch) and `folder_failed` (an intake folder fails to read), with `manage:system` `job_failed` (a job was given up). An admin holds both, a role may give them.
+			 * @description What the caller is told about: `waiting` (documents wait in their inbox), `rule` (a rule notifies them, in its own words), `webhook_disabled` (one of their webhooks was switched off), with `manage:intake` `mailbox_failed` (a mailbox fails to fetch) and `folder_failed` (an intake folder fails to read), with `manage:system` `job_failed` (a job was given up), and `proposals` (a name was proposed) with the right to create its kind. An admin holds these rights, a role may give them.
 			 */
 			kinds: (
 				| 'waiting'
@@ -12967,6 +12985,54 @@ export interface components {
 			 * @description Whether a notification names the documents' titles; without them, a rule's notification names neither the rule nor its words.
 			 */
 			titles: boolean;
+		};
+		/**
+		 * PushPreferencesOut
+		 * @example {
+		 *       "kinds": [
+		 *         "waiting",
+		 *         "webhook_disabled"
+		 *       ],
+		 *       "offered": [
+		 *         "rule",
+		 *         "waiting",
+		 *         "webhook_disabled"
+		 *       ],
+		 *       "titles": true
+		 *     }
+		 */
+		PushPreferencesOut: {
+			/**
+			 * Kinds
+			 * @description What the caller is told about, as chosen; of a kind that is not `offered` nothing comes.
+			 */
+			kinds: (
+				| 'waiting'
+				| 'mailbox_failed'
+				| 'folder_failed'
+				| 'webhook_disabled'
+				| 'job_failed'
+				| 'rule'
+				| 'proposals'
+			)[];
+			/**
+			 * Titles
+			 * @description Whether a notification names the documents' titles.
+			 */
+			titles: boolean;
+			/**
+			 * Offered
+			 * @description The kinds there are for the caller by the rights they hold: those a client offers to choose from.
+			 */
+			offered: (
+				| 'waiting'
+				| 'mailbox_failed'
+				| 'folder_failed'
+				| 'webhook_disabled'
+				| 'job_failed'
+				| 'rule'
+				| 'proposals'
+			)[];
 		};
 		/** PushSettingsOut */
 		PushSettingsOut: {
@@ -40386,7 +40452,7 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content: {
-					'application/json': components['schemas']['PushPreferencesBody'];
+					'application/json': components['schemas']['PushPreferencesOut'];
 				};
 			};
 			/** @description Unauthorized */
@@ -40444,7 +40510,7 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content: {
-					'application/json': components['schemas']['PushPreferencesBody'];
+					'application/json': components['schemas']['PushPreferencesOut'];
 				};
 			};
 			/** @description Unauthorized */

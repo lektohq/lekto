@@ -5,6 +5,7 @@ from typing import Any
 from lekto.adapters.inbound.rest import PREFIX
 from lekto.adapters.outbound.memory import FakePushSender
 from lekto.adapters.outbound.memory.push import FAKE_PUBLIC_KEY
+from lekto.core.domain.identity import TokenScope
 from lekto.core.domain.push import PushKind
 from lekto.core.ports.push import PushOutcome
 from tests.api import auth
@@ -136,6 +137,15 @@ async def test_without_a_key_there_is_no_push() -> None:
         assert refused.json()["reason"]["code"] == "push_off"
 
 
+async def test_an_admin_is_offered_every_kind_whatever_the_token_may(api: Api) -> None:
+    admin = await api.admin()
+    path = f"{PREFIX}/push/preferences"
+    every = (await api.client.get(path, headers=auth(admin))).json()
+    assert every["offered"] == every["kinds"]
+    token = await api.token(admin, scope=TokenScope.READ)
+    assert (await api.client.get(path, headers=token)).json() == every
+
+
 async def test_what_a_person_is_told_about(api: Api) -> None:
     user = await api.user()
     path = f"{PREFIX}/push/preferences"
@@ -151,11 +161,12 @@ async def test_what_a_person_is_told_about(api: Api) -> None:
             "webhook_disabled",
         ],
         "titles": True,
+        "offered": ["rule", "waiting", "webhook_disabled"],
     }
     changed = await api.client.put(
         path, json={"kinds": ["waiting"], "titles": False}, headers=auth(user)
     )
-    assert changed.json() == {"kinds": ["waiting"], "titles": False}
+    assert changed.json() == {**defaults, "kinds": ["waiting"], "titles": False}
     assert (await api.client.get(path, headers=auth(user))).json() == changed.json()
     refused = await api.client.put(
         path, json={"kinds": ["test"], "titles": True}, headers=auth(user)

@@ -23,7 +23,7 @@ from lekto.adapters.inbound.rest.schemas.documents import ReprocessNode
 from lekto.adapters.inbound.rest.schemas.inbox import ResumeNode, Signal
 from lekto.adapters.inbound.rest.schemas.jobs import KindSummaryOut
 from lekto.adapters.inbound.rest.schemas.lenses import LensFilterBody, LensFilterOut
-from lekto.adapters.inbound.rest.schemas.push import Locale, NoticeKind, PushPreferencesBody
+from lekto.adapters.inbound.rest.schemas.push import Locale, NoticeKind, PushPreferencesOut
 from lekto.adapters.inbound.schemas import MoneyValue, PeriodValue, field_json
 from lekto.core.domain.documents import REPROCESSABLE_NODES, RESUMABLE_NODES
 from lekto.core.domain.fields import Money, Url
@@ -34,6 +34,7 @@ from lekto.core.domain.lenses import JSON_NAMES, LensFilter, LensSort
 from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import SIGNALS, Lane, Node
 from lekto.core.domain.push import DEFAULT_KINDS, LOCALES, PushPreferences
+from lekto.core.services.push import PushChoice
 
 
 @pytest.mark.parametrize(
@@ -77,8 +78,9 @@ def test_the_enums_of_the_api_are_built_from_the_core() -> None:
     assert [node.value for node in ResumeNode] == [node.value for node in RESUMABLE_NODES]
     assert set(get_args(NoticeKind)) == {kind.value for kind in DEFAULT_KINDS}
     assert get_args(Locale) == LOCALES
-    every = PushPreferencesBody.of(PushPreferences(id=UserId(new_id())))
-    assert set(every.kinds) == {kind.value for kind in DEFAULT_KINDS}
+    choice = PushChoice(PushPreferences(id=UserId(new_id())), DEFAULT_KINDS)
+    every = PushPreferencesOut.of(choice)
+    assert set(every.kinds) == set(every.offered) == {kind.value for kind in DEFAULT_KINDS}
 
 
 @pytest.mark.parametrize(

@@ -735,7 +735,7 @@ describe('DocumentForm', () => {
 	it('confirms a green document a rule put up for review as it is', async () => {
 		const onconfirmed = vi.fn();
 		const reviews = [ruleReviewOf()];
-		const green = { ...documentOf('completed', 'green'), reviews };
+		const green = { ...documentOf('completed', 'green'), reviews, confirmable: true };
 		render(DocumentForm, props({ document: green, review: null, onconfirmed }));
 		const box = screen.getByRole('status', { name: m.inbox_group_review() });
 		expect(within(box).getByText('Kündigungsfrist endet')).toBeTruthy();
@@ -782,7 +782,7 @@ describe('DocumentForm', () => {
 
 	it('does not confirm a green document under a rule review while the form holds changes', async () => {
 		const reviews = [ruleReviewOf()];
-		const green = { ...documentOf('completed', 'green'), reviews };
+		const green = { ...documentOf('completed', 'green'), reviews, confirmable: true };
 		render(DocumentForm, props({ document: green, review: null }));
 		const box = screen.getByRole('status', { name: m.inbox_group_review() });
 		const confirm = within(box).getByRole('button', { name: m.review_confirm() });
@@ -1490,7 +1490,7 @@ describe('the topic', () => {
 			render(
 				DocumentForm,
 				props({
-					document: { ...stranger, lane: 'yellow' },
+					document: { ...stranger, lane: 'yellow', confirmable: true },
 					lookup: topics,
 					review: asked,
 					onenabled,

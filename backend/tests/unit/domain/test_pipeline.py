@@ -623,9 +623,11 @@ def test_confirming_waits_for_a_node_still_running() -> None:
     document.start_node(Node.OCR, 1, NOW)
     document.record_result(Node.PAGES, 1, FAILED, NOW)
     assert status(document) is ProcessingStatus.FAILED
+    assert not document.confirmable
     with pytest.raises(InvalidTransitionError, match="ocr is still running"):
         document.confirm(Node.APPLY_RULES, NOW)
     document.record_result(Node.OCR, 1, OK, NOW)
+    assert document.confirmable
     assert document.confirm(Node.APPLY_RULES, NOW) == (
         Node.PAGES,
         Node.PARSE,

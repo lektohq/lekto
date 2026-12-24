@@ -158,6 +158,7 @@ _DOCUMENT_EXAMPLE: dict[str, Any] = {
         }
     },
     "lane": "green",
+    "confirmable": False,
     "first_lane": "green",
     "page_count": 2,
     "confirmed_at": None,
@@ -295,6 +296,13 @@ class DocumentDetails(BaseModel):
     document_date: date | None
     fields: dict[UUID, FieldJson] = Field(description="Values by field id.")
     lane: Lane | None = Field(description="None while processing runs.")
+    confirmable: bool = Field(
+        description=(
+            "Whether it waits for a person who may edit it to confirm it (`POST "
+            "/documents/{id}/confirm`): yellow or red and not being processed, or green under a "
+            "review rules asked for (`reviews`)."
+        )
+    )
     first_lane: Lane | None = Field(
         description=(
             "The lane the document's first processing run ended in by itself, where it first "
@@ -407,6 +415,7 @@ class DocumentDetails(BaseModel):
             document_date=document.document_date,
             fields={key: field_json(value) for key, value in sorted(document.fields.items())},
             lane=document.lane,
+            confirmable=document.confirmable,
             first_lane=document.first_lane,
             page_count=document.page_count,
             confirmed_at=document.confirmed_at,

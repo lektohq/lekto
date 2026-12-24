@@ -92,6 +92,8 @@
     "field changed: TrashOut.merged_into": "What a thing is named by has one form now: the rules of a resubmission are `NamedOut` and the documents one in the trash went into are `DocumentRefOut`; the fields are the same (id and name, id and title).",
     "field changed: TrashOut.split_into": "What a thing is named by has one form now: the rules of a resubmission are `NamedOut` and the documents one in the trash went into are `DocumentRefOut`; the fields are the same (id and name, id and title).",
     "schema removed: RuleRef": "What a thing is named by has one form now: the rules of a resubmission are `NamedOut` and the documents one in the trash went into are `DocumentRefOut`; the fields are the same (id and name, id and title).",
-    "schema removed: TrashedInto": "What a thing is named by has one form now: the rules of a resubmission are `NamedOut` and the documents one in the trash went into are `DocumentRefOut`; the fields are the same (id and name, id and title)."
+    "schema removed: TrashedInto": "What a thing is named by has one form now: the rules of a resubmission are `NamedOut` and the documents one in the trash went into are `DocumentRefOut`; the fields are the same (id and name, id and title).",
+    "response changed: GET /api/v1/push/preferences 200": "What the caller is told about names the kinds they are offered by their rights (`offered`) and has a form of its own in an answer (`PushPreferencesOut`); what a client sends is the same.",
+    "response changed: PUT /api/v1/push/preferences 200": "What the caller is told about names the kinds they are offered by their rights (`offered`) and has a form of its own in an answer (`PushPreferencesOut`); what a client sends is the same."
   }
 }

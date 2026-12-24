@@ -71,7 +71,6 @@
 		type Lookup
 	} from '#lib/masterdata.svelte.ts';
 	import { NODE_LABELS } from '#lib/node-labels.ts';
-	import { isAtWork } from '#lib/pipeline.ts';
 	import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { labelled, reasonsText } from '#lib/reasons.ts';
@@ -192,14 +191,9 @@
 	const failedNode = $derived(review?.open.find((node) => node.outcome === 'failed') ?? null);
 	// Held red because its file lies in the trash: the old one there (null: unseen).
 	const twin = $derived(failedNode ? trashTwin(failedNode.reasons) : undefined);
-	// Waiting in the inbox as the API sees it: yellow or red, not being processed, no node
-	// still at work after a failure.
-	const confirmable = $derived(
-		(document.lane === 'yellow' || document.lane === 'red') &&
-			['review', 'failed', 'completed'].includes(document.processing.status) &&
-			!document.processing.nodes.some(isAtWork)
+	const reviewing = $derived(
+		review !== null && review.open.length > 0 && document.lane !== 'green' && document.confirmable
 	);
-	const reviewing = $derived(review !== null && review.open.length > 0 && confirmable);
 	// The fields still to decide, counted in the head.
 	const undecided = $derived([...evidence.values()].filter((entry) => entry.open).length);
 	const decisions = $derived(openChecks.filter((check) => !isRuleField(check.field)));
@@ -760,7 +754,7 @@
 			<RuleReviews
 				documentId={document.id}
 				reviews={document.reviews}
-				confirmable={editable && document.lane === 'green'}
+				confirmable={editable && document.lane === 'green' && document.confirmable}
 				resubmission={document.resubmission}
 				{editable}
 				held={dirty}

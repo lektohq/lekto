@@ -377,9 +377,11 @@ def test_asking_a_review_that_changes_nothing_does_not_touch_the_document() -> N
 def test_confirming_a_review_ends_it_for_everyone() -> None:
     owner = builders.user()
     document = builders.processed(owner, builders.space(owner))
+    assert not document.confirmable
     with pytest.raises(InvalidTransitionError):
         document.confirm_review(LATER)
     document.ask_review([builders.rule_review("check")], NOW)
+    assert document.confirmable
     document.pull_events()
     document.confirm_review(LATER)
     assert document.reviews == ()
@@ -420,8 +422,10 @@ def test_a_yellow_document_keeps_the_reasons_until_it_is_confirmed() -> None:
     document = builders.processed(owner, builders.space(owner), {Node.JUDGE: UNCERTAIN})
     document.ask_review([builders.rule_review("check")], NOW)
     assert (len(document.reviews), document.under_review, _waiting(document)) == (1, False, [])
+    assert document.confirmable
     document.confirm(Node.APPLY_RULES, LATER)
     assert document.reviews == ()
+    assert not document.confirmable
 
 
 def test_a_run_that_ends_green_under_a_review_waits_again() -> None:
