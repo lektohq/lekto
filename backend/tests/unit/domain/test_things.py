@@ -8,7 +8,8 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`.
 """
 
 import ast
-from collections.abc import Iterator
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 from pathlib import Path
 
 import lekto
@@ -29,6 +30,10 @@ def _text(node: ast.expr) -> str | None:
     return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
 
 
+def _name_of(call: ast.Call) -> str:
+    return getattr(call.func, "id", getattr(call.func, "attr", ""))
+
+
 def _thing_parameters() -> dict[str, set[str]]:
     """The parameters of the kind `thing`, by the name of the reason's code."""
     return {
@@ -38,58 +43,90 @@ def _thing_parameters() -> dict[str, set[str]]:
     }
 
 
-def _nouns_in_code() -> dict[str, str]:
-    """Every noun written as a text in the code, with a place it stands at."""
-    things = _thing_parameters()
-    found: dict[str, str] = {}
+REASON_THINGS = _thing_parameters()
+
+
+# Each reads from a node of the code the expressions that may write a noun.
+
+
+def _not_found(node: ast.AST) -> Iterable[ast.expr]:
+    if isinstance(node, ast.Call) and _name_of(node).endswith("NotFoundError"):
+        yield from node.args[:1]
+
+
+def _reason(node: ast.AST) -> Iterable[ast.expr]:
+    if isinstance(node, ast.Call) and _name_of(node) in ("because", "_because") and node.args:
+        code = ast.unparse(node.args[0]).removeprefix("ReasonCode.").strip("'\"")
+        yield from (
+            keyword.value for keyword in node.keywords if keyword.arg in REASON_THINGS.get(code, ())
+        )
+
+
+def _naming(node: ast.AST) -> Iterable[ast.expr]:
+    """What a name is the name of, as the caller says it, or else the function itself."""
+    if isinstance(node, ast.Call) and _name_of(node) in NAMING:
+        yield from [*node.args[1:], *(keyword.value for keyword in node.keywords)]
+    elif isinstance(node, ast.FunctionDef) and node.name in NAMING:
+        yield from node.args.defaults
+
+
+def _table(node: ast.AST) -> Iterable[ast.expr]:
+    """A table of the memory adapter is named as its repository's `kind`."""
+    if isinstance(node, ast.Call) and _name_of(node) == "Table":
+        yield from node.args[:1]
+
+
+def _kind(node: ast.AST) -> Iterable[ast.expr]:
+    """What a repository keeps, as its `NotFoundError` says it."""
+    if isinstance(node, ast.Assign | ast.AnnAssign) and node.value is not None:
+        target = node.targets[0] if isinstance(node, ast.Assign) else node.target
+        if getattr(target, "id", "") == "kind":
+            yield node.value
+
+
+@dataclass(frozen=True)
+class Way:
+    """A way the code writes a noun, below `place`, with some of those it finds: without them the
+    reading no longer finds what it is meant to find."""
+
+    read: Callable[[ast.AST], Iterable[ast.expr]]
+    finds: frozenset[str]
+    place: str = ""
+
+    def reads(self, file: str) -> bool:
+        return file.startswith(self.place)
+
+
+WAYS = [
+    Way(_not_found, frozenset({"document"})),
+    Way(_reason, frozenset({"webhook"})),
+    Way(_naming, frozenset({"space name", "name"})),
+    Way(_table, frozenset({"mailbox"}), place="adapters/outbound/memory/"),
+    Way(_kind, frozenset({"mail rule"})),
+]
+
+
+def _nouns_in_code() -> list[dict[str, str]]:
+    """Every noun written as a text in the code, with a place it stands at, for each way."""
+    found: list[dict[str, str]] = [{} for _ in WAYS]
     for path in sorted(SOURCES.rglob("*.py")):
         place = path.relative_to(SOURCES).as_posix()
         if place in NO_NOUN_FILES:
             continue
-        memory = place.startswith("adapters/outbound/memory/")
+        ways = [(way, nouns) for way, nouns in zip(WAYS, found, strict=True) if way.reads(place)]
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            for noun in _nouns_of(node, things, memory=memory):
-                found.setdefault(noun, f"{place}:{getattr(node, 'lineno', 0)}")
+            for way, nouns in ways:
+                for expression in way.read(node):
+                    noun = _text(expression)
+                    if noun is not None:
+                        nouns.setdefault(noun, f"{place}:{expression.lineno}")
     return found
 
 
-def _nouns_of(node: ast.AST, things: dict[str, set[str]], *, memory: bool) -> Iterator[str]:
-    if isinstance(node, ast.Call):
-        name = getattr(node.func, "id", getattr(node.func, "attr", ""))
-        if name.endswith("NotFoundError") and node.args:
-            yield from _some(_text(node.args[0]))
-        elif name in ("because", "_because") and node.args:
-            code = ast.unparse(node.args[0]).removeprefix("ReasonCode.").strip("'\"")
-            for keyword in node.keywords:
-                if keyword.arg in things.get(code, ()):
-                    yield from _some(_text(keyword.value))
-        elif name in NAMING:
-            for argument in [*node.args[1:], *(keyword.value for keyword in node.keywords)]:
-                yield from _some(_text(argument))
-        elif memory and name == "Table" and node.args:
-            # A table of the memory adapter is named as its repository's `kind`.
-            yield from _some(_text(node.args[0]))
-    elif isinstance(node, ast.FunctionDef) and node.name in NAMING:
-        # What a name is called when the caller does not say.
-        for default in node.args.defaults:
-            yield from _some(_text(default))
-    elif isinstance(node, ast.Assign | ast.AnnAssign):
-        target = node.targets[0] if isinstance(node, ast.Assign) else node.target
-        if getattr(target, "id", "") == "kind" and node.value is not None:
-            # What a repository keeps, as its `NotFoundError` says it.
-            yield from _some(_text(node.value))
-
-
-def _some(noun: str | None) -> Iterator[str]:
-    if noun is not None:
-        yield noun
-
-
 def test_the_code_names_no_thing_the_list_lacks() -> None:
-    written = _nouns_in_code()
-    # The reading finds what it is meant to find.
-    assert {"document", "space name", "API token", "mailbox", "name"} <= set(written)
-    assert {noun: place for noun, place in written.items() if noun not in THINGS} == {}
+    for way, nouns in zip(WAYS, _nouns_in_code(), strict=True):
+        assert way.finds <= set(nouns), way
+        assert {noun: place for noun, place in nouns.items() if noun not in THINGS} == {}
 
 
 def test_the_families_of_other_enumerations_are_listed() -> None:
