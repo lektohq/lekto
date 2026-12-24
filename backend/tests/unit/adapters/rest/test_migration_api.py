@@ -11,6 +11,7 @@ from typing import Any
 from uuid import UUID
 
 import pytest
+from httpx2 import Response
 
 from lekto.adapters.inbound.rest import PREFIX
 from lekto.core.domain.documents import Document
@@ -32,7 +33,7 @@ def imported_steps(api: Api) -> None:
 
 async def bring_over(
     api: Api, headers: dict[str, str], *, name: str = "scan.pdf", **fields: str
-) -> Any:
+) -> Response:
     return await api.client.post(DOCUMENTS, files=sample_file(name), data=fields, headers=headers)
 
 
@@ -62,6 +63,38 @@ def metadata(data: dict[str, Any], **changes: Any) -> str:
     return json.dumps(body)
 
 
+async def take_over(
+    api: Api,
+    admin: User,
+    owner: User,
+    data: dict[str, Any],
+    *,
+    name: str = "scan.pdf",
+    **changes: Any,
+) -> Response:
+    """The answer as an admin uploads a file for `owner` with its `metadata`."""
+    return await bring_over(
+        api,
+        auth(admin),
+        name=name,
+        channel="migration",
+        uploaded_by=str(owner.id),
+        metadata=metadata(data, **changes),
+    )
+
+
+async def migrated(
+    api: Api, admin: User, owner: User, data: dict[str, Any], **changes: Any
+) -> dict[str, Any]:
+    """The document `take_over` brought in, processed, as its owner reads it."""
+    response = await take_over(api, admin, owner, data, **changes)
+    assert response.status_code == 202, response.text
+    await api.drain()
+    found = await api.client.get(response.json()["status_url"], headers=auth(owner))
+    document: dict[str, Any] = found.json()
+    return document
+
+
 # --- owner and metadata -----------------------------------------------------------------------
 
 
@@ -85,13 +118,7 @@ async def test_the_metadata_of_an_upload_refuses_a_nul_and_unknown_keys(
 async def test_an_admin_uploads_for_another_owner_with_the_metadata(api: Api) -> None:
     admin, owner = await api.admin(), await api.user()
     data = await master_data(api, admin)
-    response = await bring_over(
-        api, auth(admin), channel="migration", uploaded_by=str(owner.id), metadata=metadata(data)
-    )
-    assert response.status_code == 202, response.text
-    await api.drain()
-
-    document = (await api.client.get(response.json()["status_url"], headers=auth(owner))).json()
+    document = await migrated(api, admin, owner, data)
     assert document["uploaded_by"] == str(owner.id)
     assert document["channel"] == "migration"
     assert (document["lane"], document["processing"]["status"]) == ("green", "completed")
@@ -126,23 +153,11 @@ async def test_the_metadata_say_when_the_document_came_in_at_the_source(api: Api
     admin, owner = await api.admin(), await api.user()
     data = await master_data(api, admin)
 
-    async def migrated(created_at: str) -> Any:
-        return await bring_over(
-            api,
-            auth(admin),
-            channel="migration",
-            uploaded_by=str(owner.id),
-            metadata=metadata(data, created_at=created_at),
-        )
-
     # Never ahead, always with a time zone; nothing is stored then.
     for wrong in ("2999-01-01T00:00:00Z", "2023-01-02T09:30:00"):
-        response = await migrated(wrong)
+        response = await take_over(api, admin, owner, data, created_at=wrong)
         assert response.status_code == 422, (wrong, response.text)
-    response = await migrated("2023-01-02T09:30:00+01:00")
-    assert response.status_code == 202, response.text
-    await api.drain()
-    document = (await api.client.get(response.json()["status_url"], headers=auth(owner))).json()
+    document = await migrated(api, admin, owner, data, created_at="2023-01-02T09:30:00+01:00")
     assert datetime.fromisoformat(document["created_at"]) == datetime(2023, 1, 2, 8, 30, tzinfo=UTC)
     log = (await api.client.get(f"{DOCUMENTS}/{document['id']}/log", headers=auth(owner))).json()
     assert log[0]["output"]["imported"]["created_at"] == "2023-01-02T08:30:00+00:00"
@@ -169,13 +184,8 @@ async def test_a_red_document_keeps_the_metadata_and_gets_them_when_retried(api:
     pipeline.replace_executor(Node.OCR, FailsOnce(pipeline.executor(Node.OCR)))
     admin, owner = await api.admin(), await api.user()
     data = await master_data(api, admin)
-    response = await bring_over(
-        api, auth(admin), channel="migration", uploaded_by=str(owner.id), metadata=metadata(data)
-    )
-    assert response.status_code == 202, response.text
-    await api.drain()
-    url = response.json()["status_url"]
-    document = (await api.client.get(url, headers=auth(owner))).json()
+    document = await migrated(api, admin, owner, data)
+    url = f"{DOCUMENTS}/{document['id']}"
     failed = [n["node"] for n in document["processing"]["nodes"] if n["outcome"] == "failed"]
     assert (document["lane"], failed) == ("red", ["ocr"])
     assert (document["title"], document["contact_id"], document["fields"]) == (
@@ -373,31 +383,18 @@ async def test_the_metadata_give_a_number_with_decimals_as_text(api: Api) -> Non
     count = await post(api, "/fields", {"name": "Count", "data_type": "number"}, auth(admin))
     exact = "12345678901234567.25"
 
-    def given(value: str) -> str:
-        """The metadata with the field's value written as `value`, a JSON literal."""
-        body = metadata(data, fields={count["id"]: "@"})
-        return body.replace('"@"', value)
-
+    as_text = metadata(data, fields={count["id"]: exact})
     for number in (exact, "84.2", "84.0", "1e2"):
         response = await bring_over(
             api,
             auth(admin),
             channel="migration",
             uploaded_by=str(owner.id),
-            metadata=given(number),
+            metadata=as_text.replace(f'"{exact}"', number),
         )
         assert response.status_code == 422, (number, response.text)
         assert 'as text, e.g. "84.20"' in response.json()["detail"]
-    response = await bring_over(
-        api,
-        auth(admin),
-        channel="migration",
-        uploaded_by=str(owner.id),
-        metadata=given(f'"{exact}"'),
-    )
-    assert response.status_code == 202, response.text
-    await api.drain()
-    document = (await api.client.get(response.json()["status_url"], headers=auth(owner))).json()
+    document = await migrated(api, admin, owner, data, fields={count["id"]: exact})
     assert document["fields"] == {count["id"]: exact}
 
 
@@ -405,23 +402,10 @@ async def test_metadata_may_be_long(api: Api) -> None:
     admin, owner = await api.admin(), await api.user()
     data = await master_data(api, admin)
     notes = {data["note"]["id"]: "x" * 20_000}
-    response = await bring_over(
-        api,
-        auth(admin),
-        uploaded_by=str(owner.id),
-        channel="migration",
-        metadata=metadata(data, fields=notes),
-    )
+    response = await take_over(api, admin, owner, data, fields=notes)
     assert response.status_code == 202, response.text
     too_long = {data["note"]["id"]: "x" * 60_000}
-    response = await bring_over(
-        api,
-        auth(admin),
-        name="photo.jpg",
-        uploaded_by=str(owner.id),
-        channel="migration",
-        metadata=metadata(data, fields=too_long),
-    )
+    response = await take_over(api, admin, owner, data, name="photo.jpg", fields=too_long)
     assert response.status_code == 400
 
 
@@ -438,11 +422,8 @@ async def test_a_migrated_document_without_metadata_is_processed_as_usual(api: A
 async def test_reprocessing_applies_the_metadata_again(api: Api) -> None:
     admin, owner = await api.admin(), await api.user()
     data = await master_data(api, admin)
-    response = await bring_over(
-        api, auth(admin), channel="migration", uploaded_by=str(owner.id), metadata=metadata(data)
-    )
-    await api.drain()
-    url = response.json()["status_url"]
+    document = await migrated(api, admin, owner, data)
+    url = f"{DOCUMENTS}/{document['id']}"
     await api.client.patch(url, json={"title": "Changed", "tag_ids": []}, headers=auth(owner))
     reprocess = await api.client.post(
         f"{url}/reprocess", json={"from_node": "judge"}, headers=auth(owner)
@@ -463,18 +444,8 @@ async def test_a_review_holds_the_document_until_a_person_decides(api: Api) -> N
     data = await master_data(api, admin)
     contact = "Paperless correspondent 'Sonstiges': resolve it in Lekto"
     review = [{"reason": contact, "field": "contact"}, {"reason": "owned by 'scanner'"}]
-    response = await bring_over(
-        api,
-        auth(admin),
-        channel="migration",
-        uploaded_by=str(owner.id),
-        metadata=metadata(data, contact_id=None, review=review),
-    )
-    assert response.status_code == 202, response.text
-    url = response.json()["status_url"]
-    await api.drain()
-
-    document = (await api.client.get(url, headers=auth(owner))).json()
+    document = await migrated(api, admin, owner, data, contact_id=None, review=review)
+    url = f"{DOCUMENTS}/{document['id']}"
     assert (document["lane"], document["processing"]["status"]) == ("yellow", "review")
     assert document["confirmed_at"] is None
     assert document["document_type_id"] == data["type"]["id"]  # the values are applied
@@ -502,18 +473,8 @@ async def test_a_review_holds_the_document_until_a_person_decides(api: Api) -> N
 async def test_what_the_source_system_lacks_a_person_decides(api: Api) -> None:
     admin, owner = await api.admin(), await api.user()
     data = await master_data(api, admin)
-    response = await bring_over(
-        api,
-        auth(admin),
-        channel="migration",
-        uploaded_by=str(owner.id),
-        metadata=metadata(data, contact_id=None, document_type_id=None),
-    )
-    assert response.status_code == 202, response.text
-    url = response.json()["status_url"]
-    await api.drain()
-
-    document = (await api.client.get(url, headers=auth(owner))).json()
+    document = await migrated(api, admin, owner, data, contact_id=None, document_type_id=None)
+    url = f"{DOCUMENTS}/{document['id']}"
     assert (document["lane"], document["processing"]["status"]) == ("yellow", "review")
     assert document["title"] == "Electricity March"  # the values there are applied
     item, again = (await api.client.get(f"{PREFIX}/inbox", headers=auth(owner))).json()["items"]
@@ -573,15 +534,7 @@ async def test_a_review_of_the_migration_may_come_with_its_code(api: Api) -> Non
         "code": "paperless_correspondent_review",
         "params": {"name": "Sonstiges"},
     }
-    response = await bring_over(
-        api,
-        auth(admin),
-        channel="migration",
-        uploaded_by=str(owner.id),
-        metadata=metadata(data, review=[coded]),
-    )
-    assert response.status_code == 202, response.text
-    await api.drain()
+    await migrated(api, admin, owner, data, review=[coded])
     (item,) = (await api.client.get(f"{PREFIX}/inbox", headers=auth(owner))).json()["items"]
     (open,) = item["open"]
     assert open["reason"] == text
@@ -619,23 +572,19 @@ async def test_with_another_type_what_the_source_system_knew_is_not_applied_agai
         for name in ("Number", "Order")
     ]
     note = data["note"]["id"]
-    response = await bring_over(
+    document = await migrated(
         api,
-        auth(admin),
-        channel="migration",
-        uploaded_by=str(owner.id),
-        metadata=metadata(
-            data,
-            fields={number: "R-1", note: "paid"},
-            review=[
-                {"reason": "type guessed", "field": "document_type"},
-                {"reason": "number guessed", "field": f"field:{number}"},
-                {"reason": "no order found", "field": f"field:{order}"},
-            ],
-        ),
+        admin,
+        owner,
+        data,
+        fields={number: "R-1", note: "paid"},
+        review=[
+            {"reason": "type guessed", "field": "document_type"},
+            {"reason": "number guessed", "field": f"field:{number}"},
+            {"reason": "no order found", "field": f"field:{order}"},
+        ],
     )
-    url = response.json()["status_url"]
-    await api.drain()
+    url = f"{DOCUMENTS}/{document['id']}"
     patched = await api.client.patch(url, json={"fields": {note: "open"}}, headers=auth(owner))
     assert patched.status_code == 200, patched.text
 
@@ -656,15 +605,10 @@ async def test_a_review_of_a_field_with_a_value_keeps_it(api: Api) -> None:
     admin, owner = await api.admin(), await api.user()
     data = await master_data(api, admin)
     amount = f"field:{data['amount']['id']}"
-    response = await bring_over(
-        api,
-        auth(admin),
-        channel="migration",
-        uploaded_by=str(owner.id),
-        metadata=metadata(data, review=[{"reason": "currency guessed", "field": amount}]),
+    document = await migrated(
+        api, admin, owner, data, review=[{"reason": "currency guessed", "field": amount}]
     )
-    url = response.json()["status_url"]
-    await api.drain()
+    url = f"{DOCUMENTS}/{document['id']}"
 
     (item,) = (await api.client.get(f"{PREFIX}/inbox", headers=auth(owner))).json()["items"]
     (open,) = item["open"]
@@ -699,11 +643,8 @@ async def test_an_admin_aligns_a_migrated_document_without_confirming_it(api: Ap
         },
         auth(owner),
     )
-    response = await bring_over(
-        api, auth(admin), channel="migration", uploaded_by=str(owner.id), metadata=metadata(data)
-    )
-    url = response.json()["status_url"]
-    await api.drain()
+    document = await migrated(api, admin, owner, data)
+    url = f"{DOCUMENTS}/{document['id']}"
     taken_over = (await api.client.get(url, headers=auth(owner))).json()["confirmed_at"]
     assert taken_over is not None
 
@@ -719,16 +660,10 @@ async def test_an_admin_aligns_a_migrated_document_without_confirming_it(api: Ap
 
     # One that waits for a review stays unconfirmed; the person's confirmation keeps the value.
     review = [{"reason": "resolve the contact", "field": "contact"}]
-    response = await bring_over(
-        api,
-        auth(admin),
-        channel="migration",
-        uploaded_by=str(owner.id),
-        name="photo.jpg",
-        metadata=metadata(data, contact_id=None, review=review),
+    document = await migrated(
+        api, admin, owner, data, name="photo.jpg", contact_id=None, review=review
     )
-    url = response.json()["status_url"]
-    await api.drain()
+    url = f"{DOCUMENTS}/{document['id']}"
     changed = await api.client.patch(f"{url}?confirm=false", json=body, headers=auth(admin))
     assert changed.status_code == 200, changed.text
     document = (await api.client.get(url, headers=auth(owner))).json()
@@ -743,15 +678,13 @@ async def test_an_admin_aligns_a_migrated_document_without_confirming_it(api: Ap
 async def test_only_an_admin_aligns_and_only_a_migrated_document(api: Api) -> None:
     admin, owner = await api.admin(), await api.user()
     data = await master_data(api, admin)
-    migrated = await bring_over(
-        api, auth(admin), channel="migration", uploaded_by=str(owner.id), metadata=metadata(data)
-    )
+    taken_over = await migrated(api, admin, owner, data)
     own = await bring_over(api, auth(owner), name="photo.jpg")
     await api.drain()
     body = {"title": "Aligned"}
     for path in ("", "/dry-run"):
         method = api.client.patch if path == "" else api.client.post
-        url = migrated.json()["status_url"] + path + "?confirm=false"
+        url = f"{DOCUMENTS}/{taken_over['id']}{path}?confirm=false"
         response = await method(url, json=body, headers=auth(owner))
         assert response.status_code == 403, (path, response.text)
         url = own.json()["status_url"] + path + "?confirm=false"
@@ -860,10 +793,6 @@ async def test_rules_run_and_trust_the_imported_values(api: Api) -> None:
         },
         auth(owner),
     )
-    response = await bring_over(
-        api, auth(admin), channel="migration", uploaded_by=str(owner.id), metadata=metadata(data)
-    )
-    await api.drain()
-    document = (await api.client.get(response.json()["status_url"], headers=auth(owner))).json()
+    document = await migrated(api, admin, owner, data)
     # Taken over from the source system, not guessed by a model: the rule files it for sharing.
     assert (document["lane"], document["space_id"]) == ("green", shared["id"])
