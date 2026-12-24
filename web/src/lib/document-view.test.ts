@@ -23,29 +23,10 @@ import {
 	tabOf,
 	viewerSources,
 	viewHref,
-	viewOf,
-	type Check,
-	type Review
+	viewOf
 } from './document-view.ts';
 import { documentHref } from '#lib/addresses.ts';
-
-function check(field: string, changes: Partial<Check> = {}): Check {
-	return {
-		field,
-		question: 'other',
-		outcome: 'ok',
-		confidence: 1,
-		reason: null,
-		proposed: null,
-		evidence: null,
-		value: null,
-		suggestion: null,
-		new_name: null,
-		quote_shows_value: null,
-		locations: [],
-		...changes
-	};
-}
+import { reviewOf, openNode, openCheck, nodeReviewOf, checkOf } from '#lib/testing/documents.ts';
 
 const place = { page: 2, boxes: [{ x: 0.1, y: 0.5, width: 0.2, height: 0.02 }] };
 
@@ -153,31 +134,19 @@ describe('the view of the document tab', () => {
 
 describe('fieldEvidence', () => {
 	it('prefers the open checks to those of the latest runs', () => {
-		const review = {
-			document: {},
-			open: [
-				{
-					node: 'judge',
-					outcome: 'uncertain',
-					reason: 'x',
-					fields: [check('contact', { outcome: 'uncertain' })]
-				}
-			],
+		const review = reviewOf({
+			open: [openNode('judge', 'x', [openCheck('contact', null)])],
 			nodes: [
-				{
-					node: 'judge',
-					run: 1,
-					outcome: 'uncertain',
-					reason: 'x',
-					model_version: 'm',
-					truncated: false,
-					fields: [check('contact'), check('document_date', { evidence: '31.03.2026' })]
-				}
+				nodeReviewOf(
+					'judge',
+					[checkOf('contact'), checkOf('document_date', { evidence: '31.03.2026' })],
+					{ outcome: 'uncertain', reason: 'x', model_version: 'm' }
+				)
 			]
-		} as unknown as Review;
+		});
 		const found = fieldEvidence(review);
 		expect(found.get('contact')).toEqual({
-			check: check('contact', { outcome: 'uncertain' }),
+			check: openCheck('contact', null),
 			open: true
 		});
 		expect(found.get('document_date')?.open).toBe(false);
@@ -187,36 +156,33 @@ describe('fieldEvidence', () => {
 
 describe('provenance', () => {
 	it('tells a quote from one the value follows from and from none', () => {
-		expect(provenance(check('contact', { evidence: 'Stadtwerke', quote_shows_value: true }))).toBe(
-			'quote'
-		);
-		expect(provenance(check('field:1', { evidence: 'Zahlbar bis 15.04.' }))).toBe('quote');
 		expect(
-			provenance(check('contact', { evidence: 'Kundennummer 4711', quote_shows_value: false }))
+			provenance(checkOf('contact', { evidence: 'Stadtwerke', quote_shows_value: true }))
+		).toBe('quote');
+		expect(provenance(checkOf('field:1', { evidence: 'Zahlbar bis 15.04.' }))).toBe('quote');
+		expect(
+			provenance(checkOf('contact', { evidence: 'Kundennummer 4711', quote_shows_value: false }))
 		).toBe('derived');
-		expect(provenance(check('tags', { evidence: '  ' }))).toBe('none');
+		expect(provenance(checkOf('tags', { evidence: '  ' }))).toBe('none');
 	});
 });
 
 describe('placesApply', () => {
 	it('only while the value is the one checked or suggested', () => {
-		const dated = check('document_date', { value: '2026-03-31' });
+		const dated = checkOf('document_date', { value: '2026-03-31' });
 		expect(placesApply(dated, '2026-03-31')).toBe(true);
 		expect(placesApply(dated, '2026-04-01')).toBe(false);
-		const amount = check('field:1', {
-			outcome: 'uncertain',
-			suggestion: { amount: '84.20', currency: 'EUR' }
-		});
+		const amount = openCheck('field:1', null, { suggestion: { amount: '84.20', currency: 'EUR' } });
 		expect(placesApply(amount, { amount: '84.20', currency: 'EUR' })).toBe(true);
 		expect(placesApply(amount, null)).toBe(false);
-		expect(placesApply(check('field:2'), 'anything')).toBe(true);
-		expect(placesApply(check('tags', { value: ['a', 'b'] }), ['b', 'a'])).toBe(true);
+		expect(placesApply(checkOf('field:2'), 'anything')).toBe(true);
+		expect(placesApply(checkOf('tags', { value: ['a', 'b'] }), ['b', 'a'])).toBe(true);
 	});
 });
 
 describe('marksOf', () => {
 	it('draws each place, dashed for a derived quote', () => {
-		const derived = check('contact', {
+		const derived = checkOf('contact', {
 			evidence: 'Kundennummer 4711',
 			quote_shows_value: false,
 			locations: [place]
@@ -224,7 +190,7 @@ describe('marksOf', () => {
 		expect(marksOf('contact', 'Kontakt', derived, { pinned: true })).toEqual([
 			{ key: 'contact', label: 'Kontakt', ...place, derived: true, pinned: true }
 		]);
-		expect(marksOf('contact', 'Kontakt', check('contact'))).toEqual([]);
+		expect(marksOf('contact', 'Kontakt', checkOf('contact'))).toEqual([]);
 	});
 });
 

@@ -13,7 +13,7 @@ import {
 import { formatList } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { openSpaceCheck } from '#lib/space-suggestion.ts';
-import { openCheck, openNode } from '#lib/testing/documents.ts';
+import { openCheck, openNode, candidateOf, sourceOf } from '#lib/testing/documents.ts';
 import {
 	lookupOf,
 	householdOf,
@@ -57,19 +57,13 @@ describe('filing', () => {
 			spaceCheck({
 				suggestion: ERIKAS,
 				candidates: [
-					{
-						value: JOHNS,
-						label: '',
-						contradicted: true,
-						sources: [{ signal: 'signal_neighbours', names: true, votes: 5, found: 5 }]
-					},
-					{
-						value: ERIKAS,
-						label: '',
-						contradicted: true,
-						sources: [{ signal: 'signal_llm', names: true, recipient: true }]
-					}
-				] as Check['candidates']
+					candidateOf(JOHNS, '', [sourceOf('signal_neighbours', { votes: 5, found: 5 })], {
+						contradicted: true
+					}),
+					candidateOf(ERIKAS, '', [sourceOf('signal_llm', { recipient: true })], {
+						contradicted: true
+					})
+				]
 			}),
 			JOHNS,
 			lookup,
@@ -92,9 +86,9 @@ describe('filing', () => {
 		const disagreeing = openFiling(
 			spaceCheck({
 				candidates: [
-					{ value: HOME, label: '', contradicted: true, sources: [] },
-					{ value: JOHNS, label: '', contradicted: true, sources: [] }
-				] as Check['candidates']
+					candidateOf(HOME, '', [], { contradicted: true }),
+					candidateOf(JOHNS, '', [], { contradicted: true })
+				]
 			}),
 			JOHNS,
 			lookup,

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { initialValue, readAnew } from './review.ts';
 import type { components } from '#lib/api/schema.ts';
+import { openCheck } from '#lib/testing/documents.ts';
 
 type Document = components['schemas']['DocumentDetails'];
-type Check = components['schemas']['FieldCheckOut'];
 
 const document = {
 	space_id: 'd1',
@@ -14,8 +14,7 @@ const document = {
 	fields: {}
 } as unknown as Document;
 
-const check = (field: string, suggestion: unknown): Check =>
-	({ field, outcome: 'uncertain', confidence: 0.4, suggestion }) as unknown as Check;
+const check = (field: string, suggestion: unknown) => openCheck(field, null, { suggestion });
 
 const fields = [{ id: 'a1', name: 'Due', data_type: 'date', choices: [] }] as never;
 
@@ -30,10 +29,10 @@ describe('review decisions', () => {
 
 	it('names what a new version reads where it differs from the confirmed value', () => {
 		const differs = (suggestion: unknown) =>
-			({
-				...check('contact', suggestion),
+			openCheck('contact', null, {
+				suggestion,
 				reasons: [{ code: 'new_version_differs', params: {} }]
-			}) as unknown as Check;
+			});
 		expect(readAnew(differs('c2'))).toBe('c2');
 		expect(readAnew(differs(null))).toBeNull();
 		expect(readAnew(check('contact', 'c2'))).toBeNull();

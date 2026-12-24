@@ -17,7 +17,11 @@ import {
 	listedOf,
 	OWNER,
 	summaryOf,
-	processingOf
+	processingOf,
+	reviewOf,
+	openNode,
+	checkOf,
+	nodeReviewOf
 } from '#lib/testing/documents.ts';
 import {
 	calls,
@@ -60,7 +64,7 @@ let emit: ((type: string, data?: object) => void) | null = null;
 function documentRoutes(id: string, current: () => Document): Parameters<typeof fakeApi>[0] {
 	return {
 		[`GET /api/v1/documents/${id}`]: () => current(),
-		[`GET /api/v1/documents/${id}/review`]: () => ({ document: current(), open: [], nodes: [] }),
+		[`GET /api/v1/documents/${id}/review`]: () => reviewOf({ document: current() }),
 		[`GET /api/v1/documents/${id}/reading`]: () => ({
 			vision: false,
 			asked: false,
@@ -115,11 +119,8 @@ function waiting() {
 		processing: processingOf({ status: 'review' })
 	});
 	const routes = {
-		'GET /api/v1/documents/doc-1/review': () => ({
-			document: yellow,
-			open: [{ node: 'judge', outcome: 'uncertain', reason: 'Widerspruch', fields: [] }],
-			nodes: []
-		}),
+		'GET /api/v1/documents/doc-1/review': () =>
+			reviewOf({ document: yellow, open: [openNode('judge', 'Widerspruch')] }),
 		'GET /api/v1/documents/doc-1/original': () => new Response('', { status: 404 })
 	};
 	return { yellow, routes };
@@ -362,19 +363,16 @@ describe('the frame of the page', () => {
 		let restored = false;
 		serve(() => documentOf({ lane: 'green', trash: restored ? null : trash }), {
 			...documentRoutes('doc-2', () => held),
-			'GET /api/v1/documents/doc-2/review': () => ({
-				document: held,
-				open: [
-					{
-						node: 'receive',
-						outcome: 'failed',
-						reason: 'file in trash',
-						reasons: [{ code: 'file_in_trash', params: { id: 'doc-1' } }],
-						fields: []
-					}
-				],
-				nodes: []
-			}),
+			'GET /api/v1/documents/doc-2/review': () =>
+				reviewOf({
+					document: held,
+					open: [
+						openNode('receive', 'file in trash', [], {
+							outcome: 'failed',
+							reasons: [{ code: 'file_in_trash', params: { id: 'doc-1' } }]
+						})
+					]
+				}),
 			'GET /api/v1/documents/doc-2/original': () => new Response('', { status: 404 }),
 			'POST /api/v1/documents/doc-1/restore': () => {
 				restored = true;
@@ -626,11 +624,8 @@ describe('confirming from the inbox', () => {
 				lane: 'yellow',
 				processing: processingOf({ status: 'review' })
 			});
-		const open = (id: string) => () => ({
-			document: yellow(id),
-			open: [{ node: 'judge', outcome: 'uncertain', reason: 'Widerspruch', fields: [] }],
-			nodes: []
-		});
+		const open = (id: string) => () =>
+			reviewOf({ document: yellow(id), open: [openNode('judge', 'Widerspruch')] });
 		let confirmedOne = false;
 		const api = serve(() => yellow('doc-1'), {
 			'GET /api/v1/documents/doc-1/review': open('doc-1'),
@@ -735,27 +730,16 @@ describe('the document tab', () => {
 	it('marks the quote of a field in the text while the field is hovered', async () => {
 		goTo('/ui/documents/doc-1?left=text&right=form', { id: 'doc-1' });
 		const dated = () => ({ ...parsed(), document_date: '2026-03-12' });
-		const date = {
-			field: 'document_date',
-			outcome: 'ok',
-			confidence: 1,
-			reason: null,
-			proposed: null,
+		const date = checkOf('document_date', {
 			evidence: 'EBeschV 4711',
 			value: '2026-03-12',
-			suggestion: null,
-			new_name: null,
 			quote_shows_value: true,
-			locations: [{ page: 1, boxes: [{ x: 0.1, y: 0.2, width: 0.3, height: 0.02 }] }],
-			candidates: []
-		};
+			locations: [{ page: 1, boxes: [{ x: 0.1, y: 0.2, width: 0.3, height: 0.02 }] }]
+		});
 		serve(dated, {
 			...readable,
-			'GET /api/v1/documents/doc-1/review': () => ({
-				document: dated(),
-				open: [],
-				nodes: [{ node: 'fields', run: 2, outcome: 'ok', reason: null, fields: [date] }]
-			})
+			'GET /api/v1/documents/doc-1/review': () =>
+				reviewOf({ document: dated(), nodes: [nodeReviewOf('fields', [date], { run: 2 })] })
 		});
 		render(Page);
 		await waitFor(() =>

@@ -269,6 +269,27 @@ export function lensOf(
 type OpenNode = InboxItem['open'][number];
 type FieldCheck = OpenNode['fields'][number];
 
+type Candidate = components['schemas']['CandidateOut'];
+type CandidateSource = Candidate['sources'][number];
+
+/** What `signal` says about a value: it names it, without a score or a quote. */
+export function sourceOf(
+	signal: CandidateSource['signal'],
+	changes: Partial<CandidateSource> = {}
+): CandidateSource {
+	return { signal, names: true, named_in_text: false, recipient: false, ...changes };
+}
+
+/** A value the signals propose, contradicted only where `changes` says so. */
+export function candidateOf(
+	value: unknown,
+	label: string,
+	sources: CandidateSource[] = [],
+	changes: Partial<Candidate> = {}
+): Candidate {
+	return { value, label, contradicted: false, sources, ...changes };
+}
+
 /** The question a check of `field` asks in the inbox (`question_of` in `domain/inbox.py`). */
 function questionOf(field: string): FieldCheck['question'] {
 	if (field.startsWith('field:')) return 'fields';
@@ -306,12 +327,38 @@ export function openCheck(
 	return checkOf(field, { outcome: 'uncertain', confidence: 0.4, reason, ...changes });
 }
 
-/** An open node: uncertain with `fields`, or failed. */
+/** An open node: uncertain with `fields`, unless `changes` says that it failed. */
 export function openNode(
 	node: OpenNode['node'],
 	reason: string | null,
 	fields: FieldCheck[] = [],
-	outcome: OpenNode['outcome'] = 'uncertain'
+	changes: Partial<OpenNode> = {}
 ): OpenNode {
-	return { node, outcome, reason, fields };
+	return { node, outcome: 'uncertain', reason, fields, ...changes };
+}
+
+type Review = components['schemas']['ReviewOut'];
+type NodeReview = Review['nodes'][number];
+
+/** What `node` checked in its latest run, all of it sure. */
+export function nodeReviewOf(
+	node: NodeReview['node'],
+	fields: FieldCheck[] = [],
+	changes: Partial<NodeReview> = {}
+): NodeReview {
+	return {
+		node,
+		run: 1,
+		outcome: 'ok',
+		reason: null,
+		model_version: 'qwen3:8b',
+		truncated: false,
+		fields,
+		...changes
+	};
+}
+
+/** The review of a document: nothing open, nothing checked. */
+export function reviewOf(changes: Partial<Review> = {}): Review {
+	return { document: documentOf(), open: [], nodes: [], ...changes };
 }

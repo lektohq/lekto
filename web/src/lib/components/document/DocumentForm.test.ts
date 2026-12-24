@@ -17,10 +17,18 @@ import {
 	processingOf,
 	resubmissionOf,
 	ruleReviewOf,
-	OWNER
+	OWNER,
+	reviewOf,
+	openNode,
+	openCheck,
+	nodeReviewOf,
+	checkOf,
+	candidateOf,
+	sourceOf
 } from '#lib/testing/documents.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { streamEvents } from '#lib/testing/events.ts';
+import { payableBy, PAYABLE_PREVIEW, PAYABLE_BY } from '#lib/testing/templates.ts';
 import { settled } from '#lib/testing/time.ts';
 import { events } from '#lib/events.svelte.ts';
 import type { components } from '#lib/api/schema.ts';
@@ -112,64 +120,52 @@ function documentOf(
 
 const place = { page: 1, boxes: [{ x: 0.1, y: 0.2, width: 0.3, height: 0.02 }] };
 
-function check(field: string, changes: Record<string, unknown> = {}) {
-	return {
-		field,
-		outcome: 'ok',
-		confidence: 1,
-		reason: null,
-		proposed: null,
-		evidence: null,
-		value: null,
-		suggestion: null,
-		new_name: null,
-		quote_shows_value: null,
-		locations: [],
-		candidates: [],
-		...changes
-	};
-}
-
-const review = {
-	document: {},
+const review = reviewOf({
 	open: [
-		{
-			node: 'judge',
-			outcome: 'uncertain',
-			reason: 'contact',
-			fields: [
-				check('contact', {
-					outcome: 'uncertain',
-					confidence: 0.62,
-					reason: 'Name nur ähnlich',
-					proposed: 'Stadtwerke Musterstadt GmbH',
-					evidence: 'Stadtwerke Musterstadt GmbH',
-					suggestion: CONTACT,
-					quote_shows_value: true,
-					locations: [place]
-				})
-			]
-		}
+		openNode('judge', 'contact', [
+			openCheck('contact', 'Name nur ähnlich', {
+				confidence: 0.62,
+				proposed: 'Stadtwerke Musterstadt GmbH',
+				evidence: 'Stadtwerke Musterstadt GmbH',
+				suggestion: CONTACT,
+				quote_shows_value: true,
+				locations: [place]
+			})
+		])
 	],
 	nodes: [
-		{
-			node: 'judge',
-			run: 1,
-			outcome: 'uncertain',
-			reason: 'contact',
-			model_version: 'qwen3:8b',
-			truncated: false,
-			fields: [
-				check('document_date', {
+		nodeReviewOf(
+			'judge',
+			[
+				checkOf('document_date', {
 					evidence: 'Rechnungsdatum 12.03.2026',
 					value: '2026-03-12',
 					quote_shows_value: true,
 					locations: [place]
 				})
-			]
-		}
+			],
+			{ outcome: 'uncertain', reason: 'contact' }
+		)
 	]
-} as unknown as Review;
+});
+
+/** The text recognition failed: nothing to decide. */
+const UNREADABLE = reviewOf({
+	open: [openNode('ocr', 'the PDF is damaged', [], { outcome: 'failed' })]
+});
+
+/** The open check of `field` for which the model read `name`, a contact or type that does not
+ * exist yet. */
+const proposed = (field: 'contact' | 'document_type', name: string) =>
+	openCheck(field, 'no value fits', {
+		reasons: [
+			field === 'contact'
+				? { code: 'contact_new_proposed', params: { sender: name } }
+				: { code: 'type_new_proposed', params: { type: name } }
+		],
+		new_name: name,
+		candidates: [candidateOf(null, name, [sourceOf('signal_llm', { names: false })])]
+	});
 
 let fetchMock: ReturnType<typeof fakeApi>;
 
@@ -264,39 +260,22 @@ describe('DocumentForm', () => {
 	});
 
 	it('locks a field Lekto computes, and shows from what when it is clicked', async () => {
-		const DUE = '0199a6c4-0000-7000-8000-0000000000f9';
-		const due = fieldOf({
-			id: DUE,
-			name: 'Zahlbar bis',
-			key: 'zahlbar_bis',
-			data_type: 'date',
-			document_type_ids: [INVOICE],
-			assignment: 'template',
-			template: "{{ document_date | shift: '14 days' }}",
-			description: 'Wann zu zahlen ist'
-		});
+		const due = payableBy({ document_type_ids: [INVOICE], description: 'Wann zu zahlen ist' });
 		signIn('admin', { id: OWNER });
 		serve({
-			'POST /api/v1/templates/preview': () => ({
-				used: ['document_date'],
-				rendered: '2026-03-26',
-				read: '2026-03-26',
-				missing: null,
-				error: null,
-				values: { document_date: '12.03.2026' }
-			}),
+			'POST /api/v1/templates/preview': () => PAYABLE_PREVIEW,
 			'GET /api/v1/documents/doc-1/log': () => [
 				logEntry('fields', 1, {
 					model_version: 'fields:template',
 					input: { cause: 'change', changed: ['document_date'] },
-					output: { values: { [`field:${DUE}`]: '2026-03-26' } },
+					output: { values: { [`field:${PAYABLE_BY}`]: '2026-03-26' } },
 					started_at: '2026-12-12T09:14:00Z'
 				})
 			]
 		});
 		const document = {
 			...documentOf('completed', 'green'),
-			fields: { [NUMBER]: 'R-2026-03-1182', [DUE]: '2026-03-26' }
+			fields: { [NUMBER]: 'R-2026-03-1182', [PAYABLE_BY]: '2026-03-26' }
 		};
 		render(
 			DocumentForm,
@@ -314,23 +293,14 @@ describe('DocumentForm', () => {
 		const when = m.computed_cause_change({ what: m.field_date() });
 		expect(await within(info).findByText(when, { exact: false })).toBeTruthy();
 		await userEvent.click(within(info).getByText(m.field_def_edit()));
-		expect(masterDataDialogs.request).toMatchObject({ kind: 'fields', item: DUE });
+		expect(masterDataDialogs.request).toMatchObject({ kind: 'fields', item: PAYABLE_BY });
 	});
 
 	it('never sends a field Lekto computes, also when it was computed anew while editing', async () => {
-		const DUE = '0199a6c4-0000-7000-8000-0000000000f9';
-		const due = fieldOf({
-			id: DUE,
-			name: 'Zahlbar bis',
-			key: 'zahlbar_bis',
-			data_type: 'date',
-			document_type_ids: [INVOICE],
-			assignment: 'template',
-			template: "{{ document_date | shift: '14 days' }}"
-		});
+		const due = payableBy({ document_type_ids: [INVOICE], description: 'Wann zu zahlen ist' });
 		const before = {
 			...documentOf('completed', 'green'),
-			fields: { [NUMBER]: 'R-2026-03-1182', [DUE]: '2026-03-26' }
+			fields: { [NUMBER]: 'R-2026-03-1182', [PAYABLE_BY]: '2026-03-26' }
 		};
 		const withDue = { ...lookup, fields: [...lookup.fields, due] };
 		const { rerender } = render(
@@ -340,7 +310,7 @@ describe('DocumentForm', () => {
 		const note = globalThis.document.getElementById(`field-${NOTE}`) as HTMLInputElement;
 		await userEvent.type(note, 'Bitte prüfen');
 		// Another change computed it anew meanwhile: the form shows that, and sends only the note.
-		const after = { ...before, fields: { ...before.fields, [DUE]: '2026-04-09' } };
+		const after = { ...before, fields: { ...before.fields, [PAYABLE_BY]: '2026-04-09' } };
 		await rerender(props({ document: after, lookup: withDue, review: null }));
 		const locked = screen.getByRole('button', { name: /Zahlbar bis/ });
 		expect(locked.textContent).toContain(formatDate('2026-04-09'));
@@ -402,56 +372,34 @@ describe('DocumentForm', () => {
 	});
 
 	it('lists what the signals propose; a click takes one, a contradiction is marked', async () => {
-		const proposals = {
-			document: {},
+		const proposals = reviewOf({
 			open: [
-				{
-					node: 'judge',
-					outcome: 'uncertain',
-					reason: 'contact',
-					fields: [
-						check('contact', {
-							outcome: 'uncertain',
-							confidence: 0.82,
-							reason: 'the signals disagree',
-							suggestion: CONTACT,
-							candidates: [
-								{
-									value: CONTACT,
-									label: 'Stadtwerke Musterstadt',
-									contradicted: true,
-									sources: [
-										{ signal: 'signal_llm', names: false, score: 0.82, quote: 'Stadtwerk' },
-										{ signal: 'signal_facts', names: false, named_in_text: true }
-									]
-								},
-								{
-									value: BANK,
-									label: 'Muster Bank',
-									contradicted: true,
-									sources: [
-										{
-											signal: 'signal_neighbours',
-											names: true,
-											votes: 2,
-											found: 3,
-											documents: [SIMILAR]
-										}
-									]
-								},
-								{
-									value: null,
-									label: 'Muster Netz',
-									contradicted: false,
-									sources: [{ signal: 'signal_llm', names: false }]
-								}
-							]
-						})
-					]
-				}
-			],
-			nodes: []
-		} as unknown as Review;
+				openNode('judge', 'contact', [
+					openCheck('contact', 'the signals disagree', {
+						confidence: 0.82,
+						suggestion: CONTACT,
+						candidates: [
+							candidateOf(
+								CONTACT,
+								'Stadtwerke Musterstadt',
+								[
+									sourceOf('signal_llm', { names: false, score: 0.82, quote: 'Stadtwerk' }),
+									sourceOf('signal_facts', { names: false, named_in_text: true })
+								],
+								{ contradicted: true }
+							),
+							candidateOf(
+								BANK,
+								'Muster Bank',
+								[sourceOf('signal_neighbours', { votes: 2, found: 3, documents: [SIMILAR] })],
+								{ contradicted: true }
+							),
+							candidateOf(null, 'Muster Netz', [sourceOf('signal_llm', { names: false })])
+						]
+					})
+				])
+			]
+		});
 		render(DocumentForm, props({ review: proposals }));
 		const card = screen.getByRole('group', { name: m.field_contact() });
 		expect(within(card).getByText(m.candidates_title())).toBeTruthy();
@@ -484,37 +432,14 @@ describe('DocumentForm', () => {
 	describe('a name the model read that does not exist yet', () => {
 		const WATERWORKS = '0199a6c4-0000-7000-8000-0000000000d1';
 		const TICKET = '0199a6c4-0000-7000-8000-0000000000d2';
-		const proposed = (field: string, name: string) =>
-			check(field, {
-				outcome: 'uncertain',
-				confidence: 0.4,
-				reason: 'no value fits',
-				reasons:
-					field === 'contact'
-						? [{ code: 'contact_new_proposed', params: { sender: name } }]
-						: [{ code: 'type_new_proposed', params: { type: name } }],
-				new_name: name,
-				candidates: [
-					{
-						value: null,
-						label: name,
-						contradicted: false,
-						sources: [{ signal: 'signal_llm', names: false }]
-					}
-				]
-			});
-		const unknown = {
-			document: {},
+		const unknown = reviewOf({
 			open: [
-				{
-					node: 'judge',
-					outcome: 'uncertain',
-					reason: 'contact',
-					fields: [proposed('contact', 'Muster Netz'), proposed('document_type', 'Fahrkarte')]
-				}
-			],
-			nodes: []
-		} as unknown as Review;
+				openNode('judge', 'contact', [
+					proposed('contact', 'Muster Netz'),
+					proposed('document_type', 'Fahrkarte')
+				])
+			]
+		});
 
 		it('is an offer to an admin: its dialog with the name, what it makes is chosen', async () => {
 			signIn('admin', { id: OWNER, username: 'admin' });
@@ -755,36 +680,21 @@ describe('DocumentForm', () => {
 	});
 
 	it('tells where a green value comes from, and marks required fields', async () => {
-		const green = {
-			document: {},
-			open: [],
+		const green = reviewOf({
 			nodes: [
-				{
-					node: 'judge',
-					run: 1,
-					outcome: 'ok',
-					reason: null,
-					model_version: 'qwen3:8b',
-					truncated: false,
-					fields: [
-						check('document_type', {
-							value: INVOICE,
-							candidates: [
-								{
-									value: INVOICE,
-									label: 'Rechnung',
-									contradicted: false,
-									sources: [
-										{ signal: 'signal_llm', names: true },
-										{ signal: 'signal_classifier', names: true, score: 0.94 }
-									]
-								}
-							]
-						})
-					]
-				}
+				nodeReviewOf('judge', [
+					checkOf('document_type', {
+						value: INVOICE,
+						candidates: [
+							candidateOf(INVOICE, 'Rechnung', [
+								sourceOf('signal_llm'),
+								sourceOf('signal_classifier', { score: 0.94 })
+							])
+						]
+					})
+				])
 			]
-		} as unknown as Review;
+		});
 		render(
 			DocumentForm,
 			props({ document: documentOf('completed', 'green'), review: green, next: null })
@@ -965,68 +875,42 @@ describe('DocumentForm', () => {
 
 	describe('the filing box', () => {
 		const household = householdOf(lookup);
-		const waitingOn = (fields: Record<string, unknown>) =>
-			({
-				document: {},
-				open: [
-					{
-						node: 'judge',
-						outcome: 'uncertain',
-						reason: 'space',
-						fields: [check('space', { outcome: 'uncertain', confidence: 0.89, ...fields })]
-					}
-				],
-				nodes: []
-			}) as unknown as Review;
-		const suggesting = waitingOn({
-			reason: 'suggests another space, which shows it to more people',
+		const waitingOn = (reason: string, changes: Parameters<typeof openCheck>[2] = {}) =>
+			reviewOf({ open: [openNode('judge', 'space', [openCheck('space', reason, changes)])] });
+		const suggesting = waitingOn('suggests another space, which shows it to more people', {
 			suggestion: HOME,
-			candidates: [
-				{
-					value: HOME,
-					label: 'a shared space',
-					contradicted: false,
-					sources: [{ signal: 'signal_llm', names: true, recipient: false }]
-				}
-			]
+			candidates: [candidateOf(HOME, 'a shared space', [sourceOf('signal_llm')])]
 		});
-		const handingOver = waitingOn({
-			reason: 'suggests another space, which shows it to more people',
+		const handingOver = waitingOn('suggests another space, which shows it to more people', {
 			suggestion: ERIKAS,
 			candidates: [
-				{
-					value: ERIKAS,
-					label: "another user's personal space",
-					contradicted: true,
-					sources: [{ signal: 'signal_llm', names: true, recipient: true }]
-				},
-				{
-					value: JOHNS,
-					label: "the uploader's personal space",
-					contradicted: true,
-					sources: [{ signal: 'signal_neighbours', names: true, votes: 5, found: 5 }]
-				}
+				candidateOf(
+					ERIKAS,
+					"another user's personal space",
+					[sourceOf('signal_llm', { recipient: true })],
+					{ contradicted: true }
+				),
+				candidateOf(
+					JOHNS,
+					"the uploader's personal space",
+					[sourceOf('signal_neighbours', { votes: 5, found: 5 })],
+					{ contradicted: true }
+				)
 			]
 		});
-		const disagreeing = waitingOn({
-			reason: 'the signals name different spaces',
+		const disagreeing = waitingOn('the signals name different spaces', {
 			unseen_by: [ERIKA],
 			candidates: [
-				{
-					value: HOME,
-					label: 'a shared space',
-					contradicted: true,
-					sources: [{ signal: 'signal_llm', names: true, recipient: false }]
-				},
-				{
-					value: JOHNS,
-					label: "the uploader's personal space",
-					contradicted: true,
-					sources: [
-						{ signal: 'signal_neighbours', names: true, votes: 4, found: 5 },
-						{ signal: 'signal_classifier', names: false, score: 0.61 }
-					]
-				}
+				candidateOf(HOME, 'a shared space', [sourceOf('signal_llm')], { contradicted: true }),
+				candidateOf(
+					JOHNS,
+					"the uploader's personal space",
+					[
+						sourceOf('signal_neighbours', { votes: 4, found: 5 }),
+						sourceOf('signal_classifier', { names: false, score: 0.61 })
+					],
+					{ contradicted: true }
+				)
 			]
 		});
 		const mine = (lane: Document['lane'] = 'yellow') => ({
@@ -1150,18 +1034,9 @@ describe('DocumentForm', () => {
 
 		it('confirms a document whose rules could not file it, once the person chose', async () => {
 			ok();
-			const waiting = {
-				document: {},
-				open: [
-					{
-						node: 'file',
-						outcome: 'uncertain',
-						reason: 'space',
-						fields: [check('space', { outcome: 'uncertain', reason: 'no write access' })]
-					}
-				],
-				nodes: []
-			} as unknown as Review;
+			const waiting = reviewOf({
+				open: [openNode('file', 'space', [openCheck('space', 'no write access')])]
+			});
 			render(
 				DocumentForm,
 				props({ document: documentOf('completed'), review: waiting, next: null })
@@ -1176,7 +1051,7 @@ describe('DocumentForm', () => {
 		});
 
 		it('chooses the suggestion of a second open check, as the line says it', () => {
-			const [rules] = waitingOn({ reason: 'no write access' }).open;
+			const [rules] = waitingOn('no write access').open;
 			const both = {
 				...suggesting,
 				open: [{ ...rules, node: 'file' as const }, ...suggesting.open]
@@ -1241,7 +1116,7 @@ describe('DocumentForm', () => {
 				spaces: [household.spaces[1]],
 				users: [household.users[0]]
 			});
-			const decided = { ...documentOf('completed', 'green'), space_id: HOME } as Document;
+			const decided = { ...documentOf('completed', 'green'), space_id: HOME };
 			render(
 				DocumentForm,
 				props({ document: decided, review: null, lookup: alone, onmove: vi.fn() })
@@ -1266,22 +1141,16 @@ describe('DocumentForm', () => {
 		});
 
 		it('warns on a green document that someone it names does not see it where it lies', () => {
-			const settled = {
-				document: {},
-				open: [],
+			const settled = reviewOf({
 				nodes: [
-					{
-						node: 'judge',
-						fields: [
-							check('space', {
-								outcome: 'ok',
-								reason: 'names someone who would not see it there',
-								unseen_by: [ERIKA]
-							})
-						]
-					}
+					nodeReviewOf('judge', [
+						checkOf('space', {
+							reason: 'names someone who would not see it there',
+							unseen_by: [ERIKA]
+						})
+					])
 				]
-			} as unknown as Review;
+			});
 			render(DocumentForm, props({ document: mine('green'), review: settled, lookup: household }));
 			expect(screen.getByTestId('filing-unseen').textContent).toContain(
 				m.space_named_unseen({ names: 'Jane Doe' })
@@ -1290,12 +1159,7 @@ describe('DocumentForm', () => {
 	});
 
 	it('lets a failed document with nothing to decide be changed instead of confirmed', () => {
-		const failed = {
-			document: {},
-			open: [{ node: 'ocr', outcome: 'failed', reason: 'the PDF is damaged', fields: [] }],
-			nodes: []
-		} as unknown as Review;
-		render(DocumentForm, props({ document: documentOf('failed', 'red'), review: failed }));
+		render(DocumentForm, props({ document: documentOf('failed', 'red'), review: UNREADABLE }));
 		expect(screen.getByText('the PDF is damaged')).toBeTruthy();
 		expect(screen.queryByRole('button', { name: m.review_confirm() })).toBeNull();
 		expect(screen.getByRole('button', { name: m.edit_review() })).toBeTruthy();
@@ -1303,21 +1167,18 @@ describe('DocumentForm', () => {
 
 	it('lets a person classify a red document Lekto recognised nothing in, with no retry', async () => {
 		// Repeating the judge with the same signals fails again.
-		const nothing = {
-			document: {},
+		const nothing = reviewOf({
 			open: [
-				{
-					node: 'judge',
-					outcome: 'failed',
-					reason: 'nothing recognised: no contact, document type or date',
-					reasons: [{ code: 'nothing_recognised', params: {} }],
-					fields: ['contact', 'document_type', 'document_date'].map((field) =>
-						check(field, { outcome: 'uncertain', confidence: 0, reason: 'none' })
-					)
-				}
-			],
-			nodes: []
-		} as unknown as Review;
+				openNode(
+					'judge',
+					'nothing recognised: no contact, document type or date',
+					['contact', 'document_type', 'document_date'].map((field) =>
+						openCheck(field, 'none', { confidence: 0 })
+					),
+					{ outcome: 'failed', reasons: [{ code: 'nothing_recognised', params: {} }] }
+				)
+			]
+		});
 		render(
 			DocumentForm,
 			props({ document: documentOf('failed', 'red'), review: nothing, next: null })
@@ -1334,31 +1195,17 @@ describe('DocumentForm', () => {
 	});
 
 	it('offers to repeat a failed node that leaves nothing to decide', () => {
-		const failed = {
-			document: {},
-			open: [{ node: 'ocr', outcome: 'failed', reason: 'the PDF is damaged', fields: [] }],
-			nodes: []
-		} as unknown as Review;
-		render(DocumentForm, props({ document: documentOf('failed', 'red'), review: failed }));
+		render(DocumentForm, props({ document: documentOf('failed', 'red'), review: UNREADABLE }));
 		expect(screen.getByRole('button', { name: m.retry_node() })).toBeTruthy();
 	});
 
 	it('after a corrected type leaves the fields and where processing resumes to the API', async () => {
 		const OTHER = '0199a6c4-0000-7000-8000-0000000000e2';
-		const typed = {
-			document: {},
+		const typed = reviewOf({
 			open: [
-				{
-					node: 'fields',
-					outcome: 'uncertain',
-					reason: 'note',
-					fields: [
-						check(`field:${NOTE}`, { outcome: 'uncertain', reason: 'x', suggestion: 'bezahlt' })
-					]
-				}
-			],
-			nodes: []
-		} as unknown as Review;
+				openNode('fields', 'note', [openCheck(`field:${NOTE}`, 'x', { suggestion: 'bezahlt' })])
+			]
+		});
 		const withOther = {
 			...lookup,
 			documentTypes: [...lookup.documentTypes, named(OTHER, 'Vertrag')]
@@ -1381,18 +1228,9 @@ describe('DocumentForm', () => {
 			required: true,
 			assignment: 'manual'
 		});
-		const typed = {
-			document: {},
-			open: [
-				{
-					node: 'apply_rules',
-					outcome: 'uncertain',
-					reason: 'set by hand',
-					fields: [check(`field:${ASN}`, { outcome: 'uncertain', reason: 'set by hand' })]
-				}
-			],
-			nodes: []
-		} as unknown as Review;
+		const typed = reviewOf({
+			open: [openNode('apply_rules', 'set by hand', [openCheck(`field:${ASN}`, 'set by hand')])]
+		});
 		const withOther = lookupOf({
 			...lookup,
 			documentTypes: [...lookup.documentTypes, named(OTHER, 'Vertrag')],
@@ -1425,7 +1263,9 @@ describe('the topic', () => {
 		...documentOf('completed', 'green'),
 		contact_id: CONTACT,
 		topic_id: HEALTH
-	} as Document;
+	};
+	/** `filed` at the bank, without a topic. */
+	const bank = { ...filed, contact_id: BANK, topic_id: null };
 	const select = (label: string) => screen.getByRole('combobox', { name: label });
 	// The topic is the tag picker with one choice: the chosen topic's chip, whose name opens the
 	// choice, or the "+" chip.
@@ -1494,7 +1334,7 @@ describe('the topic', () => {
 			contacts: [...topics.contacts, named(PLAIN, 'Ohne Themen')]
 		});
 		const field = topicField;
-		const unknown = { ...filed, contact_id: null, topic_id: null } as Document;
+		const unknown = { ...filed, contact_id: null, topic_id: null };
 		const view = render(DocumentForm, props({ document: unknown, lookup: plain, review: null }));
 		expect(field()).toBeNull();
 		await choose(userEvent, select(m.field_contact()), PLAIN);
@@ -1503,14 +1343,13 @@ describe('the topic', () => {
 		expect(field()).not.toBeNull();
 		view.unmount();
 		// A topic its contact no longer has stays in view.
-		const left = { ...filed, contact_id: PLAIN, topic_id: WORK } as Document;
+		const left = { ...filed, contact_id: PLAIN, topic_id: WORK };
 		render(DocumentForm, props({ document: left, lookup: plain, review: null }));
 		expect(topicName()).toBe('Arbeit');
 	});
 
 	it('offers an admin, too, only the topics of the chosen contact', async () => {
 		signIn('admin', { id: OWNER, username: 'admin' });
-		const bank = { ...filed, contact_id: BANK, topic_id: null } as Document;
 		const view = render(DocumentForm, props({ document: bank, lookup: topics, review: null }));
 		expect(await topicChoices()).toEqual(['Arbeit']);
 		view.unmount();
@@ -1522,35 +1361,18 @@ describe('the topic', () => {
 	});
 
 	it('shows a topic Lekto only suggests as a card; a click takes it', async () => {
-		const suggested = {
-			document: {},
-			open: [],
+		const suggested = reviewOf({
 			nodes: [
-				{
-					node: 'judge',
-					run: 1,
-					outcome: 'ok',
-					reason: null,
-					model_version: 'qwen3:8b',
-					truncated: false,
-					fields: [
-						check('topic', {
-							reason: 'only one signal names it',
-							suggestion: WORK,
-							candidates: [
-								{
-									value: WORK,
-									label: 'Arbeit',
-									contradicted: false,
-									sources: [{ signal: 'signal_llm', names: true }]
-								}
-							]
-						})
-					]
-				}
+				nodeReviewOf('judge', [
+					checkOf('topic', {
+						reason: 'only one signal names it',
+						suggestion: WORK,
+						candidates: [candidateOf(WORK, 'Arbeit', [sourceOf('signal_llm')])]
+					})
+				])
 			]
-		} as unknown as Review;
-		const empty = { ...filed, topic_id: null } as Document;
+		});
+		const empty = { ...filed, topic_id: null };
 		render(DocumentForm, props({ document: empty, lookup: topics, review: suggested }));
 		const card = topicCard();
 		expect(within(card).getByText('only one signal names it')).toBeTruthy();
@@ -1580,7 +1402,7 @@ describe('the topic', () => {
 	});
 
 	it('keeps a topic the next contact enables, unless the person clears it', async () => {
-		const working = { ...filed, topic_id: WORK } as Document;
+		const working = { ...filed, topic_id: WORK };
 		render(DocumentForm, props({ document: working, lookup: topics, review: null }));
 		await choose(userEvent, select(m.field_contact()), BANK);
 		expect(topicName()).toBe('Arbeit');
@@ -1592,7 +1414,6 @@ describe('the topic', () => {
 	it('lets an admin create a topic named as searched in its dialog; saving enables it at the contact', async () => {
 		signIn('admin', { id: OWNER, username: 'admin' });
 		const DENTAL = '0199a6c4-0000-7000-8000-0000000000b9';
-		const bank = { ...filed, contact_id: BANK, topic_id: null } as Document;
 		serve({ 'PATCH /api/v1/documents/doc-1': () => ({ ...bank, topic_id: DENTAL }) });
 		const onenabled = vi.fn();
 		render(DocumentForm, props({ document: bank, lookup: topics, review: null, onenabled }));
@@ -1613,7 +1434,6 @@ describe('the topic', () => {
 
 	it('leaves the way the page says when the rules file the document out of reach', async () => {
 		signIn('admin', { id: OWNER, username: 'admin' });
-		const bank = { ...filed, contact_id: BANK, topic_id: null } as Document;
 		// The answer of a save that took the document away: its id, and no access.
 		serve({ 'PATCH /api/v1/documents/doc-1': () => ({ id: bank.id, access: null }) });
 		const onleave = vi.fn();
@@ -1633,7 +1453,6 @@ describe('the topic', () => {
 		signIn('admin', { id: OWNER, username: 'admin' });
 		const BAKERY = '0199a6c4-0000-7000-8000-0000000000c9';
 		const REMINDER = '0199a6c4-0000-7000-8000-0000000000e9';
-		const bank = { ...filed, contact_id: BANK, topic_id: null } as Document;
 		render(DocumentForm, props({ document: bank, lookup: topics, review: null }));
 		for (const [label, kind, name, id] of [
 			[m.field_contact(), 'contacts', 'Bäckerei Muster', BAKERY],
@@ -1662,7 +1481,6 @@ describe('the topic', () => {
 
 	it('offers who may create tags but not maintain contacts no topic to create', async () => {
 		signIn('user', { id: OWNER, roles: ['manage:tags_create'] });
-		const bank = { ...filed, contact_id: BANK, topic_id: null } as Document;
 		render(DocumentForm, props({ document: bank, lookup: topics, review: null }));
 		await userEvent.click(topicOpener());
 		await typeInSearch(m.assignment_search(), 'Zahnzusatz');
@@ -1677,19 +1495,10 @@ describe('the topic', () => {
 			[['manage:contacts_create', 'manage:tags'], false],
 			[[], false]
 		] as const;
-		const stranger = { ...filed, contact_id: BANK, topic_id: HEALTH } as Document;
-		const asked = {
-			document: {},
-			open: [
-				{
-					node: 'apply_rules',
-					outcome: 'uncertain',
-					reason: 'topic',
-					fields: [check('topic', { outcome: 'uncertain', confidence: 0, reason: 'unsure' })]
-				}
-			],
-			nodes: []
-		} as unknown as Review;
+		const stranger = { ...filed, contact_id: BANK, topic_id: HEALTH };
+		const asked = reviewOf({
+			open: [openNode('apply_rules', 'topic', [openCheck('topic', 'unsure', { confidence: 0 })])]
+		});
 
 		it.each(ROLES)('says so to who holds %j: %s', async (roles, hinted) => {
 			signIn('user', { id: OWNER, roles: [...roles] });
@@ -1720,7 +1529,6 @@ describe('the topic', () => {
 			signIn('user', { id: OWNER, roles: [...roles] });
 			const onenabled = vi.fn();
 			const onsaved = vi.fn();
-			const bank = { ...filed, contact_id: BANK, topic_id: null } as Document;
 			const before = lookupOf({
 				...topics,
 				contacts: [{ ...named(BANK, 'Muster Bank'), topic_ids: [WORK] }]
@@ -1758,7 +1566,6 @@ describe('the topic', () => {
 			contacts: [{ ...named(BANK, 'Muster Bank'), topic_ids: [GONE] }],
 			tags: []
 		});
-		const bank = { ...filed, contact_id: BANK, topic_id: null } as Document;
 
 		it.each([
 			[['manage:contacts'], true],
@@ -1774,26 +1581,14 @@ describe('the topic', () => {
 	});
 
 	it('confirms a topic the rules left open, also as none', async () => {
-		const conflict = {
-			document: {},
+		const conflict = reviewOf({
 			open: [
-				{
-					node: 'apply_rules',
-					outcome: 'uncertain',
-					reason: 'topic',
-					fields: [
-						check('topic', {
-							outcome: 'uncertain',
-							confidence: 0,
-							reason: 'rules set different values',
-							suggestion: WORK
-						})
-					]
-				}
-			],
-			nodes: []
-		} as unknown as Review;
-		const waiting = { ...documentOf('review'), contact_id: CONTACT, topic_id: null } as Document;
+				openNode('apply_rules', 'topic', [
+					openCheck('topic', 'rules set different values', { confidence: 0, suggestion: WORK })
+				])
+			]
+		});
+		const waiting = { ...documentOf('review'), contact_id: CONTACT, topic_id: null };
 		render(DocumentForm, props({ document: waiting, lookup: topics, review: conflict }));
 		const card = topicCard();
 		expect(within(card).getByText('rules set different values')).toBeTruthy();
@@ -1837,34 +1632,9 @@ describe('leaving the form', () => {
 
 describe('proposals of the document', () => {
 	afterEach(() => events.stop());
-	const proposed = (field: string, name: string) =>
-		check(field, {
-			outcome: 'uncertain',
-			confidence: 0.4,
-			reason: 'no value fits',
-			reasons: [{ code: 'contact_new_proposed', params: { sender: name } }],
-			new_name: name,
-			candidates: [
-				{
-					value: null,
-					label: name,
-					contradicted: false,
-					sources: [{ signal: 'signal_llm', names: false }]
-				}
-			]
-		});
-	const unknown = {
-		document: {},
-		open: [
-			{
-				node: 'judge',
-				outcome: 'uncertain',
-				reason: 'contact',
-				fields: [proposed('contact', 'Muster Netz')]
-			}
-		],
-		nodes: []
-	} as unknown as Review;
+	const unknown = reviewOf({
+		open: [openNode('judge', 'contact', [proposed('contact', 'Muster Netz')])]
+	});
 
 	it('keeps the answer of the newest load of the proposals when an older one comes late', async () => {
 		const open = proposalOf({ id: 'p-late', name: 'Muster Netz', status: 'open' });

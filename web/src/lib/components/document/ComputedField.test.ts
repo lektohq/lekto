@@ -4,21 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { fakeApi, inTurn, noAnswer } from '#lib/testing/api.ts';
-import { fieldOf, lookupOf } from '#lib/testing/master-data.ts';
+import { lookupOf } from '#lib/testing/master-data.ts';
 import { logEntry } from '#lib/testing/pipeline.ts';
 import { signIn } from '#lib/testing/session.ts';
+import { payableBy, PAYABLE_PREVIEW, PAYABLE_BY } from '#lib/testing/templates.ts';
 import type { Right } from '#lib/token-rights.ts';
 import ComputedField from './ComputedField.svelte';
 
-const DUE = '0199a6c4-0000-7000-8000-0000000000f9';
-const due = fieldOf({
-	id: DUE,
-	name: 'Zahlbar bis',
-	key: 'zahlbar_bis',
-	data_type: 'date',
-	assignment: 'template',
-	template: "{{ document_date | shift: '14 days' }}"
-});
+const due = payableBy();
 
 const popovers = () => globalThis.document.querySelectorAll('[data-slot="popover-content"]');
 
@@ -35,23 +28,13 @@ describe('ComputedField', () => {
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
-				'POST /api/v1/templates/preview': inTurn(
-					() => ({
-						used: ['document_date'],
-						rendered: '2026-03-26',
-						read: '2026-03-26',
-						missing: null,
-						error: null,
-						values: { document_date: '12.03.2026' }
-					}),
-					noAnswer
-				),
+				'POST /api/v1/templates/preview': inTurn(() => PAYABLE_PREVIEW, noAnswer),
 				'GET /api/v1/documents/doc-1/log': inTurn(
 					() => [
 						logEntry('fields', 1, {
 							model_version: 'fields:template',
 							input: { cause: 'intake', changed: [] },
-							output: { values: { [`field:${DUE}`]: '2026-03-26' } }
+							output: { values: { [`field:${PAYABLE_BY}`]: '2026-03-26' } }
 						})
 					],
 					noAnswer
@@ -62,10 +45,10 @@ describe('ComputedField', () => {
 			field: due,
 			documentId: 'doc-1',
 			value: '2026-03-26',
-			id: `field-${DUE}`,
+			id: `field-${PAYABLE_BY}`,
 			lookup: lookupOf({ fields: [due] })
 		});
-		const opener = globalThis.document.getElementById(`field-${DUE}`) as HTMLElement;
+		const opener = globalThis.document.getElementById(`field-${PAYABLE_BY}`) as HTMLElement;
 		await userEvent.click(opener);
 		expect(await screen.findByText('12.03.2026')).toBeTruthy();
 		expect(screen.getByText(m.computed_latest())).toBeTruthy();
@@ -105,10 +88,12 @@ describe('ComputedField', () => {
 				field: due,
 				documentId: 'doc-1',
 				value: '2026-03-26',
-				id: `field-${DUE}`,
+				id: `field-${PAYABLE_BY}`,
 				lookup: lookupOf({ fields: [due] })
 			});
-			await userEvent.click(globalThis.document.getElementById(`field-${DUE}`) as HTMLElement);
+			await userEvent.click(
+				globalThis.document.getElementById(`field-${PAYABLE_BY}`) as HTMLElement
+			);
 			expect(await screen.findByText(m.computed_info_hint())).toBeTruthy();
 			expect(screen.queryByText(m.field_def_edit()) !== null).toBe(offered);
 		}

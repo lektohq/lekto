@@ -2,9 +2,10 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { createRawSnippet } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
-import type { FieldEvidence } from '#lib/document-view.ts';
+import type { Check, FieldEvidence } from '#lib/document-view.ts';
 import { m } from '#lib/paraglide/messages.js';
 import FieldShell from './FieldShell.svelte';
+import { checkOf, openCheck, candidateOf } from '#lib/testing/documents.ts';
 import { lookupOf, proposalOf } from '#lib/testing/master-data.ts';
 import { settled } from '#lib/testing/time.ts';
 
@@ -24,7 +25,7 @@ function on(pages: number[]): FieldEvidence {
 		page,
 		boxes: [{ x: 0.1, y: 0.1, width: 0.2, height: 0.02 }]
 	}));
-	return { check: { field: 'field:amount', locations }, open: false } as unknown as FieldEvidence;
+	return { check: checkOf('field:amount', { locations }), open: false };
 }
 
 /** The page chips shown, of pages 1 to 20. */
@@ -127,19 +128,10 @@ describe('a name the signals proposed as new', () => {
 	const NAME = 'Muster Netz';
 	/** An open contact field whose check proposes `NAME` as new; `candidates` as listed, none
 	 * where a check from before the candidates of new names carries none. */
-	const evidence = (candidates?: unknown[]) =>
-		({
-			open: true,
-			check: {
-				field: 'contact',
-				outcome: 'uncertain',
-				confidence: 0.4,
-				reason: 'no value fits',
-				reasons: [],
-				new_name: NAME,
-				...(candidates ? { candidates } : {})
-			}
-		}) as unknown as FieldEvidence;
+	const evidence = (candidates?: Check['candidates']): FieldEvidence => ({
+		open: true,
+		check: openCheck('contact', 'no value fits', { new_name: NAME, candidates })
+	});
 	const props = {
 		key: 'contact',
 		label: 'Kontakt',
@@ -159,7 +151,7 @@ describe('a name the signals proposed as new', () => {
 	});
 
 	it('is offered once where a candidate makes it', () => {
-		const offer = { value: null, label: NAME, contradicted: false, sources: [] };
+		const offer = candidateOf(null, NAME, []);
 		render(FieldShell, { ...props, oncreate: () => {}, evidence: evidence([offer]) });
 		expect(offers()).toHaveLength(1);
 	});
@@ -179,16 +171,7 @@ describe('a name the signals proposed as new', () => {
 
 describe('the hint that a proposed name waits', () => {
 	const contactInput = createRawSnippet(() => ({ render: () => '<input id="doc-contact" />' }));
-	const evidence = {
-		open: true,
-		check: {
-			field: 'contact',
-			outcome: 'uncertain',
-			confidence: 0.4,
-			reason: 'no value fits',
-			reasons: []
-		}
-	} as unknown as FieldEvidence;
+	const evidence = { open: true, check: openCheck('contact', 'no value fits') };
 	const props = {
 		key: 'contact',
 		label: 'Kontakt',

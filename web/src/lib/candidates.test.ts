@@ -5,37 +5,33 @@ import {
 	namedAs,
 	resolveNew,
 	sourceChips,
-	type Candidate,
 	type CandidateSource
 } from '#lib/candidates.ts';
 import { m } from '#lib/paraglide/messages.js';
-
-const source = (fields: Partial<CandidateSource>) =>
-	({ names: false, ...fields }) as CandidateSource;
+import { sourceOf, candidateOf, checkOf } from '#lib/testing/documents.ts';
 
 describe('sourceChips', () => {
 	it('names what each signal said, solid where it counts', () => {
-		expect(sourceChips(source({ signal: 'signal_llm', names: true, quote: 'Stadtwerke' }))).toEqual(
-			[{ text: m.candidate_llm(), strong: true, quote: 'Stadtwerke', note: null, documents: [] }]
-		);
-		expect(sourceChips(source({ signal: 'signal_llm', score: 0.82 })).map((c) => c.text)).toEqual([
-			m.candidate_llm(),
-			m.candidate_llm_similar({ score: '82%' })
+		expect(sourceChips(sourceOf('signal_llm', { quote: 'Stadtwerke' }))).toEqual([
+			{ text: m.candidate_llm(), strong: true, quote: 'Stadtwerke', note: null, documents: [] }
 		]);
-		expect(sourceChips(source({ signal: 'signal_classifier', score: 0.5 }))[0]).toMatchObject({
+		expect(
+			sourceChips(sourceOf('signal_llm', { names: false, score: 0.82 })).map((c) => c.text)
+		).toEqual([m.candidate_llm(), m.candidate_llm_similar({ score: '82%' })]);
+		expect(
+			sourceChips(sourceOf('signal_classifier', { names: false, score: 0.5 }))[0]
+		).toMatchObject({
 			text: m.candidate_classifier({ score: '50%' }),
 			strong: false
 		});
 		expect(
-			sourceChips(
-				source({ signal: 'signal_neighbours', names: true, votes: 2, found: 3, documents: ['d1'] })
-			)[0]
+			sourceChips(sourceOf('signal_neighbours', { votes: 2, found: 3, documents: ['d1'] }))[0]
 		).toMatchObject({ text: m.candidate_neighbours({ votes: 2, found: 3 }), documents: ['d1'] });
 	});
 
 	it('tells the measured value and the threshold it names a value from, a chip each', () => {
 		const model = sourceChips(
-			source({ signal: 'signal_llm', names: true, score: 1, threshold: 0.9, quote: 'Muster' })
+			sourceOf('signal_llm', { score: 1, threshold: 0.9, quote: 'Muster' })
 		);
 		expect(model).toMatchObject([
 			{ text: m.candidate_llm(), quote: 'Muster', note: null, strong: true },
@@ -47,15 +43,15 @@ describe('sourceChips', () => {
 			}
 		]);
 		expect(
-			sourceChips(source({ signal: 'signal_classifier', score: 0.77, threshold: 0.8 }))[0]
+			sourceChips(sourceOf('signal_classifier', { names: false, score: 0.77, threshold: 0.8 }))[0]
 		).toMatchObject({
 			text: m.candidate_classifier_threshold({ score: '77%', threshold: '80%' }),
 			strong: false
 		});
 		expect(
 			sourceChips(
-				source({
-					signal: 'signal_neighbours',
+				sourceOf('signal_neighbours', {
+					names: false,
 					votes: 3,
 					found: 5,
 					similarity: 0.8776,
@@ -70,7 +66,11 @@ describe('sourceChips', () => {
 
 	it('gives facts in the text a chip each: they are evidence', () => {
 		const chips = sourceChips(
-			source({ signal: 'signal_facts', identifiers: ['iban', 'other'], named_in_text: true })
+			sourceOf('signal_facts', {
+				names: false,
+				identifiers: ['iban', 'other'],
+				named_in_text: true
+			})
 		);
 		expect(chips.map((chip) => [chip.text, chip.strong])).toEqual([
 			[m.candidate_identifier({ kind: m.identifier_kind_iban() }), true],
@@ -81,24 +81,22 @@ describe('sourceChips', () => {
 });
 
 describe('chosen', () => {
-	const candidate = (value: string | null) => ({ value, label: String(value) }) as Candidate;
+	const candidate = (value: string | null) => candidateOf(value, String(value));
 	const check = (value: unknown) =>
-		({ value, candidates: [candidate('a'), candidate('b'), candidate(null)] }) as Parameters<
-			typeof chosen
-		>[0];
+		checkOf('contact', { value, candidates: [candidate('a'), candidate('b'), candidate(null)] });
 
 	it('is the candidate of the value, or those of the tags set', () => {
 		expect(chosen(check('b')).map((item) => item.value)).toEqual(['b']);
 		expect(chosen(check(['a', 'b'])).map((item) => item.value)).toEqual(['a', 'b']);
 		expect(chosen(check(null))).toEqual([]);
-		expect(chosen({ value: 'a' } as Parameters<typeof chosen>[0])).toEqual([]);
+		expect(chosen(checkOf('contact', { value: 'a', candidates: undefined }))).toEqual([]);
 	});
 });
 
 describe('disputed', () => {
-	const named = (names: boolean) => ({ signal: 'signal_classifier', names }) as CandidateSource;
+	const named = (names: boolean) => sourceOf('signal_classifier', { names });
 	const candidate = (contradicted: boolean, ...sources: CandidateSource[]) =>
-		({ value: 'a', label: 'a', contradicted, sources }) as Candidate;
+		candidateOf('a', 'a', sources, { contradicted });
 
 	it('marks a contradicted candidate only if a signal names it', () => {
 		expect(disputed(candidate(true, named(true)))).toBe(true);
@@ -112,17 +110,15 @@ describe('resolveNew', () => {
 		{ value: 'c-1', label: 'Muster Bank' },
 		{ value: 'c-2', label: 'Muster Verkehrsbetriebe' }
 	];
-	const candidate = (value: string | null, label: string) =>
-		({ value, label, contradicted: false, sources: [] }) as Candidate;
 
 	it('takes a new name as the value named so by now, regardless of case and spaces', () => {
 		expect(namedAs(known, ' muster verkehrsbetriebe ')).toBe(known[1]);
 		expect(namedAs(known, 'Muster Versicherung')).toBeUndefined();
 		const resolved = resolveNew(
 			[
-				candidate('c-1', 'Muster Bank'),
-				candidate(null, 'MUSTER VERKEHRSBETRIEBE'),
-				candidate(null, 'Muster Versicherung')
+				candidateOf('c-1', 'Muster Bank'),
+				candidateOf(null, 'MUSTER VERKEHRSBETRIEBE'),
+				candidateOf(null, 'Muster Versicherung')
 			],
 			known
 		);
@@ -136,6 +132,6 @@ describe('resolveNew', () => {
 	it('finds a name the API holds the same, also with a sharp s written as ss', () => {
 		const made = [{ value: 'c-3', label: 'Muster Straßenbau' }];
 		expect(namedAs(made, 'MUSTER STRASSENBAU')).toBe(made[0]);
-		expect(resolveNew([candidate(null, 'MUSTER STRASSENBAU')], made)[0].value).toBe('c-3');
+		expect(resolveNew([candidateOf(null, 'MUSTER STRASSENBAU')], made)[0].value).toBe('c-3');
 	});
 });
