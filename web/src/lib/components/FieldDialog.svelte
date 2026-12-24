@@ -43,7 +43,6 @@
 	type Switched = components['schemas']['FieldSwitchOut'];
 
 	/** The longest template of a field (the API's). */
-	const MAX_TEMPLATE = 4000;
 
 	/** Where a field's value comes from, as the choice offers it. */
 	const ORIGINS = [
@@ -428,7 +427,7 @@
 						id="field-def-template"
 						bind:value={template}
 						label={m.field_def_template_label()}
-						maxlength={MAX_TEMPLATE}
+						maxlength={MASTER_LIMITS.template}
 						purpose="field"
 						{target}
 						types={typeKeys}

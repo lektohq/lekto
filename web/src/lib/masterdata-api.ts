@@ -27,6 +27,8 @@ export const MASTER_LIMITS = {
 	alias: 200,
 	aliases: 100,
 	titlePattern: 500,
+	/** What Lekto computes a field from. */
+	template: 4000,
 	position: { min: -9999, max: 9999 }
 } as const;
 
@@ -244,7 +246,7 @@ export const KINDS: Record<SimpleKind, KindOps> = {
 			),
 		remove: (id) => unwrap(api.DELETE('/api/v1/document-types/{id}', path(id)))
 	},
-	tags: tagOps('tags', m.master_document_tags, m.master_add_document_tag, 'tag'),
+	tags: tagOps('tags', m.master_document_tags, m.master_add_document_tag, 'tags'),
 	'contact-groups': tagOps(
 		'contact-groups',
 		m.master_contact_groups,

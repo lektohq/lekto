@@ -181,6 +181,12 @@ const PAIRS: [label: string, ours: number, path: string, key: Key][] = [
 	['MASTER_LIMITS.aliases', M.aliases, 'ContactCreate.aliases', 'maxItems'],
 	['MASTER_LIMITS.aliases', M.aliases, 'ContactPatch.aliases', 'maxItems'],
 	['MASTER_LIMITS.titlePattern', M.titlePattern, 'DocumentTypeCreate.title_pattern', 'maxLength'],
+	...(['FieldCreate', 'FieldPatch', 'FieldSwitchIn'].map((schema) => [
+		'MASTER_LIMITS.template',
+		M.template,
+		`${schema}.template`,
+		'maxLength'
+	]) as [string, number, string, Key][]),
 	['MASTER_LIMITS.position.min', M.position.min, 'FieldCreate.position', 'minimum'],
 	['MASTER_LIMITS.position.max', M.position.max, 'FieldCreate.position', 'maximum'],
 	['PROFILE_LIMITS.username', P.username, 'UserCreate.username', 'maxLength'],
