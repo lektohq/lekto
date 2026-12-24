@@ -25,11 +25,19 @@ from lekto.core.domain.push import (
 )
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor
-from lekto.core.domain.rules import ForceReview, Notify, Recipients, Rule, RuleDefinition, Trigger
+from lekto.core.domain.rules import (
+    NOTICE_TEXT,
+    ForceReview,
+    Notify,
+    Recipients,
+    Rule,
+    RuleDefinition,
+    Trigger,
+)
 from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.users import User
 from lekto.core.services._push_queue import PUSH_JOB
-from lekto.core.services.push import LINKED, PushService
+from lekto.core.services.push import LINKED, TITLE_SHOWN, TITLES, PushService
 from lekto.core.services.rules.running import NOTICES
 from tests import builders
 from tests.unit.services.rules_support import (
@@ -134,13 +142,15 @@ async def test_a_change_rule_notifies_the_editors_with_its_words(world: World) -
 
 async def test_the_documents_of_a_rule_go_into_one_notification(world: World) -> None:
     s = await bills(world)
-    documents = [await s.r.arrive(s.owner) for _ in range(4)]
+    documents = [await s.r.arrive(s.owner) for _ in range(TITLES + 1)]
+    names = [f"Bill {number}" for number in range(TITLES + 1)]
 
-    for number, document in enumerate(documents):
-        await s.bill(document, title=f"Bill {number}")
+    for document, name in zip(documents, names, strict=True):
+        await s.bill(document, title=name)
 
     (message,) = await s.told()
-    assert message.params == {"count": 4, "rule": "Bills", "titles": ["Bill 3", "Bill 2", "Bill 1"]}
+    titles = names[:0:-1]  # the newest first, all but the oldest
+    assert message.params == {"count": TITLES + 1, "rule": "Bills", "titles": titles}
     assert message.url == "/ui/documents?" + "&".join(f"ids={d.id}" for d in documents)
 
 
@@ -556,8 +566,8 @@ async def test_a_long_title_and_text_are_cut_where_the_rule_wrote_them(world: Wo
     await s.bill(document, title="x" * 150)
 
     (message,) = await s.told()
-    assert message.params["title"] == "x" * 99 + "…"
-    assert message.params["text"] == " ".join(["x" * 150] * 3)[:299] + "…"
+    assert message.params["title"] == "x" * (TITLE_SHOWN - 1) + "…"
+    assert message.params["text"] == " ".join(["x" * 150] * 3)[: NOTICE_TEXT - 1] + "…"
 
 
 async def test_the_titles_of_several_documents_are_cut_at_their_limit(world: World) -> None:
@@ -566,7 +576,7 @@ async def test_the_titles_of_several_documents_are_cut_at_their_limit(world: Wor
         await s.bill(await s.r.arrive(s.owner), title="y" * 150)
 
     (message,) = await s.told()
-    assert message.params["titles"] == ["y" * 99 + "…"] * 2
+    assert message.params["titles"] == ["y" * (TITLE_SHOWN - 1) + "…"] * 2
 
 
 async def test_a_notification_whose_text_lacks_a_value_goes_nowhere_and_the_log_says_why(

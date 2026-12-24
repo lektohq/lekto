@@ -5,7 +5,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services-judgin
 
 import pytest
 
-from lekto.core.domain.documents import Document, DocumentChanges
+from lekto.core.domain.documents import MAX_TITLE, Document, DocumentChanges
 from lekto.core.domain.errors import NotFoundError, ValidationError
 from lekto.core.domain.ids import UserId, WebhookId, new_id
 from lekto.core.domain.json_value import JsonObject
@@ -227,7 +227,7 @@ async def test_a_move_whose_rules_change_does_not_fit_sends_nothing(world: World
     shared = await world.spaces.create(Actor(owner.id), "Haushalt")
     await world.spaces.set_member(Actor(owner.id), shared.id, other.id, SpaceRole.EDIT)
     webhook = await hook(world, other)
-    too_long = SetTitle("{% for i in (1..501) %}x{% endfor %}")
+    too_long = SetTitle("{% for i in (1.." + str(MAX_TITLE + 1) + ") %}x{% endfor %}")
     await r.space_rule(
         other,
         shared.id,
@@ -314,7 +314,7 @@ async def test_a_rule_whose_change_does_not_fit_waits_once_and_sends_nothing(
     r = await rule_world(world)
     owner = await world.user()
     webhook = await hook(world, owner)
-    too_long = SetTitle("{% for i in (1..501) %}x{% endfor %}")
+    too_long = SetTitle("{% for i in (1.." + str(MAX_TITLE + 1) + ") %}x{% endfor %}")
     await notifying(r, owner, webhook, too_long)
     document = await r.arrive(owner)
     assert document.lane is Lane.YELLOW
