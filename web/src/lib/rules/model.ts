@@ -97,6 +97,8 @@ export type ActionNode =
 	| (Exclude<ApiAction, { type: 'condition' | 'set_field' }> & { key: string })
 	| SetFieldNode
 	| ConditionStepNode;
+/** An action of one kind. */
+export type ActionOf<T extends ActionType> = Extract<ActionNode, { type: T }>;
 /** Setting a field: `templated` says whether the value is edited as a template or as a fixed
  * value (the builder's own, not sent; unset: `isTemplated` decides from the value). */
 export type SetFieldNode = Extract<ApiAction, { type: 'set_field' }> & {
@@ -593,53 +595,41 @@ export function newCondition(field: ConditionField = 'contact'): ConditionNode {
 	};
 }
 
-export function newAction(type: ActionType): ActionNode {
-	const key = nextKey();
-	switch (type) {
-		case 'set_space':
-			return { key, type, space_id: '' };
-		case 'set_contact':
-			return { key, type, contact_id: '' };
-		case 'set_document_type':
-			return { key, type, document_type_id: '' };
-		case 'set_topic':
-			return { key, type, topic_id: '' };
-		case 'set_title':
-			return { key, type, template: '' };
-		case 'add_tags':
-		case 'remove_tags':
-			return { key, type, tag_ids: [] };
-		case 'set_field':
-			return { key, type, field_id: '', value: '' };
-		case 'force_review':
-			return { key, type, reason: '' };
-		case 'send_webhook':
-			return { key, type, webhook_id: '' };
-		case 'ask_webhook':
-			return {
-				key,
-				type,
-				name: '',
-				webhook_id: '',
-				timeout_seconds: TIMEOUT.default,
-				missing: 'red'
-			};
-		case 'notify':
-			return { key, type, recipients: 'editors', user_ids: [], title: '', text: '' };
-		case 'set_resubmission':
-			// Fourteen days after the day the rule runs.
-			return {
-				key,
-				type,
-				date: dateToApi({ ...newDate(), base: 'run_day', direction: 'after' }),
-				note: ''
-			};
-		case 'hide':
-		case 'trash':
-			return { key, type };
-		case 'condition':
-			return { key, type, conditions: newGroup('all', [newCondition('step')]) };
-	}
+/** What a new action of each kind holds before it is filled in. */
+const NEW_ACTIONS: { [T in ActionType]: () => Omit<ActionOf<T>, 'key' | 'type'> } = {
+	set_space: () => ({ space_id: '' }),
+	set_contact: () => ({ contact_id: '' }),
+	set_document_type: () => ({ document_type_id: '' }),
+	set_topic: () => ({ topic_id: '' }),
+	set_title: () => ({ template: '' }),
+	add_tags: () => ({ tag_ids: [] }),
+	remove_tags: () => ({ tag_ids: [] }),
+	set_field: () => ({ field_id: '', value: '' }),
+	force_review: () => ({ reason: '' }),
+	send_webhook: () => ({ webhook_id: '' }),
+	ask_webhook: () => ({
+		name: '',
+		webhook_id: '',
+		timeout_seconds: TIMEOUT.default,
+		missing: 'red'
+	}),
+	notify: () => ({ recipients: 'editors', user_ids: [], title: '', text: '' }),
+	// Fourteen days after the day the rule runs.
+	set_resubmission: () => ({
+		date: dateToApi({ ...newDate(), base: 'run_day', direction: 'after' }),
+		note: ''
+	}),
+	hide: () => ({}),
+	trash: () => ({}),
+	condition: () => ({ conditions: newGroup('all', [newCondition('step')]) })
+};
+
+/** A new action of a kind, `changes` filled in. */
+export function newAction<T extends ActionType>(
+	type: T,
+	changes: Partial<Omit<ActionOf<T>, 'key' | 'type'>> = {}
+): ActionOf<T> {
+	return { key: nextKey(), type, ...NEW_ACTIONS[type](), ...changes } as unknown as ActionOf<T>;
 }
 
 /** Operators that take no value. */

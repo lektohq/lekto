@@ -120,14 +120,7 @@ describe('a period in an action', () => {
 		const onsubmit = vi.fn();
 		const model = $state(newModel());
 		model.name = 'Lohn';
-		model.actions = [
-			{
-				key: newAction('set_field').key,
-				type: 'set_field',
-				field_id: PERIOD,
-				value: { start: '', end: '' }
-			}
-		];
+		model.actions = [newAction('set_field', { field_id: PERIOD, value: { start: '', end: '' } })];
 		render(RuleBuilder, {
 			model,
 			lookup: periods,
@@ -297,7 +290,7 @@ describe('a rule of a space in the builder', () => {
 		const model = $state(newModel());
 		model.triggers = ['date'];
 		Object.assign(model.date, { base: 'field', fieldId: 'due' });
-		model.actions = [{ ...newAction('notify'), recipients: 'users', user_ids: [] } as never];
+		model.actions = [newAction('notify', { recipients: 'users', user_ids: [] })];
 		render(RuleBuilder, {
 			model,
 			lookup: house,
@@ -371,7 +364,7 @@ describe('the documents a rule by date previews its templates with', () => {
 		model.name = 'Frist';
 		model.triggers = ['ingest', 'date'];
 		Object.assign(model.date, { base: 'field', fieldId: 'due' });
-		model.actions = [{ ...newAction('notify'), title: 'Frist' } as never];
+		model.actions = [newAction('notify', { title: 'Frist' })];
 		render(RuleBuilder, {
 			model,
 			lookup: lookupOf({ fields: [due] }),

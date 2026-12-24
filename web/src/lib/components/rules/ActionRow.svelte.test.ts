@@ -17,6 +17,7 @@ import {
 	toApi,
 	validate,
 	type ActionNode,
+	type ActionOf,
 	type DateSample,
 	type SetFieldNode
 } from '#lib/rules/model.ts';
@@ -63,7 +64,7 @@ afterEach(() => {
 
 describe('filing into a space', () => {
 	function fileInto(space: string) {
-		row({ ...newAction('set_space'), space_id: space } as ActionNode);
+		row(newAction('set_space', { space_id: space }));
 	}
 
 	it('keeps a space the caller may not file into and says why saving needs another', () => {
@@ -132,9 +133,9 @@ describe('steps that ask and check', () => {
 });
 
 describe('setting a field that is not text', () => {
-	function setAmount(value: unknown) {
+	function setAmount(value: SetFieldNode['value']) {
 		previews();
-		return row({ ...newAction('set_field'), field_id: 'f1', value } as ActionNode) as SetFieldNode;
+		return row(newAction('set_field', { field_id: 'f1', value })) as SetFieldNode;
 	}
 
 	it('switches between a fixed value and a template, carrying the value over', async () => {
@@ -170,11 +171,7 @@ describe('the switch between a fixed value and a template', () => {
 	it('stays where it is while the person types', async () => {
 		previews();
 		const user = userEvent.setup();
-		const action = row({
-			...newAction('set_field'),
-			field_id: 'n',
-			value: '12.5'
-		} as ActionNode) as SetFieldNode;
+		const action = row(newAction('set_field', { field_id: 'n', value: '12.5' })) as SetFieldNode;
 		const fixed = screen.getByRole('button', { name: m.rule_value_fixed() });
 		expect(fixed.getAttribute('aria-pressed')).toBe('true');
 
@@ -190,7 +187,7 @@ describe('the switch between a fixed value and a template', () => {
 
 	it('offers no field Lekto computes from a template, and names those left out', async () => {
 		const computed = fieldOf({ id: 't', name: 'Zahlbar bis', assignment: 'template' });
-		row({ ...newAction('set_field') } as ActionNode, {
+		row(newAction('set_field'), {
 			lookup: { ...lookup, fields: [...lookup.fields, computed] }
 		});
 		const offered = await optionsOf(screen.getByLabelText(m.rule_condition_field()));
@@ -199,7 +196,7 @@ describe('the switch between a fixed value and a template', () => {
 	});
 
 	it('starts a new action with a fixed value', () => {
-		row({ ...newAction('set_field'), field_id: 'n' } as ActionNode);
+		row(newAction('set_field', { field_id: 'n' }));
 		const fixed = screen.getByRole('button', { name: m.rule_value_fixed() });
 		expect(fixed.getAttribute('aria-pressed')).toBe('true');
 	});
@@ -266,7 +263,7 @@ describe('notifying', () => {
 
 	it('sends no persons once the editors are chosen again, and has them back on the persons', async () => {
 		serve();
-		const action = $state(newAction('notify') as ActionNode);
+		const action = $state(newAction('notify'));
 		render(ActionRow, { action, lookup: house, targets, onremove: vi.fn() });
 		const user = userEvent.setup();
 		await user.click(screen.getByRole('button', { name: m.rule_notify_users() }));
@@ -286,12 +283,13 @@ describe('notifying', () => {
 
 	it('names a person chosen before who is deactivated or deleted since, and lets them go', async () => {
 		serve();
-		const action = $state({
-			...newAction('notify'),
-			recipients: 'users',
-			user_ids: ['gone', 'erased', 'erika'],
-			title: 'Frist'
-		} as ActionNode);
+		const action = $state(
+			newAction('notify', {
+				recipients: 'users',
+				user_ids: ['gone', 'erased', 'erika'],
+				title: 'Frist'
+			})
+		);
 		render(ActionRow, { action, lookup: house, targets, spaceId: 'house', onremove: vi.fn() });
 		const picker = screen.getByRole('group', { name: m.rule_notify_users() });
 		expect(picker.textContent).toContain(m.user_deactivated_name({ name: 'Gone' }));
@@ -311,12 +309,9 @@ describe('notifying', () => {
 
 	it('names a person of a global rule chosen before who is deactivated since', () => {
 		serve();
-		const action = $state({
-			...newAction('notify'),
-			recipients: 'users',
-			user_ids: ['gone'],
-			title: 'Frist'
-		} as ActionNode);
+		const action = $state(
+			newAction('notify', { recipients: 'users', user_ids: ['gone'], title: 'Frist' })
+		);
 		render(ActionRow, { action, lookup: house, targets, onremove: vi.fn() });
 		const picker = screen.getByRole('group', { name: m.rule_notify_users() });
 		expect(picker.textContent).toContain(m.user_deactivated_name({ name: 'Gone' }));
@@ -338,9 +333,9 @@ describe('notifying', () => {
 	});
 
 	describe('marking what is wrong', () => {
-		const wrong = async (changes: Partial<ActionNode>) => {
+		const wrong = async (changes: Partial<ActionOf<'notify'>>) => {
 			serve();
-			const action = $state({ ...newAction('notify'), ...changes } as ActionNode);
+			const action = $state(newAction('notify', changes));
 			render(ActionRow, {
 				action,
 				lookup: house,
@@ -362,19 +357,17 @@ describe('notifying', () => {
 		});
 
 		it('marks the title when persons are chosen', async () => {
-			expect((await wrong({ recipients: 'users', user_ids: ['erika'] } as never)).title).toBe(
-				'true'
-			);
+			expect((await wrong({ recipients: 'users', user_ids: ['erika'] })).title).toBe('true');
 		});
 
 		it('marks the list, not the title, when no person is chosen', async () => {
-			const marked = await wrong({ recipients: 'users', user_ids: [] } as never);
+			const marked = await wrong({ recipients: 'users', user_ids: [] });
 			expect(marked.persons).toBe(true);
 			expect(marked.title).not.toBe('true');
 		});
 
 		it('marks the title, not the list, for a person chosen before who is not offered any more', async () => {
-			const marked = await wrong({ recipients: 'users', user_ids: ['gone'] } as never);
+			const marked = await wrong({ recipients: 'users', user_ids: ['gone'] });
 			expect(marked.title).toBe('true');
 			expect(marked.persons).toBe(false);
 		});
@@ -405,14 +398,14 @@ describe('notifying', () => {
 		/** What the API answers on save (a 404 for the person), placed as the rule editor places
 		 * it, shown on the row. */
 		const refused = async (
-			changes: Partial<ActionNode>,
+			changes: Partial<ActionOf<'notify'>>,
 			id: string,
 			text = m.rule_error_missing()
 		) => {
 			serve();
 			const model = $state(newModel());
 			model.name = 'Frist';
-			model.actions = [{ ...newAction('notify'), title: 'Frist', ...changes } as ActionNode];
+			model.actions = [newAction('notify', { title: 'Frist', ...changes })];
 			const action = model.actions[0];
 			const problem = new ApiError(
 				404,
@@ -446,7 +439,7 @@ describe('notifying', () => {
 
 		it('marks the persons, not the title, for one deactivated since', async () => {
 			const marked = await refused(
-				{ recipients: 'users', user_ids: ['erika', GONE] } as never,
+				{ recipients: 'users', user_ids: ['erika', GONE] },
 				GONE,
 				m.rule_error_deactivated()
 			);
@@ -459,7 +452,7 @@ describe('notifying', () => {
 		});
 
 		it('marks the persons, not the title, for one deleted since', async () => {
-			const marked = await refused({ recipients: 'users', user_ids: [ERASED] } as never, ERASED);
+			const marked = await refused({ recipients: 'users', user_ids: [ERASED] }, ERASED);
 			expect(marked.persons).toBe(true);
 			expect(marked.title).not.toBe('true');
 		});
@@ -469,9 +462,7 @@ describe('notifying', () => {
 			const model = $state(newModel());
 			model.name = 'Frist';
 			const user_ids = Array.from({ length: LIMITS.notifyUsers + 1 }, (_, i) => `person-${i}`);
-			model.actions = [
-				{ ...newAction('notify'), title: 'Frist', recipients: 'users', user_ids } as ActionNode
-			];
+			model.actions = [newAction('notify', { title: 'Frist', recipients: 'users', user_ids })];
 			render(ActionRow, {
 				action: model.actions[0],
 				lookup: people,
@@ -489,10 +480,7 @@ describe('notifying', () => {
 		});
 
 		it('marks the persons for one no list of the editor knows', async () => {
-			const marked = await refused(
-				{ recipients: 'users', user_ids: ['erika', GHOST] } as never,
-				GHOST
-			);
+			const marked = await refused({ recipients: 'users', user_ids: ['erika', GHOST] }, GHOST);
 			expect(marked.persons).toBe(true);
 			expect(marked.title).not.toBe('true');
 		});
@@ -581,7 +569,7 @@ describe('a template of a rule by date', () => {
 	function notify(dated: boolean, sample: DateSample | null = null) {
 		const model = $state(newModel());
 		if (dated) model.triggers = ['date'];
-		model.actions = [{ ...newAction('notify'), title: DAY } as ActionNode];
+		model.actions = [newAction('notify', { title: DAY })];
 		render(ActionRow, {
 			action: model.actions[0],
 			lookup,
@@ -773,18 +761,15 @@ describe('a template of a rule by date', () => {
 			]
 		});
 		const cases: [string, ActionNode][] = [
-			['a title', { ...newAction('set_title'), template: DAY } as ActionNode],
-			[
-				'the text of a field',
-				{ ...newAction('set_field'), field_id: 'note', value: DAY } as ActionNode
-			],
+			['a title', newAction('set_title', { template: DAY })],
+			['the text of a field', newAction('set_field', { field_id: 'note', value: DAY })],
 			[
 				'a template as the value of a field that is no text',
-				{ ...newAction('set_field'), field_id: 'f1', value: DAY, templated: true } as ActionNode
+				newAction('set_field', { field_id: 'f1', value: DAY, templated: true })
 			],
-			['the reason of a review', { ...newAction('force_review'), reason: DAY } as ActionNode],
-			['the title of a notification', { ...newAction('notify'), title: DAY } as ActionNode],
-			['the text of a notification', { ...newAction('notify'), text: DAY } as ActionNode]
+			['the reason of a review', newAction('force_review', { reason: DAY })],
+			['the title of a notification', newAction('notify', { title: DAY })],
+			['the text of a notification', newAction('notify', { text: DAY })]
 		];
 
 		/** The row of `action` in a rule with the trigger `date` or without; the editors of its

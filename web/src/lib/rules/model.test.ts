@@ -34,6 +34,7 @@ import {
 	type FieldInfo,
 	type ConditionNode,
 	type GroupNode,
+	type SetFieldNode,
 	type RuleModel
 } from './model.ts';
 import cases from './check-cases.json';
@@ -228,7 +229,7 @@ describe('the rule model', () => {
 		const model = newModel();
 		model.name = 'Tax';
 		model.triggers = ['ingest', 'change'];
-		model.actions.push({ ...newAction('add_tags'), tag_ids: [ID(5), ID(4)] } as never);
+		model.actions.push(newAction('add_tags', { tag_ids: [ID(5), ID(4)] }));
 		const out = toApi(model);
 		expect(out.triggers).toEqual(['change', 'ingest']);
 		expect(out.actions).toEqual([{ type: 'add_tags', tag_ids: [ID(4), ID(5)] }]);
@@ -371,7 +372,7 @@ describe('checking a rule', () => {
 	it('checks values by field and field type', () => {
 		const model = newModel();
 		model.name = 'x';
-		model.actions = [{ ...newAction('force_review'), reason: 'why' } as never];
+		model.actions = [newAction('force_review', { reason: 'why' })];
 		const cases: [Partial<ConditionNode>, string | undefined][] = [
 			[{ field: 'text', op: 'contains', value: '  ' }, 'value'],
 			[{ field: 'text', op: 'matches', value: 'x'.repeat(201) }, 'text_long'],
@@ -448,22 +449,10 @@ describe('checking a rule', () => {
 		const model = newModel();
 		model.name = 'x';
 		model.conditions.items = [{ ...newCondition('channel'), value: 'web' }];
-		const space = {
-			...newAction('set_space'),
-			space_id: ID(10)
-		} as never as RuleModel['actions'][number];
-		const title = {
-			...newAction('set_title'),
-			template: ''
-		} as never as RuleModel['actions'][number];
-		const first = {
-			...newAction('set_contact'),
-			contact_id: ID(1)
-		} as never as RuleModel['actions'][number];
-		const second = {
-			...newAction('set_contact'),
-			contact_id: ID(2)
-		} as never as RuleModel['actions'][number];
+		const space = newAction('set_space', { space_id: ID(10) });
+		const title = newAction('set_title', { template: '' });
+		const first = newAction('set_contact', { contact_id: ID(1) });
+		const second = newAction('set_contact', { contact_id: ID(2) });
 		const tags = newAction('add_tags');
 		model.actions = [space, title, first, second, tags];
 		expect(problems(model)).toEqual({
@@ -477,7 +466,7 @@ describe('checking a rule', () => {
 		const model = newModel();
 		model.name = 'x';
 		model.conditions.items = [{ ...newCondition('channel'), value: 'web' }];
-		const cases: [string, unknown, boolean | undefined, string | undefined][] = [
+		const cases: [string, SetFieldNode['value'], boolean | undefined, string | undefined][] = [
 			// A fixed value by its type; text another type cannot hold as JSON is a template.
 			[ID(104), { amount: '1', currency: 'eur' }, undefined, 'amount'],
 			[ID(104), '{{ steps.erp.total }} EUR', undefined, undefined],
@@ -491,12 +480,11 @@ describe('checking a rule', () => {
 			[ID(106), 'ja', true, undefined]
 		];
 		for (const [field_id, value, templated, code] of cases) {
-			const action = {
-				...newAction('set_field'),
+			const action = newAction('set_field', {
 				field_id,
 				value,
 				...(templated === undefined ? {} : { templated })
-			} as never as RuleModel['actions'][number];
+			});
 			model.actions = [action];
 			expect(problems(model)[action.key], JSON.stringify([field_id, value])).toBe(code);
 		}
@@ -510,7 +498,7 @@ describe('checking a rule', () => {
 		const topic = newAction('set_topic');
 		model.actions = [topic];
 		expect(problems(model)).toEqual({ [topic.key]: 'choose' });
-		expect(referencedIds({ ...topic, topic_id: ID(6) } as never)).toEqual([ID(6)]);
+		expect(referencedIds({ ...topic, topic_id: ID(6) })).toEqual([ID(6)]);
 		expect(referencedIds(model.conditions.items[0] as never)).toEqual([ID(5)]);
 	});
 });
@@ -735,11 +723,8 @@ describe('errors of saving', () => {
 	});
 
 	it('puts an invalid pattern in a condition step at its condition', () => {
-		const step = newAction('condition');
-		const condition = newCondition('text');
-		condition.op = 'matches';
-		condition.value = '(a';
-		if (step.type === 'condition') step.conditions = newGroup('all', [condition]);
+		const condition: ConditionNode = { ...newCondition('text'), op: 'matches', value: '(a' };
+		const step = newAction('condition', { conditions: newGroup('all', [condition]) });
 		const stepped = newModel();
 		stepped.actions = [step, newAction('hide')];
 		const invalid = failed(422, "invalid pattern '(a': missing ) at position 2", {
@@ -892,7 +877,6 @@ describe('steps of a rule', () => {
 		model.name = 'x';
 		model.triggers = ['ingest'];
 		const step = newAction('set_resubmission');
-		if (step.type !== 'set_resubmission') throw new Error('a resubmission step');
 		model.actions = [step];
 		expect(validate(model, FIELDS)[step.key]).toBeUndefined();
 		step.note = 'n'.repeat(LIMITS.text);
@@ -917,18 +901,15 @@ describe('steps of a rule', () => {
 		model.triggers = ['ingest'];
 		model.actions = [newAction('condition')];
 		expect(validate(model, FIELDS).actions).toEqual({ code: 'actions_none' });
-		const one = newAction('ask_webhook');
-		const two = newAction('ask_webhook');
-		for (const step of [one, two]) {
-			if (step.type === 'ask_webhook') Object.assign(step, { name: 'flow', webhook_id: HOOK });
-		}
+		const [one, two] = [1, 2].map(() =>
+			newAction('ask_webhook', { name: 'flow', webhook_id: HOOK })
+		);
 		model.actions = [one, two];
 		expect(validate(model, FIELDS)[two.key]).toEqual({ code: 'twice' });
 	});
 
 	it('names the field a step counts a resubmission from, and puts its 404 at the step', () => {
 		const step = newAction('set_resubmission');
-		if (step.type !== 'set_resubmission') throw new Error('a resubmission step');
 		expect(referencedIds(step)).toEqual([]);
 		step.date = { ...step.date, base: 'field', field_id: ID(105) };
 		expect(referencedIds(step)).toEqual([ID(105)]);
@@ -950,10 +931,8 @@ describe('steps of a rule', () => {
 	it('names the webhook a step asks and the ids its conditions name', () => {
 		const model = fromApi(stepsDefinition);
 		expect(referencedIds(model.actions[0])).toEqual([HOOK]);
-		const condition = newAction('condition');
-		if (condition.type === 'condition') {
-			condition.conditions.items = [{ ...newCondition('contact'), value: ID(5) }];
-		}
+		const named = { ...newCondition('contact'), value: ID(5) };
+		const condition = newAction('condition', { conditions: newGroup('all', [named]) });
 		expect(referencedIds(condition)).toEqual([ID(5)]);
 	});
 
@@ -1036,7 +1015,7 @@ describe('a field value as a template', () => {
 		const model = newModel();
 		model.name = 'x';
 		model.actions = [
-			{ ...newAction('set_field'), field_id: ID(103), value: '{{ x }}', templated: true } as never
+			newAction('set_field', { field_id: ID(103), value: '{{ x }}', templated: true })
 		];
 		expect(toApi(model).actions).toEqual([
 			{ type: 'set_field', field_id: ID(103), value: '{{ x }}' }
@@ -1101,7 +1080,6 @@ describe('the trigger date', () => {
 	it('checks a notification: persons when chosen, at most 20 of them, and a title', () => {
 		const model = newModel();
 		const action = newAction('notify');
-		if (action.type !== 'notify') throw new Error('a notification');
 		model.actions = [action];
 		const check = (changes: Partial<typeof action>) => {
 			Object.assign(action, { title: 'Term' }, changes);
@@ -1124,7 +1102,7 @@ describe('the trigger date', () => {
 	it('is no trigger of a rule that asks a webhook', () => {
 		const model = newModel();
 		model.triggers = ['ingest', 'date'];
-		model.actions = [{ ...newAction('ask_webhook'), name: 'flow', webhook_id: ID(900) } as never];
+		model.actions = [newAction('ask_webhook', { name: 'flow', webhook_id: ID(900) })];
 		expect(validate(model, FIELDS).triggers).toEqual({ code: 'triggers_ask' });
 	});
 });

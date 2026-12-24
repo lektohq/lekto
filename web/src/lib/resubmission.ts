@@ -85,11 +85,11 @@ export function resubmissionRuleModel(): RuleModel {
 	model.name = m.rule_field_resubmission();
 	model.triggers = ['date'];
 	model.date = { ...model.date, base: 'resubmission', direction: 'on' };
-	const review = newAction('force_review');
-	if (review.type === 'force_review') {
-		review.reason = `{{ resubmission_note | default: '${m.rule_field_resubmission()}' }}`;
-	}
-	model.actions = [review];
+	model.actions = [
+		newAction('force_review', {
+			reason: `{{ resubmission_note | default: '${m.rule_field_resubmission()}' }}`
+		})
+	];
 	return model;
 }
 
