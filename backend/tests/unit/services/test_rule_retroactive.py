@@ -34,10 +34,10 @@ from lekto.core.domain.rules import (
 )
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import User
+from lekto.core.services._progress import BATCH
 from lekto.core.services._push_queue import PUSH_JOB
 from lekto.core.services._templates import Names, webhook_values
 from lekto.core.services.rules import retroactive, running
-from lekto.core.services.rules.retroactive import BATCH
 from lekto.core.services.rules.running import Prepared, prepare
 from tests import builders
 from tests.unit.services.rules_support import (
@@ -418,11 +418,11 @@ async def test_a_worker_overtaken_applies_what_it_prepared_to_no_other_document(
         calls += 1
         prepared = await real(*args, **kwargs)  # type: ignore[arg-type]
         if calls == 1:
-            await r.applications._next_document(application.id)  # the other worker
+            await r.applications._work.next_document(application.id)  # the other worker
         return prepared
 
     monkeypatch.setattr(retroactive, "prepare", overtaken)
-    await r.applications._next_document(application.id)
+    await r.applications._work.next_document(application.id)
     await run_jobs(r)
 
     assert (await r.stored(invoice)).tag_ids == {tax.id}
@@ -569,7 +569,7 @@ async def test_a_concurrent_change_while_the_job_is_held_runs_it_again_at_once(
     application = await applications.start(
         Actor(owner.id), rule.id, version=1, documents=[document.id]
     )
-    next_document = applications._next_document
+    next_document = applications._work.next_document
     conflicts = [ConcurrencyError("deadlock")]
 
     async def once(id: RuleApplicationId) -> bool:
@@ -577,7 +577,7 @@ async def test_a_concurrent_change_while_the_job_is_held_runs_it_again_at_once(
             raise conflicts.pop()
         return await next_document(id)
 
-    monkeypatch.setattr(applications, "_next_document", once)
+    monkeypatch.setattr(applications._work, "next_document", once)
     assert await applications.run_next_job()
     (job,) = [job for job in world.database.jobs.values() if job.kind == retroactive.APPLY_JOB]
     assert (job.status, job.run_at) == (JobStatus.QUEUED, world.clock.now())

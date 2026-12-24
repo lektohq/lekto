@@ -27,8 +27,7 @@ import copy
 import logging
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, replace
-from datetime import date, datetime
-from uuid import UUID
+from datetime import date
 from zoneinfo import ZoneInfo
 
 from lekto.core.domain.date_trigger import DateMark
@@ -42,8 +41,7 @@ from lekto.core.domain.errors import (
 )
 from lekto.core.domain.identity import ViaToken
 from lekto.core.domain.ids import DocumentId, RuleApplicationId, RuleId, SpaceId
-from lekto.core.domain.jobs import Job
-from lekto.core.domain.json_value import JsonObject, JsonValue
+from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.occurrences import Occurrence
 from lekto.core.domain.periods import local_day
 from lekto.core.domain.permissions import can_edit_document, can_file_into
@@ -84,7 +82,7 @@ from lekto.core.services._access import (
     load_actor,
     readable_document,
 )
-from lekto.core.services._jobs import CONFLICT_ATTEMPTS, LEASE, JobRunner, reason_of
+from lekto.core.services._progress import ProgressJobs
 from lekto.core.services._tags import tag_tree
 from lekto.core.services.objects import load_layout, load_text
 from lekto.core.services.relating import queue_relate, relates_between
@@ -117,11 +115,9 @@ from lekto.core.services.rules.steps import run_rules
 log = logging.getLogger(__name__)
 
 APPLY_JOB = "rules.apply"
-"""Job kind of a rule application; payload: application id (`_enqueue`, `_application_id`)."""
+"""Job kind of a rule application; payload: `_APPLICATION`."""
 _APPLICATION = "application_id"
 """Key of the application, in its job's payload and the input of the entries it writes."""
-BATCH = 25
-"""Documents per job; the next job continues."""
 SCAN = 200
 """Documents a preview page looks at, at most."""
 PREVIEW_BUDGET = 20.0
@@ -239,7 +235,15 @@ class RuleApplicationService:
         self._version = pipeline_version
         self._zone = zone
         self._language = language
-        self._jobs = JobRunner(uow, clock)
+        self._work = ProgressJobs(
+            uow,
+            clock,
+            kind=APPLY_JOB,
+            key=_APPLICATION,
+            id=RuleApplicationId,
+            stored=lambda unit: unit.rule_applications,
+            step=self._next_document,
+        )
         # A document a rule files into another space runs that space's rules (as on arrival).
         self._arrival = ChangeRules(
             store,
@@ -470,7 +474,7 @@ class RuleApplicationService:
                 rights=actor.rights,
             )
             await uow.rule_applications.add(application)
-            await _enqueue(uow, application.id, self._clock.now())
+            await self._work.enqueue(uow, application.id)
             await uow.commit()
         return application
 
@@ -489,81 +493,18 @@ class RuleApplicationService:
 
     async def run_next_job(self) -> bool:
         """Claim and run a due application job. Returns False if none was due."""
-        return await self._jobs.run_next(self.job_kinds, LEASE, self._attempt)
+        return await self._work.run_next(self.job_kinds)
 
-    async def _attempt(self, job: Job) -> None:
-        try:
-            await self._run(job)
-        except Exception as error:
-            if await self._jobs.claim_lost(job, error):
-                return
-            if isinstance(error, ConcurrencyError) and job.tries < CONFLICT_ATTEMPTS:
-                # Tried again, as a deadlock.
-                await self._jobs.again(job, reason_of(error), self._clock.now())
-                return
-            log.exception("rule application failed", extra={"job_id": str(job.id)})
-            await self._abort(job, error)
-
-    async def _abort(self, job: Job, error: Exception) -> None:
-        """An unexpected error: end the application and fail its job as every given up job
-        fails, the admins told (`JobRunner.end`). The payload was read before (`_run` ends an
-        unreadable one as invalid)."""
-        id = _application_id(job)
-
-        async def stop(uow: UnitOfWork) -> None:
-            application = await uow.rule_applications.find(id)
-            if application is not None and application.finished_at is None:
-                application.finish(self._clock.now(), error="stopped by an internal error")
-                await uow.rule_applications.update(application)
-
-        await self._jobs.end(job, error=reason_of(error), also=stop)
-
-    async def _run(self, job: Job) -> None:
-        try:
-            id = _application_id(job)
-        except (KeyError, ValueError) as error:
-            await self._jobs.invalid(job, error)
-            return
-        for _ in range(BATCH):
-            done = await self._next_document(id)
-            if done:
-                async with self._uow() as uow:
-                    await uow.jobs.complete(job, now=self._clock.now())
-                    await uow.commit()
-                return
+    async def _next_document(self, id: RuleApplicationId, application: RuleApplication) -> bool:
+        """Apply the rule to the next document of the application; True if that stopped it."""
+        target = application.remaining[0]
         async with self._uow() as uow:
-            await uow.jobs.complete(job, now=self._clock.now())
-            await _enqueue(uow, id, self._clock.now())
-            await uow.commit()
-
-    async def _next_document(self, id: RuleApplicationId) -> bool:
-        """Apply the rule to the next document of the application; True if it is finished."""
-        async with self._uow() as uow:
-            application = await uow.rule_applications.find(id)
-            if application is None or application.finished_at is not None:
-                return True
-            if not application.remaining:
-                application.finish(self._clock.now())
-                await uow.rule_applications.update(application)
-                await uow.commit()
-                return True
-            target = application.remaining[0]
             document = await uow.documents.find(target)
-            rule = await uow.rules.find(application.rule_id)
-            user = await uow.users.find(application.user_id)
-            if rule is None or rule.deleted_at is not None or user is None or not user.active:
-                application.finish(
-                    self._clock.now(), error="the rule is deleted or its user is not active"
-                )
-                await uow.rule_applications.update(application)
-                await uow.commit()
-                return True
-            if application.rights is not None:
-                user = replace(user, rights=application.rights)  # as the token it came through
-            rule = replace(
-                rule, current=await uow.rules.get_version(rule.id, application.rule_version)
-            )
-            following = await following_rules(uow, [rule])
+            found = await _applied(uow, application)
+        if found is None:
+            await self._work.finish(id, "the rule is deleted or its user is not active")
+            return True
+        user, rule, following = found
         prepared = Prepared()
         if document is not None:
             prepared = await prepare(
@@ -751,6 +692,22 @@ async def _applicable_rule(uow: UnitOfWork, user: User, id: RuleId) -> Rule:
     return rule
 
 
+async def _applied(
+    uow: UnitOfWork, application: RuleApplication
+) -> tuple[User, Rule, list[Rule]] | None:
+    """Who applies, with the rights of the token it came through, the rule in the version applied,
+    and the rules that may follow it; None once the rule is deleted or its user is not active."""
+    rule = await uow.rules.find(application.rule_id)
+    user = await uow.users.find(application.user_id)
+    if rule is None or rule.deleted_at is not None or user is None or not user.active:
+        return None
+    if application.rights is not None:
+        user = replace(user, rights=application.rights)
+    current = await uow.rules.get_version(rule.id, application.rule_version)
+    rule = replace(rule, current=current)
+    return user, rule, await following_rules(uow, [rule])
+
+
 def _not_asking(definition: RuleDefinition) -> None:
     """A rule whose steps ask a webhook runs on arrival only:
     InvalidTransitionError."""
@@ -767,17 +724,6 @@ async def _candidate(uow: UnitOfWork, user: User, rule: Rule, document: Document
         return False
     space = await uow.spaces.get(document.space_id)
     return can_edit_document(user, document, space)
-
-
-def _application_id(job: Job) -> RuleApplicationId:
-    """The application of an `APPLY_JOB`'s payload (`_enqueue`); KeyError or ValueError for a
-    payload that is none."""
-    return RuleApplicationId(UUID(str(job.payload[_APPLICATION])))
-
-
-async def _enqueue(uow: UnitOfWork, id: RuleApplicationId, now: datetime) -> None:
-    payload: JsonObject = {_APPLICATION: str(id)}
-    await uow.jobs.enqueue(APPLY_JOB, payload, run_at=now, dedup_key=f"{APPLY_JOB}:{id}")
 
 
 def _looked_at(rule: Rule) -> DocumentFilter:

@@ -41,7 +41,7 @@ from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role
 from lekto.core.ports.repository import DocumentFilter
 from lekto.core.ports.search_index import MAX_CHECKED
-from lekto.core.services import bulk
+from lekto.core.services import _progress, bulk
 from lekto.core.services._jobs import CONFLICT_ATTEMPTS
 from lekto.core.services._push_queue import PUSH_JOB
 from lekto.core.services.bulk import BulkService, Selection
@@ -376,7 +376,7 @@ async def test_an_unexpected_error_ends_the_operation_and_tells_the_admins(
     async def broken(id: object) -> bool:
         raise RuntimeError("broken")
 
-    monkeypatch.setattr(bulk_service, "_next_document", broken)
+    monkeypatch.setattr(bulk_service._work, "next_document", broken)
     assert await bulk_service.run_next_job()
     done = await bulk_service.get(Actor(owner.id), operation.id)
     assert (done.status, done.error) == (ProgressStatus.FAILED, "stopped by an internal error")
@@ -400,7 +400,7 @@ async def test_a_concurrent_change_while_the_job_is_held_runs_it_again_at_once(
     operation = await bulk_service.start(
         Actor(owner.id), ids(document), BulkAction(BulkKind.CONFIRM)
     )
-    next_document = bulk_service._next_document
+    next_document = bulk_service._work.next_document
     conflicts = [ConcurrencyError("deadlock")]
 
     async def once(id: BulkOperationId) -> bool:
@@ -408,7 +408,7 @@ async def test_a_concurrent_change_while_the_job_is_held_runs_it_again_at_once(
             raise conflicts.pop()
         return await next_document(id)
 
-    monkeypatch.setattr(bulk_service, "_next_document", once)
+    monkeypatch.setattr(bulk_service._work, "next_document", once)
     assert await bulk_service.run_next_job()
     (job,) = [job for job in world.database.jobs.values() if job.kind == bulk.BULK_JOB]
     assert (job.status, job.run_at) == (JobStatus.QUEUED, world.clock.now())
@@ -562,7 +562,7 @@ async def test_the_job_hands_back_after_a_batch_and_continues(
     owner = await world.user()
     tax = await r.tag("tax")
     documents = [await r.arrive(owner) for _ in range(5)]
-    monkeypatch.setattr(bulk, "BATCH", 2)
+    monkeypatch.setattr(_progress, "BATCH", 2)
     bulk_service = service(r)
 
     operation = await bulk_service.start(
