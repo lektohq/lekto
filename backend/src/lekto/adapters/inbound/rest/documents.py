@@ -23,13 +23,13 @@ from pydantic import ValidationError as PydanticValidationError
 from starlette.types import Receive, Scope, Send
 
 from lekto.adapters.inbound.rest.auth import (
+    DOCUMENTS_AREA,
     PROTECTED,
     READS,
     UPLOADS,
     Authenticated,
     CurrentUser,
     Via,
-    area,
     right,
 )
 from lekto.adapters.inbound.rest.context import Context
@@ -153,7 +153,6 @@ from lekto.core.services.documents import DocumentFile, DocumentView, FileInfo, 
 from lekto.core.services.editing import AddedFile
 from lekto.core.services.rules.running import RuleRun
 
-DOCUMENTS_AREA = area(TokenRight.DOCUMENTS_READ, TokenRight.DOCUMENTS_WRITE)
 router = APIRouter(
     route_class=DOCUMENTS_AREA, prefix="/documents", tags=["documents"], dependencies=PROTECTED
 )

@@ -10,12 +10,12 @@ from pydantic import BaseModel, Field
 from lekto.adapters.inbound.limits import in_words
 from lekto.adapters.inbound.rest.auth import (
     ANY,
+    MASTER_DATA_AREA,
     PROTECTED,
     READS,
     Authenticated,
     CurrentUser,
     MarkedRoute,
-    area,
     right,
 )
 from lekto.adapters.inbound.rest.context import ApiContext, Context
@@ -40,11 +40,10 @@ from lekto.core.domain.identifiers import (
     normalise_identifier,
 )
 from lekto.core.domain.open_identifiers import OpenSource
-from lekto.core.domain.rights import Actor, TokenRight
+from lekto.core.domain.rights import Actor
 from lekto.core.ports.repository import PAGE_LIMIT, PAGE_SIZE
 from lekto.core.services.places import PLACES
 
-MASTER_DATA_AREA = area(TokenRight.MASTER_DATA_READ, TokenRight.MASTER_DATA_WRITE)
 router = APIRouter(
     route_class=MASTER_DATA_AREA,
     prefix="/identifiers/open",

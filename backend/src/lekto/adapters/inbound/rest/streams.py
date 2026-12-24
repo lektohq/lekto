@@ -13,7 +13,12 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from lekto.adapters.inbound.context import STREAM_KEEP_ALIVE, STREAM_RECHECK
-from lekto.adapters.inbound.rest.auth import PROTECTED, CurrentUser, area, still_authenticated
+from lekto.adapters.inbound.rest.auth import (
+    DOCUMENTS_AREA,
+    PROTECTED,
+    CurrentUser,
+    still_authenticated,
+)
 from lekto.adapters.inbound.rest.context import Context
 from lekto.adapters.inbound.rest.events import MAX_STREAMS, EventHub, Place, message
 from lekto.adapters.inbound.rest.problems import problem_responses
@@ -21,9 +26,7 @@ from lekto.core.domain.errors import TooManyAttemptsError
 from lekto.core.domain.events import DocumentEvent
 from lekto.core.domain.ids import DocumentId
 from lekto.core.domain.reasons import ReasonCode, because
-from lekto.core.domain.rights import TokenRight
 
-DOCUMENTS_AREA = area(TokenRight.DOCUMENTS_READ, TokenRight.DOCUMENTS_WRITE)
 router = APIRouter(route_class=DOCUMENTS_AREA, tags=["events"], dependencies=PROTECTED)
 
 # The first line of a stream (an SSE comment, which EventSource clients ignore): from here on,

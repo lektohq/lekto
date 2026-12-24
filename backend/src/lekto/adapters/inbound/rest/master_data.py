@@ -13,7 +13,7 @@ from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel
 
 from lekto.adapters.inbound.limits import in_words
-from lekto.adapters.inbound.rest.auth import PROTECTED, CurrentUser, area, right
+from lekto.adapters.inbound.rest.auth import MASTER_DATA_AREA, PROTECTED, CurrentUser, right
 from lekto.adapters.inbound.rest.context import ApiContext, Context
 from lekto.adapters.inbound.rest.params import (
     ADMINS_ONLY,
@@ -78,8 +78,6 @@ from lekto.core.services.automation import VALUES_DAYS, VALUES_SHOWN
 from lekto.core.services.logos import LOGO_MAX_SIZE, LOGO_TYPE
 from lekto.core.services.master_data import MasterDataService
 from lekto.core.services.template_fields import COMPUTED_SHOWN
-
-MASTER_DATA_AREA = area(TokenRight.MASTER_DATA_READ, TokenRight.MASTER_DATA_WRITE)
 
 COUNTS = (
     "Everyone reads them. With `document_counts`, each comes with how many documents within "

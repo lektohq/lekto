@@ -4,16 +4,15 @@ from uuid import UUID
 
 from fastapi import APIRouter
 
-from lekto.adapters.inbound.rest.auth import PROTECTED, Authenticated, SessionPrincipal, area
+from lekto.adapters.inbound.rest.auth import PROTECTED, SYSTEM_AREA, Authenticated, SessionPrincipal
 from lekto.adapters.inbound.rest.context import Context
 from lekto.adapters.inbound.rest.params import ADMINS_ONLY, SESSION_ONLY_NOTE
 from lekto.adapters.inbound.rest.problems import problem_responses
 from lekto.adapters.inbound.rest.schemas.roles import RoleCreate, RoleOut, RolePatch
 from lekto.core.domain.ids import RoleId
-from lekto.core.domain.rights import TokenRight
 
 router = APIRouter(
-    route_class=area(TokenRight.SYSTEM_READ, TokenRight.SYSTEM_WRITE),
+    route_class=SYSTEM_AREA,
     prefix="/roles",
     tags=["roles"],
     dependencies=PROTECTED,

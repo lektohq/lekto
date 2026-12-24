@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query
 
-from lekto.adapters.inbound.rest.auth import PROTECTED, CurrentUser, Via, area
+from lekto.adapters.inbound.rest.auth import PROTECTED, WEBHOOKS_AREA, CurrentUser, Via
 from lekto.adapters.inbound.rest.context import Context
 from lekto.adapters.inbound.rest.presets import EXPORT, export
 from lekto.adapters.inbound.rest.problems import problem_responses
@@ -22,14 +22,12 @@ from lekto.adapters.inbound.rest.schemas.webhooks import (
 from lekto.adapters.inbound.schemas import MAX_POSITION
 from lekto.core.domain.ids import UserId, WebhookId
 from lekto.core.domain.presets import PresetKind
-from lekto.core.domain.rights import TokenRight
 from lekto.core.domain.webhooks import DeliveryOutcome
 from lekto.core.ports.repository import PAGE_LIMIT, PAGE_SIZE
 from lekto.core.services.webhooks.policy import TEST_REQUESTS, TEST_WINDOW
 
 MAX_EVENT_TYPE = 100
 """Characters of an event type to filter by (`event_type`, as `document.created`)."""
-WEBHOOKS_AREA = area(TokenRight.WEBHOOKS_READ, TokenRight.WEBHOOKS_WRITE)
 router = APIRouter(
     route_class=WEBHOOKS_AREA, prefix="/webhooks", tags=["webhooks"], dependencies=PROTECTED
 )

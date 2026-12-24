@@ -196,9 +196,20 @@ class MarkedRoute(APIRoute):
         self.openapi_extra = extra or None
 
 
-def area(reads: TokenRight, writes: TokenRight) -> type[MarkedRoute]:
+def _area(reads: TokenRight, writes: TokenRight) -> type[MarkedRoute]:
     """The route class of a router whose operations need `reads` or `writes` by default."""
     return type(f"{reads.name.title()}Route", (MarkedRoute,), {"reads": reads, "writes": writes})
+
+
+DOCUMENTS_AREA = _area(TokenRight.DOCUMENTS_READ, TokenRight.DOCUMENTS_WRITE)
+MASTER_DATA_AREA = _area(TokenRight.MASTER_DATA_READ, TokenRight.MASTER_DATA_WRITE)
+SPACES_AREA = _area(TokenRight.SPACES_READ, TokenRight.SPACES_WRITE)
+RULES_AREA = _area(TokenRight.RULES_READ, TokenRight.RULES_WRITE)
+LENSES_AREA = _area(TokenRight.LENSES_READ, TokenRight.LENSES_WRITE)
+WEBHOOKS_AREA = _area(TokenRight.WEBHOOKS_READ, TokenRight.WEBHOOKS_WRITE)
+PUSH_AREA = _area(TokenRight.PUSH_READ, TokenRight.PUSH_WRITE)
+SYSTEM_AREA = _area(TokenRight.SYSTEM_READ, TokenRight.SYSTEM_WRITE)
+"""The route class of each area of the API; an operation needs its right to read or to write."""
 
 
 async def still_authenticated(request: Request, context: ApiContext, user: UserId) -> bool:

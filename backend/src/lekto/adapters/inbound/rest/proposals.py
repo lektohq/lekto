@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query
 
-from lekto.adapters.inbound.rest.auth import PROTECTED, CurrentUser, area, right
+from lekto.adapters.inbound.rest.auth import MASTER_DATA_AREA, PROTECTED, CurrentUser, right
 from lekto.adapters.inbound.rest.context import Context
 from lekto.adapters.inbound.rest.problems import problem_responses
 from lekto.adapters.inbound.rest.schemas.proposals import (
@@ -18,7 +18,7 @@ from lekto.core.domain.proposals import ProposalStatus
 from lekto.core.domain.rights import TokenRight
 
 router = APIRouter(
-    route_class=area(TokenRight.MASTER_DATA_READ, TokenRight.MASTER_DATA_WRITE),
+    route_class=MASTER_DATA_AREA,
     prefix="/proposals",
     tags=["proposals"],
     dependencies=PROTECTED,

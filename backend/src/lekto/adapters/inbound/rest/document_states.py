@@ -6,7 +6,7 @@ from uuid import UUID
 
 from fastapi import APIRouter
 
-from lekto.adapters.inbound.rest.auth import PROTECTED, CurrentUser, area
+from lekto.adapters.inbound.rest.auth import DOCUMENTS_AREA, PROTECTED, CurrentUser
 from lekto.adapters.inbound.rest.context import Context
 from lekto.adapters.inbound.rest.params import DOCUMENT_EDITORS
 from lekto.adapters.inbound.rest.problems import problem_responses
@@ -18,10 +18,10 @@ from lekto.adapters.inbound.rest.schemas.document_states import (
     RetentionState,
 )
 from lekto.core.domain.ids import DocumentId
-from lekto.core.domain.rights import Actor, TokenRight
+from lekto.core.domain.rights import Actor
 
 router = APIRouter(
-    route_class=area(TokenRight.DOCUMENTS_READ, TokenRight.DOCUMENTS_WRITE),
+    route_class=DOCUMENTS_AREA,
     prefix="/documents",
     tags=["documents"],
     dependencies=PROTECTED,

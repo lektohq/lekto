@@ -4,7 +4,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Response
 
-from lekto.adapters.inbound.rest.auth import PROTECTED, CurrentUser, Via, area
+from lekto.adapters.inbound.rest.auth import PROTECTED, PUSH_AREA, CurrentUser, Via
 from lekto.adapters.inbound.rest.context import Context
 from lekto.adapters.inbound.rest.problems import problem_responses
 from lekto.adapters.inbound.rest.schemas.push import (
@@ -16,9 +16,7 @@ from lekto.adapters.inbound.rest.schemas.push import (
 )
 from lekto.core.domain.ids import PushDeviceId
 from lekto.core.domain.push import MAX_DEVICES
-from lekto.core.domain.rights import TokenRight
 
-PUSH_AREA = area(TokenRight.PUSH_READ, TokenRight.PUSH_WRITE)
 router = APIRouter(route_class=PUSH_AREA, prefix="/push", tags=["push"], dependencies=PROTECTED)
 
 WHO = "Only its owner sees a device; other users' devices are not found (404)."

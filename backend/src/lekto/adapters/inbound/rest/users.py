@@ -9,10 +9,10 @@ from fastapi import APIRouter
 from lekto.adapters.inbound.problems import blocking_space_out
 from lekto.adapters.inbound.rest.auth import (
     PROTECTED,
+    SYSTEM_AREA,
     Authenticated,
     CurrentUser,
     SessionPrincipal,
-    area,
     right,
 )
 from lekto.adapters.inbound.rest.context import Context
@@ -32,7 +32,6 @@ from lekto.core.domain.ids import SpaceId, UserId
 from lekto.core.domain.rights import TokenRight
 from lekto.core.services.users import Account
 
-SYSTEM_AREA = area(TokenRight.SYSTEM_READ, TokenRight.SYSTEM_WRITE)
 router = APIRouter(route_class=SYSTEM_AREA, prefix="/users", tags=["users"], dependencies=PROTECTED)
 
 

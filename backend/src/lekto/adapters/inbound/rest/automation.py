@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Query
 
 from lekto.adapters.inbound.limits import in_words, listed
-from lekto.adapters.inbound.rest.auth import PROTECTED, CurrentUser, area
+from lekto.adapters.inbound.rest.auth import PROTECTED, SYSTEM_AREA, CurrentUser
 from lekto.adapters.inbound.rest.context import Context
 from lekto.adapters.inbound.rest.params import ADMINS_ONLY, Zone
 from lekto.adapters.inbound.rest.problems import problem_responses
@@ -20,11 +20,9 @@ from lekto.adapters.inbound.rest.schemas.automation import (
 from lekto.core.domain.documents import Channel
 from lekto.core.domain.holder_evaluation import HolderOutcome
 from lekto.core.domain.identifiers import IdentifierKind
-from lekto.core.domain.rights import TokenRight
 from lekto.core.ports.repository import DecidedVia
 from lekto.core.services.automation import ALL_MONTHS, DEFAULT_CHANNELS, MAX_CASES, Period
 
-SYSTEM_AREA = area(TokenRight.SYSTEM_READ, TokenRight.SYSTEM_WRITE)
 router = APIRouter(
     route_class=SYSTEM_AREA, prefix="/automation", tags=["automation"], dependencies=PROTECTED
 )

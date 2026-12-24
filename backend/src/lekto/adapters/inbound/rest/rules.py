@@ -6,7 +6,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Path, Request, Response
 
-from lekto.adapters.inbound.rest.auth import PROTECTED, READS, CurrentUser, Via, area, right
+from lekto.adapters.inbound.rest.auth import PROTECTED, READS, RULES_AREA, CurrentUser, Via, right
 from lekto.adapters.inbound.rest.context import Context
 from lekto.adapters.inbound.rest.cursors import decode_cursor, encode_cursor
 from lekto.adapters.inbound.rest.params import AllRules
@@ -55,7 +55,6 @@ from lekto.core.domain.rules_json import date_trigger_from_json, definition_from
 from lekto.core.services.rules.date_sample import HORIZON_YEARS
 from lekto.core.services.rules.management import MAX_SPACE_RULES
 
-RULES_AREA = area(TokenRight.RULES_READ, TokenRight.RULES_WRITE)
 router = APIRouter(route_class=RULES_AREA, prefix="/rules", tags=["rules"], dependencies=PROTECTED)
 templates = APIRouter(
     route_class=RULES_AREA, prefix="/templates", tags=["rules"], dependencies=PROTECTED

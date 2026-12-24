@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query
 
-from lekto.adapters.inbound.rest.auth import PROTECTED, CurrentUser, area
+from lekto.adapters.inbound.rest.auth import PROTECTED, SYSTEM_AREA, CurrentUser
 from lekto.adapters.inbound.rest.context import Context
 from lekto.adapters.inbound.rest.params import needs
 from lekto.adapters.inbound.rest.problems import problem_responses
@@ -24,7 +24,6 @@ from lekto.core.services.jobs import JOBS_PAGE_LIMIT
 
 MAX_JOB_KIND = 100
 """Characters of a job kind to filter by (`kind`, as `contacts.logo`)."""
-SYSTEM_AREA = area(TokenRight.SYSTEM_READ, TokenRight.SYSTEM_WRITE)
 router = APIRouter(route_class=SYSTEM_AREA, prefix="/jobs", tags=["jobs"], dependencies=PROTECTED)
 
 WHO = (

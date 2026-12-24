@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query, Response
 
-from lekto.adapters.inbound.rest.auth import PROTECTED, READS, CurrentUser, area, right
+from lekto.adapters.inbound.rest.auth import DOCUMENTS_AREA, PROTECTED, READS, CurrentUser, right
 from lekto.adapters.inbound.rest.context import Context, Indexing, Search
 from lekto.adapters.inbound.rest.details import each_detailed
 from lekto.adapters.inbound.rest.params import (
@@ -30,7 +30,6 @@ from lekto.core.domain.ids import DocumentId
 from lekto.core.domain.rights import TokenRight
 from lekto.core.ports.search_index import MAX_HITS, MAX_LIMIT, SEARCH_PAGE
 
-DOCUMENTS_AREA = area(TokenRight.DOCUMENTS_READ, TokenRight.DOCUMENTS_WRITE)
 router = APIRouter(route_class=DOCUMENTS_AREA, tags=["search"], dependencies=PROTECTED)
 
 
