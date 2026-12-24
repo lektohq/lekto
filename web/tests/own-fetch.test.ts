@@ -13,14 +13,6 @@ const OWN = new Map([
 		'answers the session’s requests in order, with the hooks of the client'
 	],
 	['/src/routes/login/login.test.ts', 'answers the sign-in in order and reads what was sent'],
-	[
-		'/src/lib/components/PdfViewer.test.ts',
-		'downloads that stay open, fail or answer with bytes, not with JSON'
-	],
-	[
-		'/src/lib/components/UploadSummary.test.ts',
-		'answers the uploads in order, whatever the path, and holds them open'
-	],
 	['/src/lib/upload.test.ts', 'holds the uploads open and answers them one by one'],
 	['/src/lib/push-device.test.ts', 'a network that fails: `fetch` throws'],
 	[

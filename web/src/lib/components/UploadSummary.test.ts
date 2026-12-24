@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { signIn } from '#lib/testing/session.ts';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi, json, problem, noAnswer } from '#lib/testing/api.ts';
+import { fakeApi, inTurn, json, noAnswer, problem } from '#lib/testing/api.ts';
 import { uploads } from '#lib/upload.svelte.ts';
 import UploadSummary from './UploadSummary.svelte';
 import { elapse, fakeTime } from '#lib/testing/time.ts';
@@ -27,14 +27,15 @@ describe('UploadSummary', () => {
 	it('sums up what came of the uploads and stays until dismissed', async () => {
 		fakeTime(); // the summary stays however long: a minute passes at once
 		const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-		const answers = [
-			json({ id: 'doc-1' }, 202),
-			json({ id: 'doc-2' }, 202),
-			problem(409, { existing_document_id: 'doc-old' })
-		];
 		vi.stubGlobal(
 			'fetch',
-			vi.fn(async () => answers.shift()!)
+			fakeApi({
+				'POST /api/v1/documents': inTurn(
+					() => json({ id: 'doc-1' }, 202),
+					() => json({ id: 'doc-2' }, 202),
+					() => problem(409, { existing_document_id: 'doc-old' })
+				)
+			})
 		);
 		render(UploadSummary);
 		uploads.add({
@@ -97,7 +98,7 @@ describe('UploadSummary', () => {
 	});
 
 	it('shows the progress while files are on their way', async () => {
-		vi.stubGlobal('fetch', vi.fn(noAnswer));
+		vi.stubGlobal('fetch', fakeApi({ 'POST /api/v1/documents': noAnswer }));
 		render(UploadSummary);
 		uploads.add({ files: [pdf('a.pdf'), pdf('b.pdf')], skipped: [] });
 		const summary = await screen.findByRole('region', { name: m.upload_summary_label() });
