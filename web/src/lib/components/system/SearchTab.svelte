@@ -15,7 +15,7 @@
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import { formatDuration } from '#lib/duration.ts';
+	import { formatMs } from '#lib/duration.ts';
 	import { describeError } from '#lib/errors.ts';
 	import { fileSize } from '#lib/file-passport.ts';
 	import { formatDate, formatNumber, formatPercent } from '#lib/i18n.ts';
@@ -83,7 +83,6 @@
 
 	const share = (part: number, whole: number) =>
 		whole === 0 ? 1 : Math.min(1, Math.max(0, part / whole));
-	const seconds = (ms: number) => formatDuration(ms / 1000);
 
 	const meaning = $derived(status?.model != null);
 	const inIndex = $derived(status ? share(status.index.documents, status.documents) : 0);
@@ -207,7 +206,7 @@
 					{#if status.queued + status.running === 0}
 						{m.search_open_none()}
 					{:else if status.remaining_ms != null}
-						{m.search_open_done_in({ duration: seconds(status.remaining_ms) })}
+						{m.search_open_done_in({ duration: formatMs(status.remaining_ms) })}
 					{:else}
 						{m.search_open_unknown()}
 					{/if}
@@ -250,19 +249,19 @@
 								<span class="text-meta text-muted-foreground">{label}</span>
 								<div class="flex items-baseline gap-2">
 									<span class="text-figure tabular-nums">
-										{seconds(times.median_ms)}
+										{formatMs(times.median_ms)}
 									</span>
 									<span class="text-meta text-muted-foreground">{m.search_median()}</span>
 								</div>
 								<span class="text-meta text-muted-foreground">
 									{times.count === 1
-										? m.search_jobs_line_one({ p90: seconds(times.p90_ms) })
+										? m.search_jobs_line_one({ p90: formatMs(times.p90_ms) })
 										: m.search_jobs_line({
-												p90: seconds(times.p90_ms),
+												p90: formatMs(times.p90_ms),
 												count: formatNumber(times.count)
 											})}
 									{#if embedding && status.per_section_ms != null}
-										· {m.search_per_section({ duration: seconds(status.per_section_ms) })}
+										· {m.search_per_section({ duration: formatMs(status.per_section_ms) })}
 									{/if}
 								</span>
 							</Card.Root>
@@ -287,7 +286,7 @@
 				</div>
 				{#if check}
 					<span class="text-meta text-muted-foreground">
-						{m.search_check_took({ duration: seconds(check.took_ms) })}
+						{m.search_check_took({ duration: formatMs(check.took_ms) })}
 					</span>
 					<div class="grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-3">
 						{#each [[check.current, m.search_check_current(), 'good'], [check.missing, m.search_check_missing(), 'bad'], [check.outdated, m.search_check_outdated(), 'bad'], [check.other_model, m.search_check_other_model(), 'bad'], [check.extra, m.search_check_extra(), 'bad']] as const as [count, label, kind] (label)}

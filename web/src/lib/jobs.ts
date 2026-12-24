@@ -74,7 +74,8 @@ export function totals(kinds: readonly KindSummary[]): Record<JobState, number> 
 	return all;
 }
 
-function seconds(from: string, to: Date): number {
+/** The seconds from `from` to `to`, none below zero. */
+export function secondsBetween(from: string, to: Date): number {
 	return Math.max(0, (to.getTime() - new Date(from).getTime()) / 1000);
 }
 
@@ -86,9 +87,9 @@ export function jobDue(job: Job, now: Date): string {
 		case 'running':
 			return when(job.run_at);
 		case 'due':
-			return m.jobs_since({ duration: formatDuration(seconds(job.run_at, now)) });
+			return m.jobs_since({ duration: formatDuration(secondsBetween(job.run_at, now)) });
 		case 'planned': {
-			const duration = formatDuration(seconds(now.toISOString(), new Date(job.run_at)));
+			const duration = formatDuration(secondsBetween(now.toISOString(), new Date(job.run_at)));
 			return job.attempts > 0
 				? m.jobs_in_attempt({ attempt: String(job.attempts + 1), duration })
 				: m.jobs_in({ duration });
@@ -103,9 +104,9 @@ export function jobDue(job: Job, now: Date): string {
  * planned one. */
 export function jobWait(job: Job, now: Date): string {
 	if (job.state === 'due')
-		return m.jobs_so_far({ duration: formatDuration(seconds(job.run_at, now)) });
+		return m.jobs_so_far({ duration: formatDuration(secondsBetween(job.run_at, now)) });
 	if (job.state === 'planned' || !job.started_at) return '–';
-	return formatDuration(seconds(job.run_at, new Date(job.started_at)));
+	return formatDuration(secondsBetween(job.run_at, new Date(job.started_at)));
 }
 
 /** How long `job` ran: from started to finished, so far for a running one; "–" before it
@@ -113,10 +114,10 @@ export function jobWait(job: Job, now: Date): string {
 export function jobRun(job: Job, now: Date): string {
 	if (!job.started_at) return '–';
 	if (job.state === 'running') {
-		return m.jobs_so_far({ duration: formatDuration(seconds(job.started_at, now)) });
+		return m.jobs_so_far({ duration: formatDuration(secondsBetween(job.started_at, now)) });
 	}
 	if (!job.finished_at) return '–';
-	return formatDuration(seconds(job.started_at, new Date(job.finished_at)));
+	return formatDuration(secondsBetween(job.started_at, new Date(job.finished_at)));
 }
 
 function when(iso: string): string {
@@ -129,5 +130,5 @@ export function workersStill(summary: JobsSummary): boolean {
 	const due = totals(summary.kinds).due;
 	if (due === 0) return false;
 	if (summary.last_started_at === null) return true;
-	return seconds(summary.last_started_at, new Date(summary.now)) > 120;
+	return secondsBetween(summary.last_started_at, new Date(summary.now)) > 120;
 }

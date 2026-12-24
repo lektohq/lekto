@@ -16,22 +16,10 @@
 	import Select from '#lib/components/Select.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Table from '#lib/components/ui/table/index.ts';
-	import { formatDuration } from '#lib/duration.ts';
+	import { formatDuration, formatMs } from '#lib/duration.ts';
 	import { describeError } from '#lib/errors.ts';
 	import { formatDate, formatNumber } from '#lib/i18n.ts';
-	import {
-		jobDue,
-		jobRun,
-		jobWait,
-		kindLabel,
-		OPEN_STATES,
-		STATE_LABELS,
-		totals,
-		workersStill,
-		type Job,
-		type JobState,
-		type JobsSummary
-	} from '#lib/jobs.ts';
+	import { jobDue, jobRun, jobWait, kindLabel, OPEN_STATES, STATE_LABELS, totals, workersStill, type Job, type JobState, type JobsSummary, secondsBetween } from '#lib/jobs.ts';
 	import { latest } from '#lib/latest.ts';
 	import { NODE_LABELS } from '#lib/node-labels.ts';
 	import { rememberedPageSize } from '#lib/page-size.ts';
@@ -160,7 +148,7 @@
 	const lastStarted = $derived(
 		summary?.last_started_at
 			? m.jobs_worker_last({
-					ago: formatDuration((now.getTime() - new Date(summary.last_started_at).getTime()) / 1000)
+					ago: formatDuration(secondsBetween(summary.last_started_at, now))
 				})
 			: m.jobs_worker_never()
 	);
@@ -426,13 +414,13 @@
 										<Table.Cell class="pl-0 font-medium">{kindLabel(item.kind)}</Table.Cell>
 										<Table.Cell class={NUMBER}>{formatNumber(item.count)}</Table.Cell>
 										<Table.Cell class={cn(NUMBER, 'text-muted-foreground')}>
-											{formatDuration(item.wait_median_ms / 1000)}
+											{formatMs(item.wait_median_ms)}
 										</Table.Cell>
 										<Table.Cell class={NUMBER}>
-											{formatDuration(item.run_median_ms / 1000)}
+											{formatMs(item.run_median_ms)}
 										</Table.Cell>
 										<Table.Cell class={cn(NUMBER, 'pr-0 text-muted-foreground')}>
-											{formatDuration(item.run_p90_ms / 1000)}
+											{formatMs(item.run_p90_ms)}
 										</Table.Cell>
 									</Table.Row>
 								{/each}

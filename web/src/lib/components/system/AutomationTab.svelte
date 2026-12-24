@@ -18,7 +18,7 @@
 	import PanelState from '#lib/components/PanelState.svelte';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
 	import * as Chart from '#lib/components/ui/chart/index.ts';
-	import { formatDuration } from '#lib/duration.ts';
+	import { formatMs } from '#lib/duration.ts';
 	import { describeError } from '#lib/errors.ts';
 	import { browserZone, formatNumber, formatPercent, formatList } from '#lib/i18n.ts';
 	import { latest } from '#lib/latest.ts';
@@ -122,8 +122,6 @@
 	}
 
 	const percent = (part: number, whole: number) => formatPercent(whole ? part / whole : 0);
-	const duration = (ms: number | null | undefined) =>
-		ms == null ? '–' : formatDuration(ms / 1000);
 	const list = (items: string[]) => formatList(items);
 
 	const total = $derived(report ? report.lanes.green + report.lanes.yellow + report.lanes.red : 0);
@@ -309,20 +307,20 @@
 				</SectionTitle>
 				<div class="mt-4 flex items-baseline gap-2">
 					<span class="text-figure tabular-nums">
-						{duration(report.duration.median_ms)}
+						{formatMs(report.duration.median_ms)}
 					</span>
 					<span class="text-meta text-muted-foreground">{m.automation_median()}</span>
 				</div>
 				<span class="text-meta text-muted-foreground">
-					{m.automation_duration_p90({ duration: duration(report.duration.p90_ms) })}
+					{m.automation_duration_p90({ duration: formatMs(report.duration.p90_ms) })}
 				</span>
 				<Separator class="my-4" />
 				<div class="flex items-baseline gap-2">
-					<span class="text-lg font-semibold tabular-nums">{duration(report.work.median_ms)}</span>
+					<span class="text-lg font-semibold tabular-nums">{formatMs(report.work.median_ms)}</span>
 					<span class="text-meta text-muted-foreground">{m.automation_work()}</span>
 				</div>
 				<span class="text-meta text-muted-foreground">
-					{m.automation_work_p90({ duration: duration(report.work.p90_ms) })}
+					{m.automation_work_p90({ duration: formatMs(report.work.p90_ms) })}
 				</span>
 			</Card.Root>
 		</div>
@@ -600,9 +598,9 @@
 								></div>
 							</div>
 							<span class="text-right text-meta whitespace-nowrap tabular-nums">
-								{duration(step.median_ms)}
+								{formatMs(step.median_ms)}
 								<span class="text-muted-foreground">
-									{m.automation_step_p90({ duration: duration(step.p90_ms) })}
+									{m.automation_step_p90({ duration: formatMs(step.p90_ms) })}
 								</span>
 							</span>
 						</div>

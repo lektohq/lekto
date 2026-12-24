@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDuration } from './duration.ts';
+import { formatDuration, formatMs } from './duration.ts';
 
 const NBSP = ' ';
 
@@ -17,5 +17,12 @@ describe('formatDuration', () => {
 		expect(formatDuration(59.6)).toBe(`1m${NBSP}0s`);
 		expect(formatDuration(7500)).toBe(`2h${NBSP}5m`);
 		expect(formatDuration(-3)).toBe('0s');
+	});
+});
+
+describe('formatMs', () => {
+	it('takes the milliseconds of the API, and says that there are none', () => {
+		expect(formatMs(4240)).toBe('4.2s');
+		expect([formatMs(null), formatMs(undefined)]).toEqual(['–', '–']);
 	});
 });
