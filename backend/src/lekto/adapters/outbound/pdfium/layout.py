@@ -34,8 +34,6 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
-import pypdfium2
-
 from lekto.adapters.outbound.pdfium.chars import (
     WORD_GAP,
     Angled,
@@ -48,8 +46,8 @@ from lekto.adapters.outbound.pdfium.chars import (
 from lekto.adapters.outbound.pdfium.child import DEFAULT_TIMEOUT, run_child
 from lekto.adapters.outbound.pdfium.fixed_pitch import FixedPitchBlock, blocks_of, page_lines
 from lekto.adapters.outbound.pdfium.glyphs import Reader, Tesseract, filled, reading
-from lekto.adapters.outbound.pdfium.library import LOCK, MODULE
-from lekto.core.domain.errors import UnprocessableDocumentError, ValidationError
+from lekto.adapters.outbound.pdfium.library import MODULE, opened, reading_page
+from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.ports.parser import DocumentParser, ParseResult
@@ -175,49 +173,36 @@ def read_pages(path: Path, reader: Reader | None = None) -> list[Page]:
     """Every page's text and lines (blocking), glyphs without usable letters read by `reader`
     (`glyphs.filled`). UnprocessableDocumentError if the PDF, or a page of it, cannot be
     read."""
-    with LOCK:
-        try:
-            document = pypdfium2.PdfDocument(path)
-        except pypdfium2.PdfiumError as error:
-            raise UnprocessableDocumentError(
-                because(ReasonCode.PDF_UNREADABLE_DETAIL, detail=str(error))
-            ) from None
-        try:
-            pages = []
-            for number in range(1, len(document) + 1):
+    pages = []
+    with opened(path) as document:
+        for number in range(1, len(document) + 1):
+            with reading_page(number):
+                page = document[number - 1]
                 try:
-                    page = document[number - 1]
+                    geometry = Geometry.of(page)
+                    textpage = page.get_textpage()
                     try:
-                        geometry = Geometry.of(page)
-                        textpage = page.get_textpage()
-                        try:
-                            geometry = geometry.turned(reading_turn(textpage, geometry))
-                            upright, angled = page_chars(textpage, geometry)
-                        finally:
-                            textpage.close()
-                        read = filled(upright, page, geometry, reader)
+                        geometry = geometry.turned(reading_turn(textpage, geometry))
+                        upright, angled = page_chars(textpage, geometry)
                     finally:
-                        page.close()
-                except pypdfium2.PdfiumError as error:
-                    raise UnprocessableDocumentError(
-                        because(ReasonCode.PDF_UNREADABLE_DETAIL, detail=f"page {number}: {error}")
-                    ) from None
-                width, height = geometry.size
-                text, lines = _page(read.chars, angled, width, height)
-                pages.append(
-                    Page(
-                        number,
-                        round(width, 2),
-                        round(height, 2),
-                        text,
-                        lines,
-                        read.repaired,
-                        read.unrepaired,
-                    )
+                        textpage.close()
+                    read = filled(upright, page, geometry, reader)
+                finally:
+                    page.close()
+            width, height = geometry.size
+            text, lines = _page(read.chars, angled, width, height)
+            pages.append(
+                Page(
+                    number,
+                    round(width, 2),
+                    round(height, 2),
+                    text,
+                    lines,
+                    read.repaired,
+                    read.unrepaired,
                 )
-            return pages
-        finally:
-            document.close()
+            )
+    return pages
 
 
 def _page(

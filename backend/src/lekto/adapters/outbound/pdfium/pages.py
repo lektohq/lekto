@@ -23,7 +23,7 @@ from lekto.adapters.outbound.imaging import (
     image_unreadable,
 )
 from lekto.adapters.outbound.pdfium.child import DEFAULT_TIMEOUT, run_child
-from lekto.adapters.outbound.pdfium.library import LOCK, MODULE
+from lekto.adapters.outbound.pdfium.library import LOCK, MODULE, open_pdf, reading_page
 from lekto.core.domain import media_types
 from lekto.core.domain.errors import UnprocessableDocumentError
 from lekto.core.domain.json_value import JsonValue
@@ -157,31 +157,21 @@ def page_scale(width: float, height: float, target: int) -> float:
 def _pdf_pages(source: Path, width: int) -> Iterator[Iterator[Image.Image]]:
     """The pages of a PDF, rendered one at a time at `page_scale` for `width` pixels; the
     caller fits them to `width` (rendering may round up past it)."""
-    try:
-        with LOCK:
-            document = pypdfium2.PdfDocument(source)
-            count = len(document)  # a library call too: under the lock
-    except pypdfium2.PdfiumError as error:
-        raise UnprocessableDocumentError(
-            because(ReasonCode.PDF_UNREADABLE_DETAIL, detail=str(error))
-        ) from None
+    with LOCK:
+        document = open_pdf(source)
+        count = len(document)  # a library call too: under the lock
 
     def pages() -> Iterator[Image.Image]:
         for index in range(count):
-            try:
-                with LOCK:
-                    page = document[index]
-                    try:
-                        across, high = page.get_size()
-                        bitmap = page.render(scale=page_scale(across, high, width))
-                        image: Image.Image = bitmap.to_pil().convert("RGB")
-                        bitmap.close()  # a PDFium call: under the lock, not when collected
-                    finally:
-                        page.close()
-            except pypdfium2.PdfiumError as error:
-                raise UnprocessableDocumentError(
-                    because(ReasonCode.PDF_UNREADABLE_DETAIL, detail=f"page {index + 1}: {error}")
-                ) from None
+            with reading_page(index + 1), LOCK:
+                page = document[index]
+                try:
+                    across, high = page.get_size()
+                    bitmap = page.render(scale=page_scale(across, high, width))
+                    image: Image.Image = bitmap.to_pil().convert("RGB")
+                    bitmap.close()  # a PDFium call: under the lock, not when collected
+                finally:
+                    page.close()
             yield image
 
     try:

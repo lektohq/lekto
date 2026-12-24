@@ -21,12 +21,11 @@ import zxingcpp
 from PIL import Image
 
 from lekto.adapters.outbound.pdfium.child import DEFAULT_TIMEOUT, run_child
-from lekto.adapters.outbound.pdfium.library import LOCK
+from lekto.adapters.outbound.pdfium.library import LOCK, open_pdf, reading_page
 from lekto.core.domain.codes import Code
-from lekto.core.domain.errors import UnprocessableDocumentError, ValidationError
+from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.locations import Box
-from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.ports.codes import CodeReader, CodeReading
 
 DPI = 300
@@ -87,14 +86,9 @@ def codes_task(args: Sequence[str], _: JsonValue) -> JsonValue:
 def read_codes(source: Path, *, max_pages: int | None) -> CodeReading:
     """The codes on the first `max_pages` pages of `source` (None: all), in this process
     (blocking)."""
-    try:
-        with LOCK:
-            document = pypdfium2.PdfDocument(source)
-            total = len(document)  # a library call too: under the lock
-    except pypdfium2.PdfiumError as error:
-        raise UnprocessableDocumentError(
-            because(ReasonCode.PDF_UNREADABLE_DETAIL, detail=str(error))
-        ) from None
+    with LOCK:
+        document = open_pdf(source)
+        total = len(document)  # a library call too: under the lock
     codes: list[Code] = []
     try:
         pages = total if max_pages is None else min(total, max_pages)
@@ -111,21 +105,12 @@ def read_codes(source: Path, *, max_pages: int | None) -> CodeReading:
 
 
 def _render(document: pypdfium2.PdfDocument, index: int) -> Image.Image:
-    with LOCK:
-        try:
-            page = document[index]
-        except pypdfium2.PdfiumError as error:
-            raise UnprocessableDocumentError(
-                because(ReasonCode.PDF_UNREADABLE_DETAIL, detail=f"page {index + 1}: {error}")
-            ) from None
+    with reading_page(index + 1), LOCK:
+        page = document[index]
         try:
             width, height = page.get_size()
             scale = min(DPI / POINTS_PER_INCH, MAX_EDGE / max(width, height, 1))
             bitmap = page.render(scale=scale, grayscale=True)
-        except pypdfium2.PdfiumError as error:
-            raise UnprocessableDocumentError(
-                because(ReasonCode.PDF_UNREADABLE_DETAIL, detail=f"page {index + 1}: {error}")
-            ) from None
         finally:
             page.close()
     # The copy into a PIL image runs outside the lock; releasing the bitmap is a PDFium call.
