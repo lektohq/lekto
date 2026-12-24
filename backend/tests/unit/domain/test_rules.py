@@ -180,6 +180,31 @@ INVALID_CONDITIONS: list[tuple[JsonObject, str]] = [
         f"{MAX_PATTERN} characters",
     ),
     ({"field": "field", "op": "contains", "field_id": ID, "value": 7}, "non-empty text"),
+    # the mail and the folder a document came with
+    ({"field": "text", "op": "ends_with", "value": "x"}, "'ends_with' does not apply to text"),
+    ({"field": "mail_mailbox", "op": "is", "value": "x"}, "mail_mailbox: 'x' is no id"),
+    ({"field": "mail_importance", "op": "is", "value": "urgent"}, "high, normal or low"),
+    ({"field": "mail_flag", "op": "is", "value": "pink"}, "mail_flag: a colour, not 'pink'"),
+    ({"field": "mail_keyword", "op": "contains", "value": "two words"}, "not one IMAP can carry"),
+    ({"field": "folder", "op": "is", "value": "x"}, "folder: 'x' is no id"),
+    ({"field": "folder", "op": "matches", "value": ID}, "'matches' does not apply to folder"),
+    ({"field": "folder_subfolder", "op": "is", "value": ""}, "expected non-empty text"),
+    # a pattern of paths, not a regular expression
+    ({"field": "folder_subfolder", "op": "matches", "value": "../post"}, r"no \. or \.\."),
+    ({"field": "folder_filename", "op": "matches", "value": "/"}, "a pattern such as"),
+    (
+        {"field": "folder_subfolder", "op": "matches", "value": "**/post", "case_sensitive": True},
+        "case_sensitive applies to a regular expression only",
+    ),
+    # relations and facts
+    ({"field": "relation", "op": "is", "value": "Rechnung"}, "relation: 'Rechnung' is no id"),
+    (
+        {"field": "fact", "op": "contains", "value": "x", "fact_kind": "invoice_number"},
+        "'contains' does not apply to fact",
+    ),
+    ({"field": "fact", "op": "is", "value": "DE00", "fact_kind": "iban"}, "'DE00' is not a valid"),
+    ({"field": "fact", "op": "present"}, "fact_kind is given exactly"),
+    ({"field": "text", "op": "present", "fact_kind": "invoice_number"}, "fact_kind is given"),
     # field_id exactly for field conditions
     ({"field": "field", "op": "present"}, "field_id is given exactly"),
     ({"field": "contact", "op": "present", "field_id": ID}, "field_id is given exactly"),

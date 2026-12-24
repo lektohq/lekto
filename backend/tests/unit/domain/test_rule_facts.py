@@ -96,20 +96,7 @@ def test_a_fact_condition_looks_at_the_facts_of_its_kind() -> None:
     assert on(fact_cond(Operator.MISSING, kind=K.CUSTOMER_NUMBER))
 
 
-def test_a_fact_condition_is_checked_and_kept() -> None:
-    for wrong in (
-        {"field": ConditionField.FACT, "op": Operator.PRESENT},
-        {"field": ConditionField.TEXT, "op": Operator.PRESENT, "fact_kind": K.INVOICE_NUMBER},
-        {"field": ConditionField.FACT, "op": Operator.CONTAINS, "fact_kind": K.INVOICE_NUMBER},
-        {
-            "field": ConditionField.FACT,
-            "op": Operator.IS,
-            "value": "DE00",
-            "fact_kind": K.IBAN,
-        },
-    ):
-        with pytest.raises(ValidationError):
-            Condition(**wrong)
+def test_a_fact_condition_keeps_its_value_as_lekto_compares_it() -> None:
     kept = fact_cond(Operator.IS, "M-77")
     assert kept.value == "M77"
     assert condition_from_json(condition_to_json(kept)) == kept
@@ -311,8 +298,6 @@ def test_a_relation_condition_looks_at_the_types_it_refers_to() -> None:
     assert holds(Operator.MISSING, referred=())
     assert holds(Operator.IS, str(invoice))
     assert not holds(Operator.IN, [str(contract)])
-    with pytest.raises(ValidationError):
-        Condition(field=ConditionField.RELATION, op=Operator.IS, value="Rechnung")
     kept = Condition(field=ConditionField.RELATION, op=Operator.IN, value=[str(invoice)])
     assert condition_from_json(condition_to_json(kept)) == kept
     rule_ = rule(AddTags(frozenset({PAID})), when=all_(kept))

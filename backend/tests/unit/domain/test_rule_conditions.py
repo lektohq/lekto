@@ -553,19 +553,6 @@ def test_conditions_on_the_mail_a_document_came_with(
     assert evaluate(all_(condition), Facts.of(document), {}) is without
 
 
-def test_text_operators_only_for_the_mail() -> None:
-    with pytest.raises(ValidationError):
-        cond(ConditionField.TEXT, Operator.ENDS_WITH, "x")
-    with pytest.raises(ValidationError):
-        cond(ConditionField.MAIL_IMPORTANCE, Operator.IS, "urgent")
-    with pytest.raises(ValidationError):
-        cond(ConditionField.MAIL_FLAG, Operator.IS, "pink")
-    with pytest.raises(ValidationError):
-        cond(ConditionField.MAIL_KEYWORD, Operator.CONTAINS, "two words")
-    with pytest.raises(ValidationError):
-        cond(ConditionField.MAIL_MAILBOX, Operator.IS, "not an id")
-
-
 FOLDER = FolderOf(
     folder_id=UUID("01a1a7fc-702c-736e-a661-ff59645bdc60"),
     subfolder="kunden/a/Post",
@@ -623,26 +610,9 @@ def test_a_file_directly_in_the_folder_has_no_subfolder_to_match() -> None:
         condition = cond(ConditionField.FOLDER_SUBFOLDER, Operator.MATCHES, pattern)
         found = Facts.of(doc(), folder=_with(folder, condition))
         assert evaluate(all_(condition), found, {}) is False
-    with pytest.raises(ValidationError):
-        cond(ConditionField.FOLDER_SUBFOLDER, Operator.IS, "")
 
 
 def test_conditions_on_the_folder_take_a_pattern_of_paths_not_a_regular_expression() -> None:
-    with pytest.raises(ValidationError):
-        cond(ConditionField.FOLDER_SUBFOLDER, Operator.MATCHES, "../post")
-    with pytest.raises(ValidationError):
-        cond(ConditionField.FOLDER_FILENAME, Operator.MATCHES, "/")
-    with pytest.raises(ValidationError):
-        Condition(
-            field=ConditionField.FOLDER_SUBFOLDER,
-            op=Operator.MATCHES,
-            value="**/post",
-            case_sensitive=True,
-        )
-    with pytest.raises(ValidationError):
-        cond(ConditionField.FOLDER, Operator.IS, "not an id")
-    with pytest.raises(ValidationError):
-        cond(ConditionField.FOLDER, Operator.MATCHES, "x")
     path = cond(ConditionField.FOLDER_SUBFOLDER, Operator.MATCHES, "**/post")
     text = cond(ConditionField.TEXT, Operator.MATCHES, "Rechnung [0-9]+")
     assert (path.regex, text.regex) == (False, True)
