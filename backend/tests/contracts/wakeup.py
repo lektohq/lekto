@@ -31,8 +31,7 @@ class WakeupContract:
 
     @pytest.fixture
     async def wakeup(self, wakeup_factory: WakeupFactory) -> AsyncIterator[Wakeup]:
-        """Closed after the test also when it fails before its own `aclose`; `aclose` again is
-        nothing."""
+        """Closed after the test; an `aclose` again is nothing."""
         wakeup = wakeup_factory()
         yield wakeup
         await wakeup.aclose()
@@ -51,7 +50,6 @@ class WakeupContract:
         await enqueue(uow_factory)
         assert await signal.wait(SOON)
         assert not await signal.wait(NOT)
-        await wakeup.aclose()
 
     async def test_nothing_is_signalled_before_the_commit(
         self, uow_factory: UnitOfWorkFactory, wakeup: Wakeup
@@ -64,7 +62,6 @@ class WakeupContract:
             assert not await signal.wait(NOT)
             await uow.commit()
         assert await signal.wait(SOON)
-        await wakeup.aclose()
 
     async def test_a_rollback_signals_nothing(
         self, uow_factory: UnitOfWorkFactory, wakeup: Wakeup
@@ -81,7 +78,6 @@ class WakeupContract:
             await uow.jobs.enqueue("test", {}, run_at=NOW)
         assert not await jobs.wait(NOT)
         assert not await events.wait(NOT)
-        await wakeup.aclose()
 
     async def test_jobs_signal_their_kinds(
         self, uow_factory: UnitOfWorkFactory, wakeup: Wakeup
@@ -96,7 +92,6 @@ class WakeupContract:
         assert await mine.wait(SOON)
         assert await every.wait(SOON)
         assert not await others.wait(NOT)
-        await wakeup.aclose()
 
     async def test_events_signal_their_channel_only(
         self, uow_factory: UnitOfWorkFactory, wakeup: Wakeup
@@ -110,7 +105,6 @@ class WakeupContract:
             await uow.commit()
         assert await events.wait(SOON)
         assert not await jobs.wait(NOT)
-        await wakeup.aclose()
 
     async def test_a_job_queued_again_signals(
         self, uow_factory: UnitOfWorkFactory, wakeup: Wakeup
@@ -146,7 +140,6 @@ class WakeupContract:
             await uow.jobs.retry(job.id, now=NOW)
             await uow.commit()
         assert await signal.wait(SOON), "a retried job signals"
-        await wakeup.aclose()
 
     async def test_signals_between_waits_count_once(
         self, uow_factory: UnitOfWorkFactory, wakeup: Wakeup
@@ -159,7 +152,6 @@ class WakeupContract:
         # At most one more: the two commits may have arrived as two signals, never as three.
         await signal.wait(NOT)
         assert not await signal.wait(NOT)
-        await wakeup.aclose()
 
     async def test_a_closed_wakeup_takes_no_subscriptions(self, wakeup: Wakeup) -> None:
         await wakeup.aclose()
