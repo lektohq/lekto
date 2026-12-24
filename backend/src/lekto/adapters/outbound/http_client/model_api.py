@@ -1,7 +1,8 @@
 """What the adapters of model endpoints share (`openai_compat`, `anthropic`): the POST of a JSON
 body with a time limit for the whole request (`JsonClient`), the bytes of such a body
-(`json_body`), and whether an error answer to a request with page images refuses them
-(`refuses_images`).
+(`json_body`), what an answer says of itself (`model_of`, `usage_of`), a language model's
+answer to a request (`structured_answer`), and whether an error answer to a request with page
+images refuses them (`refuses_images`).
 
 An endpoint whose model takes no images answers a request with them with an error that names
 them, each provider in its own words (`REFUSES_IMAGES`): OpenAI "image_url is only supported by
@@ -20,7 +21,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-model-apis.m
 import asyncio
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 
 import httpx2
@@ -32,6 +33,8 @@ from lekto.adapters.outbound.http_client import (
     failure_text,
     response_object,
 )
+from lekto.core.domain.errors import ImagesRefusedError, LanguageModelError
+from lekto.core.ports.llm import SCHEMA_MESSAGE, StructuredAnswer, StructuredRequest
 
 REFUSES_IMAGES = re.compile(
     r"^HTTP [45]\d\d: .*(?:"
@@ -62,6 +65,22 @@ def refuses_images(error: str) -> bool:
 def json_body(body: dict[str, Any]) -> bytes:
     """`body` as the JSON of a request, in the bytes the HTTP client makes of it."""
     return json.dumps(body, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
+
+
+def model_of(data: dict[str, Any], configured: str) -> str:
+    """The model the endpoint names in its answer, else the configured one."""
+    return str(data.get("model") or configured)
+
+
+def usage_of(data: dict[str, Any]) -> dict[str, Any]:
+    """The endpoint's usage report as it sent it; empty if it sent none."""
+    usage = data.get("usage")
+    return usage if isinstance(usage, dict) else {}
+
+
+def schema_message(request: StructuredRequest) -> str:
+    """The schema of the answer as a message of its own (`SCHEMA_MESSAGE`)."""
+    return SCHEMA_MESSAGE + json.dumps(request.schema, ensure_ascii=False, separators=(",", ":"))
 
 
 class JsonClient:
@@ -105,3 +124,33 @@ class JsonClient:
             return response_object(response)
         except ProtocolError as problem:
             raise self._error(str(problem)) from None
+
+
+async def structured_answer(
+    client: JsonClient,
+    body: bytes,
+    request: StructuredRequest,
+    *,
+    model: str,
+    text_of: Callable[[dict[str, Any]], str],
+) -> StructuredAnswer:
+    """The answer of the language model behind `client` to `body`, the form of `request` its API
+    takes; `text_of` reads the model's text from it (ProtocolError where it has none). Raises as
+    the port says (`LanguageModel.complete`); `client` raises LanguageModelError."""
+    try:
+        data = await client.post(body)
+    except LanguageModelError as error:
+        if request.images and refuses_images(str(error)):
+            raise ImagesRefusedError(str(error)) from None
+        raise
+    try:
+        content = text_of(data)
+    except ProtocolError:
+        raise LanguageModelError("the language model sent an unusable response") from None
+    fingerprint = data.get("system_fingerprint")
+    return StructuredAnswer(
+        content=content,
+        model=model_of(data, model),
+        fingerprint=fingerprint if isinstance(fingerprint, str) and fingerprint else None,
+        usage=usage_of(data),
+    )

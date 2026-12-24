@@ -28,12 +28,11 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-model-apis.m
 """
 
 import asyncio
-import json
 from typing import Any, Literal
 
 import httpx2
 
-from lekto.adapters.outbound.http_client import ProtocolError, endpoint_of
+from lekto.adapters.outbound.http_client import endpoint_of
 from lekto.adapters.outbound.http_client.anthropic import (
     answer_text,
     headers,
@@ -42,10 +41,14 @@ from lekto.adapters.outbound.http_client.anthropic import (
     messages_url,
     refusal,
 )
-from lekto.adapters.outbound.http_client.model_api import JsonClient, json_body, refuses_images
-from lekto.core.domain.errors import ImagesRefusedError, LanguageModelError
+from lekto.adapters.outbound.http_client.model_api import (
+    JsonClient,
+    json_body,
+    schema_message,
+    structured_answer,
+)
+from lekto.core.domain.errors import LanguageModelError
 from lekto.core.ports.llm import (
-    SCHEMA_MESSAGE,
     LanguageModel,
     StructuredAnswer,
     StructuredRequest,
@@ -90,24 +93,8 @@ class AnthropicLanguageModel(LanguageModel):
 
     async def complete(self, request: StructuredRequest) -> StructuredAnswer:
         body = await asyncio.to_thread(self._body, request)
-        try:
-            data = await self._client.post(body)
-        except LanguageModelError as error:
-            if request.images and refuses_images(str(error)):
-                raise ImagesRefusedError(str(error)) from None
-            raise
-        refused = refusal(data)
-        if refused is not None:
-            raise LanguageModelError(refused)
-        try:
-            content = answer_text(data)
-        except ProtocolError:
-            raise LanguageModelError("the language model sent an unusable response") from None
-        usage = data.get("usage")
-        return StructuredAnswer(
-            content=content,
-            model=str(data.get("model") or self._model),
-            usage=usage if isinstance(usage, dict) else {},
+        return await structured_answer(
+            self._client, body, request, model=self._model, text_of=_text_of
         )
 
     def _body(self, request: StructuredRequest) -> bytes:
@@ -123,17 +110,23 @@ class AnthropicLanguageModel(LanguageModel):
         return json_body(body)
 
 
+def _text_of(data: dict[str, Any]) -> str:
+    refused = refusal(data)
+    if refused is not None:
+        raise LanguageModelError(refused)
+    return answer_text(data)
+
+
 def _messages(request: StructuredRequest) -> list[dict[str, Any]]:
     document: list[dict[str, Any]] = [
         {"type": "text", "text": request.document},
         *(image_block(image.media_type, image.data) for image in request.images),
     ]
     document[-1] = marked(document[-1])
-    schema = json.dumps(request.schema, ensure_ascii=False, separators=(",", ":"))
     messages: list[dict[str, Any]] = [
         {"role": "user", "content": document},
         {"role": "user", "content": request.task},
-        {"role": "user", "content": SCHEMA_MESSAGE + schema},
+        {"role": "user", "content": schema_message(request)},
     ]
     if request.retry is not None:
         messages.append({"role": "user", "content": request.retry})

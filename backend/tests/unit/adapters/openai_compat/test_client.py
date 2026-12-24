@@ -21,8 +21,8 @@ from lekto.adapters.outbound.openai_compat import (
     OpenAiCompatLanguageModel,
     client,
 )
-from lekto.adapters.outbound.openai_compat.client import SCHEMA_MESSAGE
 from lekto.core.domain.errors import EmbeddingsError, ImagesRefusedError, LanguageModelError
+from lekto.core.ports.llm import SCHEMA_MESSAGE
 from tests.builders import DEFAULT_SETTINGS
 from tests.contracts.language_model import (
     PAGE,

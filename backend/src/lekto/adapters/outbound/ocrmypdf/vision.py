@@ -46,6 +46,7 @@ from lekto.adapters.outbound.http_client import (
     response_object,
     sync_client,
 )
+from lekto.adapters.outbound.http_client.model_api import model_of, usage_of
 from lekto.adapters.outbound.http_client.openai import answer_content, auth_headers, chat_url
 from lekto.adapters.outbound.imaging import at_model_size
 from lekto.core.domain.exchanges import ModelCall, answer_json, retry_note
@@ -315,14 +316,13 @@ def read_page(
     for _ in range(_ATTEMPTS):
         asked = text if not errors else f"{text}\n\n{retry_note(errors[-1])}"
         content, data = _ask(settings, asked, picture, transport)
-        usage = data.get("usage")
         calls.append(
             ModelCall(
                 system=SYSTEM,
                 user=f"{asked}\n[image: page {page}, {sent.width} x {sent.height} pixels, PNG]",
                 answer=content,
-                model=str(data.get("model") or settings.model),
-                usage=usage if isinstance(usage, dict) else {},
+                model=model_of(data, settings.model),
+                usage=usage_of(data),
             )
         )
         try:
