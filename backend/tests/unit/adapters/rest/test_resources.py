@@ -14,6 +14,7 @@ from lekto.adapters.inbound.problems import MAX_INPUT_ERRORS, PROBLEM_JSON
 from lekto.adapters.inbound.rest import PREFIX
 from lekto.adapters.inbound.rest.account import LOGIN_MAX_BODY
 from lekto.core.domain.ids import DocumentId, new_id
+from lekto.core.domain.master_data import MAX_DESCRIPTION
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.users import Role
 from lekto.core.domain.validation import MAX_REFERENCES
@@ -690,7 +691,9 @@ async def test_a_space_describes_what_belongs_in_it(api: Api) -> None:
     )
     cleared = await api.client.patch(url, json={"description": None}, headers=auth(owner))
     assert cleared.json()["description"] is None
-    too_long = await api.client.patch(url, json={"description": "x" * 301}, headers=auth(owner))
+    too_long = await api.client.patch(
+        url, json={"description": "x" * (MAX_DESCRIPTION + 1)}, headers=auth(owner)
+    )
     assert too_long.status_code == 422
     personal = (await api.client.get(f"{PREFIX}/spaces", headers=auth(friend))).json()[0]
     described = await api.client.patch(
@@ -1100,7 +1103,9 @@ async def test_a_field_tells_the_model_what_belongs_in_it(api: Api) -> None:
     path = f"{PREFIX}/fields/{field['id']}"
     response = await api.client.patch(path, json={"name": "LA_Gesamtbrutto"}, headers=a)
     assert response.json()["description"] == hint  # left out: kept
-    response = await api.client.patch(path, json={"description": "x" * 301}, headers=a)
+    response = await api.client.patch(
+        path, json={"description": "x" * (MAX_DESCRIPTION + 1)}, headers=a
+    )
     assert response.status_code == 422
     response = await api.client.patch(path, json={"description": None}, headers=a)
     assert response.json()["description"] is None
@@ -1139,7 +1144,9 @@ async def test_contact_aliases_and_type_descriptions(api: Api) -> None:
     assert response.json()["description"] == "Payroll"
     response = await api.client.patch(path, json={"description": None}, headers=a)
     assert response.json()["description"] is None
-    response = await api.client.patch(path, json={"description": "x" * 301}, headers=a)
+    response = await api.client.patch(
+        path, json={"description": "x" * (MAX_DESCRIPTION + 1)}, headers=a
+    )
     assert response.status_code == 422
     listed = (await api.client.get(f"{PREFIX}/contacts", headers=a)).json()
     assert {item["name"]: item["aliases"] for item in listed} == {

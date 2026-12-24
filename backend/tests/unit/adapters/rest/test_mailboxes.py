@@ -11,6 +11,8 @@ from lekto.adapters.inbound.rest.schemas.mailboxes import (
     MailboxPatch,
 )
 from lekto.adapters.outbound.memory import MemoryMailServer
+from lekto.core.domain.mail import DEFAULT_INTERVAL
+from lekto.core.domain.mail_intake import KEPT_RECORDS
 from lekto.core.domain.users import User
 from tests.api import auth
 from tests.builders import NOW, drain
@@ -51,7 +53,7 @@ async def test_a_mailbox_is_created_tested_changed_and_deleted(api: Api) -> None
     assert "password" not in created
     assert (created["folders"], created["interval_minutes"], created["start"]) == (
         ["INBOX", "Rechnungen"],
-        5,
+        DEFAULT_INTERVAL / timedelta(minutes=1),
         "since_setup",
     )
     assert created["status"] == {
@@ -165,7 +167,9 @@ async def test_the_log_of_a_mailbox(api: Api) -> None:
     assert [(item["rule"]["name"], item["mails"]) for item in summary["waiting"]] == [
         ("Rechnungen", 1)
     ]
-    assert summary["kept"] == 500 and [item["name"] for item in summary["rules"]] == ["Rechnungen"]
+    assert summary["kept"] == KEPT_RECORDS and [item["name"] for item in summary["rules"]] == [
+        "Rechnungen"
+    ]
 
     await drain(api.services.mail_intake)  # switching it on brought the fetch forward
     taken = (await api.client.get(url, params={"outcome": "taken"}, headers=auth(admin))).json()

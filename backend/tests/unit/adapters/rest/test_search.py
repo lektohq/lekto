@@ -14,9 +14,11 @@ from lekto.adapters.inbound.rest import PREFIX
 from lekto.core.domain.errors import SearchUnavailableError
 from lekto.core.domain.ids import DocumentId
 from lekto.core.domain.labels import grid_layout
+from lekto.core.domain.lenses import MAX_QUERY_LENGTH
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import SpaceRole
+from lekto.core.ports.search_index import MAX_HITS, MAX_LIMIT
 from lekto.core.services.objects import structure_key, text_key
 from tests.api import auth
 from tests.unit.adapters.rest.support import DENIED, Api, Scene, indexed_scene, reindex, upload
@@ -146,11 +148,11 @@ async def test_a_hit_has_the_document_a_snippet_and_a_score(api: Api) -> None:
         {},
         {"q": ""},
         {"q": "   "},
-        {"q": "x" * 501},
+        {"q": "x" * (MAX_QUERY_LENGTH + 1)},
         {"q": "x", "limit": 0},
-        {"q": "x", "limit": 101},
+        {"q": "x", "limit": MAX_LIMIT + 1},
         {"q": "x", "offset": -1},
-        {"q": "x", "offset": 1001},
+        {"q": "x", "offset": MAX_HITS + 1},
         {"q": "x", "semantic_ratio": 1.1},
         {"q": "x", "lane": "blue"},
         {"q": "x", "contact_id": "nonsense"},

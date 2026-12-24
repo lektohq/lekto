@@ -11,6 +11,9 @@ from lekto.core.domain.ids import DocumentId, RuleId
 from lekto.core.domain.labels import grid_layout
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import (
+    DEFAULT_PRIORITY,
+    MAX_RECIPIENTS,
+    MAX_TEXT,
     ConditionField,
     Operator,
     Rule,
@@ -58,7 +61,7 @@ async def test_a_rule_is_created_changed_disabled_and_deleted(api: Api) -> None:
     disabled = await api.client.patch(url, json={"enabled": False}, headers=auth(owner))
     assert disabled.json()["enabled"] is False
     versions = await api.client.get(f"{url}/versions", headers=auth(owner))
-    assert [item["priority"] for item in versions.json()] == [100, 5]
+    assert [item["priority"] for item in versions.json()] == [DEFAULT_PRIORITY, 5]
 
     assert (await api.client.delete(url, headers=auth(owner))).status_code == 204
     assert (await api.client.get(url, headers=auth(owner))).status_code == 404
@@ -777,9 +780,9 @@ async def test_a_webhook_template_is_previewed_as_json(api: Api) -> None:
     )
     not_json = await preview('{"file": {{ filename }}}')
     assert not_json["error"].startswith("the template does not make JSON")
-    long = {"template": "x" * 501, "document_id": id}
+    long = {"template": "x" * (MAX_TEXT + 1), "document_id": id}
     response = await api.client.post(f"{PREFIX}/templates/preview", json=long, headers=u)
-    assert response.json()["error"] == "the template has more than 500 characters"
+    assert response.json()["error"] == f"the template has more than {MAX_TEXT} characters"
 
 
 async def test_the_preview_shows_where_text_conditions_hit(api: Api) -> None:
@@ -1014,7 +1017,7 @@ async def test_a_rule_notifies_the_members_of_its_space_by_name(api: Api) -> Non
     body["actions"] = [{**notify, "recipients": "editors"}]
     mixed = await api.client.post(f"{PREFIX}/rules", json=body, headers=auth(owner))
     assert mixed.status_code == 422 and "exactly with the recipients 'users'" in mixed.text
-    body["actions"] = [{**notify, "user_ids": [str(uuid4()) for _ in range(21)]}]
+    body["actions"] = [{**notify, "user_ids": [str(uuid4()) for _ in range(MAX_RECIPIENTS + 1)]}]
     many = await api.client.post(f"{PREFIX}/rules", json=body, headers=auth(owner))
     assert many.status_code == 422, many.text
 
@@ -1043,7 +1046,10 @@ async def test_everyone_who_reads_rules_sees_when_the_rules_by_date_run(api: Api
     answer = await api.client.get(f"{PREFIX}/rules/dates", headers=auth(user))
 
     assert answer.status_code == 200
-    assert answer.json() == {"time": "07:00", "time_zone": "UTC"}
+    assert answer.json() == {
+        "time": f"{builders.DEFAULT_SETTINGS.rule_date_time:%H:%M}",
+        "time_zone": "UTC",
+    }
     settings = builders.service_settings(rule_date_time=time(6, 30), zone=builders.ZONE)
     async with api_with(settings=settings) as other:
         reader = await other.user()

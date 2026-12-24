@@ -14,6 +14,7 @@ import pytest
 from httpx2 import Response
 
 from lekto.adapters.inbound.rest import PREFIX
+from lekto.adapters.inbound.rest.schemas.documents import METADATA_LIMIT
 from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import UnprocessableDocumentError
 from lekto.core.domain.identity import TokenScope
@@ -401,10 +402,10 @@ async def test_the_metadata_give_a_number_with_decimals_as_text(api: Api) -> Non
 async def test_metadata_may_be_long(api: Api) -> None:
     admin, owner = await api.admin(), await api.user()
     data = await master_data(api, admin)
-    notes = {data["note"]["id"]: "x" * 20_000}
+    notes = {data["note"]["id"]: "x" * (METADATA_LIMIT // 2)}
     response = await take_over(api, admin, owner, data, fields=notes)
     assert response.status_code == 202, response.text
-    too_long = {data["note"]["id"]: "x" * 60_000}
+    too_long = {data["note"]["id"]: "x" * METADATA_LIMIT}
     response = await take_over(api, admin, owner, data, name="photo.jpg", fields=too_long)
     assert response.status_code == 400
 

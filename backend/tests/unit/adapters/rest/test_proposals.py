@@ -2,6 +2,7 @@
 rejects or creates it, and the name lands in the document (`/proposals`)."""
 
 from lekto.adapters.inbound.rest import PREFIX
+from lekto.core.domain.proposals import MAX_NOTE
 from lekto.core.domain.rights import TokenRight
 from tests import builders
 from tests.api import auth
@@ -77,7 +78,7 @@ async def test_who_may_create_the_kind_rejects_with_a_note(api: Api) -> None:
 
     refused = await api.client.post(path, json={"note": "No"}, headers=auth(kim))
     assert refused.status_code == 403 and refused.json()["reason"]["code"] == "right_missing"
-    long = await api.client.post(path, json={"note": "x" * 501}, headers=auth(admin))
+    long = await api.client.post(path, json={"note": "x" * (MAX_NOTE + 1)}, headers=auth(admin))
     assert long.status_code == 422, long.text
     rejected = await api.client.post(path, json={"note": "We have Fare."}, headers=auth(admin))
     assert rejected.status_code == 200, rejected.text
