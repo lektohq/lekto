@@ -25,7 +25,7 @@ from typing import Self
 from uuid import UUID
 
 from lekto.core.domain.classification import CONTACT, DOCUMENT_TYPE, CheckField, FieldCheck
-from lekto.core.domain.document_facts import DocumentFact, FactState
+from lekto.core.domain.document_facts import DocumentFact
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, Key, matches
 from lekto.core.domain.ids import DocumentId
 from lekto.core.domain.json_value import JsonObject
@@ -167,7 +167,7 @@ def shows(facts: Iterable[DocumentFact], identifiers: Sequence[Identifier]) -> b
     (`identifiers.matches`: a domain also stands for its subdomains, a customer number for the
     contract number of its value); a fact a person rejected is none."""
     return any(
-        fact.state is not FactState.REJECTED and matches(identifier, (fact.kind, fact.value))
+        fact.counts and matches(identifier, (fact.kind, fact.value))
         for fact in facts
         for identifier in identifiers
     )

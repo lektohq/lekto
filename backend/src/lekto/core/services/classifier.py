@@ -368,9 +368,7 @@ class ClassifierService:
             )
             space = spaces.get(document.space_id)
             owner = None if space is None else space.personal_of
-            facts = [
-                fact for fact in kept.get(document.id, []) if fact.state is not FactState.REJECTED
-            ]
+            facts = [fact for fact in kept.get(document.id, []) if fact.counts]
             own = names.get(document.contact_id, ()) if document.contact_id else ()
             examples.append(
                 _Example(
@@ -378,9 +376,7 @@ class ClassifierService:
                     example,
                     owner,
                     rejected=frozenset(
-                        fact.key
-                        for fact in kept.get(document.id, [])
-                        if fact.state is FactState.REJECTED
+                        fact.key for fact in kept.get(document.id, []) if not fact.counts
                     ),
                     decided=frozenset(
                         fact.key

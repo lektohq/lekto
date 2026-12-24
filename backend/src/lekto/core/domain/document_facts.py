@@ -64,6 +64,11 @@ class FactState(StrEnum):
     def by_person(self) -> bool:
         return self is not FactState.FOUND
 
+    @property
+    def counts(self) -> bool:
+        """Whether it is a fact of the document: a person did not reject it."""
+        return self is not FactState.REJECTED
+
 
 MAX_WRITTEN = 200
 """Characters of a fact as written (and of its holder's name) that are kept."""
@@ -157,10 +162,20 @@ class DocumentFact:
         return self.kind, self.value
 
     @property
+    def counts(self) -> bool:
+        return self.state.counts
+
+    @property
     def shown(self) -> str:
         """As the text writes it, on one line: a soft hyphen gone, line breaks and other space
         one blank (`RE-2026/⏎0042` → `RE-2026/ 0042`); the value where only a code holds it."""
         return " ".join((self.written or self.value).replace("\u00ad", "").split()) or self.value
+
+
+def public(facts: Iterable[DocumentFact]) -> list[DocumentFact]:
+    """What everyone who reads the document sees of its facts: those that count, without a
+    person's (`private`)."""
+    return [fact for fact in facts if fact.counts and not private(fact)]
 
 
 def standing(
@@ -442,7 +457,7 @@ def fact_tokens(facts: Iterable[DocumentFact]) -> frozenset[str]:
     rejected by its kind and value, and by its kind alone."""
     tokens: set[str] = set()
     for fact in facts:
-        if fact.state is not FactState.REJECTED:
+        if fact.counts:
             tokens |= {_token(fact.kind, fact.value), _token(fact.kind, None)}
     return frozenset(tokens)
 
@@ -459,7 +474,5 @@ def read_identifiers(kept: Iterable[DocumentFact]) -> dict[Key, DocumentFact]:
     return {
         fact.key: fact
         for fact in kept
-        if fact.kind in CONTACT_KINDS
-        and fact.state is not FactState.REJECTED
-        and not fact.origins & FOUND_IN_TEXT
+        if fact.kind in CONTACT_KINDS and fact.counts and not fact.origins & FOUND_IN_TEXT
     }

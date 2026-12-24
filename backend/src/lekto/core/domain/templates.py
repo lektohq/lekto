@@ -16,9 +16,8 @@ from lekto.core.domain.codes import Code, giro_code
 from lekto.core.domain.document_facts import (
     DocumentFact,
     FactOrigin,
-    FactState,
     person_only,
-    private,
+    public,
     reading_order,
 )
 from lekto.core.domain.documents import Document
@@ -185,10 +184,7 @@ def facts_values(
       person, the model, the patterns or a code, the first of these it has).
 
     None where there is nothing."""
-    shown = sorted(
-        (fact for fact in kept_facts if fact.state is not FactState.REJECTED and not private(fact)),
-        key=reading_order,
-    )
+    shown = sorted(public(kept_facts), key=reading_order)
     facts: dict[str, TemplateValue] = {}
     for fact in shown:
         facts.setdefault(fact.kind.value, fact.shown)

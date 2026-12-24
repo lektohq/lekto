@@ -42,7 +42,6 @@ from lekto.adapters.outbound.sql.local_day import LocalDay
 from lekto.adapters.outbound.sql.spaces import visible_to
 from lekto.adapters.outbound.sql.tables import ValueKind
 from lekto.core.domain.condition_tree import Group
-from lekto.core.domain.document_facts import FactState
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.fields import FieldDefinition, FieldValue, Money
 from lekto.core.domain.ids import DocumentId, SpaceId, UserId
@@ -181,7 +180,7 @@ def _fact(condition: Condition) -> ColumnElement[bool]:
     held = exists().where(
         facts.c.document_id == t.documents.c.id,
         facts.c.kind == condition.fact_kind.value,
-        facts.c.state != FactState.REJECTED.value,
+        t.fact_counts,
     )
     match condition.op:
         case Operator.PRESENT:

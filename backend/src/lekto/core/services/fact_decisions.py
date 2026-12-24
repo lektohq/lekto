@@ -143,7 +143,7 @@ async def decide_fact(
                     person_fact, text, decision.kind, decision.value, FactState.ADDED
                 )
                 known = facts.get(given.key)
-                if known is not None and known.state is not FactState.REJECTED:
+                if known is not None and known.counts:
                     raise ConflictError(
                         because(ReasonCode.FACT_EXISTS, kind=given.kind.value, value=given.value)
                     )

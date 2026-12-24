@@ -339,11 +339,7 @@ def _kept_fact(
 ) -> DocumentFact | None:
     """The first of `facts` of `kind` and `value` no person rejected."""
     return next(
-        (
-            fact
-            for fact in facts
-            if fact.kind is kind and fact.value == value and fact.state is not FactState.REJECTED
-        ),
+        (fact for fact in facts if fact.kind is kind and fact.value == value and fact.counts),
         None,
     )
 

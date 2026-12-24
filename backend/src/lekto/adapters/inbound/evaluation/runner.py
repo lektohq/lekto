@@ -49,7 +49,6 @@ from lekto.core.domain.classification import (
     field_id_of,
     field_key,
 )
-from lekto.core.domain.document_facts import FactState
 from lekto.core.domain.documents import (
     Channel,
     Document,
@@ -434,13 +433,11 @@ async def _run(
     document = await environment.documents.get(Actor(owner.id), received.id)
     log = await environment.documents.processing_log(Actor(owner.id), received.id)
     stored = (await environment.documents.facts(Actor(owner.id), received.id)).stored
-    facts = frozenset(
-        (fact.kind, fact.value) for fact in stored.values() if fact.state is not FactState.REJECTED
-    )
+    facts = frozenset((fact.kind, fact.value) for fact in stored.values() if fact.counts)
     holders = frozenset(
         (fact.kind, fact.value, fact.holder.kind)
         for fact in stored.values()
-        if fact.holder is not None and fact.state is not FactState.REJECTED
+        if fact.holder is not None and fact.counts
     )
     result = _result(case, received, document, log, master, seconds)
     return replace(result, run=environment.run, facts=facts, holders=holders)

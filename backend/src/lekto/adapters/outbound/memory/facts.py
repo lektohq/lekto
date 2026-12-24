@@ -13,7 +13,6 @@ from lekto.adapters.outbound.memory.database import (
 from lekto.adapters.outbound.memory.rows import _REMOVED
 from lekto.core.domain.document_facts import (
     DocumentFact,
-    FactState,
     check_decided,
     check_found,
     merged,
@@ -102,11 +101,7 @@ class MemoryDocumentFactRepository(DocumentFactRepository):
             if document.confirmed_at is None or document.contact_id is None or document.trash:
                 continue
             row = self._uow._row(DOCUMENT_FACTS, document.id)
-            shown = {
-                fact.key
-                for fact in (() if row is _REMOVED else row.facts)
-                if fact.state is not FactState.REJECTED
-            }
+            shown = {fact.key for fact in (() if row is _REMOVED else row.facts) if fact.counts}
             for key in wanted & shown:
                 found.setdefault(key, set()).add(document.contact_id)
         return {key: frozenset(contacts) for key, contacts in found.items()}
@@ -122,7 +117,7 @@ class MemoryDocumentFactRepository(DocumentFactRepository):
                 continue
             row = self._uow._row(DOCUMENT_FACTS, document.id)
             for fact in () if row is _REMOVED else row.facts:
-                if fact.kind in wanted and fact.state is not FactState.REJECTED:
+                if fact.kind in wanted and fact.counts:
                     dated = document.document_date or local_day(document.created_at, zone)
                     space = self._uow._row(SPACES, document.space_id)
                     owner = None if space is _REMOVED or space is None else space.personal_of

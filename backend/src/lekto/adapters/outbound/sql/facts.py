@@ -108,7 +108,7 @@ class SqlDocumentFactRepository(DocumentFactRepository):
                 .join(documents, documents.c.id == table.c.document_id)
                 .where(
                     wanted,
-                    table.c.state != FactState.REJECTED.value,
+                    t.fact_counts,
                     documents.c.confirmed_at.is_not(None),
                     documents.c.contact_id.is_not(None),
                     documents.c.trashed_at.is_(None),
@@ -138,7 +138,7 @@ class SqlDocumentFactRepository(DocumentFactRepository):
             .where(
                 table.c.kind.in_(sorted(kind.value for kind in kinds)),
                 documents.c.trashed_at.is_(None),
-                table.c.state != FactState.REJECTED.value,
+                t.fact_counts,
                 documents.c.confirmed_at.is_not(None),
                 documents.c.contact_id.is_not(None),
             )

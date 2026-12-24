@@ -43,7 +43,6 @@ from lekto.adapters.outbound.sql.spaces import member_space_ids, visible_to
 from lekto.adapters.outbound.sql.tables import ValueKind
 from lekto.adapters.outbound.sql.transaction import Transaction
 from lekto.core.domain.aggregates import FieldSum, add_up
-from lekto.core.domain.document_facts import FactState
 from lekto.core.domain.documents import (
     Channel,
     Document,
@@ -1084,7 +1083,7 @@ def _matching(filter: DocumentFilter, user: UserId | None) -> list[ColumnElement
     for criterion in filter.facts:
         facts = t.document_facts
         wanted = [
-            facts.c.state != FactState.REJECTED.value,
+            t.fact_counts,
             facts.c.kind == criterion.kind.value,
         ]
         if criterion.value is not None:

@@ -49,9 +49,8 @@ from uuid import UUID
 
 from lekto.core.domain.document_facts import (
     DocumentFact,
-    FactState,
     fact_tokens,
-    private,
+    public,
 )
 from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import (
@@ -540,15 +539,7 @@ class IndexingService:
             field_dates=tuple(field_dates(document.fields).items()),
             facts=tuple(sorted(fact_tokens(snapshot.facts))),
             # Without a person's numbers.
-            fact_values=tuple(
-                sorted(
-                    {
-                        fact.value
-                        for fact in snapshot.facts
-                        if fact.state is not FactState.REJECTED and not private(fact)
-                    }
-                )
-            ),
+            fact_values=tuple(sorted({fact.value for fact in public(snapshot.facts)})),
             document_date=document.document_date,
             created_at=document.created_at,
             confirmed=document.confirmed_at is not None,

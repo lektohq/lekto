@@ -34,6 +34,7 @@ from sqlalchemy import (
 )
 
 from lekto.adapters.outbound.sql.types import ExactDecimal, UtcDateTime, json_type
+from lekto.core.domain.document_facts import FactState
 from lekto.core.domain.documents import Channel
 from lekto.core.domain.jobs import JobStatus
 from lekto.core.domain.master_data import Assignment, TagScope
@@ -559,6 +560,8 @@ document_facts = Table(
     Column("holder_source", Text, nullable=True),
     Index(None, "kind", "value"),
 )
+fact_counts = document_facts.c.state != FactState.REJECTED.value
+"""The rows that are facts of their documents (`FactState.counts`)."""
 
 # A document refers to an older one (`domain.relations`); a relation goes with either document.
 document_relations = Table(

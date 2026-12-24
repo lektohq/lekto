@@ -18,7 +18,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from lekto.core.domain.classification import CONTACT, DOCUMENT_TYPE, TAGS, TOPIC
-from lekto.core.domain.document_facts import DocumentFact, FactState
+from lekto.core.domain.document_facts import DocumentFact
 from lekto.core.domain.documents import Channel, Document
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.evidence import DocumentText, contains, normalise, without_markup
@@ -186,11 +186,7 @@ class Facts:
 
 def fact_values(condition: Condition, kept: Sequence[DocumentFact]) -> list[DocumentFact]:
     """The facts a `fact` condition looks at: of its kind, none a person rejected."""
-    return [
-        fact
-        for fact in kept
-        if fact.state is not FactState.REJECTED and fact.kind is condition.fact_kind
-    ]
+    return [fact for fact in kept if fact.counts and fact.kind is condition.fact_kind]
 
 
 def evaluate(

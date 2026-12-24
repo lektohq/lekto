@@ -38,7 +38,6 @@ from lekto.core.domain.codes import (
 )
 from lekto.core.domain.document_facts import (
     DocumentFact,
-    FactState,
     Holder,
     ReadFact,
     read_identifiers,
@@ -216,7 +215,7 @@ class FactsSignal:
         async with self._uow() as uow:
             kept = await uow.document_facts.of_document(document.id)
         # What a person rejected is no fact of the document: no evidence of a contact either.
-        refused = {fact.key for fact in kept if fact.state is FactState.REJECTED}
+        refused = {fact.key for fact in kept if not fact.counts}
         if refused:
             for name in ("identifiers", "unknown_identifiers"):
                 output[name] = [
