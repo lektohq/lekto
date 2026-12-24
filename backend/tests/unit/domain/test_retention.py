@@ -21,7 +21,7 @@ from lekto.core.domain.ids import FieldId, RuleId, new_id
 from lekto.core.domain.master_data import DocumentType, Tag, TagScope
 from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import Lane, ProcessingStatus
-from lekto.core.domain.reasons import written
+from lekto.core.domain.reasons import ReasonCode, written
 from lekto.core.domain.resubmission import (
     RESUBMISSION,
     RESUBMISSION_NOTE,
@@ -265,7 +265,7 @@ def test_a_person_resubmits_for_today_or_later() -> None:
     with pytest.raises(ValidationError) as error:
         resubmission(TODAY - timedelta(days=1)).require_ahead(TODAY)
     assert error.value.reason is not None
-    assert error.value.reason.code == "resubmission_in_past"
+    assert error.value.reason.code is ReasonCode.RESUBMISSION_IN_PAST
     assert on_or_after(date(2026, 1, 1), TODAY) == TODAY
     with pytest.raises(ValidationError, match="at most 500"):
         resubmission(TODAY, "x" * 501)
@@ -300,7 +300,10 @@ def test_later_moves_a_due_resubmission_and_ends_only_its_reviews() -> None:
     document = done()
     with pytest.raises(InvalidTransitionError) as error:
         document.later(resubmission(TODAY + timedelta(days=1)), set(), TODAY, builders.NOW)
-    assert error.value.reason is not None and error.value.reason.code == "resubmission_not_due"
+    assert (
+        error.value.reason is not None
+        and error.value.reason.code is ReasonCode.RESUBMISSION_NOT_DUE
+    )
     document.resubmit(resubmission(TODAY), builders.NOW)
     resubmitting, other = RuleId(new_id()), RuleId(new_id())
     reviews = [

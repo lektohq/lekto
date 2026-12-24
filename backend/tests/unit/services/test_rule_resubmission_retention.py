@@ -310,13 +310,13 @@ async def test_later_takes_a_new_note_and_refuses_the_past_and_a_day_not_yet_due
     with pytest.raises(InvalidTransitionError) as early:
         await r.documents.later(Actor(owner.id), document.id, TODAY + timedelta(days=5))
     assert early.value.reason is not None
-    assert early.value.reason.code == ReasonCode.RESUBMISSION_NOT_DUE.value
+    assert early.value.reason.code is ReasonCode.RESUBMISSION_NOT_DUE
 
     world.clock.set(world.clock.now() + timedelta(days=1))
     with pytest.raises(ValidationError) as past:
         await r.documents.later(Actor(owner.id), document.id, TODAY)
     assert past.value.reason is not None
-    assert past.value.reason.code == ReasonCode.RESUBMISSION_IN_PAST.value
+    assert past.value.reason.code is ReasonCode.RESUBMISSION_IN_PAST
     assert (await r.stored(document)).resubmission is not None
     assert (await r.stored(document)).resubmission.day == tomorrow  # type: ignore[union-attr]
 

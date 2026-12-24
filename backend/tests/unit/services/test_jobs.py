@@ -13,6 +13,7 @@ from lekto.core.domain.ids import JobId
 from lekto.core.domain.jobs import OPEN_STATES, Job, JobState, JobStatus, RetryPolicy
 from lekto.core.domain.master_data import Contact
 from lekto.core.domain.pipeline import Node
+from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.users import Role
 from lekto.core.services._jobs import NODE_JOB, JobRunner, NodeJob
@@ -152,7 +153,7 @@ async def test_an_admin_queues_a_failed_job_again(world: World) -> None:
     with pytest.raises(ConflictError) as raised:
         await jobs(world).retry(Actor(admin.id), failed)
     assert raised.value.reason is not None
-    assert raised.value.reason.code == "job_retry_in_document"
+    assert raised.value.reason.code is ReasonCode.JOB_RETRY_IN_DOCUMENT
     retried = await jobs(world).retry(Actor(admin.id), logo)
 
     assert (retried.job.id, retried.state, retried.retry) == (logo, JobState.DUE, None)

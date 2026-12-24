@@ -10,6 +10,7 @@ import pytest
 from lekto.core.domain.errors import ConcurrencyError, ConflictError, NotFoundError
 from lekto.core.domain.ids import JobId, new_id
 from lekto.core.domain.jobs import FinishedJob, Job, JobCount, JobState, JobStatus
+from lekto.core.domain.reasons import ReasonCode
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from tests import builders
 from tests.builders import NOW
@@ -530,7 +531,7 @@ class JobQueueContract:
             with pytest.raises(ConflictError) as raised:
                 await uow.jobs.retry(queued, now=NOW)
             assert raised.value.reason is not None
-            assert raised.value.reason.code == "job_not_failed"
+            assert raised.value.reason.code is ReasonCode.JOB_NOT_FAILED
             with pytest.raises(NotFoundError):
                 await uow.jobs.retry(JobId(new_id()), now=NOW)
         claimed = await claim(uow_factory)
@@ -557,7 +558,7 @@ class JobQueueContract:
             with pytest.raises(ConflictError) as raised:
                 await uow.jobs.retry(failed, now=NOW)
         assert raised.value.reason is not None
-        assert raised.value.reason.code == "job_already_queued"
+        assert raised.value.reason.code is ReasonCode.JOB_ALREADY_QUEUED
         assert (await get(uow_factory, failed)).status is JobStatus.FAILED
 
     async def test_overview_counts_the_jobs_by_kind_and_state(

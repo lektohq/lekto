@@ -117,7 +117,7 @@ class LensRepositoryContract:
         async with uow_factory() as uow:
             (stored,) = await uow.lenses.list_for_owner(owner.id)
         assert stored.filter.contact_ids == many
-        with pytest.raises(ValidationError, match="contact_ids: at most 50"):
+        with pytest.raises(ValidationError, match=f"contact_ids: at most {MAX_FILTER_VALUES}"):
             stored.change(LensChanges(filter=LensFilter(contact_ids=many)), now=NOW)
 
     async def test_a_missing_lens_is_not_found(self, uow_factory: UnitOfWorkFactory) -> None:
