@@ -9,7 +9,7 @@
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 	import Shapes from '@lucide/svelte/icons/shapes';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point';
-	import { onDestroy, onMount, untrack, type Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { goto } from '$app/navigation';
 	import { api } from '#lib/api/client.ts';
@@ -35,6 +35,8 @@
 	import TypeIcon from '#lib/components/TypeIcon.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import ShortcutTip from '#lib/components/ShortcutTip.svelte';
+	import { DocumentProposals } from '#lib/document-proposals.svelte.ts';
+	import { FieldMarks } from '#lib/field-marks.svelte.ts';
 	import { pressOnKey } from '#lib/key-shortcut.ts';
 	import { SHORTCUTS } from '#lib/shortcuts.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
@@ -43,7 +45,6 @@
 	import {
 		fieldEvidence,
 		keepsForm,
-		marksOf,
 		outOfReach,
 		placesApply,
 		type Mark,
@@ -72,14 +73,6 @@
 	import { NODE_LABELS } from '#lib/node-labels.ts';
 	import { isAtWork } from '#lib/pipeline.ts';
 	import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
-	import { events } from '#lib/events.svelte.ts';
-	import { latest } from '#lib/latest.ts';
-	import {
-		documentProposals,
-		kindOfField,
-		type Proposal,
-		type ProposalKind
-	} from '#lib/proposals.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { labelled, reasonsText } from '#lib/reasons.ts';
 	import { phone } from '#lib/phone.svelte.ts';
@@ -269,6 +262,13 @@
 			contact,
 			topic,
 			documentType,
+			tags,
+			values,
+			spaceChoice,
+			otherSpace
+		]);
+	let baseline = $state.raw<{ id: string; form: string; reviewing: boolean } | null>(null);
+
 	const set: Record<BasicField, (value: ReviewValue) => void> = {
 		contact: (value) => chooseContact(value as string),
 		topic: (value) => (topic = value as string),
@@ -284,13 +284,6 @@
 		document_date: date || null,
 		tags: [...tags]
 	});
-
-			tags,
-			values,
-			spaceChoice,
-			otherSpace
-		]);
-	let baseline = $state.raw<{ id: string; form: string; reviewing: boolean } | null>(null);
 
 	function assign(key: string, value: ReviewValue) {
 		const id = fieldId(key);
@@ -669,65 +662,10 @@
 
 	// --- marks in the viewer ------------------------------------------------------------------
 
-	let focused = $state<string | null>(null);
-	let pinned = $state<string | null>(null);
-	let unpin: ReturnType<typeof setTimeout> | undefined;
-	onDestroy(() => clearTimeout(unpin));
-
-	// The names proposed for this document, for who edits it: again when it is another, when one
-	// of them changed and after a break of the stream. One created meanwhile is master data the
-	// page loads again.
-	let proposals = $state<Proposal[]>([]);
-	const newestProposals = latest();
-	async function loadProposals(id: string) {
-		if (!editable) return;
-		const current = newestProposals();
-		try {
-			const found = await documentProposals(id);
-			if (id !== document.id || !current()) return;
-			const done = (item: Proposal) =>
-				item.status === 'done' &&
-				proposals.some((before) => before.id === item.id && before.status !== 'done');
-			const made = found.some(done);
-			proposals = found;
-			if (made) masterDataDialogs.saved();
-		} catch {
-			// What is proposed only shows; the form works without it.
-		}
-	}
-	$effect(() => {
-		const id = document.id;
-		void events.generation;
-		untrack(() => void loadProposals(id));
-	});
-	onMount(() => events.on('proposal.changed', () => void loadProposals(document.id)));
-	const proposalsOf = (kind: ProposalKind) => proposals.filter((item) => item.kind === kind);
-
-	// "„…“ vorschlagen …": its dialog with the name filled in; what it proposes stands at the
-	// field at once. A search that proposed gets nothing to choose (null) once it closes.
-	let proposing = $state<{ kind: ProposalKind; name: string } | null>(null);
-	let proposeOpen = $state(false);
-	let proposeClosed: (() => void) | null = null;
-	function proposeNamed(kind: ProposalKind, name: string): Promise<null> {
-		proposeClosed?.();
-		proposing = { kind, name };
-		proposeOpen = true;
-		return new Promise((resolve) => (proposeClosed = () => resolve(null)));
-	}
-	$effect(() => {
-		if (proposeOpen) return;
-		untrack(() => {
-			proposeClosed?.();
-			proposeClosed = null;
-		});
-	});
-	function proposeFor(key: string, name: string) {
-		const kind = kindOfField(key);
-		if (kind) void proposeNamed(kind, name);
-	}
-	function proposed(proposal: Proposal) {
-		proposals = [...proposals.filter((item) => item.id !== proposal.id), proposal];
-	}
+	const proposals = new DocumentProposals(
+		() => document.id,
+		() => editable
+	);
 
 	function fieldOf(key: string): FieldDefinition | undefined {
 		const id = fieldId(key);
@@ -747,27 +685,15 @@
 		return found ? placesApply(found.check, current(key)) : true;
 	}
 
-	// The fields marked: hovered or focused, and the one jumped to; their quotes while they
-	// still belong to the value.
-	const marked = $derived(
-		[...new Set([focused, pinned])].flatMap((key) => {
-			const found = key === null ? undefined : evidence.get(key);
-			return key !== null && found && applies(key) ? [{ key, check: found.check }] : [];
-		})
+	const marking = new FieldMarks(
+		(key) => (applies(key) ? (evidence.get(key)?.check ?? null) : null),
+		(key) => fieldLabel(key, lookup)
 	);
-	const marks = $derived(
-		marked.flatMap(({ key, check }) =>
-			marksOf(key, fieldLabel(key, lookup), check, { pinned: key === pinned })
-		)
-	);
-	const quotes = $derived(
-		marked.map(({ check }) => check.evidence?.trim() ?? '').filter((quote) => quote !== '')
-	);
-	$effect(() => onmarks(marks));
-	$effect(() => onquotes?.(quotes));
+	$effect(() => onmarks(marking.marks));
+	$effect(() => onquotes?.(marking.quotes));
 
 	function focus(key: string | null) {
-		focused = key;
+		marking.focused = key;
 	}
 
 	// A value the signals proposed, taken with a click on its card.
@@ -782,11 +708,8 @@
 			: documentType !== '' && field.required_document_type_ids.includes(documentType);
 	}
 
-	// On a phone the pages take the place of the form: the mark stays until the next jump.
 	function jump(key: string, place: Place) {
-		pinned = key;
-		clearTimeout(unpin);
-		if (!phone.current) unpin = setTimeout(() => (pinned = null), 2500);
+		marking.pin(key);
 		onreveal(place);
 	}
 
@@ -923,7 +846,7 @@
 				label={m.field_title()}
 				inputId="doc-title"
 				{lookup}
-				active={focused === 'title'}
+				active={marking.focused === 'title'}
 				onfocus={focus}
 				onjump={jump}
 			>
@@ -946,7 +869,7 @@
 				{lookup}
 				review={reviewing}
 				applies={applies('document_date')}
-				active={focused === 'document_date' || pinned === 'document_date'}
+				active={marking.active('document_date')}
 				onfocus={focus}
 				onjump={jump}
 			>
@@ -960,13 +883,13 @@
 				{lookup}
 				review={reviewing}
 				applies={applies('contact')}
-				active={focused === 'contact' || pinned === 'contact'}
+				active={marking.active('contact')}
 				onfocus={focus}
 				onjump={jump}
 				onpick={take}
 				oncreate={createsContacts ? createProposed : undefined}
-				onpropose={proposesContacts ? proposeFor : undefined}
-				proposals={proposalsOf('contact')}
+				onpropose={proposesContacts ? (key, name) => proposals.proposeFor(key, name) : undefined}
+				proposals={proposals.of('contact')}
 				document={document.id}
 				known={contactOptions}
 				current={contact || null}
@@ -990,7 +913,7 @@
 						create={createsContacts
 							? (name) => createMasterData('contacts', name)
 							: proposesContacts
-								? (name) => proposeNamed('contact', name)
+								? (name) => proposals.propose('contact', name)
 								: undefined}
 						proposes={proposesContacts}
 					/>
@@ -1018,7 +941,7 @@
 					advice={topicAdvice}
 					quoted={false}
 					applies={applies('topic')}
-					active={focused === 'topic' || pinned === 'topic'}
+					active={marking.active('topic')}
 					onfocus={focus}
 					onjump={jump}
 					onpick={take}
@@ -1056,13 +979,13 @@
 				{lookup}
 				review={reviewing}
 				applies={applies('document_type')}
-				active={focused === 'document_type' || pinned === 'document_type'}
+				active={marking.active('document_type')}
 				onfocus={focus}
 				onjump={jump}
 				onpick={take}
 				oncreate={createsTypes ? createProposed : undefined}
-				onpropose={proposesTypes ? proposeFor : undefined}
-				proposals={proposalsOf('document_type')}
+				onpropose={proposesTypes ? (key, name) => proposals.proposeFor(key, name) : undefined}
+				proposals={proposals.of('document_type')}
 				document={document.id}
 				known={typeOptions}
 				current={documentType || null}
@@ -1089,7 +1012,7 @@
 						create={createsTypes
 							? (name) => createMasterData('document-types', name)
 							: proposesTypes
-								? (name) => proposeNamed('document_type', name)
+								? (name) => proposals.propose('document_type', name)
 								: undefined}
 						proposes={proposesTypes}
 					/>
@@ -1108,10 +1031,10 @@
 				{lookup}
 				review={reviewing}
 				applies={applies('tags')}
-				active={focused === 'tags' || pinned === 'tags'}
+				active={marking.active('tags')}
 				onfocus={focus}
 				onjump={jump}
-				proposals={proposalsOf('tag')}
+				proposals={proposals.of('tag')}
 				document={document.id}
 			>
 				<!-- A tag set below another replaces it, as the API keeps them; tags above one set
@@ -1127,7 +1050,7 @@
 					onchange={(next) => (tags = normalise(lookup.tags, next))}
 					offered={(tag) => !tagsAbove.has(tag.id)}
 					disabled={!editable}
-					onpropose={proposesTags ? (name) => void proposeNamed('tag', name) : undefined}
+					onpropose={proposesTags ? (name) => void proposals.propose('tag', name) : undefined}
 				/>
 			</FieldShell>
 		</FieldGroup>
@@ -1143,7 +1066,7 @@
 				{lookup}
 				review={reviewing}
 				applies={applies(key)}
-				active={focused === key || pinned === key}
+				active={marking.active(key)}
 				required={required(field)}
 				byHand={field.assignment === 'manual'}
 				{computed}
@@ -1283,13 +1206,12 @@
 	</div>
 </form>
 
-{#if proposing}
+{#if proposals.asked}
 	<ProposeDialog
-		bind:open={proposeOpen}
-		kind={proposing.kind}
-		name={proposing.name}
+		bind:open={proposals.open}
+		{...proposals.asked}
 		document={document.id}
-		onproposed={proposed}
+		onproposed={(proposal) => proposals.add(proposal)}
 	/>
 {/if}
 
