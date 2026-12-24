@@ -206,7 +206,7 @@ describe('the code', () => {
 		// repository. The same with one capital is an ID in a comment or the name of a test only:
 		// in data, such as the number of a document, it is a value.
 		const ID = /\b[A-Z]{2}\d?-K?\d{2}\b/;
-		const SHORT = /\b[A-Z]-K?\d{2}\b/;
+		const SHORT = /\b[A-Z]\d?-K?\d{2}\b/;
 		const COMMENT = /\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|(?<![:\w'"`\\/])\/\/[^\n]*/g;
 		const quoted = (group: number) => `(['"\`])((?:\\\\.|(?!\\${group})[^\\n])*)\\${group}`;
 		const NAME = new RegExp(
@@ -235,11 +235,12 @@ describe('the code', () => {
 			['AB3', 'K07']
 		])
 			expect(carried(`// ${letters}-${number}`), `${letters} ${number}`).not.toBeNull();
-		for (const other of ['UTF-8', 'ISO-27001', 'A4-12', 'AB123-45', 'ab1-05', 'SHA-256'])
+		for (const other of ['UTF-8', 'ISO-27001', 'A4-120', 'AB123-45', 'ab1-05', 'SHA-256'])
 			expect(carried(`// ${other}`), other).toBeNull();
 		for (const [letter, number] of [
 			['G', '03'],
 			['S', '15'],
+			['P3', '01'],
 			['C', 'K07']
 		]) {
 			const id = `${letter}-${number}`;
