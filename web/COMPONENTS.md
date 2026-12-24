@@ -279,6 +279,8 @@ the building blocks.
 | `document/TrashBanner`            | A document in the trash: why, until when; restore, delete for good        | [Trash](DESIGN.md#trash)                                                           |
 | `document/HiddenBanner`           | A hidden document: since when, by whom; show it again                     | [Resubmission and retention](DESIGN.md#resubmission-and-retention)                 |
 | `document/KeepingCard`            | Its resubmission and retention date, with where they come from            | [Resubmission and retention](DESIGN.md#resubmission-and-retention)                 |
+| `document/MoveDialog`             | "Verschieben" of one document: into another space, or handed over         | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors)                       |
+| `document/ReprocessDialog`        | "Neu verarbeiten" of one document: from which step, and with which model  | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors)                       |
 | `document/DocumentResubmitDialog` | "Wiedervorlegen" of one document: asks for its rules, sets it and says so | [Resubmission and retention](DESIGN.md#resubmission-and-retention)                 |
 | `document/ResubmitDialog`         | "Wiedervorlegen" and "Später": the day and a note                         | [Resubmission and retention](DESIGN.md#resubmission-and-retention)                 |
 | `document/TrashTwin`              | Its file lies in the trash: take it in, restore the old one, discard      | [Trash](DESIGN.md#trash)                                                           |

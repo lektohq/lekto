@@ -1,11 +1,11 @@
 <script lang="ts">
 	import EyeOff from '@lucide/svelte/icons/eye-off';
-	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { reportError } from '#lib/errors.ts';
+	import { showDocument } from '#lib/hiding.ts';
 	import { formatDate, quoted } from '#lib/i18n.ts';
 	import { latest } from '#lib/latest.ts';
 	import { userName, type UserName } from '#lib/masterdata.svelte.ts';
@@ -68,8 +68,7 @@
 	async function show() {
 		busy = true;
 		try {
-			await unwrap(api.DELETE('/api/v1/documents/{id}/hidden', { params: { path: { id } } }));
-			toast.success(m.unhidden_one({ title: quoted(title) }));
+			await showDocument({ id, title });
 			onshown();
 		} catch (error) {
 			reportError(error);

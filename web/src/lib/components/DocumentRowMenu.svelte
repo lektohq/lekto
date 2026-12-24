@@ -5,18 +5,15 @@
 	import EyeOff from '@lucide/svelte/icons/eye-off';
 	import FileText from '@lucide/svelte/icons/file-text';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
-	import { toast } from 'svelte-sonner';
 	import { goto } from '$app/navigation';
-	import { api } from '#lib/api/client.ts';
-	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import DocumentResubmitDialog from '#lib/components/document/DocumentResubmitDialog.svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import { reportError } from '#lib/errors.ts';
-	import { quoted } from '#lib/i18n.ts';
+	import { hideDocument, showDocument } from '#lib/hiding.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { trashedToast, undoTrash } from '#lib/trash.ts';
+	import { trashDocument } from '#lib/trash.ts';
 
 	type Document = Pick<
 		components['schemas']['DocumentDetails'],
@@ -38,13 +35,11 @@
 
 	let resubmitting = $state(false);
 	let busy = $state(false);
-	const path = $derived({ params: { path: { id: document.id } } });
 
-	async function act(call: () => Promise<unknown>, done: () => void) {
+	async function act(action: () => Promise<void>) {
 		busy = true;
 		try {
-			await call();
-			done();
+			await action();
 			onchanged();
 		} catch (error) {
 			reportError(error);
@@ -52,31 +47,6 @@
 			busy = false;
 		}
 	}
-
-	const hide = () =>
-		act(
-			() => unwrap(api.PUT('/api/v1/documents/{id}/hidden', path)),
-			() => toast.success(m.hidden_one({ title: quoted(document.title) }))
-		);
-	const unhide = () =>
-		act(
-			() => unwrap(api.DELETE('/api/v1/documents/{id}/hidden', path)),
-			() => toast.success(m.unhidden_one({ title: quoted(document.title) }))
-		);
-	const trash = () => {
-		const { id, title } = document;
-		return act(
-			() => unwrap(api.DELETE('/api/v1/documents/{id}', path)),
-			() =>
-				trashedToast({
-					title,
-					undo: async () => {
-						await undoTrash(id, title);
-						onchanged();
-					}
-				})
-		);
-	};
 </script>
 
 <DropdownMenu.Root>
@@ -101,7 +71,11 @@
 			<AlarmClock aria-hidden="true" />
 			{m.document_resubmit_more()}
 		</DropdownMenu.Item>
-		<DropdownMenu.Item disabled={busy} onSelect={document.hidden ? unhide : hide}>
+		<DropdownMenu.Item
+			disabled={busy}
+			onSelect={() =>
+				act(() => (document.hidden ? showDocument(document) : hideDocument(document)))}
+		>
 			{#if document.hidden}
 				<Eye aria-hidden="true" />
 				{m.document_unhide()}
@@ -111,7 +85,11 @@
 			{/if}
 		</DropdownMenu.Item>
 		<DropdownMenu.Separator />
-		<DropdownMenu.Item variant="destructive" disabled={busy} onSelect={trash}>
+		<DropdownMenu.Item
+			variant="destructive"
+			disabled={busy}
+			onSelect={() => act(() => trashDocument(document, onchanged))}
+		>
 			<Trash2 aria-hidden="true" />
 			{m.trash_move()}
 		</DropdownMenu.Item>

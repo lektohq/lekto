@@ -130,6 +130,16 @@ export async function undoTrash(id: string, title: string): Promise<void> {
 	toast.success(m.trash_restored_one({ title: quoted(title) }));
 }
 
+/** Put a document into the trash without asking: the toast takes it back ("Rückgängig"), then
+ * `onrestored`. */
+export async function trashDocument(
+	{ id, title }: Pick<Document, 'id' | 'title'>,
+	onrestored?: () => void
+): Promise<void> {
+	await unwrap(api.DELETE('/api/v1/documents/{id}', { params: { path: { id } } }));
+	trashedToast({ title, undo: () => undoTrash(id, title).then(onrestored) });
+}
+
 type Reason = Pick<components['schemas']['ReasonOut'], 'code' | 'params'>;
 
 /** A document held red because its file lies in the trash (its receiving failed with

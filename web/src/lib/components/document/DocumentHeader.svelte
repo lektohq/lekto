@@ -18,28 +18,28 @@
 	import type { Snippet } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { page } from '$app/state';
-	import { api } from '#lib/api/client.ts';
-	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
 	import { BASE } from '#lib/base.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
-	import { moveTargets, retryProcessing } from '#lib/components/document/actions.ts';
+	import {
+		moveTargets,
+		retryProcessing,
+		readPagesAgain
+	} from '#lib/components/document/actions.ts';
 	import LaneBadge from '#lib/components/LaneBadge.svelte';
-	import ReprocessFields from '#lib/components/ReprocessFields.svelte';
 	import ShortcutKeys from '#lib/components/ShortcutKeys.svelte';
-	import Select from '#lib/components/Select.svelte';
 	import ProcessingProgress from '#lib/components/ProcessingProgress.svelte';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import * as Field from '#lib/components/ui/field/index.ts';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import { documentApi, tabHref, type Neighbours } from '#lib/document-view.ts';
 	import { reportError } from '#lib/errors.ts';
+	import { hideDocument, showDocument } from '#lib/hiding.ts';
 	import { isShortcut } from '#lib/key-shortcut.ts';
 	import { hinted, keyshortcuts } from '#lib/shortcut-hints.svelte.ts';
 	import { SHORTCUTS, type Shortcut } from '#lib/shortcuts.ts';
-	import { leftText, readersLaterText, visibleText, type Viewer } from '#lib/filing.ts';
-	import { formatDate, formatNumber, quoted } from '#lib/i18n.ts';
+	import { readersLaterText, visibleText, type Viewer } from '#lib/filing.ts';
+	import { formatDate, formatNumber } from '#lib/i18n.ts';
 	import { spaceLabel, userName, type Lookup } from '#lib/masterdata.svelte.ts';
 	import { NODE_LABELS } from '#lib/node-labels.ts';
 	import { canChange, canEditPages, canReplaceFile } from '#lib/permissions.ts';
@@ -48,30 +48,23 @@
 	import { phone } from '#lib/phone.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { cn } from '#lib/utils.ts';
-	import {
-		adviceText,
-		readBySetting,
-		visionAvailable,
-		type Reading,
-		type Vision
-	} from '#lib/vision.ts';
-	import { Choice } from '#lib/components/ui/choice/index.ts';
+	import { adviceText, visionAvailable, type Reading, type Vision } from '#lib/vision.ts';
 	import DocumentBackLink from '#lib/components/document/DocumentBackLink.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import DocumentPlace from '#lib/components/document/DocumentPlace.svelte';
+	import MoveDialog from '#lib/components/document/MoveDialog.svelte';
+	import ReprocessDialog from '#lib/components/document/ReprocessDialog.svelte';
 	import PageTitle from '#lib/components/page/PageTitle.svelte';
 	import { leaveDocument } from '#lib/way-back.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import TrashBanner from '#lib/components/document/TrashBanner.svelte';
 	import HiddenBanner from '#lib/components/document/HiddenBanner.svelte';
 	import DocumentResubmitDialog from '#lib/components/document/DocumentResubmitDialog.svelte';
-	import { heldForTrash, trashedToast, undoTrash } from '#lib/trash.ts';
-	import FormDialog from '#lib/components/FormDialog.svelte';
+	import { heldForTrash, trashDocument } from '#lib/trash.ts';
 	import PageEditor from '#lib/components/document/PageEditorOnDemand.svelte';
 	import VersionUpload from '#lib/components/document/VersionUpload.svelte';
 
 	type Document = components['schemas']['DocumentDetails'];
-	type ReprocessNode = components['schemas']['ReprocessNode'];
 
 	// The head of the document view: the way back (to the inbox or to the document list, with
 	// the place among the documents there), title, lane and file, and what one can do with it.
@@ -111,13 +104,9 @@
 		onmerged?: (target: string) => void;
 	} = $props();
 
-	let moveOpen = $state(false);
-	let reprocessOpen = $state(false);
+	let move = $state<ReturnType<typeof MoveDialog> | null>(null);
+	let reprocess = $state<ReturnType<typeof ReprocessDialog> | null>(null);
 	let visionOpen = $state(false);
-	// Reprocessing from OCR a document the vision model read: read with it again (asked).
-	let visionAgain = $state(true);
-	let target = $state('');
-	let fromNode = $state<ReprocessNode>('ocr');
 	let busy = $state(false);
 	let editing = $state(false);
 	let downloading = $state(false);
@@ -156,19 +145,6 @@
 	// Sending the pages to the vision model is the person's decision, here or from the advice.
 	const readable = $derived(manageable && visionAvailable(vision, graph, document.processing));
 	const advice = $derived(adviceText(reading));
-	// From the text recognition on, the model reads by itself as set (`LEKTO_VISION_READ`); else
-	// a text it read last time is lost.
-	const bySetting = $derived(fromNode === 'ocr' ? readBySetting(vision) : null);
-	const lost = $derived(bySetting ?? m.reprocess_vision_lost());
-	// The text recognition runs again on a document the model read last time: ask whether the
-	// model reads every page again, chosen by default, where it can. Not where it read by
-	// itself and still does: the run follows the setting.
-	const askVision = $derived(
-		fromNode === 'ocr' &&
-			(reading?.vision ?? false) &&
-			((reading?.asked ?? false) || bySetting === null)
-	);
-	const withVision = $derived(askVision && readable && visionAgain);
 	const visionRunning = $derived(document.processing.vision && running.running.includes('ocr'));
 	// A file of pages, not a mail, while it is not processed: its file is replaced (a new
 	// version), its pages are edited where they are there.
@@ -178,8 +154,7 @@
 	async function edited(result: components['schemas']['EditedDocuments'], target: string | null) {
 		toast.success(result.merged.length > 0 ? m.merge_done() : m.page_edit_done());
 		if (target === null) {
-			onleave?.();
-			await leaveDocument(Boolean(inbox));
+			await leave();
 		} else if (target !== document.id) {
 			// Merged into another document: this one is gone, that one takes its place.
 			onmerged?.(target);
@@ -195,9 +170,7 @@
 
 	/** Open the move dialog (also from the filing box of the form). */
 	export function startMove() {
-		if (!manageable || targets.length === 0) return;
-		target = targets[0].value;
-		moveOpen = true;
+		if (manageable && targets.length > 0) move?.start();
 	}
 
 	// What the menus offer, and their keys (`lib/shortcuts.ts`): R, P and # as in "…", D opens the
@@ -218,10 +191,7 @@
 
 	/** Open the reprocessing dialog (also from the log). */
 	export function startReprocess() {
-		if (nodes.length === 0) return;
-		fromNode = nodes[0].value;
-		visionAgain = true;
-		reprocessOpen = true;
+		if (nodes.length > 0) reprocess?.start();
 	}
 
 	function download(url: string) {
@@ -231,122 +201,40 @@
 		link.click();
 	}
 
-	async function act(action: () => Promise<unknown>, done: string): Promise<boolean> {
+	async function act(action: () => Promise<unknown>, then: () => unknown = onchanged) {
 		busy = true;
 		try {
 			await action();
-			toast.success(done);
-			onchanged();
-			return true;
 		} catch (error) {
 			reportError(error);
-			return false;
+			return;
 		} finally {
 			busy = false;
 		}
+		await then();
 	}
 
-	async function retry() {
-		await act(() => retryProcessing(document.id), m.retry_started());
-	}
+	const retry = () =>
+		act(async () => {
+			await retryProcessing(document.id);
+			toast.success(m.retry_started());
+		});
 
-	// Run by the dialog's form (`FormDialog`): it is busy meanwhile, closes when this resolves
-	// and shows the error when it throws.
-	async function reprocess() {
-		const params = { params: { path: { id: document.id } } };
-		await (withVision
-			? unwrap(api.POST('/api/v1/documents/{id}/vision', params))
-			: unwrap(
-					api.POST('/api/v1/documents/{id}/reprocess', {
-						...params,
-						body: { from_node: fromNode }
-					})
-				));
-		toast.success(withVision ? m.vision_started() : m.reprocess_started());
-		onchanged();
-	}
+	// Out of lists, the search and the counts, at once; the banner shows it again.
+	const hide = () => act(() => hideDocument(document));
+	const unhide = () => act(() => showDocument(document));
+	// Into the trash without asking: the toast takes it back ("Rückgängig").
+	const remove = () => act(() => trashDocument(document), leave);
 
 	async function readWithVision() {
-		await unwrap(
-			api.POST('/api/v1/documents/{id}/vision', { params: { path: { id: document.id } } })
-		);
+		await readPagesAgain(document.id);
 		toast.success(m.vision_started());
 		onchanged();
-	}
-
-	async function move() {
-		if (!target) return;
-		const into = lookup?.spaces.find((space) => space.id === target);
-		await unwrap(
-			api.POST('/api/v1/documents/{id}/move', {
-				params: { path: { id: document.id } },
-				body: { space_id: target }
-			})
-		);
-		// Handed over (a personal space the caller is no member of is not among their spaces),
-		// or into a space the caller only reads: the document leaves their hands, and the view
-		// goes back where it came from instead of showing it gone.
-		if (!into || into.role !== 'edit') {
-			toast.success(leftText(target, lookup, { id: user?.id }));
-			moveOpen = false;
-			onleave?.();
-			await leaveDocument(Boolean(inbox));
-			return;
-		}
-		toast.success(m.move_done());
-		onchanged();
-	}
-
-	// Into the trash without asking: the toast takes it back ("Rückgängig").
-	async function remove() {
-		const { id, title } = document;
-		busy = true;
-		try {
-			await unwrap(api.DELETE('/api/v1/documents/{id}', { params: { path: { id } } }));
-		} catch (error) {
-			reportError(error);
-			return;
-		} finally {
-			busy = false;
-		}
-		trashedToast({ title, undo: () => undoTrash(id, title) });
-		await leave();
 	}
 
 	async function leave() {
 		onleave?.();
 		await leaveDocument(Boolean(inbox));
-	}
-
-	// Out of lists, the search and the counts, at once; the banner shows it again.
-	async function hide() {
-		busy = true;
-		try {
-			await unwrap(
-				api.PUT('/api/v1/documents/{id}/hidden', { params: { path: { id: document.id } } })
-			);
-			toast.success(m.hidden_one({ title: quoted(document.title) }));
-			onchanged();
-		} catch (error) {
-			reportError(error);
-		} finally {
-			busy = false;
-		}
-	}
-
-	async function unhide() {
-		busy = true;
-		try {
-			await unwrap(
-				api.DELETE('/api/v1/documents/{id}/hidden', { params: { path: { id: document.id } } })
-			);
-			toast.success(m.unhidden_one({ title: quoted(document.title) }));
-			onchanged();
-		} catch (error) {
-			reportError(error);
-		} finally {
-			busy = false;
-		}
 	}
 </script>
 
@@ -597,19 +485,14 @@
 	</Tooltip.Root>
 {/snippet}
 
-<FormDialog
-	bind:open={moveOpen}
-	title={m.move_title()}
-	description={m.move_hint()}
-	submitLabel={m.move_title()}
-	disabled={!target}
-	action={move}
->
-	<Field.Field>
-		<Field.Label for="move-space">{m.field_space()}</Field.Label>
-		<Select id="move-space" bind:value={target} options={targets} />
-	</Field.Field>
-</FormDialog>
+<MoveDialog
+	bind:this={move}
+	{document}
+	{targets}
+	{lookup}
+	onmoved={onchanged}
+	onhandedover={leave}
+/>
 
 {#if vision}
 	<ConfirmDialog
@@ -624,29 +507,12 @@
 	/>
 {/if}
 
-<FormDialog
-	bind:open={reprocessOpen}
-	title={m.reprocess_title()}
-	description={m.reprocess_hint()}
-	submitLabel={withVision ? m.reprocess_with_vision() : m.reprocess_title()}
-	shortSubmitLabel={m.reprocess_title()}
-	action={reprocess}
->
-	<ReprocessFields
-		id="reprocess-node"
-		{nodes}
-		bind:fromNode
-		note={askVision ? (readable && vision ? null : lost) : bySetting}
-	>
-		{#if askVision && readable && vision}
-			<div class="flex flex-col gap-1.5">
-				<Choice bind:checked={visionAgain} class="font-medium">
-					{m.reprocess_vision_again()}
-				</Choice>
-				<p class="pl-6 text-sm text-muted-foreground">
-					{visionAgain ? m.vision_hint({ endpoint: vision.endpoint, model: vision.model }) : lost}
-				</p>
-			</div>
-		{/if}
-	</ReprocessFields>
-</FormDialog>
+<ReprocessDialog
+	bind:this={reprocess}
+	id={document.id}
+	{nodes}
+	vision={readable ? vision : null}
+	setting={vision}
+	{reading}
+	onstarted={onchanged}
+/>

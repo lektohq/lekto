@@ -11,6 +11,11 @@ export async function retryProcessing(id: string): Promise<void> {
 	await unwrap(api.POST('/api/v1/documents/{id}/retry', { params: { path: { id } } }));
 }
 
+/** Have the vision language model read every page of the document again. */
+export async function readPagesAgain(id: string): Promise<void> {
+	await unwrap(api.POST('/api/v1/documents/{id}/vision', { params: { path: { id } } }));
+}
+
 /** Where the document may be moved: into a space the caller edits, or handed over into
  * another user's personal space; never where it lies. Nothing without the master data. */
 export function moveTargets(
