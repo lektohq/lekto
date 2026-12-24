@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { documentHref, type Origin } from '#lib/addresses.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { isShortcut } from '#lib/key-shortcut.ts';
 	import { SHORTCUTS } from '#lib/shortcuts.ts';
 	import Stepper from '#lib/components/Stepper.svelte';
-	import { inboxDocument, listDocument, type Neighbours } from '#lib/document-view.ts';
+	import type { Neighbours } from '#lib/document-view.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { phone } from '#lib/phone.svelte.ts';
 
@@ -20,7 +21,7 @@
 		const inInbox = inbox !== null && inbox.position !== null;
 		const among = inInbox ? inbox : list;
 		if (!among || among.position === null) return null;
-		const href = inInbox ? inboxDocument : listDocument;
+		const origin: Origin = inInbox ? 'inbox' : 'list';
 		const where = {
 			position: formatNumber(among.position),
 			total: formatNumber(among.total)
@@ -32,8 +33,8 @@
 				: inInbox
 					? m.doc_inbox_position(where)
 					: m.doc_list_position(where),
-			previous: among.previous ? href(among.previous) : null,
-			next: among.next ? href(among.next) : null
+			previous: among.previous ? documentHref(among.previous, origin) : null,
+			next: among.next ? documentHref(among.next, origin) : null
 		};
 	});
 

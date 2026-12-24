@@ -21,7 +21,13 @@
 	generics="C extends { id: string; name: string; fallback: 'nothing' | 'everything'; fallback_user_id: string | null }, R extends { id: string; name: string; enabled: boolean; disabled_reason: Reason | null }"
 >
 	import Plus from '@lucide/svelte/icons/plus';
-	import { BASE } from '#lib/base.ts';
+	import {
+		newRuleHref,
+		ruleEditHref,
+		ruleHref,
+		systemHref,
+		type RuleChannelKind
+	} from '#lib/addresses.ts';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
 	import RuleListRow from '#lib/components/rules/RuleListRow.svelte';
@@ -48,7 +54,7 @@
 		onswitch
 	}: {
 		/** Where its rules live: `/rules/<kind>/…`; a new one takes the channel as `?<kind>=`. */
-		kind: 'mail' | 'folder';
+		kind: RuleChannelKind;
 		channels: readonly C[];
 		rules: R[];
 		channelOf: (rule: R) => string;
@@ -88,7 +94,7 @@
 	<EmptyNote>
 		{texts.none}
 		{#snippet action()}
-			<a href="{BASE}/system?tab=intake" class={cn(buttonVariants({ variant: 'outline' }))}>
+			<a href={systemHref('intake')} class={cn(buttonVariants({ variant: 'outline' }))}>
 				<Plus aria-hidden="true" />
 				{texts.newChannel}
 			</a>
@@ -106,7 +112,7 @@
 					<span class="flex flex-wrap items-center gap-3">
 						<a href={channelHref(channel)} class={ownLink}>{texts.toChannel}</a>
 						<a
-							href="{BASE}/rules/{kind}/new?{param}={channel.id}"
+							href={newRuleHref(kind, { [param]: channel.id })}
 							class={cn(buttonVariants({ variant: 'outline', size: 'sm' }))}
 							aria-label={texts.newFor(channel.name)}
 						>
@@ -118,8 +124,8 @@
 				<ul class="flex flex-col gap-2">
 					{#each own as rule (rule.id)}
 						<RuleListRow
-							href="{BASE}/rules/{kind}/{rule.id}"
-							editHref="{BASE}/rules/{kind}/{rule.id}/edit"
+							href={ruleHref(rule.id, kind)}
+							editHref={ruleEditHref(rule.id, kind)}
 							name={rule.name}
 							enabled={rule.enabled}
 							busy={busy === rule.id}

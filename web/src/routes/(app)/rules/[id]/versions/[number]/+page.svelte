@@ -2,10 +2,10 @@
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
 	import { untrack } from 'svelte';
 	import { page } from '$app/state';
+	import { ruleHref } from '#lib/addresses.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
-	import { BASE } from '#lib/base.ts';
 	import RuleView from '#lib/components/rules/RuleView.svelte';
 	import { formatMoment } from '#lib/i18n.ts';
 	import { userName } from '#lib/masterdata.svelte.ts';
@@ -56,7 +56,7 @@
 		title={version
 			? m.rule_version_title({ name: version.name, number: version.version })
 			: heading}
-		back={{ href: `${BASE}/rules/${id}`, label: version?.name ?? m.nav_rules() }}
+		back={{ href: ruleHref(id), label: version?.name ?? m.nav_rules() }}
 	>
 		{#snippet below()}
 			{#if version}

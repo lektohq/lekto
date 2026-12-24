@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { tabLink } from '#lib/addresses.ts';
 	import { without } from '#lib/entries.ts';
 	import { documentsLink } from '#lib/filters.ts';
 	import { formatNumber } from '#lib/i18n.ts';
@@ -209,7 +210,7 @@
 			<Chip
 				variant="selected"
 				removeLabel={m.master_filter_remove({ name: label })}
-				onremove={() => goto(`?tab=${kind}`, { reset: false })}
+				onremove={() => goto(tabLink(kind), { reset: false })}
 			>
 				{label}
 			</Chip>

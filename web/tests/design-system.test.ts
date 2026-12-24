@@ -99,7 +99,7 @@ const EYE = new Set([
 
 /** Where a link to one document stands (DESIGN.md, "Beam"): the cards and rows of the lists (the
  * trash's titles too) and the stream's chips build it for `DocumentLink`; "Dokument öffnen" of the
- * Beam; the mark "Im Eingang", the paging through the inbox and Shift+Enter on a row of the inbox.
+ * Beam; the mark "Im Eingang", the paging through the inbox and Shift+Enter on a row of a list.
  * Elsewhere a document's title opens the Beam (`BeamTitle`). */
 const DOCUMENT_LINKS = new Set([
 	'/src/lib/components/DocumentCard.svelte',
@@ -109,11 +109,12 @@ const DOCUMENT_LINKS = new Set([
 	'/src/lib/components/Beam.svelte',
 	'/src/lib/components/InboxMark.svelte',
 	'/src/lib/components/document/DocumentPlace.svelte',
+	'/src/routes/(app)/documents/+page.svelte',
 	'/src/routes/(app)/documents/[id]/+page.svelte',
 	'/src/routes/(app)/documents/trash/+page.svelte',
 	'/src/routes/(app)/inbox/+page.svelte'
 ]);
-const DOCUMENT_LINK = /documentHref\(|inboxDocument\(|BASE\}\/documents\/(?:\{|\$\{)/;
+const DOCUMENT_LINK = /documentHref\(/;
 
 /** Where a chip toggles on its own (DESIGN.md, "Tabs and switches"): several at once or none, the
  * channels of the automation, the quick picks of a period and the values of a filter; the style
@@ -720,7 +721,7 @@ describe('the design system (web/DESIGN.md)', () => {
 			)
 		).toEqual([]);
 		const page = sources['/src/routes/(app)/+page.svelte'];
-		expect(snippets(page, 'actions').join('')).toContain('${BASE}/documents`');
+		expect(snippets(page, 'actions').join('')).toContain('PAGES.documents');
 		// Two to a row on the phone, an odd last one across it, each tile the way there.
 		expect(page).toContain("'grid grid-cols-2 ");
 		expect(page).toContain('max-lg:[&>:last-child:nth-child(odd)]:col-span-2');
@@ -1397,6 +1398,16 @@ describe('the design system (web/DESIGN.md)', () => {
 			offenders((source, path) => (SMALL.has(path) ? null : line(source, /data-small-target/)))
 		).toEqual([]);
 		for (const path of SMALL) expect(sources[path]).toContain('data-small-target');
+	});
+
+	it('takes the address of a page from the one module of addresses', () => {
+		// What a page writes into a link another reads: both stand in `lib/addresses.ts`.
+		const written = /BASE\}\/(?:inbox|documents|rules|webhooks|system|settings|admin)\b/;
+		const elsewhere = Object.entries({ ...sources, ...scripts })
+			.filter(([path]) => path !== '/src/lib/addresses.ts' && !path.endsWith('.test.ts'))
+			.filter(([, source]) => written.test(source))
+			.map(([path]) => path);
+		expect(elsewhere).toEqual([]);
 	});
 
 	it('sets an inline style only where DESIGN.md names the file', () => {

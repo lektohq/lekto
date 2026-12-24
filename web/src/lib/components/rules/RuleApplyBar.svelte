@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ruleHref, systemHref } from '#lib/addresses.ts';
 	import { TONE_HALO } from '#lib/tones.ts';
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-rules.md`.
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
@@ -9,7 +10,6 @@
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import Play from '@lucide/svelte/icons/play';
 	import Power from '@lucide/svelte/icons/power';
-	import { BASE } from '#lib/base.ts';
 	import { bulkDocuments } from '#lib/bulk.ts';
 	import SelectionBar from '#lib/components/SelectionBar.svelte';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
@@ -252,7 +252,7 @@
 			</Button>
 		{/if}
 	{:else if application.status === 'queued'}
-		<a href="{BASE}/system?tab=jobs" class={cn(buttonVariants({ variant: 'ghost', size: 'sm' }))}>
+		<a href={systemHref('jobs')} class={cn(buttonVariants({ variant: 'ghost', size: 'sm' }))}>
 			<ListTodo aria-hidden="true" />
 			{m.rule_apply_jobs()}
 		</a>
@@ -263,7 +263,7 @@
 				{m.bulk_details()}
 			</Button>
 		{/if}
-		<a href="{BASE}/rules/{rule}" class={cn(buttonVariants({ variant: 'outline', size: 'sm' }))}>
+		<a href={ruleHref(rule)} class={cn(buttonVariants({ variant: 'outline', size: 'sm' }))}>
 			<ArrowLeft aria-hidden="true" />
 			{m.rule_apply_back()}
 		</a>

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import InboxIcon from '@lucide/svelte/icons/inbox';
-	import { BASE } from '#lib/base.ts';
+	import { PAGES } from '#lib/addresses.ts';
 	import Figure from '#lib/components/overview/Figure.svelte';
 	import Tile from '#lib/components/overview/Tile.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
@@ -14,7 +14,7 @@
 	// and word), from the counter the header keeps up to date. No line under them; on a phone a
 	// lane shows icon and number in one row, its word for screen readers.
 	const summary = $derived(inbox.summary);
-	const href = `${BASE}/inbox`;
+	const href = PAGES.inbox;
 </script>
 
 {#snippet lane(tone: Lane, count: number, label: typeof m.overview_lane_red)}

@@ -4,7 +4,7 @@
 >
 	import { untrack } from 'svelte';
 	import { page } from '$app/state';
-	import { BASE } from '#lib/base.ts';
+	import { ruleHref, rulesHref, justSaved } from '#lib/addresses.ts';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import Loading from '#lib/components/Loading.svelte';
@@ -22,7 +22,7 @@
 	// intake channel shows (`ChannelDryRun`). Saved, the rule is paused: the bar switches it on.
 	let { channel, id }: { channel: RuleChannel<R, F, L, C, D, X>; id: string } = $props();
 
-	const saved = $derived(page.url.searchParams.get('saved') === '1');
+	const saved = $derived(justSaved(page.url.searchParams));
 	let rule = $state<R | null>(null);
 	const loader = new RuleLoader<L>(
 		() => channel.lookup(),
@@ -95,7 +95,7 @@
 	<PageHeader
 		{title}
 		back={{
-			href: rule ? `${BASE}/rules/${channel.kind}/${id}` : `${BASE}/rules?kind=${channel.kind}`,
+			href: rule ? ruleHref(id, channel.kind) : rulesHref(channel.kind),
 			label: rule?.name ?? m.nav_rules()
 		}}
 		actions={rule ? switcher : undefined}
@@ -115,7 +115,7 @@
 			{busy}
 			{doing}
 			{texts}
-			ruleHref={(ruleId) => `${BASE}/rules/${channel.kind}/${ruleId}`}
+			ruleHref={(ruleId) => ruleHref(ruleId, channel.kind)}
 			{row}
 			onswitchon={() => void switchOne(true)}
 		/>

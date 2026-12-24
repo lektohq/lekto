@@ -3,13 +3,13 @@
 	import CheckCheck from '@lucide/svelte/icons/check-check';
 	import Eye from '@lucide/svelte/icons/eye';
 	import Undo2 from '@lucide/svelte/icons/undo-2';
+	import { documentHref } from '#lib/addresses.ts';
 	import DocumentRow from '#lib/components/DocumentRow.svelte';
 	import ShortcutTip from '#lib/components/ShortcutTip.svelte';
 	import { SHORTCUTS } from '#lib/shortcuts.ts';
 	import LaneBadge from '#lib/components/LaneBadge.svelte';
 	import ProcessingProgress from '#lib/components/ProcessingProgress.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import { inboxDocument } from '#lib/document-view.ts';
 	import { formatNumber, formatMoment } from '#lib/i18n.ts';
 	import type { InboxItem } from '#lib/inbox-view.ts';
 	import { byId, userLabel, type Lookup } from '#lib/masterdata.svelte.ts';
@@ -68,7 +68,7 @@
 <DocumentRow
 	{document}
 	{lookup}
-	href={inboxDocument(document.id)}
+	href={documentHref(document.id, 'inbox')}
 	onview={onview ? () => onview(document.id) : undefined}
 >
 	{#if item.tab === 'processing'}

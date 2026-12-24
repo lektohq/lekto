@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { NEW_WEBHOOK, webhookEditHref, webhookHref } from '#lib/addresses.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { switchedOffFailing } from '#lib/webhooks.ts';
 	import Plus from '@lucide/svelte/icons/plus';
@@ -6,7 +7,6 @@
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
-	import { BASE } from '#lib/base.ts';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import EditButton from '#lib/components/EditButton.svelte';
@@ -63,7 +63,7 @@
 		{#snippet actions()}
 			<PresetNewMenu
 				label={m.webhook_new()}
-				href="{BASE}/webhooks/new"
+				href={NEW_WEBHOOK}
 				kind="webhook"
 				title={m.preset_import_webhooks()}
 				onimported={() => void load()}
@@ -79,7 +79,7 @@
 		<EmptyNote>
 			{m.webhook_none()}
 			{#snippet action()}
-				<a href="{BASE}/webhooks/new" class={cn(buttonVariants({ variant: 'outline' }))}>
+				<a href={NEW_WEBHOOK} class={cn(buttonVariants({ variant: 'outline' }))}>
 					<Plus aria-hidden="true" />
 					{m.webhook_new()}
 				</a>
@@ -93,7 +93,7 @@
 					<div class="flex min-w-0 flex-1 flex-col gap-1">
 						<span class="flex flex-wrap items-center gap-2">
 							<a
-								href="{BASE}/webhooks/{hook.id}"
+								href={webhookHref(hook.id)}
 								class="truncate font-medium after:absolute after:inset-0 hover:underline"
 							>
 								{hook.name}
@@ -130,7 +130,7 @@
 					<EditButton
 						class="relative z-10"
 						label={m.webhook_edit_named({ name: hook.name })}
-						href="{BASE}/webhooks/{hook.id}/edit"
+						href={webhookEditHref(hook.id)}
 					/>
 				</Card.Root>
 			{/each}

@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
 	import { toast } from 'svelte-sonner';
+	import { PAGES, documentHref } from '#lib/addresses.ts';
 	import { TEXT_HINT, type TextHint } from '#lib/viewer/text-hint.ts';
 	import { leaveDocument } from '#lib/way-back.ts';
 	import PageTitle from '#lib/components/page/PageTitle.svelte';
@@ -16,7 +17,6 @@
 	import { unwrap } from '#lib/api/call.ts';
 	import { ApiError } from '#lib/api/problem.ts';
 	import type { components } from '#lib/api/schema.ts';
-	import { BASE } from '#lib/base.ts';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import DocumentFacts from '#lib/components/document/DocumentFacts.svelte';
 	import DocumentFiles from '#lib/components/document/DocumentFiles.svelte';
@@ -29,11 +29,9 @@
 	import Segmented from '#lib/components/Segmented.svelte';
 	import TabBar from '#lib/components/TabBar.svelte';
 	import ToTop from '#lib/components/ToTop.svelte';
-	import { documentHref } from '#lib/candidates.ts';
 	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import {
-		inboxDocument,
 		INBOX_PAGE_MAX,
 		INBOX_PLACES_MAX,
 		dropPlace,
@@ -200,7 +198,7 @@
 				);
 				if (found.items.length !== 1) throw new ApiError(404, null, null);
 				if (wanted === id && request === latest) {
-					const whole = `${BASE}/documents/${found.items[0].id}${page.url.search}`;
+					const whole = `${documentHref(found.items[0].id)}${page.url.search}`;
 					void goto(whole, { replace: true, reset: false });
 				}
 				return;
@@ -535,7 +533,7 @@
 		// It leaves the inbox's places at once, whatever the next list says.
 		const left = id;
 		inboxPlaces = dropPlace(inboxPlaces, left);
-		await goto(next ? inboxDocument(next) : `${BASE}/inbox`);
+		await goto(next ? documentHref(next, 'inbox') : PAGES.inbox);
 	}
 
 	const tabs: { tab: Tab; label: () => string }[] = [

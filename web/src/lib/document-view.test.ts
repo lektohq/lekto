@@ -4,7 +4,6 @@ import {
 	keepsForm,
 	fieldEvidence,
 	byPage,
-	inboxDocument,
 	dropPlace,
 	keepPlace,
 	keepPlaces,
@@ -28,6 +27,7 @@ import {
 	type Check,
 	type Review
 } from './document-view.ts';
+import { documentHref } from '#lib/addresses.ts';
 
 function check(field: string, changes: Partial<Check> = {}): Check {
 	return {
@@ -249,7 +249,7 @@ describe('neighbours', () => {
 			previous: null,
 			next: null
 		});
-		expect(inboxDocument('a')).toBe('/ui/documents/a?from=inbox');
+		expect(documentHref('a', 'inbox')).toBe('/ui/documents/a?from=inbox');
 	});
 });
 

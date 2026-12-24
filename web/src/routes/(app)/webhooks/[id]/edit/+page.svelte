@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { PAGES, webhookHref } from '#lib/addresses.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
-	import { BASE } from '#lib/base.ts';
 	import { ChannelLoader } from '#lib/channel-page.svelte.ts';
 	import WebhookForm from '#lib/components/WebhookForm.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -38,7 +38,7 @@
 	<PageHeader
 		title={webhook ? m.webhook_edit_named({ name: webhook.name }) : m.webhook_edit_generic()}
 		back={{
-			href: failure?.final ? `${BASE}/webhooks` : `${BASE}/webhooks/${id}`,
+			href: failure?.final ? PAGES.webhooks : webhookHref(id),
 			label: webhook?.name ?? m.nav_webhooks()
 		}}
 	>
@@ -60,8 +60,8 @@
 		{#key webhook.id}
 			<WebhookForm
 				{webhook}
-				cancelHref="{BASE}/webhooks/{webhook.id}"
-				ondone={(saved) => goto(`${BASE}/webhooks/${saved}`)}
+				cancelHref={webhookHref(webhook.id)}
+				ondone={(saved) => goto(webhookHref(saved))}
 			/>
 		{/key}
 	{/if}

@@ -6,6 +6,7 @@
 	import { toast } from 'svelte-sonner';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { documentHref } from '#lib/addresses.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
@@ -28,7 +29,6 @@
 	import { inbox, type InboxSummary } from '#lib/inbox.svelte.ts';
 	import { inboxTabHref, inboxTabOf, type InboxItem, type InboxTab } from '#lib/inbox-view.ts';
 	import { readDrop } from '#lib/intake.ts';
-	import { inboxDocument } from '#lib/document-view.ts';
 	import { shortcutWay } from '#lib/key-shortcut.ts';
 	import { listKeys } from '#lib/list-keys.ts';
 	import { oneWay, SHORTCUTS } from '#lib/shortcuts.ts';
@@ -210,7 +210,7 @@
 	let listElement = $state<HTMLElement | null>(null);
 	const listKey = listKeys({
 		list: () => listElement,
-		open: (id) => void goto(inboxDocument(id)),
+		open: (id) => void goto(documentHref(id, 'inbox')),
 		seen: (id) => {
 			const item = list.items.find((entry) => entry.document.id === id);
 			if (item?.tab === 'new' && busy === null) void mark(id, true);

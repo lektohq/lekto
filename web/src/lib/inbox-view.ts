@@ -1,8 +1,8 @@
 /**
  * The inbox page: its tabs as they stand in the URL (`?tab=`).
  */
+import { PAGES, tabLink } from '#lib/addresses.ts';
 import type { components } from '#lib/api/schema.ts';
-import { BASE } from '#lib/base.ts';
 import { everyOf } from '#lib/every-of.ts';
 
 export type InboxTab = components['schemas']['InboxTab'];
@@ -19,5 +19,5 @@ export function inboxTabOf(params: Pick<URLSearchParams, 'get'>): InboxTab | nul
 
 /** The address of a tab of the inbox; null: all that is open. */
 export function inboxTabHref(tab: InboxTab | null): string {
-	return tab ? `${BASE}/inbox?tab=${tab}` : `${BASE}/inbox`;
+	return tab ? `${PAGES.inbox}${tabLink(tab)}` : PAGES.inbox;
 }

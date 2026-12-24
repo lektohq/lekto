@@ -1,9 +1,9 @@
 <script lang="ts">
 	import Activity from '@lucide/svelte/icons/activity';
 	import { onMount } from 'svelte';
+	import { systemHref } from '#lib/addresses.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
-	import { BASE } from '#lib/base.ts';
 	import Figure from '#lib/components/overview/Figure.svelte';
 	import Tile from '#lib/components/overview/Tile.svelte';
 	import StatusBadge from '#lib/components/StatusBadge.svelte';
@@ -49,7 +49,7 @@
 <Tile
 	title={m.nav_system()}
 	icon={Activity}
-	href={`${BASE}/system?tab=jobs`}
+	href={systemHref('jobs')}
 	go={m.overview_jobs_go()}
 	{problem}
 	loading={!summary}

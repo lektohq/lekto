@@ -4,8 +4,8 @@
  * a month or as a day of one's own, due from that day on; the day it is kept until, with where
  * it comes from.
  */
+import { newRuleHref, type Params } from '#lib/addresses.ts';
 import type { components } from '#lib/api/schema.ts';
-import { BASE } from '#lib/base.ts';
 import { isoDayUtc, lastDayOfMonth, utcDay } from '#lib/dates.ts';
 import { formatDate } from '#lib/i18n.ts';
 import { userName, type FieldDefinition, type Lookup } from '#lib/masterdata.svelte.ts';
@@ -69,9 +69,13 @@ export function weekdayDate(day: string): string {
 /** The rule editor filled in for a resubmission of a document in `space` (its rule there):
  * nothing is saved until one saves it. */
 export function resubmissionRuleHref(space: string | null): string {
-	const params = new URLSearchParams({ for: 'resubmission' });
-	if (space) params.set('space', space);
-	return `${BASE}/rules/new?${params}`;
+	return newRuleHref(null, { for: 'resubmission', ...(space && { space }) });
+}
+
+/** The space the rule editor is to fill in a resubmission's rule for ('' for none named), as
+ * `resubmissionRuleHref` asked for it; null where it is asked for no such rule. */
+export function resubmissionRuleSpace(params: Params): string | null {
+	return params.get('for') === 'resubmission' ? (params.get('space') ?? '') : null;
 }
 
 /** The rule "Regel anlegen" fills in: on the day of the resubmission, a review with its note as

@@ -5,7 +5,7 @@
 	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { goto } from '$app/navigation';
-	import { BASE } from '#lib/base.ts';
+	import { ruleApplyHref, ruleEditHref, rulesHref } from '#lib/addresses.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import Loading from '#lib/components/Loading.svelte';
@@ -37,7 +37,7 @@
 	const place = $derived(
 		(rule && lookup ? channel.placeOf(rule, lookup) : undefined) ?? m.rule_unknown()
 	);
-	const list = $derived(`${BASE}/rules?kind=${channel.kind}`);
+	const list = $derived(rulesHref(channel.kind));
 
 	// Another rule in the URL: the one before goes at once, a late answer for it is dropped.
 	$effect(() => {
@@ -73,8 +73,8 @@
 		back={{ href: list, label: m.nav_rules() }}
 		{rule}
 		{busy}
-		editHref="{BASE}/rules/{channel.kind}/{id}/edit"
-		applyHref="{BASE}/rules/{channel.kind}/{id}/apply"
+		editHref={ruleEditHref(id, channel.kind)}
+		applyHref={ruleApplyHref(id, channel.kind)}
 		disabledReason={rule?.disabled_reason ? reasonText(rule.disabled_reason) : null}
 		onswitch={switchOne}
 		ondelete={() => (removing = true)}

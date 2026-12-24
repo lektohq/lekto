@@ -2,6 +2,7 @@
 	import Globe from '@lucide/svelte/icons/globe';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { tabLink } from '#lib/addresses.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import Chip from '#lib/components/Chip.svelte';
@@ -69,7 +70,7 @@
 	});
 
 	function choose(value: string) {
-		void goto(value === '' ? '?tab=fields' : `?tab=fields&data_type=${value}`, { reset: false });
+		void goto(tabLink('fields', value === '' ? {} : { data_type: value }), { reset: false });
 	}
 
 	const list = loader(

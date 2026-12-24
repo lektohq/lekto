@@ -4,8 +4,8 @@
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
+import { PAGES } from '#lib/addresses.ts';
 import type { components } from '#lib/api/schema.ts';
-import { BASE } from '#lib/base.ts';
 import { isIsoDay, isoDayLocal, lastDayOfMonth, pad2 } from '#lib/dates.ts';
 import { everyOf } from '#lib/every-of.ts';
 
@@ -339,7 +339,7 @@ export function writeFilters(params: URLSearchParams, filters: Filters): URLSear
 export function documentsLink(filter: Partial<Filters>, more: Record<string, string> = {}): string {
 	const params = writeFilters(new URLSearchParams(), { ...NO_FILTERS, ...filter });
 	for (const [name, value] of Object.entries(more)) params.set(name, value);
-	return `${BASE}/documents?${params}`;
+	return `${PAGES.documents}?${params}`;
 }
 
 /** The query of the API for these filters; `allUsers` from the scope setting. */

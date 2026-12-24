@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { systemHref } from '#lib/addresses.ts';
 	import { latest } from '#lib/latest.ts';
 	import { TONE_HALO } from '#lib/tones.ts';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
@@ -207,7 +208,7 @@
 					})}
 				</span>
 				<a
-					href="?tab=jobs"
+					href={systemHref('jobs')}
 					class="relative inline-flex items-center gap-1.5 text-meta text-brand after:absolute after:inset-x-0 after:-inset-y-0.5 hover:underline max-sm:after:-inset-y-3"
 				>
 					{m.search_open_link()}<ArrowRight class="size-3.5" aria-hidden="true" />

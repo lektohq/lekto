@@ -5,7 +5,7 @@
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import ScanText from '@lucide/svelte/icons/scan-text';
 	import { goto } from '$app/navigation';
-	import { BASE } from '#lib/base.ts';
+	import { systemHref } from '#lib/addresses.ts';
 	import { cardVariants } from '#lib/components/ui/card/index.ts';
 	import { cn } from '#lib/utils.ts';
 	import ChoiceCard from '#lib/components/ChoiceCard.svelte';
@@ -324,7 +324,7 @@
 				label: m.rule_apply_jobs(),
 				onClick: () => {
 					open = false;
-					void goto(`${BASE}/system?tab=jobs`);
+					void goto(systemHref('jobs'));
 				}
 			}
 		});

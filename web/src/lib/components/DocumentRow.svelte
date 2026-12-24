@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { documentHref } from '#lib/addresses.ts';
 	import type { components } from '#lib/api/schema.ts';
-	import { BASE } from '#lib/base.ts';
 	import type { CardLine } from '#lib/card-fields.ts';
 	import CardFields from '#lib/components/CardFields.svelte';
 	import DocumentLink from '#lib/components/DocumentLink.svelte';
@@ -30,7 +30,7 @@
 	let {
 		document,
 		lookup,
-		href = `${BASE}/documents/${document.id}`,
+		href = documentHref(document.id),
 		children,
 		fields = [],
 		aside,

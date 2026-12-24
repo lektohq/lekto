@@ -3,10 +3,10 @@
 	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { PAGES, ruleHref, savedRuleHref } from '#lib/addresses.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
-	import { BASE } from '#lib/base.ts';
 	import RuleBuilder from '#lib/components/rules/RuleBuilder.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { spaceOptions } from '#lib/masterdata.svelte.ts';
@@ -94,7 +94,7 @@
 		const moved = place !== current;
 		if (!moved && JSON.stringify(definition) === JSON.stringify(before)) {
 			leaving = true;
-			await goto(`${BASE}/rules/${rule.id}`);
+			await goto(ruleHref(rule.id));
 			return;
 		}
 		const target = rule;
@@ -105,7 +105,7 @@
 		);
 		if (!saved) return;
 		leaving = true;
-		await goto(`${BASE}/rules/${saved.id}/apply?saved=1`);
+		await goto(savedRuleHref(saved.id));
 	}
 </script>
 
@@ -121,7 +121,7 @@
 	<PageHeader
 		title={rule ? m.rule_edit_title({ name: rule.name }) : m.rule_edit_generic()}
 		back={{
-			href: rule ? `${BASE}/rules/${id}` : `${BASE}/rules`,
+			href: rule ? ruleHref(id) : PAGES.rules,
 			label: rule?.name ?? m.nav_rules()
 		}}
 	>
@@ -161,7 +161,7 @@
 			missing={form.missing}
 			general={form.general}
 			busy={form.busy}
-			cancelHref="{BASE}/rules/{rule.id}"
+			cancelHref={ruleHref(rule.id)}
 			oncancel={() => (leaving = true)}
 			onsubmit={save}
 		/>

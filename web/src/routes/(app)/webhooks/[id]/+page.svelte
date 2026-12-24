@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { PAGES, webhookEditHref } from '#lib/addresses.ts';
 	import { reasonText } from '#lib/reasons.ts';
 	import KeyRound from '@lucide/svelte/icons/key-round';
 	import Pencil from '@lucide/svelte/icons/pencil';
@@ -7,7 +8,6 @@
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
-	import { BASE } from '#lib/base.ts';
 	import { ChannelPage } from '#lib/channel-page.svelte.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
@@ -94,7 +94,7 @@
 			unwrap(api.DELETE('/api/v1/webhooks/{id}', { params: { path: { id: wanted } } })),
 		notFound: m.webhook_not_found,
 		deleted: m.webhook_deleted,
-		back: `${BASE}/webhooks`
+		back: PAGES.webhooks
 	});
 	const webhook = $derived(hook.channel);
 	const deliveries = hook.log.pager;
@@ -159,7 +159,7 @@
 <div class="flex flex-col gap-6">
 	<PageHeader
 		title={webhook?.name ?? m.webhook_generic()}
-		back={{ href: `${BASE}/webhooks`, label: m.nav_webhooks() }}
+		back={{ href: PAGES.webhooks, label: m.nav_webhooks() }}
 	>
 		{#snippet actions()}
 			{#if webhook && canManageWebhook(webhook, session.user)}
@@ -170,10 +170,7 @@
 						? m.webhook_switch_off({ name: webhook.name })
 						: m.webhook_switch_on({ name: webhook.name })}
 				/>
-				<a
-					href="{BASE}/webhooks/{webhook.id}/edit"
-					class={cn(buttonVariants({ variant: 'outline' }))}
-				>
+				<a href={webhookEditHref(webhook.id)} class={cn(buttonVariants({ variant: 'outline' }))}>
 					<Pencil aria-hidden="true" />
 					{m.edit_do()}
 				</a>

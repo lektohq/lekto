@@ -1,9 +1,9 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-lists.md`.
+	import { documentHref } from '#lib/addresses.ts';
 	import DocumentStateMarks from '#lib/components/DocumentStateMarks.svelte';
 	import type { Snippet } from 'svelte';
 	import type { components } from '#lib/api/schema.ts';
-	import { BASE } from '#lib/base.ts';
 	import type { CardLine } from '#lib/card-fields.ts';
 	import CardFields from '#lib/components/CardFields.svelte';
 	import DocumentLink from '#lib/components/DocumentLink.svelte';
@@ -39,7 +39,7 @@
 	let {
 		document,
 		lookup,
-		href = `${BASE}/documents/${document.id}`,
+		href = documentHref(document.id),
 		children,
 		fields = [],
 		chosen = false,

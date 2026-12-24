@@ -7,10 +7,10 @@
  */
 import { goto } from '$app/navigation';
 import { toast } from 'svelte-sonner';
+import { PAGES } from '#lib/addresses.ts';
 import { api } from '#lib/api/client.ts';
 import { unwrap } from '#lib/api/call.ts';
 import type { components } from '#lib/api/schema.ts';
-import { BASE } from '#lib/base.ts';
 import { reportError } from '#lib/errors.ts';
 import { formatList, formatNumber, quoted } from '#lib/i18n.ts';
 import { userName, type UserName } from '#lib/masterdata.svelte.ts';
@@ -18,9 +18,6 @@ import { m } from '#lib/paraglide/messages.js';
 
 export type Trash = components['schemas']['TrashOut'];
 type Document = components['schemas']['DocumentDetails'];
-
-/** The trash page. */
-export const TRASH_PATH = `${BASE}/documents/trash`;
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -112,7 +109,7 @@ export function trashedToast({
 }): void {
 	toast.success(trashedText(title, count), {
 		...(description && { description }),
-		cancel: { label: m.trash_title(), onClick: () => void goto(TRASH_PATH) },
+		cancel: { label: m.trash_title(), onClick: () => void goto(PAGES.trash) },
 		...(undo && {
 			action: {
 				label: m.trash_undo(),

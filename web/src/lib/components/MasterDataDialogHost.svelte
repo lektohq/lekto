@@ -1,10 +1,10 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-master-data.md`.
 	import { toast } from 'svelte-sonner';
+	import { ruleHref } from '#lib/addresses.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import { ApiError } from '#lib/api/problem.ts';
-	import { BASE } from '#lib/base.ts';
 	import FieldDialog from '#lib/components/FieldDialog.svelte';
 	import MasterDataCreate from '#lib/components/MasterDataCreate.svelte';
 	import MasterDataDialog from '#lib/components/MasterDataDialog.svelte';
@@ -215,7 +215,7 @@
 		kind={simple}
 		initial={item}
 		submitLabel={item ? m.save() : m.create()}
-		ruleHref={ruleId ? `${BASE}/rules/${ruleId}` : null}
+		ruleHref={ruleId ? ruleHref(ruleId) : null}
 		{fields}
 		{tags}
 		{fetching}

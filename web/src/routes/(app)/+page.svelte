@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
 	import FileText from '@lucide/svelte/icons/file-text';
-	import { BASE } from '#lib/base.ts';
+	import { PAGES } from '#lib/addresses.ts';
 	import { buttonVariants } from '#lib/components/ui/button/index.ts';
 	import ExpectedSection from '#lib/components/overview/ExpectedSection.svelte';
 	import IdentifiersTile from '#lib/components/overview/IdentifiersTile.svelte';
@@ -46,7 +46,7 @@
 <div class="flex flex-col gap-6">
 	<PageHeader title={m.overview_title()} subtitle={m.overview_subtitle()}>
 		{#snippet actions()}
-			<a href={`${BASE}/documents`} class={cn(buttonVariants({ variant: 'outline' }))}>
+			<a href={PAGES.documents} class={cn(buttonVariants({ variant: 'outline' }))}>
 				<FileText aria-hidden="true" />
 				{m.overview_documents_go()}
 			</a>

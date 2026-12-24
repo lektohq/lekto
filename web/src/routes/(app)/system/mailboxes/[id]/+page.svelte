@@ -1,9 +1,9 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
 	import { page } from '$app/state';
+	import { systemHref } from '#lib/addresses.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
-	import { BASE } from '#lib/base.ts';
 	import { ChannelPage } from '#lib/channel-page.svelte.ts';
 	import { openBeam } from '#lib/beam.svelte.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
@@ -69,7 +69,7 @@
 			unwrap(api.DELETE('/api/v1/mailboxes/{id}', { params: { path: { id: wanted } } })),
 		notFound: m.mailbox_not_found,
 		deleted: m.mailbox_deleted,
-		back: `${BASE}/system?tab=intake`,
+		back: systemHref('intake'),
 		runs: {
 			start: (wanted) =>
 				unwrap(api.POST('/api/v1/mailboxes/{id}/fetch', { params: { path: { id: wanted } } })),

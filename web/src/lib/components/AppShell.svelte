@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { PAGES, originOf } from '#lib/addresses.ts';
 	import { TONE_FILL } from '#lib/tones.ts';
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
 	import ShortcutKeys from '#lib/components/ShortcutKeys.svelte';
@@ -19,7 +20,7 @@
 	import { online } from 'svelte/reactivity/window';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { API_DOCS, BASE } from '#lib/base.ts';
+	import { API_DOCS } from '#lib/base.ts';
 	import OnDemand from '#lib/components/OnDemand.svelte';
 	import HeaderSearch from '#lib/components/HeaderSearch.svelte';
 	import Logo from '#lib/components/Logo.svelte';
@@ -71,7 +72,7 @@
 	let menuOpen = $state(false);
 	// A document opened from the inbox belongs to the inbox.
 	const currentPath = $derived(
-		page.url.searchParams.get('from') === 'inbox' ? `${home()}inbox` : page.url.pathname
+		originOf(page.url.searchParams) === 'inbox' ? PAGES.inbox : page.url.pathname
 	);
 
 	async function signOut() {
@@ -290,7 +291,7 @@
 				     the page anew (`page-search.ts`). -->
 				<HeaderSearch class={places.field} />
 				<IconButton
-					href="{BASE}/documents#search"
+					href="{PAGES.documents}#search"
 					class={places.icon}
 					label={m.header_search_label()}
 					side="bottom"

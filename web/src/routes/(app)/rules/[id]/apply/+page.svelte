@@ -1,5 +1,6 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
+	import { PAGES, ruleHref, justSaved } from '#lib/addresses.ts';
 	import RuleSwitch from '#lib/components/rules/RuleSwitch.svelte';
 	import { dayOf } from '#lib/dates.ts';
 	import { switchRule } from '#lib/rules/switch.ts';
@@ -11,7 +12,6 @@
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
-	import { BASE } from '#lib/base.ts';
 	import BulkSkipped from '#lib/components/BulkSkipped.svelte';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
@@ -64,7 +64,7 @@
 
 	const id = $derived(page.params.id ?? '');
 	/** Right after saving: saved switched off, to switch on here or leave off. */
-	const saved = $derived(page.url.searchParams.get('saved') === '1');
+	const saved = $derived(justSaved(page.url.searchParams));
 
 	let rule = $state<Rule | null>(null);
 	const loader = new RuleLoader();
@@ -380,7 +380,7 @@
 	<PageHeader
 		title={rule ? m.rule_apply_title({ name: rule.name }) : m.rule_apply_generic()}
 		back={{
-			href: rule ? `${BASE}/rules/${id}` : `${BASE}/rules`,
+			href: rule ? ruleHref(id) : PAGES.rules,
 			label: rule?.name ?? m.nav_rules()
 		}}
 		actions={changeable ? switcher : undefined}

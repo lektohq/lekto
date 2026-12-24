@@ -5,6 +5,7 @@
 	import X from '@lucide/svelte/icons/x';
 	import { toast } from 'svelte-sonner';
 	import { page } from '$app/state';
+	import { documentHref } from '#lib/addresses.ts';
 	import { TEXT_HINT, type TextHint } from '#lib/viewer/text-hint.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
@@ -28,16 +29,8 @@
 	import Eyebrow from '#lib/components/page/Eyebrow.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Sheet from '#lib/components/ui/sheet/index.ts';
-	import { documentHref } from '#lib/candidates.ts';
 	import { fieldLabel } from '#lib/describe.ts';
-	import {
-		inboxDocument,
-		listDocument,
-		marksOf,
-		type Mark,
-		marksAt,
-		BEAM_REVEAL_WAIT
-	} from '#lib/document-view.ts';
+	import { marksOf, type Mark, marksAt, BEAM_REVEAL_WAIT } from '#lib/document-view.ts';
 	import { describeError } from '#lib/errors.ts';
 	import { formatDate, formatNumber } from '#lib/i18n.ts';
 	import { kindLabel } from '#lib/identifiers.ts';
@@ -377,7 +370,11 @@
 
 	function open() {
 		if (!beam || !id) return;
-		const href = beam.inbox ? inboxDocument(id) : beam.list ? listDocument(id) : documentHref(id);
+		const href = beam.inbox
+			? documentHref(id, 'inbox')
+			: beam.list
+				? documentHref(id, 'list')
+				: documentHref(id);
 		void jumpTo(href, beam.from, leaveBeam());
 	}
 </script>

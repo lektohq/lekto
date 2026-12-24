@@ -1,5 +1,6 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-document.md`.
+	import { PAGES } from '#lib/addresses.ts';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import FileText from '@lucide/svelte/icons/file-text';
@@ -16,7 +17,6 @@
 	import { unwrap } from '#lib/api/call.ts';
 	import { ApiError } from '#lib/api/problem.ts';
 	import type { components } from '#lib/api/schema.ts';
-	import { BASE } from '#lib/base.ts';
 	import ContactAvatar from '#lib/components/ContactAvatar.svelte';
 	import { moveTargets, retryProcessing } from '#lib/components/document/actions.ts';
 	import FieldGroup from '#lib/components/document/FieldGroup.svelte';
@@ -634,7 +634,7 @@
 				// The rules filed the document where the caller can no longer read it.
 				toast.info(leftText(null, lookup, { id: session.user?.id }));
 				if (onleave) onleave();
-				else await goto(`${BASE}/documents`);
+				else await goto(PAGES.documents);
 			}
 		} catch (error) {
 			preview = null;

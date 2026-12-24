@@ -6,10 +6,10 @@
 	import X from '@lucide/svelte/icons/x';
 	import { onMount, type Snippet } from 'svelte';
 	import { toast } from 'svelte-sonner';
+	import { PAGES, documentHref } from '#lib/addresses.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
-	import { BASE } from '#lib/base.ts';
 	import { bulkDocuments } from '#lib/bulk.ts';
 	import { BulkRun } from '#lib/bulk.svelte.ts';
 	import { openBeam } from '#lib/beam.svelte.ts';
@@ -289,7 +289,7 @@ long press opens it. In the selection mode it is the label of the row's box inst
 it: a tap chooses it. -->
 {#snippet title(document: Document, below: Snippet<[Document]>, className: string)}
 	<DocumentLink
-		href="{BASE}/documents/{document.id}"
+		href={documentHref(document.id)}
 		choosing={selecting}
 		labelledby="{uid}-{document.id}"
 		onview={() =>
@@ -376,7 +376,7 @@ it: a tap chooses it. -->
 <div class="flex flex-col gap-6">
 	<PageHeader
 		title={m.trash_title()}
-		back={{ href: `${BASE}/documents`, label: m.nav_documents() }}
+		back={{ href: PAGES.documents, label: m.nav_documents() }}
 		{subtitle}
 	>
 		{#snippet actions()}

@@ -1,5 +1,6 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
+	import { PAGES, documentHref } from '#lib/addresses.ts';
 	import { scrollBehavior } from '#lib/motion.ts';
 	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import LayoutGrid from '@lucide/svelte/icons/layout-grid';
@@ -125,14 +126,12 @@
 	import { meaningSearch, warmSearch } from '#lib/meaning-search.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { scope } from '#lib/scope.svelte.ts';
-	import { TRASH_PATH } from '#lib/trash.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { canChange } from '#lib/permissions.ts';
 	import DocumentRowMenu from '#lib/components/DocumentRowMenu.svelte';
 	import { cn } from '#lib/utils.ts';
 	import { onChange } from '#lib/watch.svelte.ts';
 	import { openBeam } from '#lib/beam.svelte.ts';
-	import { listDocument } from '#lib/document-view.ts';
 	import { returnTo } from '#lib/return-to.svelte.ts';
 	import { gotoSearching, stateWords } from '#lib/words.ts';
 	import { selectionOf } from '#lib/selection.ts';
@@ -143,7 +142,6 @@
 	import PhoneSheet from '#lib/components/PhoneSheet.svelte';
 	import Loading from '#lib/components/Loading.svelte';
 	import Upload from '@lucide/svelte/icons/upload';
-	import { BASE } from '#lib/base.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 
 	// The documents (the archive): listed (newest document date first) or, with words in `q`,
@@ -541,7 +539,7 @@
 	let listElement = $state<HTMLElement | null>(null);
 	const listKey = listKeys({
 		list: () => listElement,
-		open: (id) => void goto(listDocument(id)),
+		open: (id) => void goto(documentHref(id, 'list')),
 		choose: (id) => {
 			selecting = true;
 			choose(id, !isChosen(id));
@@ -1029,7 +1027,7 @@ row of filters, on a desktop narrow by the title. -->
 		allHref={page.url.pathname}
 		{changed}
 		counts={lensCounts}
-		trashHref={TRASH_PATH}
+		trashHref={PAGES.trash}
 		onadd={lookup ? () => edit(null) : undefined}
 		onimport={(way) => {
 			importWay = way;
@@ -1428,7 +1426,7 @@ is its own. -->
 					{#snippet action()}
 						{#if first}
 							<!-- Documents come in through the inbox, the one place to upload. -->
-							<a href="{BASE}/inbox" class={cn(buttonVariants({ variant: 'outline' }))}>
+							<a href={PAGES.inbox} class={cn(buttonVariants({ variant: 'outline' }))}>
 								<Upload aria-hidden="true" />
 								{m.documents_to_inbox()}
 							</a>
@@ -1467,7 +1465,7 @@ is its own. -->
 												fields={linesOf(item)}
 												chosen={selecting && isChosen(item.document.id)}
 												onchoose={selecting ? (on) => choose(item.document.id, on) : undefined}
-												href={listDocument(item.document.id)}
+												href={documentHref(item.document.id, 'list')}
 												onview={() => view(item.document.id)}
 											>
 												{@render snippetLine(item)}
@@ -1485,7 +1483,7 @@ is its own. -->
 												fields={linesOf(item)}
 												chosen={selecting && isChosen(item.document.id)}
 												onchoose={selecting ? (on) => choose(item.document.id, on) : undefined}
-												href={listDocument(item.document.id)}
+												href={documentHref(item.document.id, 'list')}
 												onview={() => view(item.document.id)}
 											>
 												{@render snippetLine(item)}
@@ -1494,7 +1492,7 @@ is its own. -->
 													{#if !selecting && canChange(item.document, session.user)}
 														<DocumentRowMenu
 															document={item.document}
-															href={listDocument(item.document.id)}
+															href={documentHref(item.document.id, 'list')}
 															onchanged={rowChanged}
 														/>
 													{/if}

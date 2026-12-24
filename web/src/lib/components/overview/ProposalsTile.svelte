@@ -2,7 +2,7 @@
 	// Why it is built so: `.knowledge/plans/roles-and-proposals.md`.
 	import MessageSquarePlus from '@lucide/svelte/icons/message-square-plus';
 	import { onMount } from 'svelte';
-	import { BASE } from '#lib/base.ts';
+	import { masterDataHref } from '#lib/addresses.ts';
 	import Figure from '#lib/components/overview/Figure.svelte';
 	import Tile from '#lib/components/overview/Tile.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
@@ -57,7 +57,7 @@
 <Tile
 	title={m.master_proposals()}
 	icon={MessageSquarePlus}
-	href={`${BASE}/admin/master-data?tab=proposals`}
+	href={masterDataHref('proposals')}
 	go={m.overview_proposals_go()}
 	{problem}
 	loading={!counts}

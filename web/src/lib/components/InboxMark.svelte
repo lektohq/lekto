@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Inbox from '@lucide/svelte/icons/inbox';
-	import { inboxDocument } from '#lib/document-view.ts';
+	import { documentHref } from '#lib/addresses.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.ts';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
@@ -20,7 +20,7 @@
 {#snippet mark(props: Record<string, unknown>)}
 	<a
 		{...props}
-		href={inboxDocument(id)}
+		href={documentHref(id, 'inbox')}
 		class={cn(
 			'relative inline-flex shrink-0 items-center gap-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors after:absolute after:-inset-2.5',
 			badge

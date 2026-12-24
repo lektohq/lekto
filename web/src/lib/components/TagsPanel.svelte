@@ -4,6 +4,7 @@
 	import Layers from '@lucide/svelte/icons/layers';
 	import TagIcon from '@lucide/svelte/icons/tag';
 	import Users from '@lucide/svelte/icons/users';
+	import { masterDataHref, tabLink } from '#lib/addresses.ts';
 	import { documentsLink } from '#lib/filters.ts';
 	import type { TagKind } from '#lib/masterdata-api.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -26,7 +27,6 @@
 	import { page } from '$app/state';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
-	import { BASE } from '#lib/base.ts';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
 	import MasterRow, { type Usage } from '#lib/components/MasterRow.svelte';
 	import PanelState from '#lib/components/PanelState.svelte';
@@ -132,7 +132,7 @@
 	});
 
 	function choose(kind: TagKind | null) {
-		void goto(kind ? `?tab=tags&kind=${kind}` : '?tab=tags', { reset: false });
+		void goto(tabLink('tags', kind ? { kind } : {}), { reset: false });
 	}
 
 	function toggleKind(kind: TagKind) {
@@ -166,8 +166,6 @@
 		return found.filter((hint) => hint !== null);
 	}
 
-	const MASTER = `${BASE}/admin/master-data`;
-
 	/** What uses a tag, linked to where it is listed: documents; a contact group's contacts; a
 	 * type group's types; a topic's contacts and documents. */
 	function usage(kind: TagKind, tag: Tag): Usage[] {
@@ -179,7 +177,7 @@
 			return [
 				{
 					count: tag.contact_count,
-					href: `${MASTER}?tab=contacts&group=${tag.id}`,
+					href: masterDataHref('contacts', { group: tag.id }),
 					unit: 'contacts'
 				}
 			];
@@ -188,7 +186,7 @@
 			return [
 				{
 					count: tag.document_type_count,
-					href: `${MASTER}?tab=document-types&group=${tag.id}`,
+					href: masterDataHref('document-types', { group: tag.id }),
 					unit: 'types'
 				}
 			];
@@ -197,7 +195,7 @@
 			return [
 				{
 					count: tag.contact_count,
-					href: `${MASTER}?tab=contacts&topic=${tag.id}`,
+					href: masterDataHref('contacts', { topic: tag.id }),
 					unit: 'contacts'
 				},
 				documents

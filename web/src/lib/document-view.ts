@@ -7,7 +7,6 @@
 import type { Turn } from '#lib/page-edit.ts';
 import type { components } from '#lib/api/schema.ts';
 import { BASE_API } from '#lib/api/base.ts';
-import { documentHref } from '#lib/candidates.ts';
 import { sameValue, type ApiValue } from '#lib/fields.ts';
 
 export type Check = components['schemas']['FieldCheckOut'];
@@ -366,17 +365,6 @@ export function nextDecision(places: readonly InboxPlace[], id: string): string 
 		order.find((place) => place.id !== id && (place.tab === 'review' || place.tab === 'intervene'))
 			?.id ?? null
 	);
-}
-
-/** A document opened from the inbox: its neighbours are the inbox's. */
-export function inboxDocument(id: string): string {
-	return `${documentHref(id)}?from=inbox`;
-}
-
-/** A document opened from the document list: its neighbours are the list's
- * (`lib/list-places.ts`). */
-export function listDocument(id: string): string {
-	return `${documentHref(id)}?from=list`;
 }
 
 /** The places of a quote by page: one per page, with the boxes of every place on it, in
