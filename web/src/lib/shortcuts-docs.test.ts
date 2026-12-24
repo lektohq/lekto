@@ -2,9 +2,9 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Access } from './sections.ts';
-import { SHORTCUTS, type Shortcut, type ShortcutArea } from './shortcuts.ts';
+import { EVERY_SHORTCUT, type ShortcutArea } from './shortcuts.ts';
 
-/** docs/use/keyboard.md names the keys of `SHORTCUTS`, area by area. */
+/** docs/use/keyboard.md names the keys of `EVERY_SHORTCUT`, area by area. */
 const page = readFileSync(resolve(process.cwd(), '../docs/use/keyboard.md'), 'utf8');
 
 const SECTIONS: Record<ShortcutArea, string> = {
@@ -53,9 +53,9 @@ describe('the page of the keyboard shortcuts', () => {
 	it.each(Object.entries(SECTIONS) as [ShortcutArea, string][])(
 		'names the keys of the area %s',
 		(area, heading) => {
-			const acting = Object.values(SHORTCUTS as Record<string, Shortcut>)
-				.filter((shortcut) => shortcut.area === area)
-				.flatMap((shortcut) => shortcut.keys.map((way) => way.join(' ')));
+			const acting = EVERY_SHORTCUT.filter((shortcut) => shortcut.area === area).flatMap(
+				(shortcut) => shortcut.keys.map((way) => way.join(' '))
+			);
 			const named = documented(heading);
 			const page = `docs/use/keyboard.md, "${heading}"`;
 			expect(named.length, `${page}: keys read`).toBeGreaterThan(0);
@@ -67,7 +67,7 @@ describe('the page of the keyboard shortcuts', () => {
 
 	it('names who may press a key that is not for everyone', () => {
 		const rows = page.split('\n').filter((line) => line.startsWith('| `'));
-		for (const shortcut of Object.values(SHORTCUTS as Record<string, Shortcut>)) {
+		for (const shortcut of EVERY_SHORTCUT) {
 			const way = shortcut.keys[0].join(' ');
 			// A chord stands once on the page; only those lead to an area.
 			const row =
