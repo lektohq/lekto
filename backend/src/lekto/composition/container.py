@@ -322,23 +322,32 @@ def _secret(value: SecretStr | None) -> str | None:
     return None if value is None else value.get_secret_value()
 
 
-def meilisearch_index(settings: Settings) -> Opened[MeilisearchIndex]:
+def meilisearch_index(
+    settings: Settings, *, index: str, dimensions: int | None
+) -> MeilisearchIndex:
+    """The index `index` on the configured Meilisearch, with vectors of `dimensions` or none."""
     assert settings.meilisearch_url is not None  # the adapter is only selected with a URL
-    return _closing(
-        MeilisearchIndex(
-            url=str(settings.meilisearch_url),
-            api_key=_secret(settings.meilisearch_api_key),
-            index=settings.meilisearch_index,
-            # Vectors only where there is a model to compute them (settings guarantee the length).
-            dimensions=settings.embedding_dimensions if settings.embedding_base_url else None,
-            locales=settings.items_of("search_locales"),
-            timeout=settings.meilisearch_timeout.total_seconds(),
-            task_timeout=settings.meilisearch_task_timeout.total_seconds(),
-        )
+    return MeilisearchIndex(
+        url=str(settings.meilisearch_url),
+        api_key=_secret(settings.meilisearch_api_key),
+        index=index,
+        dimensions=dimensions,
+        locales=settings.items_of("search_locales"),
+        timeout=settings.meilisearch_timeout.total_seconds(),
+        task_timeout=settings.meilisearch_task_timeout.total_seconds(),
     )
 
 
-SEARCH_INDEXES: dict[str, Factory[Opened[SearchIndex]]] = {"meilisearch": meilisearch_index}
+SEARCH_INDEXES: dict[str, Factory[Opened[SearchIndex]]] = {
+    "meilisearch": lambda settings: _closing(
+        meilisearch_index(
+            settings,
+            index=settings.meilisearch_index,
+            # Vectors only where there is a model to compute them (settings guarantee the length).
+            dimensions=settings.embedding_dimensions if settings.embedding_base_url else None,
+        )
+    )
+}
 LANGUAGE_MODELS: dict[str, Factory[Opened[LanguageModel]]] = {
     "openai-compatible": lambda settings: _closing(openai_language_model(settings)),
     "anthropic": lambda settings: _closing(anthropic_language_model(settings)),

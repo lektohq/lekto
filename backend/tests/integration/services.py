@@ -138,12 +138,8 @@ def new_index(
     configured = settings_of(
         meilisearch_url=settings.meilisearch_url,
         meilisearch_api_key=settings.meilisearch_api_key,
-        meilisearch_index=name,
-        # Vectors need a model; the index never asks it.
-        embedding_base_url=None if dimensions is None else "http://embeddings.invalid/v1",
-        embedding_dimensions=dimensions,
     )
-    return meilisearch_index(configured).adapter
+    return meilisearch_index(configured, index=name, dimensions=dimensions)
 
 
 async def drop(settings: Settings, *names: str) -> None:

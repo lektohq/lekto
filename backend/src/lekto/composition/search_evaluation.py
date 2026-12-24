@@ -24,7 +24,6 @@ from lekto.adapters.inbound.evaluation import (
     render_search,
 )
 from lekto.adapters.outbound.http_client import endpoint_of
-from lekto.adapters.outbound.meilisearch import MeilisearchIndex
 from lekto.adapters.outbound.memory import (
     BagOfWordsEmbeddings,
     MemorySearchIndex,
@@ -33,6 +32,7 @@ from lekto.adapters.outbound.openai_compat import OpenAiCompatEmbeddings
 from lekto.composition.container import (
     build_memory_container,
     indexing_policy_of,
+    meilisearch_index,
     openai_embeddings,
     search_policy_of,
 )
@@ -227,16 +227,8 @@ def _meilisearch(
 
     @asynccontextmanager
     async def meilisearch(dimensions: int | None) -> AsyncIterator[SearchIndex]:
-        assert settings.meilisearch_url is not None
-        key = settings.meilisearch_api_key
-        index = MeilisearchIndex(
-            url=str(settings.meilisearch_url),
-            api_key=None if key is None else key.get_secret_value(),
-            index=f"lekto-eval-{secrets.token_hex(4)}",
-            dimensions=dimensions,
-            locales=settings.items_of("search_locales"),
-            timeout=settings.meilisearch_timeout.total_seconds(),
-            task_timeout=settings.meilisearch_task_timeout.total_seconds(),
+        index = meilisearch_index(
+            settings, index=f"lekto-eval-{secrets.token_hex(4)}", dimensions=dimensions
         )
         try:
             await index.check()
