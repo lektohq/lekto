@@ -8,6 +8,7 @@
 	import { Choice } from '#lib/components/ui/choice/index.ts';
 	import { formatList, formatNumber, getLocale, LANGUAGE_NAMES, type Locale } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { matchesWords, searchWords } from '#lib/picking.ts';
 	import {
 		KIND_NAMES,
 		KIND_TITLES,
@@ -54,18 +55,11 @@
 		THING_KINDS.filter((each) => inLanguage.some((entry) => entry.kind === each))
 	);
 	const shown = $derived(
-		inLanguage.filter(
-			(entry) => (kind === null || entry.kind === kind) && matches(entry, query.trim())
-		)
+		inLanguage.filter((entry) => (kind === null || entry.kind === kind) && matches(entry))
 	);
 
-	function matches(entry: PresetEntry, words: string): boolean {
-		if (!words) return true;
-		const text = `${entry.name} ${entry.description ?? ''}`.toLocaleLowerCase();
-		return words
-			.toLocaleLowerCase()
-			.split(/\s+/)
-			.every((word) => text.includes(word));
+	function matches(entry: PresetEntry): boolean {
+		return matchesWords(`${entry.name} ${entry.description ?? ''}`, searchWords(query));
 	}
 
 	/** What a preset brings along with the thing it is about: one of a kind by name, more by

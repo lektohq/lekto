@@ -4308,7 +4308,6 @@
 	"preset_export_placeholders": "Platzhalter: {names}. Ist ein Name privat, ändere ihn vor dem Teilen in der Datei.",
 	"preset_export_never": "Nie dabei: IDs, Dokumente, Kontakte, Spaces, Nutzer, URLs und Geheimnisse.",
 	"preset_export_read": "Lies es vor dem Teilen: Beschreibungen und Templates sind Dein Text und können Namen enthalten.",
-	"preset_size": "{size} KB",
 	"preset_download": "Herunterladen",
 	"preset_copy": "Kopieren",
 	"preset_copied": "Kopiert.",
