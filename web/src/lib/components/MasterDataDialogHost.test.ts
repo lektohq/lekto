@@ -309,7 +309,7 @@ describe('a new tag of a kind the user may create', () => {
 		['manage:contacts_create', [m.tag_kind_contact()]],
 		['manage:document_types_create', [m.tag_kind_type()]],
 		['manage:tags_create', [m.tag_kind_document(), m.tag_kind_topic()]],
-		['manage:contacts', []],
+		['manage:contacts', [m.tag_kind_contact()]],
 		['manage:fields_create', []]
 	] as const)('offers with %s the kinds %j', async (right, titles) => {
 		signIn('user', { roles: [right] });

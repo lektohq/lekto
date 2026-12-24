@@ -83,6 +83,7 @@ describe('TokensCard', () => {
 			signIn('user', { roles: ['manage:contacts_create', 'manage:tags', 'manage:intake'] });
 			expect(await offered()).toEqual([
 				m.token_right_manage_contacts_create(),
+				m.token_right_manage_tags_create(),
 				m.token_right_manage_tags(),
 				operationText('manage:intake')
 			]);

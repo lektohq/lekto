@@ -226,7 +226,7 @@ describe('TagPicker that proposes a name', () => {
 	});
 
 	it('offers to propose it to who may create the tags, not the groups', async () => {
-		const { create, propose } = await offers(['manage:tags_create', 'manage:contacts']);
+		const { create, propose } = await offers(['manage:tags_create', 'manage:document_types']);
 		expect(create).toBeNull();
 		expect(propose).not.toBeNull();
 	});

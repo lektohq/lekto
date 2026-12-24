@@ -1,6 +1,6 @@
 import type { components } from '#lib/api/schema.ts';
 import { session, type Right } from '#lib/session.svelte.ts';
-import { ADMIN_RIGHTS, AREAS, ROLE_RIGHTS } from '#lib/token-rights.ts';
+import { ADMIN_RIGHTS, AREAS, MANAGED_KINDS, ROLE_RIGHTS } from '#lib/token-rights.ts';
 
 type Role = components['schemas']['SessionOut']['user']['role'];
 type Me = components['schemas']['Me'];
@@ -11,7 +11,8 @@ const AREA_RIGHTS: readonly Right[] = AREAS.flatMap(({ rights }) => rights.map((
 /**
  * Signs a user in for a test, as the answer of a sign-in with a password does: John Doe with the
  * role, or the user with this id and name where a test tells users apart; with the rights
- * `GET /auth/me` names, an admin all, a user those of the areas and `roles` (rights of roles).
+ * `GET /auth/me` names, an admin all, a user those of the areas and `roles` (rights of roles, the
+ * right to maintain a kind of master data with the one to create it).
  * `session.clear()` signs out.
  */
 export function signIn(
@@ -27,8 +28,14 @@ export function signIn(
 	session.rights = new Set(
 		role === 'admin'
 			? [...AREA_RIGHTS, ...ROLE_RIGHTS, ...ADMIN_RIGHTS]
-			: [...AREA_RIGHTS, ...(who.roles ?? [])]
+			: [...AREA_RIGHTS, ...withCreating(who.roles ?? [])]
 	);
+}
+
+/** `rights` with what they include: who maintains a kind of master data may create it. */
+function withCreating(rights: readonly Right[]): Right[] {
+	const created = MANAGED_KINDS.filter(({ maintain }) => rights.includes(maintain));
+	return [...rights, ...created.map(({ create }) => create)];
 }
 
 /** The answer of `GET /api/v1/auth/me` for a session with a password: John Doe as a user, no

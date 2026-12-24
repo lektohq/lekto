@@ -689,8 +689,8 @@ describe('DocumentForm', () => {
 				[[], 'propose', 'propose'],
 				[['manage:contacts_create'], 'create', 'propose'],
 				[['manage:document_types_create'], 'propose', 'create'],
-				// The right to maintain does not include creating here, nor a neighbour's.
-				[['manage:contacts', 'manage:tags_create'], 'propose', 'propose']
+				// The right to maintain includes creating, not a neighbour's.
+				[['manage:contacts', 'manage:tags'], 'create', 'propose']
 			] as const) {
 				signIn('user', { id: OWNER, roles: [...roles] });
 				const view = render(DocumentForm, props({ review: unknown }));
