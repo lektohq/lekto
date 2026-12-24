@@ -4,6 +4,7 @@
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
  */
 import { vi } from 'vitest';
+import { ApiError } from '#lib/api/problem.ts';
 import type { components } from '#lib/api/schema.ts';
 import { serverDay } from '#lib/server-day.svelte.ts';
 
@@ -129,12 +130,21 @@ export function pdf(): Response {
 /** What the API answers for something that is not there, or not for the caller (`NotFoundError`
  * of the core): `kind` as the core names it (`document`, `document type`, `mailbox`). */
 export function notFound(kind: string, id: string): Response {
-	return problem(404, {
-		detail: `${kind} ${id} not found`,
-		code: 'not_found',
-		params: { kind, id }
-	});
+	return problem(404, missingParts(kind, id));
 }
+const missingParts = (kind: string, id: string): ProblemParts => ({
+	detail: `${kind} ${id} not found`,
+	code: 'not_found',
+	params: { kind, id }
+});
+
+/** What the client throws for a problem of the API (`problemOf`). */
+export function refusal(status: number, parts: ProblemParts = {}): ApiError {
+	return new ApiError(status, problemOf(status, parts), null);
+}
+
+/** What the client throws for `notFound`. */
+export const missing = (kind: string, id: string): ApiError => refusal(404, missingParts(kind, id));
 
 type Answer = unknown | Response | Promise<unknown | Response>;
 /** The answer of a fake API to one request: JSON of what it returns, or its response. */

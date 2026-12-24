@@ -10,7 +10,7 @@ import { folderOf, mailboxOf } from '#lib/testing/system.ts';
 import { saveErrorsAt, type Places } from '#lib/rules/errors.ts';
 import { LIMITS } from '#lib/rules/model.ts';
 import { newGroup, TREE_LIMITS, type TreeCondition, type TreeGroup } from '#lib/rules/tree.ts';
-import { problemOf } from '#lib/testing/api.ts';
+import { refusal } from '#lib/testing/api.ts';
 import { spaceOf, memberOf } from '#lib/testing/master-data.ts';
 import { FOLDER_FIELD_OPERATORS, type FolderField } from './folder-fields.ts';
 import {
@@ -216,7 +216,7 @@ describe.each(RULE_CHANNELS)('a $name rule', (channel) => {
 
 	it('puts what the API refuses next to the field or the condition it names', () => {
 		const { places, keys } = channel.places();
-		const refused = (detail: string) => new ApiError(422, problemOf(422, { detail }), null);
+		const refused = (detail: string) => refusal(422, { detail });
 		expect(
 			saveErrorsAt(
 				refused("conditions.all[0]: 'present' takes no value; user_id: no such active user"),

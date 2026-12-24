@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '#lib/api/problem.ts';
-import { problemOf, type ProblemParts } from '#lib/testing/api.ts';
+import { type ProblemParts, refusal } from '#lib/testing/api.ts';
 import openapi from '../../openapi.json';
 import {
 	changesOf,
@@ -156,7 +156,7 @@ describe('the identifier a change failed on', () => {
 		{ kind: 'customer_number', value: '4711' }
 	]);
 	const problem = (detail: string, reason?: Pick<ProblemParts, 'code' | 'params'>): ApiError =>
-		new ApiError(409, problemOf(409, { detail, ...reason }), null);
+		refusal(409, { detail, ...reason });
 
 	it('is the one its reason names, whatever the language of the text', () => {
 		const taken = problem("'DE89370400440532013000' is already an identifier of the contact 'X'", {

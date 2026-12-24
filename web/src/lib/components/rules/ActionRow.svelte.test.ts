@@ -3,9 +3,8 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiError } from '#lib/api/problem.ts';
 import { saveErrors } from '#lib/rules/errors.ts';
-import { fakeApi, problemOf, recording, type Sent, calls } from '#lib/testing/api.ts';
+import { fakeApi, recording, type Sent, calls, missing } from '#lib/testing/api.ts';
 import { signIn } from '#lib/testing/session.ts';
 import type { Lookup } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -407,16 +406,8 @@ describe('notifying', () => {
 			model.name = 'Frist';
 			model.actions = [newAction('notify', { title: 'Frist', ...changes })];
 			const action = model.actions[0];
-			const problem = new ApiError(
-				404,
-				problemOf(404, {
-					detail: 'worded otherwise',
-					code: 'not_found',
-					params: { kind: 'user', id }
-				}),
-				null
-			);
-			const { byKey, missing } = saveErrors(problem, model, people);
+			const problem = missing('user', id);
+			const { byKey, missing: gone } = saveErrors(problem, model, people);
 			const error = byKey[action.key];
 			expect(error).toBe(text);
 			render(ActionRow, {
@@ -426,7 +417,7 @@ describe('notifying', () => {
 				spaceId: 'house',
 				model,
 				error,
-				missing,
+				missing: gone,
 				onremove: vi.fn()
 			});
 			return {

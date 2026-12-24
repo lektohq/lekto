@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ApiError } from '#lib/api/problem.ts';
-import { problemOf } from '#lib/testing/api.ts';
+import { refusal } from '#lib/testing/api.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { RuleForm } from './form.svelte.ts';
 import { newDate, newModel } from './model.ts';
@@ -31,15 +30,11 @@ describe('the form of a rule', () => {
 
 		const refused = vi.fn(async () => {
 			// Request validation: each part with its reason, `detail` joins their English texts.
-			throw new ApiError(
-				422,
-				problemOf(422, {
-					errors: [
-						{ field: 'name', code: 'input_too_long', params: { max: 200 }, message: 'too long' }
-					]
-				}),
-				null
-			);
+			throw refusal(422, {
+				errors: [
+					{ field: 'name', code: 'input_too_long', params: { max: 200 }, message: 'too long' }
+				]
+			});
 		});
 		expect(await form.save(model, refused)).toBeNull();
 		expect(form.errors.name).toBe('too long');
@@ -68,18 +63,14 @@ describe('the form of a rule', () => {
 		expect(form.dateFault).toBe('field');
 
 		const refused = async () => {
-			throw new ApiError(
-				422,
-				problemOf(422, { detail: 'date.shift.count: Input should be valid' }),
-				null
-			);
+			throw refusal(422, { detail: 'date.shift.count: Input should be valid' });
 		};
 		expect(await form.save(model, refused)).toBeNull();
 		expect(form.errors.date).toBeTruthy();
 		expect(form.dateFault).toBe('shift');
 		expect(await form.save(model, async () => 'saved')).toBe('saved');
 		const other = async () => {
-			throw new ApiError(422, problemOf(422, { detail: 'date: no field' }), null);
+			throw refusal(422, { detail: 'date: no field' });
 		};
 		await form.save(model, other);
 		expect(form.dateFault).toBe('field');
