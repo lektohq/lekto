@@ -22,15 +22,29 @@ def normalised(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
-def test_the_core_contract_names_each_runtime_dependency() -> None:
+def contracts() -> list[dict[str, Any]]:
     project = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))
-    contracts = project["tool"]["importlinter"]["contracts"]
-    forbidden = {
+    found: list[dict[str, Any]] = project["tool"]["importlinter"]["contracts"]
+    return found
+
+
+def forbidden_in_core() -> set[str]:
+    return {
         module
-        for contract in contracts
+        for contract in contracts()
         if contract["name"].startswith("Core is plain Python")
         for module in contract["forbidden_modules"]
     }
+
+
+def test_the_core_contract_names_only_what_is_installed() -> None:
+    installed = packages_distributions()
+    assert [module for module in forbidden_in_core() if module not in installed] == []
+
+
+def test_the_core_contract_names_each_runtime_dependency() -> None:
+    project = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))
+    forbidden = forbidden_in_core()
     modules: dict[str, set[str]] = {}
     for module, distributions in packages_distributions().items():
         for distribution in distributions:
@@ -53,12 +67,6 @@ SHARED_PARTS: dict[str, str] = {
 }
 """Helpers of `lekto.core.services` that import use cases, so no source of the helper contract,
 each with what it shares. One that imports none any more becomes a source."""
-
-
-def contracts() -> list[dict[str, Any]]:
-    project = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))
-    found: list[dict[str, Any]] = project["tool"]["importlinter"]["contracts"]
-    return found
 
 
 def covers(expression: str, module: str) -> bool:
