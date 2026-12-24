@@ -37,6 +37,8 @@ MAX_DEVICES = 20
 
 LOCALES = ("de", "en")
 """The languages of the web UI, and so of its notifications."""
+DEFAULT_LOCALE = "en"
+"""The language of a device that asks for none of them."""
 
 MAX_ENDPOINT = 2000
 MAX_DEVICE_NAME = 100
@@ -80,7 +82,7 @@ class PushDevice:
     auth: str
     name: str
     created_at: datetime
-    locale: str = "en"
+    locale: str = DEFAULT_LOCALE
     last_success_at: datetime | None = None
     failures: int = 0
     api_token_id: ApiTokenId | None = None
@@ -90,7 +92,7 @@ class PushDevice:
         self.name = require_name(self.name, "device name", max_length=MAX_DEVICE_NAME)
         self.created_at = require_utc(self.created_at, "created_at")
         if self.locale not in LOCALES:
-            self.locale = "en"
+            self.locale = DEFAULT_LOCALE
         if len(self.endpoint) > MAX_ENDPOINT or push_service_of(self.endpoint) is None:
             raise ValidationError(because(ReasonCode.PUSH_ENDPOINT_REFUSED))
         public = _key(self.p256dh, 65)

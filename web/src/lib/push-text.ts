@@ -1,6 +1,7 @@
 import { formatNumber } from '#lib/i18n.ts';
 import * as json from '#lib/json.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { baseLocale, isLocale, type Locale } from '#lib/paraglide/runtime.js';
 
 /**
  * The words of a notification (web/DESIGN.md, "App"). The server sends data only (its kind and
@@ -27,7 +28,7 @@ export function pushPayload(data: { json(): unknown } | null, base: string): Pus
 	} catch {
 		// no JSON: the test notification below
 	}
-	return { kind: 'test', params: {}, url: `${base}/`, badge: null, tag: null, locale: 'en' };
+	return { kind: 'test', params: {}, url: `${base}/`, badge: null, tag: null, locale: baseLocale };
 }
 
 export interface PushText {
@@ -35,13 +36,11 @@ export interface PushText {
 	body: string;
 }
 
-type Locale = 'de' | 'en';
-
 /** A parameter as a word of a sentence. */
 const text = (value: unknown): string => json.text(value) ?? '';
 
 export function pushText(payload: PushPayload): PushText {
-	const options = { locale: (payload.locale === 'de' ? 'de' : 'en') as Locale };
+	const options = { locale: isLocale(payload.locale) ? payload.locale : baseLocale };
 	const params = payload.params ?? {};
 	switch (payload.kind) {
 		case 'waiting': {

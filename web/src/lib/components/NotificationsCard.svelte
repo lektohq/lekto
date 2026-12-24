@@ -141,7 +141,7 @@
 						endpoint: subscription.endpoint,
 						keys: { p256dh: keys.p256dh ?? '', auth: keys.auth ?? '' },
 						name: deviceName(),
-						locale: getLocale() === 'de' ? 'de' : 'en'
+						locale: getLocale()
 					}
 				})
 			);
