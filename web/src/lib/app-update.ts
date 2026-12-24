@@ -2,6 +2,7 @@ import { toast } from 'svelte-sonner';
 import { dev, version } from '$app/env';
 import { BASE } from '#lib/base.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { ask, tell, type VersionAnswer } from '#lib/worker-messages.ts';
 
 // The service worker (`src/service-worker/index.ts`) and the way to a new version (web/DESIGN.md,
 // "App"): a new worker waits until the person taps "Neu laden" in a toast that stays; the X puts
@@ -29,12 +30,10 @@ export function startAppUpdates(): void {
 			if (!registration) return;
 			watch(registration);
 			// What the page loaded before the worker was in control is kept, too.
-			void container.ready.then((ready) =>
-				ready.active?.postMessage({
-					type: 'keep',
-					urls: performance.getEntriesByType('resource').map((entry) => entry.name)
-				})
-			);
+			void container.ready.then(({ active }) => {
+				const urls = performance.getEntriesByType('resource').map((entry) => entry.name);
+				if (active) tell(active, { type: 'keep', urls });
+			});
 		},
 		() => {
 			// No service worker (plain HTTP, a private window): the app works without one.
@@ -62,8 +61,8 @@ function watch(registration: ServiceWorkerRegistration): void {
 async function offer(registration: ServiceWorkerRegistration): Promise<void> {
 	const waiting = registration.waiting;
 	if (!waiting || !navigator.serviceWorker.controller) return;
-	if ((await versionOf(waiting)) === version) {
-		waiting.postMessage({ type: 'skip-waiting' });
+	if ((await ask<VersionAnswer>(waiting, { type: 'version' }))?.version === version) {
+		tell(waiting, { type: 'skip-waiting' });
 		return;
 	}
 	toast(m.app_update_title(), {
@@ -74,21 +73,9 @@ async function offer(registration: ServiceWorkerRegistration): Promise<void> {
 			onClick: () => {
 				reloadAsked = true;
 				const next = registration.waiting;
-				if (next) next.postMessage({ type: 'skip-waiting' });
+				if (next) tell(next, { type: 'skip-waiting' });
 				else window.location.reload();
 			}
 		}
-	});
-}
-
-function versionOf(worker: ServiceWorker): Promise<string | null> {
-	return new Promise((resolve) => {
-		const channel = new MessageChannel();
-		const timer = setTimeout(() => resolve(null), 1000);
-		channel.port1.onmessage = (event: MessageEvent<{ version?: string }>) => {
-			clearTimeout(timer);
-			resolve(event.data.version ?? null);
-		};
-		worker.postMessage({ type: 'version' }, [channel.port2]);
 	});
 }

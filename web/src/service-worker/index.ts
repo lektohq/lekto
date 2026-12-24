@@ -25,6 +25,7 @@ import {
 import { askToOpen } from '#lib/app-open.ts';
 import { BASE as base } from '#lib/base.ts';
 import { pushPayload, pushText } from '#lib/push-text.ts';
+import { messageIn, type VersionAnswer } from '#lib/worker-messages.ts';
 
 const CACHE = `lekto-${version}`;
 const PAGE = pageKey(base);
@@ -66,13 +67,13 @@ worker.addEventListener('activate', (event) => {
 });
 
 worker.addEventListener('message', (event) => {
-	const data = event.data as { type?: string; urls?: string[] } | null;
-	if (data?.type === 'version') {
-		event.ports[0]?.postMessage({ version });
-	} else if (data?.type === 'skip-waiting') {
+	const message = messageIn(event.data);
+	if (message.type === 'version') {
+		event.ports[0]?.postMessage({ version } satisfies VersionAnswer);
+	} else if (message.type === 'skip-waiting') {
 		void worker.skipWaiting();
-	} else if (data?.type === 'keep' && Array.isArray(data.urls)) {
-		event.waitUntil(keep(appFiles(data.urls, worker.location.origin, base)));
+	} else if (message.type === 'keep' && Array.isArray(message.urls)) {
+		event.waitUntil(keep(appFiles(message.urls as string[], worker.location.origin, base)));
 	}
 });
 

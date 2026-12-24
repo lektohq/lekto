@@ -7,42 +7,14 @@
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-app.md`.
  */
-
-/** The message of the worker to a window. */
-export const OPEN = 'open';
-
-/** How long the worker waits for a window to say it goes there. */
-const ANSWER_WITHIN_MS = 1000;
-
-/** What of a window the worker uses to ask it. */
-export interface Asked {
-	postMessage(message: unknown, transfer: Transferable[]): void;
-}
+import { ask, messageIn, type Listener } from '#lib/worker-messages.ts';
 
 /**
  * The worker's half: ask `window` to go to `url`; whether it said it does. A window this
  * worker does not control, or an app that has not started, says nothing.
  */
-export function askToOpen(
-	window: Asked,
-	url: string,
-	within: number = ANSWER_WITHIN_MS
-): Promise<boolean> {
-	return new Promise((resolve) => {
-		const channel = new MessageChannel();
-		const timer = setTimeout(() => done(false), within);
-		function done(taken: boolean) {
-			clearTimeout(timer);
-			channel.port1.close();
-			resolve(taken);
-		}
-		channel.port1.onmessage = () => done(true);
-		try {
-			window.postMessage({ type: OPEN, url }, [channel.port2]);
-		} catch {
-			done(false);
-		}
-	});
+export async function askToOpen(window: Listener, url: string, within?: number): Promise<boolean> {
+	return (await ask(window, { type: 'open', url }, within)) !== null;
 }
 
 /** The path inside the app that `url` names; null for an address elsewhere. */
@@ -67,9 +39,9 @@ export function answerOpen(base: string, go: (path: string) => unknown): () => v
 	if (!('serviceWorker' in navigator)) return () => {};
 	const container = navigator.serviceWorker;
 	const heard = (event: MessageEvent) => {
-		const data = event.data as { type?: unknown; url?: unknown } | null;
-		if (data?.type !== OPEN) return;
-		const path = pathToOpen(data.url, location.origin, base);
+		const message = messageIn(event.data);
+		if (message.type !== 'open') return;
+		const path = pathToOpen(message.url, location.origin, base);
 		if (path === null) return;
 		event.ports[0]?.postMessage({ taken: true });
 		void go(path);
