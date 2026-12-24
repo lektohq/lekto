@@ -184,14 +184,6 @@ spec:
                 secretKeyRef:
                   name: {{ required "Set oidc.clientSecret.name to an existing Secret" $oidc.clientSecret.name | quote }}
                   key: {{ required "Set oidc.clientSecret.key to the Secret key" $oidc.clientSecret.key | quote }}
-            - name: LEKTO_OIDC_SCOPES
-              value: {{ $oidc.scopes | quote }}
-            - name: LEKTO_OIDC_DISPLAY_NAME
-              value: {{ $oidc.displayName | quote }}
-            - name: LEKTO_OIDC_AUTO_CREATE
-              value: {{ $oidc.autoCreate | quote }}
-            - name: LEKTO_OIDC_USERNAME_CLAIM
-              value: {{ $oidc.usernameClaim | quote }}
             {{- end }}
             {{- if $meiliURL }}
             - name: LEKTO_MEILISEARCH_URL
