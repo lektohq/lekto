@@ -561,7 +561,7 @@ def test_the_head_of_a_mail_speaks_the_language_of_the_locale() -> None:
 
 
 async def title_of_a_template(services: Services, admin: User, rule: Rule, id: DocumentId) -> str:
-    shown = await services.rules.preview_template(
+    shown = await services.template_previews.preview(
         Actor(admin.id), "{{ trigger.date }}", document=id, date=rule.definition.date
     )
     return str(shown.rendered)

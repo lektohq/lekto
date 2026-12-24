@@ -61,6 +61,7 @@ from lekto.core.domain.rules import (
 )
 from lekto.core.domain.rules_json import definition_to_json
 from lekto.core.domain.tasks import DEFAULT_TIMEOUT, MAX_TIMEOUT, MIN_TIMEOUT
+from lekto.core.domain.templates import TemplatePurpose
 from lekto.core.domain.text_match import MAX_STARS
 from lekto.core.domain.validation import MAX_NAME
 from lekto.core.domain.webhooks import MAX_BODY_TEMPLATE
@@ -691,8 +692,8 @@ class TemplatePreviewIn(RequestBody):
     document_id: UUID | None = Field(
         default=None, description="A document the caller may read, to render the template with."
     )
-    purpose: Literal["rule", "webhook", "field"] = Field(
-        default="rule",
+    purpose: Literal[TemplatePurpose.RULE, TemplatePurpose.WEBHOOK, TemplatePurpose.FIELD] = Field(
+        default=TemplatePurpose.RULE,
         description=(
             "`webhook`: the template of a webhook's body. It sees `event` (here a "
             "`webhook.test`), `document_id`, `lane` and `link` too, is rendered as it is "

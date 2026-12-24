@@ -34,6 +34,7 @@ from lekto.core.domain.rules import (
     SetTitle,
     Trigger,
 )
+from lekto.core.domain.templates import TemplatePurpose
 from lekto.core.domain.users import Role
 from lekto.core.domain.webhooks import BodyFormat
 from lekto.core.ports.repository import DocumentFilter
@@ -262,16 +263,18 @@ async def test_the_preview_shows_the_day(world: World, scene: Scene, arrival: Ar
             )
         )
         await uow.commit()
-    ask = world.rules.preview_template
+    ask = world.template_previews.preview
     shown = await ask(scene.actor, "{{ added }}", document=newer.id)
     assert (shown.rendered, (shown.values or {})["added"]) == (str(arrival.day), str(arrival.day))
-    sent = await ask(scene.actor, '{"added": "{{ added }}"}', document=newer.id, webhook=True)
+    sent = await ask(
+        scene.actor, '{"added": "{{ added }}"}', document=newer.id, purpose=TemplatePurpose.WEBHOOK
+    )
     assert json.loads(sent.rendered or "") == {"added": str(arrival.day)}
     related = await ask(
         scene.actor,
         "{{ related.rechnung.added }}",
         document=newer.id,
-        template_field=True,
+        purpose=TemplatePurpose.FIELD,
         data_type=FieldType.TEXT,
     )
     assert related.rendered == str(arrival.day)
@@ -479,11 +482,11 @@ async def test_a_document_refers_to_the_older_by_the_day(
         await uow.commit()
     for other in (arrived, letter):
         await world.relations.relate(scene.actor, cover.id, other.id)
-    shown = await world.rules.preview_template(
+    shown = await world.template_previews.preview(
         scene.actor,
         "{{ related.brief.title }}",
         document=cover.id,
-        template_field=True,
+        purpose=TemplatePurpose.FIELD,
         data_type=FieldType.TEXT,
     )
     assert shown.rendered == "newer"

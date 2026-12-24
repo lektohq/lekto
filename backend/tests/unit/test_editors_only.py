@@ -73,7 +73,7 @@ PLACES: dict[tuple[str, str], tuple[str, ...]] = {
         "webhooks, document.updated and document.date_reached",
     ),
     ("lekto.core.services.webhooks.delivery", "_body"): ("a webhook's template body",),
-    ("lekto.core.services.rules.management", "preview_template"): ("the template preview",),
+    ("lekto.core.services.template_previews", "_values"): ("the template preview",),
     ("lekto.core.services._template_fields", "shown"): ("template fields",),
     ("lekto.core.services._template_fields", "computed_for"): ("template fields",),
 }

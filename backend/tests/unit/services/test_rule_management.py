@@ -40,7 +40,7 @@ from lekto.core.domain.rules import (
 )
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.services.rules import RuleService, management
-from lekto.core.services.rules.management import TemplatePreview
+from lekto.core.services.template_previews import TemplatePreview, TemplatePreviewService
 from tests import builders
 from tests.builders import TEMPLATES
 from tests.unit.services.rules_support import (
@@ -661,9 +661,7 @@ async def test_fixed_values_with_braces_block_nothing(world: World) -> None:
 async def test_a_pattern_is_checked_by_the_matcher_that_runs_it(world: World) -> None:
     """Of the `regex` package, which knows Unicode properties that `re` refuses."""
     r = await rule_world(world)
-    rules = RuleService(
-        world.uow, world.clock, TEMPLATES, RegexPatternMatcher(0.2), zone=ZONE, language="en"
-    )
+    rules = RuleService(world.uow, world.clock, TEMPLATES, RegexPatternMatcher(0.2), zone=ZONE)
     admin = r.admin.id
     street = await r.tag("Street")
     accepted = definition("Umlauts", text_matches(r"\p{L}+straße"), AddTags(frozenset({street.id})))
@@ -782,7 +780,7 @@ async def test_the_preview_of_a_rule_by_date_sees_the_day_the_document_reaches(
     template = "{{ trigger.date }}: {{ trigger.day | date: '%d.%m.%Y' }} ({{ trigger.reached }})"
 
     async def preview(id: DocumentId, with_trigger: DateTrigger | None) -> TemplatePreview:
-        return await r.rules.preview_template(
+        return await r.world.template_previews.preview(
             Actor(owner.id), template, document=id, date=with_trigger
         )
 
@@ -819,10 +817,10 @@ async def test_the_preview_names_the_date_in_the_language_and_counts_the_zone_of
     owner = await world.user()
     world.clock.set(datetime(2026, 10, 5, 22, 30, tzinfo=UTC))
     late = await r.arrive(owner)
-    rules = RuleService(world.uow, world.clock, TEMPLATES, r.matcher, zone=ZONE, language="de")
+    previews = TemplatePreviewService(world.uow, world.clock, TEMPLATES, zone=ZONE, language="de")
     added = DateTrigger(base=DateBase.ADDED, shift=Shift(1, Unit.MONTHS), end_of=End.MONTH)
 
-    shown = await rules.preview_template(
+    shown = await previews.preview(
         Actor(owner.id),
         "{{ trigger.date }} {{ trigger.day }} {{ trigger.reached }}",
         document=late.id,

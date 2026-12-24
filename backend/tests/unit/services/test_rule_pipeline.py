@@ -40,6 +40,7 @@ from lekto.core.domain.rules import (
     Trigger,
 )
 from lekto.core.domain.spaces import SpaceRole
+from lekto.core.domain.templates import TemplatePurpose
 from lekto.core.services.classification.signals import FactsSignal
 from lekto.core.services.fact_decisions import FactAction, FactDecision
 from lekto.core.services.objects import codes_key
@@ -647,12 +648,16 @@ async def test_the_preview_sees_the_girocode(world: World) -> None:
         json.dumps(codes_to_json([giro])).encode(),
         content_type="application/json",
     )
-    for webhook, template, shown in (
-        (False, "{{ facts.girocode.name }}", "Stadtwerke"),
-        (True, '{"iban": "{{ facts.girocode.iban }}"}', "DE89370400440532013000"),
+    for purpose, template, shown in (
+        (TemplatePurpose.RULE, "{{ facts.girocode.name }}", "Stadtwerke"),
+        (
+            TemplatePurpose.WEBHOOK,
+            '{"iban": "{{ facts.girocode.iban }}"}',
+            "DE89370400440532013000",
+        ),
     ):
-        preview = await r.rules.preview_template(
-            Actor(owner.id), template, document=invoice.id, webhook=webhook
+        preview = await r.world.template_previews.preview(
+            Actor(owner.id), template, document=invoice.id, purpose=purpose
         )
         assert preview.missing is None and preview.error is None, preview
         assert shown in (preview.rendered or "")

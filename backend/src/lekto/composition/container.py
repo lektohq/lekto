@@ -183,6 +183,7 @@ from lekto.core.services.stream import StreamService
 from lekto.core.services.tasks.desk import TaskDesk
 from lekto.core.services.tasks.service import TaskService
 from lekto.core.services.template_fields import TemplateFieldsService
+from lekto.core.services.template_previews import TemplatePreviewService
 from lekto.core.services.trash import TrashService
 from lekto.core.services.updates import UpdateService
 from lekto.core.services.users import UserService
@@ -990,9 +991,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
             container.templates,
             container.patterns,
             links=links,
-            store=store,
             zone=settings.zone,
-            language=language,
         )
 
     def webhooks_on(unit: UnitOfWorkFactory) -> WebhookService:
@@ -1149,6 +1148,15 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
         pipeline=pipeline,
         template_fields=TemplateFieldsService(
             uow, clock, container.templates, pipeline_version=__version__, zone=settings.zone
+        ),
+        template_previews=TemplatePreviewService(
+            uow,
+            clock,
+            container.templates,
+            links=links,
+            store=store,
+            zone=settings.zone,
+            language=language,
         ),
         retention=RetentionService(uow, clock, zone=settings.zone),
         editing=EditingService(

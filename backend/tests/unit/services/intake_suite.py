@@ -510,7 +510,7 @@ class IntakeSuite:
         admin, person, channel = await self.setup(world)
         tag = await world.master_data.create_tag(Actor(admin.id), "Eingang")
         matcher = RegexPatternMatcher(0.2)
-        rules = RuleService(world.uow, world.clock, TEMPLATES, matcher, zone=ZONE, language="en")
+        rules = RuleService(world.uow, world.clock, TEMPLATES, matcher, zone=ZONE)
         await rules.create(
             Actor(admin.id),
             RuleScope.GLOBAL,

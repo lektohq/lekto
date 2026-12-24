@@ -25,7 +25,7 @@ from tests.unit.services.support import World
 
 
 def rules_in(r: RuleWorld, zone: ZoneInfo) -> RuleService:
-    return RuleService(r.world.uow, r.world.clock, TEMPLATES, r.matcher, zone=zone, language="en")
+    return RuleService(r.world.uow, r.world.clock, TEMPLATES, r.matcher, zone=zone)
 
 
 async def field(r: RuleWorld, name: str, kind: FieldType = FieldType.DATE) -> FieldDefinition:

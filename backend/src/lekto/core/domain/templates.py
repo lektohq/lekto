@@ -10,6 +10,7 @@ import re
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from datetime import date
 from decimal import Decimal
+from enum import StrEnum
 from zoneinfo import ZoneInfo
 
 from lekto.core.domain.codes import Code, giro_code
@@ -101,6 +102,16 @@ WEBHOOK_NAMES = (*NAMES, EVENT, DOCUMENT_ID, LANE, LINK, RULE, TASK, STEPS)
 that sends or asks (`rule.id`, `rule.name`; only then), and for a task (`domain.tasks`) the task
 (`task.id`, `task.callback`, `task.token`, `task.deadline`) and what the rule's steps before
 brought (`steps.<name>`)."""
+
+
+class TemplatePurpose(StrEnum):
+    """Who a template is for: it says what the template sees, and what its text is."""
+
+    RULE = "rule"  # a rule's action or a title pattern: the document's values, `steps`, `trigger`
+    # A webhook's body: the event, the document's id, lane and link too; it must make JSON.
+    WEBHOOK = "webhook"
+    # A template field: what every reader sees of the document, and of other documents.
+    FIELD = "field"
 
 
 EDITORS_ONLY = (RESUBMISSION, RESUBMISSION_NOTE)

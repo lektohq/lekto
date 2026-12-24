@@ -382,9 +382,7 @@ async def test_steps_refer_only_to_steps_before_and_need_the_public_url(world: W
         await s.rule(
             SetField(s.beleg.id, "{{ steps.flow.beleg }}"), AskWebhook("flow", s.webhook.id)
         )
-    without = RuleService(
-        world.uow, world.clock, builders.TEMPLATES, s.r.matcher, zone=ZONE, language="en"
-    )
+    without = RuleService(world.uow, world.clock, builders.TEMPLATES, s.r.matcher, zone=ZONE)
     with pytest.raises(ValidationError) as refused:
         await without.create(
             Actor(s.owner.id),

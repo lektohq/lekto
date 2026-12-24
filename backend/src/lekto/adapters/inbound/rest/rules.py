@@ -430,19 +430,16 @@ async def get_application(id: UUID, user: CurrentUser, context: Context) -> Rule
 async def preview_template(
     body: TemplatePreviewIn, user: CurrentUser, context: Context
 ) -> TemplatePreviewOut:
-    preview = await context.services.rules.preview_template(
+    preview = await context.services.template_previews.preview(
         user,
         body.template,
         document=maybe(DocumentId, body.document_id),
         document_type=(maybe(DocumentTypeId, body.document_type_id)),
-        webhook=body.purpose == "webhook",
+        purpose=body.purpose,
         field=maybe(FieldId, body.field_id),
-        template_field=body.purpose == "field",
         data_type=body.data_type,
         date=(
-            None
-            if body.date is None or body.purpose != "rule"
-            else date_trigger_from_json(body.date.model_dump(mode="json"))
+            None if body.date is None else date_trigger_from_json(body.date.model_dump(mode="json"))
         ),
     )
     return TemplatePreviewOut(

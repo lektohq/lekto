@@ -486,7 +486,7 @@ async def test_a_document_rule_on_the_subfolder_takes_no_other_file_and_none_out
     late = await world.master_data.create_tag(Actor(admin.id), "Archiv")
     matcher = FakeMatcher()
     matcher.slow.add(path_regex("archiv/**"))
-    rules = RuleService(world.uow, world.clock, TEMPLATES, matcher, zone=ZONE, language="en")
+    rules = RuleService(world.uow, world.clock, TEMPLATES, matcher, zone=ZONE)
     for name, pattern, tagged in (("Post", "**/post", tag), ("Archiv", "archiv/**", late)):
         await rules.create(
             Actor(admin.id),

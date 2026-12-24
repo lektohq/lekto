@@ -55,9 +55,7 @@ def presets(world: World, source: FakePresetSource | None = None) -> PresetServi
             builders.TEMPLATES,
             world.patterns,
             links=builders.LINKS,
-            store=world.object_store,
             zone=world.zone,
-            language="en",
         )
 
     def webhooks(unit: UnitOfWorkFactory) -> WebhookService:
@@ -321,9 +319,7 @@ def _rules(world: World) -> RuleService:
         builders.TEMPLATES,
         world.patterns,
         links=builders.LINKS,
-        store=world.object_store,
         zone=world.zone,
-        language="en",
     )
 
 

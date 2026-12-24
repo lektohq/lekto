@@ -88,6 +88,7 @@ from lekto.core.services.stream import StreamService
 from lekto.core.services.tasks.desk import TaskDesk
 from lekto.core.services.tasks.service import TaskService
 from lekto.core.services.template_fields import TemplateFieldsService
+from lekto.core.services.template_previews import TemplatePreviewService
 from lekto.core.services.trash import TrashService
 from lekto.core.services.updates import UpdateService
 from lekto.core.services.users import UserService
@@ -291,6 +292,10 @@ class World:
     @property
     def logos(self) -> LogoService:
         return self.services.logos
+
+    @property
+    def template_previews(self) -> TemplatePreviewService:
+        return self.services.template_previews
 
     @property
     def rules(self) -> RuleService:
