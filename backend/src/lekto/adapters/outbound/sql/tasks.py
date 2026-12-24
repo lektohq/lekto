@@ -115,4 +115,4 @@ class SqlTaskRepository(SqlRepository[TaskId, Task], TaskRepository):
         }
 
 
-_UNSETTLED = (TaskStatus.QUEUED.value, TaskStatus.OPEN.value)
+_UNSETTLED = tuple(status.value for status in TaskStatus if not status.settled)

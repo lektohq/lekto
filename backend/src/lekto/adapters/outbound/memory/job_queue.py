@@ -274,15 +274,6 @@ def _due_at(job: Job, kinds: Collection[str] | None) -> datetime | None:
     return None
 
 
-_JOB_RANKS = {
-    JobState.RUNNING: 0,
-    JobState.DUE: 1,
-    JobState.PLANNED: 2,
-    JobState.FAILED: 3,
-    JobState.DONE: 4,
-}
-
-
 def _job_order(job: Job, now: datetime) -> tuple[Any, ...]:
     """The order of `JobQueue.find`: by state, then by when it started (running), is due
     (queued) or finished, latest first (failed, done); then by id."""
@@ -293,4 +284,4 @@ def _job_order(job: Job, now: datetime) -> tuple[Any, ...]:
         when = job.run_at.timestamp()
     else:
         when = -(job.finished_at.timestamp()) if job.finished_at is not None else float("inf")
-    return (_JOB_RANKS[state], when, job.id)
+    return (state.rank, when, job.id)

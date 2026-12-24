@@ -50,10 +50,22 @@ class JobState(StrEnum):
     FAILED = "failed"
 
     @property
+    def rank(self) -> int:
+        """The place of its jobs in the list: what failed before what is done."""
+        return _STATE_ORDER.index(self)
+
+    @property
     def is_open(self) -> bool:
         return self in OPEN_STATES
 
 
+_STATE_ORDER = (
+    JobState.RUNNING,
+    JobState.DUE,
+    JobState.PLANNED,
+    JobState.FAILED,
+    JobState.DONE,
+)
 OPEN_STATES = frozenset({JobState.RUNNING, JobState.DUE, JobState.PLANNED})
 
 

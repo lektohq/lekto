@@ -298,7 +298,7 @@ class SqlJobQueue(JobQueue):
         return await delete_in_batches(
             self._tx.write,
             _jobs,
-            _jobs.c.status.in_([JobStatus.DONE.value, JobStatus.FAILED.value]),
+            _jobs.c.status.in_(_FINISHED),
             _jobs.c.run_at < require_utc(before, "before"),
         )
 
@@ -335,16 +335,7 @@ def _state(now: datetime) -> ColumnElement[str]:
 def _order(state: ColumnElement[str]) -> list[ColumnElement[Any]]:
     """Running, due, planned, failed and done jobs in this order; within each, by the time that
     matters (`JobQueue.find`)."""
-    rank = case(
-        {
-            JobState.RUNNING.value: 0,
-            JobState.DUE.value: 1,
-            JobState.PLANNED.value: 2,
-            JobState.FAILED.value: 3,
-            JobState.DONE.value: 4,
-        },
-        value=state,
-    )
+    rank = case({item.value: item.rank for item in JobState}, value=state)
     running = case((_jobs.c.status == JobStatus.RUNNING.value, _jobs.c.started_at))
     queued = case((_jobs.c.status == JobStatus.QUEUED.value, _jobs.c.run_at))
     finished = case((_jobs.c.status.in_(_FINISHED), _jobs.c.finished_at))
@@ -357,7 +348,7 @@ def _order(state: ColumnElement[str]) -> list[ColumnElement[Any]]:
     ]
 
 
-_FINISHED = [JobStatus.DONE.value, JobStatus.FAILED.value]
+_FINISHED = [status.value for status in JobStatus if not status.is_active]
 
 
 def _by_kind(kinds: Collection[str] | None) -> list[tuple[ColumnElement[bool], ...]]:
