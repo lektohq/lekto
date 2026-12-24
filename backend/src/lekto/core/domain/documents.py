@@ -757,6 +757,15 @@ class Document:
         a done document gets a retention date from the periods (`keep`)."""
         return is_done(self.lane, self.processing.status)
 
+    @property
+    def resubmission_day(self) -> date | None:
+        return None if self.resubmission is None else self.resubmission.day
+
+    @property
+    def retain_until(self) -> date | None:
+        """The day of its retention date; `KEPT_FOR_GOOD` for good."""
+        return None if self.retention is None else self.retention.until
+
     def resubmit(self, resubmission: Resubmission, now: datetime) -> None:
         """Set the day its editors want to look at it again, replacing one it had. Permissions,
         and that a person's day is not before today (`Resubmission.require_ahead`), are the

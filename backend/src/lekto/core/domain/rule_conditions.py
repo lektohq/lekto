@@ -200,8 +200,8 @@ class Facts:
             referred_types=tuple(referred_types),
             mail=mail,
             folder=folder,
-            resubmission=None if document.resubmission is None else document.resubmission.day,
-            retain_until=None if document.retention is None else document.retention.until,
+            resubmission=document.resubmission_day,
+            retain_until=document.retain_until,
             hidden=document.hidden is not None,
         )
 

@@ -1685,6 +1685,6 @@ def _own_date(document: Document, column: DateColumn) -> date | None:
         case DateColumn.DOCUMENT_DATE:
             return document.document_date
         case DateColumn.RESUBMISSION:
-            return None if document.resubmission is None else document.resubmission.day
+            return document.resubmission_day
         case DateColumn.RETENTION:
-            return None if document.retention is None else document.retention.until
+            return document.retain_until

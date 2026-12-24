@@ -155,13 +155,13 @@ def template_values(
             if value is not None
         },
         **facts_values(kept_facts, codes),
-        resubmission=None if document.resubmission is None else document.resubmission.day,
+        resubmission=document.resubmission_day,
         resubmission_note=None
         if document.resubmission is None or not document.resubmission.note
         else document.resubmission.note,
         retain_until=None
         if document.retention is None or document.retention.kept_for_good
-        else document.retention.until,
+        else document.retain_until,
         hidden=True if document.hidden is not None else None,
     )
     shown = NAMES if editor else [name for name in NAMES if name not in EDITORS_ONLY]

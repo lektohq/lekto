@@ -696,7 +696,7 @@ class FilterView:
             open_in=open_in,
             conditions=conditions,
             hidden=document.hidden is not None,
-            retain_until=None if document.retention is None else document.retention.until,
+            retain_until=document.retain_until,
             resubmission=document.resubmission is not None,
         )
 

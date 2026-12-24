@@ -23,6 +23,7 @@ from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.ids import DocumentId, FieldId, RuleId
 from lekto.core.domain.periods import Period, local_day
+from lekto.core.domain.retention import KEPT_FOR_GOOD
 from lekto.core.domain.templates import TRIGGER_VALUES, TemplateValue
 
 
@@ -141,7 +142,7 @@ class DateTrigger:
     ) -> date | None:
         """The base date of a document with `document_date`, the values `fields`, added at
         `added`, with the resubmission day `resubmission` and the retention date `retention`
-        (`date.max` for good: never reached): the day in `zone` for the base `added`, `today`
+        (`KEPT_FOR_GOOD`: never reached): the day in `zone` for the base `added`, `today`
         for the base `run_day`; None where it has none."""
         match self.base:
             case DateBase.DOCUMENT_DATE:
@@ -151,7 +152,7 @@ class DateTrigger:
             case DateBase.RESUBMISSION:
                 return resubmission
             case DateBase.RETENTION:
-                return None if retention == date.max else retention
+                return None if retention == KEPT_FOR_GOOD else retention
             case DateBase.RUN_DAY:
                 return today
         value = fields.get(self.field_id) if self.field_id is not None else None
@@ -160,16 +161,21 @@ class DateTrigger:
         return value if isinstance(value, date) else None
 
     def base_of_document(
-        self, document: Document, zone: ZoneInfo, today: date | None = None
+        self,
+        document: Document,
+        zone: ZoneInfo,
+        today: date | None = None,
+        *,
+        fields: Mapping[FieldId, object] | None = None,
     ) -> date | None:
-        """The base date of `document` (`base_of`)."""
+        """The base date of `document` (`base_of`), with the values `fields` over its own."""
         return self.base_of(
             document.document_date,
-            document.fields,
+            {**document.fields, **(fields or {})},
             document.created_at,
             zone,
-            resubmission=None if document.resubmission is None else document.resubmission.day,
-            retention=None if document.retention is None else document.retention.until,
+            resubmission=document.resubmission_day,
+            retention=document.retain_until,
             today=today,
         )
 

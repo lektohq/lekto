@@ -1030,15 +1030,7 @@ class _Planner:
             return None
         found: list[tuple[RuleReport, date, str]] = []
         for report, action in self._resubmitting:
-            base = action.date.base_of(
-                document.document_date,
-                {**document.fields, **fields},
-                document.created_at,
-                s.zone,
-                resubmission=None if current is None else current.day,
-                retention=None if document.retention is None else document.retention.until,
-                today=s.today,
-            )
+            base = action.date.base_of_document(document, s.zone, s.today, fields=fields)
             day = None if base is None else action.date.reached(base)
             if day is None:
                 missing = because(ReasonCode.RESUBMISSION_WITHOUT_BASE)
