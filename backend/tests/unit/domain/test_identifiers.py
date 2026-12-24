@@ -2,11 +2,12 @@
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
 
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
 
-from lekto.core.domain.errors import ValidationError
+from lekto.core.domain.errors import ConflictError, ValidationError
 from lekto.core.domain.identifiers import (
     CONTACT_KINDS,
     NAMING_KINDS,
@@ -478,6 +479,46 @@ def test_a_contact_keeps_entered_learned_and_rejected_identifiers_apart() -> Non
     ]
     assert contact.drop_identifier(domain.key)
     assert contact.identifiers == []
+
+
+def test_one_identifier_is_entered_rejected_and_corrected_beside_the_others() -> None:
+    customer = Identifier(CUSTOMER, "88770011")
+    domain = Identifier(DOMAIN, "stadtwerke.example")
+    contact = Contact.create(name="Stadtwerke", now=NOW, identifiers=[customer])
+    contact.set_learned([domain])
+
+    def held() -> dict[str, IdentifierSource]:
+        return {item.value: item.source for item in contact.identifiers}
+
+    contact.reject_identifier(domain.key)
+    assert held() == {
+        customer.value: IdentifierSource.MANUAL,
+        domain.value: IdentifierSource.REJECTED,
+    }
+    contact.enter_identifier(domain)
+    assert set(held().values()) == {IdentifierSource.MANUAL}
+    with pytest.raises(ConflictError):
+        contact.reject_identifier(domain.key)
+    contact.correct_identifier(customer.key, (CUSTOMER, "88770012"))
+    assert held() == {
+        domain.value: IdentifierSource.MANUAL,
+        "88770012": IdentifierSource.MANUAL,
+        customer.value: IdentifierSource.REJECTED,
+    }
+
+
+def test_a_corrected_number_keeps_whose_it_is() -> None:
+    """A learned one stays learned, with its user and spaces; one entered by hand already is not
+    learned instead."""
+    user, space = UserId(new_id()), SpaceId(new_id())
+    learned = Identifier(CUSTOMER, "K1", IdentifierSource.LEARNED, None, user, frozenset({space}))
+    entered = Identifier(CUSTOMER, "K3")
+    contact = Contact.create(name="Stadtwerke", now=NOW, identifiers=[entered])
+    contact.set_learned([learned])
+    contact.correct_identifier(learned.key, (CUSTOMER, "K2"))
+    assert contact.evidence() == [entered, replace(learned, value="K2")]
+    contact.correct_identifier((CUSTOMER, "K2"), entered.key)
+    assert contact.evidence() == [entered]
 
 
 def test_a_learned_number_belongs_to_whom_all_its_documents_surely_belong() -> None:

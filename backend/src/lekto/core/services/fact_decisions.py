@@ -45,9 +45,7 @@ from lekto.core.domain.events import DocumentUpdated
 from lekto.core.domain.first_runs import FACTS, Verdict
 from lekto.core.domain.identifiers import (
     CONTACT_KINDS,
-    Identifier,
     IdentifierKind,
-    IdentifierSource,
     Key,
 )
 from lekto.core.domain.identity import ViaToken
@@ -228,51 +226,7 @@ async def _at_contact(
         return
     contact = await uow.contacts.get(document.contact_id)
     held = list(contact.identifiers)
-    before = next((item for item in contact.identifiers if item.key == old.key), None)
-    keep_private = before is not None and before.source is IdentifierSource.LEARNED
-    manual = [
-        item
-        for item in contact.identifiers
-        if item.source is IdentifierSource.MANUAL and item.key not in (old.key, new.key)
-    ]
-    if not keep_private:
-        manual.append(
-            Identifier(
-                new.kind,
-                new.value,
-                IdentifierSource.MANUAL,
-                None if before is None else before.topic_id,
-                None if before is None else before.user_id,
-            )
-        )
-    # The old value is rejected: training does not learn it again (`mine_identifiers`).
-    rejected_ = [
-        item
-        for item in contact.identifiers
-        if item.source is IdentifierSource.REJECTED and item.key not in (old.key, new.key)
-    ]
-    rejected_.append(Identifier(old.kind, old.value, IdentifierSource.REJECTED))
-    contact.set_identifiers(manual, rejected_)
-    if keep_private and before is not None:
-        # One learned keeps who sees it (the spaces it was learned in, its user).
-        learned = [
-            item
-            for item in contact.identifiers
-            if item.source is IdentifierSource.LEARNED and item.key != new.key
-        ]
-        contact.set_learned(
-            [
-                *learned,
-                Identifier(
-                    new.kind,
-                    new.value,
-                    IdentifierSource.LEARNED,
-                    before.topic_id,
-                    before.user_id,
-                    before.learned_in,
-                ),
-            ]
-        )
+    contact.correct_identifier(old.key, new.key)
     await claim_identifiers(uow, [contact], user)
     await uow.contacts.update(contact)
     await queue_rejudge(

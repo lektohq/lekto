@@ -31,6 +31,7 @@ from lekto.core.domain.identifiers import (
     Identifier,
     IdentifierKind,
     IdentifierSource,
+    Key,
 )
 from lekto.core.domain.ids import ContactId, DocumentTypeId, TagId, UserId, new_id
 from lekto.core.domain.reasons import ReasonCode, because
@@ -284,6 +285,39 @@ class Contact(MasterData):
         ]
         refused = [Identifier(kind, value, IdentifierSource.REJECTED) for kind, value in blocked]
         identifiers = _identifiers([*manual.values(), *learned, *refused])
+        self._check_topics(identifiers)
+        self.identifiers = identifiers
+
+    def enter_identifier(self, identifier: Identifier) -> None:
+        """Enter one identifier by hand, with its topic (one of the contact's: ValidationError
+        otherwise) and its user, whatever it was here before; the others stay as they are."""
+        self._set_one(replace(identifier, source=IdentifierSource.MANUAL, learned_in=frozenset()))
+
+    def reject_identifier(self, key: Key) -> None:
+        """Reject one identifier, learned or not known here: it does not count, and training does
+        not learn it again. The others stay as they are. ConflictError for one entered by hand."""
+        if any(item.key == key and item.manual for item in self.identifiers):
+            raise ConflictError(because(ReasonCode.IDENTIFIER_ENTERED, value=key[1]))
+        self._set_one(Identifier(*key, IdentifierSource.REJECTED))
+
+    def correct_identifier(self, old: Key, new: Key) -> None:
+        """`old` was read wrongly and is `new`: `old` is rejected (training does not learn it
+        again), `new` takes its topic and user. It is entered by hand, but learned where `old` was:
+        who sees it, by its user and the spaces it was learned in, stays the same. One entered by
+        hand already stays so."""
+        here = {item.key: item for item in self.identifiers}
+        before = here.get(old, Identifier(*old))
+        self._set_one(Identifier(*old, IdentifierSource.REJECTED))
+        if before.source is not IdentifierSource.LEARNED:
+            self.enter_identifier(
+                Identifier(*new, topic_id=before.topic_id, user_id=before.user_id)
+            )
+        elif new not in here or not here[new].manual:
+            self._set_one(replace(before, value=new[1], kind=new[0]))
+
+    def _set_one(self, identifier: Identifier) -> None:
+        others = [item for item in self.identifiers if item.key != identifier.key]
+        identifiers = _identifiers([*others, identifier])
         self._check_topics(identifiers)
         self.identifiers = identifiers
 

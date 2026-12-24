@@ -376,22 +376,13 @@ class MasterDataService:
         did not count for the contact before, the documents waiting for a person whose contact is
         open and that show it are judged again (`_rejudge`), except `spared`: the document it was
         given from, which the person reviewing it decides."""
-        entered = Identifier(
-            identifier.kind, identifier.value, MANUAL, identifier.topic_id, identifier.user_id
-        )
         known: list[str] = []
         held: list[Identifier] = []
 
         def change(item: Contact) -> None:
             known.extend(item.domains)
             held.extend(item.identifiers)  # before the change, for `new_identifiers`
-            manual = [e for e in item.identifiers if e.source is MANUAL and e.key != entered.key]
-            rejected = [
-                e
-                for e in item.identifiers
-                if e.source is IdentifierSource.REJECTED and e.key != entered.key
-            ]
-            item.set_identifiers([*manual, entered], rejected)
+            item.enter_identifier(identifier)
 
         async def after(uow: UnitOfWork, item: Contact) -> None:
             await self._logo_for(uow, item, known)
@@ -420,25 +411,11 @@ class MasterDataService:
         counts, one no contact has is noted there; training learns neither again. The others stay as
         they are. One the contact entered by hand is a conflict (change the contact instead); one
         another contact learned or rejected moves here, one it entered is a conflict."""
-        kind, value = key
-        dropped = Identifier(kind, value, IdentifierSource.REJECTED)
-
-        def change(item: Contact) -> None:
-            if any(e.key == key and e.source is MANUAL for e in item.identifiers):
-                raise ConflictError(because(ReasonCode.IDENTIFIER_ENTERED, value=value))
-            manual = [e for e in item.identifiers if e.source is MANUAL]
-            rejected = [
-                e
-                for e in item.identifiers
-                if e.source is IdentifierSource.REJECTED and e.key != key
-            ]
-            item.set_identifiers(manual, [*rejected, dropped])
-
         changed = await self._change(
             actor,
             _contacts,
             id,
-            change,
+            lambda item: item.reject_identifier(key),
             check=lambda uow, item: _check_contact(uow, item, actor, names=False),
         )
         return await self._seen(actor, changed)
