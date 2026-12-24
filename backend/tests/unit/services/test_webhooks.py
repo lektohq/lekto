@@ -25,7 +25,6 @@ from lekto.core.domain.webhooks import (
     ModelCallRole,
     WebhookDelivery,
     headers_from_bytes,
-    new_secret,
 )
 from lekto.core.services.webhooks.management import (
     headers_context,
@@ -420,10 +419,6 @@ async def test_switching_on_checks_the_template_body_again(world: World) -> None
         Actor(user.id), hook.id, active=True, body=BodyFormat.TEMPLATE, body_template=good
     )
     assert (again.active, again.disabled_reason, again.body_template) == (True, None, good)
-
-
-def test_new_secrets_do_not_repeat() -> None:
-    assert new_secret() != new_secret()
 
 
 async def test_an_admin_makes_an_admins_webhook_serve_as_a_model_call(world: World) -> None:

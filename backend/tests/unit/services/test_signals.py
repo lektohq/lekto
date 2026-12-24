@@ -1,20 +1,26 @@
 """The signals without a language model: facts in the text, the classifier, the neighbours."""
 
-from dataclasses import replace
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
 from lekto.adapters.outbound.memory import (
     FakeClassifier,
 )
-from lekto.core.domain.documents import DocumentChanges
+from lekto.core.domain.classifier import OWN_SPACE
+from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import EmbeddingsError
 from lekto.core.domain.identifiers import Identifier, IdentifierKind
 from lekto.core.domain.ids import DocumentId, new_id
 from lekto.core.domain.mail_intake import OriginRole
 from lekto.core.domain.mail_message import Address
-from lekto.core.domain.master_data import Assignment
+from lekto.core.domain.master_data import Assignment, Contact
 from lekto.core.domain.pipeline import NodeUnavailableError
+from lekto.core.domain.users import User
+from lekto.core.ports.classifier import Prediction
 from lekto.core.ports.embeddings import EmbeddingResult
 from lekto.core.services.classification.signals import (
     ABSTAINED,
@@ -171,6 +177,31 @@ async def test_the_classifier_names_spaces_among_the_uploader_s_candidates(world
     ]
 
 
+class Predicts:
+    """A classifier whose model always names these spaces."""
+
+    def __init__(self, *spaces: tuple[str, float]) -> None:
+        self.prediction = Prediction(spaces=spaces)
+
+    async def predict(self, text: str) -> tuple[object, Prediction]:
+        return SimpleNamespace(number=1), self.prediction
+
+
+async def test_own_and_the_id_of_the_uploader_s_personal_space_add_up(world: World) -> None:
+    """Documents handed over to Erika are labelled with her space's id, her own uploads "own":
+    for her, both are her personal space."""
+    erika = await world.user("erika")
+    home, house = await world.personal_space(erika), await world.shared_space(erika)
+    classifier: Any = Predicts((OWN_SPACE, 0.4), (str(house.id), 0.35), (str(home.id), 0.25))
+    signal = ClassifierSignal(world.object_store, classifier, world.uow)
+    found = output(await signal.run(await world.stored(erika, "Stadtwerke Stromrechnung")))
+    assert found["spaces"] == [
+        [str(home.id), pytest.approx(0.65)],
+        [str(house.id), pytest.approx(0.35)],
+    ]
+    assert set(found["known"]["spaces"]) == {str(home.id), str(house.id)}
+
+
 # --- neighbours -------------------------------------------------------------------------------
 
 
@@ -181,69 +212,111 @@ class Broken:
         raise EmbeddingsError("down")
 
 
-async def test_neighbours_are_the_confirmed_documents_the_owner_may_read(world: World) -> None:
-    owner, stranger = await world.user(), await world.user()
+TEXT_OF_THE_UTILITY = "Stadtwerke Musterstadt Stromrechnung Zählerstand Kilowattstunden"
+
+
+@dataclass(frozen=True)
+class Neighbourhood:
+    """A document without metadata and a confirmed one like it, both of `owner` and indexed;
+    `near` is of `utility`."""
+
+    world: World
+    meanings: Meanings
+    owner: User
+    utility: Contact
+    near: Document
+    document: Document
+
+    async def change(self, change: Callable[[Document], object]) -> None:
+        """Change `near` as stored."""
+        async with self.world.uow() as uow:
+            current = await uow.documents.get(self.near.id)
+            change(current)
+            await uow.documents.update(current)
+            await uow.commit()
+
+    async def found(self) -> Any:
+        return output(await self.meanings.signal().run(self.document))
+
+
+@pytest.fixture
+async def neighbourhood(world: World) -> Neighbourhood:
+    owner = await world.user()
     utility = builders.contact("Stadtwerke")
     await world.add(utility)
     meanings = Meanings(world)
-    text = "Stadtwerke Musterstadt Stromrechnung Zählerstand Kilowattstunden"
-    near = await world.stored(owner, text, contact=utility, confirmed=True)
-    unconfirmed = await world.stored(owner, text, contact=utility)
-    foreign = await world.stored(stranger, text, contact=utility, confirmed=True)
-    document = await world.stored(owner, text)
-    for item in (near, unconfirmed, foreign, document):
-        await meanings.add(item, text)
+    near = await world.stored(owner, TEXT_OF_THE_UTILITY, contact=utility, confirmed=True)
+    document = await world.stored(owner, TEXT_OF_THE_UTILITY)
+    for item in (near, document):
+        await meanings.add(item, TEXT_OF_THE_UTILITY)
+    return Neighbourhood(world, meanings, owner, utility, near, document)
 
-    signal = meanings.signal()
-    result = await signal.run(document)
-    (neighbour,) = output(result)["neighbours"]
-    assert neighbour["document_id"] == str(near.id)
-    assert neighbour["contact_id"] == str(utility.id)
+
+async def test_neighbours_are_the_confirmed_documents_the_owner_may_read(
+    neighbourhood: Neighbourhood,
+) -> None:
+    n, world = neighbourhood, neighbourhood.world
+    unconfirmed = await world.stored(n.owner, TEXT_OF_THE_UTILITY, contact=n.utility)
+    foreign = await world.stored(
+        await world.user(), TEXT_OF_THE_UTILITY, contact=n.utility, confirmed=True
+    )
+    for item in (unconfirmed, foreign):
+        await n.meanings.add(item, TEXT_OF_THE_UTILITY)
+
+    found = await n.found()
+    (neighbour,) = found["neighbours"]
+    assert neighbour["document_id"] == str(n.near.id)
+    assert neighbour["contact_id"] == str(n.utility.id)
     # What the confirmed documents carry, of every owner: what similar documents could name.
-    assert output(result)["known"] == {
-        "contacts": [str(utility.id)],
+    assert found["known"] == {
+        "contacts": [str(n.utility.id)],
         "document_types": [],
         "tags": [],
         "topics": [],
         "spaces": [],
     }
-    # They vote on the tags the classification sets, not on those set by hand.
+
+
+async def test_neighbours_vote_on_the_tags_the_classification_sets(
+    neighbourhood: Neighbourhood,
+) -> None:
+    """Not on those set by hand."""
     electricity = builders.tag("Strom")
     paid = builders.tag("Bezahlt", assignment=Assignment.MANUAL)
-    async with world.uow() as uow:
-        await uow.tags.add(electricity)
-        await uow.tags.add(paid)
-        current = await uow.documents.get(near.id)
-        changes = DocumentChanges(tag_ids=frozenset({electricity.id, paid.id}))
-        current.apply_changes(changes, {}, builders.NOW)
-        await uow.documents.update(current)
-        await uow.commit()
-    tagged = output(await signal.run(document))
-    assert tagged["neighbours"][0]["tag_ids"] == [str(electricity.id)]
-    assert tagged["known"]["tags"] == [str(electricity.id)]
-    assert tagged["neighbours"][0]["space_id"] is None  # nobody decided its space
+    await neighbourhood.world.add(electricity, paid)
+    changes = DocumentChanges(tag_ids=frozenset({electricity.id, paid.id}))
+    await neighbourhood.change(lambda near: near.apply_changes(changes, {}, builders.NOW))
+    found = await neighbourhood.found()
+    assert found["neighbours"][0]["tag_ids"] == [str(electricity.id)]
+    assert found["known"]["tags"] == [str(electricity.id)]
 
-    # A neighbour in its uploader's personal space votes for this uploader's personal space.
-    async with world.uow() as uow:
-        current = await uow.documents.get(near.id)
-        current.confirm_space(builders.NOW)
-        await uow.documents.update(current)
-        await uow.commit()
-    placed = output(await signal.run(document))
-    home = str((await world.personal_space(owner)).id)
-    assert placed["neighbours"][0]["space_id"] == home
-    assert placed["known"]["spaces"] == [home]
 
-    # A model or index that does not answer: the attempt runs again, abstaining is the fallback.
+async def test_a_neighbour_votes_for_a_space_a_person_decided(
+    neighbourhood: Neighbourhood,
+) -> None:
+    """One in its uploader's personal space votes for this uploader's personal space."""
+    assert (await neighbourhood.found())["neighbours"][0]["space_id"] is None
+    await neighbourhood.change(lambda near: near.confirm_space(builders.NOW))
+    found = await neighbourhood.found()
+    home = str((await neighbourhood.world.personal_space(neighbourhood.owner)).id)
+    assert found["neighbours"][0]["space_id"] == home
+    assert found["known"]["spaces"] == [home]
+
+
+async def test_without_an_index_or_its_model_the_neighbours_abstain(
+    neighbourhood: Neighbourhood,
+) -> None:
+    n, world = neighbourhood, neighbourhood.world
+    # One that does not answer: the attempt runs again, abstaining is the fallback.
     broken = NeighboursSignal(
-        world.uow, world.object_store, meanings.index, Broken(), builders.NEIGHBOURS
+        world.uow, world.object_store, n.meanings.index, Broken(), builders.NEIGHBOURS
     )
     with pytest.raises(NodeUnavailableError) as raised:
-        await broken.run(document)
+        await broken.run(n.document)
     assert ABSTAINED in raised.value.fallback.output
 
     no_index = NeighboursSignal(
-        world.uow, world.object_store, None, meanings.embeddings, builders.NEIGHBOURS
+        world.uow, world.object_store, None, n.meanings.embeddings, builders.NEIGHBOURS
     )
-    for unavailable in (no_index, meanings.signal(count=0)):
-        assert ABSTAINED in (await unavailable.run(document)).output
+    for unavailable in (no_index, n.meanings.signal(count=0)):
+        assert ABSTAINED in (await unavailable.run(n.document)).output

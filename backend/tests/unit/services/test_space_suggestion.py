@@ -9,7 +9,6 @@ import pytest
 
 from lekto.adapters.outbound.memory import FakeLanguageModel
 from lekto.core.domain.classification import SPACE, checks_from_json
-from lekto.core.domain.classifier import OWN_SPACE
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import NotFoundError
 from lekto.core.domain.identifiers import Identifier, IdentifierKind
@@ -21,11 +20,7 @@ from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import RuleScope
 from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.users import User
-from lekto.core.services._spaces import SpaceCandidates
 from lekto.core.services.classification.prompts import SPACES_HEADING
-from lekto.core.services.classification.signals import (
-    _candidate_spaces,
-)
 from lekto.core.services.inbox import open_nodes
 from lekto.core.services.pipeline import MetadataResult
 from tests import builders, person_numbers
@@ -327,24 +322,6 @@ async def test_a_suggestion_the_confirming_editor_cannot_take_keeps_the_space(
     kept = await world.reload(document)
     assert kept.space_id == home.id
     assert kept.space_confirmed_at is not None
-
-
-def test_own_and_the_id_of_the_uploader_s_personal_space_add_up() -> None:
-    """Documents handed over to Erika are labelled with her space's id, her own uploads "own":
-    for her, both are her personal space."""
-    erika = builders.user("erika")
-    erikas = builders.personal_space(erika)
-    house = builders.space(erika, "Haushalt")
-    candidates = SpaceCandidates(
-        uploader=erika, personal=erikas.id, spaces={erikas.id: erikas, house.id: house}, people={}
-    )
-    ranked, known = _candidate_spaces(
-        [(OWN_SPACE, 0.4), (str(house.id), 0.35), (str(erikas.id), 0.25)], candidates
-    )
-    assert ranked[0][0] == erikas.id
-    assert ranked[0][1] == pytest.approx(0.65)
-    assert [space for space, _ in ranked] == [erikas.id, house.id]
-    assert known == {erikas.id, house.id}
 
 
 async def erikas_profile(world: World, erika: User, *, tax: str | None = None) -> None:

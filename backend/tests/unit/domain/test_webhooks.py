@@ -373,3 +373,7 @@ def test_a_rendered_body_must_be_json_and_goes_as_it_is() -> None:
     # Half a million brackets of a loop: given up at once.
     with pytest.raises(ValueError, match="nested too deeply"):
         rendered_body("[" * 500_000)
+
+
+def test_new_secrets_do_not_repeat() -> None:
+    assert new_secret() != new_secret()

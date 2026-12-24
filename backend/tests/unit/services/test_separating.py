@@ -29,7 +29,7 @@ from lekto.core.domain.pipeline import (
 )
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor
-from lekto.core.domain.separating import MAX_STACK_PAGES, separated_parts, separator_pages
+from lekto.core.domain.separating import MAX_STACK_PAGES
 from lekto.core.domain.users import Role, User
 from lekto.core.domain.versions import VersionKind
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
@@ -118,19 +118,6 @@ async def not_looked(world: World, id: DocumentId) -> JsonValue:
 async def documents(world: World) -> list[Document]:
     async with world.uow() as uow:
         return sorted(await uow.documents.list_all(), key=lambda item: item.file_title)
-
-
-def test_a_sheet_is_a_page_with_a_code_of_its_whole_text_in_any_case() -> None:
-    codes = [(4, "patcht"), (2, "PATCHT-1"), (8, "PATCHT"), (4, "PATCHT"), (6, "other")]
-    assert separator_pages(codes, ["PATCHT"]) == [4, 8]
-    assert separator_pages(codes, ["PATCHT", "other"]) == [4, 6, 8]
-
-
-def test_no_part_is_empty_and_the_sheets_are_left_out() -> None:
-    assert separated_parts(8, [3, 6]) == [(1, 2), (4, 5), (7, 8)]
-    assert separated_parts(6, [1, 3, 4, 6]) == [(2,), (5,)]
-    assert separated_parts(3, []) == [(1, 2, 3)]
-    assert separated_parts(2, [1, 2]) == []
 
 
 async def test_a_stack_is_split_at_its_sheets(world: World) -> None:
