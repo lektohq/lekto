@@ -284,7 +284,7 @@ describe('the archive page', () => {
 			state: {
 				words: '',
 				by: OWNER,
-				beam: { ids: ['d1', 'd2'], index: 1, list: true, from: m.nav_documents() }
+				beam: { ids: ['d1', 'd2'], index: 1, origin: 'list', from: m.nav_documents() }
 			},
 			persistState: true
 		});
@@ -319,7 +319,7 @@ describe('the archive page', () => {
 			state: {
 				words: 'Strom',
 				by: OWNER,
-				beam: { ids: ['d1', 'd2'], index: 1, list: true, from: m.nav_documents(), source }
+				beam: { ids: ['d1', 'd2'], index: 1, origin: 'list', from: m.nav_documents(), source }
 			},
 			persistState: true
 		});

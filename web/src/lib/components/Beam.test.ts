@@ -242,7 +242,7 @@ describe('Beam', () => {
 	});
 
 	it("opens a document of the document list with the list's neighbours", async () => {
-		goTo(LIST, {}, { beam: { ...beam(0), list: true } });
+		goTo(LIST, {}, { beam: { ...beam(0), origin: 'list' } });
 		render(Beam);
 		await screen.findByRole('dialog', { name: 'Stromrechnung März' });
 		await userEvent.click(screen.getByRole('button', { name: m.beam_open_document() }));
@@ -250,7 +250,7 @@ describe('Beam', () => {
 	});
 
 	it('opens a document of the inbox there, with its neighbours', async () => {
-		goTo('/ui/inbox', {}, { beam: { ...beam(0), from: 'Eingang', inbox: true } });
+		goTo('/ui/inbox', {}, { beam: { ...beam(0), from: 'Eingang', origin: 'inbox' } });
 		render(Beam);
 		await screen.findByRole('dialog', { name: 'Stromrechnung März' });
 		await userEvent.click(screen.getByRole('button', { name: m.beam_open_document() }));
@@ -299,7 +299,7 @@ describe('Beam', () => {
 			'/ui/inbox',
 			{},
 			{
-				beam: { ...beam(0), from: 'Eingang', inbox: true, source: { kind: 'review' } }
+				beam: { ...beam(0), from: 'Eingang', origin: 'inbox', source: { kind: 'review' } }
 			}
 		);
 		render(Beam);
@@ -318,7 +318,7 @@ describe('Beam', () => {
 			'/ui/inbox',
 			{},
 			{
-				beam: { ...beam(0), from: 'Eingang', inbox: true, source: { kind: 'review' } }
+				beam: { ...beam(0), from: 'Eingang', origin: 'inbox', source: { kind: 'review' } }
 			}
 		);
 		render(Beam);

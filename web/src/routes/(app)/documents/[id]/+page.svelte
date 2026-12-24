@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
 	import { toast } from 'svelte-sonner';
-	import { PAGES, documentHref } from '#lib/addresses.ts';
+	import { PAGES, documentHref, originOf } from '#lib/addresses.ts';
 	import { TEXT_HINT, type TextHint } from '#lib/viewer/text-hint.ts';
 	import { leaveDocument } from '#lib/way-back.ts';
 	import PageTitle from '#lib/components/page/PageTitle.svelte';
@@ -99,9 +99,9 @@
 	const id = $derived(page.params.id ?? '');
 	const tab = $derived(tabOf(page.url));
 	const view = $derived(viewOf(page.url));
-	const fromInbox = $derived(page.url.searchParams.get('from') === 'inbox');
-	// Opened from the document list: previous/next among its documents (`lib/list-places.ts`).
-	const fromList = $derived(page.url.searchParams.get('from') === 'list');
+	// Where it was opened from: previous/next among the documents that wait in the inbox, or
+	// among those of the document list (`lib/list-places.ts`).
+	const origin = $derived(originOf(page.url.searchParams));
 	/** Leaving the document (deleted, handed over): the event of its deletion changes nothing.
 	 * Another document opened is not left. */
 	let leaving = false;
@@ -156,7 +156,7 @@
 	const logReader = $derived(document !== null && canEdit(document, user));
 	const archive = $derived(document ? hasArchive(document) : false);
 	const inbox = $derived(
-		fromInbox && inboxPlaces
+		origin === 'inbox' && inboxPlaces
 			? neighbours(
 					inboxPlaces.map((place) => place.id),
 					id
@@ -164,7 +164,7 @@
 			: null
 	);
 	const listed = $derived(
-		fromList && listPlaces
+		origin === 'list' && listPlaces
 			? neighbours(
 					listPlaces.map((place) => place.id),
 					id
@@ -173,12 +173,12 @@
 	);
 	// After confirming, the next document that waits for a decision; not a new one, nor one in
 	// processing.
-	const nextUp = $derived(fromInbox && inboxPlaces ? nextDecision(inboxPlaces, id) : null);
+	const nextUp = $derived(origin === 'inbox' && inboxPlaces ? nextDecision(inboxPlaces, id) : null);
 	// Back in the list (its way back, Esc, the back button) the focus stands on this document,
 	// or, where it left the list, on the nearest of the list after it (`ListPlace`).
 	$effect(() => {
 		if (!id) return;
-		const places = fromInbox ? inboxPlaces : fromList ? listPlaces : null;
+		const places = origin === 'inbox' ? inboxPlaces : origin === 'list' ? listPlaces : null;
 		returnTo.rememberDocument(id, places?.map((place) => place.id) ?? []);
 	});
 
@@ -369,8 +369,8 @@
 		void id;
 		void events.generation;
 		void scope.allUsers;
-		if (fromInbox) untrack(() => (inboxReady = loadInbox()));
-		if (fromList) untrack(() => void loadList());
+		if (origin === 'inbox') untrack(() => (inboxReady = loadInbox()));
+		if (origin === 'list') untrack(() => void loadList());
 	});
 
 	// Again after a master data dialog saved here (a contact opened from its facts): the names
@@ -411,13 +411,13 @@
 				if (leaving) return;
 				leaving = true;
 				toast.info(m.beam_gone());
-				void leaveDocument(fromInbox);
+				void leaveDocument(origin === 'inbox');
 				return;
 			}
 			reload();
-			if (fromInbox && !NODE_EVENTS.has(event.type)) reloadInbox();
+			if (origin === 'inbox' && !NODE_EVENTS.has(event.type)) reloadInbox();
 			// Saved here, it may have left the list's filter: it keeps its place there.
-			if (fromList && !NODE_EVENTS.has(event.type)) reloadList();
+			if (origin === 'list' && !NODE_EVENTS.has(event.type)) reloadList();
 		});
 		/** Another document of the inbox or the list: a deleted one leaves both at once, also one
 		 * put in the trash; one of the inbox that changed may have left it, which the inbox read
@@ -427,7 +427,7 @@
 				inboxPlaces = dropPlace(inboxPlaces, event.document_id);
 				listPlaces = dropPlace(listPlaces, event.document_id);
 			} else if (
-				fromInbox &&
+				origin === 'inbox' &&
 				!NODE_EVENTS.has(event.type) &&
 				inboxPlaces?.some((place) => place.id === event.document_id)
 			) {
@@ -768,7 +768,7 @@
 										onmove={() => header?.startMove()}
 										onleave={() => {
 											leaving = true;
-											void leaveDocument(fromInbox);
+											void leaveDocument(origin === 'inbox');
 										}}
 										onreplaced={replaced}
 										onreveal={reveal}

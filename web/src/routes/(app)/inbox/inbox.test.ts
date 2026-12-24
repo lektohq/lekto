@@ -340,7 +340,7 @@ describe('inbox rows', () => {
 		await userEvent.keyboard('{Enter}');
 		expect(vi.mocked(goto).mock.lastCall?.[1]).toMatchObject({
 			shallow: true,
-			state: { beam: { ids: ['y1'], index: 0, inbox: true, source: { kind: 'review' } } }
+			state: { beam: { ids: ['y1'], index: 0, origin: 'inbox', source: { kind: 'review' } } }
 		});
 	});
 

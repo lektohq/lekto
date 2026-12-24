@@ -532,7 +532,10 @@
 	function view(id: string) {
 		const ids = list.items.map((item) => item.document.id);
 		const source = searching ? { kind: 'search' as const, words: query } : undefined;
-		openBeam(ids, id, lens?.name ?? m.nav_documents(), { list: true, ...(source && { source }) });
+		openBeam(ids, id, lens?.name ?? m.nav_documents(), {
+			origin: 'list',
+			...(source && { source })
+		});
 	}
 
 	// J, K, Shift+Enter and X through the list (`lib/list-keys.ts`); X turns on the selection mode.

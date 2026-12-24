@@ -370,11 +370,7 @@
 
 	function open() {
 		if (!beam || !id) return;
-		const href = beam.inbox
-			? documentHref(id, 'inbox')
-			: beam.list
-				? documentHref(id, 'list')
-				: documentHref(id);
+		const href = documentHref(id, beam.origin);
 		void jumpTo(href, beam.from, leaveBeam());
 	}
 </script>

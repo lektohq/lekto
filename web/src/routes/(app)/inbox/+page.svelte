@@ -313,7 +313,7 @@
 									onunseen={(id) => mark(id, false)}
 									onview={(id) =>
 										openBeam(documentsOnce(list.items), id, m.nav_inbox(), {
-											inbox: true,
+											origin: 'inbox',
 											source: { kind: 'review' }
 										})}
 								/>

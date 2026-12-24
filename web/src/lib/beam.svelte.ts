@@ -7,6 +7,7 @@
  * Why it is built so: `.knowledge/ops/secure-context-on-dev.md`.
  */
 import { page } from '$app/state';
+import type { Origin } from '#lib/addresses.ts';
 import type { ShownPage } from '#lib/document-view.ts';
 import type { IdentifierKind } from '#lib/identifiers.ts';
 import { dropEntry, leaveEntry, pushEntry, replaceEntry } from '#lib/history-state.ts';
@@ -43,10 +44,9 @@ export interface BeamState {
 	page?: number;
 	/** The place it was opened from ("Dokumente"): the way back from the document names it. */
 	from: string;
-	/** Opened from the inbox: "Dokument öffnen" opens it there, with its neighbours. */
-	inbox?: boolean;
-	/** Opened from the document list: "Dokument öffnen" opens it with the list's neighbours. */
-	list?: boolean;
+	/** Opened from the inbox or the document list: "Dokument öffnen" opens it there, with its
+	 * neighbours. */
+	origin?: Origin;
 	/** Where the marked places come from; without, the pages are shown from the first. */
 	source?: BeamSource;
 }
@@ -56,7 +56,7 @@ export function openBeam(
 	ids: readonly string[],
 	id: string,
 	from: string,
-	options: { inbox?: boolean; list?: boolean; source?: BeamSource } = {}
+	options: { origin?: Origin; source?: BeamSource } = {}
 ): void {
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity
 	const unique = [...new Set(ids)];
