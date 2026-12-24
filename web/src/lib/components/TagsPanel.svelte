@@ -4,6 +4,7 @@
 	import Layers from '@lucide/svelte/icons/layers';
 	import TagIcon from '@lucide/svelte/icons/tag';
 	import Users from '@lucide/svelte/icons/users';
+	import { documentsLink } from '#lib/filters.ts';
 	import type { TagKind } from '#lib/masterdata-api.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -172,7 +173,7 @@
 	function usage(kind: TagKind, tag: Tag): Usage[] {
 		const documents = {
 			count: tag.document_count,
-			href: `${BASE}/documents?${KINDS[kind].filter}=${tag.id}`
+			href: documentsLink({ [KINDS[kind].filter]: [tag.id] })
 		};
 		if (kind === 'contact-groups') {
 			return [

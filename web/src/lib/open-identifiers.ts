@@ -4,10 +4,10 @@
 import { api } from '#lib/api/client.ts';
 import { unwrap } from '#lib/api/call.ts';
 import type { components } from '#lib/api/schema.ts';
-import { BASE } from '#lib/base.ts';
 import { ReasonError } from '#lib/errors.ts';
 import { learnRefs } from '#lib/fact-refs.svelte.ts';
 import { factFilter } from '#lib/facts.ts';
+import { documentsLink } from '#lib/filters.ts';
 
 export type OpenIdentifier = components['schemas']['OpenIdentifierOut'];
 export type OpenPage = components['schemas']['OpenPageOut'];
@@ -25,7 +25,7 @@ export function openKey(item: Pick<OpenIdentifier, 'kind' | 'value'>): string {
 /** The documents that show it, in the documents list (a fact of its kind and value, by the
  * value's reference). */
 export function documentsHref(item: Pick<OpenIdentifier, 'kind' | 'ref'>): string {
-	return `${BASE}/documents?fact=${encodeURIComponent(factFilter(item.kind, item.ref))}`;
+	return documentsLink({ facts: [factFilter(item.kind, item.ref)] });
 }
 
 /** Learn from a `page` on its way the values of its items, for the labels of the documents'

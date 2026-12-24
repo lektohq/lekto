@@ -5,6 +5,7 @@
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
 import type { components } from '#lib/api/schema.ts';
+import { BASE } from '#lib/base.ts';
 import { isIsoDay, isoDayLocal, lastDayOfMonth, pad2 } from '#lib/dates.ts';
 
 /** A kind a document may also lack (`without`): a contact, a type, a topic, tags. */
@@ -54,7 +55,8 @@ export interface Filters {
 	/** Conditions as the rules have them, by their reference (`POST /documents/conditions`):
 	 * their values never stand in an address. */
 	conditions: string | null;
-	/** Documents with a value for this field (an older address; the conditions do it now). */
+	/** Documents with a value for this field (the link of a field's use; the bar offers the
+	 * conditions for it). */
 	field: string | null;
 	/** The value of that field (a date or a period) shares a day with these, both days included
 	 * (ISO days; either open); only with `field`. */
@@ -67,8 +69,8 @@ export interface Filters {
 	 * `dateTo` then hold its days as of today. Null: the days are meant as they stand, also
 	 * when they are the days of a quick pick today (the bar of a year). */
 	period: RelativePeriod | null;
-	/** Facts the document has, each as `kind:ref` (no ref for any value); all (an older
-	 * address; the conditions do it now). */
+	/** Facts the document has, each as `kind:ref` (no ref for any value); all (the link of an
+	 * open identifier; the bar offers the conditions for it). */
 	facts: string[];
 }
 
@@ -329,6 +331,14 @@ export function writeFilters(params: URLSearchParams, filters: Filters): URLSear
 	if (filters.hidden !== 'false') params.set('hidden', filters.hidden);
 	if (filters.conditions) params.set('conditions', filters.conditions);
 	return params;
+}
+
+/** The address of the documents list with `filter` alone, for a link to it; `more`: what else the
+ * list reads from its address (its layout). */
+export function documentsLink(filter: Partial<Filters>, more: Record<string, string> = {}): string {
+	const params = writeFilters(new URLSearchParams(), { ...NO_FILTERS, ...filter });
+	for (const [name, value] of Object.entries(more)) params.set(name, value);
+	return `${BASE}/documents?${params}`;
 }
 
 /** The query of the API for these filters; `allUsers` from the scope setting. */

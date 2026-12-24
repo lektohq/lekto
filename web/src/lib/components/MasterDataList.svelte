@@ -3,10 +3,10 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { without } from '#lib/entries.ts';
+	import { documentsLink } from '#lib/filters.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
-	import { BASE } from '#lib/base.ts';
 	import ContactAvatar from '#lib/components/ContactAvatar.svelte';
 	import type { Fact } from '#lib/components/FactLine.svelte';
 	import { periodLong, periodShort } from '#lib/resubmission.ts';
@@ -241,7 +241,7 @@
 							{viewing}
 							usage={{
 								count: item.document_count,
-								href: `${BASE}/documents?${ops.filter}=${item.id}`
+								href: documentsLink({ [ops.filter]: [item.id] })
 							}}
 							onopen={() => masterDataDialogs.open(kind, item)}
 						>

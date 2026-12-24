@@ -19,7 +19,6 @@
 	import { toast } from 'svelte-sonner';
 	import { page } from '$app/state';
 	import type { components } from '#lib/api/schema.ts';
-	import { BASE } from '#lib/base.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import {
 		moveTargets,
@@ -34,6 +33,7 @@
 	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import { documentApi, tabHref, type Neighbours } from '#lib/document-view.ts';
 	import { reportError } from '#lib/errors.ts';
+	import { documentsLink } from '#lib/filters.ts';
 	import { hideDocument, showDocument } from '#lib/hiding.ts';
 	import { isShortcut } from '#lib/key-shortcut.ts';
 	import { hinted, keyshortcuts } from '#lib/shortcut-hints.svelte.ts';
@@ -290,11 +290,12 @@
 		     tooltip there (`named`). One with a single icon is a square of 44 px there. -->
 		<div class="flex flex-wrap gap-2">
 			{#if document.contact_id}
+				{@const contact = document.contact_id}
 				<!-- The stream of its contact. -->
 				{#snippet stream(props: Record<string, unknown>)}
 					<a
 						{...props}
-						href="{BASE}/documents?contact={document.contact_id}&layout=stream"
+						href={documentsLink({ contacts: [contact] }, { layout: 'stream' })}
 						class={cn(buttonVariants({ variant: 'outline' }), 'max-sm:w-11 max-sm:px-0')}
 					>
 						<Waypoints aria-hidden="true" />
