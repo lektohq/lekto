@@ -8,7 +8,7 @@
 	import ValueInput from '#lib/components/rules/ValueInput.svelte';
 	import TemplateInput from '#lib/components/templates/TemplateInput.svelte';
 	import * as Field from '#lib/components/ui/field/index.ts';
-	import { spaceLabel, userChoice, type Lookup } from '#lib/masterdata.svelte.ts';
+	import { spaceLabel, userChoice, userChoices, type Lookup } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ACTION_LABELS } from '#lib/rules/describe.ts';
 	import ConditionGroup, { type RowMoves } from '#lib/components/rules/ConditionGroup.svelte';
@@ -176,9 +176,7 @@
 			? space.members
 					.filter((member) => member.active)
 					.map((member) => ({ value: member.user_id, label: userChoice(member) }))
-			: lookup.users
-					.filter((user) => user.active)
-					.map((user) => ({ value: user.id, label: userChoice(user) }))
+			: userChoices(lookup.users)
 	);
 	const chosenBefore = $derived.by(() => {
 		if (action.type !== 'notify') return [];

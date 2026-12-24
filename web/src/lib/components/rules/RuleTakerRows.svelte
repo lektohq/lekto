@@ -3,7 +3,7 @@
 	import SearchSelect from '#lib/components/SearchSelect.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import { editsSpace } from '#lib/intake-rules.ts';
-	import { userChoice, type Space, type UserName } from '#lib/masterdata.svelte.ts';
+	import { userChoices, type Space, type UserName } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	// For whom a rule of an intake channel (a mail rule, a folder rule) takes what it takes, and
@@ -33,11 +33,7 @@
 		onremovespace: () => void;
 	} = $props();
 
-	const people = $derived(
-		users
-			.filter((user) => user.active || user.id === userId)
-			.map((user) => ({ value: user.id, label: userChoice(user) }))
-	);
+	const people = $derived(userChoices(users, [userId]));
 	/** The shared spaces the person edits. */
 	const editable = $derived(
 		spaces

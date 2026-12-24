@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, masterData } from '#lib/testing/api.ts';
-import { memberOf } from '#lib/testing/master-data.ts';
+import { memberOf, userOf } from '#lib/testing/master-data.ts';
 import { signIn } from '#lib/testing/session.ts';
 import {
 	byId,
@@ -13,6 +13,7 @@ import {
 	spaceNameFor,
 	spaceOptions,
 	userChoice,
+	userChoices,
 	userLabel,
 	userName,
 	type Space
@@ -144,6 +145,26 @@ describe('a user offered for a choice', () => {
 		expect(
 			userChoice({ username: 'erika', active: false, deleted_at: '2026-12-11T09:00:00Z' })
 		).toBe(m.user_deleted_name({ name: 'erika' }));
+	});
+
+	it('is an active one, or one the choice made before names', () => {
+		const people = [
+			userOf({ id: 'u1', username: 'erika' }),
+			userOf({ id: 'u2', username: 'jane', active: false }),
+			userOf({ id: 'u3', username: 'john', active: false }),
+			userOf({
+				id: 'u4',
+				username: 'mustermann',
+				active: false,
+				deleted_at: '2026-12-01T08:00:00Z'
+			})
+		];
+		const erika = { value: 'u1', label: 'erika' };
+		expect(userChoices(people)).toEqual([erika]);
+		expect(userChoices(people, ['u2', null])).toEqual([
+			erika,
+			{ value: 'u2', label: m.user_deactivated_name({ name: 'jane' }) }
+		]);
 	});
 });
 
