@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 
 import pytest
+import yaml
 
 from lekto.composition import settings as settings_module
 from lekto.composition.config_file import read_config_file
@@ -545,3 +546,23 @@ def test_the_example_of_the_development_instance_is_valid(
         settings.storage_s3_bucket,
         settings.meilisearch_index,
     ) == ("lekto_dev", "lekto-dev", "lekto-dev-documents")
+
+
+def test_the_example_of_the_development_instance_reaches_the_services_as_the_tests_do() -> None:
+    """The addresses and credentials in .devcontainer/dev.local.example.yaml are those of
+    `x-test-environment` in .devcontainer/compose.yml; its database, bucket and index are its
+    own."""
+    compose = yaml.safe_load((DEV_EXAMPLE.parent / "compose.yml").read_text(encoding="utf-8"))
+    services = re.compile(r"db_|storage_|meilisearch_")
+    tests = {
+        name.removeprefix("LEKTO_").lower(): str(value)
+        for name, value in compose["x-test-environment"].items()
+    }
+    instance = read_config_file(DEV_EXAMPLE)
+    of_the_tests = {name: value for name, value in tests.items() if services.match(name)}
+    of_the_instance = {name: value for name, value in instance.items() if services.match(name)}
+    own = {"db_name", "storage_s3_bucket", "meilisearch_index"}
+    assert {name: of_the_instance[name] for name in of_the_tests if name not in own} == {
+        name: value for name, value in of_the_tests.items() if name not in own
+    }
+    assert len(of_the_tests) >= 13

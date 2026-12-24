@@ -1659,7 +1659,7 @@ against `settings.py`). `lekto` (`lekto check`) validates the configuration and 
 without secrets, with the file and which settings came from it and which from the environment
 (`Settings.sources`); `lekto --env-file FILE` takes the variables from a file in place of the
 environment's. The development instance in the devcontainer runs with
-`--env-file /dev/null --config ../.devcontainer/dev.local.yaml`: no variables, only its file.
+no variables, only its file (`.devcontainer/dev-lekto`).
 
 ## Tests
 

@@ -64,8 +64,8 @@ Keep `secret_key` ([what it encrypts](../docs/reference/configuration.md#sign-in
 and the admin password in your password manager, not only in `dev.local.yaml`.
 
 The container's environment holds the tests' `LEKTO_` variables, and a variable wins over the
-file. So every task runs `lekto --env-file /dev/null --config ../.devcontainer/dev.local.yaml`:
-the empty env file clears those variables first.
+file. So every task runs `.devcontainer/dev-lekto`: `lekto` with this file and an empty env file, which
+clears those variables first.
 
 Never call the file `dev.env`: older commits, every tag up to v0.4 among them, track a
 `.devcontainer/dev.env`.
@@ -168,34 +168,36 @@ the workspace (for example `/Users/you/lekto/backup/...`, not `/workspaces/lekto
 folder `backup/` in the repository is ignored by Git.
 
 ```sh
+# rclone on the instance's Garage, with the key of dev.local.yaml.
+value() { sed -E -n "s/^ *(storage_)?(s3_)?$1: *\"?([^\" ]*).*/\3/p" .devcontainer/dev.local.yaml; }
+rclone() {
+  docker run --rm --network lekto-dev_default -v "$BACKUP:/backup${MODE:-}" \
+    -e RCLONE_CONFIG_GARAGE_TYPE=s3 -e RCLONE_CONFIG_GARAGE_PROVIDER=Other \
+    -e RCLONE_CONFIG_GARAGE_ENDPOINT="$(value endpoint_url)" \
+    -e RCLONE_CONFIG_GARAGE_REGION="$(value region)" \
+    -e RCLONE_CONFIG_GARAGE_ACCESS_KEY_ID="$(value access_key_id)" \
+    -e RCLONE_CONFIG_GARAGE_SECRET_ACCESS_KEY="$(value secret_access_key)" \
+    rclone/rclone "$@"
+}
+
 BACKUP=$PWD/backup/$(date +%Y-%m-%d)
 mkdir -p "$BACKUP"
 docker exec lekto-dev-postgres-1 pg_dump -U lekto -Fc lekto_dev > "$BACKUP/lekto_dev.dump"
-docker run --rm --network lekto-dev_default -v "$BACKUP:/backup" \
-  -e RCLONE_CONFIG_GARAGE_TYPE=s3 -e RCLONE_CONFIG_GARAGE_PROVIDER=Other \
-  -e RCLONE_CONFIG_GARAGE_ENDPOINT=http://garage:3900 -e RCLONE_CONFIG_GARAGE_REGION=garage \
-  -e RCLONE_CONFIG_GARAGE_ACCESS_KEY_ID=GKdeadbeefdeadbeefdeadbeef \
-  -e RCLONE_CONFIG_GARAGE_SECRET_ACCESS_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef \
-  rclone/rclone sync garage:lekto-dev /backup/objects
+rclone sync garage:lekto-dev /backup/objects
 ```
 
-Restore (into the same devcontainer; stop Lekto first with **Lekto: Stop**):
+Restore (into the same devcontainer, with `BACKUP` and the functions from above; stop Lekto first
+with **Lekto: Stop**):
 
 ```sh
 docker exec lekto-dev-postgres-1 dropdb -U lekto --if-exists lekto_dev
 docker exec lekto-dev-postgres-1 createdb -U lekto lekto_dev
 docker exec -i lekto-dev-postgres-1 pg_restore -U lekto -d lekto_dev --no-owner < "$BACKUP/lekto_dev.dump"
-docker run --rm --network lekto-dev_default -v "$BACKUP:/backup:ro" \
-  -e RCLONE_CONFIG_GARAGE_TYPE=s3 -e RCLONE_CONFIG_GARAGE_PROVIDER=Other \
-  -e RCLONE_CONFIG_GARAGE_ENDPOINT=http://garage:3900 -e RCLONE_CONFIG_GARAGE_REGION=garage \
-  -e RCLONE_CONFIG_GARAGE_ACCESS_KEY_ID=GKdeadbeefdeadbeefdeadbeef \
-  -e RCLONE_CONFIG_GARAGE_SECRET_ACCESS_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef \
-  rclone/rclone sync /backup/objects garage:lekto-dev
+MODE=:ro rclone sync /backup/objects garage:lekto-dev
 ```
 
 Then **Lekto: Start** and **Lekto: Rebuild search index**. `rclone sync` makes the target equal
-to the source: a restore removes objects that are not in the backup. The Garage key above is the
-fixed development key from `compose.yml`.
+to the source: a restore removes objects that are not in the backup.
 
 ## Upgrading Postgres
 
@@ -225,8 +227,7 @@ docker exec lekto-dev-postgres-1 createdb -U lekto -O lekto lekto_dev
 docker exec -i lekto-dev-postgres-1 pg_restore -U lekto -d lekto_dev --no-owner --role=lekto < lekto_dev.dump
 ```
 
-`uv run lekto --env-file /dev/null --config ../.devcontainer/dev.local.yaml check-schema` in `backend/` confirms the
-schema. The old volume (`lekto-dev_postgres-data` up to Postgres 17) stays as it was until you
+`.devcontainer/dev-lekto check-schema` confirms the schema. The old volume (`lekto-dev_postgres-data` up to Postgres 17) stays as it was until you
 remove it (`docker volume rm lekto-dev_postgres-data`). The databases of the tests
 (`lekto_test_*`) need no copy. The folder `data/` is ignored by Git.
 
@@ -257,18 +258,16 @@ that Playwright runs in the container.
 ## Without VS Code
 
 Every task is a shell command (`.vscode/tasks.json`). Lekto's commands are `lekto` (`lekto --help`
-lists them); `--env-file /dev/null --config ../.devcontainer/dev.local.yaml` gives them the
-settings of the development instance instead of the test settings the container's environment
-holds, for example
+lists them); `.devcontainer/dev-lekto` runs them with the settings of the development instance,
+for example
 
 ```sh
-cd backend
-uv run lekto --env-file /dev/null --config ../.devcontainer/dev.local.yaml api      # and `worker` in a second terminal
-uv run lekto --env-file /dev/null --config ../.devcontainer/dev.local.yaml reindex
+.devcontainer/dev-lekto api      # and `worker` in a second terminal
+.devcontainer/dev-lekto reindex
 ```
 
-Without `--env-file /dev/null`, the container's variables win over the file; without either,
-`lekto` works on the tests' database, bucket and index.
+`uv run lekto` alone works on the tests' database, bucket and index, which the container's
+environment names.
 
 ## Audit
 
