@@ -375,6 +375,22 @@ describe.each(PAGES)('the page of $name', (page) => {
 		expect(readsOf(api, `${page.api}/c2/${page.items}?`)).toHaveLength(1);
 	});
 
+	it('keeps the problem of the channel shown when the one before answers late', async () => {
+		const { promise, resolve } = Promise.withResolvers<unknown>();
+		const api = serve(page, {
+			[`GET ${page.api}/c1`]: () => promise,
+			[`GET ${page.api}/c2`]: () => problem(404)
+		});
+		render(Page);
+		await waitFor(() => expect(channelReads(api, page)).toHaveLength(1));
+		move(page, OTHER);
+		await screen.findByText(page.notFoundText());
+		resolve(page.channel('c1', FIRST.name));
+		await settled();
+		expect(screen.getByText(page.notFoundText())).toBeTruthy();
+		expect(screen.queryByText(FIRST.name)).toBeNull();
+	});
+
 	it('narrows the log by a view and a choice, from its first page, and starts over with another channel', async () => {
 		const api = serve(page, {
 			...channelApi(page, OTHER),
