@@ -4,13 +4,24 @@ import { api } from '#lib/api/client.ts';
 import type { components } from '#lib/api/schema.ts';
 
 type Hit = components['schemas']['SearchResultItem']['document'];
+type Listed = components['schemas']['DocumentPage']['items'][number];
+
+/** How many of the newest documents a picker offers before one types, and how many hits after. */
+const RECENT_LIMIT = 50;
+const HIT_LIMIT = 20;
 
 /** How long a picker waits after a key before it asks. */
 export const TYPING_PAUSE_MS = 250;
 
+/** The newest documents a picker offers before one types; `types`: of these document types only. */
+export async function newestDocuments(types?: readonly string[] | null): Promise<Listed[]> {
+	const query = { limit: RECENT_LIMIT, document_type_id: types ? [...types] : undefined };
+	return (await unwrap(api.GET('/api/v1/documents', { params: { query } }))).items;
+}
+
 /**
  * The documents a picker shows for what was typed: the words of all documents (no meaning, at
- * most 20), and where the search does not answer, those of the newest ones whose title holds
+ * most `HIT_LIMIT`), and where the search does not answer, those of the newest ones whose title holds
  * the text. For an effect that reads the text: it returns the effect's cleanup. What was found
  * before stays until the answer is there; without a text nothing is found (`null`: show the
  * newest).
@@ -34,7 +45,7 @@ export function searchTyped<T extends { title: string }>(
 	const timer = setTimeout(() => {
 		void unwrap(
 			api.POST('/api/v1/documents/search', {
-				params: { query: { limit: 20, semantic_ratio: 0 } },
+				params: { query: { limit: HIT_LIMIT, semantic_ratio: 0 } },
 				body: { q: text }
 			})
 		).then(
