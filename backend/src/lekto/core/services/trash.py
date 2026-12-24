@@ -37,9 +37,9 @@ from lekto.core.ports.repository import PAGE_LIMIT, PAGE_SIZE, TrashPosition
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import (
     admin_only,
-    cached_space,
     controllable_document,
     duplicate_of,
+    listed_access,
     load_actor,
     load_lister,
     readable_document,
@@ -97,13 +97,8 @@ class TrashService:
             spaces: dict[SpaceId, Space] = {}
             items = []
             for document in found[:limit]:
-                space = await cached_space(uow, spaces, document.space_id)
-                access = document_access(user, document, space)
+                access = await listed_access(uow, user, document, spaces)
                 if access is None:
-                    log.error(
-                        "the repository listed a document in the trash the user may not read",
-                        extra={"document_id": str(document.id), "user_id": str(actor.id)},
-                    )
                     continue
                 into = await went_into(uow, user, document, spaces)
                 items.append(DocumentView(document, access, into))

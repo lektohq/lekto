@@ -3,6 +3,7 @@
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-permissions.md`.
 """
 
+import logging
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -58,6 +59,8 @@ from lekto.core.domain.versions import DocumentVersion, VersionKind
 from lekto.core.ports.repository import DocumentFilter
 from lekto.core.ports.unit_of_work import UnitOfWork
 from lekto.core.services._tags import tag_tree
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -246,6 +249,30 @@ async def access_to(uow: UnitOfWork, user: User, document: Document) -> SpaceRol
     access = document_access(user, document, await uow.spaces.get(document.space_id))
     assert access is not None  # readable
     return access
+
+
+async def listed_access(
+    uow: UnitOfWork, user: User, document: Document, spaces: dict[SpaceId, Space]
+) -> SpaceRole | None:
+    """The access of `user` to a document the repository listed for them, checked against the
+    permission rules once more (`spaces`: as `cached_space` takes them). None if they may not read
+    it: that is logged, and the list leaves it out."""
+    access = document_access(user, document, await cached_space(uow, spaces, document.space_id))
+    if access is None:
+        log.error(
+            "the repository listed a document the user may not read",
+            extra={"document_id": str(document.id), "user_id": str(user.id)},
+        )
+    return access
+
+
+async def ended_at(uow: UnitOfWork, user: User, document: Document, *, everyone: bool) -> bool:
+    """Whether a page of a list may have ended at `document`: `user` may read it (`everyone`: any
+    document); one they may not read counts as gone."""
+    if everyone:
+        return True
+    space = await uow.spaces.find(document.space_id)
+    return space is not None and document_access(user, document, space) is not None
 
 
 def space_label(space: Space, users: Mapping[UserId, User]) -> str:

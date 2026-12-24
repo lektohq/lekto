@@ -10,7 +10,6 @@ Derived on each call over the documents the caller reads; at most `LIMIT` docume
 come folded (`Lane.folded`), with their branches: nothing is left out, the view shows them on
 demand."""
 
-import logging
 from collections import deque
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
@@ -22,7 +21,6 @@ from lekto.core.domain.document_facts import DocumentFact
 from lekto.core.domain.documents import Document
 from lekto.core.domain.ids import DocumentId, DocumentTypeId, SpaceId
 from lekto.core.domain.periods import dated_day, local_day
-from lekto.core.domain.permissions import document_access
 from lekto.core.domain.reasons import Action
 from lekto.core.domain.relations import Relation, RelationState
 from lekto.core.domain.rights import Actor
@@ -31,13 +29,9 @@ from lekto.core.domain.spaces import Space
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.repository import DocumentFilter
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
-from lekto.core.services._access import cached_space, load_lister
-from lekto.core.services._filters import check_filter
-from lekto.core.services._tags import expanded
+from lekto.core.services._access import listed_access
+from lekto.core.services._listing import listing
 from lekto.core.services.expected import period_of, series_groups
-from lekto.core.services.inbox import inbox_filter
-
-log = logging.getLogger(__name__)
 
 LIMIT = 500
 """The most documents a stream shows: the newest."""
@@ -99,28 +93,24 @@ class StreamService:
         keeps those that stand open in the caller's inbox (true) or do not (false), as the list
         does (`inbox_filter`)."""
         async with self._uow() as uow:
-            user = await load_lister(uow, actor, all_users, Action.LIST_ALL_DOCUMENTS)
             today = local_day(self._clock.now(), self._zone)
-            filter = await check_filter(uow, user, filter, today, zone=self._zone)
-            filter = await expanded(
-                uow, inbox_filter(filter, actor.id, in_inbox, all_users=all_users)
+            asked = await listing(
+                uow,
+                actor,
+                filter,
+                today,
+                zone=self._zone,
+                action=Action.LIST_ALL_DOCUMENTS,
+                all_users=all_users,
+                in_inbox=in_inbox,
             )
-            if all_users:
-                found = await uow.documents.query(filter, limit=LIMIT + 1)
-            else:
-                found = await uow.documents.query_visible(actor.id, filter, limit=LIMIT + 1)
-            # Each is checked against the permission rules once more, as the list does.
+            found = await asked.documents(uow, limit=LIMIT + 1)
             spaces: dict[SpaceId, Space] = {}
-            documents = []
-            for document in found[:LIMIT]:
-                space = await cached_space(uow, spaces, document.space_id)
-                if document_access(user, document, space) is None:
-                    log.error(
-                        "the repository listed a document the user may not read",
-                        extra={"document_id": str(document.id), "user_id": str(actor.id)},
-                    )
-                    continue
-                documents.append(document)
+            documents = [
+                document
+                for document in found[:LIMIT]
+                if await listed_access(uow, asked.user, document, spaces) is not None
+            ]
             ids = [item.id for item in documents]
             facts = await uow.document_facts.of_documents(ids)
             present = set(ids)

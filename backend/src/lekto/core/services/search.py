@@ -63,13 +63,11 @@ from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from lekto.core.services._access import (
     cached_space,
     load_actor,
-    load_lister,
     readable_document,
 )
-from lekto.core.services._filters import check_filter
-from lekto.core.services._tags import expanded, group_lookup, matches
+from lekto.core.services._listing import listing
+from lekto.core.services._tags import group_lookup, matches
 from lekto.core.services.inbox import in_inbox as open_in_inbox
-from lekto.core.services.inbox import inbox_filter
 from lekto.core.services.objects import load_layout, load_text
 
 log = logging.getLogger(__name__)
@@ -283,13 +281,18 @@ class SearchService:
         if order is not None and order.key is SortKey.FIELD:
             raise ValidationError("sort: the search cannot sort by a field")
         async with self._uow() as uow:
-            user = await load_lister(uow, actor, all_users, Action.SEARCH_ALL_DOCUMENTS)
-            today = local_day(self._clock.now(), self._zone)
-            filter = await check_filter(uow, user, filter, today, zone=self._zone)
-            spaces = await uow.spaces.list_accessible(actor.id)
-            filter = await expanded(
-                uow, inbox_filter(filter, actor.id, in_inbox, all_users=all_users)
+            asked = await listing(
+                uow,
+                actor,
+                filter,
+                local_day(self._clock.now(), self._zone),
+                zone=self._zone,
+                action=Action.SEARCH_ALL_DOCUMENTS,
+                all_users=all_users,
+                in_inbox=in_inbox,
             )
+            user, filter = asked.user, asked.filter
+            spaces = await uow.spaces.list_accessible(actor.id)
         if offset >= MAX_HITS:
             return SearchPage([], 0, None, SearchMode.WORDS)
         limit = min(limit, MAX_HITS - offset)
@@ -310,8 +313,7 @@ class SearchService:
         at_least = False
         try:
             if checked:
-                user_id = None if all_users else actor.id
-                result, at_least = await self._checked(query, filter, user_id)
+                result, at_least = await self._checked(query, filter, asked.reach)
             else:
                 result = await self._index.search(query)
         except SearchUnavailableError as error:
