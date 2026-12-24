@@ -37,7 +37,6 @@ from lekto.core.domain.rules import (
 )
 from lekto.core.domain.rules_json import action_from_json, action_to_json
 from lekto.core.domain.trash import TrashReason
-from lekto.core.domain.users import User
 from lekto.core.services.rules.running import HIDES, TRASHES, act
 from tests import builders
 from tests.unit.services.rules_support import (
@@ -48,6 +47,7 @@ from tests.unit.services.rules_support import (
     channel_api,
     contact_is,
     definition,
+    notes,
     rule_world,
 )
 from tests.unit.services.support import World
@@ -59,23 +59,9 @@ def in_days(days: int, base: DateBase = DateBase.RUN_DAY) -> DateTrigger:
     return DateTrigger(base=base, shift=Shift(days, Unit.DAYS))
 
 
-async def changed(r: RuleWorld, owner: User, document: Document, **changes: Any) -> Document:
-    await r.documents.change_metadata(Actor(owner.id), document.id, DocumentChanges(**changes))
-    return await r.world.reload(document)
-
-
-async def change_notes(r: RuleWorld, document: Document) -> list[tuple[str, str]]:
-    """The notes of the rules in the last run on a change: field and kind."""
-    entry = (await r.rule_entries(document, RULES_CHANGE))[-1]
-    rules = entry.result.output["rules"]
-    assert isinstance(rules, list)
-    return [
-        (str(note["field"]), str(note["kind"]))
-        for report in rules
-        if isinstance(report, dict) and isinstance(report["notes"], list)
-        for note in report["notes"]
-        if isinstance(note, dict)
-    ]
+async def last_notes(r: RuleWorld, document: Document) -> list[tuple[str, str]]:
+    """The notes of the rules in the last run on a change."""
+    return notes((await r.rule_entries(document, RULES_CHANGE))[-1].result.output)
 
 
 # --- the definition -----------------------------------------------------------------------------
@@ -139,7 +125,7 @@ async def test_a_rule_sets_the_resubmission_from_the_day_of_its_run(world: World
             triggers=CHANGE,
         ),
     )
-    document = await changed(r, owner, await r.arrive(owner), contact_id=acme.id)
+    document = (await r.change(owner, await r.arrive(owner), contact_id=acme.id)).document
     resubmission = document.resubmission
     assert resubmission is not None
     assert (resubmission.day, resubmission.note) == (
@@ -163,17 +149,16 @@ async def test_a_day_before_today_becomes_today_and_a_persons_day_stays(world: W
         ),
     )
     document = await r.arrive(owner)
-    document = await changed(
-        r, owner, document, contact_id=acme.id, document_date=date(2026, 1, 15)
-    )
+    change = await r.change(owner, document, contact_id=acme.id, document_date=date(2026, 1, 15))
+    document = change.document
     assert document.resubmission is not None and document.resubmission.day == TODAY
     later = TODAY + timedelta(days=30)
     await r.documents.resubmit(Actor(owner.id), document.id, later, "selbst")
-    await changed(r, owner, document, contact_id=None)
-    document = await changed(r, owner, document, contact_id=acme.id)
+    await r.change(owner, document, contact_id=None)
+    document = (await r.change(owner, document, contact_id=acme.id)).document
     assert document.resubmission is not None
     assert (document.resubmission.day, document.resubmission.by) == (later, owner.id)
-    assert ("resubmission", NoteKind.OVERRULED) in await change_notes(r, document)
+    assert ("resubmission", NoteKind.OVERRULED) in await last_notes(r, document)
 
 
 async def test_a_document_that_came_in_after_midnight_in_the_zone_is_added_on_that_day(
@@ -194,7 +179,7 @@ async def test_a_document_that_came_in_after_midnight_in_the_zone_is_added_on_th
     )
     world.clock.set(datetime(2026, 10, 6, 22, 30, tzinfo=UTC))
     document = await r.arrive(owner)
-    document = await changed(r, owner, document, contact_id=acme.id)
+    document = (await r.change(owner, document, contact_id=acme.id)).document
     assert document.resubmission is not None
     assert document.resubmission.day == date(2026, 10, 14)
 
@@ -211,7 +196,7 @@ async def test_the_day_of_the_run_is_the_day_in_the_zone_of_tz(world: World) -> 
     )
     document = await r.arrive(owner)
     world.clock.set(builders.LATE)
-    document = await changed(r, owner, document, contact_id=acme.id)
+    document = (await r.change(owner, document, contact_id=acme.id)).document
     assert document.resubmission is not None
     assert document.resubmission.day == date(2026, 10, 21)
 
@@ -227,9 +212,9 @@ async def test_rules_that_set_other_days_set_none(world: World) -> None:
                 f"In {days}", contact_is(acme.id), SetResubmission(in_days(days)), triggers=CHANGE
             ),
         )
-    document = await changed(r, owner, await r.arrive(owner), contact_id=acme.id)
+    document = (await r.change(owner, await r.arrive(owner), contact_id=acme.id)).document
     assert document.resubmission is None
-    assert await change_notes(r, document) == [("resubmission", NoteKind.CONFLICT)] * 2
+    assert await last_notes(r, document) == [("resubmission", NoteKind.CONFLICT)] * 2
 
 
 async def test_a_rule_without_its_base_sets_no_resubmission(world: World) -> None:
@@ -245,7 +230,7 @@ async def test_a_rule_without_its_base_sets_no_resubmission(world: World) -> Non
             triggers=CHANGE,
         ),
     )
-    document = await changed(r, owner, await r.arrive(owner), contact_id=acme.id)
+    document = (await r.change(owner, await r.arrive(owner), contact_id=acme.id)).document
     assert document.resubmission is None
     entry = (await r.rule_entries(document, RULES_CHANGE))[-1]
     assert ReasonCode.RESUBMISSION_WITHOUT_BASE.value in str(entry.result.output)
@@ -271,7 +256,7 @@ async def test_later_ends_only_the_reviews_of_the_rules_by_the_resubmission(worl
     )
     await r.documents.resubmit(Actor(owner.id), document.id, TODAY + timedelta(days=1), "n")
     await r.run_on(TODAY + timedelta(days=1))
-    await changed(r, owner, document, contact_id=acme.id)
+    await r.change(owner, document, contact_id=acme.id)
     assert len((await r.world.reload(document)).reviews) == 3
 
     world.clock.set(world.clock.now() + timedelta(days=1))
@@ -450,7 +435,7 @@ async def test_a_change_rule_hides_the_document(world: World) -> None:
     rule = await r.personal_rule(
         owner, definition("Weg damit", contact_is(acme.id), Hide(), triggers=CHANGE)
     )
-    document = await changed(r, owner, await r.arrive(owner), contact_id=acme.id)
+    document = (await r.change(owner, await r.arrive(owner), contact_id=acme.id)).document
     assert document.hidden is not None
     assert (document.hidden.rule_id, document.hidden.rule_version) == (rule.id, 1)
     hidden = [event for event in world.events() if isinstance(event, DocumentHidden)]
@@ -484,9 +469,7 @@ async def test_a_change_rule_lays_the_document_in_the_trash_after_its_other_acti
         ),
     )
     document = await r.arrive(owner)
-    await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(contact_id=acme.id)
-    )
+    await r.change(owner, document, contact_id=acme.id)
     async with world.uow() as uow:
         assert await uow.documents.find(document.id) is None
         trashed = await uow.documents.find_with_trash(document.id)

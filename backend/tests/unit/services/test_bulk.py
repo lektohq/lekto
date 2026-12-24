@@ -9,7 +9,6 @@ from decimal import Decimal
 import pytest
 
 from lekto.core.domain.bulk import MAX_IDS, BulkAction, BulkKind
-from lekto.core.domain.documents import DocumentChanges
 from lekto.core.domain.errors import (
     ConcurrencyError,
     NotFoundError,
@@ -113,9 +112,7 @@ async def test_tags_are_added_where_missing_and_the_others_are_skipped_with_why(
     readable = await world.spaces.create(Actor(other.id), "Readable")
     await world.spaces.set_member(Actor(other.id), readable.id, owner.id, SpaceRole.READ)
     first, tagged = await r.arrive(owner), await r.arrive(owner)
-    await r.documents.change_metadata(
-        Actor(owner.id), tagged.id, DocumentChanges(tag_ids=frozenset({tax.id}))
-    )
+    await r.change(owner, tagged, tag_ids=frozenset({tax.id}))
     read_only = await r.arrive(other, space=readable.id)
     busy = await r.pipeline().receive(Actor(owner.id), incoming_pdf(), filename="Busy.pdf")
     gone = DocumentId(new_id())
@@ -154,11 +151,7 @@ async def test_tags_are_removed_and_contact_type_and_topic_set_or_cleared(world:
     tax, keep = await r.tag("tax"), await r.tag("keep")
     contact = await r.contact("ACME")
     document = await r.arrive(owner)
-    await r.documents.change_metadata(
-        Actor(owner.id),
-        document.id,
-        DocumentChanges(tag_ids=frozenset({tax.id, keep.id}), contact_id=contact.id),
-    )
+    await r.change(owner, document, tag_ids=frozenset({tax.id, keep.id}), contact_id=contact.id)
     bulk_service = service(r)
 
     for action in (
@@ -188,14 +181,8 @@ async def test_a_field_is_set_where_its_type_has_it_and_removed_again(world: Wor
     total = await r.field("Total", FieldType.AMOUNT, document_type_ids=[invoice.id])
     first, second, other = [await r.arrive(owner) for _ in range(3)]
     for document, type_ in ((first, invoice), (second, invoice), (other, letter)):
-        await r.documents.change_metadata(
-            Actor(owner.id), document.id, DocumentChanges(document_type_id=type_.id)
-        )
-    await r.documents.change_metadata(
-        Actor(owner.id),
-        second.id,
-        DocumentChanges(fields={total.id: Money(Decimal("12.5"), "EUR")}),
-    )
+        await r.change(owner, document, document_type_id=type_.id)
+    await r.change(owner, second, fields={total.id: Money(Decimal("12.5"), "EUR")})
     bulk_service = service(r)
 
     operation = await bulk_service.start(
@@ -498,9 +485,7 @@ async def test_confirming_ends_the_reviews_rules_asked_of_green_documents(world:
         definition("Check", has_tag(paid.id), ForceReview("check"), triggers=CHANGE),
     )
     asked, plain = await r.arrive(owner), await r.arrive(owner)
-    await r.documents.change_metadata(
-        Actor(owner.id), asked.id, DocumentChanges(tag_ids=frozenset({paid.id}))
-    )
+    await r.change(owner, asked, tag_ids=frozenset({paid.id}))
     assert (await r.world.reload(asked)).under_review
     bulk_service = service(r)
 

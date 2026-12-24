@@ -38,6 +38,7 @@ from tests.unit.services.rules_support import (
     contact_is,
     definition,
     notes,
+    reported,
     rule_world,
 )
 from tests.unit.services.support import World
@@ -77,12 +78,9 @@ async def test_a_change_rule_leaves_the_space_the_owner_moved_the_document_into(
     document = await r.arrive(owner)
     await r.documents.move(Actor(owner.id), document.id, mine.id)
 
-    change = await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(contact_id=acme.id)
-    )
+    change = await r.change(owner, document, contact_id=acme.id)
 
-    assert change.rules is not None
-    assert [note for report in change.rules.plan.reports for note in report.notes] == [
+    assert reported(change) == [
         Note("space", NoteKind.OVERRULED, because(ReasonCode.PERSON_DECIDED_FIELD))
     ]
     assert (await r.world.reload(document)).space_id == mine.id
@@ -98,16 +96,11 @@ async def test_a_change_rule_keeps_a_tag_the_person_added_earlier(world: World) 
         definition("ACME", contact_is(acme.id), RemoveTags(frozenset({keep.id})), triggers=CHANGE),
     )
     document = await r.arrive(owner)
-    await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(tag_ids=frozenset({keep.id}))
-    )
+    await r.change(owner, document, tag_ids=frozenset({keep.id}))
 
-    change = await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(contact_id=acme.id)
-    )
+    change = await r.change(owner, document, contact_id=acme.id)
 
-    assert change.rules is not None
-    kinds = [(n.field, n.kind) for report in change.rules.plan.reports for n in report.notes]
+    kinds = [(note.field, note.kind) for note in reported(change)]
     assert kinds == [("tags", "overruled")]
     assert (await r.world.reload(document)).tag_ids == {keep.id}
 
@@ -157,12 +150,9 @@ async def test_a_change_rule_into_a_space_no_longer_shared_is_only_reported(
     await world.spaces.set_member(Actor(colleague.id), office.id, owner.id, SpaceRole.READ)
     document = await r.arrive(owner)
 
-    change = await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(contact_id=acme.id)
-    )
+    change = await r.change(owner, document, contact_id=acme.id)
 
-    assert change.rules is not None
-    kinds = [(n.field, n.kind) for report in change.rules.plan.reports for n in report.notes]
+    kinds = [(note.field, note.kind) for note in reported(change)]
     assert kinds == [("space", "refused")]
     stored = await r.world.reload(document)
     assert (stored.lane, stored.space_id) == (Lane.GREEN, document.space_id)

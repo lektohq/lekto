@@ -64,10 +64,6 @@ async def listening(r: RuleWorld, *users: User) -> tuple[PushService, FakePushSe
     return service, sender
 
 
-async def changed(r: RuleWorld, owner: User, document: Document, **changes: Any) -> None:
-    await r.documents.change_metadata(Actor(owner.id), document.id, DocumentChanges(**changes))
-
-
 @dataclass(frozen=True)
 class Bills:
     """A rule "Bills" of `owner`'s space, which tells them of each document that gets the
@@ -82,7 +78,7 @@ class Bills:
 
     async def bill(self, document: Document, **changes: Any) -> None:
         """Give `document` the contact, and whatever else `changes` says."""
-        await changed(self.r, self.owner, document, contact_id=self.acme.id, **changes)
+        await self.r.change(self.owner, document, contact_id=self.acme.id, **changes)
 
     async def told(self) -> list[PushMessage]:
         return await told(self.r.world, self.service, self.sender)
@@ -185,7 +181,7 @@ async def test_the_limit_of_kept_notifications_holds_for_each_rule(
 
     await s.bill(documents[0])
     for number, document in enumerate(documents[1:]):
-        await changed(s.r, s.owner, document, contact_id=bank.id, title=f"Bank {number}")
+        await s.r.change(s.owner, document, contact_id=bank.id, title=f"Bank {number}")
 
     messages = {message.params["rule"]: message for message in await s.told()}
     assert set(messages) == {"Bills", "Bank"}
@@ -259,7 +255,7 @@ async def test_notifications_kept_for_a_person_deactivated_meanwhile_are_dropped
     )
     service, sender = await listening(r, bob)
     document = await r.arrive(owner, space=space.id)
-    await changed(r, owner, document, contact_id=acme.id)
+    await r.change(owner, document, contact_id=acme.id)
     async with world.uow() as uow:
         kept = await uow.push_preferences.find(bob.id)
     assert kept is not None
@@ -299,7 +295,7 @@ async def test_without_titles_neither_the_rule_nor_its_words_show(world: World) 
 
     await s.bill(one)
     (alone,) = await s.told()
-    await changed(s.r, s.owner, one, contact_id=None)
+    await s.r.change(s.owner, one, contact_id=None)
     await s.bill(one)
     await s.bill(two)
     (both,) = await s.told()
@@ -341,7 +337,7 @@ async def test_a_person_by_name_who_may_not_read_the_document_is_skipped(world: 
     await r.deactivate(gone)
     document = await r.arrive(owner)
 
-    await changed(r, owner, document, contact_id=acme.id)
+    await r.change(owner, document, contact_id=acme.id)
 
     before = len(sender.sent)
     (message,) = await told(world, service, sender)
@@ -454,7 +450,7 @@ async def test_the_editors_of_a_space_are_notified_and_its_readers_are_not(world
     service, sender = await listening(r, john, erika)
     document = await r.arrive(john, space=space.id)
 
-    await changed(r, john, document, contact_id=acme.id)
+    await r.change(john, document, contact_id=acme.id)
 
     before = len(sender.sent)
     (message,) = await told(world, service, sender)
@@ -477,7 +473,7 @@ async def test_who_lost_the_space_before_the_notification_goes_gets_none(world: 
     )
     service, sender = await listening(r, erika)
     document = await r.arrive(john, space=space.id)
-    await changed(r, john, document, contact_id=acme.id)
+    await r.change(john, document, contact_id=acme.id)
     [notice] = await told_in_log(r, document, Node.APPLY_RULES)
     assert notice["to"] == [str(erika.id)]
 
@@ -538,7 +534,7 @@ async def test_who_has_no_device_is_not_told_and_not_named(world: World) -> None
     service, sender = await listening(r, john)
     document = await r.arrive(john, space=space.id)
 
-    await changed(r, john, document, contact_id=acme.id)
+    await r.change(john, document, contact_id=acme.id)
 
     [notice] = await told_in_log(r, document, Node.APPLY_RULES)
     assert (notice["to"], notice["skipped"]) == ([str(john.id)], [])
@@ -552,7 +548,7 @@ async def test_one_document_a_rule_notifies_twice_in_a_minute_counts_once(world:
     document = await s.r.arrive(s.owner)
 
     await s.bill(document, title="First")
-    await changed(s.r, s.owner, document, contact_id=None)
+    await s.r.change(s.owner, document, contact_id=None)
     await s.bill(document, title="Second")
 
     (message,) = await s.told()

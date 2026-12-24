@@ -278,9 +278,7 @@ async def test_change_rules_that_file_it_run_the_target_s_rules(world: World) ->
     )
     document = await rules.arrive(john)
     assert document.lane is Lane.GREEN
-    await rules.documents.change_metadata(
-        Actor(john.id), document.id, DocumentChanges(contact_id=utility.id)
-    )
+    await rules.change(john, document, contact_id=utility.id)
     changed = await rules.world.reload(document)
     assert changed.space_id == shared.id
     assert tag.id in changed.tag_ids

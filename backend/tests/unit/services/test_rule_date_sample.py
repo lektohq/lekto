@@ -9,7 +9,6 @@ import pytest
 
 from lekto.core.domain.date_trigger import Bound, DateBase, DateTrigger
 from lekto.core.domain.dates import End, Shift, Unit
-from lekto.core.domain.documents import DocumentChanges
 from lekto.core.domain.errors import NotFoundError, ValidationError
 from lekto.core.domain.fields import FieldDefinition, FieldType
 from lekto.core.domain.ids import DocumentId, FieldId, SpaceId
@@ -173,9 +172,7 @@ async def test_it_looks_a_hundred_years_ahead_and_back(world: World) -> None:
         date(2061, 3, 15),
         False,
     )
-    await r.documents.change_metadata(
-        Actor(owner.id), far.id, DocumentChanges(document_date=date(1960, 3, 15))
-    )
+    await r.change(owner, far, document_date=date(1960, 3, 15))
     # A day at the end of a year: the windows before it reach none.
     retention = DateTrigger(
         base=DateBase.DOCUMENT_DATE, shift=Shift(10, Unit.YEARS), end_of=End.YEAR

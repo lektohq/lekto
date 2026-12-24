@@ -124,9 +124,7 @@ async def test_a_date_changed_to_later_runs_again_and_one_before_the_window_neve
     passed = await r.dated(owner, notice, date(2026, 10, 1))  # before the rule was saved
 
     await r.run_on(date(2026, 10, 7))
-    await r.documents.change_metadata(
-        Actor(owner.id), moved.id, DocumentChanges(fields={notice.id: date(2026, 10, 9)})
-    )
+    await r.change(owner, moved, fields={notice.id: date(2026, 10, 9)})
     await r.run_on(date(2026, 10, 8))
     await r.run_on(date(2026, 10, 9))
     assert [entry["dates"][0]["reached"] for entry in await date_entries(r, moved)] == [  # type: ignore[index]
@@ -437,9 +435,7 @@ async def test_a_date_set_after_the_run_to_the_day_of_the_run_sets_the_rule_off_
     await global_by_date(r, before(notice, 0), add_tags((await r.tag("due")).id))
     document = await r.dated(owner, notice, date(2026, 10, 20))
     await r.run_on(date(2026, 10, 7))
-    await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(fields={notice.id: date(2026, 10, 7)})
-    )
+    await r.change(owner, document, fields={notice.id: date(2026, 10, 7)})
     assert await date_entries(r, document) == []
 
     await r.run_on(date(2026, 10, 8))
@@ -626,9 +622,7 @@ async def test_the_dry_run_names_a_document_whose_date_moved_to_another_day_that
     document = await r.dated(owner, notice, date(2026, 10, 7))
     await r.run_on(date(2026, 10, 7))
     assert len(await date_entries(r, document)) == 1
-    await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(fields={notice.id: date(2026, 10, 5)})
-    )
+    await r.change(owner, document, fields={notice.id: date(2026, 10, 5)})
 
     preview = await r.applications.preview(Actor(owner.id), rule.id)
 
@@ -830,9 +824,7 @@ async def test_a_condition_that_holds_only_the_day_after_does_not_set_the_rule_o
     document = await r.dated(owner, notice, date(2026, 10, 7))
 
     await r.run_on(date(2026, 10, 7))  # the document has not the tag on its day
-    await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(tag_ids=frozenset({tag.id}))
-    )
+    await r.change(owner, document, tag_ids=frozenset({tag.id}))
     await r.run_on(date(2026, 10, 8))
 
     assert await date_entries(r, document) == []
@@ -845,9 +837,7 @@ async def test_a_value_a_person_set_stays_when_the_day_comes(world: World) -> No
     notice = await r.field("Cancellable by")
     await global_by_date(r, before(notice, 0), SetTitle("Due {{ trigger.day }}"))
     document = await r.dated(owner, notice, date(2026, 10, 7))
-    await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(title="Our own title")
-    )
+    await r.change(owner, document, title="Our own title")
 
     await r.run_on(date(2026, 10, 7))
 
@@ -918,13 +908,11 @@ async def test_the_dates_of_today_send_date_reached(world: World) -> None:
     due = await r.field("Due")
     term = await r.field("Term", FieldType.PERIOD)
     document = await r.dated(owner, due, date(2026, 10, 7))
-    await r.documents.change_metadata(
-        Actor(owner.id),
-        document.id,
-        DocumentChanges(
-            document_date=date(2026, 10, 8),
-            fields={term.id: Period(date(2026, 10, 8), date(2026, 10, 9))},
-        ),
+    await r.change(
+        owner,
+        document,
+        document_date=date(2026, 10, 8),
+        fields={term.id: Period(date(2026, 10, 8), date(2026, 10, 9))},
     )
 
     await r.run_on(date(2026, 10, 7))
@@ -965,9 +953,7 @@ async def test_a_date_set_after_the_run_to_its_day_sends_date_reached_with_the_n
     due = await r.field("Due")
     await r.run_on(date(2026, 10, 7))
     document = await r.dated(owner, due, date(2026, 10, 7))  # after the run, its day
-    await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(document_date=date(2026, 10, 7))
-    )
+    await r.change(owner, document, document_date=date(2026, 10, 7))
 
     await r.run_on(date(2026, 10, 8))
 
@@ -984,13 +970,9 @@ async def test_a_second_date_of_the_document_on_a_day_sent_sends_date_reached_wi
     owner = await world.user()
     due = await r.field("Due")
     document = await r.arrive(owner)
-    await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(document_date=date(2026, 10, 7))
-    )
+    await r.change(owner, document, document_date=date(2026, 10, 7))
     await r.run_on(date(2026, 10, 7))
-    await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(fields={due.id: date(2026, 10, 7)})
-    )
+    await r.change(owner, document, fields={due.id: date(2026, 10, 7)})
 
     await r.run_on(date(2026, 10, 8))
 

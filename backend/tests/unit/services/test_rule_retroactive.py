@@ -8,7 +8,6 @@ from types import SimpleNamespace
 import pytest
 
 from lekto.core.domain import evidence, rule_conditions
-from lekto.core.domain.documents import DocumentChanges
 from lekto.core.domain.errors import (
     ConcurrencyError,
     NotFoundError,
@@ -71,9 +70,7 @@ async def test_the_preview_lists_changes_and_the_job_applies_the_pinned_version(
     second = await r.arrive(owner, filename="Second.pdf")
     third = await r.arrive(owner, filename="Third.pdf")
     for document, title in ((first, "Mine 1"), (second, "Mine 2")):
-        await r.documents.change_metadata(
-            Actor(owner.id), document.id, DocumentChanges(title=title)
-        )
+        await r.change(owner, document, title=title)
     await r.arrive(other)
     await r.pipeline().receive(Actor(owner.id), incoming_pdf(), filename="Busy.pdf")  # processing
     rule = await r.personal_rule(
@@ -151,9 +148,7 @@ async def test_the_dry_run_looks_only_at_documents_the_conditions_leave(
     ):
         document = await r.arrive(owner, text=text, filename=f"{name}.pdf")
         contact_id = None if contact is None else contact.id
-        await r.documents.change_metadata(
-            Actor(owner.id), document.id, DocumentChanges(contact_id=contact_id)
-        )
+        await r.change(owner, document, contact_id=contact_id)
         arrived[name] = document.id
     securities = Condition(field=ConditionField.TEXT, op=Operator.CONTAINS, value="Securities")
     rule = await r.personal_rule(

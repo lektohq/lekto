@@ -175,9 +175,7 @@ async def test_a_change_rule_sends_once_the_change_is_stored(world: World) -> No
         webhook.id
     ]
     assert sent(world) == []  # a preview sends nothing
-    await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(tag_ids=frozenset({tag.id}))
-    )
+    await r.change(owner, document, tag_ids=frozenset({tag.id}))
     assert [payload["document_id"] for payload in sent(world)] == [str(document.id)]
 
 

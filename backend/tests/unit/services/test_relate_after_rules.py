@@ -8,7 +8,7 @@ from datetime import date
 
 import pytest
 
-from lekto.core.domain.documents import Document, DocumentChanges
+from lekto.core.domain.documents import Document
 from lekto.core.domain.ids import ContactId, DocumentTypeId, FieldId, TagId, new_id
 from lekto.core.domain.jobs import JobStatus
 from lekto.core.domain.rights import Actor
@@ -69,9 +69,7 @@ async def test_a_change_rule_after_a_person_s_change(world: World) -> None:
     before = waiting_relates(r, document)
 
     # The person sets a tag alone; the rule sets the type.
-    await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(tag_ids=frozenset({tag.id}))
-    )
+    await r.change(owner, document, tag_ids=frozenset({tag.id}))
 
     assert (await r.world.reload(document)).document_type_id == invoice
     assert waiting_relates(r, document) == before + 1

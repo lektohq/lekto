@@ -33,6 +33,7 @@ from tests.unit.services.rules_support import (
     contact_is,
     definition,
     has_tag,
+    reported,
     rule_world,
 )
 from tests.unit.services.support import World
@@ -41,11 +42,6 @@ from tests.unit.services.support import World
 def applied(change: MetadataChange) -> list[str]:
     assert change.rules is not None
     return [effect.field for effect in change.rules.plan.effects]
-
-
-def reported(change: MetadataChange) -> list[Note]:
-    assert change.rules is not None
-    return [note for report in change.rules.plan.reports for note in report.notes]
 
 
 async def test_a_change_rule_acts_when_it_starts_to_hold(world: World) -> None:
@@ -62,15 +58,11 @@ async def test_a_change_rule_acts_when_it_starts_to_hold(world: World) -> None:
     document = await r.arrive(owner)
     assert (document.tag_ids, document.title) == (set(), "scan")  # not on arrival
 
-    change = await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(contact_id=beta.id)
-    )
+    change = await r.change(owner, document, contact_id=beta.id)
     assert change.rules is not None and change.rules.plan.reports == []
 
     # The person's title wins over the rule's; the rule's tag is set.
-    change = await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(contact_id=acme.id, title="Mine")
-    )
+    change = await r.change(owner, document, contact_id=acme.id, title="Mine")
     assert applied(change) == ["tags"]
     assert reported(change) == [
         Note("title", NoteKind.OVERRULED, because(ReasonCode.PERSON_DECIDED_FIELD))
@@ -90,22 +82,14 @@ async def test_a_change_rule_acts_when_it_starts_to_hold(world: World) -> None:
     }
 
     # It held before: another change does not apply it again.
-    change = await r.documents.change_metadata(
-        Actor(owner.id),
-        document.id,
-        DocumentChanges(document_date=date(2026, 3, 1), tag_ids=frozenset()),
-    )
+    change = await r.change(owner, document, document_date=date(2026, 3, 1), tag_ids=frozenset())
     assert change.rules is not None and change.rules.plan.reports == []
     assert (await r.world.reload(document)).tag_ids == set()
 
     # Once it stops holding, it can start to hold again; the tag the person removed stays
     # removed.
-    await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(contact_id=None)
-    )
-    change = await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(contact_id=acme.id)
-    )
+    await r.change(owner, document, contact_id=None)
+    change = await r.change(owner, document, contact_id=acme.id)
     assert change.rules is not None and len(change.rules.plan.reports) == 1
     assert Note(
         "tags", NoteKind.OVERRULED, because(ReasonCode.TAG_REMOVED_BY_PERSON, tag=tag.name)
@@ -121,11 +105,9 @@ async def test_a_change_rule_keeps_what_the_person_decided_earlier(world: World)
         owner, definition("ACME", contact_is(acme.id), SetTitle("ACME bill"), triggers=CHANGE)
     )
     document = await r.arrive(owner)
-    await r.documents.change_metadata(Actor(owner.id), document.id, DocumentChanges(title="Mine"))
+    await r.change(owner, document, title="Mine")
 
-    change = await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(contact_id=acme.id)
-    )
+    change = await r.change(owner, document, contact_id=acme.id)
 
     assert applied(change) == []
     assert reported(change) == [
@@ -159,9 +141,7 @@ async def test_nothing_turns_yellow_on_a_change(world: World) -> None:
         definition("Audit", paid_now, ForceReview("audit"), add_tags(seen.id), triggers=CHANGE)
     )
 
-    change = await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(tag_ids=frozenset({paid.id}))
-    )
+    change = await r.change(owner, document, tag_ids=frozenset({paid.id}))
 
     kinds = {(note.field, note.kind) for note in reported(change)}
     assert kinds == {
@@ -198,11 +178,7 @@ async def test_tags_the_person_sets_in_the_change_are_trusted(world: World) -> N
     )
 
     # The person sets contact and tags; the tag the model proposed is now theirs.
-    change = await r.documents.change_metadata(
-        Actor(owner.id),
-        document.id,
-        DocumentChanges(contact_id=acme.id, tag_ids=frozenset({tax.id})),
-    )
+    change = await r.change(owner, document, contact_id=acme.id, tag_ids=frozenset({tax.id}))
 
     assert reported(change) == []
     assert change.document.space_id == shared.id
@@ -220,9 +196,7 @@ async def test_change_rules_wait_until_processing_is_complete(world: World) -> N
     document = await r.arrive(owner)
     assert document.lane is Lane.YELLOW
 
-    change = await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(contact_id=acme.id)
-    )
+    change = await r.change(owner, document, contact_id=acme.id)
 
     assert change.rules is None
     assert change.document.tag_ids == set()
@@ -246,13 +220,9 @@ async def test_rules_do_not_set_each_other_off(world: World) -> None:
     )
     document = await r.arrive(owner)
 
-    change = await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(contact_id=acme.id)
-    )
+    change = await r.change(owner, document, contact_id=acme.id)
     assert applied(change) == ["tags"]
-    change = await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(title="X")
-    )
+    change = await r.change(owner, document, title="X")
     assert change.rules is not None and change.rules.plan.reports == []
 
     stored = await r.world.reload(document)
@@ -282,9 +252,7 @@ async def test_an_editor_sets_off_the_rules_of_the_space(world: World) -> None:
     )
     document = await r.arrive(owner, space=shared.id)
 
-    change = await r.documents.change_metadata(
-        Actor(editor.id), document.id, DocumentChanges(contact_id=acme.id)
-    )
+    change = await r.change(editor, document, contact_id=acme.id)
 
     assert change.rules is not None  # the rules' report is for the editors
     assert change.access is SpaceRole.EDIT
@@ -378,13 +346,9 @@ async def test_a_rule_on_a_contact_group_acts_for_a_contact_in_a_group_below(
         owner, definition("Insurers", in_group, add_tags(tag.id), title, triggers=CHANGE)
     )
     document = await r.arrive(owner)
-    change = await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(contact_id=other.id)
-    )
+    change = await r.change(owner, document, contact_id=other.id)
     assert change.rules is not None and change.rules.plan.reports == []
-    change = await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(contact_id=nord.id)
-    )
+    change = await r.change(owner, document, contact_id=nord.id)
     assert sorted(applied(change)) == ["tags", "title"]
     stored = await r.world.reload(document)
     assert (stored.tag_ids, stored.title) == ({tag.id}, "Nord (Health insurer)")

@@ -103,12 +103,8 @@ async def test_a_change_of_the_contact_by_a_person_runs_the_rules_on_the_topic_l
     sued = await service.create_contact(Actor(r.admin.id), "Süd", topic_ids=[work.id])
     await r.personal_rule(owner, definition("Süd at work", contact_is(sued.id), SetTopic(work.id)))
     document = await r.arrive(owner)
-    await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(contact_id=nord.id)
-    )
-    change = await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(contact_id=sued.id)
-    )
+    await r.change(owner, document, contact_id=nord.id)
+    change = await r.change(owner, document, contact_id=sued.id)
     assert change.document.topic_id == work.id
 
 
@@ -129,9 +125,7 @@ async def test_a_topic_the_contact_change_cleared_is_no_decision_of_the_person(
     await r.personal_rule(owner, definition("Süd at work", contact_is(sued.id), SetTopic(work.id)))
     document = await r.arrive(owner, classify=Classifies(contact=nord.id, topic=health.id))
     assert document.topic_id == health.id
-    change = await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(contact_id=sued.id)
-    )
+    change = await r.change(owner, document, contact_id=sued.id)
     assert change.document.topic_id == work.id
     entry = (await r.rule_entries(document, RULES_CHANGE))[-1]
     assert (entry.result.input["changed"], entry.result.input["corrected"]) == (
@@ -139,13 +133,9 @@ async def test_a_topic_the_contact_change_cleared_is_no_decision_of_the_person(
         ["contact"],
     )
     # Given by the person, the topic is theirs: the rule is overruled.
-    cleared = await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(contact_id=nord.id, topic_id=None)
-    )
+    cleared = await r.change(owner, document, contact_id=nord.id, topic_id=None)
     assert cleared.document.topic_id is None
-    again = await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(contact_id=sued.id)
-    )
+    again = await r.change(owner, document, contact_id=sued.id)
     assert again.document.topic_id is None
     assert ("topic", "overruled") in notes(
         (await r.rule_entries(document, RULES_CHANGE))[-1].result.output
@@ -201,17 +191,13 @@ async def test_a_rule_keeps_the_topic_a_person_chose(world: World) -> None:
     )
     document = await r.arrive(owner)
     assert document.contact_id == nord.id
-    change = await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(topic_id=work.id)
-    )
+    change = await r.change(owner, document, topic_id=work.id)
     assert (change.document.contact_id, change.document.topic_id) == (nord.id, work.id)
     assert ("contact", "overruled") in notes(
         (await r.rule_entries(document, RULES_CHANGE))[-1].result.output
     )
     # A contact that enables it is set (when the condition comes true again); the topic stays.
     await service.change_contact(Actor(r.admin.id), sued.id, topic_ids=[work.id])
-    await r.documents.change_metadata(Actor(owner.id), document.id, DocumentChanges(topic_id=None))
-    again = await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(topic_id=work.id)
-    )
+    await r.change(owner, document, topic_id=None)
+    again = await r.change(owner, document, topic_id=work.id)
     assert (again.document.contact_id, again.document.topic_id) == (sued.id, work.id)

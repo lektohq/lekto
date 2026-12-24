@@ -11,7 +11,6 @@ import pytest
 from lekto.adapters.outbound.regex import RegexPatternMatcher
 from lekto.core.domain.date_trigger import DateBase, DateTrigger
 from lekto.core.domain.dates import End, Shift, Unit
-from lekto.core.domain.documents import DocumentChanges
 from lekto.core.domain.errors import (
     ConflictError,
     NotFoundError,
@@ -741,9 +740,7 @@ async def test_the_preview_of_a_rule_by_date_sees_the_day_the_document_reaches(
     owner = await world.user()
     notice = await r.field("Cancellable by", FieldType.DATE)
     dated = await r.arrive(owner)
-    await r.documents.change_metadata(
-        Actor(owner.id), dated.id, DocumentChanges(fields={notice.id: date(2027, 1, 20)})
-    )
+    await r.change(owner, dated, fields={notice.id: date(2027, 1, 20)})
     undated = await r.arrive(owner)
     trigger = DateTrigger(base=DateBase.FIELD, field_id=notice.id, shift=Shift(-14, Unit.DAYS))
     template = "{{ trigger.date }}: {{ trigger.day | date: '%d.%m.%Y' }} ({{ trigger.reached }})"

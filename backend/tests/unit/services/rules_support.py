@@ -24,6 +24,7 @@ from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.master_data import Contact, DocumentType, Tag
 from lekto.core.domain.pipeline import Node, NodeRun
 from lekto.core.domain.rights import Actor
+from lekto.core.domain.rule_planner import Note
 from lekto.core.domain.rules import (
     Action,
     AddTags,
@@ -40,7 +41,7 @@ from lekto.core.domain.rules import (
 from lekto.core.domain.spaces import Space
 from lekto.core.domain.users import Role, User
 from lekto.core.services._executors import NodeExecutor
-from lekto.core.services.documents import DocumentService
+from lekto.core.services.documents import DocumentService, MetadataChange
 from lekto.core.services.pipeline import MetadataResult, PipelineService
 from lekto.core.services.rules import RuleService
 from lekto.core.services.rules.dates import DateRules
@@ -293,6 +294,12 @@ class RuleWorld:
             owner, pipeline=pipeline, text=text, filename=filename, space=space
         )
 
+    async def change(self, user: User, document: Document, **changes: Any) -> MetadataChange:
+        """`user` changes `document`: the fields of `DocumentChanges`."""
+        return await self.documents.change_metadata(
+            Actor(user.id), document.id, DocumentChanges(**changes)
+        )
+
     async def apply(self, user: User, rule: Rule, *documents: Document) -> None:
         """`user` applies the rule's first version to documents that are there."""
         ids = [document.id for document in documents]
@@ -310,10 +317,7 @@ class RuleWorld:
         """A document of `owner` (in `space`, else their personal one), processed, whose
         `field` holds `value`."""
         document = await self.arrive(owner, space=space)
-        await self.documents.change_metadata(
-            Actor(owner.id), document.id, DocumentChanges(fields={field.id: value})
-        )
-        return await self.world.reload(document)
+        return (await self.change(owner, document, fields={field.id: value})).document
 
     async def log(self, document: Document) -> list[NodeRun]:
         async with self.world.uow() as uow:
@@ -332,6 +336,12 @@ class RuleWorld:
 
 async def rule_world(world: World) -> RuleWorld:
     return RuleWorld(world, await world.user(role=Role.ADMIN))
+
+
+def reported(change: MetadataChange) -> list[Note]:
+    """The notes of the rules `change` ran."""
+    assert change.rules is not None
+    return [note for report in change.rules.plan.reports for note in report.notes]
 
 
 def reports(output: JsonObject) -> list[JsonObject]:
