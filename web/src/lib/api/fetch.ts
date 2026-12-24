@@ -1,11 +1,15 @@
 /**
  * The `fetch` of the API client: cookies of this site, the CSRF header on every change, one
- * retry when the CSRF token went stale, and a hook for an expired sign-in.
+ * retry when the CSRF token went stale, and hooks for an expired sign-in and a right the user
+ * does not hold.
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-app.md`.
  */
 
 import { BASE_API } from '#lib/api/base.ts';
+import type { components } from '#lib/api/schema.ts';
+
+type ReasonCode = components['schemas']['ReasonCode'];
 
 export const CSRF_HEADER = 'X-CSRF-Token';
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -22,6 +26,9 @@ export interface SessionHooks {
 	refreshCsrfToken(): Promise<string | null>;
 	/** The session ended or never existed: sign in again. */
 	unauthorized(): void;
+	/** The user does not hold the right of a call: what the app knows of their rights may be
+	 * old. */
+	rightRefused(): void;
 }
 
 let hooks: SessionHooks | null = null;
@@ -40,17 +47,19 @@ function isSignIn(url: string): boolean {
 }
 
 /** The reason the API gives for a change without the session's current token. */
-const CSRF_MISSING = 'csrf_missing';
+const CSRF_MISSING: ReasonCode = 'csrf_missing';
+/** The reasons for a call only a role's right or an admin may make. */
+const RIGHT_REFUSED: ReadonlySet<unknown> = new Set<ReasonCode>(['right_missing', 'admins_only']);
 
-/** Whether the API refused a change for its token, by the reason's code
+/** The code of the reason why the API refused a call (403), if it gives one
  * (.knowledge/architecture/reasons-with-codes.md). */
-async function isStaleCsrf(response: Response): Promise<boolean> {
-	if (response.status !== 403) return false;
+async function refusalOf(response: Response): Promise<unknown> {
+	if (response.status !== 403) return undefined;
 	try {
 		const body = (await response.clone().json()) as { reason?: { code?: unknown } | null } | null;
-		return body?.reason?.code === CSRF_MISSING;
+		return body?.reason?.code;
 	} catch {
-		return false;
+		return undefined;
 	}
 }
 
@@ -71,10 +80,15 @@ export async function apiFetch(input: Request): Promise<Response> {
 	// A copy for the retry.
 	const retry = isChange(request.method) ? request.clone() : null;
 	let response = await fetch(withCsrf(request, hooks?.csrfToken() ?? null));
-	if (retry && hooks && (await isStaleCsrf(response))) {
+	let refusal = await refusalOf(response);
+	if (retry && hooks && refusal === CSRF_MISSING) {
 		const token = await hooks.refreshCsrfToken();
-		if (token) response = await fetch(withCsrf(retry, token));
+		if (token) {
+			response = await fetch(withCsrf(retry, token));
+			refusal = await refusalOf(response);
+		}
 	}
+	if (RIGHT_REFUSED.has(refusal)) hooks?.rightRefused();
 	if (response.status === 401 && !isSignIn(request.url)) hooks?.unauthorized();
 	return response;
 }

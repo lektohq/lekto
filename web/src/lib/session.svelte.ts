@@ -143,8 +143,8 @@ let connected: SessionEvents | null = null;
 let rechecking: Promise<void> | null = null;
 
 /**
- * Ask the server anew who is signed in. The app asks when the tab comes to the front again and
- * when the event stream reconnects. Another user than before: start afresh (`replaced`); no
+ * Ask the server anew who is signed in. The app asks when the tab comes to the front again,
+ * when the event stream reconnects and when the API refuses a call for a right. Another user than before: start afresh (`replaced`); no
  * session any more: sign in again (`unauthorized`); the same user with another role or name: the
  * app follows. Without an answer nothing changes; the next occasion asks again.
  */
@@ -188,6 +188,8 @@ export function connectSession({ unauthorized, replaced }: SessionEvents): void 
 		unauthorized: () => {
 			session.clear();
 			unauthorized();
-		}
+		},
+		// A right taken from the user meanwhile: the app stops offering what it allowed.
+		rightRefused: () => void recheckSession()
 	});
 }

@@ -266,6 +266,26 @@ describe('asking anew who is signed in', () => {
 		expect(events.replaced).toHaveBeenCalledTimes(1);
 	});
 
+	it('follows a right taken away, once the API refuses a call for it', async () => {
+		fetchMock.mockResolvedValueOnce(json(meOf({ rights: ['manage:intake', 'manage:tags'] })));
+		await session.load();
+		expect(session.may('manage:intake')).toBe(true);
+		const right = 'manage:intake';
+		fetchMock
+			.mockResolvedValueOnce(
+				json({ status: 403, reason: { code: 'right_missing', params: { right } } }, 403)
+			)
+			.mockResolvedValueOnce(json(meOf({ rights: ['manage:tags'] })));
+
+		const { response } = await api.GET('/api/v1/mailboxes');
+
+		expect(response.status).toBe(403);
+		await vi.waitFor(() => expect(session.may('manage:intake')).toBe(false));
+		expect(session.may('manage:tags')).toBe(true);
+		expect(fetchMock).toHaveBeenCalledTimes(3);
+		expect(events.replaced).not.toHaveBeenCalled();
+	});
+
 	it('tells no one when nobody was signed in before', async () => {
 		fetchMock.mockResolvedValueOnce(me('jane', 'one'));
 

@@ -72,7 +72,7 @@ async def list_webhooks(
         "not widen them). A signed webhook's answer holds the secret, shown only once. A user "
         "has at most as many webhooks as `LEKTO_WEBHOOK_MAX_PER_USER` allows (409). Created "
         "through an API token, it goes with the token: revoking the token deletes it. An "
-        "address that is not public needs, through a token, `admin:private_webhooks`."
+        "address that is not public needs, through a token, `manage:private_webhooks`."
     ),
     response_model=WebhookCreated,
     responses=problem_responses(401, 403, 409, 422),

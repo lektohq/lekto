@@ -7,6 +7,7 @@ from typing import Any
 from lekto.adapters.inbound.limits import MAX_SELECTED, in_words
 from lekto.composition.openapi import main, openapi_document, render
 from lekto.core.domain.inbox import DONE_PERIOD
+from lekto.core.domain.rights import ADMIN_RIGHTS, ROLE_RIGHTS, TokenRight
 from lekto.core.services.places import PLACES
 from lekto.core.services.stream import LIMIT as STREAM_LIMIT
 
@@ -69,6 +70,22 @@ def test_the_published_document_tells_what_not_who_or_when() -> None:
     text = render(openapi_document())
     found = re.findall(r"\b\d{1,2}\.\d{1,2}\.20\d\d\b|issue #\d+|\.knowledge/", text)
     assert not found, found
+
+
+def test_the_descriptions_name_only_rights_there_are() -> None:
+    """A right renamed or taken out changes the texts that name it."""
+    areas = "|".join(sorted({right.value.partition(":")[0] for right in TokenRight} | {"admin"}))
+    text = render(openapi_document())
+    named = set(re.findall(rf"`((?:{areas}):[a-z_]+)`", text))
+    unknown = named - {right.value for right in TokenRight}
+    assert not unknown, f"no rights (any more): {sorted(unknown)}"
+    info: Any = openapi_document()["info"]
+    lacks = {
+        right.value
+        for right in ADMIN_RIGHTS | ROLE_RIGHTS
+        if f"`{right.value}`" not in info["description"]
+    }
+    assert not lacks, f"the description of the API lacks {sorted(lacks)}"
 
 
 def _texts(schema: dict[str, Any]) -> list[dict[str, Any]]:

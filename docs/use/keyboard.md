@@ -35,7 +35,7 @@ new document as seen; **Mark as new** undoes it.
 | `G` then `S` | **Spaces** |
 | `G` then `R` | **Rules** |
 | `G` then `W` | **Webhooks** |
-| `G` then `M` | **Master data** (admins) |
+| `G` then `M` | **Master data** (who may create master data) |
 | `G` then `U` | **Users** (admins) |
 
 Press the second key within a second and a half after `G`; `Esc` lets go of `G`.

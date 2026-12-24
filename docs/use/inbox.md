@@ -10,9 +10,9 @@ have seen it.
 | Tab | Holds |
 | --- | --- |
 | **All** | everything open |
+| **New** | green documents you have not opened yet |
 | **Review** | yellow documents, where Lekto is unsure about something, and documents a rule put up for review |
 | **Action needed** | red documents: a step failed, or something is missing |
-| **New** | green documents you have not opened yet |
 | **Processing** | documents being processed |
 | **Done** | what left your inbox in the last 14 days, and how: confirmed by whom, or seen by whom |
 

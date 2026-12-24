@@ -86,11 +86,18 @@ from lekto.core.domain.mail_traits import MAX_KEYWORD, MAX_MAIL_TEXT
 from lekto.core.domain.names import LEGAL_FORMS
 from lekto.core.domain.reasons import Action, Thing
 from lekto.core.domain.reasons import catalog as reasons_catalog
+from lekto.core.domain.rights import ADMIN_RIGHTS, ROLE_RIGHTS, TokenRight
 from lekto.core.domain.rules import MAX_PATTERN
 from lekto.core.domain.text_match import MAX_STARS
 from lekto.core.ports.wakeup import Channel
 
 __all__ = ["PREFIX", "create_app"]
+
+
+def _named(rights: frozenset[TokenRight]) -> str:
+    """The names of `rights`, in the order of the core."""
+    return ", ".join(f"`{right.value}`" for right in TokenRight if right in rights)
+
 
 DESCRIPTION = f"""\
 Lekto is a headless document management system; this API is the only way in.
@@ -105,22 +112,31 @@ endpoint needs one of them (401 without), except health, the sign-in endpoints (
 
 An API token carries rights: the read and write right of each area (`documents`,
 `master_data`, `rules`, `spaces`, `webhooks`, `lenses`, `push`, `system`), `documents:upload`,
-`documents:count` (the numbers alone), and for an admin's token the admin rights one by one
-(`admin:count_all`, `admin:documents_all`, `admin:mailboxes`, `admin:private_webhooks`,
-`admin:manage`), which count only while the user is an active admin. Each operation names the
-right it needs as `x-right` (`any`: every token; `session`: no token); without it a token gets
-403 (`token_lacks_right`). The presets `read`, `read_write` and `upload` give a token the rights
-it had as a scope (`POST /auth/tokens`).
+`documents:count` (the numbers alone).
+
+Beyond the areas, a role gives its users rights, and an admin holds them all:
+{_named(ROLE_RIGHTS)}. What only an admin may is split into rights for an admin's token:
+{_named(ADMIN_RIGHTS)}. A token takes only those its user holds when it is created, and they
+count only while the user still holds them (403 `right_missing`, `admins_only`). They work
+together with the right of the area: changing a contact takes `manage:contacts` and
+`master_data:write`.
+
+Each operation names the right of its area as `x-right` (`any`: every token; `session`: no
+token), and in its description the right of a role or of an admin it needs beside it; without
+them a token gets 403 (`token_lacks_right`). The presets `read`, `read_write` and `upload` give
+a token the rights it had as a scope (`POST /auth/tokens`).
 
 A session is needed, and a token gets 403, for the own account (profile, password, sessions,
 TOTP, API tokens, provider links) and, for admins, for creating a user with a password or the
-role admin, resetting a user's sign-in and deleting a user. Documents and spaces the caller may
+role admin, resetting a user's sign-in, deleting and restoring a user, and making, changing and
+deleting a role. Documents and spaces the caller may
 not see are "not found" (404), the same as ones that do not exist.
 
 The same services are available to AI clients over MCP (Streamable HTTP, stateless) at
 `{MCP_PATH}`, with the same API tokens as bearer; it is not part of this OpenAPI document.
 Tools are named `<area>_<verb>` (such as `documents_search` or `inbox_confirm`); each needs the
-right of its area, a tool for admins also an admin right. `tools/list` names the tools the
+right of its area, a tool for admins also an admin right, one for a role the right the role
+gives. `tools/list` names the tools the
 caller may use.
 """
 
