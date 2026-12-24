@@ -42,6 +42,7 @@ from lekto.adapters.outbound.http_client.resolver import (
     pinned,
     system_resolver,
 )
+from lekto.adapters.outbound.imaging import decoders
 from lekto.adapters.outbound.logos.icons import Candidate, manifest_icons, page_icons, ranked
 from lekto.core.domain import media_types
 from lekto.core.domain.errors import LogoFetchError
@@ -62,7 +63,7 @@ IMAGES = frozenset({*media_types.LOGO_IMAGES, "image/vnd.microsoft.icon"})
 """What a logo is made from (`media_types.LOGO_IMAGES`), plus the other name of ICO."""
 _REDIRECTS = {301, 302, 303, 307, 308}
 _DOMAIN = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}")
-_IMAGE_FORMATS = ("PNG", "JPEG", "WEBP")
+_IMAGE_FORMATS = decoders(media_types.LOGO_UPLOADS)
 
 
 @dataclass(frozen=True)

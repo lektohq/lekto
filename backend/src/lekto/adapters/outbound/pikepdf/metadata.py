@@ -56,7 +56,7 @@ def _read(source: Path) -> FileMetadata:
     if kind == media_types.PDF:
         with opened_pdf(source) as pdf:
             return _read_pdf(pdf)
-    if kind in (media_types.JPEG, media_types.PNG, media_types.TIFF):
+    if kind in media_types.DOCUMENT_IMAGES:
         return _image(source)
     raise UnprocessableDocumentError(because(ReasonCode.FILE_NOT_PDF_OR_IMAGE))
 

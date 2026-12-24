@@ -40,7 +40,6 @@ from lekto.core.domain.errors import UnprocessableDocumentError
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.ports.composer import PageComposer, PageSource
 
-_IMAGES = (media_types.JPEG, media_types.PNG, media_types.TIFF)
 # How a page shows an EXIF orientation, turned clockwise; the others mirror the picture.
 _TURNS = {1: 0, 3: 180, 6: 90, 8: 270}
 _POINTS_PER_INCH = 72
@@ -60,7 +59,7 @@ def _count(source: PageSource) -> int:
     if source.media_type == media_types.PDF:
         with opened_pdf(source.path) as pdf:
             return len(pdf.pages)
-    if source.media_type in _IMAGES:
+    if source.media_type in media_types.DOCUMENT_IMAGES:
         try:
             with Image.open(source.path, formats=DOCUMENT_FORMATS) as image:
                 return int(getattr(image, "n_frames", 1))
@@ -110,7 +109,7 @@ def _as_pdf(source: PageSource) -> Iterator[pikepdf.Pdf]:
     if source.media_type == media_types.PDF:
         with opened_pdf(source.path) as pdf:
             yield pdf
-    elif source.media_type in _IMAGES:
+    elif source.media_type in media_types.DOCUMENT_IMAGES:
         with _image_pdf(source.path) as pdf:
             yield pdf
     else:

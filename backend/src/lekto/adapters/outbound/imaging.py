@@ -6,9 +6,11 @@ page images, the vision model's).
 Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-images.md`."""
 
 import re
+from collections.abc import Iterable
 
 from PIL import Image
 
+from lekto.core.domain import media_types
 from lekto.core.domain.errors import UnprocessableDocumentError
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.ports.images import MAX_DOCUMENT_PIXELS
@@ -59,9 +61,23 @@ def _too_large(pixels: int) -> UnprocessableDocumentError:
     )
 
 
-DOCUMENT_FORMATS = ("JPEG", "PNG", "TIFF")
-"""The decoders a document's image is opened with (`Image.open(..., formats=...)`): those of the
-images Lekto takes (`media_types.SUPPORTED`), no other."""
+_DECODERS = {
+    media_types.JPEG: "JPEG",
+    media_types.PNG: "PNG",
+    media_types.TIFF: "TIFF",
+    media_types.WEBP: "WEBP",
+    media_types.ICO: "ICO",
+}
+
+
+def decoders(types: Iterable[str]) -> tuple[str, ...]:
+    """Pillow's names of the decoders for images of these media types: an untrusted image is
+    opened with them alone (`Image.open(..., formats=...)`)."""
+    return tuple(_DECODERS[media_type] for media_type in types)
+
+
+DOCUMENT_FORMATS = decoders(media_types.DOCUMENT_IMAGES)
+"""The decoders a document's image is opened with."""
 
 
 def flatten_on_white(image: Image.Image) -> Image.Image:
