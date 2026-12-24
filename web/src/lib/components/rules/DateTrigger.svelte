@@ -6,11 +6,13 @@
 	import Segmented from '#lib/components/Segmented.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.ts';
+	import * as Card from '#lib/components/ui/card/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { formatDate } from '#lib/i18n.ts';
 	import { latest } from '#lib/latest.ts';
 	import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
+	import { cn } from '#lib/utils.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		END_LABELS,
@@ -130,7 +132,7 @@
 	});
 </script>
 
-<div class={['flex flex-col gap-4 rounded-xl border bg-muted/40 p-3', rule && 'sm:ml-7']}>
+<Card.Root size="sm" tone="nested" class={cn('flex flex-col gap-4', rule && 'sm:ml-7')}>
 	<div class="grid gap-3 sm:grid-cols-[7rem_minmax(0,1fr)] sm:items-center">
 		<Field.Label for="{uid}-base">{m.rule_date_base()}</Field.Label>
 		<Select
@@ -209,4 +211,4 @@
 		</Alert.Root>
 		<p class="text-sm text-muted-foreground">{m.rule_date_hint()}</p>
 	{/if}
-</div>
+</Card.Root>

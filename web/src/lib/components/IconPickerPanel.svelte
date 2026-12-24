@@ -11,6 +11,7 @@
 	import { searchIcons } from '#lib/icons/search.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Eyebrow from '#lib/components/page/Eyebrow.svelte';
+	import * as Card from '#lib/components/ui/card/index.ts';
 
 	// The open part of the icon picker: the icons offered first by areas of life, and a search
 	// over every Lucide icon (their names, and the words of the ones offered first in either
@@ -74,7 +75,7 @@
 	</TipOption>
 {/snippet}
 
-<div id="{id}-panel" class="flex flex-col gap-3 rounded-xl border bg-card p-3">
+<Card.Root id="{id}-panel" size="sm" class="flex flex-col gap-3">
 	<SearchField bind:value={query} label={m.icon_search()} />
 	<!-- The arrows, Home and End bubble up from the tiles (buttons); the list takes no focus. -->
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -107,4 +108,4 @@
 			{/if}
 		</TipGroup>
 	</div>
-</div>
+</Card.Root>

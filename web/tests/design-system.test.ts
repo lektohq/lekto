@@ -11,6 +11,7 @@ import design from '../DESIGN.md?raw';
 import { buttonVariants } from '../src/lib/components/ui/button/button.svelte';
 import { OPERATIONS } from '../src/lib/token-rights.ts';
 import {
+	attributesOf,
 	carries,
 	classOf,
 	components,
@@ -1277,6 +1278,45 @@ describe('the design system (web/DESIGN.md)', () => {
 		expect(
 			offenders((source, path) => (TABS.test(path) ? line(source, /cardVariants\(/) : null))
 		).toEqual([]);
+	});
+
+	it('draws no card by hand', () => {
+		// "Cards": border and a card's radius on an element that is no control. What the section
+		// names as no card stands here with its reason; this list may only shrink.
+		const NO_CARD = new Set([
+			'/src/lib/components/CodeBlock.svelte', // the block itself
+			'/src/lib/components/IconPicker.svelte', // the frame of the chosen icon
+			'/src/lib/components/SecretField.svelte', // a value to copy, like a field
+			'/src/lib/components/TotpCard.svelte', // the frame of the QR code
+			'/src/lib/components/document/CandidateList.svelte', // the chosen row
+			'/src/lib/components/document/ProcessingGraph.svelte', // the panel of a step
+			'/src/lib/components/document/ProcessingTimeline.svelte', // the panel of a step
+			'/src/lib/components/templates/CodeEditor.svelte' // a field
+		]);
+		const PLAIN = 'div section article aside form figure ul ol li dl p span pre'.split(' ');
+		const card = (value: string) =>
+			/(?<![\w:-])border(?![\w-])/.test(value) &&
+			/(?<![\w:-])rounded-(?:lg|xl|2xl)(?![\w-])/.test(value) &&
+			!/(?<![\w:-])border-dashed(?![\w-])/.test(value);
+		const byHand = (source: string) => {
+			for (const element of elementsOf(source, ...PLAIN)) {
+				const own = attributesOf(element).find((attribute) => attribute.name === 'class');
+				if (!own) continue;
+				const { start, end } = own as { start?: number; end?: number };
+				const found = strings(source.slice(start, end)).find(card);
+				if (found) return found;
+			}
+			return null;
+		};
+		expect(byHand('<div class="flex rounded-xl border bg-card p-3"></div>')).not.toBeNull();
+		expect(byHand(`<ul class={cn('rounded-lg border', wide && 'p-4')}></ul>`)).not.toBeNull();
+		expect(byHand('<div class="rounded-2xl border border-dashed"></div>')).toBeNull();
+		expect(byHand('<button class="rounded-xl border"></button>')).toBeNull();
+		expect(byHand('<div class="rounded-xl border-t"></div>')).toBeNull();
+		const own = Object.fromEntries(
+			Object.entries(components).filter(([path]) => !path.includes('/components/ui/'))
+		);
+		expect(offenders(byHand, { files: own, except: NO_CARD })).toEqual([]);
 	});
 
 	it('draws the text of a machine with CodeBlock', () => {

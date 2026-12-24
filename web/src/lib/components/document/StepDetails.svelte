@@ -42,6 +42,7 @@
 	import { LANE_MARK, TONE_DOT } from '#lib/tones.ts';
 	import { cn } from '#lib/utils.ts';
 	import Eyebrow from '#lib/components/page/Eyebrow.svelte';
+	import * as Card from '#lib/components/ui/card/index.ts';
 
 	type LogEntry = components['schemas']['LogEntry'];
 	type Stored = components['schemas']['StoredFileOut'];
@@ -95,7 +96,7 @@
 </script>
 
 {#snippet tile(label: string, file: Stored | null)}
-	<div class="flex min-w-0 flex-col gap-0.5 rounded-xl border bg-card px-3 py-2.5">
+	<Card.Root size="sm" class="flex flex-col gap-0.5">
 		<span class="text-xs text-muted-foreground">{label}</span>
 		{#if file}
 			<span class="font-semibold">{fileKind(file) || '–'}</span>
@@ -107,7 +108,7 @@
 		{:else}
 			<span class="text-sm text-muted-foreground">{m.files_no_archive()}</span>
 		{/if}
-	</div>
+	</Card.Root>
 {/snippet}
 
 {#snippet bar(fill: number, threshold: number | null, faint: boolean)}

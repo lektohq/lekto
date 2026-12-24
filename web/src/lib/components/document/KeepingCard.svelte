@@ -273,7 +273,7 @@
 					<p class="text-meta text-muted-foreground">{m.retention_pending_hint()}</p>
 				{/if}
 				{#if retention.sources.length > 0}
-					<div class="mt-2 flex flex-col gap-1.5 rounded-lg border bg-muted/40 p-2.5">
+					<Card.Root size="sm" tone="nested" class="mt-2 flex flex-col gap-1.5">
 						<span class="text-meta font-medium">{m.retention_sources()}</span>
 						<ul class="flex flex-col gap-1.5">
 							{#each retention.sources as source (`${source.origin}:${source.source_id}`)}
@@ -289,7 +289,7 @@
 								</li>
 							{/each}
 						</ul>
-					</div>
+					</Card.Root>
 				{/if}
 			</dd>
 		</dl>

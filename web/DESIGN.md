@@ -602,8 +602,17 @@ the yellow of its lane: what waits for an answer of the person (the open filing 
 field to check), and nothing else. Where cards stand in a card (the rule editor: groups of
 conditions, their rows, the actions), all are `sm`: a card inside one of its kind is
 `tone="nested"` (`bg-secondary/40`), a row inside a card `tone="inset"` (the page's ground). `Card.Title` renders a heading (`<h2>` by default, `level` to
-change it) in `text-md`. `Card.Description` is `text-sm text-muted-foreground`. Hand-built
-`div`s with border and radius are not used.
+change it) in `text-md`. `Card.Description` is `text-sm text-muted-foreground`.
+
+A box around content is a `Card`, `StatTile`, `CodeBlock` or `Alert`, never border and radius by
+hand. No card, so with a look of their own, are:
+
+- a control and what looks like one: a field, an answer to choose, a tile to press, a value to copy
+- what floats: a popover, a menu, a tooltip
+- a dashed outline, which holds the place of what is missing
+- the panel of a processing step, which takes the ground and the edge of the step's tone
+- a row of a list that takes ground and edge when it is the chosen one
+- the frame of a picture: a page, a QR code, a chosen icon
 
 `StatTile` is the one tile of a figure with its word below (the tabs of the system page): a
 `Card` of size `sm` with the figure (`text-figure`; `kind="value"` for a smaller value with its
