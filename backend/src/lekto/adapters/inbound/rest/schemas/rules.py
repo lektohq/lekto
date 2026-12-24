@@ -25,6 +25,7 @@ from lekto.adapters.inbound.schemas import (
     RuleEffectOut,
     RuleNoteOut,
     RuleReportOut,
+    maybe,
 )
 from lekto.core.domain.fields import FieldType
 from lekto.core.domain.identifiers import IdentifierKind
@@ -661,7 +662,7 @@ class RuleOut(_RuleDefinitionOut):
                 "space_id": rule.space_id,
                 "version": rule.current.number,
                 "enabled": rule.enabled,
-                "disabled_reason": None if reason is None else ReasonOut.of(reason),
+                "disabled_reason": maybe(ReasonOut.of, reason),
                 "dates_since": rule.dates_since,
                 "managed_by_document_type_id": rule.managed_by,
                 "created_at": rule.created_at,
@@ -847,7 +848,7 @@ class ArrivalStepOut(BaseModel):
             rules=[RuleReportOut.of(report) for report in step.reports],
             moved_to=step.moved_to,
             looped_to=step.looped_to,
-            problem=None if problem is None else ReasonOut.of(problem),
+            problem=maybe(ReasonOut.of, problem),
         )
 
 

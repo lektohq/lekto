@@ -25,7 +25,7 @@ from lekto.adapters.inbound.bearer import bearer_token
 from lekto.adapters.inbound.context import ApiContext
 from lekto.adapters.inbound.mcp.server import build_server
 from lekto.adapters.inbound.problems import problem
-from lekto.adapters.inbound.schemas import ReasonOut
+from lekto.adapters.inbound.schemas import ReasonOut, maybe
 from lekto.core.domain.errors import AuthenticationError
 from lekto.core.domain.reasons import ReasonCode, because
 
@@ -48,7 +48,7 @@ class BearerAuth:
             token = bearer_token(Headers(scope=scope).get("authorization", ""))
             principal = await self._context.services.auth.authenticate_token(token)
         except AuthenticationError as error:
-            coded = None if error.reason is None else ReasonOut.of(error.reason)
+            coded = maybe(ReasonOut.of, error.reason)
             response = problem(
                 401, str(error), reason=coded, headers={"WWW-Authenticate": "Bearer"}
             )

@@ -7,7 +7,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from lekto.adapters.inbound.schemas import DocumentRefOut
+from lekto.adapters.inbound.schemas import DocumentRefOut, maybe
 from lekto.core.domain.ids import DocumentId
 from lekto.core.domain.versions import DocumentVersion, VersionKind
 from lekto.core.ports.metadata import FileMetadata, MetadataSource
@@ -68,7 +68,7 @@ class StoredFileOut(BaseModel):
         return cls(
             size=stored.size,
             sha256=stored.sha256,
-            metadata=None if stored.metadata is None else FileMetadataOut.of(stored.metadata),
+            metadata=maybe(FileMetadataOut.of, stored.metadata),
         )
 
 
@@ -205,7 +205,7 @@ class DocumentFilesOut(BaseModel):
             media_type=document.media_type,
             page_count=document.page_count,
             original=StoredFileOut.of(files.original),
-            archive=None if files.archive is None else StoredFileOut.of(files.archive),
+            archive=maybe(StoredFileOut.of, files.archive),
             versions=[
                 DocumentVersionOut.of(
                     version,

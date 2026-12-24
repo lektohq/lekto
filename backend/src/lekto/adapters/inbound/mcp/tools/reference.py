@@ -21,7 +21,7 @@ from lekto.adapters.inbound.mcp.names import (
 )
 from lekto.adapters.inbound.mcp.output import compact
 from lekto.adapters.inbound.mcp.registry import Tools, principal_of
-from lekto.adapters.inbound.schemas import MAX_POSITION
+from lekto.adapters.inbound.schemas import MAX_POSITION, maybe
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.identifiers import MAX_IDENTIFIER_VALUE, normalise_identifier
 from lekto.core.domain.ids import short_id
@@ -192,7 +192,7 @@ def add_reference_tools(tools: Tools, context: ApiContext) -> None:
                         value=item.written or item.value,
                         source=item.source.value,
                         contacts=[page.names[id] for id in item.contacts if id in page.names],
-                        person=None if item.person is None else page.persons.get(item.person),
+                        person=maybe(page.persons.get, item.person),
                         documents=len(item.seen),
                         last=item.last,
                         recommended=(

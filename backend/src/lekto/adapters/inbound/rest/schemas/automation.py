@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from lekto.adapters.inbound.rest.schemas.common import ms
 from lekto.adapters.inbound.rest.schemas.refs import seal
+from lekto.adapters.inbound.schemas import maybe
 from lekto.core.domain.documents import Channel
 from lekto.core.domain.first_runs import Verdict
 from lekto.core.domain.holder_evaluation import Case, HolderEvaluation, Tally
@@ -203,7 +204,7 @@ def _lanes(lanes: Mapping[Lane, int]) -> LanesOut:
 
 
 def _ms(value: timedelta | None) -> float | None:
-    return None if value is None else ms(value)
+    return maybe(ms, value)
 
 
 class TallyOut(BaseModel):

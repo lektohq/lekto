@@ -10,6 +10,7 @@ from lekto.adapters.inbound.rest.presets import EXPORT, export
 from lekto.adapters.inbound.rest.problems import problem_responses
 from lekto.adapters.inbound.rest.schemas.lenses import LensCreate, LensOrder, LensOut, LensPatch
 from lekto.adapters.inbound.rest.schemas.presets import PresetExportOut
+from lekto.adapters.inbound.schemas import maybe
 from lekto.core.domain.changes import UNSET
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.ids import FieldId, LensId
@@ -60,11 +61,11 @@ async def create_lens(body: LensCreate, user: CurrentUser, context: Context) -> 
         filter=body.filter.domain(context.refs, user.id),
         query=body.query,
         sort=body.sort,
-        sort_field_id=None if body.sort_field_id is None else FieldId(body.sort_field_id),
+        sort_field_id=maybe(FieldId, body.sort_field_id),
         grouping=body.grouping,
         layout=body.layout,
         card_field_ids=tuple(FieldId(id) for id in body.card_field_ids),
-        due_field_id=None if body.due_field_id is None else FieldId(body.due_field_id),
+        due_field_id=maybe(FieldId, body.due_field_id),
     )
     return LensOut.of(await context.services.lenses.create(user, body.name, changes), context.refs)
 
@@ -100,21 +101,17 @@ async def get_lens(id: UUID, user: CurrentUser, context: Context) -> LensOut:
     responses=problem_responses(401, 404, 409, 422),
 )
 async def update_lens(id: UUID, body: LensPatch, user: CurrentUser, context: Context) -> LensOut:
-    given = body.model_fields_set
     # What a lens always has takes no null, as a document's title: left out, it stays.
     for name in ("name", "filter", "grouping", "layout", "card_field_ids"):
-        if name in given and getattr(body, name) is None:
+        if name in body.model_fields_set and getattr(body, name) is None:
             raise ValidationError(f"{name}: must not be null")
-
-    def field(value: UUID | None) -> FieldId | None:
-        return None if value is None else FieldId(value)
 
     changes = LensChanges(
         name=body.name if body.name is not None else UNSET,
         filter=body.filter.domain(context.refs, user.id) if body.filter is not None else UNSET,
-        query=body.query if "query" in given else UNSET,
-        sort=body.sort if "sort" in given else UNSET,
-        sort_field_id=field(body.sort_field_id) if "sort_field_id" in given else UNSET,
+        query=body.given("query", body.query),
+        sort=body.given("sort", body.sort),
+        sort_field_id=body.given("sort_field_id", body.sort_field_id, FieldId),
         grouping=body.grouping if body.grouping is not None else UNSET,
         layout=body.layout if body.layout is not None else UNSET,
         card_field_ids=(
@@ -122,7 +119,7 @@ async def update_lens(id: UUID, body: LensPatch, user: CurrentUser, context: Con
             if body.card_field_ids is not None
             else UNSET
         ),
-        due_field_id=field(body.due_field_id) if "due_field_id" in given else UNSET,
+        due_field_id=body.given("due_field_id", body.due_field_id, FieldId),
     )
     return LensOut.of(await context.services.lenses.update(user, LensId(id), changes), context.refs)
 

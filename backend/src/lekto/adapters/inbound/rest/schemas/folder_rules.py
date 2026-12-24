@@ -12,7 +12,7 @@ from lekto.adapters.inbound.rest.schemas.intake import (
     EditedRuleId,
     decider_help,
 )
-from lekto.adapters.inbound.schemas import ReasonOut, RequestBody
+from lekto.adapters.inbound.schemas import ReasonOut, RequestBody, maybe
 from lekto.core.domain.changes import UNSET
 from lekto.core.domain.folder_intake import FileType, FolderOutcome
 from lekto.core.domain.folder_rules import (
@@ -59,6 +59,12 @@ groups.resolve(FolderAllGroup, FolderAnyGroup, condition=FolderConditionBody)
 type FolderGroup = FolderAllGroup | FolderAnyGroup
 
 
+def _tree(group: BaseModel) -> FolderConditions:
+    tree = conditions_from_json(groups.tree_json(group))
+    assert tree is not None  # only null is no tree
+    return tree
+
+
 def _group_out(conditions: FolderConditions | None) -> FolderGroup | None:
     data = conditions_to_json(conditions)
     return None if data is None else groups.group_of(data, FolderAllGroup, FolderAnyGroup)
@@ -77,22 +83,11 @@ class _Rule(RequestBody):
     enabled: bool | None = None
 
     def changes(self, name: str | None) -> FolderRuleChanges:
-        given = self.model_fields_set
         return FolderRuleChanges(
             name=UNSET if name is None else name,
             priority=UNSET if self.priority is None else self.priority,
-            conditions=(
-                UNSET
-                if "conditions" not in given
-                else None
-                if self.conditions is None
-                else conditions_from_json(groups.tree_json(self.conditions))
-            ),
-            space_id=(
-                (None if self.space_id is None else SpaceId(self.space_id))
-                if "space_id" in given
-                else UNSET
-            ),
+            conditions=self.given("conditions", self.conditions, _tree),
+            space_id=self.given("space_id", self.space_id, SpaceId),
             enabled=UNSET if self.enabled is None else self.enabled,
         )
 
@@ -204,9 +199,7 @@ class FolderRuleOut(BaseModel):
             user_id=rule.user_id,
             space_id=rule.space_id,
             enabled=rule.enabled,
-            disabled_reason=(
-                None if rule.disabled_reason is None else ReasonOut.of(rule.disabled_reason)
-            ),
+            disabled_reason=(maybe(ReasonOut.of, rule.disabled_reason)),
             created_at=rule.created_at,
             updated_at=rule.updated_at,
         )

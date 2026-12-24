@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from lekto.adapters.inbound.limits import listed
 from lekto.adapters.inbound.rest.schemas.common import Secret
-from lekto.adapters.inbound.schemas import ReasonOut, RequestBody
+from lekto.adapters.inbound.schemas import ReasonOut, RequestBody, maybe
 from lekto.core.domain.preset_settings import Skipped
 from lekto.core.domain.presets import (
     MAX_PRESET_BYTES,
@@ -219,7 +219,7 @@ class PresetThingOut(BaseModel):
             here=thing.here,
             skipped=[PresetSkippedOut.of(item) for item in thing.skipped],
             needs=[PresetNeedOut.of(need) for need in thing.needs],
-            refused=None if thing.refused is None else ReasonOut.of(thing.refused),
+            refused=maybe(ReasonOut.of, thing.refused),
             overwrite=thing.overwrite,
             in_preset=thing.from_preset,
         )

@@ -1,5 +1,6 @@
 """Profiles: the display name, and what is private about a user as a person."""
 
+from collections.abc import Iterable
 from datetime import date
 from typing import Annotated
 from uuid import UUID
@@ -8,8 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from lekto.adapters.inbound.limits import listed
 from lekto.adapters.inbound.rest.schemas.common import IdentifierKeyOut
-from lekto.adapters.inbound.schemas import RequestBody
-from lekto.core.domain.changes import UNSET
+from lekto.adapters.inbound.schemas import RequestBody, maybe
 from lekto.core.domain.identifiers import (
     CONTACT_KINDS,
     MAX_IDENTIFIER_VALUE,
@@ -87,7 +87,7 @@ class ContactNumberIn(BaseModel):
             Identifier.parse(
                 self.kind,
                 self.value,
-                topic_id=None if self.topic_id is None else TagId(self.topic_id),
+                topic_id=maybe(TagId, self.topic_id),
             ),
         )
 
@@ -147,6 +147,14 @@ class ProfileOut(BaseModel):
         )
 
 
+def _identifiers(items: Iterable[PersonIdentifierIn]) -> list[Identifier]:
+    return [Identifier.parse(item.kind, item.value) for item in items]
+
+
+def _numbers(items: Iterable[ContactNumberIn]) -> list[ContactNumber]:
+    return [item.number() for item in items]
+
+
 class ProfilePatch(RequestBody):
     """What is given changes; null removes the display name, birth date or e-mail; `aliases`,
     `identifiers` and `numbers` replace all of them."""
@@ -200,21 +208,12 @@ class ProfilePatch(RequestBody):
     )
 
     def changes(self) -> ProfileChanges:
-        given = self.model_fields_set
         return ProfileChanges(
-            display_name=self.display_name if "display_name" in given else UNSET,
-            aliases=self.aliases if "aliases" in given else UNSET,
-            birth_date=self.birth_date if "birth_date" in given else UNSET,
-            email=self.email if "email" in given else UNSET,
-            identifiers=(
-                [Identifier.parse(item.kind, item.value) for item in self.identifiers]
-                if "identifiers" in given
-                else UNSET
-            ),
-            numbers=[item.number() for item in self.numbers] if "numbers" in given else UNSET,
-            declined_numbers=(
-                [item.number() for item in self.declined_numbers]
-                if "declined_numbers" in given
-                else UNSET
-            ),
+            display_name=self.given("display_name", self.display_name),
+            aliases=self.given("aliases", self.aliases),
+            birth_date=self.given("birth_date", self.birth_date),
+            email=self.given("email", self.email),
+            identifiers=(self.given("identifiers", _identifiers(self.identifiers))),
+            numbers=self.given("numbers", _numbers(self.numbers)),
+            declined_numbers=(self.given("declined_numbers", _numbers(self.declined_numbers))),
         )

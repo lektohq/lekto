@@ -23,6 +23,7 @@ from lekto.adapters.inbound.schemas import (
     RequestBody,
     RuleReportOut,
     field_json,
+    maybe,
 )
 from lekto.core.domain.aggregates import FieldSum
 from lekto.core.domain.documents import (
@@ -426,8 +427,8 @@ class DocumentDetails(BaseModel):
             resubmission=None
             if document.resubmission is None or access is not SpaceRole.EDIT
             else ResubmissionOut.of(document.resubmission),
-            retention=None if document.retention is None else RetentionOut.of(document.retention),
-            hidden=None if document.hidden is None else HiddenOut.of(document.hidden),
+            retention=maybe(RetentionOut.of, document.retention),
+            hidden=maybe(HiddenOut.of, document.hidden),
             trash=None if trash is None or kept is None else TrashOut.of(trash, kept, into or {}),
             created_at=document.created_at,
             updated_at=document.updated_at,

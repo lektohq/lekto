@@ -19,7 +19,7 @@ from lekto.adapters.inbound.rest.schemas.webhooks import (
     WebhookOut,
     WebhookPatch,
 )
-from lekto.adapters.inbound.schemas import MAX_POSITION
+from lekto.adapters.inbound.schemas import MAX_POSITION, maybe
 from lekto.core.domain.ids import UserId, WebhookId
 from lekto.core.domain.presets import PresetKind
 from lekto.core.domain.webhooks import DeliveryOutcome
@@ -53,9 +53,7 @@ async def list_webhooks(
     context: Context,
     owner: Annotated[UUID | None, Query(description="Only this user's (admins).")] = None,
 ) -> list[WebhookOut]:
-    found = await context.services.webhooks.list_webhooks(
-        user, owner=None if owner is None else UserId(owner)
-    )
+    found = await context.services.webhooks.list_webhooks(user, owner=maybe(UserId, owner))
     return [WebhookOut.of(webhook) for webhook in found]
 
 

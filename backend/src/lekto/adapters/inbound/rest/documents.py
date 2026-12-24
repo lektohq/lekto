@@ -117,14 +117,13 @@ from lekto.adapters.inbound.rest.upload import (
     read_uploads,
     upload_body,
 )
-from lekto.adapters.inbound.schemas import MAX_POSITION, RuleReportOut
+from lekto.adapters.inbound.schemas import MAX_POSITION, RuleReportOut, maybe
 from lekto.core.domain.classification import field_id_of
 from lekto.core.domain.documents import (
     MAX_DOCUMENT_PAGES,
     UNSET,
     Channel,
     DocumentChanges,
-    Unset,
     changed_fields,
 )
 from lekto.core.domain.editing import MAX_ADDED, MAX_PREVIEW_PAGES
@@ -229,9 +228,9 @@ async def upload(
             principal.actor,
             received.file,
             filename=received.filename,
-            space=None if form.space_id is None else SpaceId(form.space_id),
+            space=maybe(SpaceId, form.space_id),
             channel=channel,
-            uploaded_by=None if form.uploaded_by is None else UserId(form.uploaded_by),
+            uploaded_by=maybe(UserId, form.uploaded_by),
             imported=imported,
             via=principal.via,
         )
@@ -376,7 +375,7 @@ async def edit_pages(
             [part.to_domain() for part in parts],
             [AddedFile(item.file, item.filename) for item in received.files],
             [DocumentId(document) for document in documents],
-            None if target is None else DocumentId(target),
+            maybe(DocumentId, target),
         )
     finally:
         await received.remove()
@@ -455,7 +454,7 @@ async def list_documents(
     views = await context.services.documents.query(
         user,
         filter,
-        order=order_of(sort, None if sort_field_id is None else FieldId(sort_field_id)),
+        order=order_of(sort, maybe(FieldId, sort_field_id)),
         after=decode_cursor(cursor),
         offset=offset,
         limit=limit,
@@ -634,7 +633,7 @@ async def list_trash(
                 view.document, view.access, by_resubmission=rules, kept=kept, into=view.into
             ),
         ),
-        next_cursor=None if page.next is None else encode_trash_cursor(page.next),
+        next_cursor=maybe(encode_trash_cursor, page.next),
     )
 
 
@@ -840,7 +839,7 @@ async def restore_document(
     id: UUID, user: CurrentUser, context: Context, replacing: Replacing = None
 ) -> DocumentDetails:
     view = await context.services.trash.restore(
-        user, DocumentId(id), replacing=None if replacing is None else DocumentId(replacing)
+        user, DocumentId(id), replacing=maybe(DocumentId, replacing)
     )
     return await details(context, view)
 
@@ -1344,7 +1343,7 @@ async def confirm(
         changes,
         accept_suggestions=body.accept_suggestions,
         resume_at=None if body.resume_at is None else Node(body.resume_at.value),
-        space=None if body.space_id is None else SpaceId(body.space_id),
+        space=maybe(SpaceId, body.space_id),
         via=via,
     )
     return DocumentOutOfReach(id=id) if view is None else await details(context, view)
@@ -1485,24 +1484,16 @@ async def _changes(body: DocumentPatch, user: Actor, context: Context) -> Docume
         raise ValidationError("created_at: must not be null")
     return DocumentChanges(
         title=body.title if body.title is not None else UNSET,
-        contact_id=_given(given, "contact_id", body.contact_id, ContactId),
-        document_type_id=_given(given, "document_type_id", body.document_type_id, DocumentTypeId),
-        topic_id=_given(given, "topic_id", body.topic_id, TagId),
+        contact_id=body.given("contact_id", body.contact_id, ContactId),
+        document_type_id=body.given("document_type_id", body.document_type_id, DocumentTypeId),
+        topic_id=body.given("topic_id", body.topic_id, TagId),
         tag_ids=(
             frozenset(TagId(tag) for tag in body.tag_ids or ()) if "tag_ids" in given else UNSET
         ),
-        document_date=body.document_date if "document_date" in given else UNSET,
+        document_date=body.given("document_date", body.document_date),
         fields=fields,
         created_at=UNSET if body.created_at is None else to_utc(body.created_at, "created_at"),
     )
-
-
-def _given[T](
-    given: set[str], name: str, value: UUID | None, kind: Callable[[UUID], T]
-) -> T | Unset | None:
-    if name not in given:
-        return UNSET
-    return None if value is None else kind(value)
 
 
 async def _imported_metadata(
@@ -1522,10 +1513,8 @@ async def _imported_metadata(
     try:
         return ImportedMetadata(
             title=body.title,
-            contact_id=None if body.contact_id is None else ContactId(body.contact_id),
-            document_type_id=(
-                None if body.document_type_id is None else DocumentTypeId(body.document_type_id)
-            ),
+            contact_id=maybe(ContactId, body.contact_id),
+            document_type_id=(maybe(DocumentTypeId, body.document_type_id)),
             tag_ids=frozenset(TagId(tag) for tag in body.tag_ids),
             document_date=body.document_date,
             fields={key: field_from_input(definitions[key], raw) for key, raw in fields.items()},
@@ -1542,7 +1531,7 @@ def _review(
     review = ImportedReview(
         reason=body.reason, field=body.field, code=body.code, params=dict(body.params)
     )
-    field_id = None if review.field is None else field_id_of(review.field)
+    field_id = maybe(field_id_of, review.field)
     if field_id is not None and field_id not in definitions:
         raise ValidationError(f"review: field {field_id} does not exist")
     return review

@@ -39,6 +39,7 @@ from lekto.adapters.inbound.schemas import (
     RuleEffectOut,
     RuleNoteOut,
     field_json,
+    maybe,
 )
 from lekto.core.domain.ids import (
     DocumentId,
@@ -103,7 +104,7 @@ async def list_rules(
     rules = await context.services.rules.list_rules(
         user,
         scope=scope,
-        space=None if space_id is None else SpaceId(space_id),
+        space=maybe(SpaceId, space_id),
         include_disabled=include_disabled,
         all_users=all_users,
     )
@@ -123,7 +124,7 @@ async def list_rules(
 )
 async def create_rule(body: RuleCreate, user: CurrentUser, context: Context) -> RuleOut:
     definition = definition_from_json(body.to_json())
-    space = None if body.space_id is None else SpaceId(body.space_id)
+    space = maybe(SpaceId, body.space_id)
     return RuleOut.of(
         await context.services.rules.create(
             user, body.scope, definition, space=space, enabled=body.enabled
@@ -171,7 +172,7 @@ async def rule_date_sample(
     sample = await context.services.rules.date_sample(
         user,
         date_trigger_from_json(body.date.model_dump(mode="json")),
-        space=None if body.space_id is None else SpaceId(body.space_id),
+        space=maybe(SpaceId, body.space_id),
     )
     if sample is None:
         return None
@@ -211,7 +212,7 @@ async def get_rule(id: UUID, user: CurrentUser, context: Context) -> RuleOut:
 )
 async def change_rule(id: UUID, body: RuleChange, user: CurrentUser, context: Context) -> RuleOut:
     definition = definition_from_json(body.to_json())
-    space = None if body.space_id is None else SpaceId(body.space_id)
+    space = maybe(SpaceId, body.space_id)
     return RuleOut.of(
         await context.services.rules.change(
             user, RuleId(id), definition, scope=body.scope, space=space, enabled=body.enabled
@@ -322,14 +323,14 @@ async def preview_apply(
                 conflicts=[RuleNoteOut.of(note) for note in item.conflicts],
                 notes=[RuleNoteOut.of(note) for note in item.notes],
                 outcome=ApplyOutcomeOut.of(item.outcome),
-                accepted=None if item.accepted is None else ApplyOutcomeOut.of(item.accepted),
+                accepted=maybe(ApplyOutcomeOut.of, item.accepted),
                 sends=[send.webhook_id for send in item.sends],
                 sends_refused=[ReasonOut.of(reason) for reason in item.refused],
                 reached=item.reached,
             )
             for item in preview.items
         ],
-        next_cursor=None if preview.next_cursor is None else encode_cursor(preview.next_cursor),
+        next_cursor=maybe(encode_cursor, preview.next_cursor),
         looked_at=preview.looked_at,
         total=preview.total,
         max_documents=context.services.rule_applications.max_documents,
@@ -432,12 +433,10 @@ async def preview_template(
     preview = await context.services.rules.preview_template(
         user,
         body.template,
-        document=None if body.document_id is None else DocumentId(body.document_id),
-        document_type=(
-            None if body.document_type_id is None else DocumentTypeId(body.document_type_id)
-        ),
+        document=maybe(DocumentId, body.document_id),
+        document_type=(maybe(DocumentTypeId, body.document_type_id)),
         webhook=body.purpose == "webhook",
-        field=None if body.field_id is None else FieldId(body.field_id),
+        field=maybe(FieldId, body.field_id),
         template_field=body.purpose == "field",
         data_type=body.data_type,
         date=(
@@ -451,8 +450,8 @@ async def preview_template(
         rendered=preview.rendered,
         missing=preview.missing,
         error=preview.error,
-        error_reason=(None if preview.error_reason is None else ReasonOut.of(preview.error_reason)),
-        values=None if preview.values is None else dict(preview.values),
+        error_reason=(maybe(ReasonOut.of, preview.error_reason)),
+        values=maybe(dict, preview.values),
         read=None if preview.read is None else field_json(preview.read),
         unreadable=preview.unreadable,
         undated=preview.undated,

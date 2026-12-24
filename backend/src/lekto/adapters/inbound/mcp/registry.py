@@ -30,7 +30,7 @@ from mcp_types import CallToolResult, ListToolsResult, TextContent, ToolAnnotati
 from starlette.requests import Request
 
 from lekto.adapters.inbound.mcp.names import similar_names
-from lekto.adapters.inbound.schemas import refuse_nul
+from lekto.adapters.inbound.schemas import maybe, refuse_nul
 from lekto.core.domain.errors import DomainError, SearchUnavailableError
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import TokenRight, holds
@@ -201,7 +201,7 @@ class Tools:
             name,
             ToolClass.WRITE,
             _needs(needs, admin),
-            None if dry_run_needs is None else _needs(dry_run_needs),
+            maybe(_needs, dry_run_needs),
             idempotent,
         )
         return self._add(spec, description)

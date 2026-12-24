@@ -8,6 +8,7 @@ from lekto.adapters.inbound.rest.context import Context
 from lekto.adapters.inbound.rest.problems import problem_responses
 from lekto.adapters.inbound.rest.schemas.releases import ReleaseOut, VersionOut
 from lekto.adapters.inbound.rest.version import API_VERSION
+from lekto.adapters.inbound.schemas import maybe
 
 router = APIRouter(
     route_class=SYSTEM_AREA, prefix="/version", tags=["system"], dependencies=PROTECTED
@@ -32,6 +33,6 @@ async def version(user: CurrentUser, context: Context) -> VersionOut:
         api_version=API_VERSION,
         update_check=status.checking,
         checked_at=status.checked_at,
-        latest=None if status.latest is None else ReleaseOut.of(status.latest),
+        latest=maybe(ReleaseOut.of, status.latest),
         update_available=status.update_available,
     )

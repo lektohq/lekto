@@ -11,6 +11,7 @@ from lekto.adapters.inbound.rest.context import Context
 from lekto.adapters.inbound.rest.params import AllDocuments, Zone
 from lekto.adapters.inbound.rest.problems import problem_responses
 from lekto.adapters.inbound.rest.schemas.expected import ExpectedOut, SeriesPlaceOut
+from lekto.adapters.inbound.schemas import maybe
 from lekto.adapters.inbound.series import SERIES
 from lekto.core.domain.ids import DocumentId
 
@@ -57,4 +58,4 @@ async def series(
     id: UUID, user: CurrentUser, context: Context, tz: Zone = "UTC"
 ) -> SeriesPlaceOut | None:
     place = await context.services.expected.place(user, DocumentId(id), zone=ZoneInfo(tz))
-    return None if place is None else SeriesPlaceOut.of(place)
+    return maybe(SeriesPlaceOut.of, place)

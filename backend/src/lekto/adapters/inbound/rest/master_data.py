@@ -3,7 +3,7 @@ admins change them. Deleting works only for what nothing uses
 (`.knowledge/architecture/lekto-reasons-rest.md`)."""
 
 import asyncio
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass
 from types import GenericAlias
 from typing import Any, Concatenate, Protocol, Self
@@ -57,7 +57,7 @@ from lekto.adapters.inbound.rest.schemas.retention import (
     period_domain,
 )
 from lekto.adapters.inbound.rest.upload import read_upload, upload_body
-from lekto.core.domain.changes import UNSET, Unset
+from lekto.adapters.inbound.schemas import maybe
 from lekto.core.domain.identifiers import Identifier
 from lekto.core.domain.ids import (
     ContactId,
@@ -532,13 +532,13 @@ async def create_tag(body: TagCreate, user: CurrentUser, context: Context) -> Ta
         user,
         body.name,
         scope=body.scope,
-        parent_id=None if body.parent_id is None else TagId(body.parent_id),
+        parent_id=maybe(TagId, body.parent_id),
         assignment=body.assignment,
         shown=body.shown,
         icon=body.icon,
         color=body.color,
         retention=None if body.retention is None else period_domain(body.retention),
-        from_proposal=None if body.from_proposal_id is None else ProposalId(body.from_proposal_id),
+        from_proposal=maybe(ProposalId, body.from_proposal_id),
     )
     return TagOut.of(tag, await _tree(context, user))
 
@@ -571,27 +571,17 @@ async def get_tag(id: UUID, user: CurrentUser, context: Context) -> TagOut:
     responses=problem_responses(401, 403, 404, 409, 422),
 )
 async def change_tag(id: UUID, body: TagPatch, user: CurrentUser, context: Context) -> TagOut:
-    parent: TagId | Unset | None = UNSET
-    if "parent_id" in body.model_fields_set:
-        parent = None if body.parent_id is None else TagId(body.parent_id)
-    given = body.model_fields_set
     tag = await context.services.master_data.change_tag(
         user,
         TagId(id),
         name=body.name,
-        parent_id=parent,
+        parent_id=body.given("parent_id", body.parent_id, TagId),
         assignment=body.assignment,
         shown=body.shown,
-        icon=body.icon if "icon" in given else UNSET,
-        color=body.color if "color" in given else UNSET,
+        icon=body.given("icon", body.icon),
+        color=body.given("color", body.color),
         closed=body.closed,
-        retention=(
-            UNSET
-            if "retention" not in given
-            else None
-            if body.retention is None
-            else period_domain(body.retention)
-        ),
+        retention=body.given("retention", body.retention, period_domain),
     )
     return TagOut.of(tag, await _tree(context, user))
 
@@ -780,6 +770,10 @@ async def computed_values(id: UUID, user: CurrentUser, context: Context) -> Fiel
     )
 
 
+def _types(ids: Iterable[UUID]) -> list[DocumentTypeId]:
+    return [DocumentTypeId(id) for id in ids]
+
+
 @fields.patch(
     "/{id}",
     summary="Change a field definition",
@@ -794,27 +788,17 @@ async def computed_values(id: UUID, user: CurrentUser, context: Context) -> Fiel
     responses=problem_responses(401, 403, 404, 409, 422),
 )
 async def change_field(id: UUID, body: FieldPatch, user: CurrentUser, context: Context) -> FieldOut:
-    scope: list[DocumentTypeId] | Unset | None = UNSET
-    if "document_type_ids" in body.model_fields_set:
-        scope = (
-            None
-            if body.document_type_ids is None
-            else [DocumentTypeId(type_id) for type_id in body.document_type_ids]
-        )
-    required_types = body.required_document_type_ids
     item = await context.services.master_data.change_field(
         user,
         FieldId(id),
         name=body.name,
         choices=body.choices,
-        document_type_ids=scope,
+        document_type_ids=body.given("document_type_ids", body.document_type_ids, _types),
         required=body.required,
-        required_document_type_ids=(
-            None if required_types is None else [DocumentTypeId(id) for id in required_types]
-        ),
-        description=body.description if "description" in body.model_fields_set else UNSET,
+        required_document_type_ids=maybe(_types, body.required_document_type_ids),
+        description=body.given("description", body.description),
         assignment=body.assignment,
-        template=body.template if "template" in body.model_fields_set else UNSET,
+        template=body.given("template", body.template),
         position=body.position,
     )
     return FieldOut.of(item)

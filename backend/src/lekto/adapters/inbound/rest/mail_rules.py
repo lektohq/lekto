@@ -15,6 +15,7 @@ from lekto.adapters.inbound.rest.schemas.mail_rules import (
     MailRuleOut,
     MailRulePatch,
 )
+from lekto.adapters.inbound.schemas import maybe
 from lekto.core.domain.ids import MailboxId, MailRuleId
 from lekto.core.domain.rights import TokenRight
 from lekto.core.services.mail_rules import DRY_RUN_MAILS
@@ -85,7 +86,7 @@ async def dry_run_mail_rule(
         user,
         MailboxId(body.mailbox_id),
         body.changes(body.name),
-        rule=None if body.rule_id is None else MailRuleId(body.rule_id),
+        rule=maybe(MailRuleId, body.rule_id),
     )
     return [DryRunMailOut.of(item) for item in found]
 

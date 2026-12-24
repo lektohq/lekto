@@ -21,7 +21,7 @@ from lekto.adapters.inbound.rest.auth import CurrentUser
 from lekto.adapters.inbound.rest.context import Context
 from lekto.adapters.inbound.rest.schemas.conditions import MAX_CONDITIONS_REF, open_conditions
 from lekto.adapters.inbound.rest.schemas.refs import fact_criterion
-from lekto.adapters.inbound.schemas import MAX_POSITION
+from lekto.adapters.inbound.schemas import MAX_POSITION, maybe
 from lekto.core.domain.document_facts import FactCriterion
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.filters import Without
@@ -188,7 +188,7 @@ def document_filter(
         document_type_groups=(TagId(id) for id in document_type_group_id or ()),
         topics=(TagId(id) for id in topic_id or ()),
         spaces=(SpaceId(id) for id in space_id or ()),
-        field=None if field_id is None else FieldId(field_id),
+        field=maybe(FieldId, field_id),
         field_values=_field_values(field_id, field_from, field_to),
         document_dates=_dates(document_date_from, document_date_to),
         facts=(_fact(item, context.refs) for item in dict.fromkeys(fact or ())),

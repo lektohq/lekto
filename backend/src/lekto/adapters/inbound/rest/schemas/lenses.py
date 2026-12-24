@@ -16,7 +16,7 @@ from lekto.adapters.inbound.rest.schemas.conditions import (
     seal_conditions,
 )
 from lekto.adapters.inbound.rest.schemas.refs import MAX_REF, fact_criterion, seal
-from lekto.adapters.inbound.schemas import RequestBody
+from lekto.adapters.inbound.schemas import RequestBody, maybe
 from lekto.core.domain.document_facts import FactCriterion
 from lekto.core.domain.filters import Without
 from lekto.core.domain.identifiers import IdentifierKind
@@ -159,7 +159,7 @@ class LensFilterBody(BaseModel):
             conditions_ref(refs, owner, conditions)
         return LensFilter(
             **{name: tuple(getattr(self, name)) for name in ID_LISTS},
-            field_id=None if self.field_id is None else FieldId(self.field_id),
+            field_id=maybe(FieldId, self.field_id),
             field_from=self.field_from,
             field_to=self.field_to,
             date_from=self.document_date_from,
@@ -226,7 +226,7 @@ class LensFilterOut(BaseModel):
             hidden=HiddenFilter.of(filter.hidden),
             expired=filter.expired,
             resubmission=filter.resubmitted,
-            conditions=None if filter.conditions is None else conditions_out(filter.conditions),
+            conditions=maybe(conditions_out, filter.conditions),
             conditions_ref=None
             if filter.conditions is None
             else seal_conditions(refs, owner, filter.conditions),

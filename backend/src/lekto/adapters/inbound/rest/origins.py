@@ -8,6 +8,7 @@ from lekto.adapters.inbound.rest.auth import DOCUMENTS_AREA, PROTECTED, CurrentU
 from lekto.adapters.inbound.rest.context import Context
 from lekto.adapters.inbound.rest.problems import problem_responses
 from lekto.adapters.inbound.rest.schemas.origins import FolderOriginOut, MailOriginOut, OriginOut
+from lekto.adapters.inbound.schemas import maybe
 from lekto.core.domain.ids import DocumentId
 
 router = APIRouter(
@@ -30,6 +31,6 @@ async def origin(id: UUID, user: CurrentUser, context: Context) -> OriginOut:
     mail = await context.services.mail_intake.origin(user, DocumentId(id))
     folder = await context.services.folder_intake.origin(user, DocumentId(id))
     return OriginOut(
-        mail=None if mail is None else MailOriginOut.of(mail),
-        folder=None if folder is None else FolderOriginOut.of(folder),
+        mail=maybe(MailOriginOut.of, mail),
+        folder=maybe(FolderOriginOut.of, folder),
     )

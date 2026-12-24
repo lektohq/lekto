@@ -5,6 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from lekto.adapters.inbound.schemas import maybe
 from lekto.core.domain.configuration import (
     ConfigurationOverview,
     ConfigurationView,
@@ -80,7 +81,7 @@ class SettingOut(BaseModel):
             secret=setting.secret,
             default=setting.default,
             api=SettingValueOut.of(setting.current),
-            worker=None if row.worker is None else SettingValueOut.of(row.worker),
+            worker=maybe(SettingValueOut.of, row.worker),
             differs=row.differs,
         )
 
@@ -188,7 +189,7 @@ class ConfigurationOut(BaseModel):
         last = overview.dates_last
         return cls(
             api=ServiceOut.of(overview.api),
-            worker=None if overview.worker is None else ServiceOut.of(overview.worker),
+            worker=maybe(ServiceOut.of, overview.worker),
             settings=[SettingOut.of(row) for row in overview.rows],
             dates=DatesOut(
                 last_day=None if last is None else last.day,

@@ -19,6 +19,7 @@ from lekto.adapters.inbound.rest.schemas.mailboxes import (
     MailPageOut,
     MailSummaryOut,
 )
+from lekto.adapters.inbound.schemas import maybe
 from lekto.core.domain.ids import MailboxId, MailRuleId
 from lekto.core.domain.mail_intake import MailOutcome
 from lekto.core.domain.rights import TokenRight
@@ -91,7 +92,7 @@ async def test_connection(
         security=body.security,
         username=body.username,
         password=_plain(body.password),
-        mailbox_id=None if body.mailbox_id is None else MailboxId(body.mailbox_id),
+        mailbox_id=maybe(MailboxId, body.mailbox_id),
     )
     return ConnectionTestOut.of(test)
 
@@ -136,7 +137,7 @@ async def list_mails(
         user,
         MailboxId(id),
         outcomes=frozenset(outcome) if outcome else None,
-        rule=None if rule_id is None else MailRuleId(rule_id),
+        rule=maybe(MailRuleId, rule_id),
         offset=offset,
         limit=limit,
     )
@@ -160,7 +161,7 @@ async def mail_summary(
     rule_id: Annotated[UUID | None, Query(description="Only the mails this rule took.")] = None,
 ) -> MailSummaryOut:
     summary = await context.services.mailboxes.mail_summary(
-        user, MailboxId(id), rule=None if rule_id is None else MailRuleId(rule_id)
+        user, MailboxId(id), rule=maybe(MailRuleId, rule_id)
     )
     return MailSummaryOut.of(summary)
 

@@ -18,6 +18,7 @@ from lekto.adapters.inbound.rest.schemas.intake_folders import (
     IntakeFolderPatch,
     PathCheckOut,
 )
+from lekto.adapters.inbound.schemas import maybe
 from lekto.core.domain.folder_intake import FolderOutcome
 from lekto.core.domain.ids import FolderRuleId, IntakeFolderId
 from lekto.core.domain.rights import TokenRight
@@ -99,7 +100,7 @@ async def check_intake_folder(
         after=body.after,
         move_to=body.move_to,
         failed_to=body.failed_to,
-        folder_id=None if body.folder_id is None else IntakeFolderId(body.folder_id),
+        folder_id=maybe(IntakeFolderId, body.folder_id),
     )
     return [PathCheckOut.of(item) for item in checks]
 
@@ -145,7 +146,7 @@ async def list_folder_files(
         user,
         IntakeFolderId(id),
         outcomes=frozenset(outcome) if outcome else None,
-        rule=None if rule_id is None else FolderRuleId(rule_id),
+        rule=maybe(FolderRuleId, rule_id),
         offset=offset,
         limit=limit,
     )
@@ -169,7 +170,7 @@ async def folder_file_summary(
     rule_id: Annotated[UUID | None, Query(description="Only the files this rule took.")] = None,
 ) -> FolderFileSummaryOut:
     summary = await context.services.intake_folders.file_summary(
-        user, IntakeFolderId(id), rule=None if rule_id is None else FolderRuleId(rule_id)
+        user, IntakeFolderId(id), rule=maybe(FolderRuleId, rule_id)
     )
     return FolderFileSummaryOut.of(summary)
 

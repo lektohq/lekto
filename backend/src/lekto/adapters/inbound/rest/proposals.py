@@ -13,6 +13,7 @@ from lekto.adapters.inbound.rest.schemas.proposals import (
     ProposalOut,
     ProposalReject,
 )
+from lekto.adapters.inbound.schemas import maybe
 from lekto.core.domain.ids import DocumentId, ProposalId
 from lekto.core.domain.proposals import ProposalStatus
 from lekto.core.domain.rights import TokenRight
@@ -61,7 +62,7 @@ async def list_proposals(
 ) -> list[ProposalOut]:
     views = await context.services.proposals.list_proposals(
         user,
-        document=None if document_id is None else DocumentId(document_id),
+        document=maybe(DocumentId, document_id),
         status=status,
     )
     return [ProposalOut.of(view) for view in views]

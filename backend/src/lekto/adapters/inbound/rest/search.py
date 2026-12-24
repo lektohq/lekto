@@ -25,7 +25,7 @@ from lekto.adapters.inbound.rest.schemas.search import (
     SearchResultPage,
     SearchStatusOut,
 )
-from lekto.adapters.inbound.schemas import ReasonOut
+from lekto.adapters.inbound.schemas import ReasonOut, maybe
 from lekto.core.domain.ids import DocumentId
 from lekto.core.domain.rights import TokenRight
 from lekto.core.ports.search_index import MAX_HITS, MAX_LIMIT, SEARCH_PAGE
@@ -93,7 +93,7 @@ async def search_documents(
         next_offset=page.next_offset,
         semantic=page.semantic,
         mode=page.mode,
-        reason=None if page.reason is None else ReasonOut.of(page.reason),
+        reason=maybe(ReasonOut.of, page.reason),
         meaning_pending=page.meaning_pending,
         total_at_least=page.total_at_least,
     )

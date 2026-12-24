@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from lekto.adapters.inbound.rest.schemas.common import ms
 from lekto.adapters.inbound.rest.schemas.documents import ListedDocument
 from lekto.adapters.inbound.rest.schemas.open_identifiers import OccurrenceOut
-from lekto.adapters.inbound.schemas import ReasonOut, RequestBody
+from lekto.adapters.inbound.schemas import ReasonOut, RequestBody, maybe
 from lekto.core.domain.ids import RuleId
 from lekto.core.domain.lenses import MAX_QUERY_LENGTH
 from lekto.core.ports.search_index import MAX_CHECKED, MAX_HITS
@@ -182,10 +182,10 @@ class SearchStatusOut(BaseModel):
             ),
             running=status.running,
             queued=status.queued,
-            remaining_ms=None if status.remaining is None else ms(status.remaining),
+            remaining_ms=maybe(ms, status.remaining),
             embedded_jobs=JobTimesOut.of(status.embedded),
             plain_jobs=JobTimesOut.of(status.plain),
-            per_section_ms=None if status.per_section is None else ms(status.per_section),
+            per_section_ms=maybe(ms, status.per_section),
             model=status.model,
             dimensions=status.dimensions,
             since=status.since,

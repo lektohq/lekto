@@ -5,6 +5,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
+from lekto.adapters.inbound.schemas import maybe
 from lekto.core.domain.classifier import ClassifierModel
 from lekto.core.services.classifier import HOLDOUT_EVERY, HOLDOUT_FROM, ClassifierStatus
 
@@ -93,7 +94,7 @@ class ClassifierStatusOut(BaseModel):
     @classmethod
     def of(cls, status: ClassifierStatus) -> ClassifierStatusOut:
         return cls(
-            model=None if status.model is None else ClassifierModelOut.of(status.model),
+            model=maybe(ClassifierModelOut.of, status.model),
             confirmed=status.confirmed,
             since=status.since,
             min_examples=status.policy.min_examples,

@@ -15,6 +15,7 @@ from lekto.adapters.inbound.rest.schemas.folder_rules import (
     FolderRuleOut,
     FolderRulePatch,
 )
+from lekto.adapters.inbound.schemas import maybe
 from lekto.core.domain.ids import FolderRuleId, IntakeFolderId, UserId
 from lekto.core.domain.rights import TokenRight
 from lekto.core.services.folder_rules import DRY_RUN_FILES
@@ -85,7 +86,7 @@ async def dry_run_folder_rule(
         IntakeFolderId(body.folder_id),
         UserId(body.user_id),
         body.changes(body.name),
-        rule=None if body.rule_id is None else FolderRuleId(body.rule_id),
+        rule=maybe(FolderRuleId, body.rule_id),
     )
     return [DryRunFileOut.of(item) for item in found]
 

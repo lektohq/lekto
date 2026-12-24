@@ -11,7 +11,7 @@ from lekto.adapters.inbound.limits import in_words
 from lekto.adapters.inbound.rest.schemas.common import NamedOut
 from lekto.adapters.inbound.rest.schemas.inbox import LocationOut
 from lekto.adapters.inbound.rest.schemas.refs import seal
-from lekto.adapters.inbound.schemas import ReasonOut, RequestBody
+from lekto.adapters.inbound.schemas import ReasonOut, RequestBody, maybe
 from lekto.core.domain.identifiers import MAX_IDENTIFIER_VALUE, IdentifierKind
 from lekto.core.domain.ids import ContactId, UserId
 from lekto.core.domain.occurrences import Occurrence
@@ -247,7 +247,7 @@ class OpenDecisionIn(BaseModel):
             kind=self.kind,
             value=self.value,
             action=self.action,
-            contact=None if self.contact_id is None else ContactId(self.contact_id),
+            contact=maybe(ContactId, self.contact_id),
         )
 
 
@@ -281,5 +281,5 @@ class OutcomeOut(BaseModel):
             kind=outcome.kind,
             value=outcome.value,
             done=error is None,
-            reason=None if error is None else ReasonOut.of(error),
+            reason=maybe(ReasonOut.of, error),
         )

@@ -12,6 +12,7 @@ from lekto.adapters.inbound.context import ApiContext
 from lekto.adapters.inbound.mcp.names import FORMER_ACCOUNT, Names, member_labels, space_label
 from lekto.adapters.inbound.mcp.output import compact
 from lekto.adapters.inbound.mcp.registry import Tools, principal_of
+from lekto.adapters.inbound.schemas import maybe
 from lekto.core.domain.ids import SpaceId
 from lekto.core.domain.lenses import Lens
 from lekto.core.domain.rights import Actor, TokenRight
@@ -116,7 +117,7 @@ async def space_name(context: ApiContext, user: Actor, id: SpaceId) -> str:
 
 def _lens(lens: Lens, names: Names) -> LensOut:
     chosen = lens.filter
-    field = None if chosen.field_id is None else names.fields.get(chosen.field_id)
+    field = maybe(names.fields.get, chosen.field_id)
 
     def named(ids: Iterable[UUID], table: Mapping[UUID, str]) -> list[str]:
         return [table[id] for id in ids if id in table]
