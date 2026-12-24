@@ -1,7 +1,8 @@
 """The words Lekto reads and writes in documents, by language, in one module of the core
-(the search's stop words and synonyms stay in language files): the names of
-the months and their other spellings, the words between the ends of a span, of a week and a
-quarter, of yes and no, of currencies, and those beside an account number that say whose it is.
+(the search's stop words and synonyms stay in language files): the names of the months and
+their other spellings, how dates are written in figures, the words between the ends of a span, of
+a week and a quarter, of yes and no, of currencies, and those beside an account number that say
+whose it is.
 `periods`, `evidence`, `holders`, the identifiers and the index build their patterns from them; a
 further language or spelling is added here."""
 
@@ -36,6 +37,11 @@ MONTH_NAMES: dict[str, tuple[str, ...]] = {
     ),
 }
 """The names of the months, by language, January first."""
+
+DATE_NOTATIONS = ("%d.%m.%Y",)
+"""How a date is searched for in figures besides ISO 8601."""
+MONTH_NOTATIONS = ("%m/%Y", "%m.%Y")
+"""How a month of a year is searched for in figures besides ISO 8601."""
 
 # Other ways to write the months than their names: Austrian, without umlauts, abbreviated.
 OTHER_MONTH_SPELLINGS = (

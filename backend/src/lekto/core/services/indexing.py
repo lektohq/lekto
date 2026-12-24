@@ -75,7 +75,13 @@ from lekto.core.domain.pipeline import SIGNALS
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.search import LAYOUT, EmbeddingStamp, IndexDocument, IndexState
 from lekto.core.domain.statistics import median, percentile
-from lekto.core.domain.vocabulary import MONTH_NAMES, QUARTER_ABBREVIATION, WEEK_ABBREVIATION
+from lekto.core.domain.vocabulary import (
+    DATE_NOTATIONS,
+    MONTH_NAMES,
+    MONTH_NOTATIONS,
+    QUARTER_ABBREVIATION,
+    WEEK_ABBREVIATION,
+)
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.embeddings import Embeddings
 from lekto.core.ports.object_store import ObjectStore
@@ -873,18 +879,23 @@ def _field_text(value: FieldValue) -> str:
             return value
         case Period():
             return _period_text(value)
-        case date():  # in both notations
-            return f"{value.isoformat()} {value:%d.%m.%Y}"
+        case date():
+            return _date_text(value)
+
+
+def _date_text(day: date) -> str:
+    """A date in every notation it is searched for in."""
+    return " ".join([day.isoformat(), *(f"{day:{notation}}" for notation in DATE_NOTATIONS)])
 
 
 def _period_text(period: Period) -> str:
-    """A period as it is searched for: its ends in both notations, what it is in ISO 8601
+    """A period as it is searched for: its ends in every notation, what it is in ISO 8601
     (`2026-09`, `2026-W38`, `2026-Q3`, `2026`) and in words (`September 2026` in German and
     English, `KW 38 2026`, `Q3 2026`)."""
     start, end = period.start, period.end
-    words = [f"{start.isoformat()} {start:%d.%m.%Y}"]
+    words = [_date_text(start)]
     if end != start:
-        words.append(f"{end.isoformat()} {end:%d.%m.%Y}")
+        words.append(_date_text(end))
     match period.kind:
         case PeriodKind.WEEK:
             year, week = period.iso_week
@@ -892,7 +903,7 @@ def _period_text(period: Period) -> str:
         case PeriodKind.MONTH:
             names = {names[start.month - 1] for names in MONTH_NAMES.values()}
             words += [f"{name} {start.year}" for name in sorted(names)]
-            words.append(f"{start:%m/%Y} {start:%m.%Y}")
+            words += [f"{start:{notation}}" for notation in MONTH_NOTATIONS]
         case PeriodKind.QUARTER:
             words.append(f"{QUARTER_ABBREVIATION}{period.quarter_number} {start.year}")
     if period.kind not in (PeriodKind.DAY, PeriodKind.SPAN):
