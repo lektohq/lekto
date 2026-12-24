@@ -20,7 +20,7 @@ from zoneinfo import ZoneInfo
 
 from lekto.core.domain.classification import DOCUMENT_DATE, field_id_of, field_key
 from lekto.core.domain.documents import Channel, Document
-from lekto.core.domain.first_runs import FACTS, JUDGED_FIELDS, RELATIONS, FieldVerdict, Verdict
+from lekto.core.domain.first_runs import JUDGED_FIELDS, VERDICT_FIELDS, FieldVerdict, Verdict
 from lekto.core.domain.holder_evaluation import Case, HolderEvaluation, HolderOutcome, evaluate
 from lekto.core.domain.identifiers import CONTACT_KINDS, IdentifierKind
 from lekto.core.domain.ids import ContactId, FieldId
@@ -429,9 +429,7 @@ def _fields(
     fields = []
     for field, found in counts.items():
         id = field_id_of(field)
-        if (id is None and field not in (*JUDGED_FIELDS, FACTS, RELATIONS)) or (
-            id is not None and id not in names
-        ):
+        if (id is None and field not in VERDICT_FIELDS) or (id is not None and id not in names):
             continue
         early = found.pop(Verdict.EARLY, 0)
         fields.append(FieldVerdicts(field, None if id is None else names[id], found, early))

@@ -200,6 +200,12 @@ class NodeRun:
         if self.run < 1:
             raise ValidationError("run starts at 1")
 
+    @property
+    def of_processing(self) -> bool:
+        """Written by a run of the pipeline, a confirmation included, not beside it
+        (`OUTSIDE_PIPELINE`)."""
+        return self.result.model_version not in OUTSIDE_PIPELINE
+
 
 # Entries that people and rules write carry these as `model_version`, in place of a model.
 PERSON = "person"
@@ -306,7 +312,7 @@ class ProcessingHistory:
             result = entry.result
             if (
                 entry.node is node
-                and result.model_version not in OUTSIDE_PIPELINE
+                and entry.of_processing
                 and not (made and result.outcome is Outcome.FAILED)
                 and not (by_model and result.model_version == PERSON)
             ):

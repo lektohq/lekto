@@ -54,7 +54,7 @@ from lekto.core.domain.fields import field_to_json
 from lekto.core.domain.identity import ViaToken
 from lekto.core.domain.ids import DocumentId, TagId
 from lekto.core.domain.json_value import JsonValue
-from lekto.core.domain.pipeline import OUTSIDE_PIPELINE, PERSON, Node, NodeRun
+from lekto.core.domain.pipeline import PERSON, SIGNALS, Node, NodeRun
 from lekto.core.domain.validation import require_utc
 
 logger = logging.getLogger(__name__)
@@ -93,16 +93,14 @@ class FirstRun:
     @classmethod
     def of(cls, document_id: DocumentId, log: Iterable[NodeRun], stopped_at: datetime) -> Self:
         """The first run from the document's log up to the stop: the entries of run 1 that the
-        nodes wrote (not those of people or changes, `OUTSIDE_PIPELINE`). It began when the
-        receiving began. The receiving is logged by the API process, the stop by a worker: if
-        their clocks disagree so far that the stop lies before the start, the run began at its
-        stop (a duration of 0, logged as a warning)."""
+        nodes wrote (not those of people or changes). It began when the receiving began. The
+        receiving is logged by the API process, the stop by a worker: if their clocks disagree so
+        far that the stop lies before the start, the run began at its stop (a duration of 0,
+        logged as a warning)."""
         entries = [
             entry
             for entry in log
-            if entry.run == 1
-            and entry.result.model_version != PERSON
-            and entry.result.model_version not in OUTSIDE_PIPELINE
+            if entry.run == 1 and entry.of_processing and entry.result.model_version != PERSON
         ]
         if not entries:
             raise ValidationError(f"document {document_id} has no entries of its first run")
@@ -155,14 +153,10 @@ RELATIONS = "relations"
 """The relations a document refers by, judged as one field: added when a person sets one,
 accepted when they accept Lekto's suggestion, corrected when they reject one Lekto made, early
 before the first run stopped."""
+VERDICT_FIELDS = (*JUDGED_FIELDS, FACTS, RELATIONS)
+"""What a verdict is on, beside a custom field (`field_id_of`)."""
 NAMED_FIELDS = frozenset({CONTACT, DOCUMENT_TYPE, TOPIC, SPACE})
 """The fields whose candidates the signals name (`FieldCheck.candidates`)."""
-JUDGED_SIGNALS: tuple[Node, ...] = (
-    Node.SIGNAL_LLM,
-    Node.SIGNAL_CLASSIFIER,
-    Node.SIGNAL_NEIGHBOURS,
-    Node.SIGNAL_FACTS,
-)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -187,10 +181,10 @@ class FieldVerdict:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "decided_at", require_utc(self.decided_at, "decided_at"))
-        if self.field not in (*JUDGED_FIELDS, FACTS, RELATIONS) and field_id_of(self.field) is None:
+        if self.field not in VERDICT_FIELDS and field_id_of(self.field) is None:
             raise ValidationError(f"no verdict on the field {self.field!r}")
-        if not set(self.signals) <= set(JUDGED_SIGNALS):
-            raise ValidationError("a verdict names the judged signals only")
+        if not set(self.signals) <= set(SIGNALS):
+            raise ValidationError("a verdict names signals only")
         if self.signals and self.field not in NAMED_FIELDS:
             raise ValidationError(f"the signals name no candidates for {self.field}")
         if (self.read, self.kept, self.quote) != (None, None, None) and not field_id_of(self.field):
@@ -353,7 +347,7 @@ def _signals(check: FieldCheck | None, value: JsonValue) -> dict[Node, bool]:
                 signal = Node(source.signal)
             except ValueError:
                 continue
-            if signal in JUDGED_SIGNALS and signal not in named:
+            if signal in SIGNALS and signal not in named:
                 named[signal] = _same(value, candidate.value)
     return named
 
