@@ -6,6 +6,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
+from itertools import count
 from typing import Any
 
 import pytest
@@ -23,14 +24,18 @@ from lekto.core.domain.errors import (
     ValidationError,
 )
 from lekto.core.domain.identity import (
+    ACCOUNT_THROTTLE,
     KNOWN_DEVICE_LIFETIME,
     KNOWN_DEVICES_PER_BROWSER,
     KNOWN_DEVICES_PER_USER,
+    SOURCE_THROTTLE,
     Credential,
     TokenScope,
     ViaToken,
+    account_key,
     csrf_token,
     hash_token,
+    source_key,
 )
 from lekto.core.domain.ids import ApiTokenId, UserId, new_id
 from lekto.core.domain.reasons import ReasonCode, because
@@ -44,7 +49,11 @@ from tests.contracts.push import a_device
 from tests.unit.services.support import World
 
 NEW_PASSWORD = "another long passphrase"
+WRONG = "wrong password!"
 SOURCE = "203.0.113.1"
+
+BLOCKED = ACCOUNT_THROTTLE.free + 1
+"""So many failures block an account (or a known device), for the first time."""
 
 
 async def set_active(world: World, user: User, active: bool) -> None:
@@ -53,6 +62,28 @@ async def set_active(world: World, user: User, active: bool) -> None:
         stored.active = active
         await uow.users.update(stored)
         await uow.commit()
+
+
+async def guess(world: World, name: str = "alice", *, times: int = 1, **given: Any) -> None:
+    """Sign in with a wrong password; none of them is refused for coming too often."""
+    for _ in range(times):
+        with pytest.raises(AuthenticationError):
+            await world.auth.login(name, WRONG, **given)
+
+
+async def lock_out(world: World, name: str) -> None:
+    """Guess again after each block until the account is blocked for as long as it can be."""
+    limit = ACCOUNT_THROTTLE.limit
+    longest = next(n for n in count(BLOCKED) if ACCOUNT_THROTTLE.block(n) == limit)
+    for _ in range(longest):
+        await guess(world, name)
+        world.clock.advance(limit)
+    await guess(world, name)
+
+
+async def block_source(world: World, source: str) -> None:
+    for number in range(SOURCE_THROTTLE.free + 1):
+        await guess(world, f"guess-{number}", source=source)
 
 
 async def enable_totp(world: World, user: User) -> tuple[str, list[str]]:
@@ -95,7 +126,7 @@ async def test_failures_look_alike_and_take_a_hash_each(world: World) -> None:
     messages = []
     for username, password in [
         ("nobody", PASSWORD),
-        ("alice", "wrong password!"),
+        ("alice", WRONG),
         ("bob", PASSWORD),
     ]:
         before = world.hasher.verified
@@ -133,48 +164,32 @@ async def test_an_account_without_password_cannot_log_in(world: World) -> None:
 
 async def test_failures_per_account_back_off(world: World) -> None:
     await world.account("alice")
-    for _ in range(5):
-        with pytest.raises(AuthenticationError):
-            await world.auth.login("alice", "wrong password!")
-    with pytest.raises(AuthenticationError):
-        await world.auth.login("alice", "wrong password!")  # sixth: blocks for 1 s
-    with pytest.raises(TooManyAttemptsError) as info:
-        await world.auth.login("alice", PASSWORD)  # refused even with the right password
-    assert info.value.retry_after == timedelta(seconds=1)
-    world.clock.advance(timedelta(seconds=1))
-    with pytest.raises(AuthenticationError):
-        await world.auth.login("alice", "wrong password!")  # seventh: 2 s
-    with pytest.raises(TooManyAttemptsError) as info:
-        await world.auth.login("alice", PASSWORD)
-    assert info.value.retry_after == timedelta(seconds=2)
-    world.clock.advance(timedelta(seconds=2))
+    await guess(world, times=ACCOUNT_THROTTLE.free)
+    for failures in (BLOCKED, BLOCKED + 1):
+        await guess(world)
+        with pytest.raises(TooManyAttemptsError) as info:
+            await world.auth.login("alice", PASSWORD)  # refused even with the right password
+        block = ACCOUNT_THROTTLE.block(failures)
+        assert block is not None and info.value.retry_after == block
+        world.clock.advance(block)
     await world.auth.login("alice", PASSWORD)
     # Success clears the account's count.
-    for _ in range(5):
-        with pytest.raises(AuthenticationError):
-            await world.auth.login("alice", "wrong password!")
+    await guess(world, times=ACCOUNT_THROTTLE.free)
     await world.auth.login("alice", PASSWORD)
 
 
 async def test_unknown_usernames_are_throttled_like_known_ones(world: World) -> None:
-    for _ in range(6):
-        with pytest.raises(AuthenticationError):
-            await world.auth.login("nobody", "wrong password!")
+    await guess(world, "nobody", times=BLOCKED)
     with pytest.raises(TooManyAttemptsError):
-        await world.auth.login("Nobody", "wrong password!")
+        await world.auth.login("Nobody", WRONG)
 
 
-async def test_the_backoff_is_capped_at_fifteen_minutes(world: World) -> None:
+async def test_the_backoff_is_capped(world: World) -> None:
     await world.account("alice")
-    for _ in range(20):
-        with pytest.raises((AuthenticationError, TooManyAttemptsError)):
-            await world.auth.login("alice", "wrong password!")
-        world.clock.advance(timedelta(minutes=15))
-    with pytest.raises(AuthenticationError):
-        await world.auth.login("alice", "wrong password!")
+    await lock_out(world, "alice")
     with pytest.raises(TooManyAttemptsError) as info:
         await world.auth.login("alice", PASSWORD)
-    assert info.value.retry_after == timedelta(minutes=15)
+    assert info.value.retry_after == ACCOUNT_THROTTLE.limit
 
 
 # --- known devices ------------------------------------------------------------------------------
@@ -199,12 +214,7 @@ async def test_a_sign_in_with_the_password_makes_the_browser_a_known_device(worl
 async def test_guesses_from_elsewhere_do_not_lock_out_a_known_device(world: World) -> None:
     await world.account("alice")
     known = (await world.auth.login("alice", PASSWORD)).devices
-    for _ in range(20):
-        with pytest.raises((AuthenticationError, TooManyAttemptsError)):
-            await world.auth.login("alice", "wrong password!")
-        world.clock.advance(timedelta(minutes=15))
-    with pytest.raises(AuthenticationError):
-        await world.auth.login("alice", "wrong password!")
+    await lock_out(world, "alice")
     with pytest.raises(TooManyAttemptsError):
         await world.auth.login("alice", PASSWORD)  # an unknown browser
     await world.auth.login("alice", PASSWORD, devices=known)
@@ -215,12 +225,10 @@ async def test_guesses_from_elsewhere_do_not_lock_out_a_known_device(world: Worl
 async def test_a_known_device_backs_off_by_itself(world: World) -> None:
     await world.account("alice")
     known = (await world.auth.login("alice", PASSWORD)).devices
-    for _ in range(6):
-        with pytest.raises(AuthenticationError):
-            await world.auth.login("alice", "wrong password!", devices=known)
+    await guess(world, times=BLOCKED, devices=known)
     with pytest.raises(TooManyAttemptsError) as info:
         await world.auth.login("alice", PASSWORD, devices=known)
-    assert info.value.retry_after == timedelta(seconds=1)
+    assert info.value.retry_after == ACCOUNT_THROTTLE.block(BLOCKED)
     await world.auth.login("alice", PASSWORD)  # the account counted none of them
 
 
@@ -228,9 +236,7 @@ async def test_a_device_known_for_another_user_counts_under_the_account(world: W
     await world.account("alice")
     await world.account("bob")
     bobs = (await world.auth.login("bob", PASSWORD)).devices
-    for _ in range(6):
-        with pytest.raises(AuthenticationError):
-            await world.auth.login("alice", "wrong password!", devices=bobs)
+    await guess(world, times=BLOCKED, devices=bobs)
     with pytest.raises(TooManyAttemptsError):
         await world.auth.login("alice", PASSWORD, devices=bobs)
     await world.auth.login("bob", PASSWORD, devices=bobs)  # Bob's device counted nothing
@@ -267,9 +273,9 @@ async def test_changing_the_password_forgets_the_known_devices(world: World) -> 
             assert await uow.known_devices.find_by_token(hash_token(gone)) is None
         device = await uow.known_devices.find_by_token(hash_token(token))
     assert device is not None and device.user_id == user.id
-    for _ in range(6):
+    for _ in range(BLOCKED):
         with pytest.raises((AuthenticationError, TooManyAttemptsError)):
-            await world.auth.login("alice", "wrong password!", devices=elsewhere)
+            await world.auth.login("alice", WRONG, devices=elsewhere)
     with pytest.raises(TooManyAttemptsError):
         await world.auth.login("alice", NEW_PASSWORD)  # their guesses counted on the account
 
@@ -303,53 +309,45 @@ async def test_a_device_unused_for_its_lifetime_is_known_no_longer(world: World)
     await world.account("alice")
     known = (await world.auth.login("alice", PASSWORD)).devices
     world.clock.advance(KNOWN_DEVICE_LIFETIME)
-    for _ in range(6):
-        with pytest.raises(AuthenticationError):
-            await world.auth.login("alice", "wrong password!", devices=known)
+    await guess(world, times=BLOCKED, devices=known)
     with pytest.raises(TooManyAttemptsError):
         await world.auth.login("alice", PASSWORD)  # counted under the account
 
 
 async def test_a_blocked_source_refuses_only_wrong_sign_ins(world: World) -> None:
-    """Thirty failures block the address for wrong sign-ins only (429 instead of 401, not
+    """Too many failures block the address for wrong sign-ins only (429 instead of 401, not
     counted for the address again); a correct sign-in from there still works."""
     alice = await world.account("alice")
     await world.account("bob")
-    for number in range(30):
-        with pytest.raises(AuthenticationError):
-            await world.auth.login(f"guess-{number}", "wrong password!", source="192.0.2.7")
+    await block_source(world, "192.0.2.7")
     with pytest.raises(TooManyAttemptsError) as info:
-        await world.auth.login("bob", "wrong password!", source="192.0.2.7")
-    assert info.value.retry_after == timedelta(minutes=15)
+        await world.auth.login("bob", WRONG, source="192.0.2.7")
+    assert info.value.retry_after == SOURCE_THROTTLE.base
     async with world.uow() as uow:
-        failures = await uow.login_failures.find("source:192.0.2.7")
-        assert failures is not None and failures.failures == 30  # not counted again
-        bob = await uow.login_failures.find("account:bob")
+        failures = await uow.login_failures.find(source_key("192.0.2.7"))
+        assert failures is not None
+        assert failures.failures == SOURCE_THROTTLE.free + 1  # not counted again
+        bob = await uow.login_failures.find(account_key("bob"))
         assert bob is not None and bob.failures == 1  # the account counts as before
     signed_in = await world.auth.login("alice", PASSWORD, source="192.0.2.7")
     assert signed_in.user.id == alice.id
     await world.auth.login("alice", PASSWORD, source="198.51.100.1")
-    world.clock.advance(timedelta(minutes=15))
-    with pytest.raises(AuthenticationError):
-        await world.auth.login("bob", "wrong password!", source="192.0.2.7")
+    world.clock.advance(SOURCE_THROTTLE.base)
+    await guess(world, "bob", source="192.0.2.7")
 
 
 async def test_failures_from_one_address_do_not_refuse_other_accounts(world: World) -> None:
-    """Thirty wrong guesses from one address refuse no correct sign-in to an account without
+    """Too many wrong guesses from one address refuse no correct sign-in to an account without
     failures."""
     await world.account("alice")
-    for number in range(30):
-        with pytest.raises(AuthenticationError):
-            await world.auth.login(f"guess-{number}", "wrong password!", source="203.0.113.1")
+    await block_source(world, "203.0.113.1")
     await world.auth.login("alice", PASSWORD, source="203.0.113.1")
 
 
 async def test_a_blocked_source_refuses_wrong_codes(world: World) -> None:
     user = await world.account("alice")
     secret, _ = await enable_totp(world, user)
-    for number in range(30):
-        with pytest.raises(AuthenticationError):
-            await world.auth.login(f"guess-{number}", "wrong password!", source="192.0.2.7")
+    await block_source(world, "192.0.2.7")
     with pytest.raises(TooManyAttemptsError):
         await world.auth.login("alice", PASSWORD, code="000000", source="192.0.2.7")
     code = world.totp.code(secret, world.clock.now())
@@ -388,8 +386,7 @@ async def _burst(world: World, attempts: int) -> tuple[list[object], GatedHasher
         sessions=builders.SESSIONS,
     )
     tasks = [
-        asyncio.create_task(auth.login("alice", "wrong password!", source=SOURCE))
-        for _ in range(attempts)
+        asyncio.create_task(auth.login("alice", WRONG, source=SOURCE)) for _ in range(attempts)
     ]
     # Let every attempt either be refused or reach the (blocked) hash; one that hangs fails
     # the test instead of hanging it.
@@ -404,13 +401,16 @@ async def _burst(world: World, attempts: int) -> tuple[list[object], GatedHasher
 
 
 async def test_a_concurrent_burst_does_not_bypass_the_throttle(world: World) -> None:
-    """Of 60 concurrent attempts against one account from one address, at least 60 - 30
-    (source cap) are refused."""
+    """Of the concurrent attempts against one account from one address, at most as many as the
+    address may fail go through."""
     await world.account("alice")
-    attempts = 60
+    allowed = SOURCE_THROTTLE.free + 1
+    attempts = 2 * allowed
     results, _ = await _burst(world, attempts)
     refused = sum(isinstance(result, TooManyAttemptsError) for result in results)
-    assert refused >= attempts - 30, f"{refused} of {attempts} concurrent attempts were refused"
+    assert refused >= attempts - allowed, (
+        f"{refused} of {attempts} concurrent attempts were refused"
+    )
 
 
 async def test_failed_sign_ins_do_not_log_the_typed_username(
@@ -438,7 +438,7 @@ async def test_failed_sign_ins_log_the_user_id_of_known_accounts(
         caplog.at_level(logging.INFO, logger="lekto.core.services.auth"),
         pytest.raises(AuthenticationError),
     ):
-        await world.auth.login("alice", "wrong password!", source=SOURCE)
+        await world.auth.login("alice", WRONG, source=SOURCE)
     [record] = [r for r in caplog.records if r.getMessage() == "sign-in failed"]
     assert record.__dict__["user_id"] == str(user.id)
     assert record.__dict__["source"] == SOURCE
@@ -451,30 +451,33 @@ async def test_failed_sign_ins_log_the_user_id_of_known_accounts(
 async def test_sessions_end_when_idle_or_too_old(world: World) -> None:
     await world.account("alice")
     signed_in = await world.auth.login("alice", PASSWORD)
-    for _ in range(29):  # used daily: lasts until the maximum age
-        world.clock.advance(timedelta(hours=23))
+    pause = builders.SESSIONS.idle - timedelta(hours=1)  # never idle for too long
+    ends = world.clock.now() + builders.SESSIONS.max_age
+    while world.clock.now() + pause < ends:
+        world.clock.advance(pause)
         await world.auth.authenticate_session(signed_in.token)
-    world.clock.advance(timedelta(days=4))
+    world.clock.advance(pause)
     with pytest.raises(AuthenticationError):
         await world.auth.authenticate_session(signed_in.token)
 
     idle = await world.auth.login("alice", PASSWORD)
-    world.clock.advance(timedelta(days=1))
+    world.clock.advance(builders.SESSIONS.idle)
     with pytest.raises(AuthenticationError):
         await world.auth.authenticate_session(idle.token)
     async with world.uow() as uow:
         assert await uow.sessions.find_by_token(hash_token(idle.token)) is None
 
 
-async def test_last_use_is_written_at_most_once_a_minute(world: World) -> None:
+async def test_last_use_is_written_at_most_once_per_interval(world: World) -> None:
     await world.account("alice")
     signed_in = await world.auth.login("alice", PASSWORD)
-    world.clock.advance(timedelta(seconds=30))
+    half = builders.SESSIONS.touch_interval / 2
+    world.clock.advance(half)
     await world.auth.authenticate_session(signed_in.token)
     async with world.uow() as uow:
         session = await uow.sessions.find_by_token(signed_in.session.token_hash)
         assert session is not None and session.last_seen_at == signed_in.session.last_seen_at
-    world.clock.advance(timedelta(seconds=30))
+    world.clock.advance(half)
     await world.auth.authenticate_session(signed_in.token)
     async with world.uow() as uow:
         session = await uow.sessions.find_by_token(signed_in.session.token_hash)
@@ -651,18 +654,18 @@ async def test_without_a_password_changing_it_fails_and_counts_confirming_it_doe
     with pytest.raises(ConflictError):
         await world.auth.begin_totp(Actor(user.id), PASSWORD)
     async with world.uow() as uow:
-        assert await uow.login_failures.find("account:alice") is None
+        assert await uow.login_failures.find(account_key("alice")) is None
     with pytest.raises(PermissionDeniedError) as refused:
         await world.auth.change_password(Actor(user.id), PASSWORD, NEW_PASSWORD)
     assert refused.value.reason.code is ReasonCode.WRONG_PASSWORD
     async with world.uow() as uow:
-        assert await uow.login_failures.find("account:alice") is not None
+        assert await uow.login_failures.find(account_key("alice")) is not None
 
 
 async def test_changing_the_password_needs_the_current_one_and_the_policy(world: World) -> None:
     user = await world.account("alice")
     with pytest.raises(PermissionDeniedError):
-        await world.auth.change_password(Actor(user.id), "wrong password!", NEW_PASSWORD)
+        await world.auth.change_password(Actor(user.id), WRONG, NEW_PASSWORD)
     for weak in ("short", "alice", "ALICE"):
         with pytest.raises(ValidationError):
             await world.auth.change_password(Actor(user.id), PASSWORD, weak)
@@ -677,7 +680,7 @@ async def test_rejected_new_passwords_do_not_count_as_failures(world: World) -> 
         with pytest.raises(ValidationError):
             await world.auth.change_password(Actor(user.id), PASSWORD, "short")
     async with world.uow() as uow:
-        assert await uow.login_failures.find("account:alice") is None
+        assert await uow.login_failures.find(account_key("alice")) is None
     await world.auth.login("alice", PASSWORD)
 
 
@@ -807,7 +810,7 @@ async def test_login_with_totp(world: World) -> None:
     with pytest.raises(SecondFactorRequiredError):
         await world.auth.login("alice", PASSWORD)
     with pytest.raises(AuthenticationError):
-        await world.auth.login("alice", "wrong password!", code="123456")  # password first
+        await world.auth.login("alice", WRONG, code="123456")  # password first
     code = world.totp.code(secret, world.clock.now())
     await world.auth.login("alice", PASSWORD, code=code)
     with pytest.raises(AuthenticationError):
@@ -844,7 +847,7 @@ async def test_recovery_codes_work_once(world: World) -> None:
 async def test_wrong_codes_count_as_failures(world: World) -> None:
     user = await world.account("alice")
     await enable_totp(world, user)
-    for _ in range(6):
+    for _ in range(BLOCKED):
         with pytest.raises(AuthenticationError):
             await world.auth.login("alice", PASSWORD, code="000000")
     with pytest.raises(TooManyAttemptsError):
@@ -910,7 +913,7 @@ async def test_codes_that_cannot_be_checked_count_as_failures(world: World) -> N
     user = await world.account("alice")
     await enable_totp(world, user)
     auth = with_another_key(world)
-    for _ in range(6):
+    for _ in range(BLOCKED):
         with pytest.raises(ConflictError):
             await auth.login("alice", PASSWORD, code="000000")
     with pytest.raises(TooManyAttemptsError):
