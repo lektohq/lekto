@@ -31,6 +31,7 @@ import { MAX_SELECTED } from '#lib/selection.ts';
 import { TIMEOUT } from '#lib/tasks.ts';
 import { TOKEN_NAME_MAX } from '#lib/tokens.svelte.ts';
 import { WEBHOOK_LIMITS } from '#lib/webhooks.ts';
+import { components, line, offenders, product, testing } from './sources.ts';
 
 type Node = {
 	$ref?: string;
@@ -227,12 +228,11 @@ const NAMED: [label: string, ours: number, name: string][] = [
 const named = (openapi as unknown as { 'x-limits': Record<string, number> })['x-limits'];
 
 /** A field that is a number or a length of its own and no limit of the API (`#rrggbb`, an ISO
- * 4217 currency, a port, a sign-in code). This list may only shrink. */
+ * 4217 currency, a sign-in code). This list may only shrink. */
 const FORMATS = new Set([
 	'/src/lib/components/ColorPicker.svelte',
 	'/src/lib/components/FieldValueInput.svelte',
 	'/src/lib/components/rules/ValueInput.svelte',
-	'/src/lib/components/system/MailboxDialog.svelte',
 	'/src/routes/login/+page.svelte'
 ]);
 
@@ -255,21 +255,6 @@ const MAX_CONSTANTS: Record<string, string> = {
 	SHARED_MAX_FILES: 'how much shared files wait on the device, no limit of the API'
 };
 
-const sources = import.meta.glob(
-	['/src/**/*.ts', '/src/**/*.svelte', '!/src/lib/paraglide/**', '!/src/lib/api/schema.ts'],
-	{
-		query: '?raw',
-		import: 'default',
-		eager: true
-	}
-) as Record<string, string>;
-
-const components = import.meta.glob('/src/**/*.svelte', {
-	query: '?raw',
-	import: 'default',
-	eager: true
-}) as Record<string, string>;
-
 describe('the limits of the forms', () => {
 	it.each(PAIRS)('%s is the API’s (%s %s)', (_, ours, path, key) => {
 		// A default stands at the property itself, before a nullable branch is resolved.
@@ -285,7 +270,7 @@ describe('the limits of the forms', () => {
 	});
 
 	it('holds every exported limit to the API, and lists none that is gone', () => {
-		const exported = Object.values(sources)
+		const exported = Object.values(product)
 			.flatMap((source) => [...source.matchAll(/^\s*export const ([A-Z][A-Z0-9_]*)\b/gm)])
 			.map((found) => found[1])
 			.filter((name) => name.includes('MAX'))
@@ -329,31 +314,19 @@ describe('the limits of the forms', () => {
 	});
 
 	it('types no limit into a component: each comes from its constant', () => {
-		const literal = /\b(?:maxlength|min|max)=\{-?\d/;
-		const found = Object.entries(components)
-			.filter(([path, source]) => !FORMATS.has(path) && literal.test(source))
-			.map(
-				([path, source]) =>
-					`${path}: ${source
-						.split('\n')
-						.find((line) => literal.test(line))
-						?.trim()}`
-			);
-		expect(found).toEqual([]);
+		const literal = /\b(?:maxlength|min|max)=(?:\{-?\d|"-?\d)/;
+		expect(
+			offenders((source) => line(source, literal), { files: components, except: FORMATS })
+		).toEqual([]);
 	});
 
 	it('gives the template editors no limit of their own', () => {
 		const own = /maxlength = \d|maxlength \?\? \d/;
-		const editors = {
-			...components,
-			...(import.meta.glob(
-				['/src/lib/templates/*.ts', '/src/lib/testing/fake-template-editor.ts'],
-				{ query: '?raw', import: 'default', eager: true }
-			) as Record<string, string>)
-		};
-		const found = Object.entries(editors)
-			.filter(([path, source]) => /\/templates?\/|template-editor/.test(path) && own.test(source))
-			.map(([path]) => path);
-		expect(found).toEqual([]);
+		expect(
+			offenders(
+				(source, path) => (/\/templates?\/|template-editor/.test(path) ? line(source, own) : null),
+				{ files: { ...product, ...testing } }
+			)
+		).toEqual([]);
 	});
 });

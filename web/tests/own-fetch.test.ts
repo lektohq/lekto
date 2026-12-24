@@ -3,6 +3,7 @@
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
 import { describe, expect, it } from 'vitest';
+import { testing, tests } from './sources.ts';
 
 /** The tests that set `fetch` to a fake of their own, each with why it has to. This list may
  * only shrink: a test that can route its requests moves onto `fakeApi`. */
@@ -13,12 +14,6 @@ const OWN = new Map([
 		'chooses between two fakes of `fakeApi`, each of which fails a request it has no route for'
 	]
 ]);
-
-const tests = import.meta.glob<string>('/src/**/*.test.ts', {
-	query: '?raw',
-	import: 'default',
-	eager: true
-});
 
 const NAME = '[A-Za-z_$][\\w$]*';
 
@@ -40,13 +35,6 @@ function declared(source: string, name: string): string | null {
 		last++;
 	return lines.slice(first, last + 1).join('\n');
 }
-
-/** The sources of `lib/testing`, by path: what a name imported from there builds is read in them. */
-const testing = import.meta.glob<string>('/src/lib/testing/*.ts', {
-	query: '?raw',
-	import: 'default',
-	eager: true
-});
 
 /** Where `name` comes from in the source: the file of `lib/testing` it is imported from and the
  * name it has there, or null. In a file of `lib/testing`, `./` stands for that directory. */

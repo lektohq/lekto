@@ -34,12 +34,8 @@ import {
 import { BASE } from '#lib/base.ts';
 import { ACCEPT, skipReason } from '#lib/intake.ts';
 import { THEME_COLORS } from '#lib/theme-color.ts';
+import { components } from './sources.ts';
 
-const sources = import.meta.glob<string>('/src/**/*.svelte', {
-	query: '?raw',
-	import: 'default',
-	eager: true
-});
 const ORIGIN = 'https://lekto.example.org';
 const SHELL = new Set(shellPaths(['favicon.svg', 'theme.js', 'manifest.webmanifest'], BASE));
 const icons = import.meta.glob<string>('/static/*.png', {
@@ -285,7 +281,7 @@ describe('the safe areas of the installed app', () => {
 	const EDGE =
 		/\bh-dvh max-h-dvh\b|\bsticky bottom-0\b|\bfixed\b[^'"]*\bbottom-|data-\[side=bottom\]:inset-x-0|data-\[side=right\]:w-full/;
 
-	const atEdge = Object.entries(sources).filter(([, source]) => EDGE.test(source));
+	const atEdge = Object.entries(components).filter(([, source]) => EDGE.test(source));
 
 	it('finds the surfaces at the edge at all: an each over none would test nothing', () => {
 		expect(atEdge.length).toBeGreaterThan(5);
@@ -297,7 +293,7 @@ describe('the safe areas of the installed app', () => {
 });
 
 describe('the safe areas beside the notch, a phone held sideways', () => {
-	const sheet = sources['/src/lib/components/ui/sheet/sheet-content.svelte'];
+	const sheet = components['/src/lib/components/ui/sheet/sheet-content.svelte'];
 
 	it('keeps a sheet clear of the sides it touches', () => {
 		// From below (and from the top) both sides, from the right the right, from the left the
@@ -318,28 +314,28 @@ describe('the safe areas beside the notch, a phone held sideways', () => {
 		const plain =
 			/<Sheet\.Content\b[^>]*\bside="right"[^>]*class="[^"]*(?<![\w\]:-])p[rx]?-(?:\d|\[)/;
 		expect(
-			Object.entries(sources)
+			Object.entries(components)
 				.filter(([, source]) => plain.test(source))
 				.map(([path]) => path)
 		).toEqual(['/src/lib/components/AppShell.svelte']);
 		// The menu's sheet pads all round (`p-4`) and says its right side by the side.
-		expect(sources['/src/lib/components/AppShell.svelte']).toContain(
+		expect(components['/src/lib/components/AppShell.svelte']).toContain(
 			'data-[side=right]:pr-[max(1rem,env(safe-area-inset-right))]'
 		);
 	});
 
 	it('keeps the way to the top and the toasts clear of the right edge', () => {
-		expect(sources['/src/lib/components/ToTop.svelte']).toContain(
+		expect(components['/src/lib/components/ToTop.svelte']).toContain(
 			'right-[max(1.75rem,calc(env(safe-area-inset-right)+0.75rem))]'
 		);
-		const layout = sources['/src/routes/+layout.svelte'];
+		const layout = components['/src/routes/+layout.svelte'];
 		expect(layout).toMatch(/\boffset=\{\{[^}]*env\(safe-area-inset-right\)[^}]*\}\}/);
 		expect(layout).toMatch(/\bmobileOffset=\{\{[^}]*env\(safe-area-inset-right\)[^}]*\}\}/);
 	});
 });
 
 describe('where the toasts stand (DESIGN.md, "Alerts")', () => {
-	const layout = sources['/src/routes/+layout.svelte'];
+	const layout = components['/src/routes/+layout.svelte'];
 
 	it('puts them at the top in the middle, where no action stands', () => {
 		expect(layout).toMatch(/<Toaster\b[^>]*\bposition="top-center"/);
@@ -352,20 +348,22 @@ describe('where the toasts stand (DESIGN.md, "Alerts")', () => {
 		expect(layout).toMatch(
 			/\bmobileOffset=\{\{\s*top: 'calc\(65px \+ 8px \+ env\(safe-area-inset-top\)\)'/
 		);
-		expect(sources['/src/lib/components/AppShell.svelte']).toMatch(
+		expect(components['/src/lib/components/AppShell.svelte']).toMatch(
 			/<header class="sticky top-0 z-40 border-b bg-card">\s*(?:<!--[\s\S]*?-->\s*)?<div class="flex h-16\b/
 		);
 	});
 
 	it('leaves out the toast where what was made stands where the person acted', () => {
 		// A contact, type or tag made for a picker stands in the picker (`MasterDataCreate`).
-		expect(sources['/src/lib/components/MasterDataCreate.svelte']).not.toMatch(/toast\.success\(/);
+		expect(components['/src/lib/components/MasterDataCreate.svelte']).not.toMatch(
+			/toast\.success\(/
+		);
 	});
 });
 
 describe('the number on the app’s icon', () => {
 	it('is the caller’s own inbox, and the stale notification goes with it', () => {
-		const layout = sources['/src/routes/(app)/+layout.svelte'];
+		const layout = components['/src/routes/(app)/+layout.svelte'];
 		expect(layout).toContain('setAppBadge(inbox.own)');
 		expect(layout).not.toMatch(/setAppBadge\(inbox\.summary/);
 		expect(layout).toMatch(/inbox\.own === 0\) void closeWaiting\(\)/);
@@ -383,7 +381,7 @@ describe('a tap on a notification', () => {
 	});
 
 	it('is heard by the app from its start', () => {
-		expect(sources['/src/routes/+layout.svelte']).toMatch(/answerOpen\(BASE, /);
+		expect(components['/src/routes/+layout.svelte']).toMatch(/answerOpen\(BASE, /);
 	});
 });
 

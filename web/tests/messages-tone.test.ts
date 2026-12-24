@@ -38,14 +38,20 @@ const OTHER_WORDS: Record<string, RegExp> = {
 // "Nummer" alone, not in a compound ("Kundennummer"): never; what a document shows is a "Fakt",
 // one that tells who a "Kennung". This list may only shrink.
 const NUMBER = /\bNummer(n)?\b/;
-const NUMBER_ALLOWED = new Set<string>();
 
 function keys(): string[] {
 	return Object.keys(catalogue).filter((key) => key !== '$schema');
 }
 
-function matching(pattern: RegExp, allowed: Set<string> = new Set()): string[] {
-	return keys().filter((key) => !allowed.has(key) && pattern.test(catalogue[key]));
+/** The keys whose text matches, but for `allowed`; one of those that does no longer is told too. */
+function matching(pattern: RegExp, allowed: ReadonlySet<string> = new Set()): string[] {
+	const found = keys().filter((key) => pattern.test(catalogue[key]));
+	return [
+		...found.filter((key) => !allowed.has(key)),
+		...[...allowed]
+			.filter((key) => !found.includes(key))
+			.map((key) => `${key}: allowed for no reason`)
+	];
 }
 
 describe('German texts', () => {
@@ -76,15 +82,8 @@ describe('German texts', () => {
 		expect(catalogue.origin_channel_mail).toBe(catalogue.rule_channel_mail);
 	});
 
-	it('keep allowlisted keys that still need it', () => {
-		const needless = [...FORMAL_ALLOWED].filter(
-			(key) => !(key in catalogue) || !FORMAL.test(catalogue[key])
-		);
-		expect(needless).toEqual([]);
-	});
-
 	it('call a value that tells who a "Kennung", not a "Nummer"', () => {
-		expect(matching(NUMBER, NUMBER_ALLOWED)).toEqual([]);
+		expect(matching(NUMBER)).toEqual([]);
 	});
 
 	it('names the choice of what a condition looks at unlike any of its options', () => {

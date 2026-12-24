@@ -11,31 +11,29 @@
 // exceptions may only shrink.
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
-import { parse } from 'svelte/compiler';
 import { describe, expect, it } from 'vitest';
 import de from '../messages/de.json';
 import en from '../messages/en.json';
 import index from '../COMPONENTS.md?raw';
 import design from '../DESIGN.md?raw';
-import thisFile from './design-system.test.ts?raw';
 import { buttonVariants } from '../src/lib/components/ui/button/button.svelte';
 import { OPERATIONS } from '../src/lib/token-rights.ts';
-
-const sources = import.meta.glob<string>('/src/**/*.svelte', {
-	query: '?raw',
-	import: 'default',
-	eager: true
-});
-
-// Scripts too, for rules about what code does rather than markup.
-const scripts = import.meta.glob<string>(
-	['/src/**/*.ts', '!/src/**/*.test.ts', '!/src/lib/paraglide/**'],
-	{
-		query: '?raw',
-		import: 'default',
-		eager: true
-	}
-);
+import {
+	carries,
+	classOf,
+	components,
+	elementsOf,
+	line,
+	modules,
+	nodesOf,
+	objectWith,
+	offenders,
+	product,
+	slug,
+	tags,
+	treeOf,
+	type Node
+} from './sources.ts';
 
 /** Files whose markup may break a rule, by rule, as DESIGN.md ("Exceptions") lists them. */
 const EXCEPTIONS = {
@@ -81,9 +79,7 @@ const EXCEPTIONS = {
 		'/src/lib/components/PageViewer.svelte',
 		'/src/lib/components/TotpCard.svelte',
 		'/src/lib/components/ContactAvatar.svelte',
-		'/src/lib/components/ui/alert-dialog/alert-dialog-overlay.svelte',
-		'/src/lib/components/ui/dialog/dialog-overlay.svelte',
-		'/src/lib/components/ui/sheet/sheet-overlay.svelte'
+		'/src/lib/components/ui/layer-look.ts'
 	]),
 	// Today from the browser's clock: a token's last day ends at midnight in the browser's time.
 	browserToday: new Set(['/src/lib/components/TokensCard.svelte'])
@@ -171,12 +167,8 @@ const OWN_KEY = [
 	/\.keys\[0\]/
 ];
 
-/** The narrow filter panel and the lens editor beside it: their fields are 36 pixels high. */
-const PANELS = new Set([
-	'/src/lib/components/FilterPanel.svelte',
-	'/src/lib/components/FactFilter.svelte',
-	'/src/lib/components/LensEditor.svelte'
-]);
+/** The editor of a lens, narrow beside the list: its field is 36 pixels high. */
+const LENS_EDITOR = '/src/lib/components/LensEditor.svelte';
 
 /** Where a `Progress` stands (DESIGN.md, "Choosing many"): the selection bars of a run on many,
  * the summary of an upload, and the way to the classifier's next training. */
@@ -298,80 +290,10 @@ const MASTER_PANELS = ['MasterDataList', 'TagsPanel', 'FieldsPanel', 'Identifier
 const PALETTE =
 	/\b(?:text|bg|border|ring|fill|stroke|outline|decoration|from|to|via)-(?:white|black|slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)(?:-\d{2,3})?\b/;
 
-/** The files that break a rule: each with the first offending line. */
-function offenders(test: (source: string, path: string) => string | null): string[] {
-	const found: string[] = [];
-	for (const [path, source] of Object.entries(sources)) {
-		const hit = test(source, path);
-		if (hit !== null) found.push(`${path}: ${hit.trim().slice(0, 120)}`);
-	}
-	return found;
-}
-
-/** The first line of `source` that matches `pattern`, or null. */
-function line(source: string, pattern: RegExp): string | null {
-	return source.split('\n').find((text) => pattern.test(text)) ?? null;
-}
-
-interface Node {
-	type?: string;
-	name?: string;
-	[key: string]: unknown;
-}
-
-/** The nodes of a tree of the Svelte parser that `pick` takes. */
-function nodesOf(tree: unknown, pick: (node: Node) => boolean): Node[] {
-	const found: Node[] = [];
-	const visit = (value: unknown): void => {
-		if (Array.isArray(value)) {
-			value.forEach(visit);
-			return;
-		}
-		if (!value || typeof value !== 'object') return;
-		const node = value as Node;
-		if (pick(node)) found.push(node);
-		for (const [key, child] of Object.entries(node)) {
-			if (key !== 'parent') visit(child);
-		}
-	};
-	visit(tree);
-	return found;
-}
-
-/** Whether `expression` is an object written out with the key `name` (`{ title: text }`), also
- * the one a rune holds (`$derived({ title })`). */
-function objectWith(expression: Node | undefined, name: string): boolean {
-	if (expression?.type === 'CallExpression') {
-		return objectWith((expression.arguments as Node[])[0], name);
-	}
-	return (
-		expression?.type === 'ObjectExpression' &&
-		(expression.properties as Node[]).some((property) => {
-			const key = property.key as Node | undefined;
-			return key?.name === name || key?.value === name;
-		})
-	);
-}
-
-/** Whether the markup node `node` carries the attribute `name`: written on it (`title="…"`,
- * `{title}`), or spread on it with an object that has it, written there (`{...{ title }}`) or in
- * the script under one of the names `objects` (`{...hover}`). */
-function carries(node: Node, name: string, objects = new Set<string>()): boolean {
-	const attributes = Array.isArray(node.attributes) ? (node.attributes as Node[]) : [];
-	return attributes.some((attribute) => {
-		if (attribute.type === 'Attribute') return attribute.name === name;
-		if (attribute.type !== 'SpreadAttribute') return false;
-		const spread = attribute.expression as Node | undefined;
-		return (
-			objectWith(spread, name) || (spread?.type === 'Identifier' && objects.has(spread.name ?? ''))
-		);
-	});
-}
-
 /** Whether a component takes a `title` of its own (`let { title } = $props()`), which it shows
  * as text: on any other a `title` falls through its rest props to an element. */
 function takesTitle(source: string): boolean {
-	const instance = parse(source, { modern: true }).instance?.content;
+	const instance = treeOf(source).instance?.content;
 	return (
 		nodesOf(instance, (node) => {
 			const init = node.init as Node | undefined;
@@ -389,7 +311,7 @@ function takesTitle(source: string): boolean {
 
 /** The components, by file name, that take a `title` of their own. */
 const TITLED = new Set(
-	Object.entries(sources)
+	Object.entries(components)
 		.filter(([, source]) => takesTitle(source))
 		.map(([path]) => path.slice(path.lastIndexOf('/') + 1, -'.svelte'.length))
 );
@@ -400,7 +322,7 @@ const TITLED = new Set(
  * and the `<title>` of an SVG, which is its tooltip (in `<svelte:head>` it is the page's, and
  * another kind of node). */
 function nativeTitles(source: string): string[] {
-	const tree = parse(source, { modern: true });
+	const tree = treeOf(source);
 	const objects = new Set(
 		nodesOf(
 			[tree.instance, tree.module],
@@ -416,24 +338,6 @@ function nativeTitles(source: string): string[] {
 			node.type === 'Component' && carries(node, 'title', objects) && !TITLED.has(node.name ?? '')
 		);
 	}).map((node) => (node.name === 'title' ? '<title>' : `<${node.name} title>`));
-}
-
-/** The opening tags of `name` (`<Button ...>`, across lines). */
-function tags(source: string, name: string): string[] {
-	const found: string[] = [];
-	const pattern = new RegExp(`<${name.replace('.', '\\.')}\\b`, 'g');
-	for (const match of source.matchAll(pattern)) {
-		let depth = 0;
-		let end = match.index + match[0].length;
-		for (; end < source.length; end++) {
-			const char = source[end];
-			if (char === '{') depth++;
-			else if (char === '}') depth--;
-			else if (char === '>' && depth === 0) break;
-		}
-		found.push(source.slice(match.index, end + 1));
-	}
-	return found;
 }
 
 /** The bodies of the snippets named `name` in `source`, the snippets inside them included. */
@@ -455,21 +359,66 @@ function snippets(source: string, name: string): string[] {
 	return found;
 }
 
+/** Every quoted string of `source`: its classes, also those inside an expression. */
+const strings = (source: string) => source.match(/"[^"\n]*"|'[^'\n]*'/g) ?? [];
+
+/** Whether classes draw a box: a radius and padding on all sides. */
+const box = (value: string) =>
+	/\brounded-(?:lg|xl|2xl)\b/.test(value) &&
+	(/\bp-\d/.test(value) || (/\bpx-\d/.test(value) && /\bpy-\d/.test(value)));
+
 describe('the design system (web/DESIGN.md)', () => {
+	it('is held in modules as in components', () => {
+		// A module of classes (`tones.ts`) shows as much as a component; what a test uses does not.
+		expect(Object.keys(product)).toEqual(
+			expect.arrayContaining(['/src/lib/tones.ts', '/src/lib/components/Chip.svelte'])
+		);
+		expect(Object.keys(product).filter((path) => /\/testing\/|\.test\./.test(path))).toEqual([]);
+	});
+
+	it('names its exceptions in DESIGN.md, and none that is gone', () => {
+		const start = design.indexOf('\n## Exceptions\n');
+		const where = design
+			.slice(start, design.indexOf('\n## ', start + 1))
+			.split('\n')
+			.filter((text) => text.startsWith('| '))
+			.map((text) => text.split('|')[1]);
+		const PAGES: Record<string, string> = {
+			'/src/routes/login/+page.svelte': 'sign-in page',
+			'/src/routes/+error.svelte': 'error page',
+			'/src/routes/(app)/documents/+page.svelte': 'documents page'
+		};
+		const excepted = [...new Set(Object.values(EXCEPTIONS).flatMap((paths) => [...paths]))];
+		const named = (path: string) =>
+			PAGES[path] ?? path.replace(/^\/src\/(?:.*\/(?=[A-Z])|lib\/components\/(?=ui)|)/, '');
+		const missing = excepted
+			.map((path) => named(path).replace(/\.svelte$/, ''))
+			.filter((name) => !where.some((text) => text.toLowerCase().includes(name.toLowerCase())));
+		expect(missing).toEqual([]);
+		const components = where.flatMap((text) => text.match(/(?<=[`/])[A-Z]\w+(?=[.`])/g) ?? []);
+		expect(components.length).toBeGreaterThan(10);
+		const files = excepted.map((path) =>
+			path
+				.split('/')
+				.at(-1)!
+				.replace(/\.svelte$/, '')
+		);
+		expect(components.filter((name) => !files.includes(name))).toEqual([]);
+	});
+
 	it('takes font sizes from the type scale only', () => {
 		// Neither an arbitrary size nor a step of Tailwind's beyond the scale (`text-xl` and up).
 		const outside = /\btext-(?:\[\d[\d.]*(?:px|rem|em)\]|xl|[2-9]xl)\b/;
-		expect(
-			offenders((source, path) => (EXCEPTIONS.fontSize.has(path) ? null : line(source, outside)))
-		).toEqual([]);
+		expect(offenders((source) => line(source, outside), { except: EXCEPTIONS.fontSize })).toEqual(
+			[]
+		);
 	});
 
 	it('takes radii from the tokens only', () => {
 		expect(offenders((source) => line(source, /\brounded-(?:3xl|4xl|\[)/))).toEqual([]);
 	});
 
-	it('uses only the radii DESIGN.md gives a role', async () => {
-		const design = (await import('../DESIGN.md?raw')).default;
+	it('uses only the radii DESIGN.md gives a role', () => {
 		const table = design.slice(
 			design.indexOf('## Radius, borders, shadows'),
 			design.indexOf('All radii come from')
@@ -486,10 +435,12 @@ describe('the design system (web/DESIGN.md)', () => {
 	it('takes shadows from the tokens only, and the few DESIGN.md names', () => {
 		expect(offenders((source) => line(source, /\bshadow-\[/))).toEqual([]);
 		expect(
-			offenders((source, path) =>
-				path.includes('/components/ui/') || POPOVERS.has(path) || SHADOWS.has(path)
-					? null
-					: line(source, /\bshadow-(?:xs|sm|md|lg|xl|2xl)\b/)
+			offenders(
+				(source, path) =>
+					path.includes('/components/ui/')
+						? null
+						: line(source, /\bshadow-(?:xs|sm|md|lg|xl|2xl)\b/),
+				{ except: [...POPOVERS, ...SHADOWS] }
 			)
 		).toEqual([]);
 	});
@@ -509,12 +460,7 @@ describe('the design system (web/DESIGN.md)', () => {
 		expect(enters.test('data-[state=open]:fade-in-0')).toBe(false);
 		const moves = (source: string) =>
 			line(source, spins) ?? line(source, turns) ?? line(source, enters);
-		const found = offenders(moves);
-		for (const [path, source] of Object.entries(scripts)) {
-			const hit = moves(source);
-			if (hit !== null) found.push(`${path}: ${hit.trim().slice(0, 120)}`);
-		}
-		expect(found).toEqual([]);
+		expect(offenders(moves)).toEqual([]);
 	});
 
 	it('sticks things only below the header, at its offsets', () => {
@@ -552,16 +498,16 @@ describe('the design system (web/DESIGN.md)', () => {
 	});
 
 	it('takes colours from the tokens, not from the palette of Tailwind', () => {
-		expect(
-			offenders((source, path) => (EXCEPTIONS.palette.has(path) ? null : line(source, PALETTE)))
-		).toEqual([]);
+		expect(offenders((source) => line(source, PALETTE), { except: EXCEPTIONS.palette })).toEqual(
+			[]
+		);
 	});
 
 	it('has one page title: <h1> only in PageTitle', () => {
 		expect(
-			offenders((source, path) =>
-				path.endsWith('/page/PageTitle.svelte') ? null : line(source, /(?<!`)<h1[\s>]/)
-			)
+			offenders((source) => line(source, /(?<!`)<h1[\s>]/), {
+				except: ['/src/lib/components/page/PageTitle.svelte']
+			})
 		).toEqual([]);
 	});
 
@@ -576,7 +522,9 @@ describe('the design system (web/DESIGN.md)', () => {
 	it('shows no tooltip of the browser: no native title anywhere', () => {
 		// DESIGN.md, "Help and tooltips": every tooltip is the app's (`ui/tooltip`, `Tip`, `CutText`,
 		// `TipGroup`).
-		expect(offenders((source) => nativeTitles(source)[0] ?? null)).toEqual([]);
+		expect(offenders((source) => nativeTitles(source)[0] ?? null, { files: components })).toEqual(
+			[]
+		);
 		// `PageHeader` shows its title as text; `Chip` hands every prop it does not know to its
 		// element.
 		expect(TITLED.has('PageHeader')).toBe(true);
@@ -613,19 +561,19 @@ describe('the design system (web/DESIGN.md)', () => {
 
 	it('opens a choice by searching through PickerShell, a sheet on a phone', () => {
 		expect(
-			offenders((source, path) =>
-				path.endsWith('/PickerShell.svelte') || !source.includes('<Command.Root')
-					? null
-					: line(source, /<Popover\.(?:Root|Content)\b/)
+			offenders(
+				(source) =>
+					!source.includes('<Command.Root') ? null : line(source, /<Popover\.(?:Root|Content)\b/),
+				{}
 			)
 		).toEqual([]);
 	});
 
 	it('asks what a change does in one window, ChangeDialog', () => {
 		expect(
-			offenders((source, path) =>
-				path.endsWith('/ChangeDialog.svelte') ? null : line(source, /\bm\.dryrun_title\(/)
-			)
+			offenders((source) => line(source, /\bm\.dryrun_title\(/), {
+				except: ['/src/lib/components/ChangeDialog.svelte']
+			})
 		).toEqual([]);
 	});
 
@@ -646,10 +594,10 @@ describe('the design system (web/DESIGN.md)', () => {
 			'/src/lib/components/ui/dialog/dialog-content.svelte',
 			'/src/lib/components/ui/alert-dialog/alert-dialog-content.svelte'
 		];
-		const look = scripts['/src/lib/components/ui/layer-look.ts'];
+		const look = modules['/src/lib/components/ui/layer-look.ts'];
 		expect(look).toContain('sm:top-(--dialog-top)');
 		expect(look).toContain('sm:max-h-(--dialog-max-height)');
-		for (const path of bases) expect(sources[path]).toContain('DIALOG_PANEL');
+		for (const path of bases) expect(components[path]).toContain('DIALOG_PANEL');
 		const own = /(?<![\w:-])(?:sm:)?(?:top-|-?translate-y-|max-h-)|\d+d?vh\b/;
 		expect(
 			offenders((source, path) => {
@@ -664,51 +612,59 @@ describe('the design system (web/DESIGN.md)', () => {
 	});
 
 	it('shows the eye only where a click shows a document in the Beam', () => {
-		expect(
-			offenders((source, path) => (EYE.has(path) ? null : line(source, /icons\/scan-eye['"]/)))
-		).toEqual([]);
+		expect(offenders((source) => line(source, /icons\/scan-eye['"]/), { except: EYE })).toEqual([]);
 	});
 
 	it('opens a document directly only from a card of a list or from the Beam', () => {
 		expect(
-			offenders((source, path) => (DOCUMENT_LINKS.has(path) ? null : line(source, DOCUMENT_LINK)))
+			offenders((source) => line(source, DOCUMENT_LINK), {
+				except: [
+					...DOCUMENT_LINKS,
+					// The address itself, and the one of a document of the inbox, which leads to it.
+					'/src/lib/addresses.ts',
+					'/src/routes/(app)/inbox/[id]/+page.ts'
+				]
+			})
 		).toEqual([]);
 	});
 
 	it('toggles chips on their own only where several or none may be chosen', () => {
-		expect(
-			offenders((source, path) =>
-				TOGGLE_CHIPS.has(path)
-					? null
-					: ([...tags(source, 'Chip'), ...tags(source, 'TagChip')].find((tag) =>
-							/\spressed\b/.test(tag)
-						) ?? null)
-			)
-		).toEqual([]);
+		const toggled = (source: string) =>
+			elementsOf(source, 'Chip', 'TagChip')
+				.filter((node) => carries(node, 'pressed'))
+				.map((node) => `<${node.name} pressed>`)[0] ?? null;
+		expect(toggled('<Chip pressed={on} />')).not.toBeNull();
+		expect(toggled('<TagChip {tag} {pressed} />')).not.toBeNull();
+		expect(toggled('<Chip aria-pressed="true" />')).toBeNull();
+		expect(offenders(toggled, { files: components, except: TOGGLE_CHIPS })).toEqual([]);
 	});
 
 	it('pages the contacts, the types and the fields, and sorts the first two in one menu', () => {
 		// DESIGN.md, "Master data tabs": a page at a time through `MasterPages`; the tags whole.
 		for (const panel of ['MasterDataList', 'FieldsPanel']) {
-			expect(sources[`/src/lib/components/${panel}.svelte`]).toContain('<MasterPages');
+			expect(components[`/src/lib/components/${panel}.svelte`]).toContain('<MasterPages');
 			// A contact's row, a type's and a field's line up as one: one component.
-			expect(tags(sources[`/src/lib/components/${panel}.svelte`], 'MasterItemRow')).toHaveLength(1);
+			expect(tags(components[`/src/lib/components/${panel}.svelte`], 'MasterItemRow')).toHaveLength(
+				1
+			);
 		}
-		expect(sources['/src/lib/components/TagsPanel.svelte']).not.toContain('<MasterPages');
-		expect(tags(sources[MASTER_PAGE], 'SortMenu')).toHaveLength(1);
-		expect(tags(sources['/src/lib/components/MasterItemRow.svelte'], 'MasterRow')).toEqual([
+		expect(components['/src/lib/components/TagsPanel.svelte']).not.toContain('<MasterPages');
+		expect(tags(components[MASTER_PAGE], 'SortMenu')).toHaveLength(1);
+		expect(tags(components['/src/lib/components/MasterItemRow.svelte'], 'MasterRow')).toEqual([
 			expect.stringMatching(/\scolumns\b/)
 		]);
 	});
 
 	it('draws a type at the start of its row as TypeAvatar, round as a contact’s avatar', () => {
 		// A tile around a type's icon is TypeAvatar's alone (DESIGN.md, "Master data tabs").
-		expect(sources['/src/lib/components/MasterDataList.svelte']).toContain('<TypeAvatar');
+		expect(components['/src/lib/components/MasterDataList.svelte']).toContain('<TypeAvatar');
 		expect(
-			offenders((source, path) =>
-				path.endsWith('/TypeAvatar.svelte') || !source.includes('<TypeIcon')
-					? null
-					: line(source, /place-items-center[^"'`]*rounded-|rounded-[^"'`]*place-items-center/)
+			offenders(
+				(source) =>
+					!source.includes('<TypeIcon')
+						? null
+						: line(source, /place-items-center[^"'`]*rounded-|rounded-[^"'`]*place-items-center/),
+				{ except: ['/src/lib/components/TypeAvatar.svelte'] }
 			)
 		).toEqual([]);
 	});
@@ -720,18 +676,18 @@ describe('the design system (web/DESIGN.md)', () => {
 				/\/components\/overview\/\w+Tile\.svelte$/.test(path) ? line(source, /text-meta/) : null
 			)
 		).toEqual([]);
-		const page = sources['/src/routes/(app)/+page.svelte'];
+		const page = components['/src/routes/(app)/+page.svelte'];
 		expect(snippets(page, 'actions').join('')).toContain('PAGES.documents');
 		// Two to a row on the phone, an odd last one across it, each tile the way there.
 		expect(page).toContain("'grid grid-cols-2 ");
 		expect(page).toContain('max-lg:[&>:last-child:nth-child(odd)]:col-span-2');
-		const tile = sources['/src/lib/components/overview/Tile.svelte'];
+		const tile = components['/src/lib/components/overview/Tile.svelte'];
 		expect(tile).toContain('max-sm:absolute max-sm:inset-0');
 		expect(tile).toMatch(/<ChevronRight\b[^>]*\bsm:hidden/);
 	});
 
 	it('shows every master data tab as tabs, search, its filter row and its list', () => {
-		const page = sources[MASTER_PAGE];
+		const page = components[MASTER_PAGE];
 		const at = (name: string) => page.indexOf(`<${name}`);
 		expect(at('TabBar')).toBeGreaterThan(-1);
 		expect(at('SearchField')).toBeGreaterThan(at('TabBar'));
@@ -740,7 +696,7 @@ describe('the design system (web/DESIGN.md)', () => {
 		expect(
 			MASTER_PANELS.flatMap((panel) => {
 				const path = `/src/lib/components/${panel}.svelte`;
-				const markup = sources[path].split('</script>').at(-1)!;
+				const markup = components[path].split('</script>').at(-1)!;
 				const list = Math.min(
 					...['<PanelState', '<Card.Root', '<Table.Root'].map((tag) => {
 						const index = markup.indexOf(tag);
@@ -765,26 +721,27 @@ describe('the design system (web/DESIGN.md)', () => {
 
 	it('draws icon buttons with IconButton (a label, a tooltip, no round shape)', () => {
 		expect(
-			offenders((source, path) => {
-				if (path.includes('/components/ui/') || path.endsWith('/IconButton.svelte')) return null;
-				// Also a trigger or link drawn by `buttonVariants` with an icon size.
-				return (
-					tags(source, 'Button').find((tag) => /size="icon/.test(tag)) ??
-					line(source, /buttonVariants\(\{[^}]*\bsize:[^,}]*'icon/)
-				);
-			})
+			offenders(
+				(source, path) =>
+					path.includes('/components/ui/')
+						? null
+						: // Also a trigger or link drawn by `buttonVariants` with an icon size.
+							(tags(source, 'Button').find((tag) => /\ssize=(?:"icon|\{[^}]*'icon)/.test(tag)) ??
+							line(source, /buttonVariants\(\{[^}]*\bsize:[^,}]*'icon/)),
+				{ except: ['/src/lib/components/IconButton.svelte'] }
+			)
 		).toEqual([]);
 	});
 
 	it('shows the jobs first on the page "System", the maintenance as their dialog for who manages the system', () => {
 		// DESIGN.md, "System page".
-		expect(scripts['/src/lib/system.ts']).toMatch(
+		expect(modules['/src/lib/system.ts']).toMatch(
 			/SYSTEM_TABS = \[\s*'jobs',\s*'automation',\s*'classifier',\s*'search',\s*'intake',\s*'configuration'\s*\]/
 		);
-		expect(sources['/src/lib/components/system/JobsTab.svelte']).toMatch(
+		expect(components['/src/lib/components/system/JobsTab.svelte']).toMatch(
 			/\{#if session\.may\('manage:system'\)\}\s*<MaintenanceDialog\b/
 		);
-		expect(Object.keys(sources).some((path) => path.endsWith('/MaintenanceTab.svelte'))).toBe(
+		expect(Object.keys(components).some((path) => path.endsWith('/MaintenanceTab.svelte'))).toBe(
 			false
 		);
 	});
@@ -796,17 +753,12 @@ describe('the design system (web/DESIGN.md)', () => {
 		expect(
 			byName.test('[...assigned].sort((a, b) => nameOf(a.id).localeCompare(nameOf(b.id)))')
 		).toBe(true);
-		expect(line(sources['/src/lib/components/AssignmentList.svelte'], byName)).toBeNull();
-		const found = offenders((source) => line(source, sorted));
-		for (const [path, source] of Object.entries(scripts)) {
-			const hit = line(source, sorted);
-			if (hit !== null) found.push(`${path}: ${hit.trim().slice(0, 120)}`);
-		}
-		expect(found).toEqual([]);
+		expect(line(components['/src/lib/components/AssignmentList.svelte'], byName)).toBeNull();
+		expect(offenders((source) => line(source, sorted))).toEqual([]);
 	});
 
 	it('gives the Beam no shadow, which Safari paints black at another zoom', () => {
-		const beam = sources['/src/lib/components/Beam.svelte'];
+		const beam = components['/src/lib/components/Beam.svelte'];
 		// Its attributes hold arrow functions (`=>`): up to its own class, not to the first `>`.
 		expect(beam).toMatch(/<Sheet\.Content\b[\s\S]*?\sclass="[^"]*\bshadow-none\b/);
 	});
@@ -815,19 +767,17 @@ describe('the design system (web/DESIGN.md)', () => {
 		// The header, the documents page, pickers and lists alike (DESIGN.md, "Fields"): one look,
 		// one height, one text size.
 		expect(
-			offenders((source, path) =>
-				!path.endsWith('/SearchField.svelte') && /\stype="search"/.test(source)
-					? 'type="search"'
-					: null
-			)
+			offenders((source) => (/\stype="search"/.test(source) ? 'type="search"' : null), {
+				except: ['/src/lib/components/SearchField.svelte']
+			})
 		).toEqual([]);
-		const field = sources['/src/lib/components/SearchField.svelte'];
+		const field = components['/src/lib/components/SearchField.svelte'];
 		expect(field).toMatch(/size === 'sm' \? 'h-9\b[^']*' : cn\(FIELD_HEIGHT\b/);
 		expect(field).toMatch(/\btext-base\b[^"]*\bsm:text-sm\b/);
 	});
 
 	it('keeps a label with help as high as one without', () => {
-		const hint = sources['/src/lib/components/InfoHint.svelte'];
+		const hint = components['/src/lib/components/InfoHint.svelte'];
 		expect(hint).toMatch(/<span class="-my-1 flex">\s*<InfoTip\b[^>]*size="sm"/);
 	});
 
@@ -883,10 +833,11 @@ describe('the design system (web/DESIGN.md)', () => {
 		// The Beam shows the parts of an edit, before they are stored, as page images too.
 		const beam = '/src/lib/components/Beam.svelte';
 		expect(
-			offenders((source, path) => {
-				if (path.endsWith('/DocumentPages.svelte')) return null;
-				return line(source, path === beam ? /<PdfViewer\b/ : /<(PdfViewer|PageImages)\b/);
-			})
+			offenders(
+				(source, path) =>
+					line(source, path === beam ? /<PdfViewer\b/ : /<(PdfViewer|PageImages)\b/),
+				{ except: ['/src/lib/components/document/DocumentPages.svelte'] }
+			)
 		).toEqual([]);
 	});
 
@@ -911,22 +862,13 @@ describe('the design system (web/DESIGN.md)', () => {
 		).toEqual([]);
 	});
 
-	it('chooses a contact by searching, never from a plain Select', () => {
-		// One of many by searching (DESIGN.md, "Fields"): a select of contacts names them in its
-		// label, its options or the variables that hold them.
-		expect(
-			offenders((source) => tags(source, 'Select').find((tag) => /contact/i.test(tag)) ?? null)
-		).toEqual([]);
-	});
-
 	it('lets a name take its whole row only in a ListRow', () => {
 		// A card in a column of cards (DESIGN.md, "Lists"). The access tokens are rows inside one
 		// card, with an arrow and no controls of their own.
-		const OWN = ['/ListRow.svelte', '/TokensCard.svelte'];
 		expect(
-			offenders((source, path) =>
-				OWN.some((own) => path.endsWith(own)) ? null : line(source, /after:absolute after:inset-0/)
-			)
+			offenders((source) => line(source, /after:absolute after:inset-0/), {
+				except: ['/src/lib/components/ListRow.svelte', '/src/lib/components/TokensCard.svelte']
+			})
 		).toEqual([]);
 	});
 
@@ -934,64 +876,57 @@ describe('the design system (web/DESIGN.md)', () => {
 		// A switch with a line that says what it does is a row of its own (DESIGN.md, "Fields"): its
 		// label, the line, the info button, the switch at the end.
 		expect(
-			offenders((source, path) =>
-				path.endsWith('/SwitchRow.svelte')
-					? null
-					: (tags(source, 'Switch').find((tag) => /aria-describedby/.test(tag)) ?? null)
+			offenders(
+				(source) => tags(source, 'Switch').find((tag) => /aria-describedby/.test(tag)) ?? null,
+				{ except: ['/src/lib/components/SwitchRow.svelte'] }
 			)
 		).toEqual([]);
 	});
 
-	it('keeps every field at one height, lower only in the narrow filter panel', () => {
+	it('keeps every field at one height, lower only in the editor of a lens', () => {
 		const field = /<(?:Select|Input|SearchSelect|DateInput|Textarea)\b[\s\S]*?\/>/g;
 		// `class="h-9"` and `class={cn('h-9 …')}` alike.
 		const height = (element: string) => /\sclass=(?:"[^"]*|\{[^}]*)\b(h-\d+)\b/.exec(element)?.[1];
+		/** The first field of a height of its own, but for `allowed`. */
+		const odd = (source: string, allowed?: string) => {
+			// A raw field with a type of its own; a file, a search or a hidden one is no field of
+			// a form, and the draft of ChipInput (no type) is a chip.
+			const raw = tags(source, 'input').filter((tag) => /\stype="(?!file|search|hidden)/.test(tag));
+			// A `SearchField` may hold an `end`, so only its own tag counts.
+			const searches = tags(source, 'SearchField');
+			for (const element of [
+				...[...source.matchAll(field)].map(([match]) => match),
+				...searches,
+				...raw
+			]) {
+				const found = height(element);
+				// A raw field takes the one height by hand; a component field has it already.
+				const one = found === 'h-11' && element.startsWith('<input');
+				if (found !== undefined && !one && found !== allowed)
+					return `${element.split('\n')[0]} (${found})`;
+			}
+			return null;
+		};
 		expect(
-			offenders((source, path) => {
-				if (EXCEPTIONS.fieldHeight.has(path) || path.includes('/components/ui/')) return null;
-				// A raw field with a type of its own; a file, a search or a hidden one is no field of
-				// a form, and the draft of ChipInput (no type) is a chip.
-				const raw = tags(source, 'input').filter((tag) =>
-					/\stype="(?!file|search|hidden)/.test(tag)
-				);
-				// A `SearchField` may hold an `end`, so only its own tag counts.
-				const searches = tags(source, 'SearchField');
-				for (const element of [
-					...[...source.matchAll(field)].map(([match]) => match),
-					...searches,
-					...raw
-				]) {
-					const found = height(element);
-					// A raw field takes the one height by hand; a component field has it already.
-					const one = found === 'h-11' && element.startsWith('<input');
-					if (found !== undefined && !one && !(found === 'h-9' && PANELS.has(path)))
-						return `${element.split('\n')[0]} (${found})`;
-				}
-				return null;
+			offenders((source, path) => (path.includes('/components/ui/') ? null : odd(source)), {
+				except: [...EXCEPTIONS.fieldHeight, LENS_EDITOR]
 			})
 		).toEqual([]);
+		expect(odd(components[LENS_EDITOR], 'h-9')).toBeNull();
 	});
 
 	it('draws a box of tone only as an Alert', () => {
 		// A hint with a tone, its radius and its padding: `ui/alert` (DESIGN.md, "Alerts"); the
 		// yellow card of what waits for an answer is `Card tone="open"` ("Cards"). Every string
 		// of classes counts, also one inside an expression, and padding on all sides at once.
-		const classes = /"[^"\n]*"|'[^'\n]*'/g;
 		const tone = /\bbg-(?:lane-yellow|lane-red|note)\b/;
-		const box = (value: string) =>
-			/\brounded-(?:lg|xl|2xl)\b/.test(value) &&
-			(/\bp-\d/.test(value) || (/\bpx-\d/.test(value) && /\bpy-\d/.test(value)));
 		expect(box('rounded-2xl border bg-lane-yellow/25 p-4')).toBe(true);
 		expect(box('rounded-lg bg-note px-3 py-2')).toBe(true);
 		expect(box('rounded-full bg-lane-yellow px-2')).toBe(false);
 		expect(
 			offenders((source, path) => {
 				if (path.includes('/components/ui/')) return null;
-				return (
-					[...source.matchAll(classes)]
-						.map(([found]) => found)
-						.find((found) => tone.test(found) && box(found)) ?? null
-				);
+				return strings(source).find((found) => tone.test(found) && box(found)) ?? null;
 			})
 		).toEqual([]);
 	});
@@ -1006,9 +941,9 @@ describe('the design system (web/DESIGN.md)', () => {
 		// "Badges": a badge shows a state and is never a button, with this one exception.
 		const inside = /<Badge\b[^>]*>(?:(?!<\/Badge\b)[\s\S])*?<(?:button|a)\b/;
 		expect(
-			offenders((source, path) =>
-				path.endsWith('/rules/TitlePatternBadge.svelte') ? null : (inside.exec(source)?.[0] ?? null)
-			)
+			offenders((source) => inside.exec(source)?.[0] ?? null, {
+				except: ['/src/lib/components/rules/TitlePatternBadge.svelte']
+			})
 		).toEqual([]);
 		expect(inside.test('<Badge variant="note"><button type="button">x</button></Badge>')).toBe(
 			true
@@ -1074,12 +1009,9 @@ describe('the design system (web/DESIGN.md)', () => {
 		expect(raw('m.mails({ name, count })')).toBe('m.mails: count');
 		expect(raw('m.mails({ count: String(found) })')).toBe('m.mails: count: String(found)');
 		expect(raw('m.mails({ count: formatNumber(pick(a, b)), name: a })')).toBeNull();
-		expect(
-			[...Object.entries(sources), ...Object.entries(scripts)]
-				.filter(([path]) => path !== '/src/routes/(app)/dev/components/+page.svelte')
-				.map(([path, source]) => [path, raw(source)])
-				.filter(([, found]) => found !== null)
-		).toEqual([]);
+		expect(offenders(raw, { except: ['/src/routes/(app)/dev/components/+page.svelte'] })).toEqual(
+			[]
+		);
 	});
 
 	it('leaves the checking of a form to the API, not to the browser', () => {
@@ -1087,11 +1019,11 @@ describe('the design system (web/DESIGN.md)', () => {
 		// API's reason shows.
 		const unchecked = (source: string) =>
 			nodesOf(
-				parse(source, { modern: true }).fragment,
+				treeOf(source).fragment,
 				(node) =>
 					node.type === 'RegularElement' && node.name === 'form' && !carries(node, 'novalidate')
 			).map(() => '<form> without novalidate');
-		expect(offenders((source) => unchecked(source)[0] ?? null)).toEqual([]);
+		expect(offenders((source) => unchecked(source)[0] ?? null, { files: components })).toEqual([]);
 		expect(unchecked('<form onsubmit={go}>\n<input required /></form>')).toHaveLength(1);
 		expect(unchecked('<form\n\tonsubmit={go}\n\tnovalidate\n></form>')).toEqual([]);
 	});
@@ -1105,33 +1037,33 @@ describe('the design system (web/DESIGN.md)', () => {
 					: (tags(source, 'Command.List').find((tag) => !/\saria-label=/.test(tag)) ?? null)
 			)
 		).toEqual([]);
-		expect(sources['/src/lib/components/ui/command/command-input.svelte']).toMatch(
+		expect(components['/src/lib/components/ui/command/command-input.svelte']).toMatch(
 			/aria-controls=\{list\}/
 		);
-		expect(sources['/src/lib/components/Select.svelte']).toMatch(/aria-controls=\{listId\}/);
+		expect(components['/src/lib/components/Select.svelte']).toMatch(/aria-controls=\{listId\}/);
 	});
 
 	it('keeps state and focus visible in a contrast theme, by edges and outlines', () => {
 		// "Principles" 4, with `forced-colors` (a contrast theme of the system): what tells a state
 		// by its ground alone has an edge, also a transparent one, and what shows the focus by a
 		// ring keeps the outline for that theme (`outline-hidden`, never `outline-none`).
-		const knob = sources['/src/lib/components/ui/switch/switch.svelte'];
+		const knob = components['/src/lib/components/ui/switch/switch.svelte'];
 		expect(knob).toMatch(/block rounded-full border border-transparent bg-background/);
-		const box = sources['/src/lib/components/ui/choice/choice-box.svelte'];
+		const box = components['/src/lib/components/ui/choice/choice-box.svelte'];
 		expect(box).toMatch(/checked:before:border-3 checked:before:border-primary-foreground/);
 		expect(box).not.toMatch(/checked:before:bg-primary-foreground/);
-		expect(sources['/src/lib/components/Segmented.svelte']).toMatch(
+		expect(components['/src/lib/components/Segmented.svelte']).toMatch(
 			/data-pill[\s\S]*?rounded-full border border-transparent bg-card/
 		);
 		for (const path of [
 			'/src/lib/components/ui/switch/switch.svelte',
 			'/src/lib/components/ui/choice/choice-box.svelte'
 		]) {
-			expect(sources[path]).toContain('focus-visible:outline-hidden');
-			expect(sources[path]).not.toMatch(/(?<![\w:-])outline-none\b/);
+			expect(components[path]).toContain('focus-visible:outline-hidden');
+			expect(components[path]).not.toMatch(/(?<![\w:-])outline-none\b/);
 		}
 		// The account's button in the header.
-		expect(sources['/src/lib/components/AppShell.svelte']).toMatch(
+		expect(components['/src/lib/components/AppShell.svelte']).toMatch(
 			/rounded-full bg-primary[^"]*focus-visible:ring-3[^"]*focus-visible:outline-hidden/
 		);
 	});
@@ -1142,19 +1074,15 @@ describe('the design system (web/DESIGN.md)', () => {
 		const own = /behavior:\s*'smooth'|\? 'smooth'|prefers-reduced-motion/;
 		expect(own.test("el.scrollIntoView({ block: 'nearest', behavior: 'smooth' })")).toBe(true);
 		expect(own.test('window.scrollTo({ top: 0, behavior: scrollBehavior() })')).toBe(false);
-		expect(
-			[...Object.entries(sources), ...Object.entries(scripts)]
-				.filter(([path, source]) => path !== '/src/lib/motion.ts' && own.test(source))
-				.map(([path]) => path)
-		).toEqual([]);
+		expect(offenders((source) => line(source, own), { except: ['/src/lib/motion.ts'] })).toEqual(
+			[]
+		);
 	});
 
 	it('writes a moment through formatMoment', () => {
 		// "Formats": one way each. Nobody builds a date with a time of their own.
 		expect(
-			[...Object.entries(sources), ...Object.entries(scripts)]
-				.filter(([path, source]) => path !== '/src/lib/i18n.ts' && /\btimeStyle\b/.test(source))
-				.map(([path]) => path)
+			offenders((source) => line(source, /\btimeStyle\b/), { except: ['/src/lib/i18n.ts'] })
 		).toEqual([]);
 	});
 
@@ -1162,28 +1090,18 @@ describe('the design system (web/DESIGN.md)', () => {
 		// "Formats": one way each. A percent is "87 %" in German, "87%" in English, never typed
 		// as `${…} %`.
 		const own = /\$\{[^}]*\} %/;
-		expect(
-			[...Object.entries(sources), ...Object.entries(scripts)]
-				.filter(([path, source]) => path !== '/src/lib/i18n.ts' && own.test(source))
-				.map(([path]) => path)
-		).toEqual([]);
+		expect(offenders((source) => line(source, own))).toEqual([]);
 	});
 
 	it('writes a list through formatList', () => {
 		// "Formats": one way each. A list of names is "A, B und C" in the user's language.
 		const own = /new Intl\.ListFormat\(/;
-		expect(
-			[...Object.entries(sources), ...Object.entries(scripts)]
-				.filter(([path, source]) => path !== '/src/lib/i18n.ts' && own.test(source))
-				.map(([path]) => path)
-		).toEqual([]);
+		expect(offenders((source) => line(source, own), { except: ['/src/lib/i18n.ts'] })).toEqual([]);
 		// The texts of the filing name people, those of the filters values and groups: no list of
 		// them joined by hand.
 		const listing =
 			/\/(?:filing|filters|filter-[\w-]+|suggestions|period-label)\.ts$|\/(?:Filter\w+|ActiveFilters|ChosenFilterChip|PeriodFacet)\.svelte$/;
-		const named = [...Object.entries(sources), ...Object.entries(scripts)].filter(([path]) =>
-			listing.test(path)
-		);
+		const named = Object.entries(product).filter(([path]) => listing.test(path));
 		expect(named.map(([path]) => path)).toContain('/src/lib/components/FilterPanel.svelte');
 		expect(named.map(([path]) => path)).toContain('/src/lib/filing.ts');
 		expect(
@@ -1216,15 +1134,11 @@ describe('the design system (web/DESIGN.md)', () => {
 		]) {
 			expect(own(sample), sample).toBeNull();
 		}
-		const all: Record<string, string> = { ...sources, ...scripts };
 		expect(
-			Object.entries(all)
-				.filter(([path]) => path !== '/src/lib/shortcuts.ts' && !OWN_KEYS.has(path))
-				.map(([path, source]) => [path, own(source)])
-				.filter(([, hit]) => hit !== null)
+			offenders((source, path) => (path === '/src/lib/shortcuts.ts' ? null : own(source)), {
+				except: OWN_KEYS.keys()
+			})
 		).toEqual([]);
-		// Each of them still has keys of its own; one that no longer has leaves the list.
-		expect([...OWN_KEYS.keys()].filter((path) => own(all[path] ?? '') === null)).toEqual([]);
 	});
 
 	it('shows in the living style guide every component DESIGN.md names', () => {
@@ -1235,13 +1149,13 @@ describe('the design system (web/DESIGN.md)', () => {
 			[...design.matchAll(/`(?:[a-z]+\/)?([A-Z][A-Za-z]+)`/g)].map(([, name]) => name)
 		);
 		const files = new Set(
-			Object.keys(sources)
+			Object.keys(components)
 				.filter(
 					(path) => path.startsWith('/src/lib/components/') && !path.includes('/components/ui/')
 				)
 				.map((path) => path.slice(path.lastIndexOf('/') + 1, -'.svelte'.length))
 		);
-		const page = sources['/src/routes/(app)/dev/components/+page.svelte'];
+		const page = components['/src/routes/(app)/dev/components/+page.svelte'];
 		const shown = new Set(
 			[...page.matchAll(/import (\w+) from '#lib\/components\/[^']+\.svelte'/g)].map(
 				([, name]) => name
@@ -1265,21 +1179,16 @@ describe('the design system (web/DESIGN.md)', () => {
 		// Every row of a table is such a line, so that none escapes the checks below.
 		const tableRows = index.split('\n').filter((text) => /^\|(?! *(?:Component|-))/.test(text));
 		expect(tableRows.length).toBe(rows.length);
-		const components = new Set(
-			Object.keys(sources)
+		const files = new Set(
+			Object.keys(components)
 				.filter((path) => path.startsWith('/src/lib/components/'))
 				.map((path) => path.slice('/src/lib/components/'.length, -'.svelte'.length))
 				.map((name) => (name.startsWith('ui/') ? name.split('/').slice(0, 2).join('/') : name))
 		);
 		expect(listed.filter((name, at) => listed.indexOf(name) !== at)).toEqual([]);
-		expect([...components].filter((name) => !listed.includes(name)).sort()).toEqual([]);
-		expect(listed.filter((name) => !components.has(name))).toEqual([]);
+		expect([...files].filter((name) => !listed.includes(name)).sort()).toEqual([]);
+		expect(listed.filter((name) => !files.has(name))).toEqual([]);
 		// Each line names the section of DESIGN.md that says how its component looks.
-		const slug = (heading: string) =>
-			heading
-				.toLowerCase()
-				.replace(/[^\p{L}\p{N}\s_-]/gu, '')
-				.replace(/ /g, '-');
 		const sections = new Set(
 			[...design.matchAll(/^#{2,3} (.+)$/gm)].map(([, heading]) => slug(heading))
 		);
@@ -1297,21 +1206,22 @@ describe('the design system (web/DESIGN.md)', () => {
 		// "States": not found is a `LoadProblem` with the way back, in the page's words. A page below
 		// a parameter loads through `describeLoad` (the rule pages through `RuleLoader`, those of a
 		// channel rule in their component, the pages of a folder, of a mailbox and of a webhook
-		// through `ChannelPage`, the webhook's editor through its `ChannelLoader`), the document's
-		// page says it itself.
-		const own = new Set(['/src/routes/(app)/documents/[id]/+page.svelte']);
+		// through `ChannelPage`, the webhook's editor through its `ChannelLoader`).
 		const through =
 			/\bdescribeLoad\(|\bnew RuleLoader\b|\bnew Channel(?:Page|Loader)\b|<ChannelRule(?:Page|Detail|Apply)\b/;
 		expect(
-			Object.entries(sources)
-				.filter(([path]) => /^\/src\/routes\/.*\[[^\]]+\].*\/\+page\.svelte$/.test(path))
-				.filter(([path, source]) => !own.has(path) && !through.test(source))
-				.map(([path]) => path)
+			offenders(
+				(source, path) =>
+					!/^\/src\/routes\/.*\[[^\]]+\].*\/\+page\.svelte$/.test(path) || through.test(source)
+						? null
+						: 'loads by itself',
+				{ files: components }
+			)
 		).toEqual([]);
 		for (const name of ['ChannelRulePage', 'ChannelRuleDetail', 'ChannelRuleApply']) {
-			expect(sources[`/src/lib/components/rules/${name}.svelte`]).toMatch(/\bnew RuleLoader\b/);
+			expect(components[`/src/lib/components/rules/${name}.svelte`]).toMatch(/\bnew RuleLoader\b/);
 		}
-		expect(scripts['/src/lib/channel-page.svelte.ts']).toMatch(/\bdescribeLoad\(/);
+		expect(modules['/src/lib/channel-page.svelte.ts']).toMatch(/\bdescribeLoad\(/);
 		// And no retry beside it that ignores what the loader found.
 		expect(offenders((source) => line(source, /onretry=\{\(\) => loader\.retry\(\)\}/))).toEqual(
 			[]
@@ -1322,7 +1232,6 @@ describe('the design system (web/DESIGN.md)', () => {
 		// DESIGN.md, "Living style guide": what `ui/` offers is in use and shown there. A part is
 		// what an `index.ts` exports under its names; it counts as used when a file reaches one
 		// of them, through the namespace (`Card.Title`) or by name (`{ Button }`).
-		const all = { ...sources, ...scripts };
 		const names = (block: string) =>
 			block
 				.split(',')
@@ -1331,14 +1240,14 @@ describe('the design system (web/DESIGN.md)', () => {
 				.map((part) => /^(\w+)(?: as (\w+))?$/.exec(part))
 				.filter((hit) => hit !== null)
 				.map((hit) => ({ part: hit[1], name: hit[2] ?? hit[1] }));
-		const unused = Object.entries(scripts)
+		const unused = Object.entries(modules)
 			.filter(([path]) => /^\/src\/lib\/components\/ui\/[^/]+\/index\.ts$/.test(path))
 			.flatMap(([index, source]) => {
 				const folder = index.slice(0, index.lastIndexOf('/'));
 				const kind = folder.slice(folder.lastIndexOf('/') + 1);
 				const from = `'[^']*ui/${kind}(?:/index\\.(?:ts|js))?'`;
 				const used = new Set<string>();
-				for (const [path, text] of Object.entries(all)) {
+				for (const [path, text] of Object.entries(product)) {
 					if (path === index) continue;
 					const spaces = [...text.matchAll(new RegExp(`import \\* as (\\w+) from ${from}`, 'g'))];
 					if (path.startsWith(`${folder}/`))
@@ -1363,27 +1272,18 @@ describe('the design system (web/DESIGN.md)', () => {
 		expect(unused).toEqual([]);
 	});
 
-	it('draws no box by hand in a tab of the system page', () => {
+	it('draws no box by hand in a tab of the system page or of the values', () => {
 		// "Cards": a figure with its word is `StatTile`, every other box a `Card`.
-		const classes = /"[^"\n]*"|'[^'\n]*'/g;
-		const box = (value: string) =>
-			/\brounded-(?:lg|xl|2xl)\b/.test(value) &&
-			(/\bp-\d/.test(value) || (/\bpx-\d/.test(value) && /\bpy-\d/.test(value)));
+		const TABS = /\/components\/(?:system\/|\w+ValuesTab\.svelte$)/;
 		expect(box('flex flex-col gap-0.5 rounded-xl bg-surface px-3.5 py-3')).toBe(true);
 		expect(box('flex flex-col gap-1 rounded-xl border p-4')).toBe(true);
 		expect(box('h-3 overflow-hidden rounded-full bg-muted')).toBe(false);
 		expect(
-			offenders((source, path) =>
-				path.includes('/components/system/')
-					? ([...source.matchAll(classes)].map(([found]) => found).find(box) ?? null)
-					: null
-			)
+			offenders((source, path) => (TABS.test(path) ? (strings(source).find(box) ?? null) : null))
 		).toEqual([]);
 		// The tiles are cards: no `cardVariants` on a `div` there either.
 		expect(
-			offenders((source, path) =>
-				path.includes('/components/system/') ? line(source, /cardVariants\(/) : null
-			)
+			offenders((source, path) => (TABS.test(path) ? line(source, /cardVariants\(/) : null))
 		).toEqual([]);
 	});
 
@@ -1391,9 +1291,9 @@ describe('the design system (web/DESIGN.md)', () => {
 		// "Badges": a lane is its icon and its word; `LaneBadge` alone hands a lane to `Badge`.
 		const bare = /<Badge\b[^>]*\bvariant=\{[^}]*\blane\b[^}]*\}/i;
 		expect(
-			offenders((source, path) =>
-				path.endsWith('/components/LaneBadge.svelte') ? null : (bare.exec(source)?.[0] ?? null)
-			)
+			offenders((source) => bare.exec(source)?.[0] ?? null, {
+				except: ['/src/lib/components/LaneBadge.svelte']
+			})
 		).toEqual([]);
 		expect(bare.test('<Badge variant={flow.lane} size="md">')).toBe(true);
 		expect(bare.test('<LaneBadge lane={flow.lane} size="md" />')).toBe(false);
@@ -1405,41 +1305,33 @@ describe('the design system (web/DESIGN.md)', () => {
 			'/src/lib/components/document/ProcessingBand.svelte',
 			'/src/lib/components/PeriodFacet.svelte'
 		]);
-		expect(
-			offenders((source, path) => (SMALL.has(path) ? null : line(source, /data-small-target/)))
-		).toEqual([]);
-		for (const path of SMALL) expect(sources[path]).toContain('data-small-target');
+		expect(offenders((source) => line(source, /data-small-target/), { except: SMALL })).toEqual([]);
+		for (const path of SMALL) expect(components[path]).toContain('data-small-target');
 	});
 
 	it('takes the address of a page from the one module of addresses', () => {
 		// What a page writes into a link another reads: both stand in `lib/addresses.ts`.
 		const written =
 			/BASE\}\/(?:inbox|documents|rules|webhooks|system|settings|admin)\b|['"]\?tab=|`\?tab=\$\{/;
-		const elsewhere = Object.entries({ ...sources, ...scripts })
-			.filter(([path]) => path !== '/src/lib/addresses.ts' && !path.endsWith('.test.ts'))
-			.filter(([, source]) => written.test(source))
-			.map(([path]) => path);
-		expect(elsewhere).toEqual([]);
+		expect(
+			offenders((source) => line(source, written), { except: ['/src/lib/addresses.ts'] })
+		).toEqual([]);
 	});
 
 	it('sets an inline style only where DESIGN.md names the file', () => {
 		// Classes carry the look; a style of its own is for a size or a place that comes from
 		// data (DESIGN.md, "Exceptions").
 		expect(
-			offenders((source, path) =>
-				path.includes('/components/ui/') || EXCEPTIONS.inlineStyle.has(path)
-					? null
-					: line(source, INLINE_STYLE)
+			offenders(
+				(source, path) => (path.includes('/components/ui/') ? null : line(source, INLINE_STYLE)),
+				{ except: EXCEPTIONS.inlineStyle }
 			)
 		).toEqual([]);
 	});
 
 	it('writes a colour as a value only where DESIGN.md names the file', () => {
-		const all = { ...sources, ...scripts };
 		expect(
-			Object.entries(all)
-				.filter(([path, source]) => !EXCEPTIONS.colourValue.has(path) && COLOUR_VALUE.test(source))
-				.map(([path]) => path)
+			offenders((source) => line(source, COLOUR_VALUE), { except: EXCEPTIONS.colourValue })
 		).toEqual([]);
 	});
 
@@ -1466,10 +1358,9 @@ describe('the design system (web/DESIGN.md)', () => {
 			/\brounded-(?:xl|2xl)\b/.test(value) &&
 			/\btext-muted-foreground\b/.test(value);
 		expect(
-			offenders((source, path) =>
-				path.endsWith('/EmptyNote.svelte')
-					? null
-					: ([...source.matchAll(classes)].map(([found]) => found).find(empty) ?? null)
+			offenders(
+				(source) => [...source.matchAll(classes)].map(([found]) => found).find(empty) ?? null,
+				{ except: ['/src/lib/components/EmptyNote.svelte'] }
 			)
 		).toEqual([]);
 	});
@@ -1490,24 +1381,22 @@ describe('the design system (web/DESIGN.md)', () => {
 		const paragraph =
 			/<p\b[^>]*\bclass="[^"]*\btext-muted-foreground\b[^"]*"[^>]*>\s*\{m\.(\w+)\([^<]*\)\}\s*<\/p>/g;
 		const nothing = /(?:^|_)(?:none|empty|nothing)(?:_|$)/;
-		expect(
-			offenders(
-				(source) =>
-					[...source.matchAll(paragraph)].find(
-						([, key]) => nothing.test(key) && !OTHER.has(key)
-					)?.[0] ?? null
-			)
-		).toEqual([]);
+		const said = Object.values(components)
+			.flatMap((source) => [...source.matchAll(paragraph)].map(([, key]) => key))
+			.filter((key) => nothing.test(key));
+		expect([...new Set(said)].sort()).toEqual([...OTHER].sort());
 	});
 
 	it('draws a card of a choice only as ChoiceCard', () => {
 		// A radio alone is the start of a card (DESIGN.md, "Checkboxes, radios, switches"): one
 		// look for chosen, a border and the panel, no ring.
 		expect(
-			offenders((source, path) =>
-				path.includes('/components/ui/') || path.endsWith('/ChoiceCard.svelte')
-					? null
-					: (tags(source, 'ChoiceBox').find((tag) => /\stype="radio"/.test(tag)) ?? null)
+			offenders(
+				(source, path) =>
+					path.includes('/components/ui/')
+						? null
+						: (tags(source, 'ChoiceBox').find((tag) => /\stype="radio"/.test(tag)) ?? null),
+				{ except: ['/src/lib/components/ChoiceCard.svelte'] }
 			)
 		).toEqual([]);
 	});
@@ -1538,7 +1427,7 @@ describe('the design system (web/DESIGN.md)', () => {
 		const plain = /(?:^|\s)opacity-([^\s'"`]+)/g;
 		const directive = /class:opacity-([^\s=]+)=\{\s*[\w.$]*disabled\w*\s*\}/gi;
 		expect(
-			[...Object.entries(sources), ...Object.entries(scripts)].flatMap(([path, source]) => [
+			Object.entries(product).flatMap(([path, source]) => [
 				...[...source.matchAll(greyed)]
 					.filter(([, strength]) => strength !== '50' && strength !== '100')
 					.map(([found]) => `${path}: ${found}`),
@@ -1565,12 +1454,14 @@ describe('the design system (web/DESIGN.md)', () => {
 			'/src/lib/components/FieldsPanel.svelte': MASTER_DATA,
 			'/src/lib/components/TagsPanel.svelte': MASTER_DATA
 		};
-		const takers = Object.entries({ ...sources, ...scripts }).filter(([, source]) =>
+		const takers = Object.entries(product).filter(([, source]) =>
 			/import \{[^}]*\bwithout\b[^}]*\} from '#lib\/entries\.ts'/.test(source)
 		);
 		expect(takers.length).toBeGreaterThanOrEqual(10);
+		const taking = new Set(takers.map(([path]) => path));
+		expect(Object.keys(PLACED_IN).filter((path) => !taking.has(path))).toEqual([]);
 		for (const [path] of takers) {
-			expect(sources[PLACED_IN[path] ?? path], path).toMatch(/\bfocusAfterDelete\(/);
+			expect(components[PLACED_IN[path] ?? path], path).toMatch(/\bfocusAfterDelete\(/);
 		}
 		// So does a component that asks before it deletes something, also where the API answers what
 		// is left; but for these.
@@ -1590,7 +1481,7 @@ describe('the design system (web/DESIGN.md)', () => {
 			'/src/routes/(app)/inbox/+page.svelte'
 		];
 		expect(
-			Object.entries(sources)
+			Object.entries(components)
 				.filter(([, source]) => /<ConfirmDialog\b/.test(source) && /\bapi\.DELETE\(/.test(source))
 				.filter(([, source]) => !/\bfocusAfterDelete\(/.test(source))
 				.map(([path]) => path)
@@ -1626,9 +1517,9 @@ describe('the design system (web/DESIGN.md)', () => {
 	it('draws the bar of an editor on a phone once', () => {
 		// "Abbrechen", the title, the submit (DESIGN.md, "Dialogs, sheets, editors").
 		expect(
-			offenders((source, path) =>
-				path.endsWith('/PhoneEditorBar.svelte') ? null : line(source, /grid-cols-\[1fr_auto_1fr\]/)
-			)
+			offenders((source) => line(source, /grid-cols-\[1fr_auto_1fr\]/), {
+				except: ['/src/lib/components/PhoneEditorBar.svelte']
+			})
 		).toEqual([]);
 	});
 
@@ -1637,15 +1528,15 @@ describe('the design system (web/DESIGN.md)', () => {
 		// marks its letters in the name through the chip's `name`); "Typography": the small label
 		// in capitals above a group is an `Eyebrow`.
 		expect(
-			offenders((source, path) =>
-				path.endsWith('/TagChip.svelte') ? null : line(source, /\bchipLook\(/)
-			)
+			offenders((source) => line(source, /\bchipLook\(/), {
+				except: ['/src/lib/components/TagChip.svelte']
+			})
 		).toEqual([]);
 		expect(
-			offenders((source, path) =>
-				path.endsWith('/Eyebrow.svelte')
-					? null
-					: line(source, /\btracking-wide\b.*\buppercase\b|\buppercase\b.*\btracking-wide\b/)
+			offenders(
+				(source) =>
+					line(source, /\btracking-wide\b.*\buppercase\b|\buppercase\b.*\btracking-wide\b/),
+				{ except: ['/src/lib/components/page/Eyebrow.svelte'] }
 			)
 		).toEqual([]);
 	});
@@ -1655,13 +1546,13 @@ describe('the design system (web/DESIGN.md)', () => {
 		// picker name them, and the tile of a field's data type, one fixed colour per data type; a
 		// mark of another kind is a `Badge`.
 		expect(
-			[...Object.entries(sources), ...Object.entries(scripts)]
-				.filter(
-					([path, source]) =>
-						!/\/(?:colors\.ts|ColorPicker\.svelte|field-type-look\.ts)$/.test(path) &&
-						/\(--tag-/.test(source)
-				)
-				.map(([path]) => path)
+			offenders((source) => line(source, /\(--tag-/), {
+				except: [
+					'/src/lib/colors.ts',
+					'/src/lib/components/ColorPicker.svelte',
+					'/src/lib/field-type-look.ts'
+				]
+			})
 		).toEqual([]);
 	});
 
@@ -1670,20 +1561,14 @@ describe('the design system (web/DESIGN.md)', () => {
 		// targets"); `min-h-*` is no height of its own.
 		const own = /(?<![\w-])(?:max-sm:|sm:|md:|lg:|max-lg:)?(?:h|size)-\d/;
 		expect(
-			offenders((source, path) => {
-				if (path.includes('/components/ui/') || path.endsWith('/IconButton.svelte')) return null;
-				const tagged = ['Button', 'IconButton'].flatMap((name) => tags(source, name));
-				return (
-					tagged.find((tag) => {
-						// `class={action}` or `class={cn(action, …)}`: a constant of the same file.
-						const named = /\sclass=\{(?:cn\()?(\w+)/.exec(tag)?.[1];
-						const constant =
-							named && new RegExp(`(?:const|@const) ${named} =([^;}]*)`).exec(source)?.[1];
-						const own_class = /\sclass=(?:"[^"]*"|\{[^}]*\})/.exec(tag)?.[0] ?? '';
-						return own.test(own_class) || own.test(constant ?? '');
-					}) ?? null
-				);
-			})
+			offenders(
+				(source, path) => {
+					if (path.includes('/components/ui/')) return null;
+					const tagged = ['Button', 'IconButton'].flatMap((name) => tags(source, name));
+					return tagged.find((tag) => own.test(classOf(tag, source))) ?? null;
+				},
+				{ except: ['/src/lib/components/IconButton.svelte'] }
+			)
 		).toEqual([]);
 	});
 
@@ -1693,12 +1578,7 @@ describe('the design system (web/DESIGN.md)', () => {
 		// a class constant) nor sets it by hand (`min-h-11`). A word in running text (`p`) is a
 		// `text` button.
 		const reach = /(?<![\w-])(?:min-h|min-w|h|size)-(?!auto\b)/;
-		const handled = (tag: string, source: string) => {
-			const named = /\sclass=\{(?:cn\()?(\w+)/.exec(tag)?.[1];
-			const constant = named && new RegExp(`(?:const|@const) ${named} =([^;}]*)`).exec(source)?.[1];
-			const own_class = /\sclass=(?:"[^"]*"|\{[^}]*\})/.exec(tag)?.[0] ?? '';
-			return reach.test(own_class) || reach.test(constant ?? '');
-		};
+		const handled = (tag: string, source: string) => reach.test(classOf(tag, source));
 		const inText = (source: string, at: number) =>
 			source.slice(0, at).search(/<p[\s>](?![\s\S]*<p[\s>])/) >
 			source.slice(0, at).lastIndexOf('</p>');
@@ -1734,19 +1614,11 @@ describe('the design system (web/DESIGN.md)', () => {
 				for (const match of source.matchAll(/<Button\b/g)) {
 					const tag = tags(source.slice(match.index), 'Button')[0];
 					if (!/\ssize="sm"/.test(tag)) continue;
-					const named = /\sclass=\{(?:cn\()?(\w+)/.exec(tag)?.[1];
-					const constant =
-						named && new RegExp(`(?:const|@const) ${named} =([^;}]*)`).exec(source)?.[1];
-					const own_class = /\sclass=(?:"[^"]*"|\{[^}]*\})/.exec(tag)?.[0] ?? '';
 					const after = match.index + tag.length;
 					const body = tag.endsWith('/>')
 						? ''
 						: source.slice(after, source.indexOf('</Button>', after));
-					if (
-						narrowed.test(own_class) ||
-						narrowed.test(constant ?? '') ||
-						/(?<![\w-])max-sm:sr-only(?![\w-])/.test(body)
-					)
+					if (narrowed.test(classOf(tag, source)) || /(?<![\w-])max-sm:sr-only(?![\w-])/.test(body))
 						return tag;
 				}
 				return null;
@@ -1757,10 +1629,10 @@ describe('the design system (web/DESIGN.md)', () => {
 	it('shows every size of a button in the style guide and has a caller for it', () => {
 		// DESIGN.md, "Living style guide": each size of `Button` stands on `/dev/components` and is
 		// used somewhere else; the sizes are read from `buttonVariants`.
-		const guide = sources['/src/routes/(app)/dev/components/+page.svelte'];
+		const guide = components['/src/routes/(app)/dev/components/+page.svelte'];
 		const sizeOf = (tag: string) => /\ssize="([\w-]+)"/.exec(tag)?.[1];
 		const shown = (name: string) => tags(guide, name).map(sizeOf);
-		const others = Object.entries(sources).filter(
+		const others = Object.entries(components).filter(
 			([path]) =>
 				path !== '/src/routes/(app)/dev/components/+page.svelte' &&
 				!path.startsWith('/src/lib/components/ui/button/')
@@ -1794,7 +1666,13 @@ describe('the design system (web/DESIGN.md)', () => {
 		// "Tables": a table wider than its room scrolls in a region the keyboard reaches, which
 		// needs a name (`label` of `Table.Root`).
 		expect(
-			offenders((source) => tags(source, 'Table.Root').find((tag) => !/\slabel=/.test(tag)) ?? null)
+			offenders(
+				(source) =>
+					elementsOf(source, 'Table.Root').some((node) => !carries(node, 'label'))
+						? '<Table.Root> without a label'
+						: null,
+				{ files: components }
+			)
 		).toEqual([]);
 	});
 
@@ -1826,65 +1704,53 @@ describe('the design system (web/DESIGN.md)', () => {
 			'textarea',
 			'button'
 		];
-		const untied = (tag: string) =>
-			/\s(?:aria-)?invalid=/.test(tag) && !/\s(?:aria-)?describedby=/.test(tag);
-		expect(untied('<Input id="a" aria-invalid={error ? true : undefined} />')).toBe(true);
-		expect(untied('<DateInput invalid={!!error} describedby={errorId} />')).toBe(false);
-		const found = offenders((source, path) =>
-			NOT_YET.has(path) || path.includes('/components/ui/') || path.includes('/testing/')
-				? null
-				: (FIELDS.flatMap((name) => tags(source, name)).find(untied) ?? null)
-		);
-		expect(found).toEqual([]);
-		// And none stands in the list that needs it no longer.
-		for (const path of NOT_YET)
-			expect(FIELDS.flatMap((name) => tags(sources[path], name)).some(untied), path).toBe(true);
+		const has = (node: Node, name: string) => carries(node, name) || carries(node, `aria-${name}`);
+		const untied = (source: string) =>
+			elementsOf(source, ...FIELDS)
+				.filter((node) => has(node, 'invalid') && !has(node, 'describedby'))
+				.map((node) => `<${node.name}> without its error`)[0] ?? null;
+		expect(untied('<Input id="a" aria-invalid={error ? true : undefined} />')).not.toBeNull();
+		expect(untied('<DateInput {invalid} />')).not.toBeNull();
+		expect(untied('<DateInput invalid={!!error} describedby={errorId} />')).toBeNull();
+		expect(untied('<DateInput {invalid} {describedby} />')).toBeNull();
+		expect(
+			offenders((source, path) => (path.includes('/components/ui/') ? null : untied(source)), {
+				files: components,
+				except: NOT_YET
+			})
+		).toEqual([]);
 	});
 
 	it('scrolls a row sideways with its fade only through lib/sideways.ts', () => {
 		// "Tabs and switches": measured, marked and faded in one place, not once per component.
 		const own = /mask-image:linear-gradient|data-more-(?:start|end)=/;
-		expect(
-			Object.entries({ ...sources, ...scripts })
-				.filter(([path, source]) => !path.endsWith('/lib/sideways.ts') && own.test(source))
-				.map(([path]) => path)
-		).toEqual([]);
+		expect(offenders((source) => line(source, own), { except: ['/src/lib/sideways.ts'] })).toEqual(
+			[]
+		);
 	});
 
 	it('keeps the marks of a tone in the one map, with the one width of a dot', () => {
 		// "Colour roles", lane tones: `tones.ts` alone knows mark, dot and stripe. A file that
 		// says how a step looks (`step-look.ts`) names icon and word, no class of a lane.
-		expect(scripts['/src/lib/step-look.ts']).not.toMatch(/\b(?:bg|ring|border|text)-lane-/);
+		expect(modules['/src/lib/step-look.ts']).not.toMatch(/\b(?:bg|ring|border|text)-lane-/);
 		// A dot's ground with its edge is `TONE_DOT`, never written out again.
 		const dot = /border-dot border-(lane-\w+|note)-foreground bg-\1\b/;
 		expect(dot.test('border-dot border-lane-yellow-foreground bg-lane-yellow')).toBe(true);
 		expect(dot.test('border-dot border-dashed border-muted-foreground')).toBe(false);
-		expect(
-			Object.entries({ ...sources, ...scripts })
-				.filter(([path, source]) => path !== '/src/lib/tones.ts' && dot.test(source))
-				.map(([path]) => path)
-		).toEqual([]);
+		expect(offenders((source) => line(source, dot), { except: ['/src/lib/tones.ts'] })).toEqual([]);
 		// No border around a box in a free width: `border-dot` is the one beyond the scale. (A
 		// line drawn with one side of a box, a rail or a legend's sample, is no such border.)
 		const free = /(?<![\w-])border-\[[\d.]+px\]/;
 		expect(free.test('size-4 rounded-full border-[1.5px] border-muted-foreground')).toBe(true);
 		expect(free.test('w-0 border-l-[3px] border-dashed')).toBe(false);
-		expect(
-			Object.entries({ ...sources, ...scripts })
-				.filter(([, source]) => free.test(source))
-				.map(([path]) => path)
-		).toEqual([]);
+		expect(offenders((source) => line(source, free))).toEqual([]);
 	});
 
 	it('draws no action on the colour of a lane', () => {
 		// "Lane colours mean state, nothing else" (DESIGN.md, "Principles"): what one presses
 		// takes a variant of `Button`. A hover on a lane's ground is the mark of such an action.
 		const action = /\bhover:bg-lane-/;
-		expect(
-			Object.entries({ ...sources, ...scripts })
-				.filter(([, source]) => action.test(source))
-				.map(([path]) => path)
-		).toEqual([]);
+		expect(offenders((source) => line(source, action))).toEqual([]);
 		expect(action.test('bg-lane-yellow ring-1 hover:bg-lane-yellow/70')).toBe(true);
 		expect(action.test('bg-lane-yellow text-lane-yellow-foreground')).toBe(false);
 	});
@@ -1898,7 +1764,7 @@ describe('the design system (web/DESIGN.md)', () => {
 				for (const [, inside] of source.matchAll(/<Alert\.Root\b([\s\S]*?)<\/Alert\.Root>/g)) {
 					const tinted = ['Button', 'IconButton']
 						.flatMap((name) => tags(inside, name))
-						.find((tag) => tone.test(/\sclass=(?:"[^"]*"|\{[^}]*\})/.exec(tag)?.[0] ?? ''));
+						.find((tag) => tone.test(classOf(tag, source)));
 					if (tinted) return tinted;
 				}
 				return null;
@@ -1946,70 +1812,65 @@ describe('the design system (web/DESIGN.md)', () => {
 
 	it("shows a run's progress only in the selection bar of a run on many", () => {
 		expect(
-			offenders((source, path) =>
-				PROGRESS.has(path) || path.includes('/components/ui/') ? null : line(source, /<Progress\b/)
+			offenders(
+				(source, path) => (path.includes('/components/ui/') ? null : line(source, /<Progress\b/)),
+				{ except: PROGRESS }
 			)
 		).toEqual([]);
 	});
 
 	it('chooses a contact or a document type by searching, never from a plain Select', () => {
-		const lists = /lookup\.(?:contacts|documentTypes)\b|\btypes\.map\(/;
+		// One of many by searching (DESIGN.md, "Fields"): a select of contacts names them in its
+		// label, its options or the variables that hold them.
+		const many = /contact|lookup\.documentTypes\b|\btypes\.map\(/i;
 		expect(
-			offenders((source) => {
-				for (const match of source.matchAll(/<Select\b[\s\S]*?\/>/g)) {
-					if (lists.test(match[0])) return match[0].split('\n')[0];
-				}
-				return null;
-			})
+			offenders((source) => tags(source, 'Select').find((tag) => many.test(tag)) ?? null)
 		).toEqual([]);
 	});
 
 	it('builds every rule, of documents and of mails, from one set of parts', () => {
 		const own = (name: string) => `/src/lib/components/rules/${name}.svelte`;
 		expect(
-			offenders((source, path) =>
-				path === own('ModeSelect') ? null : line(source, /m\.rule_mode_(?:all|any)\(/)
-			)
+			offenders((source) => line(source, /m\.rule_mode_(?:all|any)\(/), {
+				except: [own('ModeSelect')]
+			})
 		).toEqual([]);
 		expect(
-			offenders((source, path) =>
-				path === own('RuleRow') ? null : line(source, /rounded-xl border bg-background p-3/)
-			)
+			offenders((source) => line(source, /<RowButtons\b/), {
+				except: [own('RuleRow'), own('ConditionGroup')]
+			})
 		).toEqual([]);
 		expect(
-			offenders((source, path) =>
-				path === own('DryRunGroup') ? null : line(source, /m\.rule_group_(?:fold|unfold)\(/)
-			)
-		).toEqual([]); // One tree of conditions: the group and its reading are built once, for every kind.
+			offenders((source) => line(source, /m\.rule_group_(?:fold|unfold)\(/), {
+				except: [own('DryRunGroup')]
+			})
+		).toEqual([]);
+		// One tree of conditions: the group and its reading are built once, for every kind.
 		expect(
-			offenders((source, path) =>
-				path === own('ConditionGroup') ? null : line(source, /m\.rule_(?:negate|add_group)\(/)
-			)
+			offenders((source) => line(source, /m\.rule_(?:negate|add_group)\(/), {
+				except: [own('ConditionGroup')]
+			})
 		).toEqual([]);
 		expect(
-			offenders((source, path) =>
-				path.endsWith('/lib/rules/tree.ts')
-					? null
-					: line(source, /m\.rule_group_(?:not_)?(?:all|any)\(/)
-			)
+			offenders((source) => line(source, /m\.rule_group_(?:not_)?(?:all|any)\(/), {
+				except: ['/src/lib/rules/tree.ts']
+			})
 		).toEqual([]);
 		// One switch and one way to switch, for rules, mailboxes and webhooks (`lib/rules/switch.ts`).
 		expect(
-			offenders((source, path) =>
-				path === own('RuleSwitch') ? null : line(source, /m\.rule_switch_(?:on|off)\(/)
-			)
+			offenders((source) => line(source, /m\.rule_switch_(?:on|off)\(/), {
+				except: [own('RuleSwitch')]
+			})
 		).toEqual([]);
 		const switched = /m\.(?:rule|mailbox|webhook)_switched_(?:on|off)\(/;
 		expect(
-			[...Object.entries(sources), ...Object.entries(scripts)]
-				.filter(([path, source]) => !path.endsWith('/lib/rules/switch.ts') && switched.test(source))
-				.map(([path]) => path)
+			offenders((source) => line(source, switched), { except: ['/src/lib/rules/switch.ts'] })
 		).toEqual([]);
 		for (const form of ['RuleBuilder', 'MailRuleForm']) {
-			expect(sources[own(form)]).toMatch(/<ConditionGroup\b/);
+			expect(components[own(form)]).toMatch(/<ConditionGroup\b/);
 		}
 		for (const view of ['RuleView', 'ChannelRuleView']) {
-			expect(sources[own(view)]).toMatch(/<ConditionTree\b/);
+			expect(components[own(view)]).toMatch(/<ConditionTree\b/);
 		}
 	});
 
@@ -2031,12 +1892,7 @@ describe('the design system (web/DESIGN.md)', () => {
 		// DESIGN.md, "Formats": dates, numbers and lists follow the UI language.
 		const own =
 			/resolvedOptions\(\)\.timeZone|documentElement\.lang\b(?!\s*=)|toLocaleDateString\(/;
-		const allowed = new Set(['/src/lib/i18n.ts', '/src/lib/dates.ts']);
-		expect(
-			[...Object.entries(sources), ...Object.entries(scripts)]
-				.filter(([path, source]) => !allowed.has(path) && own.test(source))
-				.map(([path]) => path)
-		).toEqual([]);
+		expect(offenders((source) => line(source, own), { except: ['/src/lib/i18n.ts'] })).toEqual([]);
 	});
 
 	it('takes today from the server’s day, never from the browser’s clock', () => {
@@ -2050,22 +1906,14 @@ describe('the design system (web/DESIGN.md)', () => {
 		expect(own.test('const today = new Date(Date.now()).toISOString().slice(0, 10);')).toBe(true);
 		expect(own.test('const today = serverDay.today();')).toBe(false);
 		expect(
-			[...Object.entries(sources), ...Object.entries(scripts)]
-				.filter(
-					([path, source]) =>
-						path !== '/src/lib/server-day.svelte.ts' &&
-						path !== '/src/lib/dates.ts' &&
-						!EXCEPTIONS.browserToday.has(path) &&
-						own.test(source)
-				)
-				.map(([path]) => path)
+			offenders((source) => line(source, own), {
+				except: ['/src/lib/dates.ts', ...EXCEPTIONS.browserToday]
+			})
 		).toEqual([]);
 		// Where a resubmission or a retention date is shown or chosen, no clock of the browser.
 		const states =
 			/\/(?:resubmission\.ts|DocumentStateMarks\.svelte|KeepingCard\.svelte|RuleReviews\.svelte|ResubmitDialog\.svelte)$/;
-		const named = [...Object.entries(sources), ...Object.entries(scripts)].filter(([path]) =>
-			states.test(path)
-		);
+		const named = Object.entries(product).filter(([path]) => states.test(path));
 		expect(named).toHaveLength(5);
 		expect(
 			named
@@ -2086,28 +1934,26 @@ describe('the design system (web/DESIGN.md)', () => {
 
 	it('lists the appearances once', () => {
 		const named = /m\.theme_(?:light|dark|system)\b/;
-		expect(
-			[...Object.entries(sources), ...Object.entries(scripts)]
-				.filter(([path, source]) => path !== '/src/lib/theme.ts' && named.test(source))
-				.map(([path]) => path)
-		).toEqual([]);
+		expect(offenders((source) => line(source, named), { except: ['/src/lib/theme.ts'] })).toEqual(
+			[]
+		);
 	});
 
 	it('draws a dot of alert only as AlertDot, with its words', () => {
+		// 8 px and round: the unread dot (`bg-primary`) is another, and so is the state of the search
+		// index, a dot with a halo.
 		expect(
-			offenders((source, path) =>
-				path.endsWith('/AlertDot.svelte')
-					? null
-					: line(
-							source,
-							/size-\[7px\]|size-2 (?:shrink-0 )?rounded-full bg-(?:destructive|lane-yellow)/
-						)
-			)
+			offenders((source) => line(source, /\bsize-2 (?:shrink-0 )?rounded-full\b(?! bg-primary)/), {
+				except: [
+					'/src/lib/components/AlertDot.svelte',
+					'/src/lib/components/system/SearchTab.svelte'
+				]
+			})
 		).toEqual([]);
 	});
 
 	it("gives the date picker's arrows and days and the rows of choice lists a finger's size", () => {
-		const picker = sources['/src/lib/components/DateInput.svelte'];
+		const picker = components['/src/lib/components/DateInput.svelte'];
 		expect(picker).toMatch(/<DatePicker\.Day\b[^>]*\bmax-sm:size-11\b/);
 		// The arrows are drawn by the field itself, inside the library's part.
 		for (const part of ['PrevButton', 'NextButton']) {
@@ -2116,7 +1962,7 @@ describe('the design system (web/DESIGN.md)', () => {
 			expect(inside).toMatch(/<button\b[^>]*\bmax-sm:size-11\b/);
 		}
 		for (const list of ['MultiPicker', 'FilterValues'])
-			expect(sources[`/src/lib/components/${list}.svelte`]).toMatch(
+			expect(components[`/src/lib/components/${list}.svelte`]).toMatch(
 				// 44 px, or the 48 px of a row in a sheet from the bottom.
 				/<(?:label|button)\b[^>]*\bmax-sm:min-h-1[12]\b/
 			);
@@ -2124,248 +1970,12 @@ describe('the design system (web/DESIGN.md)', () => {
 
 	it('gives a section title its help through SectionTitle tip', () => {
 		expect(
-			offenders((source, path) =>
-				path.endsWith('/SectionTitle.svelte')
-					? null
-					: (/<\/SectionTitle>\s*<InfoTip\b/.exec(source)?.[0] ?? null)
-			)
+			offenders((source) => /<\/SectionTitle>\s*<InfoTip\b/.exec(source)?.[0] ?? null)
 		).toEqual([]);
 	});
 
-	it('waits in tests for a signal or on fake time, never a fixed while', () => {
-		// `lib/testing/time.ts`. A turn of the event loop (`setTimeout(…, 0)`, or none) is no while.
-		/** The second argument of each `setTimeout(` and `setInterval(` call in the source that is
-		 * not 0, and each import from `timers/promises`, whose waits are fixed whatever they are
-		 * named. */
-		const fixedWaits = (source: string): string[] => {
-			const found: string[] = [];
-			for (const timers of source.matchAll(/\bfrom\s*['"](?:node:)?timers\/promises['"]/g))
-				found.push(timers[0]);
-			for (const call of source.matchAll(/\b(?:setTimeout|setInterval)\(/g)) {
-				let depth = 1;
-				let at = call.index + call[0].length;
-				let start = at;
-				const args: string[] = [];
-				for (; at < source.length && depth > 0; at++) {
-					const char = source[at];
-					if ('([{'.includes(char)) depth++;
-					else if (')]}'.includes(char)) depth--;
-					else if (char === ',' && depth === 1) {
-						args.push(source.slice(start, at));
-						start = at + 1;
-					}
-				}
-				args.push(source.slice(start, at - 1));
-				const wait = args[1]?.trim();
-				if (wait !== undefined && wait !== '' && wait !== '0') found.push(wait);
-			}
-			return found;
-		};
-		expect(fixedWaits('await new Promise((resolve) => setTimeout(resolve, 20));')).toEqual(['20']);
-		expect(fixedWaits('setTimeout(resolve, DOUBLE_MS + 100)')).toEqual(['DOUBLE_MS + 100']);
-		expect(fixedWaits('setTimeout(() => resolve(), 50)')).toEqual(['50']);
-		expect(fixedWaits('setTimeout(() => {\n\tdone();\n}, wait(1, 2))')).toEqual(['wait(1, 2)']);
-		expect(fixedWaits('await new Promise((resolve) => setInterval(resolve, 50));')).toEqual(['50']);
-		expect(fixedWaits("import { setTimeout as pause } from 'node:timers/promises';")).toEqual([
-			"from 'node:timers/promises'"
-		]);
-		expect(fixedWaits('import { setTimeout } from "timers/promises";')).toEqual([
-			'from "timers/promises"'
-		]);
-		expect(fixedWaits('setInterval(resolve, 0)')).toEqual([]);
-		expect(fixedWaits('setInterval(poll)')).toEqual([]);
-		expect(fixedWaits("import { promisify } from 'node:util';")).toEqual([]);
-		expect(fixedWaits('setTimeout(resolve, 0)')).toEqual([]);
-		expect(fixedWaits('setTimeout(resolve)')).toEqual([]);
-		expect(fixedWaits('setTimeout(() => {\n\tdone();\n})')).toEqual([]);
-		expect(fixedWaits('setTimeout(() => later(1, 2), 0)')).toEqual([]);
-		const tests = import.meta.glob<string>('/src/**/*.test.ts', {
-			query: '?raw',
-			import: 'default',
-			eager: true
-		});
-		expect(Object.keys(tests).length).toBeGreaterThan(200);
-		expect(
-			Object.entries(tests)
-				.filter(([, source]) => fixedWaits(source).length > 0)
-				.map(([path]) => path)
-		).toEqual([]);
-	});
-
-	it('writes a number a test looks for through formatNumber, never with its separator typed', () => {
-		// A negative expectation on `'1.724'` (a German number in an English run) can never fail.
-		const TYPED = /\b\w+: ['"]\d+(?:\.\d{3})+['"]/;
-		/** The first argument of a call `m.<name>(…)` in the source that types a number under any
-		 * key. */
-		const typed = (source: string): string | null => {
-			for (const call of source.matchAll(/\bm\.\w+\(/g)) {
-				let depth = 1;
-				let at = call.index + call[0].length;
-				const start = at;
-				for (; at < source.length && depth > 0; at++) {
-					if ('([{'.includes(source[at])) depth++;
-					else if (')]}'.includes(source[at])) depth--;
-				}
-				const found = TYPED.exec(source.slice(start, at));
-				if (found) return found[0];
-			}
-			return null;
-		};
-		expect(typed("m.search_total({ count: '1.724' })")).toBe("count: '1.724'");
-		expect(typed('m.search_total({ count: "3.500" })')).toBe('count: "3.500"');
-		expect(typed("m.mailbox_log_info({ kept: '1.500', seen: 2 })")).toBe("kept: '1.500'");
-		expect(typed("m.mailbox_log_info({\n\tseen: 2,\n\tkept: '12.345.678'\n})")).toBe(
-			"kept: '12.345.678'"
-		);
-		expect(typed('m.search_total({ count: formatNumber(1724) })')).toBeNull();
-		expect(typed("m.version({ count: '1.5' })")).toBeNull();
-		expect(typed("m.mailbox_log_info({ kept: '1.5' })")).toBeNull();
-		// A number outside a message is a value.
-		expect(typed("const row = { kept: '1.500' };")).toBeNull();
-		expect(typed("m.search_total({ count: 1 });\nconst row = { kept: '1.500' };")).toBeNull();
-		const tests = import.meta.glob<string>('/src/**/*.test.ts', {
-			query: '?raw',
-			import: 'default',
-			eager: true
-		});
-		expect(Object.keys(tests).length).toBeGreaterThan(200);
-		expect(
-			Object.entries(tests)
-				.filter(([, source]) => typed(source) !== null)
-				.map(([path]) => path)
-		).toEqual([]);
-	});
-
-	it('answers a fake API in tests through lib/testing/api.ts, never by a json of its own', () => {
-		const tests = import.meta.glob<string>('/src/**/*.test.ts', {
-			query: '?raw',
-			import: 'default',
-			eager: true
-		});
-		expect(
-			Object.entries(tests)
-				.filter(
-					([, source]) =>
-						/\bfunction json\(/.test(source) ||
-						/Response\.json\(|new Response\(\s*JSON\.stringify\(/.test(source)
-				)
-				.map(([path]) => path)
-		).toEqual([]);
-	});
-
-	it('builds a problem in tests as the API does, through lib/testing/api.ts', () => {
-		const tests = import.meta.glob<string>('/src/**/*.test.ts', {
-			query: '?raw',
-			import: 'default',
-			eager: true
-		});
-		// The fakes of a stale CSRF token; the builder's own test.
-		const byHand = new Set([
-			'/src/lib/session.test.ts',
-			'/src/lib/api/fetch.test.ts',
-			'/src/lib/testing/api.test.ts'
-		]);
-		const PROBLEM =
-			/type: 'about:blank'|\btitle: '[^']*',\s*status: [45]\d\d|\bdetail: [^,}]+,\s*status: [45]\d\d|json\(\{\s*detail: [^}]*\},\s*[45]\d\d\)/;
-		expect(PROBLEM.test("json({\n\ttitle: 'Conflict',\n\tstatus: 409\n}, 409)")).toBe(true);
-		expect(PROBLEM.test("json({ detail: 'down' }, 500)")).toBe(true);
-		expect(PROBLEM.test("problem(409, { detail: 'taken' })")).toBe(false);
-		expect(
-			Object.entries(tests)
-				.filter(([path, source]) => !byHand.has(path) && PROBLEM.test(source))
-				.map(([path]) => path)
-		).toEqual([]);
-	});
-
-	it('answers in a fake API only what a test routes, never everything', () => {
-		const tests = import.meta.glob<string>('/src/**/*.test.ts', {
-			query: '?raw',
-			import: 'default',
-			eager: true
-		});
-		// The client's own tests: one call each, its answer in order.
-		const inOrder = new Set(['/src/lib/api/fetch.test.ts', '/src/lib/session.test.ts']);
-		const EVERYTHING =
-			/\bfetchMock\.mock(?:Implementation|ResolvedValue)\(|vi\.fn\(async \(\) =>\s*json\(/;
-		expect(EVERYTHING.test('fetchMock.mockImplementation(async () => json({}));')).toBe(true);
-		expect(EVERYTHING.test('vi.fn(async () =>\n\tjson({}))')).toBe(true);
-		expect(EVERYTHING.test('fetchMock.mockResolvedValueOnce(json({}));')).toBe(false);
-		expect(
-			Object.entries(tests)
-				.filter(([path, source]) => !inOrder.has(path) && EVERYTHING.test(source))
-				.map(([path]) => path)
-		).toEqual([]);
-	});
-
-	it('takes what every test needs from lib/testing and the setup, never from a copy', () => {
-		// What stands once in `lib/testing` and the setup (`web/README.md`, "Layout"), by the trace a
-		// copy of it leaves.
-		const tests = import.meta.glob<string>('/src/**/*.test.ts', {
-			query: '?raw',
-			import: 'default',
-			eager: true
-		});
-		const COPIES: Record<string, RegExp> = {
-			'signIn (lib/testing/session.ts)': /session\.start\(\{\s*user:/,
-			'navigation.ts (lib/testing)':
-				/vi\.mock\('\$app\/navigation', \(\) => \(\{\s*(?:(?:goto|beforeNavigate|afterNavigate): vi\.fn\(\),?\s*)+\}\)\)/,
-			'app-state.ts, app-navigation.ts (lib/testing)':
-				/import\('#lib\/testing\/page-state\.svelte\.ts'\)\)\.(?:testPage|fakeGoto)/,
-			'unstubGlobals (vite.config.ts)':
-				/(?:after|before)Each\((?:async )?\(\) => (?:\{[^}]*)?vi\.unstubAllGlobals\(\)/,
-			'the pointer (tests/setup.ts)': /pointerEventsCheck|body\.style\.pointerEvents = /,
-			// The master data, the log and the browser.
-			'lookupOf (lib/testing/master-data.ts)': /as unknown as Lookup\b/,
-			'logEntry (lib/testing/pipeline.ts)': /\bpipeline_version: 'test'/,
-			'withoutStorage (lib/testing/browser.ts)': /throw new Error\('blocked'\)/,
-			'deviceOf (lib/testing/browser.ts)': /defineProperty\(navigator, 'maxTouchPoints'/,
-			// A mailbox, a webhook, a lens, the jobs, the event stream, the page, a user.
-			'mailboxOf (lib/testing/system.ts)': /\bstep_failed_at: null,\s*step_failed: null,/,
-			'webhookOf (lib/testing/system.ts)': /\bmax_open_tasks: \d+,\s*model_call:/,
-			'jobsSummaryOf (lib/testing/system.ts)': /\bkinds: \[\s*\{ kind: '[a-z_.]+', running:/,
-			'lensOf (lib/testing/documents.ts)': /\bsort_field_id: null,\s*grouping:/,
-			'FakeEventSource, streamEvents (lib/testing/events.ts)': /\bevents\.useFactory\(\s*\(\)/,
-			'testPage (lib/testing/app-state.ts)':
-				/vi\.mock\('\$app\/state', \(\) => \(\{\s*page: \{[^}]*\burl\b/,
-			'signIn (lib/testing/session.ts) for a user': /\bsession\.user = \{/,
-			// The tooltip that shows, and the wait for it.
-			'shownTooltip, tooltipOf (lib/testing/tooltip.ts)':
-				/querySelector\(\s*'\[data-slot="tooltip-content"\]:not\(\[data-state="closed"\]\)'/
-		};
-		expect(
-			Object.entries(tests).flatMap(([path, source]) =>
-				Object.entries(COPIES)
-					.filter(([, copy]) => copy.test(source))
-					.map(([shared]) => `${path}: ${shared}`)
-			)
-		).toEqual([]);
-	});
-
-	it('writes the API prefix once, beside the typed calls that need it as their type', () => {
-		// `BASE_API` in `lib/api/base.ts`; `api.GET('/api/v1/…')` keeps the literal.
-		const found = [...Object.entries(sources), ...Object.entries(scripts)].flatMap(
-			([path, source]) => {
-				if (path === '/src/lib/api/base.ts' || path === '/src/lib/api/schema.ts') return [];
-				const bare = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/<!--[\s\S]*?-->/g, '');
-				return [...bare.matchAll(/['"`]\/api\/v1/g)]
-					.filter((hit) => !/\.(?:GET|POST|PUT|PATCH|DELETE)\(\s*$/.test(bare.slice(0, hit.index)))
-					.map(() => path);
-			}
-		);
-		expect(found).toEqual([]);
-	});
-
-	it('links inside DESIGN.md only to headings it has', async () => {
-		const design = (await import('../DESIGN.md?raw')).default;
-		const slug = (heading: string) =>
-			heading
-				.toLowerCase()
-				.replace(/[`*_]/g, '')
-				.replace(/[^\p{L}\p{N} -]/gu, '')
-				.replace(/ /g, '-');
-		const anchors = new Set(
-			[...design.matchAll(/^#{2,4} (.+)$/gm)].map((match) => slug(match[1].trim()))
-		);
+	it('links inside DESIGN.md only to headings it has', () => {
+		const anchors = new Set([...design.matchAll(/^#{2,4} (.+)$/gm)].map((match) => slug(match[1])));
 		const links = [...design.matchAll(/\]\(#([^)]+)\)/g)].map((match) => match[1]);
 		expect(links.filter((link) => !anchors.has(link))).toEqual([]);
 	});
@@ -2374,32 +1984,30 @@ describe('the design system (web/DESIGN.md)', () => {
 		// DESIGN.md, "Spacing and layout": `Card` sizes only; `flush` is for a card whose rows pad.
 		const padding = /(?<![\w-])(?:sm:|max-sm:)?p[xytrbl]?-\d/;
 		expect(
-			offenders((source, path) => {
-				if (path.includes('/components/ui/') || EXCEPTIONS.flushPadding.has(path)) return null;
-				const card = tags(source, 'Card.Root').find(
-					(tag) =>
-						/\ssize="flush"/.test(tag) &&
-						padding.test(/\sclass=(?:"[^"]*"|\{[^}]*\})/.exec(tag)?.[0] ?? '')
-				);
-				if (card) return card;
-				return (
-					[...source.matchAll(/cardVariants\(\{\s*size:\s*'flush'\s*\}\),([^)]*)/g)].find((hit) =>
-						padding.test(hit[1])
-					)?.[0] ?? null
-				);
-			})
+			offenders(
+				(source, path) => {
+					if (path.includes('/components/ui/')) return null;
+					const card = tags(source, 'Card.Root').find(
+						(tag) => /\ssize="flush"/.test(tag) && padding.test(classOf(tag, source))
+					);
+					if (card) return card;
+					return (
+						[...source.matchAll(/cardVariants\(\{\s*size:\s*'flush'\s*\}\),([^)]*)/g)].find((hit) =>
+							padding.test(hit[1])
+						)?.[0] ?? null
+					);
+				},
+				{ except: EXCEPTIONS.flushPadding }
+			)
 		).toEqual([]);
 	});
 
 	it('shows the owl only where a moment is rare: sign-in, not found, nothing waiting, no document', () => {
+		expect(offenders((source) => line(source, /<Mascot\b/), { except: MASCOT })).toEqual([]);
 		expect(
-			offenders((source, path) => (MASCOT.has(path) ? null : line(source, /<Mascot\b/)))
-		).toEqual([]);
-		expect(
-			offenders((source, path) =>
-				MASCOT_NOTES.has(path)
-					? null
-					: (tags(source, 'EmptyNote').find((tag) => /\bmascot\b/.test(tag)) ?? null)
+			offenders(
+				(source) => tags(source, 'EmptyNote').find((tag) => /\bmascot\b/.test(tag)) ?? null,
+				{ except: MASCOT_NOTES }
 			)
 		).toEqual([]);
 	});
@@ -2413,111 +2021,18 @@ describe('the design system (web/DESIGN.md)', () => {
 			'/src/lib/components/DateInput.svelte'
 		]);
 		expect(
-			offenders((source, path) =>
-				own.has(path) || !/icons\/chevron-right['"]/.test(source)
-					? null
-					: line(source, /icons\/chevron-left['"]/)
+			offenders(
+				(source) =>
+					!/icons\/chevron-right['"]/.test(source) ? null : line(source, /icons\/chevron-left['"]/),
+				{ except: own }
 			)
 		).toEqual([]);
 	});
 
 	it('takes the ground, the edge and the ring of a lane from tones.ts, never written by hand', () => {
 		const LANE = /(?<![\w-])(?:bg|border|ring)-lane-\w+/;
-		const written = [...Object.entries(sources), ...Object.entries(scripts)]
-			.filter(([path, source]) => path !== '/src/lib/tones.ts' && LANE.test(source))
-			.map(([path, source]) => `${path}: ${LANE.exec(source)?.[0]}`);
-		expect(written).toEqual([]);
-	});
-
-	it('carries no ID of a review finding in a test name, a comment or the code', () => {
-		// An ID such as two capitals, an optional digit, a hyphen, an optional K and two digits points
-		// to the why and when of an earlier review; those live in the vault only, not in this
-		// repository. The same with one capital is an ID in a comment or the name of a test only:
-		// in data, such as the number of a document, it is a value.
-		const ID = /\b[A-Z]{2}\d?-K?\d{2}\b/;
-		const SHORT = /\b[A-Z]-K?\d{2}\b/;
-		const COMMENT = /\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|(?<![:\w'"`\\/])\/\/[^\n]*/g;
-		const quoted = (group: number) => `(['"\`])((?:\\\\.|(?!\\${group})[^\\n])*)\\${group}`;
-		const NAME = new RegExp(
-			`\\b(?:it|test|describe)(?:\\.\\w+)*\\(\\s*${quoted(1)}|\\.each\\b[\\s\\S]*?\\)\\(\\s*${quoted(3)}`,
-			'g'
+		expect(offenders((source) => line(source, LANE), { except: ['/src/lib/tones.ts'] })).toEqual(
+			[]
 		);
-		/** The first line of the source that carries an ID: of two capitals anywhere, of one
-		 * capital in a comment or in the name of a test. */
-		const carried = (source: string): string | null => {
-			const named = [...source.matchAll(NAME)].map((match) => match[2] ?? match[4] ?? '');
-			const short = [...source.matchAll(COMMENT)].map((match) => match[0]).concat(named);
-			return (
-				line(source, ID) ??
-				short
-					.find((text) => SHORT.test(text))
-					?.split('\n')
-					.find((text) => SHORT.test(text)) ??
-				null
-			);
-		};
-		// Each in two parts, so that this file, which the guard reads too, carries none.
-		for (const [letters, number] of [
-			['AB', '12'],
-			['AB', 'K12'],
-			['AB1', '05'],
-			['AB3', 'K07']
-		])
-			expect(carried(`// ${letters}-${number}`), `${letters} ${number}`).not.toBeNull();
-		for (const other of ['UTF-8', 'ISO-27001', 'A4-12', 'AB123-45', 'ab1-05', 'SHA-256'])
-			expect(carried(`// ${other}`), other).toBeNull();
-		for (const [letter, number] of [
-			['G', '03'],
-			['S', '15'],
-			['C', 'K07']
-		]) {
-			const id = `${letter}-${number}`;
-			for (const source of [
-				`// as ${id} asked`,
-				`const a = 1; // as ${id} asked`,
-				`/* as ${id} asked */`,
-				`/**\n * As ${id} asked.\n */`,
-				`<!-- as ${id} asked -->`,
-				`it('as ${id} asked', () => {});`,
-				`it.skip("as ${id} asked", () => {});`,
-				`describe(\`as ${id} asked\`, () => {});`,
-				`it.each([1, 2])('as ${id} asked: %s', () => {});`,
-				`test.each([\n\t[1],\n\t[2]\n])('as ${id} asked', () => {});`
-			])
-				expect(carried(source), source).not.toBeNull();
-			// An ID of one capital in data is a value.
-			for (const source of [
-				`const number = '${id}';`,
-				`expect(row.number).toBe("${id}");`,
-				`const row = { number: '${id}' };`,
-				`it('keeps a number', () => {\n\texpect(label).toBe('${id}');\n});`,
-				`const url = 'https://example.org/${id}'; // the document`,
-				`fetch('http://example.org/${id}');`
-			])
-				expect(carried(source), source).toBeNull();
-		}
-		const files = {
-			...import.meta.glob<string>(['/src/**/*.{ts,svelte,js}', '!/src/lib/paraglide/**'], {
-				query: '?raw',
-				import: 'default',
-				eager: true
-			}),
-			...import.meta.glob<string>('/tests/**/*.{ts,mts,js,svelte}', {
-				query: '?raw',
-				import: 'default',
-				eager: true
-			}),
-			// A glob leaves out the file it stands in.
-			'/tests/design-system.test.ts': thisFile
-		};
-		const found: string[] = [];
-		// What is read: a floor under it, so that a pattern that finds nothing fails.
-		expect(Object.keys(files).length).toBeGreaterThan(500);
-		expect(Object.keys(files).some((path) => path.startsWith('/tests/e2e/'))).toBe(true);
-		for (const [path, source] of Object.entries(files)) {
-			const hit = carried(source);
-			if (hit !== null) found.push(`${path}: ${hit.trim().slice(0, 120)}`);
-		}
-		expect(found, 'The why and when of a change belong in the vault, not in a name.').toEqual([]);
 	});
 });

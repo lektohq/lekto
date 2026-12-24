@@ -372,9 +372,9 @@ eye, named "„…“ ansehen".
 - **Free values as chips** (other spellings, other names): `ChipInput`.
 - **One height**: every field is 44 px high (`FIELD_HEIGHT`), in a row of
   fields too (a rule's conditions and actions, an identifier opened in its list, a space member's
-  role), and a `TagPicker` or `ChipInput` with one line of chips is as high. Only the narrow filter
-  bar and the lens editor beside it (`FilterPanel`, `LensEditor`) have fields of
-  36 px (`h-9`). `design-system.test.ts` allows no other height on a field, also through
+  role), and a `TagPicker` or `ChipInput` with one line of chips is as high. Only the search of
+  the narrow filter panel (`SearchField` with `size="sm"`) and the select of `LensEditor`
+  (`h-9`) are 36 px high. `design-system.test.ts` allows no other height on a field, also through
   `class={…}`; a raw `<input>` with a type (the colour well of `ColorPicker`) takes `h-11` by
   hand.
 
@@ -2433,7 +2433,7 @@ Allowed outside the token rules:
 | Where                                                                                                                                                                                                                 | What                                                                                                                                                                                  |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `PageViewer`, `DocumentThumb`, `CodeThumb`, `ContactAvatar`, `TotpCard`                                                                                                                                               | `bg-white` under paper, logos and the QR code                                                                                                                                         |
-| Overlays of `ui/dialog`, `ui/alert-dialog`, `ui/sheet`                                                                                                                                                                | `bg-black/*`: the dimmed page behind a dialog, as shadcn draws it                                                                                                                     |
+| Overlays of `ui/dialog`, `ui/alert-dialog`, `ui/sheet` (`ui/layer-look.ts`)                                                                                                                                           | `bg-black/*`: the dimmed page behind a dialog, as shadcn draws it                                                                                                                     |
 | The sign-in page, the error page                                                                                                                                                                                      | a font size beyond the scale for the wordmark                                                                                                                                         |
 | The sign-in page                                                                                                                                                                                                      | taller fields; the code to type in large digits                                                                                                                                       |
 | `DocumentFiles`                                                                                                                                                                                                       | `hsl()` from data: the fingerprint colour from the file's hash                                                                                                                        |
