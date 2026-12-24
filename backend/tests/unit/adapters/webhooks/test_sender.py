@@ -4,8 +4,10 @@ contract cannot say (the headers it adds, certificate errors).
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import socket
+import ssl
 from collections.abc import AsyncIterator
 from datetime import timedelta
+from pathlib import Path
 
 import httpx2
 import pytest
@@ -15,6 +17,7 @@ from lekto.adapters.outbound.webhooks import HttpWebhookSender
 from lekto.adapters.outbound.webhooks.sender import UNRESOLVED
 from lekto.composition.container import USER_AGENT
 from lekto.core.ports.webhook_sender import WebhookRequest, WebhookSender
+from tests.certificates import authority
 from tests.contracts.webhook_sender import Receiver, WebhookSenderContract, request
 from tests.webhook_receiver import LocalReceiver
 
@@ -52,17 +55,17 @@ class TestHttpWebhookSender(WebhookSenderContract):
         assert response.error == "no answer within 0.3 seconds"
         assert response.duration_ms < 10_000
 
-    async def test_a_certificate_error_is_named_without_the_url(
-        self, receiver: LocalReceiver
+    async def test_a_certificate_of_nobody_s_trust_is_named_without_the_url(
+        self, sender: WebhookSender, tmp_path: Path
     ) -> None:
-        # The receiver speaks plain HTTP: the TLS handshake fails.
-        sender = HttpWebhookSender(user_agent=USER_AGENT)
-        response = await sender.send(
-            request(receiver.url.replace("http://", "https://") + "/hooks/token")
-        )
+        certificate = authority(tmp_path / "own.crt", key_path=tmp_path / "own.key")
+        tls = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+        tls.load_cert_chain(certificate, tmp_path / "own.key")
+        async with LocalReceiver(tls=tls) as receiver:
+            response = await sender.send(request(f"{receiver.url}/hooks/token"))
         assert response.status_code is None
-        assert response.error
-        assert "token" not in response.error
+        assert response.error == "the TLS certificate was not accepted"
+        assert receiver.received == []
 
     async def test_an_unusable_address_is_an_error_too(self, sender: WebhookSender) -> None:
         response = await sender.send(
