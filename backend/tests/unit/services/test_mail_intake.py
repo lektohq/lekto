@@ -862,9 +862,7 @@ async def test_a_waiting_mail_goes_on_waiting_when_its_rule_is_paused_at_the_fet
         mailbox.id,
         MailboxChanges(fallback=Fallback.EVERYTHING, fallback_user_id=other.id),
     )
-    async with world.uow() as uow:  # gone without the rule being paused at once
-        await uow.users.update(replace(await uow.users.get(person.id), active=False))
-        await uow.commit()
+    await world.set_active(person, False)  # gone without the rule being paused at once
 
     await drain(world.mail_intake())  # the rule switched on brought the fetch forward
 

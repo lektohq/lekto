@@ -2,10 +2,10 @@
 `Raises`. The `world` fixture is in `conftest.py`."""
 
 import asyncio
-from collections.abc import Collection, Mapping
+from collections.abc import Awaitable, Callable, Collection, Mapping
 from dataclasses import dataclass, replace
 from datetime import date
-from typing import Any, Self
+from typing import Any, Literal, Self
 from zoneinfo import ZoneInfo
 
 from lekto.adapters.inbound.services import Services
@@ -146,6 +146,35 @@ def _fake[T](kind: type[T], adapter: object) -> T:
     """An adapter of the container as the fake it is."""
     assert isinstance(adapter, kind)
     return adapter
+
+
+class MeanwhileHasher(FakePasswordHasher):
+    """Runs `meanwhile` once, while a password is being hashed (`during="hash"`) or checked."""
+
+    def __init__(
+        self,
+        meanwhile: Callable[[], Awaitable[None]],
+        *,
+        during: Literal["hash", "verify"],
+        round: int = 1,
+    ) -> None:
+        super().__init__(round)
+        self._meanwhile: Callable[[], Awaitable[None]] | None = meanwhile
+        self._during = during
+
+    async def hash(self, password: str) -> str:
+        await self._run("hash")
+        return await super().hash(password)
+
+    async def verify(self, hash: str, password: str) -> bool:
+        result = await super().verify(hash, password)
+        await self._run("verify")
+        return result
+
+    async def _run(self, during: str) -> None:
+        if during == self._during and self._meanwhile is not None:
+            action, self._meanwhile = self._meanwhile, None
+            await action()
 
 
 class World:
@@ -468,6 +497,14 @@ class World:
     async def user(self, name: str | None = None, role: Role = Role.USER) -> User:
         """A user with their personal space, seeded directly."""
         return await builders.seed_user(self.uow, name, role=role)
+
+    async def set_active(self, user: User | UserId, active: bool) -> None:
+        """Set directly: no session ends and no rule is paused, as `UserService` would do."""
+        async with self.uow() as uow:
+            stored = await uow.users.get(user.id if isinstance(user, User) else user)
+            stored.active = active
+            await uow.users.update(stored)
+            await uow.commit()
 
     async def delete_for_good(self, actor: Actor, id: DocumentId) -> None:
         """`actor` deletes the document, and an admin deletes it from the trash for good."""

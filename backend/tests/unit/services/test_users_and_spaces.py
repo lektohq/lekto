@@ -46,11 +46,7 @@ async def test_unknown_or_deactivated_actor_is_not_authenticated(world: World) -
     with pytest.raises(AuthenticationError):
         await world.users.create_user(Actor(UserId(new_id())), "x", Role.USER)
     admin = await world.user(role=Role.ADMIN)
-    async with world.uow() as uow:
-        stored = await uow.users.get(admin.id)
-        stored.active = False
-        await uow.users.update(stored)
-        await uow.commit()
+    await world.set_active(admin, False)
     with pytest.raises(AuthenticationError):
         await world.users.create_user(Actor(admin.id), "x", Role.USER)
 

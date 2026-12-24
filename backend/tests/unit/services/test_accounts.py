@@ -2,13 +2,12 @@
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable
 from dataclasses import replace
 from datetime import date, timedelta
 
 import pytest
 
-from lekto.adapters.outbound.memory.crypto import FakePasswordHasher
 from lekto.core.domain.bulk import BulkAction, BulkKind, BulkOperation
 from lekto.core.domain.errors import (
     AuthenticationError,
@@ -49,7 +48,7 @@ from tests.contracts.push import a_device
 from tests.contracts.rules import application, space_rule
 from tests.mails import LOGIN
 from tests.unit.services.rules_support import RuleWorld, channel_api, definition
-from tests.unit.services.support import World
+from tests.unit.services.support import MeanwhileHasher, World
 
 NEW_PASSWORD = "another long passphrase"
 
@@ -250,30 +249,14 @@ async def test_password_reset_by_an_admin(world: World) -> None:
         await world.users.reset_password(Actor(admin.id), user.id, "short")
 
 
-class DeletingHasher(FakePasswordHasher):
-    """Runs `meanwhile` while a password is being hashed."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.meanwhile: Callable[[], Awaitable[None]] | None = None
-
-    async def hash(self, password: str) -> str:
-        if self.meanwhile is not None:
-            action, self.meanwhile = self.meanwhile, None
-            await action()
-        return await super().hash(password)
-
-
 async def test_a_user_deleted_while_their_password_is_reset_gets_none(world: World) -> None:
     admin, other = await world.account("root", Role.ADMIN), await world.account("boss", Role.ADMIN)
     alice = await world.account("alice")
-    hasher = DeletingHasher()
-    users = UserService(world.uow, world.clock, hasher)
 
     async def meanwhile() -> None:
         await world.users.delete_user(Actor(other.id), alice.id)
 
-    hasher.meanwhile = meanwhile
+    users = world.wired(password_hasher=MeanwhileHasher(meanwhile, during="hash")).users
     with pytest.raises(ConflictError, match="restore the user first"):
         await users.reset_password(Actor(admin.id), alice.id, NEW_PASSWORD)
     async with world.uow() as uow:
@@ -809,10 +792,7 @@ async def test_the_first_admin_is_created_while_all_admins_are_inactive(world: W
     """While every admin is inactive, the configuration creates the first admin."""
     locked = await world.account("root", Role.ADMIN)
     assert await world.users.bootstrap_admin("rescue", NEW_PASSWORD) is None
-    locked.active = False
-    async with world.uow() as uow:
-        await uow.users.update(locked)
-        await uow.commit()
+    await world.set_active(locked, False)
     with pytest.raises(ConflictError):
         await world.users.bootstrap_admin("root", NEW_PASSWORD)  # never changes an account
     rescue = await world.users.bootstrap_admin("rescue", NEW_PASSWORD)

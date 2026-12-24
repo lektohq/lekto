@@ -136,11 +136,7 @@ async def test_the_flow_must_match_and_be_fresh(world: World) -> None:
 async def test_deactivated_users_cannot_sign_in(world: World) -> None:
     user = await world.user("alice")
     await link(world, user, "sub-alice")
-    async with world.uow() as uow:
-        stored = await uow.users.get(user.id)
-        stored.active = False
-        await uow.users.update(stored)
-        await uow.commit()
+    await world.set_active(user, False)
     service = world.oidc()
     with pytest.raises(AuthenticationError):
         await round_trip(service, world, await service.begin(), "sub-alice")

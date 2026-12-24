@@ -41,12 +41,11 @@ from lekto.core.domain.ids import ApiTokenId, UserId, new_id
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.users import Role, User
-from lekto.core.ports.identity import PasswordHasher
 from lekto.core.services.auth import AuthService
 from tests import builders
 from tests.builders import PASSWORD
 from tests.contracts.push import a_device
-from tests.unit.services.support import World
+from tests.unit.services.support import MeanwhileHasher, World
 
 NEW_PASSWORD = "another long passphrase"
 WRONG = "wrong password!"
@@ -54,14 +53,6 @@ SOURCE = "203.0.113.1"
 
 BLOCKED = ACCOUNT_THROTTLE.free + 1
 """So many failures block an account (or a known device), for the first time."""
-
-
-async def set_active(world: World, user: User, active: bool) -> None:
-    async with world.uow() as uow:
-        stored = await uow.users.get(user.id)
-        stored.active = active
-        await uow.users.update(stored)
-        await uow.commit()
 
 
 async def guess(world: World, name: str = "alice", *, times: int = 1, **given: Any) -> None:
@@ -121,7 +112,7 @@ async def test_every_login_starts_a_new_session(world: World) -> None:
 async def test_failures_look_alike_and_take_a_hash_each(world: World) -> None:
     """Unknown user, wrong password and deactivated account: same error, same work."""
     inactive = await world.account("bob")
-    await set_active(world, inactive, False)
+    await world.set_active(inactive, False)
     await world.account("alice")
     messages = []
     for username, password in [
@@ -354,37 +345,24 @@ async def test_a_blocked_source_refuses_wrong_codes(world: World) -> None:
     await world.auth.login("alice", PASSWORD, code=code, source="192.0.2.7")
 
 
-class GatedHasher:
+class GatedHasher(FakePasswordHasher):
     """Verifies only once `release` is set, so that many sign-ins can be in flight at once;
     counts how many callers wait."""
 
-    def __init__(self, inner: PasswordHasher) -> None:
-        self._inner = inner
+    def __init__(self) -> None:
+        super().__init__()
         self.release = asyncio.Event()
         self.waiting = 0
-
-    async def hash(self, password: str) -> str:
-        return await self._inner.hash(password)
 
     async def verify(self, hash: str, password: str) -> bool:
         self.waiting += 1
         await self.release.wait()
-        return await self._inner.verify(hash, password)
-
-    def needs_rehash(self, hash: str) -> bool:
-        return self._inner.needs_rehash(hash)
+        return await super().verify(hash, password)
 
 
 async def _burst(world: World, attempts: int) -> tuple[list[object], GatedHasher]:
-    gate = GatedHasher(world.hasher)
-    auth = AuthService(
-        world.uow,
-        world.clock,
-        hasher=gate,
-        cipher=world.cipher,
-        totp=world.totp,
-        sessions=builders.SESSIONS,
-    )
+    gate = GatedHasher()
+    auth = world.wired(password_hasher=gate).auth
     tasks = [
         asyncio.create_task(auth.login("alice", WRONG, source=SOURCE)) for _ in range(attempts)
     ]
@@ -496,7 +474,7 @@ async def test_logout_and_unknown_tokens(world: World) -> None:
 async def test_deactivated_users_lose_their_sessions(world: World) -> None:
     user = await world.account("alice")
     signed_in = await world.auth.login("alice", PASSWORD)
-    await set_active(world, user, False)
+    await world.set_active(user, False)
     with pytest.raises(AuthenticationError):
         await world.auth.authenticate_session(signed_in.token)
 
@@ -684,43 +662,12 @@ async def test_rejected_new_passwords_do_not_count_as_failures(world: World) -> 
     await world.auth.login("alice", PASSWORD)
 
 
-class ChangingHasher:
-    """Runs `meanwhile` while a password is being verified."""
-
-    def __init__(self, inner: FakePasswordHasher) -> None:
-        self.inner = inner
-        self.meanwhile: Callable[[], Awaitable[None]] | None = None
-
-    async def hash(self, password: str) -> str:
-        return await self.inner.hash(password)
-
-    async def verify(self, hash: str, password: str) -> bool:
-        result = await self.inner.verify(hash, password)
-        if self.meanwhile is not None:
-            action, self.meanwhile = self.meanwhile, None
-            await action()
-        return result
-
-    def needs_rehash(self, hash: str) -> bool:
-        return self.inner.needs_rehash(hash)
-
-
 @pytest.mark.parametrize("change", ["reset", "deactivate"])
 async def test_a_sign_in_does_not_outlive_a_reset_or_deactivation(
     world: World, change: str
 ) -> None:
     """A sign-in whose password check overlaps a reset or deactivation starts no session."""
     admin, user = await world.account("root", Role.ADMIN), await world.account("alice")
-    world.hasher.round = 2  # the sign-in would also rehash the old password
-    hasher = ChangingHasher(world.hasher)
-    auth = AuthService(
-        world.uow,
-        world.clock,
-        hasher=hasher,
-        cipher=world.cipher,
-        totp=world.totp,
-        sessions=builders.SESSIONS,
-    )
 
     async def meanwhile() -> None:
         if change == "reset":
@@ -728,7 +675,9 @@ async def test_a_sign_in_does_not_outlive_a_reset_or_deactivation(
         else:
             await world.users.update(Actor(admin.id), user.id, active=False)
 
-    hasher.meanwhile = meanwhile
+    # Of a new round: the sign-in would also hash the old password again.
+    hasher = MeanwhileHasher(meanwhile, during="verify", round=2)
+    auth = world.wired(password_hasher=hasher).auth
     with pytest.raises(AuthenticationError):
         await auth.login("alice", PASSWORD)
     async with world.uow() as uow:
@@ -744,8 +693,9 @@ async def test_a_change_of_the_password_does_not_undo_a_reset_during_its_check(
     world: World,
 ) -> None:
     admin, user = await world.account("root", Role.ADMIN), await world.account("alice")
-    hasher = ChangingHasher(world.hasher)
-    hasher.meanwhile = lambda: world.users.reset_password(Actor(admin.id), user.id, BY_ADMIN)
+    hasher = MeanwhileHasher(
+        lambda: world.users.reset_password(Actor(admin.id), user.id, BY_ADMIN), during="verify"
+    )
     auth = world.wired(password_hasher=hasher).auth
     with pytest.raises(ConcurrencyError):
         await auth.change_password(Actor(user.id), PASSWORD, NEW_PASSWORD)
@@ -870,14 +820,7 @@ async def test_turning_totp_off_needs_a_code(world: World) -> None:
 
 def with_another_key(world: World) -> AuthService:
     """The sign-in as after a change of `LEKTO_SECRET_KEY`."""
-    return AuthService(
-        world.uow,
-        world.clock,
-        hasher=world.hasher,
-        cipher=FakeCipher(b"another key"),
-        totp=world.totp,
-        sessions=builders.SESSIONS,
-    )
+    return world.wired(cipher=FakeCipher(b"another key")).auth
 
 
 async def test_a_code_cannot_be_checked_once_the_secret_key_changed(
@@ -1003,10 +946,10 @@ async def test_tokens_of_others_cannot_be_revoked(world: World) -> None:
 async def test_tokens_of_deactivated_users_are_refused(world: World) -> None:
     user = await world.account("alice")
     _, token = await world.auth.create_api_token(Actor(user.id), "cli", TokenScope.READ)
-    await set_active(world, user, False)
+    await world.set_active(user, False)
     with pytest.raises(AuthenticationError):
         await world.auth.authenticate_token(token)
-    await set_active(world, user, True)
+    await world.set_active(user, True)
     await world.auth.authenticate_token(token)
 
 

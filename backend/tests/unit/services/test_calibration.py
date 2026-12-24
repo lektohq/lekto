@@ -396,8 +396,8 @@ async def test_the_real_signal_looks_for_each_held_out_document_s_neighbours(wor
     async with world.uow() as uow:
         for document in sorted(letters, key=lambda item: item.id)[:10:5]:
             await uow.documents.update(replace(document, uploaded_by=gone.id))
-        await uow.users.update(replace(await uow.users.get(gone.id), active=False))
         await uow.commit()
+    await world.set_active(gone, False)
     classifier = ClassifierService(
         world.uow, world.object_store, world.clock, FakeClassifier(), builders.CLASSIFIER
     )
