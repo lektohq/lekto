@@ -18,6 +18,14 @@ export type Box = components['schemas']['BoxOut'];
 export const TABS = ['document', 'properties', 'processing'] as const;
 export type Tab = (typeof TABS)[number];
 
+/** Whether a change took the document out of the caller's reach: the API answers with its id and
+ * no access. */
+export function outOfReach<T extends { id: string }>(
+	result: T
+): result is Exclude<T, { title: string }> {
+	return 'access' in result && result.access === null;
+}
+
 /** What the tabs read of a URL. */
 type Address = { pathname: string; search: string; searchParams: Pick<URLSearchParams, 'get'> };
 

@@ -165,8 +165,20 @@ function consequence(
 	return lines.length > 0 ? lines.join(' ') : m.filing_same_readers();
 }
 
-/** What each signal says for a space, as chips: the model (and the recipient it read), the
- * similar documents that lie there, the classifier's probability. */
+/** What to say of a document that left the caller's hands: whom it was handed over to, that it
+ * was moved, or, where the person led it nowhere (`target` null), that the rules filed it. */
+export function leftText(
+	target: string | null,
+	lookup: Lookup | null,
+	viewer: Pick<Viewer, 'id'>
+): string {
+	if (target === null) return m.document_moved_away();
+	const receiver = lookup ? receiverOf(target, lookup, viewer) : null;
+	return receiver ? m.move_handed_over({ name: userLabel(receiver) }) : m.move_done();
+}
+
+/** What each signal says for a space, as chips (`sourceChips`); where the model read whom the
+ * document is addressed to, that person instead of its name. */
 export function filingChips(
 	sources: readonly Source[],
 	lookup: Lookup,

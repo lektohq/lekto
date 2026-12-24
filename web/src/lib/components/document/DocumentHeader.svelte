@@ -38,9 +38,9 @@
 	import { isShortcut } from '#lib/key-shortcut.ts';
 	import { hinted, keyshortcuts } from '#lib/shortcut-hints.svelte.ts';
 	import { SHORTCUTS, type Shortcut } from '#lib/shortcuts.ts';
-	import { readersLaterText, visibleText, type Viewer } from '#lib/filing.ts';
+	import { leftText, readersLaterText, visibleText, type Viewer } from '#lib/filing.ts';
 	import { formatDate, formatNumber, quoted } from '#lib/i18n.ts';
-	import { spaceLabel, userLabel, userName, type Lookup } from '#lib/masterdata.svelte.ts';
+	import { spaceLabel, userName, type Lookup } from '#lib/masterdata.svelte.ts';
 	import { NODE_LABELS } from '#lib/node-labels.ts';
 	import { canChange, canEditPages, canReplaceFile } from '#lib/permissions.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -281,9 +281,6 @@
 	async function move() {
 		if (!target) return;
 		const into = lookup?.spaces.find((space) => space.id === target);
-		const receiver = users.find(
-			(other) => other.personal_space_id === target && other.id !== user?.id
-		);
 		await unwrap(
 			api.POST('/api/v1/documents/{id}/move', {
 				params: { path: { id: document.id } },
@@ -294,7 +291,7 @@
 		// or into a space the caller only reads: the document leaves their hands, and the view
 		// goes back where it came from instead of showing it gone.
 		if (!into || into.role !== 'edit') {
-			toast.success(receiver ? m.move_handed_over({ name: userLabel(receiver) }) : m.move_done());
+			toast.success(leftText(target, lookup, { id: user?.id }));
 			moveOpen = false;
 			onleave?.();
 			await leaveDocument(Boolean(inbox));

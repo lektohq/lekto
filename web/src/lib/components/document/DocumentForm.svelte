@@ -44,6 +44,7 @@
 		fieldEvidence,
 		keepsForm,
 		marksOf,
+		outOfReach,
 		placesApply,
 		type Mark,
 		type Place,
@@ -53,14 +54,20 @@
 	import TrashTwin from '#lib/components/document/TrashTwin.svelte';
 	import { trashTwin } from '#lib/trash.ts';
 	import { factsSummary } from '#lib/facts.ts';
-	import { confirmHint, initialChoice, openFiling, type Filing, type Viewer } from '#lib/filing.ts';
+	import {
+		confirmHint,
+		initialChoice,
+		leftText,
+		openFiling,
+		type Filing,
+		type Viewer
+	} from '#lib/filing.ts';
 	import { sameValue, toApi, toInput, type ApiValue, type InputValue } from '#lib/fields.ts';
 	import {
 		fieldsFor,
 		spaceOptions,
 		type FieldDefinition,
-		type Lookup,
-		userLabel
+		type Lookup
 	} from '#lib/masterdata.svelte.ts';
 	import { NODE_LABELS } from '#lib/node-labels.ts';
 	import { isAtWork } from '#lib/pipeline.ts';
@@ -563,22 +570,12 @@
 			baseline = null;
 			settled = true;
 			if (enabling) onenabled?.();
-			// The answer says `access: null` when the caller cannot read the document any more.
-			const away =
-				typeof result === 'object' &&
-				result !== null &&
-				'access' in result &&
-				(result as { access: unknown }).access === null;
-			if (!away) toast.success(m.review_confirmed());
-			else {
-				// Handed over, or into a space the caller only reads, where it is not green yet.
-				const receiver = (lookup?.users ?? []).find(
-					(other) => other.personal_space_id === target && other.id !== session.user?.id
-				);
-				toast.success(
-					receiver ? m.move_handed_over({ name: userLabel(receiver) }) : m.document_moved_away()
-				);
-			}
+			// Handed over, or into a space the caller only reads, where it is not green yet.
+			toast.success(
+				outOfReach(result)
+					? leftText(target, lookup, { id: session.user?.id })
+					: m.review_confirmed()
+			);
 			onconfirmed(openNext ? next : null);
 		} catch (error) {
 			readProblem(error);
@@ -622,10 +619,10 @@
 			settled = true;
 			if (enabling) onenabled?.();
 			toast.success(m.document_saved());
-			if ('title' in result) onsaved(result);
+			if (!outOfReach(result)) onsaved(result);
 			else {
 				// The rules filed the document where the caller can no longer read it.
-				toast.info(m.document_moved_away());
+				toast.info(leftText(null, lookup, { id: session.user?.id }));
 				if (onleave) onleave();
 				else await goto(`${BASE}/documents`);
 			}
