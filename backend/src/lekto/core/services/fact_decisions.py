@@ -8,11 +8,11 @@ admins decide; the kinds that are a person's alone (tax ID, social security numb
 A decision is a change of the document (`document.updated` with the field `facts`): the search
 index takes it in. The person's first decision about the facts of a document is a verdict on them
 (`first_runs.FACTS`): a correction or a rejection says the sources were wrong, an addition that
-they missed one. An admin who corrects a contact's kind of fact may correct it at the document's
-contact too (`at_contact`): the old value is rejected there (training does not learn it again),
-the new one takes its place: entered by hand, or, where the old one was learned, learned with
-the same spaces and user (who saw the old one sees the new one); as a person's choice it
-takes the value from another contact that only learned or rejected it.
+they missed one. Who manages contacts and corrects a contact's kind of fact may correct it at the
+document's contact too (`at_contact`): the old value is rejected there (training does not learn it
+again), the new one takes its place: entered by hand, or, where the old one was learned, learned
+with the same spaces and user (who saw the old one sees the new one); as a person's choice it takes
+the value from another contact that only learned or rejected it.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-facts.md`.
 """

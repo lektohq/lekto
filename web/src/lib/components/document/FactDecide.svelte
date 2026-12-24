@@ -10,7 +10,7 @@
 	import { Choice } from '#lib/components/ui/choice/index.ts';
 
 	// A person's decision about one fact of the document: its value corrected (for
-	// admins at the document's contact too), rejected, or a decision withdrawn. A rejected fact
+	// who manages contacts at the document's contact too), rejected, or a decision withdrawn. A rejected fact
 	// is only restored.
 	let {
 		fact,
@@ -20,7 +20,7 @@
 		oncancel
 	}: {
 		fact: KeptFact;
-		/** The document's contact an admin may correct the value at too; null: not offered. */
+		/** The document's contact the value may be corrected at too, by who manages contacts; null: not offered. */
 		contact?: string | null;
 		busy?: boolean;
 		ondecide: (decision: FactDecision) => void;
