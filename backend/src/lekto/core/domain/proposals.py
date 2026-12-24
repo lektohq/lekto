@@ -67,6 +67,12 @@ def proposal_key(name: str) -> str:
 
 PROPOSAL_KIND = "proposal_kind"
 """Key of the kind in the params of a proposal's notification (`push.PushKind.PROPOSALS`)."""
+PROPOSAL_ID = "proposal_id"
+"""Key of its id there."""
+PROPOSED_NAME = "name"
+"""Key of the name proposed there."""
+PROPOSED_BY = "by"
+"""Key of who proposed it there."""
 
 
 class ProposalStatus(StrEnum):

@@ -36,7 +36,7 @@ from lekto.core.domain.links import (
     Links,
 )
 from lekto.core.domain.pipeline import Lane
-from lekto.core.domain.proposals import PROPOSAL_KIND, ProposalStatus, proposal_right
+from lekto.core.domain.proposals import PROPOSAL_ID, PROPOSAL_KIND, ProposalStatus, proposal_right
 from lekto.core.domain.push import (
     GIVE_UP_AFTER,
     KIND_RIGHTS,
@@ -412,7 +412,7 @@ async def _proposal_message(
     if not person.may(proposal_right(params)):
         return None
     try:
-        proposal = await uow.proposals.find(ProposalId(UUID(str(params.get("proposal_id")))))
+        proposal = await uow.proposals.find(ProposalId(UUID(str(params.get(PROPOSAL_ID)))))
     except ValueError:
         return None
     if proposal is None or proposal.status is not ProposalStatus.OPEN:
@@ -422,7 +422,7 @@ async def _proposal_message(
     told = params if preferences.titles else {PROPOSAL_KIND: params.get(PROPOSAL_KIND)}
     return PushMessage(
         kind=PushKind.PROPOSALS,
-        params={**told, "proposal_id": str(proposal.id), "documents": len(proposal.documents)},
+        params={**told, PROPOSAL_ID: str(proposal.id), "documents": len(proposal.documents)},
         url=links.ui(PROPOSALS),
         tag=f"lekto-proposal-{proposal.id}",
     )

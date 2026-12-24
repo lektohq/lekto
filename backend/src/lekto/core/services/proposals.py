@@ -32,7 +32,10 @@ from lekto.core.domain.jobs import Job, RetryPolicy
 from lekto.core.domain.master_data import TagScope
 from lekto.core.domain.pipeline import Node, ProcessingStatus
 from lekto.core.domain.proposals import (
+    PROPOSAL_ID,
     PROPOSAL_KIND,
+    PROPOSED_BY,
+    PROPOSED_NAME,
     Proposal,
     ProposalKind,
     ProposalStatus,
@@ -143,9 +146,9 @@ class ProposalService:
                     PushKind.PROPOSALS,
                     {
                         PROPOSAL_KIND: kind.value,
-                        "proposal_id": str(proposal.id),
-                        "name": proposal.name,
-                        "by": user.label,
+                        PROPOSAL_ID: str(proposal.id),
+                        PROPOSED_NAME: proposal.name,
+                        PROPOSED_BY: user.label,
                     },
                     about=str(proposal.id),
                 )
