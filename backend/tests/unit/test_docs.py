@@ -1,8 +1,9 @@
 """The documentation in `docs/` against what it names: bold text is a label of the web UI, every
-link to a page finds one, every redirect leads to one, every command of `lekto`, every event of
-the webhooks, every step of the processing and every action of the rules has its row, the rights,
-the values of templates, the channels and the file types are those of the core, and no page says
-`LEKTO_SECRET_KEY` signs the sessions (`.knowledge/process/one-home-per-knowledge.md`).
+link to a page finds one, the navigation and the overview name each page, every redirect leads to
+one, every command of `lekto`, every event of the webhooks, every step of the processing and every
+action of the rules has its row, the rights, the values of templates, the channels and the file
+types are those of the core, and no page says `LEKTO_SECRET_KEY` signs the sessions
+(`.knowledge/process/one-home-per-knowledge.md`).
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
@@ -183,6 +184,15 @@ def test_every_link_to_a_page_finds_one() -> None:
             if address not in SERVED and _page_of(address) is None and f"/{address}" not in moved
         ]
     assert not dead, "links to no page:\n" + "\n".join(sorted(set(dead)))
+
+
+def test_the_navigation_and_the_overview_name_every_page() -> None:
+    """`docs/index.md` is the table of contents on GitHub, where there is no navigation."""
+    navigation = re.findall(r'= "([\w/-]+\.md)"', (ROOT / "zensical.toml").read_text("utf-8"))
+    pages = [page.relative_to(DOCS).as_posix() for page in PAGES]
+    assert sorted(navigation) == pages
+    linked = re.findall(r"\]\(([\w/-]+\.md)\)", (DOCS / "index.md").read_text("utf-8"))
+    assert sorted({"index.md", *linked}) == pages
 
 
 def test_every_redirect_leads_to_a_page_and_hides_none() -> None:
