@@ -1,97 +1,95 @@
 // Every text a user reads comes from `messages/`: no words written straight into markup.
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
-import { parse } from 'svelte/compiler';
 import { describe, expect, it } from 'vitest';
+import { READ_ATTRIBUTES } from './read-attributes.ts';
+import {
+	attributesOf,
+	components,
+	line,
+	nodesOf,
+	offenders,
+	treeOf,
+	type Node
+} from './sources.ts';
 
-const sources = import.meta.glob<string>('/src/**/*.svelte', {
-	query: '?raw',
-	import: 'default',
-	eager: true
-});
-
-// The wordmark.
-const ALLOWED_FILES = new Set(['/src/lib/components/Logo.svelte']);
-// Attributes whose value a user reads or hears.
-const READ_ATTRIBUTES = new Set(['alt', 'title', 'placeholder', 'aria-label', 'aria-description']);
 // Props of components that end up as such a text.
-const READ_PROPS = new Set([...READ_ATTRIBUTES, 'label', 'description', 'hint']);
+const READ_PROPS = [...READ_ATTRIBUTES, 'label', 'description', 'hint'];
 
 /** Text with letters, not only separators and numbers such as " · " or "42". */
 function isText(value: string): boolean {
 	return /\p{L}/u.test(value);
 }
 
-interface Node {
-	type?: string;
-	[key: string]: unknown;
+/** The texts with letters an expression gives: a string, also one of the two of a condition, one
+ * that stands in for a missing value, a part of a sum or of a template string. */
+function texts(expression: unknown): string[] {
+	const node = expression as Node | null | undefined;
+	switch (node?.type) {
+		case 'Literal':
+			return typeof node.value === 'string' && isText(node.value) ? [node.value] : [];
+		case 'ConditionalExpression':
+			return [...texts(node.consequent), ...texts(node.alternate)];
+		case 'LogicalExpression':
+			return [...texts(node.left), ...texts(node.right)];
+		case 'BinaryExpression':
+			return node.operator === '+' ? [...texts(node.left), ...texts(node.right)] : [];
+		case 'TemplateLiteral':
+			return [
+				...(node.quasis as { value: { cooked: string } }[]).map(({ value }) => value.cooked),
+				...(node.expressions as Node[]).flatMap(texts)
+			].filter(isText);
+		default:
+			return [];
+	}
 }
 
-/** The text of a string literal with letters, else null. */
-function literal(expression: unknown): string | null {
-	const node = expression as Node | null;
-	return node?.type === 'Literal' && typeof node.value === 'string' && isText(node.value)
-		? node.value
-		: null;
-}
-
+/** The raw texts of a component's markup. The values of the attributes nobody reads (classes,
+ * types) and of a style are code. */
 function findings(source: string): string[] {
-	const found: string[] = [];
-	const visit = (value: unknown): void => {
-		if (Array.isArray(value)) {
-			value.forEach(visit);
-			return;
+	const written = (part: Node): string[] =>
+		part.type === 'Text'
+			? isText(String(part.data))
+				? [String(part.data).trim()]
+				: []
+			: part.type === 'ExpressionTag'
+				? texts(part.expression)
+				: [];
+	return nodesOf(
+		treeOf(source).fragment,
+		(node) => ['Text', 'ExpressionTag'].includes(node.type ?? '') || Array.isArray(node.attributes),
+		['Attribute', 'StyleDirective']
+	).flatMap((node) => {
+		if (!Array.isArray(node.attributes)) {
+			return written(node).map((text) => (node.type === 'Text' ? text : `{'${text}'}`));
 		}
-		if (!value || typeof value !== 'object') return;
-		const node = value as Node;
-		if (node.type === 'Text' && typeof node.data === 'string' && isText(node.data)) {
-			found.push(node.data.trim());
-		}
-		// `{'Hello'}`: a text in braces is a text all the same.
-		if (node.type === 'ExpressionTag' && literal(node.expression)) {
-			found.push(`{'${literal(node.expression)}'}`);
-		}
-		if (Array.isArray(node.attributes)) {
-			// A component's props that a user reads count as its element's attributes do.
-			const read = node.type === 'Component' ? READ_PROPS : READ_ATTRIBUTES;
-			for (const attribute of node.attributes as Node[]) {
-				if (attribute.type !== 'Attribute' || !read.has(String(attribute.name))) continue;
-				const parts = Array.isArray(attribute.value)
-					? (attribute.value as Node[])
-					: [attribute.value as Node];
-				for (const part of parts) {
-					const text =
-						part?.type === 'Text' && typeof part.data === 'string' && isText(part.data)
-							? part.data
-							: part?.type === 'ExpressionTag'
-								? literal(part.expression)
-								: null;
-					if (text) found.push(`${String(attribute.name)}="${text}"`);
-				}
-			}
-		}
-		if (node.type === 'Attribute') return; // the values of the others (classes, types) are code
-		for (const [key, child] of Object.entries(node)) {
-			// Scripts and styles are code, not markup.
-			if (key === 'instance' || key === 'module' || key === 'css') continue;
-			visit(child);
-		}
-	};
-	visit(parse(source, { modern: true }).fragment);
-	return found;
+		// A component's props that a user reads count as its element's attributes do.
+		const read = node.type === 'Component' ? READ_PROPS : READ_ATTRIBUTES;
+		return attributesOf(node)
+			.filter((attribute) => read.includes(attribute.name ?? ''))
+			.flatMap((attribute) =>
+				([attribute.value].flat() as Node[])
+					.flatMap((part) => written(part))
+					.map((text) => `${attribute.name}="${text}"`)
+			);
+	});
 }
 
 describe('markup', () => {
-	it('finds the components', () => {
-		expect(Object.keys(sources).length).toBeGreaterThan(20);
+	it('has no raw text', () => {
+		expect(Object.keys(components).length).toBeGreaterThan(20);
+		expect(
+			offenders((source) => findings(source)[0] ?? null, {
+				files: components,
+				except: [
+					// The wordmark.
+					'/src/lib/components/Logo.svelte',
+					// A field as a template names it (`field.<key>`).
+					'/src/lib/components/FieldDialog.svelte'
+				]
+			})
+		).toEqual([]);
 	});
-
-	it.each(Object.keys(sources).filter((file) => !ALLOWED_FILES.has(file)))(
-		'%s has no raw text',
-		(file) => {
-			expect(findings(sources[file])).toEqual([]);
-		}
-	);
 
 	it('notices raw text', () => {
 		expect(findings('<p>Hello</p>')).toEqual(['Hello']);
@@ -103,25 +101,34 @@ describe('markup', () => {
 			'description="Hello"'
 		]);
 		expect(findings('<input label="Name" />')).toEqual([]); // no attribute of an element
+		expect(findings(`<p>{open ? 'Yes' : m.no()}</p>`)).toEqual([`{'Yes'}`]);
+		expect(findings(`<p>{name || 'Unknown'}{'by ' + name}</p>`)).toEqual([
+			`{'Unknown'}`,
+			`{'by '}`
+		]);
+		expect(findings('<button aria-label={`Close ${name}`}></button>')).toEqual([
+			'aria-label="Close "'
+		]);
+		expect(findings('<div role="meter" aria-valuetext="Half"></div>')).toEqual([
+			'aria-valuetext="Half"'
+		]);
+		// What an expression compares is no text, nor what it joins with a separator.
+		expect(findings("<p>{kind === 'open' ? m.x() : `${a} · ${b}`}</p>")).toEqual([]);
 	});
 });
 
 // Quotation marks belong to the language (`m.rule_quoted`, `quoted` in `lib/i18n.ts`): no „…“ or
 // “…” in code, comments aside.
-const code = import.meta.glob<string>(
-	['/src/**/*.svelte', '/src/**/*.ts', '!/src/**/*.test.ts', '!/src/lib/paraglide/**'],
-	{ query: '?raw', import: 'default', eager: true }
-);
-
 describe('quotation marks', () => {
 	it('come from the messages, never from code', () => {
-		const found = Object.entries(code).flatMap(([path, source]) => {
-			const bare = source
-				.replace(/\/\*[\s\S]*?\*\//g, '')
-				.replace(/<!--[\s\S]*?-->/g, '')
-				.replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
-			return /[„“”‚‘]/.test(bare) ? [path] : [];
-		});
-		expect(found).toEqual([]);
+		expect(
+			offenders((source) => {
+				const bare = source
+					.replace(/\/\*[\s\S]*?\*\//g, '')
+					.replace(/<!--[\s\S]*?-->/g, '')
+					.replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+				return line(bare, /[„“”‚‘]/);
+			})
+		).toEqual([]);
 	});
 });

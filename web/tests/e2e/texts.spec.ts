@@ -6,6 +6,7 @@
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
 import { expect, test, type Page } from '@playwright/test';
+import { READ_ATTRIBUTES } from '../read-attributes.ts';
 
 const ADMIN = process.env.LEKTO_ADMIN_USERNAME ?? 'admin';
 const ADMIN_PASSWORD = process.env.LEKTO_ADMIN_PASSWORD ?? '';
@@ -26,15 +27,15 @@ const DEFAULTS = [
 
 /** Every name and value the page gives an element by an attribute. */
 async function said(page: Page): Promise<string[]> {
-	return page.evaluate(() => {
+	return page.evaluate((names) => {
 		const found = new Set<string>();
 		for (const element of document.querySelectorAll('*'))
-			for (const name of ['aria-label', 'aria-valuetext', 'title', 'alt', 'placeholder']) {
+			for (const name of names) {
 				const value = element.getAttribute(name);
 				if (value) found.add(value);
 			}
 		return [...found];
-	});
+	}, READ_ATTRIBUTES);
 }
 
 const english = (names: string[]) =>
