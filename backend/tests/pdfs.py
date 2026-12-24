@@ -59,14 +59,8 @@ def scan_and_inks(path: Path, scan: Path) -> Path:
     return path
 
 
-def missing_page(path: Path) -> Path:
-    """A PDF whose page tree names two pages, the second of which is not there: PDFium opens it
-    and fails to load that page."""
-    objects = [
-        b"<< /Type /Catalog /Pages 2 0 R >>",
-        b"<< /Type /Pages /Kids [3 0 R 9 0 R] /Count 2 >>",
-        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>",
-    ]
+def _serialized(objects: list[bytes]) -> bytes:
+    """A PDF of `objects` as given, the first its catalog, with the table of where they stand."""
     out = bytearray(b"%PDF-1.7\n")
     offsets = []
     for number, body in enumerate(objects, start=1):
@@ -80,7 +74,18 @@ def missing_page(path: Path) -> Path:
         len(objects) + 1,
         xref,
     )
-    path.write_bytes(bytes(out))
+    return bytes(out)
+
+
+def missing_page(path: Path) -> Path:
+    """A PDF whose page tree names two pages, the second of which is not there: PDFium opens it
+    and fails to load that page."""
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R 9 0 R] /Count 2 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>",
+    ]
+    path.write_bytes(_serialized(objects))
     return path
 
 
@@ -111,17 +116,4 @@ def metadata_not_a_stream() -> bytes:
         b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>",
         b"<< /Type /Metadata /Subtype /XML >>",
     ]
-    out = bytearray(b"%PDF-1.7\n")
-    offsets = []
-    for number, body in enumerate(objects, start=1):
-        offsets.append(len(out))
-        out += b"%d 0 obj\n" % number + body + b"\nendobj\n"
-    xref = len(out)
-    out += b"xref\n0 %d\n" % (len(objects) + 1) + b"0000000000 65535 f \n"
-    for offset in offsets:
-        out += b"%010d 00000 n \n" % offset
-    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (
-        len(objects) + 1,
-        xref,
-    )
-    return bytes(out)
+    return _serialized(objects)
