@@ -30,9 +30,12 @@ describe('withMade', () => {
 			{ value: 'c2', label: 'Muster Straßenbau' },
 			{ value: 'c1', label: 'Muster Bank' }
 		];
-		expect(withMade(options, made)).toEqual([options[0], made[0]]);
-		expect(withMade([...options, made[0]], made)).toEqual([options[0], made[0]]);
-		expect(withMade(options, [])).toEqual(options);
+		expect(withMade(options, made, (entry) => entry.value)).toEqual([options[0], made[0]]);
+		expect(withMade([...options, made[0]], made, (entry) => entry.value)).toEqual([
+			options[0],
+			made[0]
+		]);
+		expect(withMade(options, [], (entry) => entry.value)).toEqual(options);
 	});
 });
 

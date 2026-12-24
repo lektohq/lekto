@@ -421,13 +421,15 @@
 				label: entry.name,
 				keywords: entry.aliases?.join(' ')
 			})),
-			madeHere.contacts
+			madeHere.contacts,
+			(option) => option.value
 		)
 	);
 	const typeOptions = $derived(
 		withMade<SearchOption>(
 			lookup.documentTypes.map((entry) => ({ value: entry.id, label: entry.name })),
-			madeHere['document-types']
+			madeHere['document-types'],
+			(option) => option.value
 		)
 	);
 

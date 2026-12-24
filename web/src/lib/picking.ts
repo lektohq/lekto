@@ -7,6 +7,7 @@
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
+import { nameKey } from '#lib/name-key.ts';
 
 /** `selected` with `value` in it (`on`) or without it. */
 export function toggled(selected: readonly string[], value: string, on: boolean): string[] {
@@ -16,14 +17,20 @@ export function toggled(selected: readonly string[], value: string, on: boolean)
 /** `options`, then what was made from a picker (`made`, a contact made from its search) that
  * they do not hold yet: what was made shows until the list it belongs to, loaded again, holds
  * it. */
-export function withMade<T extends { value: string }>(
+export function withMade<T>(
 	options: readonly T[],
-	made: readonly T[]
+	made: readonly T[],
+	key: (entry: T) => string
 ): T[] {
-	return [
-		...options,
-		...made.filter((entry) => !options.some((option) => option.value === entry.value))
-	];
+	const known = new Set(options.map(key));
+	return [...options, ...made.filter((entry) => !known.has(key(entry)))];
+}
+
+/** Whether `query` may become a new entry beside `names`: something typed that none of them is
+ * (regardless of case and surrounding spaces). */
+export function nameFree(names: readonly string[], query: string): boolean {
+	const wanted = nameKey(query);
+	return wanted !== '' && !names.some((name) => nameKey(name) === wanted);
 }
 
 /** A query as it is held against the options: trimmed, regardless of case. */

@@ -6,14 +6,16 @@
  */
 import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 import type { Tag, TagScope } from '#lib/masterdata.svelte.ts';
-import { nameKey } from '#lib/name-key.ts';
+import { nameFree } from '#lib/picking.ts';
 import { ofScope } from '#lib/tags.ts';
 
 /** Whether a picker's `query` may become a new tag of `scope`: something typed that no tag of
  * the kind is named already (regardless of case and surrounding spaces). */
 export function creatable(tags: readonly Tag[], scope: TagScope, query: string): boolean {
-	const name = nameKey(query);
-	return name !== '' && !ofScope(tags, scope).some((tag) => nameKey(tag.name) === name);
+	return nameFree(
+		ofScope(tags, scope).map((tag) => tag.name),
+		query
+	);
 }
 
 /** The tag dialog over the current one for a tag of `scope`, named `name` to start with: the

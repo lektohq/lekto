@@ -77,6 +77,7 @@ the building blocks.
 | `MultiPicker`     | Several values from a list: chips and checkboxes with a filter         | [Fields](DESIGN.md#fields)                                   |
 | `PickerShell`     | The frame of a choice by searching: popover, on a phone a sheet        | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
 | `CreateOffer`     | "„…“ anlegen …" in a picker whose search finds no tag so named         | [Fields](DESIGN.md#fields)                                   |
+| `OfferIcon`       | The icon of a picker's offer: to make a name, or to propose it         | [Fields](DESIGN.md#fields)                                   |
 | `TagPicker`       | The one field for tags, groups and topics                              | [Fields](DESIGN.md#fields)                                   |
 | `TagPickerDialog` | Several tags of one scope, chosen in a dialog                          | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
 | `TagPickerList`   | The list of `TagPicker` and `TagPickerDialog`: search and every tag    | [Fields](DESIGN.md#fields)                                   |
