@@ -13,6 +13,7 @@ from lekto.core.domain.presets import (
     MAX_PRESET_BYTES,
     MAX_THINGS,
     PLACEHOLDERS,
+    Need,
     Note,
     PresetKind,
 )
@@ -23,7 +24,6 @@ from lekto.core.services.presets import (
     Decision,
     Imported,
     ImportResult,
-    Need,
     PlannedReference,
     PlannedThing,
     PresetPlan,

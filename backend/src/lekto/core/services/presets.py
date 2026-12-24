@@ -48,10 +48,13 @@ from lekto.core.domain.presets import (
     MAX_PRESET_BYTES,
     TAG_KINDS,
     Key,
+    Need,
+    Needs,
     Note,
     Preset,
     PresetFile,
     PresetKind,
+    PresetPath,
     PresetThing,
     Section,
     key,
@@ -183,14 +186,6 @@ class Source:
 
     yaml: str | None = None
     paths: tuple[str, ...] = ()
-
-
-@dataclass(frozen=True)
-class Need:
-    """What a thing names: by kind and name."""
-
-    kind: PresetKind
-    name: str
 
 
 @dataclass(frozen=True)
@@ -335,7 +330,7 @@ class PresetService:
                 entries.append(
                     CatalogEntry(
                         path=file.path,
-                        language=_language(file.path),
+                        language=PresetPath.parse(file.path).language,
                         kind=main.kind,
                         name=main.name,
                         description=description if isinstance(description, str) else None,
@@ -663,28 +658,18 @@ async def _exportable(uow: UnitOfWork, user: User, kind: PresetKind, id: UUID) -
 def _main(path: str, things: Sequence[PresetThing]) -> PresetThing:
     """The thing a preset file is about: the first of the section its folder names
     (`document-types/de/…`), else the first."""
-    folder = path.split("/", 1)[0].replace("-", "_")
+    section = PresetPath.parse(path).section
     return next(
-        (thing for thing in things if thing.kind.section == folder),
+        (thing for thing in things if thing.kind.section == section),
         things[0],
     )
 
 
-def _language(path: str) -> str | None:
-    parts = path.split("/")
-    return parts[1] if len(parts) >= 3 else None
-
-
 def _needs(thing: PresetThing) -> list[Need]:
     """What the thing names, as written."""
-    found: dict[Key, Need] = {}
-
-    def record(kind: PresetKind, name: str) -> str:
-        found.setdefault(key(kind, name), Need(kind, name))
-        return str(uuid4())
-
-    settings_.read(thing.kind, thing.name, thing.settings, record, thing.line)
-    return [need for need_key, need in found.items() if need_key != thing.key]
+    needs = Needs()
+    settings_.read(thing.kind, thing.name, thing.settings, needs, thing.line)
+    return [need for need in needs.found.values() if need.key != thing.key]
 
 
 # --- the plan ---------------------------------------------------------------------------------
@@ -812,17 +797,12 @@ class _Planner:
             thing = PresetThing(
                 thing.kind, thing.name, decision.settings, thing.line, thing.lines, thing.file
             )
-        needs: dict[Key, Need] = {}
-
-        def record(kind: PresetKind, name: str) -> str:
-            needs.setdefault(key(kind, name), Need(kind, name))
-            return str(self._fake_id(kind, name))
-
+        needs = Needs(self._fake_id)
         read = settings_.read(
-            thing.kind, thing.name, thing.settings, record, thing.line, thing.lines
+            thing.kind, thing.name, thing.settings, needs, thing.line, thing.lines
         )
         read = await self._read_templates(thing, read, needs)
-        needs.pop(thing.key, None)
+        needs.found.pop(thing.key, None)
         found = (
             None if thing.kind is PresetKind.RULE else await self._here.find(thing.kind, thing.name)
         )
@@ -837,10 +817,10 @@ class _Planner:
                 raise ValidationError(f"{thing.kind} '{thing.name}': none of the name here")
             if target is PresetTarget.MAP:
                 await self._check_map(decision)
-        return _Planned(thing, target, decision, read, needs, found, refused=read.refused)
+        return _Planned(thing, target, decision, read, needs.found, found, refused=read.refused)
 
     async def _read_templates(
-        self, thing: PresetThing, read: settings_.Read, needs: dict[Key, Need]
+        self, thing: PresetThing, read: settings_.Read, needs: Needs
     ) -> settings_.Read:
         """`read` with the fields its templates name among `needs` (the preset's of that key,
         else the one here, else the key itself: not assigned); a template that is not one is
@@ -878,7 +858,7 @@ class _Planner:
                 if name is None:
                     here = await self._here.field_by_key(field_key)
                     name = field_key if here is None else here.name
-                needs.setdefault(key(PresetKind.FIELD, name), Need(PresetKind.FIELD, name))
+                needs.add(PresetKind.FIELD, name)
         return settings_.Read(settings, tuple(skipped))
 
     async def _reference(self, need: Need) -> PlannedReference:
