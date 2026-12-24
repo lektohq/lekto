@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { formatMoney } from '#lib/i18n.ts';
 import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
 import { addDecimals, sumLine, sumText, sumsOf, summedFields } from './sums.ts';
+import { fieldOf } from '#lib/testing/master-data.ts';
 
-const field = (id: string, data_type: FieldDefinition['data_type']) =>
-	({ id, name: id, data_type }) as FieldDefinition;
+const field = (id: string, data_type: FieldDefinition['data_type']) => fieldOf({ id, data_type });
 const TOTAL = field('total', 'amount');
 const HOURS = field('hours', 'number');
 

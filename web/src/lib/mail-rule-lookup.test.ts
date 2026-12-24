@@ -1,13 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { DocumentType, Space, UserName } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { namesOf } from './mail-rule-lookup.ts';
+import { userOf, spaceOf, documentTypeOf } from '#lib/testing/master-data.ts';
 
-const users = [
-	{ id: 'u1', username: 'erika', display_name: 'Jane Doe', active: true }
-] as UserName[];
-const spaces = [{ id: 's1', name: 'Haushalt' }] as Space[];
-const types = [{ id: 't1', name: 'E-Mail' }] as DocumentType[];
+const users = [userOf({ id: 'u1', username: 'erika', display_name: 'Jane Doe' })];
+const spaces = [spaceOf({ id: 's1', name: 'Haushalt' })];
+const types = [documentTypeOf({ id: 't1', name: 'E-Mail' })];
 
 describe('the names a mail rule shows', () => {
 	it('names a person as a choice names them, spaces and types by name', () => {

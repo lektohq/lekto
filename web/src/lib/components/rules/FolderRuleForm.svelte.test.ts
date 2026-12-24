@@ -3,18 +3,18 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { FOLDER_VALUE_MAX, formOf, newCondition } from '#lib/folder-rules.ts';
 import type { IntakeFolder } from '#lib/intake-folders.ts';
-import type { Space, UserName } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { userOf, spaceOf, memberOf } from '#lib/testing/master-data.ts';
 import { choose } from '#lib/testing/select.ts';
 import { folderOf } from '#lib/testing/system.ts';
 import FolderRuleForm from './FolderRuleForm.svelte';
 
 const folders: IntakeFolder[] = [folderOf()];
-const users = [{ id: 'u1', username: 'erika', display_name: 'Erika', active: true }] as UserName[];
+const users = [userOf({ id: 'u1', username: 'erika', display_name: 'Erika' })];
 const spaces = [
-	{ id: 's1', name: 'Haushalt', personal_of: null, members: [{ user_id: 'u1', role: 'edit' }] },
-	{ id: 's2', name: 'Fremd', personal_of: null, members: [] }
-] as unknown as Space[];
+	spaceOf({ id: 's1', name: 'Haushalt', members: [memberOf('u1')] }),
+	spaceOf({ id: 's2', name: 'Fremd', role: 'read' })
+];
 
 /** The form of a new folder rule, held in `$state` as the page holds it. */
 function show(errors: Record<string, string> = {}, given = formOf(null, 'f1')) {

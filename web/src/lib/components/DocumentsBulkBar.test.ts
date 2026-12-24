@@ -6,6 +6,7 @@ import { usageLabel } from '#lib/components/UsageCount.svelte';
 import { NODE_LABELS } from '#lib/node-labels.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { forgetPipeline } from '#lib/pipeline.ts';
+import { lookupOf } from '#lib/testing/master-data.ts';
 import { choose } from '#lib/testing/select.ts';
 import { fakeApi, ruleDates } from '#lib/testing/api.ts';
 import { BulkRun } from '#lib/bulk.svelte.ts';
@@ -48,7 +49,7 @@ function renderBar(
 		capped: null,
 		selection: () => ({ ids: ['d1'], query: {} }),
 		run,
-		lookup: { contacts: [], documentTypes: [], tags: [], fields: [], spaces: [], users: [] },
+		lookup: lookupOf(),
 		onpage: vi.fn(),
 		onall: vi.fn(),
 		onclear: vi.fn(),

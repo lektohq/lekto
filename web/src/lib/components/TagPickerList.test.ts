@@ -1,13 +1,10 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import type { components } from '#lib/api/schema.ts';
 import TagPickerList from './TagPickerList.svelte';
+import { tagOf } from '#lib/testing/master-data.ts';
 
-type Tag = components['schemas']['TagOut'];
-
-const topic = (id: string, name: string) =>
-	({ id, name, path: [name], scope: 'topic', parent_id: null }) as unknown as Tag;
+const topic = (id: string, name: string) => tagOf({ id, name, scope: 'topic' });
 
 describe('TagPickerList', () => {
 	it.each([

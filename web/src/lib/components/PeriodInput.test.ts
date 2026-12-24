@@ -2,9 +2,9 @@ import { fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import * as periods from '#lib/periods.ts';
-import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
 import FieldValueInput from './FieldValueInput.svelte';
 import PeriodInput from './PeriodInput.svelte';
+import { fieldOf } from '#lib/testing/master-data.ts';
 
 // What is typed is read through, counted.
 vi.mock('#lib/periods.ts', async (original) => {
@@ -166,7 +166,7 @@ describe('PeriodInput', () => {
 
 	it('keeps its own changes and drops what was typed on a reset, also when bound', async () => {
 		// Bound, as the document form binds it through the field's input.
-		const field = { id: 'f1', name: NAME, data_type: 'period' } as FieldDefinition;
+		const field = fieldOf({ id: 'f1', name: NAME, data_type: 'period' });
 		const september = { start: '2026-09-01', end: '2026-09-30' };
 		const { rerender } = render(FieldValueInput, { field, id: 'f1', value: september });
 		const input = screen.getByPlaceholderText(m.field_period_placeholder()) as HTMLInputElement;

@@ -9,6 +9,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { documentOf, processingOf, reviewOf, openNode, openCheck } from '#lib/testing/documents.ts';
 import { calls, fakeApi, notFound, pdf } from '#lib/testing/api.ts';
 import { leaveBeam, openBeam, showPages } from '#lib/beam.svelte.ts';
+import { contactOf, fieldOf } from '#lib/testing/master-data.ts';
 import { goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import Beam from './Beam.svelte';
 
@@ -58,7 +59,7 @@ beforeEach(() => {
 				}),
 			'GET /api/v1/documents/a/archive': () => pdf(),
 			'GET /api/v1/documents/b': () => notFound('document', 'b'),
-			'GET /api/v1/contacts/c1': () => ({ id: 'c1', name: 'Stadtwerke' }),
+			'GET /api/v1/contacts/c1': () => contactOf({ id: 'c1', name: 'Stadtwerke' }),
 			'GET /api/v1/documents/a/review': () =>
 				reviewOf({
 					open: [
@@ -68,7 +69,7 @@ beforeEach(() => {
 						])
 					]
 				}),
-			'GET /api/v1/fields': () => [{ id: 'f1', name: 'Betrag' }],
+			'GET /api/v1/fields': () => [fieldOf({ id: 'f1', name: 'Betrag' })],
 			'GET /api/v1/rules/r1/apply/hits/a': () => ({
 				hits: [
 					{

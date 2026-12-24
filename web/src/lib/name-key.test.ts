@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { addChips } from '#lib/chips.ts';
-import type { Tag } from '#lib/masterdata.svelte.ts';
 import { nameKey } from '#lib/name-key.ts';
 import { creatable } from '#lib/tag-create.ts';
+import { tagOf } from '#lib/testing/master-data.ts';
 
 const LIMITS = { maxlength: 200, max: 100 };
 
@@ -25,7 +25,7 @@ describe('nameKey', () => {
 	});
 
 	it('takes a name made from the offer as the one made, not as one to make again', () => {
-		const tags = [{ id: 't1', name: 'Muster Straßenbau', scope: 'document' }] as Tag[];
+		const tags = [tagOf({ id: 't1', name: 'Muster Straßenbau' })];
 		expect(creatable(tags, 'document', 'MUSTER STRASSENBAU')).toBe(false);
 		expect(addChips(['Muster Straßenbau'], 'muster strassenbau', LIMITS).values).toEqual([
 			'Muster Straßenbau'

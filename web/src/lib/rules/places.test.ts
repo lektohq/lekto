@@ -1,15 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import type { components } from '#lib/api/schema.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { moves, placeLabel, placeOf, rulePlaces } from '#lib/rules/places.ts';
 import { GLOBAL } from '#lib/rules/save.ts';
-
-type Space = components['schemas']['SpaceOut'];
+import { spaceOf } from '#lib/testing/master-data.ts';
 
 const ME = 'me-id';
 
 function space(id: string, name: string, role: 'read' | 'edit', personal_of: string | null = null) {
-	return { id, name, role, personal_of, members: [] } as unknown as Space;
+	return spaceOf({ id, name, role, personal_of });
 }
 
 describe('where a rule belongs', () => {

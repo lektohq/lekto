@@ -1,18 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { cardLines, dueOf, dueText } from './card-fields.ts';
+import { fieldOf } from '#lib/testing/master-data.ts';
 
 const TODAY = new Date(2026, 9, 20, 15, 30); // 20 October 2026, afternoon
 
-function field(id: string, name: string, data_type: string): FieldDefinition {
-	return { id, name, data_type } as unknown as FieldDefinition;
-}
-
-const AMOUNT = field('a', 'Betrag', 'amount');
-const DUE = field('d', 'Fällig am', 'date');
-const NOTE = field('n', 'Notiz', 'text');
-const COUNT = field('c', 'Anzahl', 'number');
+const AMOUNT = fieldOf({ id: 'a', name: 'Betrag', data_type: 'amount' });
+const DUE = fieldOf({ id: 'd', name: 'Fällig am', data_type: 'date' });
+const NOTE = fieldOf({ id: 'n', name: 'Notiz' });
+const COUNT = fieldOf({ id: 'c', name: 'Anzahl', data_type: 'number' });
 
 describe('a deadline', () => {
 	it('is overdue once passed, soon within seven days, later after', () => {

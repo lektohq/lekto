@@ -8,6 +8,7 @@ import { newDate } from '#lib/rules/model.ts';
 import TemplateInput from './TemplateInput.svelte';
 import { type Routes, fakeApi, json, calls } from '#lib/testing/api.ts';
 import { leave } from '#lib/testing/leaving.ts';
+import { fieldOf } from '#lib/testing/master-data.ts';
 import { settled } from '#lib/testing/time.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/leaving.ts'));
@@ -17,19 +18,15 @@ let fetchMock: ReturnType<typeof fakeApi>;
 const previews: Record<string, unknown>[] = [];
 const listed: URL[] = [];
 
-function field(id: string, name: string, key: string, types: string[] | null) {
-	return {
-		id,
-		name,
-		key,
-		data_type: 'amount',
-		document_type_ids: types,
-		choices: [],
-		required: false,
-		required_document_type_ids: [],
-		description: null,
-		created_at: '2026-10-13T12:00:00Z'
-	};
+/** A field of amounts of the document types `types`. */
+function field(
+	id: string,
+	name: string,
+	key: string,
+	types: string[] | null,
+	given: Partial<FieldDefinition> = {}
+) {
+	return fieldOf({ id, name, key, data_type: 'amount', document_type_ids: types, ...given });
 }
 
 /** The preview of a template as the API gives it, kept in `previews`. */
@@ -151,7 +148,7 @@ describe('TemplateInput', () => {
 			maxlength: 500,
 			label: 'Title',
 			value: '',
-			fields: [field('f3', 'Netto', 'netto', null)] as unknown as FieldDefinition[]
+			fields: [field('f3', 'Netto', 'netto', null)]
 		});
 		await user.click(await screen.findByRole('button', { name: m.template_editor_open() }));
 		const sheet = await screen.findByRole('dialog');
@@ -322,7 +319,7 @@ describe('TemplateInput', () => {
 });
 
 describe('a template that sets a field', () => {
-	const amount = field('f1', 'LA_Brutto', 'la_brutto', null) as unknown as FieldDefinition;
+	const amount = field('f1', 'LA_Brutto', 'la_brutto', null);
 
 	it('is red when text that uses no value cannot be read as the field', async () => {
 		render(TemplateInput, {
@@ -359,15 +356,11 @@ describe("a template field's template", () => {
 		{ id: 'contract', key: 'vertrag', name: 'Vertrag', relation_target: true }
 	];
 	// Not saved yet: no id; the preview asks by its data type.
-	const due = {
-		...field('', 'Fällig', 'faellig', [PAYSLIP]),
+	const due = field('', 'Fällig', 'faellig', [PAYSLIP], {
 		data_type: 'date',
 		assignment: 'template'
-	} as unknown as FieldDefinition;
-	const brutto = {
-		...field('f1', 'LA_Brutto', 'la_brutto', null),
-		assignment: 'template'
-	} as unknown as FieldDefinition;
+	});
+	const brutto = field('f1', 'LA_Brutto', 'la_brutto', null, { assignment: 'template' });
 
 	it('is previewed by its data type, with the documents of its types and what it sees of others', async () => {
 		const user = userEvent.setup();
@@ -414,11 +407,8 @@ describe("a template field's template", () => {
 
 	it('reads its own value only in the document before in the series', async () => {
 		const user = userEvent.setup();
-		const counter = {
-			...field('f9', 'Zähler', 'zaehler', [PAYSLIP]),
-			assignment: 'template'
-		} as unknown as FieldDefinition;
-		const term = field('f7', 'Laufzeit', 'laufzeit', ['contract']) as unknown as FieldDefinition;
+		const counter = field('f9', 'Zähler', 'zaehler', [PAYSLIP], { assignment: 'template' });
+		const term = field('f7', 'Laufzeit', 'laufzeit', ['contract']);
 		render(TemplateInput, {
 			props: {
 				id: 'v',

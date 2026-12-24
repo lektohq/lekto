@@ -11,24 +11,10 @@ import {
 	shownChips,
 	visibleRows
 } from './tags.ts';
+import { tagAt } from '#lib/testing/master-data.ts';
 
-function tag(id: string, path: string[], parent: string | null, scope = 'document'): Tag {
-	return {
-		id,
-		name: path[path.length - 1],
-		path,
-		parent_id: parent,
-		scope: scope as Tag['scope'],
-		assignment: scope === 'document' ? 'auto' : 'manual',
-		shown: scope === 'document',
-		icon: null,
-		color: null,
-		closed_at: null,
-		closed: false,
-		retention: null,
-		created_at: '2026-10-16T12:00:00Z'
-	};
-}
+const tag = (id: string, path: string[], parent: string | null, scope: Tag['scope'] = 'document') =>
+	tagAt(id, path, parent, { scope, shown: scope === 'document' });
 
 // As the API lists them: each after its parent, siblings by name.
 const TAGS = [

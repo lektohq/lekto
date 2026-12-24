@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { createRawSnippet, tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LANGUAGE_NAMES, locales } from '#lib/i18n.ts';
+import { summaryOf } from '#lib/testing/documents.ts';
 import { openMenu } from '#lib/testing/layers.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { inbox } from '#lib/inbox.svelte.ts';
@@ -130,16 +131,8 @@ describe('AppShell', () => {
 
 	it('counts what is open in the inbox, coloured by the worst lane', async () => {
 		signIn('user');
-		inbox.summary = {
-			new: 1,
-			review: 2,
-			intervene: 1,
-			processing: 1,
-			done: 7,
-			open: 5,
-			worst_lane: 'red',
-			groups: {}
-		};
+		const counts = { new: 1, review: 2, intervene: 1, processing: 1, done: 7 };
+		inbox.summary = summaryOf(counts);
 		render(AppShell, { children });
 		const label = [
 			m.inbox_badge_total({ count: 5 }),
@@ -154,15 +147,7 @@ describe('AppShell', () => {
 		expect(badge.className).toContain('bg-lane-red');
 		expect(badge.className).toContain('text-lane-red-foreground');
 
-		inbox.summary = {
-			...inbox.summary,
-			intervene: 0,
-			review: 0,
-			new: 0,
-			open: 1,
-			worst_lane: null,
-			groups: {}
-		};
+		inbox.summary = summaryOf({ processing: 1, done: 7 });
 		await tick();
 		const grey = within(mainNavigation()).getByRole('img', {
 			name: `${m.inbox_badge_total({ count: 1 })}, ${m.inbox_badge_processing({ count: 1 })}`
@@ -170,7 +155,7 @@ describe('AppShell', () => {
 		expect(grey.dataset.tone).toBe('grey');
 		expect(grey.className).toContain('bg-lane-running');
 
-		inbox.summary = { ...inbox.summary, processing: 0, open: 0 };
+		inbox.summary = summaryOf({ done: 7 });
 		await tick();
 		expect(within(mainNavigation()).queryByRole('img')).toBeNull();
 	});

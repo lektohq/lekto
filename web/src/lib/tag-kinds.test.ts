@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Tag } from '#lib/masterdata.svelte.ts';
 import {
 	childCounts,
 	kindFilter,
@@ -8,15 +7,13 @@ import {
 	searched
 } from './tag-kinds.ts';
 import { withoutStorage } from '#lib/testing/browser.ts';
-
-const tag = (id: string, path: string[], parent: string | null) =>
-	({ id, name: path.at(-1), path, parent_id: parent, scope: 'document' }) as Tag;
+import { tagAt } from '#lib/testing/master-data.ts';
 
 const TAGS = [
-	tag('a', ['Tax'], null),
-	tag('b', ['Tax', 'Tax 2025'], 'a'),
-	tag('c', ['Tax', 'Tax 2025', 'Receipts'], 'b'),
-	tag('d', ['Health'], null)
+	tagAt('a', ['Tax'], null),
+	tagAt('b', ['Tax', 'Tax 2025'], 'a'),
+	tagAt('c', ['Tax', 'Tax 2025', 'Receipts'], 'b'),
+	tagAt('d', ['Health'], null)
 ];
 
 afterEach(() => {

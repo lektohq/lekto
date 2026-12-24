@@ -70,6 +70,16 @@ export function tagOf(given: Given<Tag>): Tag {
 	};
 }
 
+/** A tag by its path from the top, below the tag `parent`. */
+export function tagAt(
+	id: string,
+	path: string[],
+	parent: string | null = null,
+	given: Partial<Tag> = {}
+): Tag {
+	return tagOf({ id, path, name: path[path.length - 1], parent_id: parent, ...given });
+}
+
 /** A field of text for every type, not required. */
 export function fieldOf(given: Given<FieldDefinition>): FieldDefinition {
 	return {

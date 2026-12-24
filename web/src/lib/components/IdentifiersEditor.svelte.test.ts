@@ -10,10 +10,11 @@ import {
 	row,
 	rowsOf
 } from '#lib/identifiers.ts';
-import type { Tag, UserName } from '#lib/masterdata.svelte.ts';
+import type { UserName } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import { calls, fakeApi } from '#lib/testing/api.ts';
+import { tagOf } from '#lib/testing/master-data.ts';
 import { goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import { choose, optionsOf, selectedValue } from '#lib/testing/select.ts';
 import IdentifiersEditor from './IdentifiersEditor.svelte';
@@ -21,18 +22,7 @@ import IdentifiersEditor from './IdentifiersEditor.svelte';
 vi.mock('$app/navigation', () => import('#lib/testing/app-navigation.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
-const WORK = {
-	id: 'p1',
-	name: 'Arbeit',
-	path: ['Arbeit'],
-	parent_id: null,
-	scope: 'topic',
-	assignment: 'auto',
-	shown: true,
-	icon: null,
-	color: 'violet',
-	created_at: '2026-10-17T12:00:00Z'
-} as Tag;
+const WORK = tagOf({ id: 'p1', name: 'Arbeit', scope: 'topic', color: 'violet' });
 
 afterEach(() => phone.override(null));
 

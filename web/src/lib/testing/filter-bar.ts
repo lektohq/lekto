@@ -10,31 +10,12 @@ import type { components } from '#lib/api/schema.ts';
 import FilterPanel from '#lib/components/FilterPanel.svelte';
 import { NO_FILTERS, type Filters } from '#lib/filters.ts';
 import { formatDate } from '#lib/i18n.ts';
-import type { Tag } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { fakeApi } from '#lib/testing/api.ts';
-import { fieldOf, lookupOf } from '#lib/testing/master-data.ts';
+import { fieldOf, lookupOf, tagAt } from '#lib/testing/master-data.ts';
 import { choose } from '#lib/testing/select.ts';
 
 export type Facets = components['schemas']['DocumentFacetsOut'];
-
-export function tag(
-	id: string,
-	path: string[],
-	scope: string,
-	color: string | null = null,
-	parent: string | null = null
-) {
-	return {
-		id,
-		name: path[path.length - 1],
-		path,
-		scope,
-		color,
-		parent_id: parent,
-		shown: true
-	} as unknown as Tag;
-}
 
 export const lookup = lookupOf({
 	contacts: ['Nord', 'Süd', 'Ost', 'West', 'Mitte', 'Hafen', 'Bahn', 'Post'].map((name) => ({
@@ -47,12 +28,12 @@ export const lookup = lookupOf({
 		{ id: 'k2', name: 'Brief', group_ids: [] }
 	],
 	tags: [
-		tag('t1', ['Steuer'], 'document', 'amber'),
-		tag('t2', ['Steuer', 'Lohn'], 'document', null, 't1'),
-		tag('g1', ['Versorger'], 'contact', 'blue'),
-		tag('g1a', ['Versorger', 'Wasser'], 'contact', null, 'g1'),
-		tag('g2', ['Finanzen'], 'document_type'),
-		tag('p1', ['Wohnung'], 'topic')
+		tagAt('t1', ['Steuer'], null, { color: 'amber' }),
+		tagAt('t2', ['Steuer', 'Lohn'], 't1'),
+		tagAt('g1', ['Versorger'], null, { scope: 'contact', color: 'blue' }),
+		tagAt('g1a', ['Versorger', 'Wasser'], 'g1', { scope: 'contact' }),
+		tagAt('g2', ['Finanzen'], null, { scope: 'document_type' }),
+		tagAt('p1', ['Wohnung'], null, { scope: 'topic' })
 	],
 	fields: [],
 	spaces: [],

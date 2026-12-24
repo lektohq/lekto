@@ -16,7 +16,6 @@ import {
 	panel,
 	row,
 	rows,
-	tag,
 	sealing,
 	withCounter,
 	completeCondition
@@ -201,9 +200,9 @@ describe('FilterPanel', () => {
 		const user = userEvent.setup();
 		const many = lookupOf({
 			tags: [
-				tag('t1', ['Steuer'], 'document'),
-				tag('t2', ['Lohn'], 'document'),
-				tag('t3', ['Auto'], 'document')
+				{ id: 't1', name: 'Steuer' },
+				{ id: 't2', name: 'Lohn' },
+				{ id: 't3', name: 'Auto' }
 			]
 		});
 		const counted = (...counts: [string, number][]) => ({
