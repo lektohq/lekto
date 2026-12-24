@@ -27,9 +27,8 @@ from lekto.core.domain.relations import Relation, RelationOrigin, RelationState
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.trash import TrashReason
 from lekto.core.domain.users import User
-from lekto.core.domain.versions import VersionKind
+from lekto.core.domain.versions import MOVED, VersionKind
 from lekto.core.services import editing
-from lekto.core.services.editing import MOVED
 from lekto.core.services.objects import archive_key, derivative_keys, original_key, page_key
 from tests.builders import HOUR, NOW, incoming
 from tests.unit.services.support import STACK, TRASH_DAYS, World, part, received

@@ -31,7 +31,7 @@ from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.spaces import Space
 from lekto.core.domain.trash import TrashReason, kept_for
 from lekto.core.domain.users import User
-from lekto.core.domain.versions import DocumentVersion
+from lekto.core.domain.versions import MOVED, ORIGIN_VERSION, DocumentVersion, origin_id
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.repository import PAGE_LIMIT, PAGE_SIZE, TrashPosition
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
@@ -47,7 +47,6 @@ from lekto.core.services._access import (
 from lekto.core.services._jobs import enqueue_nodes
 from lekto.core.services._trash import Merged, purge_document, purge_trashed, went_into
 from lekto.core.services.documents import DocumentView
-from lekto.core.services.editing import MOVED
 
 log = logging.getLogger(__name__)
 
@@ -253,8 +252,8 @@ class TrashService:
         back = []
         for version in await uow.document_versions.of_document(target.id):
             moved = version.detail.get(MOVED)
-            if isinstance(moved, dict) and moved.get("document") == str(document.id):
-                number = moved.get("version")
+            if isinstance(moved, dict) and origin_id(moved) == document.id:
+                number = moved.get(ORIGIN_VERSION)
                 if isinstance(number, int):
                     back.append((version, number))
         space = await uow.spaces.get(target.space_id)

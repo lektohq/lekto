@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from lekto.adapters.inbound.schemas import DocumentRefOut, maybe
 from lekto.core.domain.ids import DocumentId
-from lekto.core.domain.versions import DocumentVersion, VersionKind
+from lekto.core.domain.versions import DocumentVersion, VersionKind, origin_id
 from lekto.core.ports.metadata import FileMetadata, MetadataSource
 from lekto.core.services.documents import DocumentFiles, StoredFile
 
@@ -119,11 +119,9 @@ class DocumentVersionOut(BaseModel):
     def of(
         cls, version: DocumentVersion, *, current: bool, origins: Mapping[DocumentId, str]
     ) -> DocumentVersionOut:
-        named = version.detail.get("document")
-        origin = None
-        if version.kind is VersionKind.SPLIT and isinstance(named, str):
-            title = origins.get(DocumentId(UUID(named)))
-            origin = None if title is None else DocumentRefOut(id=UUID(named), title=title)
+        named = origin_id(version.detail) if version.kind is VersionKind.SPLIT else None
+        title = None if named is None else origins.get(named)
+        origin = None if named is None or title is None else DocumentRefOut(id=named, title=title)
         return cls(
             number=version.number,
             current=current,

@@ -46,7 +46,19 @@ from lekto.core.domain.separating import (
     separated_parts,
     separator_pages,
 )
-from lekto.core.domain.versions import DocumentVersion, VersionKind
+from lekto.core.domain.versions import (
+    ADDED,
+    MADE_FROM,
+    MADE_OF,
+    ORIGIN_ID,
+    ORIGIN_TITLE,
+    SHEETS,
+    SPLIT_OFF,
+    STACK_PAGES,
+    DocumentVersion,
+    VersionKind,
+    origin,
+)
 from lekto.core.ports.codes import CodeReader
 from lekto.core.ports.composer import PageComposer, PageSource
 from lekto.core.ports.object_store import ObjectStore
@@ -59,20 +71,11 @@ from lekto.core.services.pipeline import VERSION_MEDIA_TYPES, IncomingFile
 
 log = logging.getLogger(__name__)
 
-SHEETS = "sheets"
-"""Key of the pages that were separator sheets, in the node's output and the detail of the
-versions it made."""
-SPLIT_OFF = "split_off"
-"""Key of the documents made of the parts after the first, in the node's output and the detail
-of the stack's version 2 (as `EditingService` writes it)."""
 SEPARATORS = "separators"
 """Key of the separator codes looked for, in the node's output."""
 CODES = "codes"
 """Key of the codes read on the pages, in the node's output: each with its `page`, `format` and
 whether it is a separator sheet's (`separator`), once per page and format; not their text."""
-STACK_PAGES = "stack_pages"
-"""Key of how many pages the stack had, in the detail of a part's version and in the output of
-its run."""
 NOT_LOOKED = "not_looked"
 """Key of why the node did not look for sheets, in its output: `off` (no separator codes), `mail`
 (an e-mail), `migration`, `new_version` (with the `version` and its `kind`), `part` (a part of a
@@ -199,9 +202,10 @@ class SeparateNode:
 def _split_from(detail: JsonObject) -> JsonObject:
     """What the node says of pages split off another document (`NOT_LOOKED`), from the detail of
     their first version: a part of a stack, or pages a person split off."""
+    stack: JsonObject = {"from": detail.get(ORIGIN_ID), "title": detail.get(ORIGIN_TITLE)}
     if SHEETS not in detail:
-        return {NOT_LOOKED: "split", "from": detail.get("document"), "title": detail.get("title")}
-    picks = detail.get("pages")
+        return {NOT_LOOKED: "split", **stack}
+    picks = detail.get(MADE_OF)
     pages = (
         [pick.get("page") for pick in picks if isinstance(pick, dict)]
         if isinstance(picks, list)
@@ -209,8 +213,7 @@ def _split_from(detail: JsonObject) -> JsonObject:
     )
     return {
         NOT_LOOKED: "part",
-        "from": detail.get("document"),
-        "title": detail.get("title"),
+        **stack,
         "pages": pages,
         SHEETS: detail.get(SHEETS),
         STACK_PAGES: detail.get(STACK_PAGES),
@@ -266,8 +269,8 @@ class Separation:
                 kind=VersionKind.SEPARATED,
                 created_at=now,
                 detail={
-                    "pages": [pick.to_json() for pick in first.picks()],
-                    "from": current,
+                    MADE_OF: [pick.to_json() for pick in first.picks()],
+                    MADE_FROM: current,
                     SHEETS: list(self.sheets),
                     SPLIT_OFF: split_off,
                 },
@@ -315,11 +318,9 @@ class Separation:
             part.file.size,
             number=number,
             detail={
-                "pages": [pick.to_json() for pick in part.picks()],
-                "added": [],
-                "document": str(stack.id),
-                "title": stack.title,
-                "version": 1,
+                MADE_OF: [pick.to_json() for pick in part.picks()],
+                ADDED: [],
+                **origin(stack.id, stack.title, 1),
                 SHEETS: list(self.sheets),
                 STACK_PAGES: self.pages,
             },

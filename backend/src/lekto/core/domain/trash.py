@@ -2,6 +2,7 @@
 (`LEKTO_TRASH_DAYS`), and can be restored until then. Lists, searches, counts, the inbox and
 rules leave it out; it is read in the trash only (`.knowledge/plans/trash.md`)."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import StrEnum
@@ -70,6 +71,11 @@ class Trash:
 def merged_detail(into: DocumentId, title: str) -> JsonObject:
     """The detail of a document merged into `into`, which holds its versions (`MERGED`)."""
     return {"document": str(into), "title": title}
+
+
+def split_detail(parts: Iterable[tuple[DocumentId, str]]) -> JsonObject:
+    """The detail of a document split into `parts`, each by its id and title (`SPLIT`)."""
+    return {"documents": [{"id": str(id), "title": title} for id, title in parts]}
 
 
 def kept_for(days: int) -> timedelta:

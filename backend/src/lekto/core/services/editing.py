@@ -51,9 +51,18 @@ from lekto.core.domain.pipeline import (
 from lekto.core.domain.reasons import Action, ReasonCode, because
 from lekto.core.domain.relations import Relation
 from lekto.core.domain.rights import Actor
-from lekto.core.domain.trash import TrashReason, merged_detail
+from lekto.core.domain.trash import TrashReason, merged_detail, split_detail
 from lekto.core.domain.users import User
-from lekto.core.domain.versions import VersionKind
+from lekto.core.domain.versions import (
+    ADDED,
+    MADE_FROM,
+    MADE_OF,
+    MOVED,
+    SOURCES,
+    SPLIT_OFF,
+    VersionKind,
+    origin,
+)
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.composer import PageComposer, PageSource
 from lekto.core.ports.object_store import ObjectStore
@@ -76,10 +85,6 @@ from lekto.core.services.pipeline import VERSION_MEDIA_TYPES, IncomingFile
 from lekto.core.services.relations import RELATIONS_LOCK, find_pair, relation_events
 
 log = logging.getLogger(__name__)
-
-MOVED = "moved"
-"""Key of where a version of a merged document came from (its document, title and number
-there), in its detail at the target."""
 
 
 @dataclass(frozen=True)
@@ -268,12 +273,7 @@ class EditingService:
             taken = await self._take_versions(uow, document, others, current)
             here = {item.id: current if item.id == goal else taken[item.sha256] for item in found}
             sources: list[JsonValue] | None = (
-                [
-                    {"document": str(item.id), "title": item.title, "version": here[item.id]}
-                    for item in found
-                ]
-                if others
-                else None
+                [origin(item.id, item.title, here[item.id]) for item in found] if others else None
             )
             edited = here[found[0].id]
             created: list[Document] = []
@@ -287,25 +287,22 @@ class EditingService:
             replacing = next((item for item in parts if item.part.replaces), None)
             stale: list[str] = []
             if replacing is None:  # not in a merge (`check_parts`)
-                parts_made: list[JsonValue] = [
-                    {"id": str(new.id), "title": new.title} for new in created
-                ]
                 await put_in_trash(
                     uow,
                     document,
                     now,
                     by=user.id,
                     reason=TrashReason.SPLIT,
-                    detail={"documents": parts_made},
+                    detail=split_detail((new.id, new.title) for new in created),
                 )
             else:
                 detail: JsonObject = {
                     **_pages(replacing.part, added),
-                    "from": edited,
-                    "split_off": [str(new.id) for new in created],
+                    MADE_FROM: edited,
+                    SPLIT_OFF: [str(new.id) for new in created],
                 }
                 if sources is not None:
-                    detail["documents"] = sources
+                    detail[SOURCES] = sources
                 kind = VersionKind.MERGED if others else VersionKind.EDITED
                 stale = await self._replace(uow, actor, document, replacing, kind, detail, now)
                 going = {item.id for item in others}
@@ -348,12 +345,7 @@ class EditingService:
                 number += 1
                 detail = version.detail
                 if MOVED not in detail:
-                    moved: JsonObject = {
-                        "document": str(other.id),
-                        "title": other.title,
-                        "version": version.number,
-                    }
-                    detail = {**detail, MOVED: moved}
+                    detail = {**detail, MOVED: origin(other.id, other.title, version.number)}
                 await uow.document_versions.move(
                     version, replace(version, document_id=target.id, number=number, detail=detail)
                 )
@@ -377,12 +369,10 @@ class EditingService:
         version's detail names them)."""
         detail: JsonObject = {
             **_pages(item.part, added),
-            "document": str(source.id),
-            "title": source.title,
-            "version": version,
+            **origin(source.id, source.title, version),
         }
         if sources is not None:
-            detail["documents"] = sources
+            detail[SOURCES] = sources
         return await store_part(
             uow,
             source,
@@ -473,4 +463,4 @@ def _readable() -> Iterator[None]:
 def _pages(part: EditPart, added: Sequence[str]) -> JsonObject:
     """What a version's detail says of the pages it was made of: each page's source (0 the
     edited version, 1, 2, … the files in `added`), page and turn."""
-    return {"pages": [pick.to_json() for pick in part.pages], "added": list(added)}
+    return {MADE_OF: [pick.to_json() for pick in part.pages], ADDED: list(added)}

@@ -103,7 +103,7 @@ from lekto.core.domain.template_fields import Cause, Computed
 from lekto.core.domain.text_places import TextPlaces
 from lekto.core.domain.trash import TrashReason
 from lekto.core.domain.users import User
-from lekto.core.domain.versions import DocumentVersion, VersionKind
+from lekto.core.domain.versions import DocumentVersion, VersionKind, origin_id
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.metadata import FileMetadata, MetadataReader
 from lekto.core.ports.object_store import ObjectStore
@@ -373,10 +373,9 @@ async def _origins(
     """The documents `versions` were split off by their title now, those `user` may read (also
     in the trash, where splitting leaves them)."""
     named = [
-        DocumentId(UUID(origin))
+        origin
         for version in versions
-        if version.kind is VersionKind.SPLIT
-        and isinstance(origin := version.detail.get("document"), str)
+        if version.kind is VersionKind.SPLIT and (origin := origin_id(version.detail)) is not None
     ]
     return await ReadableDocuments(uow, user, with_trash=True).titles(named)
 
