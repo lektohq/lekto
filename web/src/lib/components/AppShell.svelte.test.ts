@@ -1,8 +1,12 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { render, screen } from '@testing-library/svelte';
 import { createRawSnippet, flushSync, tick } from 'svelte';
 import { afterEach, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { conditionsOfRef } from '#lib/filter-conditions.svelte.ts';
+import { NO_FILTERS } from '#lib/filters.ts';
+import { rememberFilters, rememberedFilters } from '#lib/listing.ts';
+import { leaveDevice } from '#lib/push-device.ts';
+import { takeFromMenu } from '#lib/testing/layers.ts';
 import { knowConditions, knowRef } from '#lib/testing/refs.ts';
 import { refValue } from '#lib/fact-refs.svelte.ts';
 import { fakeApi, problem } from '#lib/testing/api.ts';
@@ -30,6 +34,13 @@ afterEach(async () => {
 	vi.restoreAllMocks();
 	vi.mocked(goto).mockReset();
 });
+
+/** Signs out in the account menu of the shell. */
+const signOut = () =>
+	takeFromMenu(
+		screen.getByRole('button', { name: m.account_menu({ username: 'john' }) }),
+		m.sign_out()
+	);
 
 // The documents page stands while the shell signs out and reads the conditions and the facts'
 // values of its filters (chips, `lensReady`): what the shell forgets makes it ask again, and the
@@ -93,16 +104,7 @@ async function signOutWhile(reading: boolean): Promise<number> {
 	);
 	render(AppShell, { children });
 
-	await fireEvent.pointerDown(
-		screen.getByRole('button', { name: m.account_menu({ username: 'john' }) }),
-		{ button: 0, pointerType: 'mouse' }
-	);
-	const menu = await screen.findByRole('menu');
-	await fireEvent.click(
-		[...menu.querySelectorAll('[role="menuitem"]')].find(
-			(item) => item.textContent?.trim() === m.sign_out()
-		)!
-	);
+	await signOut();
 	await vi.waitFor(() => expect(logout).toHaveBeenCalled());
 	// The page asks again while the session holds, and the answers come.
 	await new Promise((resolve) => setTimeout(resolve, 0));
@@ -130,4 +132,33 @@ it('forgets them on signing out when no page reads them', async () => {
 	await signOutWhile(false);
 	expect(conditionsOfRef('ref-1')).toBeUndefined();
 	expect(refValue('iban', 'ref-2')).toBeUndefined();
+});
+
+it('forgets the remembered filters on signing out: nothing of them stays on the device', async () => {
+	phone.override(false);
+	signIn('user');
+	const id = session.user!.id;
+	rememberFilters({ ...NO_FILTERS, contacts: ['c1'] }, id);
+	const logout = vi.spyOn(session, 'logout').mockResolvedValue();
+	render(AppShell, { children });
+
+	await signOut();
+
+	await vi.waitFor(() => expect(logout).toHaveBeenCalled());
+	expect(rememberedFilters(id)).toBeNull();
+	expect(localStorage.getItem('lekto.documents.filters')).toBeNull();
+});
+
+it('gives the device up before the session ends: no more notifications of this person', async () => {
+	phone.override(false);
+	signIn('user');
+	const order: string[] = [];
+	vi.mocked(leaveDevice).mockImplementation(async () => void order.push('device'));
+	vi.spyOn(session, 'logout').mockImplementation(async () => void order.push('session'));
+	render(AppShell, { children });
+
+	await signOut();
+
+	// The device first, then the session.
+	await vi.waitFor(() => expect(order).toEqual(['device', 'session']));
 });

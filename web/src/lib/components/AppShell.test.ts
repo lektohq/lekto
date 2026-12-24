@@ -2,18 +2,12 @@ import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { createRawSnippet, tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LANGUAGE_NAMES, locales } from '#lib/i18n.ts';
+import { openMenu } from '#lib/testing/layers.ts';
 import { signIn } from '#lib/testing/session.ts';
-import { conditionsOfRef } from '#lib/filter-conditions.svelte.ts';
-import { knowConditions, knowRef } from '#lib/testing/refs.ts';
-import { refValue } from '#lib/fact-refs.svelte.ts';
-import { fakeApi, noAnswer } from '#lib/testing/api.ts';
-import { NO_FILTERS } from '#lib/filters.ts';
 import { inbox } from '#lib/inbox.svelte.ts';
-import { rememberedFilters, rememberFilters } from '#lib/listing.ts';
 import { offerPageSearch } from '#lib/page-search.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
-import { leaveDevice } from '#lib/push-device.ts';
 import { scope } from '#lib/scope.svelte.ts';
 import { SETTINGS } from '#lib/sections.ts';
 import { session } from '#lib/session.svelte.ts';
@@ -21,10 +15,6 @@ import { shortcutsDialog } from '#lib/shortcuts-dialog.svelte.ts';
 import AppShell from './AppShell.svelte';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
-vi.mock('#lib/push-device.ts', async (original) => ({
-	...(await original<typeof import('#lib/push-device.ts')>()),
-	leaveDevice: vi.fn(async () => {})
-}));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
 const children = createRawSnippet(() => ({ render: () => '<p>content</p>' }));
@@ -42,18 +32,6 @@ afterEach(async () => {
 function mainNavigation() {
 	// The header holds the wide navigation; the narrow one lives in a closed sheet.
 	return screen.getByRole('navigation', { name: m.nav_main() });
-}
-
-/** The account menu; bits-ui opens it on a pointer press. */
-async function openAccountMenu(): Promise<HTMLElement> {
-	await fireEvent.pointerDown(
-		screen.getByRole('button', { name: m.account_menu({ username: 'john' }) }),
-		{
-			button: 0,
-			pointerType: 'mouse'
-		}
-	);
-	return screen.findByRole('menu');
 }
 
 describe('AppShell', () => {
@@ -218,60 +196,14 @@ describe('AppShell', () => {
 		expect(screen.getByText('content')).toBeTruthy();
 	});
 
-	it('forgets the remembered filters on signing out: nothing of them stays on the device', async () => {
-		phone.override(false);
-		signIn('user');
-		const id = session.user!.id;
-		rememberFilters({ ...NO_FILTERS, contacts: ['c1'] }, id);
-		const logout = vi.spyOn(session, 'logout').mockResolvedValue();
-		render(AppShell, { children });
-
-		const menu = await openAccountMenu();
-		await fireEvent.click(within(menu).getByRole('menuitem', { name: m.sign_out() }));
-
-		await vi.waitFor(() => expect(logout).toHaveBeenCalled());
-		expect(rememberedFilters(id)).toBeNull();
-		expect(localStorage.getItem('lekto.documents.filters')).toBeNull();
-	});
-
-	it('forgets what the page knows of the filters, the conditions and facts, on signing out', async () => {
-		phone.override(false);
-		signIn('user');
-		vi.stubGlobal('fetch', fakeApi({}, noAnswer));
-		await knowConditions('ref-1', { all: [], not: false });
-		await knowRef('iban', 'ref-2', 'DE89 3704 0044 0532 0130 00');
-		const logout = vi.spyOn(session, 'logout').mockResolvedValue();
-		render(AppShell, { children });
-
-		const menu = await openAccountMenu();
-		await fireEvent.click(within(menu).getByRole('menuitem', { name: m.sign_out() }));
-
-		await vi.waitFor(() => expect(logout).toHaveBeenCalled());
-		expect(conditionsOfRef('ref-1')).toBeUndefined();
-		expect(refValue('iban', 'ref-2')).toBeUndefined();
-	});
-
-	it('gives the device up before the session ends: no more notifications of this person', async () => {
-		phone.override(false);
-		signIn('user');
-		const order: string[] = [];
-		vi.mocked(leaveDevice).mockImplementation(async () => void order.push('device'));
-		vi.spyOn(session, 'logout').mockImplementation(async () => void order.push('session'));
-		render(AppShell, { children });
-
-		const menu = await openAccountMenu();
-		await fireEvent.click(within(menu).getByRole('menuitem', { name: m.sign_out() }));
-
-		// The device first, then the session.
-		await vi.waitFor(() => expect(order).toEqual(['device', 'session']));
-	});
-
 	it('keeps language and theme in the account menu (web/DESIGN.md, "Navigation")', async () => {
 		phone.override(false);
 		signIn('user');
 		render(AppShell, { children });
 		expect(screen.queryByRole('button', { name: m.theme_label() })).toBeNull();
-		const menu = await openAccountMenu();
+		const menu = await openMenu(
+			screen.getByRole('button', { name: m.account_menu({ username: 'john' }) })
+		);
 		expect(within(menu).getAllByRole('menuitemradio').length).toBeGreaterThanOrEqual(5);
 		expect(within(menu).getByText(m.theme_label())).toBeTruthy();
 		expect(within(menu).getByText(m.language_label())).toBeTruthy();
@@ -334,7 +266,9 @@ describe('AppShell', () => {
 		phone.override(false);
 		signIn('user');
 		render(AppShell, { children });
-		const menu = await openAccountMenu();
+		const menu = await openMenu(
+			screen.getByRole('button', { name: m.account_menu({ username: 'john' }) })
+		);
 		await fireEvent.click(within(menu).getByRole('menuitem', { name: m.shortcuts_title() }));
 		expect(shortcutsDialog.open).toBe(true);
 		shortcutsDialog.open = false;
@@ -366,7 +300,9 @@ describe('AppShell', () => {
 	it('links the API documentation from the account menu, in a new tab', async () => {
 		signIn('user');
 		render(AppShell, { children });
-		const menu = await openAccountMenu();
+		const menu = await openMenu(
+			screen.getByRole('button', { name: m.account_menu({ username: 'john' }) })
+		);
 		const docs = within(menu).getByRole('menuitem', {
 			name: `${m.api_docs()} (${m.opens_in_new_tab()})`
 		});
@@ -380,7 +316,9 @@ describe('AppShell', () => {
 		signIn('user');
 		session.version = '0.8.0';
 		render(AppShell, { children });
-		const menu = await openAccountMenu();
+		const menu = await openMenu(
+			screen.getByRole('button', { name: m.account_menu({ username: 'john' }) })
+		);
 		const version = within(menu).getByText(m.lekto_version({ version: '0.8.0' }));
 		expect(menu.lastElementChild).toBe(version);
 		expect(version.getAttribute('role')).toBeNull(); // no item to choose
