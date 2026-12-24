@@ -13,10 +13,10 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-judge.md`.
 import asyncio
 import logging
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 
-from lekto.core.domain.classifier import KEPT_MODELS, OWN_SPACE, ClassifierModel
+from lekto.core.domain.classifier import CLASSES, KEPT_MODELS, OWN_SPACE, ClassifierModel
 from lekto.core.domain.document_facts import FactState, HolderKind
 from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import (
@@ -304,6 +304,7 @@ class ClassifierService:
             )
             summary: JsonObject = {
                 **trained.summary,
+                CLASSES: asdict(trained.classes),
                 "method": self._classifier.name,
                 "learned_identifiers": learned,
                 "accuracy": accuracy,

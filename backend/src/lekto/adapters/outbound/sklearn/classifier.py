@@ -27,6 +27,7 @@ from numpy.typing import NDArray
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 
+from lekto.core.domain.classifier import MIN_CLASSES, MIN_EXAMPLES, ClassCounts
 from lekto.core.domain.errors import ClassifierError
 from lekto.core.domain.ids import ContactId, DocumentTypeId, TagId
 from lekto.core.domain.json_value import JsonObject
@@ -60,8 +61,7 @@ class SklearnClassifier(Classifier):
         return f"scikit-learn {sklearn.__version__} {FORMAT}"
 
     async def train(self, examples: Sequence[TrainingExample]) -> TrainedModel:
-        data, summary = await asyncio.to_thread(fit, list(examples))
-        return TrainedModel(data, summary)
+        return await asyncio.to_thread(fit, list(examples))
 
     async def predict(self, model: bytes, text: str) -> Prediction:
         key = await asyncio.to_thread(lambda: sha256(model).hexdigest())
@@ -87,8 +87,8 @@ class Fitted:
     space: LogisticRegression | None = None
 
 
-def fit(examples: list[TrainingExample]) -> tuple[bytes, JsonObject]:
-    """The model of the examples as an npz archive, and a summary."""
+def fit(examples: list[TrainingExample]) -> TrainedModel:
+    """The model of the examples, as an npz archive."""
     found = fitted(examples)
     vectorizer, tags = found.vectorizer, found.tags
     contact, document_type, topic, space = (
@@ -112,20 +112,19 @@ def fit(examples: list[TrainingExample]) -> tuple[bytes, JsonObject]:
     }
     buffer = io.BytesIO()
     np.savez_compressed(buffer, **arrays)  # type: ignore[arg-type]
-    classes: JsonObject = {
-        "contact": 0 if contact is None else len(contact.classes_),
-        "document_type": 0 if document_type is None else len(document_type.classes_),
-        "topic": 0 if topic is None else len(topic.classes_),
-        "space": 0 if space is None else len(space.classes_),
-        "tags": len(tags),
-    }
-    summary: JsonObject = {
-        "format": FORMAT,
-        "examples": len(examples),
-        "terms": len(terms),
-        "classes": classes,
-    }
-    return buffer.getvalue(), summary
+
+    def count(model: LogisticRegression | None) -> int:
+        return 0 if model is None else len(model.classes_)
+
+    classes = ClassCounts(
+        contact=count(contact),
+        document_type=count(document_type),
+        topic=count(topic),
+        space=count(space),
+        tags=len(tags),
+    )
+    summary: JsonObject = {"format": FORMAT, "examples": len(examples), "terms": len(terms)}
+    return TrainedModel(buffer.getvalue(), classes, summary)
 
 
 def fitted(examples: list[TrainingExample]) -> Fitted:
@@ -162,10 +161,11 @@ def _if[T](example: TrainingExample, label: T | None) -> T | None:
 
 
 def _single(matrix: Any, labels: Sequence[UUID | str | None]) -> LogisticRegression | None:
-    """A regression over the classes with at least two examples; None for fewer than two."""
+    """A regression over the classes with at least `MIN_EXAMPLES`; None for fewer than
+    `MIN_CLASSES`."""
     counts = Counter(label for label in labels if label is not None)
-    kept = {label for label, count in counts.items() if count >= 2}
-    if len(kept) < 2:
+    kept = {label for label, count in counts.items() if count >= MIN_EXAMPLES}
+    if len(kept) < MIN_CLASSES:
         return None
     rows = [index for index, label in enumerate(labels) if label in kept]
     model = LogisticRegression(alpha=ALPHA, class_weight="balanced", max_iter=1000)
@@ -174,14 +174,14 @@ def _single(matrix: Any, labels: Sequence[UUID | str | None]) -> LogisticRegress
 
 
 def _tags(matrix: Any, examples: list[TrainingExample]) -> dict[TagId, LogisticRegression]:
-    """A regression per tag that at least two documents carry and two do not, over the
+    """A regression per tag that at least `MIN_EXAMPLES` carry and as many do not, over the
     examples a person confirmed the metadata of."""
     rows = [index for index, example in enumerate(examples) if example.labelled]
     labelled = [examples[index] for index in rows]
     counts = Counter(tag for example in labelled for tag in example.tags)
     fitted = {}
     for tag, count in sorted(counts.items(), key=lambda item: str(item[0])):
-        if count >= 2 and len(labelled) - count >= 2:
+        if min(count, len(labelled) - count) >= MIN_EXAMPLES:
             model = LogisticRegression(alpha=ALPHA, class_weight="balanced", max_iter=1000)
             model.fit(matrix[rows], [tag in example.tags for example in labelled])
             fitted[tag] = model

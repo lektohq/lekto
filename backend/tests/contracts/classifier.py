@@ -4,7 +4,7 @@ from dataclasses import replace
 
 import pytest
 
-from lekto.core.domain.classifier import OWN_SPACE
+from lekto.core.domain.classifier import MIN_EXAMPLES, OWN_SPACE
 from lekto.core.domain.errors import ClassifierError
 from lekto.core.domain.ids import ContactId, DocumentTypeId, TagId, new_id
 from lekto.core.ports.classifier import Classifier, TrainingExample
@@ -12,6 +12,7 @@ from lekto.core.ports.classifier import Classifier, TrainingExample
 UTILITY, BANK, INSURER = (ContactId(new_id()) for _ in range(3))
 INVOICE, STATEMENT = DocumentTypeId(new_id()), DocumentTypeId(new_id())
 ENERGY, MONEY = TagId(new_id()), TagId(new_id())
+FEE, COMMON = TagId(new_id()), TagId(new_id())
 HOME, FINANCE = TagId(new_id()), TagId(new_id())  # topics
 
 UTILITY_TEXTS = [
@@ -59,8 +60,7 @@ class ClassifierContract:
         assert prediction.spaces[0][0] == OWN_SPACE
         assert prediction.known_spaces == {OWN_SPACE, household}
         assert prediction.known_contacts == {UTILITY, BANK}
-        classes = model.summary["classes"]
-        assert isinstance(classes, dict) and classes["space"] == 2
+        assert model.classes.space == 2
 
     async def test_without_spaces_it_knows_none(self, classifier: Classifier) -> None:
         model = await classifier.train(corpus())
@@ -116,6 +116,27 @@ class ClassifierContract:
         prediction = await classifier.predict(model.data, "Nord Versicherung Beitrag")
         assert INSURER not in prediction.known_contacts
         assert prediction.document_types == []  # one type only: nothing to tell apart
+
+    @pytest.mark.parametrize("examples", [MIN_EXAMPLES - 1, MIN_EXAMPLES])
+    async def test_a_class_and_a_tag_are_learned_from_enough_examples_on(
+        self, classifier: Classifier, examples: int
+    ) -> None:
+        known = corpus()
+        more = [
+            TrainingExample(f"Nord Versicherung Beitrag {number}", INSURER, None, frozenset({FEE}))
+            for number in range(examples)
+        ]
+        model = await classifier.train([*known, *more])
+        prediction = await classifier.predict(model.data, "Nord Versicherung Beitrag")
+        learned = examples >= MIN_EXAMPLES
+        assert (INSURER in prediction.known_contacts) is learned
+        assert (FEE in prediction.tags) is learned
+        assert model.classes.contact == 2 + learned
+        # The tag every document but `examples` carries: too few without it.
+        rest = [replace(item, tags=item.tags | {COMMON}) for item in known]
+        model = await classifier.train([*rest, *more])
+        prediction = await classifier.predict(model.data, "Nord Versicherung Beitrag")
+        assert (COMMON in prediction.tags) is learned
 
     async def test_the_model_stands_alone(self, classifier: Classifier) -> None:
         model = await classifier.train(corpus())

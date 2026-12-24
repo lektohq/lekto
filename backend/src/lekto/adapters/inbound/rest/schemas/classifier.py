@@ -1,5 +1,6 @@
 """The classifier's status."""
 
+from dataclasses import asdict
 from datetime import datetime
 
 from pydantic import BaseModel, Field
@@ -62,7 +63,6 @@ class ClassifierModelOut(BaseModel):
     @classmethod
     def of(cls, model: ClassifierModel) -> ClassifierModelOut:
         summary = model.summary
-        classes = summary.get("classes")
         accuracy = summary.get("accuracy")
         learned = summary.get("learned_identifiers")
         method = summary.get("method")
@@ -71,7 +71,7 @@ class ClassifierModelOut(BaseModel):
             trained_at=model.trained_at,
             examples=model.examples,
             examples_until=model.examples_until,
-            classes=ClassesOut.model_validate(classes if isinstance(classes, dict) else {}),
+            classes=ClassesOut(**asdict(model.classes)),
             learned_identifiers=learned if isinstance(learned, int) else 0,
             accuracy=(AccuracyOut.model_validate(accuracy) if isinstance(accuracy, dict) else None),
             method=method if isinstance(method, str) else None,
