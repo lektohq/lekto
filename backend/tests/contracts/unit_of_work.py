@@ -1457,7 +1457,7 @@ class UnitOfWorkContract:
             await store_documents(uow_factory, builders.document(bob, bob_space, content="same"))
 
     async def test_a_document_in_the_trash_is_out_of_sight(
-        self, uow_factory: UnitOfWorkFactory
+        self, uow_factory: UnitOfWorkFactory, subtests: pytest.Subtests
     ) -> None:
         """Every lookup, list and count sees the documents in use only, unless it asks for the
         trash; the checks before deleting what documents refer to count it."""
@@ -1483,54 +1483,61 @@ class UnitOfWorkContract:
             await uow.commit()
         everything = DocumentFilter()
         async with uow_factory() as uow:
-            assert await uow.documents.find(first.id) is None
-            with pytest.raises(NotFoundError):
-                await uow.documents.get(first.id)
-            assert await uow.documents.find_by_sha256(first.sha256) is None
-            assert set(await uow.documents.find_many([kept.id, first.id])) == {kept.id}
-            both = await uow.documents.find_many([kept.id, first.id], with_trash=True)
-            assert set(both) == {kept.id, first.id}
-            assert [item.id for item in await uow.documents.query(everything, limit=9)] == [kept.id]
-            visible = await uow.documents.query_visible(alice.id, everything, limit=9)
-            assert [item.id for item in visible] == [kept.id]
-            assert await uow.documents.count(everything, None) == 1
-            assert await uow.documents.count(everything, alice.id) == 1
-            assert await uow.documents.count_all() == 1
-            assert [item.id for item in await uow.documents.list_all()] == [kept.id]
-            # It still refers to its space and file.
-            assert await uow.documents.exists(sha256=first.sha256)
-            assert await uow.documents.exists(space=space.id)
-
             trashed = await uow.documents.find_in_trash(second.id)
             assert trashed is not None
-            assert trashed.trash == reasons[second.id]
-            assert await uow.documents.find_in_trash(kept.id) is None
-            assert await uow.documents.find_with_trash(second.id) == trashed
-            assert await uow.documents.find_with_trash(kept.id) == kept
-            assert await uow.documents.find_in_trash_by_sha256(second.sha256) == trashed
-            assert await uow.documents.find_in_trash_by_sha256(kept.sha256) is None
-            latest = await uow.documents.query_trash(alice.id, limit=1)
-            assert [item.id for item in latest] == [second.id]
-            after = TrashPosition(at=reasons[second.id].at, id=second.id)
-            rest = await uow.documents.query_trash(None, after=after, limit=9)
-            assert [item.id for item in rest] == [first.id]
-            assert await uow.documents.count_trash(None) == 2
-            assert await uow.documents.count_trash(alice.id, space=space.id) == 2
-            assert await uow.documents.count_trash(builders.user().id) == 0
-            of_space = await uow.documents.query_trash(None, space=space.id, limit=9)
-            assert [item.id for item in of_space] == [second.id, first.id]
-            elsewhere = SpaceId(new_id())
-            assert await uow.documents.query_trash(None, space=elsewhere, limit=9) == []
-            second_page = await uow.documents.query_trash(None, offset=1, limit=9)
-            assert [item.id for item in second_page] == [first.id]
-            # By the end of the id, as `DocumentFilter.ids`, or by the whole id.
-            ends = frozenset({short_id(first.id), kept.id.hex})
-            by_end = await uow.documents.query_trash(alice.id, ids=ends, limit=9)
-            assert [item.id for item in by_end] == [first.id]
-            due = await uow.documents.trash_due(NOW, limit=9)
-            assert [item.id for item in due] == [first.id]
-            assert await uow.documents.trash_due(NOW - timedelta(seconds=1), limit=9) == []
-            assert await uow.documents.merged_in_trash() == {second.id: kept.id}
+            with subtests.test("lookups see what is in use"):
+                assert await uow.documents.find(first.id) is None
+                with pytest.raises(NotFoundError):
+                    await uow.documents.get(first.id)
+                assert await uow.documents.find_by_sha256(first.sha256) is None
+                assert set(await uow.documents.find_many([kept.id, first.id])) == {kept.id}
+                both = await uow.documents.find_many([kept.id, first.id], with_trash=True)
+                assert set(both) == {kept.id, first.id}
+            with subtests.test("lists and counts see what is in use"):
+                assert [item.id for item in await uow.documents.query(everything, limit=9)] == [
+                    kept.id
+                ]
+                visible = await uow.documents.query_visible(alice.id, everything, limit=9)
+                assert [item.id for item in visible] == [kept.id]
+                assert await uow.documents.count(everything, None) == 1
+                assert await uow.documents.count(everything, alice.id) == 1
+                assert await uow.documents.count_all() == 1
+                assert [item.id for item in await uow.documents.list_all()] == [kept.id]
+            with subtests.test("it refers to its space and file"):
+                assert await uow.documents.exists(sha256=first.sha256)
+                assert await uow.documents.exists(space=space.id)
+            with subtests.test("looked up in the trash"):
+                assert trashed.trash == reasons[second.id]
+                assert await uow.documents.find_in_trash(kept.id) is None
+                assert await uow.documents.find_with_trash(second.id) == trashed
+                assert await uow.documents.find_with_trash(kept.id) == kept
+                assert await uow.documents.find_in_trash_by_sha256(second.sha256) == trashed
+                assert await uow.documents.find_in_trash_by_sha256(kept.sha256) is None
+            with subtests.test("listed and counted in the trash"):
+                latest = await uow.documents.query_trash(alice.id, limit=1)
+                assert [item.id for item in latest] == [second.id]
+                after = TrashPosition(at=reasons[second.id].at, id=second.id)
+                rest = await uow.documents.query_trash(None, after=after, limit=9)
+                assert [item.id for item in rest] == [first.id]
+                assert await uow.documents.count_trash(None) == 2
+                assert await uow.documents.count_trash(alice.id, space=space.id) == 2
+                assert await uow.documents.count_trash(builders.user().id) == 0
+                of_space = await uow.documents.query_trash(None, space=space.id, limit=9)
+                assert [item.id for item in of_space] == [second.id, first.id]
+                elsewhere = SpaceId(new_id())
+                assert await uow.documents.query_trash(None, space=elsewhere, limit=9) == []
+                second_page = await uow.documents.query_trash(None, offset=1, limit=9)
+                assert [item.id for item in second_page] == [first.id]
+            with subtests.test("asked for by id"):
+                # By the end of the id, as `DocumentFilter.ids`, or by the whole id.
+                ends = frozenset({short_id(first.id), kept.id.hex})
+                by_end = await uow.documents.query_trash(alice.id, ids=ends, limit=9)
+                assert [item.id for item in by_end] == [first.id]
+            with subtests.test("due and merged"):
+                due = await uow.documents.trash_due(NOW, limit=9)
+                assert [item.id for item in due] == [first.id]
+                assert await uow.documents.trash_due(NOW - timedelta(seconds=1), limit=9) == []
+                assert await uow.documents.merged_in_trash() == {second.id: kept.id}
 
             # Out of the trash, it is in sight again.
             trashed.restore(NOW + timedelta(minutes=2))
@@ -2055,7 +2062,7 @@ class UnitOfWorkContract:
             assert len(await uow.documents.ages(DocumentFilter(), limit=2)) == 2
 
     async def test_a_document_keeps_its_resubmission_retention_and_hidden_state(
-        self, uow_factory: UnitOfWorkFactory
+        self, uow_factory: UnitOfWorkFactory, subtests: pytest.Subtests
     ) -> None:
         """The resubmission, the retention date and the state hidden are stored, and conditions
         ask for the first two; types and tags keep their retention periods."""
@@ -2101,41 +2108,39 @@ class UnitOfWorkContract:
                 at=NOW, rule_id=rule, rule_version=2
             )
             assert (await uow.documents.get(bare.id)).hidden is None
-        everyone = {due.id, ahead.id, kept.id, hidden.id, bare.id}
-
-        async def dated(
-            field: ConditionField,
-            op: Operator,
-            value: str | None = None,
-            spaces: frozenset[SpaceId] | None = None,
-        ) -> set[DocumentId]:
+        everyone = {"due": due, "ahead": ahead, "kept": kept, "hidden": hidden, "bare": bare}
+        names = {document.id: name for name, document in everyone.items()}
+        resubmission, retention = ConditionField.RESUBMISSION, ConditionField.RETENTION
+        mine, none = frozenset({home.id}), frozenset[SpaceId]()
+        cases: list[tuple[ConditionField, Operator, str | None, frozenset[SpaceId] | None, str]]
+        cases = [
+            # As the rules compare the days: kept for good is set and after every day, before
+            # none.
+            (retention, Operator.PRESENT, None, None, "ahead due kept"),
+            (retention, Operator.MISSING, None, None, "bare hidden"),
+            (retention, Operator.GT, "2030-01-01", None, "ahead kept"),
+            (retention, Operator.LT, "2030-01-01", None, "due"),
+            (retention, Operator.IS, "2026-03-15", None, "due"),
+            (retention, Operator.GT, "2026-03-15", None, "ahead kept"),
+            (retention, Operator.LT, "2026-03-15", None, ""),
+            (resubmission, Operator.IS, "2026-03-01", None, "due"),
+            (resubmission, Operator.LT, "2026-03-01", None, ""),
+            # Only a resubmission is seen by the spaces the caller edits, not a retention date;
+            # outside of them a document has none.
+            (retention, Operator.PRESENT, None, none, "ahead due kept"),
+            (resubmission, Operator.PRESENT, None, mine, "due"),
+            (resubmission, Operator.PRESENT, None, none, ""),
+            (resubmission, Operator.MISSING, None, none, "ahead bare due hidden kept"),
+        ]
+        for field, op, value, spaces, expected in cases:
             check = Check(condition=Condition(field=field, op=op, value=value), spaces=spaces)
             filter = DocumentFilter(checks=Group(mode="all", items=(check,)))
-            async with uow_factory() as uow:
-                return {item.id for item in await uow.documents.query(filter, limit=9)}
-
-        mine = frozenset({home.id})
-        resubmission, retention = ConditionField.RESUBMISSION, ConditionField.RETENTION
-        # As the rules compare the days: kept for good is set and after every day, before none.
-        assert await dated(retention, Operator.PRESENT) == {due.id, ahead.id, kept.id}
-        assert await dated(retention, Operator.MISSING) == {hidden.id, bare.id}
-        assert await dated(retention, Operator.GT, "2030-01-01") == {ahead.id, kept.id}
-        assert await dated(retention, Operator.LT, "2030-01-01") == {due.id}
-        assert await dated(retention, Operator.IS, "2026-03-15") == {due.id}
-        assert await dated(retention, Operator.GT, "2026-03-15") == {ahead.id, kept.id}
-        assert await dated(retention, Operator.LT, "2026-03-15") == set()
-        # Only a resubmission is seen by the spaces the caller edits, not a retention date.
-        assert await dated(retention, Operator.PRESENT, spaces=frozenset()) == {
-            due.id,
-            ahead.id,
-            kept.id,
-        }
-        assert await dated(resubmission, Operator.IS, "2026-03-01") == {due.id}
-        assert await dated(resubmission, Operator.LT, "2026-03-01") == set()
-        # Outside the spaces the caller edits a document has none.
-        assert await dated(resubmission, Operator.PRESENT, spaces=mine) == {due.id}
-        assert await dated(resubmission, Operator.PRESENT, spaces=frozenset()) == set()
-        assert await dated(resubmission, Operator.MISSING, spaces=frozenset()) == everyone
+            with subtests.test(
+                f"{field} {op} {value}", spaces=None if spaces is None else len(spaces)
+            ):
+                async with uow_factory() as uow:
+                    found = await uow.documents.query(filter, limit=9)
+                assert " ".join(sorted(names[item.id] for item in found)) == expected
 
     async def test_a_resubmission_a_rule_set_keeps_its_rule(
         self, uow_factory: UnitOfWorkFactory
@@ -2664,10 +2669,11 @@ class UnitOfWorkContract:
             assert await uow.documents.matching_ids(left_out, owner.id, []) == set()
 
     async def test_query_asks_the_conditions_of_a_filter(
-        self, uow_factory: UnitOfWorkFactory
+        self, uow_factory: UnitOfWorkFactory, subtests: pytest.Subtests
     ) -> None:
         """Every condition a filter takes, in groups, turned around and as a lens: a document
-        without a value is taken where a criterion on it is turned around."""
+        without a value is taken where a criterion on it is turned around. Each is a subtest: one
+        that fails hides no other."""
         owner, space = await owner_with_space(uow_factory)
         stranger, elsewhere = await owner_with_space(uow_factory)
         nord = Contact.create(name="Nord", now=NOW)
@@ -2796,98 +2802,96 @@ class UnitOfWorkContract:
 
         async with uow_factory() as uow:
 
-            async def found_by(
-                *items: Any, user: UserId | None = owner.id, **tree_: Any
-            ) -> set[int]:
+            async def finds(
+                expected: set[int],
+                *items: Any,
+                user: UserId | None = owner.id,
+                **tree_: Any,
+            ) -> None:
                 filter = DocumentFilter(checks=tree(*items, **tree_))
-                if user is None:
-                    listed = await uow.documents.query(filter, limit=9)
-                else:
-                    listed = await uow.documents.query_visible(user, filter, limit=9)
-                assert await uow.documents.count(filter, user) == len(listed)
-                ids = [document.id for document in documents]
-                assert await uow.documents.matching_ids(filter, user, ids) == {
-                    document.id for document in listed
-                }
-                return {numbers[document.id] for document in listed}
+                with subtests.test(checks=filter.checks, user=user):
+                    if user is None:
+                        listed = await uow.documents.query(filter, limit=9)
+                    else:
+                        listed = await uow.documents.query_visible(user, filter, limit=9)
+                    found = {document.id for document in listed}
+                    assert {numbers[id] for id in found} == expected
+                    assert await uow.documents.count(filter, user) == len(listed)
+                    ids = [document.id for document in documents]
+                    assert await uow.documents.matching_ids(filter, user, ids) == found
 
             euros = {"amount": "100.00", "currency": "EUR"}
-            assert await found_by(on(amount, Operator.GT, euros)) == {0}
-            assert await found_by(on(amount, Operator.LT, euros)) == {1}
-            assert await found_by(
-                on(amount, Operator.IS, {"amount": "100", "currency": "USD"})
-            ) == {2}
-            assert await found_by(on(number, Operator.GT, 6)) == {1}
-            assert await found_by(on(number, Operator.IS, "5.0")) == {0}
-            assert await found_by(on(due, Operator.LT, "2026-04-01")) == {0}
-            assert await found_by(on(due, Operator.IS, "2026-03-01")) == {0}
+            await finds({0}, on(amount, Operator.GT, euros))
+            await finds({1}, on(amount, Operator.LT, euros))
+            await finds({2}, on(amount, Operator.IS, {"amount": "100", "currency": "USD"}))
+            await finds({1}, on(number, Operator.GT, 6))
+            await finds({0}, on(number, Operator.IS, "5.0"))
+            await finds({0}, on(due, Operator.LT, "2026-04-01"))
+            await finds({0}, on(due, Operator.IS, "2026-03-01"))
             june = {"start": "2026-06-01", "end": "2026-06-30"}
-            assert await found_by(on(term, Operator.OVERLAPS, june)) == {1}
-            assert await found_by(on(term, Operator.GT, "2025-12-31")) == {1}
-            assert await found_by(on(term, Operator.LT, "2026-12-31")) == set()
-            assert await found_by(on(paid, Operator.IS, True)) == {0}
-            assert await found_by(on(paid, Operator.IS, False)) == {1}
-            assert await found_by(on(status, Operator.IN, ["done"])) == {1}
-            assert await found_by(on(amount, Operator.PRESENT)) == {0, 1, 2}
-            assert await found_by(on(number, Operator.MISSING)) == {2}
+            await finds({1}, on(term, Operator.OVERLAPS, june))
+            await finds({1}, on(term, Operator.GT, "2025-12-31"))
+            await finds(set(), on(term, Operator.LT, "2026-12-31"))
+            await finds({0}, on(paid, Operator.IS, True))
+            await finds({1}, on(paid, Operator.IS, False))
+            await finds({1}, on(status, Operator.IN, ["done"]))
+            await finds({0, 1, 2}, on(amount, Operator.PRESENT))
+            await finds({2}, on(number, Operator.MISSING))
             gone = Check(condition=on(number, Operator.MISSING).condition, field=None)
-            assert await found_by(gone) == set()
+            await finds(set(), gone)
 
             fact = ConditionField.FACT
-            assert await found_by(check(fact, Operator.PRESENT, fact_kind=iban)) == {0}
-            assert await found_by(check(fact, Operator.MISSING, fact_kind=iban)) == {1, 2}
-            assert await found_by(
-                check(fact, Operator.IS, "DE02 1203 0000 0000 2020 51", fact_kind=iban)
-            ) == {0}
+            await finds({0}, check(fact, Operator.PRESENT, fact_kind=iban))
+            await finds({1, 2}, check(fact, Operator.MISSING, fact_kind=iban))
+            await finds(
+                {0}, check(fact, Operator.IS, "DE02 1203 0000 0000 2020 51", fact_kind=iban)
+            )
 
             relation = ConditionField.RELATION
-            assert await found_by(check(relation, Operator.PRESENT)) == {1}
-            assert await found_by(check(relation, Operator.PRESENT), user=None) == {1, 2}
-            assert await found_by(check(relation, Operator.MISSING)) == {0, 2}
-            assert await found_by(check(relation, Operator.IS, str(invoice.id))) == {1}
-            assert await found_by(check(relation, Operator.IN, [str(contract.id)]), user=None) == {
-                2
-            }
+            await finds({1}, check(relation, Operator.PRESENT))
+            await finds({1, 2}, check(relation, Operator.PRESENT), user=None)
+            await finds({0, 2}, check(relation, Operator.MISSING))
+            await finds({1}, check(relation, Operator.IS, str(invoice.id)))
+            await finds({2}, check(relation, Operator.IN, [str(contract.id)]), user=None)
 
-            assert await found_by(check(ConditionField.CHANNEL, Operator.IS, "mail")) == {0}
+            await finds({0}, check(ConditionField.CHANNEL, Operator.IS, "mail"))
             mailboxes = ConditionField.MAIL_MAILBOX
-            assert await found_by(check(mailboxes, Operator.PRESENT)) == {0, 2}
-            assert await found_by(check(mailboxes, Operator.MISSING)) == {1}
-            assert await found_by(check(mailboxes, Operator.IS, str(mailbox))) == {0}
-            assert await found_by(check(ConditionField.MAIL_IMPORTANCE, Operator.IS, "high")) == {0}
+            await finds({0, 2}, check(mailboxes, Operator.PRESENT))
+            await finds({1}, check(mailboxes, Operator.MISSING))
+            await finds({0}, check(mailboxes, Operator.IS, str(mailbox)))
+            await finds({0}, check(ConditionField.MAIL_IMPORTANCE, Operator.IS, "high"))
             flag = ConditionField.MAIL_FLAG
-            assert await found_by(check(flag, Operator.PRESENT)) == {0}
-            assert await found_by(check(flag, Operator.MISSING)) == set()  # marks unknown
-            assert await found_by(check(flag, Operator.IS, "red")) == {0}
+            await finds({0}, check(flag, Operator.PRESENT))
+            await finds(set(), check(flag, Operator.MISSING))  # marks unknown
+            await finds({0}, check(flag, Operator.IS, "red"))
             folders = ConditionField.FOLDER
-            assert await found_by(check(folders, Operator.IS, str(folder))) == {1}
-            assert await found_by(check(folders, Operator.MISSING)) == {0, 2}
+            await finds({1}, check(folders, Operator.IS, str(folder)))
+            await finds({0, 2}, check(folders, Operator.MISSING))
             subject = Condition(field=ConditionField.MAIL_SUBJECT, op=Operator.CONTAINS, value="x")
-            assert await found_by(Check(condition=subject, holders=frozenset({second.id}))) == {1}
-            assert await found_by(Check(condition=subject, holders=frozenset())) == set()
+            await finds({1}, Check(condition=subject, holders=frozenset({second.id})))
+            await finds(set(), Check(condition=subject, holders=frozenset()))
 
-            assert await found_by(
-                on(amount, Operator.GT, euros), on(paid, Operator.IS, False), mode="any"
-            ) == {0, 1}
-            assert await found_by(check(mailboxes, Operator.PRESENT), negate=True) == {1}
-            assert await found_by(
+            await finds(
+                {0, 1}, on(amount, Operator.GT, euros), on(paid, Operator.IS, False), mode="any"
+            )
+            await finds({1}, check(mailboxes, Operator.PRESENT), negate=True)
+            await finds(
+                {2},
                 tree(on(paid, Operator.IS, True), check(folders, Operator.PRESENT), mode="any"),
                 negate=True,
-            ) == {2}
+            )
 
             # A lens: a document without a contact is not in a lens of a contact.
             by_nord = DocumentFilter(contacts=frozenset({nord.id}))
-            assert await found_by(Within(filter=by_nord)) == {0}
-            assert await found_by(Within(filter=by_nord, inside=False)) == {1, 2}
-            assert await found_by(Within(filter=by_nord), negate=True) == {1, 2}
-            assert await found_by(tree(Within(filter=by_nord), negate=True), negate=True) == {0}
-            assert await found_by(Within(filter=None)) == set()
-            assert await found_by(Within(filter=None, inside=False)) == {0, 1, 2}
+            await finds({0}, Within(filter=by_nord))
+            await finds({1, 2}, Within(filter=by_nord, inside=False))
+            await finds({1, 2}, Within(filter=by_nord), negate=True)
+            await finds({0}, tree(Within(filter=by_nord), negate=True), negate=True)
+            await finds(set(), Within(filter=None))
+            await finds({0, 1, 2}, Within(filter=None, inside=False))
             dear = DocumentFilter(checks=tree(on(amount, Operator.GT, euros)))
-            assert await found_by(Within(filter=dear, inside=False)) == {1, 2}
-            assert await found_by(
-                Within(filter=by_nord, inside=False), on(amount, Operator.PRESENT)
-            ) == {1, 2}
+            await finds({1, 2}, Within(filter=dear, inside=False))
+            await finds({1, 2}, Within(filter=by_nord, inside=False), on(amount, Operator.PRESENT))
 
     @pytest.mark.parametrize(
         ("zone", "came", "dated"),
