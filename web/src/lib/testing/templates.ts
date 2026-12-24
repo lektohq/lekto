@@ -1,6 +1,10 @@
-/** Builders for tests of templates: the preview the API answers, a field Lekto computes. */
+/** Builders for tests of templates: the preview the API answers, a field Lekto computes; and
+ * the way into the editor of one. */
+import { screen } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
 import type { components } from '#lib/api/schema.ts';
 import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
+import { m } from '#lib/paraglide/messages.js';
 import type { Route, Routes } from '#lib/testing/api.ts';
 import { fieldOf } from '#lib/testing/master-data.ts';
 
@@ -33,6 +37,13 @@ export function previewRoutes(
 			typeof answer === 'function' ? answer : () => previewOf(answer),
 		'GET /api/v1/documents': () => ({ items: newest ? [newest] : [], next_cursor: null })
 	};
+}
+
+/** Opens the editor of the first template on the screen; its sheet. */
+export async function openTemplateEditor(): Promise<HTMLElement> {
+	const [open] = await screen.findAllByRole('button', { name: m.template_editor_open() });
+	await userEvent.click(open);
+	return screen.findByRole('dialog');
 }
 
 /** The id of `payableBy`. */

@@ -9,7 +9,7 @@ import TemplateInput from './TemplateInput.svelte';
 import { type Routes, fakeApi, calls } from '#lib/testing/api.ts';
 import { leave } from '#lib/testing/leaving.ts';
 import { fieldOf } from '#lib/testing/master-data.ts';
-import { previewOf } from '#lib/testing/templates.ts';
+import { previewOf, openTemplateEditor } from '#lib/testing/templates.ts';
 import { settled } from '#lib/testing/time.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/leaving.ts'));
@@ -136,7 +136,6 @@ describe('TemplateInput', () => {
 	});
 
 	it('asks for no fields when the page gives them', async () => {
-		const user = userEvent.setup();
 		render(TemplateInput, {
 			id: 'title',
 			maxlength: 500,
@@ -144,8 +143,7 @@ describe('TemplateInput', () => {
 			value: '',
 			fields: [field('f3', 'Netto', 'netto', null)]
 		});
-		await user.click(await screen.findByRole('button', { name: m.template_editor_open() }));
-		const sheet = await screen.findByRole('dialog');
+		const sheet = await openTemplateEditor();
 		const row = await within(sheet).findByRole('button', {
 			name: m.template_insert({ name: 'Netto' })
 		});
@@ -172,8 +170,7 @@ describe('TemplateInput', () => {
 			documentType: PAYSLIP,
 			value: 'Lohn '
 		});
-		await user.click(await screen.findByRole('button', { name: m.template_editor_open() }));
-		const sheet = await screen.findByRole('dialog');
+		const sheet = await openTemplateEditor();
 		const draft = (await within(sheet).findByLabelText(m.template_editor())) as HTMLTextAreaElement;
 		expect(draft.value).toBe('Lohn ');
 		// The newest document of the type is the reference; the list shows what it has.
@@ -211,7 +208,6 @@ describe('TemplateInput', () => {
 
 	it('offers a new type the fields it is created with, besides the global ones', async () => {
 		// A type and its fields are created together, so its pattern may name them.
-		const user = userEvent.setup();
 		render(TemplateInput, {
 			id: 'pattern',
 			maxlength: 500,
@@ -220,8 +216,7 @@ describe('TemplateInput', () => {
 			extraFields: ['f2'],
 			value: ''
 		});
-		await user.click(await screen.findByRole('button', { name: m.template_editor_open() }));
-		const sheet = await screen.findByRole('dialog');
+		const sheet = await openTemplateEditor();
 		expect(
 			await within(sheet).findByRole('button', { name: m.template_insert({ name: 'Betrag' }) })
 		).toBeTruthy();
@@ -231,15 +226,13 @@ describe('TemplateInput', () => {
 	});
 
 	it('links the documentation of templates from the editor', async () => {
-		const user = userEvent.setup();
 		render(TemplateInput, {
 			id: 'pattern',
 			maxlength: 500,
 			label: m.master_title_pattern(),
 			value: ''
 		});
-		await user.click(await screen.findByRole('button', { name: m.template_editor_open() }));
-		const sheet = await screen.findByRole('dialog');
+		const sheet = await openTemplateEditor();
 		const link = within(sheet).getByRole('link', { name: m.template_guide() });
 		expect(link.getAttribute('href')).toBe(TEMPLATES_GUIDE);
 		expect(link.getAttribute('target')).toBe('_blank');
@@ -249,8 +242,7 @@ describe('TemplateInput', () => {
 	it('drops the draft when the editor is cancelled', async () => {
 		const user = userEvent.setup();
 		render(TemplateInput, { id: 'reason', maxlength: 500, label: 'Reason', value: 'Check' });
-		await user.click(await screen.findByRole('button', { name: m.template_editor_open() }));
-		const sheet = await screen.findByRole('dialog');
+		const sheet = await openTemplateEditor();
 		const draft = (await within(sheet).findByLabelText(m.template_editor())) as HTMLTextAreaElement;
 		await user.type(draft, ' it');
 		await user.click(within(sheet).getByRole('button', { name: m.cancel() }));
@@ -261,8 +253,7 @@ describe('TemplateInput', () => {
 	it('asks before Escape drops a changed draft, and keeps it on "Abbrechen" of the question', async () => {
 		const user = userEvent.setup();
 		render(TemplateInput, { id: 'reason', maxlength: 500, label: 'Reason', value: 'Check' });
-		await user.click(await screen.findByRole('button', { name: m.template_editor_open() }));
-		const sheet = await screen.findByRole('dialog');
+		const sheet = await openTemplateEditor();
 		const draft = (await within(sheet).findByLabelText(m.template_editor())) as HTMLTextAreaElement;
 		await user.type(draft, ' it');
 		await user.keyboard('{Escape}');
@@ -285,8 +276,7 @@ describe('TemplateInput', () => {
 		render(TemplateInput, { id: 'reason', maxlength: 500, label: 'Reason', value: 'Check' });
 		// Closed, its empty draft is nothing to ask about.
 		expect(leave(documents)).toBe(false);
-		await user.click(await screen.findByRole('button', { name: m.template_editor_open() }));
-		const sheet = await screen.findByRole('dialog');
+		const sheet = await openTemplateEditor();
 		await user.type(await within(sheet).findByLabelText(m.template_editor()), ' it');
 		expect(leave(documents, { type: 'popstate', delta: -1 })).toBe(true);
 		const asked = await screen.findByRole('alertdialog', { name: m.unsaved_title() });
@@ -295,8 +285,7 @@ describe('TemplateInput', () => {
 
 		await user.click(within(sheet).getByRole('button', { name: m.cancel() }));
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-		await user.click(screen.getByRole('button', { name: m.template_editor_open() }));
-		await screen.findByRole('dialog');
+		await openTemplateEditor();
 		expect(leave(documents, { type: 'popstate', delta: -1 })).toBe(false);
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 	});
@@ -304,8 +293,7 @@ describe('TemplateInput', () => {
 	it('closes the editor at once on Escape while the draft is as it was', async () => {
 		const user = userEvent.setup();
 		render(TemplateInput, { id: 'reason', maxlength: 500, label: 'Reason', value: 'Check' });
-		await user.click(await screen.findByRole('button', { name: m.template_editor_open() }));
-		await screen.findByRole('dialog');
+		await openTemplateEditor();
 		await user.keyboard('{Escape}');
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 		expect(screen.queryByRole('alertdialog')).toBeNull();
@@ -325,7 +313,6 @@ describe('a template that sets a field', () => {
 	});
 
 	it('shows in the editor what the field gets from the reference document', async () => {
-		const user = userEvent.setup();
 		render(TemplateInput, {
 			props: {
 				id: 'v',
@@ -336,8 +323,7 @@ describe('a template that sets a field', () => {
 				fields: [amount]
 			}
 		});
-		await user.click(await screen.findByRole('button', { name: m.template_editor_open() }));
-		const sheet = await screen.findByRole('dialog');
+		const sheet = await openTemplateEditor();
 		const read = m.template_read({ type: m.field_def_type_amount() });
 		expect(await within(sheet).findByText(read, { exact: false })).toBeTruthy();
 		expect(previews.at(-1)).toMatchObject({ document_id: 'd1', field_id: 'f1' });
@@ -375,8 +361,7 @@ describe("a template field's template", () => {
 			expect(previews.at(-1)).toMatchObject({ purpose: 'field', data_type: 'date' })
 		);
 		expect(previews.at(-1)).not.toHaveProperty('field_id');
-		await user.click(await screen.findByRole('button', { name: m.template_editor_open() }));
-		const sheet = await screen.findByRole('dialog');
+		const sheet = await openTemplateEditor();
 		expect(await within(sheet).findByText('Lohn März')).toBeTruthy();
 		expect(listed[0].searchParams.getAll('document_type_id')).toEqual([PAYSLIP]);
 		// A computed field is marked; the series and the related documents have their sections.
@@ -400,7 +385,6 @@ describe("a template field's template", () => {
 	});
 
 	it('reads its own value only in the document before in the series', async () => {
-		const user = userEvent.setup();
 		const counter = field('f9', 'Zähler', 'zaehler', [PAYSLIP], { assignment: 'template' });
 		const term = field('f7', 'Laufzeit', 'laufzeit', ['contract']);
 		render(TemplateInput, {
@@ -417,8 +401,7 @@ describe("a template field's template", () => {
 				fields: [counter, brutto, term]
 			}
 		});
-		await user.click(await screen.findByRole('button', { name: m.template_editor_open() }));
-		const sheet = await screen.findByRole('dialog');
+		const sheet = await openTemplateEditor();
 		expect(await within(sheet).findByText('series.previous.field.zaehler')).toBeTruthy();
 		const insert = (name: string) =>
 			within(sheet).queryByRole('button', { name: m.template_insert({ name }) });

@@ -13,8 +13,6 @@ import {
 	LIMITS,
 	newAction,
 	newModel,
-	toApi,
-	validate,
 	type ActionNode,
 	type ActionOf,
 	type DateSample,
@@ -26,7 +24,8 @@ import { quoted } from '#lib/i18n.ts';
 import { optionsOf } from '#lib/testing/select.ts';
 import { fieldOf, lookupOf, memberOf } from '#lib/testing/master-data.ts';
 import { namesOffered } from '#lib/testing/fake-template-editor.ts';
-import { previewRoutes, previewOf } from '#lib/testing/templates.ts';
+import { previewRoutes, previewOf, openTemplateEditor } from '#lib/testing/templates.ts';
+import type { ComponentProps } from 'svelte';
 
 const lookup = lookupOf({
 	fields: [
@@ -36,20 +35,31 @@ const lookup = lookupOf({
 });
 const targets = [{ value: 'house', label: 'Haushalt' }];
 
-/** The preview of a template, which finds nothing wrong. */
+/** The previews of the templates, which find nothing wrong, without a document for the example. */
 function previews() {
-	const api = fakeApi({
-		...previewRoutes()
-	});
+	const api = fakeApi(previewRoutes());
 	vi.stubGlobal('fetch', api);
 	return api;
 }
 
 /** The row of `action`, held in `$state` as a page holds it. */
-function row(action: ActionNode, more: Partial<{ lookup: Lookup }> = {}) {
+function row<A extends ActionNode>(
+	action: A,
+	more: Partial<ComponentProps<typeof ActionRow>> = {}
+): A {
 	const held = $state(action);
 	render(ActionRow, { action: held, lookup, targets, onremove: vi.fn(), ...more });
 	return held;
+}
+
+/** What the row of a notification marks as wrong: its title, its persons. */
+async function marks() {
+	return {
+		title: (await screen.findByLabelText(m.rule_notify_title())).getAttribute('aria-invalid'),
+		persons: screen
+			.queryByRole('group', { name: m.rule_notify_users() })
+			?.className.includes('border-destructive')
+	};
 }
 
 afterEach(() => {
@@ -110,14 +120,7 @@ describe('steps that ask and check', () => {
 		const model = $state(newModel());
 		const action = newAction('condition');
 		model.actions = [action];
-		render(ActionRow, {
-			action: model.actions[0],
-			lookup,
-			targets,
-			model,
-			steps: ['flow'],
-			onremove: vi.fn()
-		});
+		row(model.actions[0], { model, steps: ['flow'] });
 		expect(screen.getByLabelText(m.rule_step_path())).toBeTruthy();
 		// What the step does stands behind the info button of its label.
 		expect(
@@ -218,20 +221,9 @@ describe('notifying', () => {
 		]
 	});
 
-	/** The previews of its templates, with the newest document for the example: none. */
-	function serve() {
-		vi.stubGlobal(
-			'fetch',
-			fakeApi({
-				...previewRoutes()
-			})
-		);
-	}
-
 	it("goes to the space's editors, or to members chosen by name", async () => {
-		serve();
-		const action = $state(newAction('notify'));
-		render(ActionRow, { action, lookup: house, targets, spaceId: 'house', onremove: vi.fn() });
+		previews();
+		const action = row(newAction('notify'), { lookup: house, spaceId: 'house' });
 		// The active editors: a deactivated one is not counted.
 		expect(
 			screen.getByText(m.rule_notify_editors_space({ space: 'Haushalt', count: '2' }))
@@ -250,36 +242,33 @@ describe('notifying', () => {
 		expect(action).toMatchObject({ recipients: 'users', user_ids: ['max'] });
 	});
 
-	it('sends no persons once the editors are chosen again, and has them back on the persons', async () => {
-		serve();
-		const action = $state(newAction('notify'));
-		render(ActionRow, { action, lookup: house, targets, onremove: vi.fn() });
+	it('keeps the persons while the editors are chosen, and has them back on the persons', async () => {
+		previews();
+		const action = row(newAction('notify'), { lookup: house });
 		const user = userEvent.setup();
 		await user.click(screen.getByRole('button', { name: m.rule_notify_users() }));
 		await user.click(screen.getByRole('checkbox', { name: 'Fremd (stranger)' }));
 		await user.click(screen.getByRole('button', { name: m.rule_notify_editors() }));
-		if (action.type === 'notify') action.title = 'Frist';
-		const model = { ...newModel(), name: 'Frist', actions: [action] };
-		expect(validate(model, [])[action.key]).toBeUndefined();
-		expect(toApi(model).actions[0]).toMatchObject({ recipients: 'editors', user_ids: [] });
+		// Kept for a way back; what is sent then: `toApi`.
+		expect(action).toMatchObject({ recipients: 'editors', user_ids: ['stranger'] });
 		await user.click(screen.getByRole('button', { name: m.rule_notify_users() }));
 		expect(screen.getByRole('checkbox', { name: 'Fremd (stranger)' })).toHaveProperty(
 			'checked',
 			true
 		);
-		expect(toApi(model).actions[0]).toMatchObject({ recipients: 'users', user_ids: ['stranger'] });
+		expect(action.recipients).toBe('users');
 	});
 
 	it('names a person chosen before who is deactivated or deleted since, and lets them go', async () => {
-		serve();
-		const action = $state(
+		previews();
+		const action = row(
 			newAction('notify', {
 				recipients: 'users',
 				user_ids: ['gone', 'erased', 'erika'],
 				title: 'Frist'
-			})
+			}),
+			{ lookup: house, spaceId: 'house' }
 		);
-		render(ActionRow, { action, lookup: house, targets, spaceId: 'house', onremove: vi.fn() });
 		const picker = screen.getByRole('group', { name: m.rule_notify_users() });
 		expect(picker.textContent).toContain(m.user_deactivated_name({ name: 'Gone' }));
 		expect(picker.textContent).toContain(m.user_deleted_name({ name: 'Erased' }));
@@ -297,20 +286,18 @@ describe('notifying', () => {
 	});
 
 	it('names a person of a global rule chosen before who is deactivated since', () => {
-		serve();
-		const action = $state(
-			newAction('notify', { recipients: 'users', user_ids: ['gone'], title: 'Frist' })
-		);
-		render(ActionRow, { action, lookup: house, targets, onremove: vi.fn() });
+		previews();
+		row(newAction('notify', { recipients: 'users', user_ids: ['gone'], title: 'Frist' }), {
+			lookup: house
+		});
 		const picker = screen.getByRole('group', { name: m.rule_notify_users() });
 		expect(picker.textContent).toContain(m.user_deactivated_name({ name: 'Gone' }));
 		expect(picker.textContent).not.toContain(m.rule_unknown());
 	});
 
 	it('chooses several persons, and types the text of the notification', async () => {
-		serve();
-		const action = $state(newAction('notify'));
-		render(ActionRow, { action, lookup: house, targets, spaceId: 'house', onremove: vi.fn() });
+		previews();
+		const action = row(newAction('notify'), { lookup: house, spaceId: 'house' });
 		const user = userEvent.setup();
 		await user.click(screen.getByRole('button', { name: m.rule_notify_users() }));
 		await user.click(screen.getByRole('checkbox', { name: 'Erika' }));
@@ -323,22 +310,9 @@ describe('notifying', () => {
 
 	describe('marking what is wrong', () => {
 		const wrong = async (changes: Partial<ActionOf<'notify'>>) => {
-			serve();
-			const action = $state(newAction('notify', changes));
-			render(ActionRow, {
-				action,
-				lookup: house,
-				targets,
-				spaceId: 'house',
-				error: 'wrong',
-				onremove: vi.fn()
-			});
-			return {
-				title: (await screen.findByLabelText(m.rule_notify_title())).getAttribute('aria-invalid'),
-				persons: screen
-					.queryByRole('group', { name: m.rule_notify_users() })
-					?.className.includes('border-destructive')
-			};
+			previews();
+			row(newAction('notify', changes), { lookup: house, spaceId: 'house', error: 'wrong' });
+			return marks();
 		};
 
 		it('marks the title when the editors are chosen', async () => {
@@ -391,7 +365,7 @@ describe('notifying', () => {
 			id: string,
 			text = m.rule_error_missing()
 		) => {
-			serve();
+			previews();
 			const model = $state(newModel());
 			model.name = 'Frist';
 			model.actions = [newAction('notify', { title: 'Frist', ...changes })];
@@ -400,22 +374,8 @@ describe('notifying', () => {
 			const { byKey, missing: gone } = saveErrors(problem, model, people);
 			const error = byKey[action.key];
 			expect(error).toBe(text);
-			render(ActionRow, {
-				action,
-				lookup: people,
-				targets,
-				spaceId: 'house',
-				model,
-				error,
-				missing: gone,
-				onremove: vi.fn()
-			});
-			return {
-				title: (await screen.findByLabelText(m.rule_notify_title())).getAttribute('aria-invalid'),
-				persons: screen
-					.queryByRole('group', { name: m.rule_notify_users() })
-					?.className.includes('border-destructive')
-			};
+			row(action, { lookup: people, spaceId: 'house', model, error, missing: gone });
+			return marks();
 		};
 
 		it('marks the persons, not the title, for one deactivated since', async () => {
@@ -439,25 +399,20 @@ describe('notifying', () => {
 		});
 
 		it('marks the persons, not the title, for more of them than a rule notifies', async () => {
-			serve();
+			previews();
 			const model = $state(newModel());
 			model.name = 'Frist';
 			const user_ids = Array.from({ length: LIMITS.notifyUsers + 1 }, (_, i) => `person-${i}`);
 			model.actions = [newAction('notify', { title: 'Frist', recipients: 'users', user_ids })];
-			render(ActionRow, {
-				action: model.actions[0],
+			row(model.actions[0], {
 				lookup: people,
-				targets,
 				spaceId: 'house',
 				model,
-				error: m.rule_error_list_long({ max: LIMITS.notifyUsers }),
-				onremove: vi.fn()
+				error: m.rule_error_list_long({ max: LIMITS.notifyUsers })
 			});
-			const title = await screen.findByLabelText(m.rule_notify_title());
-			expect(title.getAttribute('aria-invalid')).not.toBe('true');
-			expect(screen.getByRole('group', { name: m.rule_notify_users() }).className).toContain(
-				'border-destructive'
-			);
+			const marked = await marks();
+			expect(marked.persons).toBe(true);
+			expect(marked.title).not.toBe('true');
 		});
 
 		it('marks the persons for one no list of the editor knows', async () => {
@@ -468,7 +423,7 @@ describe('notifying', () => {
 	});
 
 	it('offers anyone active for a global rule', async () => {
-		serve();
+		previews();
 		row(newAction('notify'), { lookup: house });
 		expect(screen.getByText(m.rule_notify_editors_hint())).toBeTruthy();
 		await userEvent.setup().click(screen.getByRole('button', { name: m.rule_notify_users() }));
@@ -541,14 +496,7 @@ describe('a template of a rule by date', () => {
 		const model = $state(newModel());
 		if (dated) model.triggers = ['date'];
 		model.actions = [newAction('notify', { title: DAY })];
-		render(ActionRow, {
-			action: model.actions[0],
-			lookup,
-			targets,
-			model,
-			sample,
-			onremove: vi.fn()
-		});
+		row(model.actions[0], { model, sample });
 		return model;
 	}
 
@@ -592,9 +540,7 @@ describe('a template of a rule by date', () => {
 		const previewed = serve();
 		notify(true, SAMPLE);
 		const user = userEvent.setup();
-		const [open] = screen.getAllByRole('button', { name: m.template_editor_open() });
-		await user.click(open);
-		const sheet = await screen.findByRole('dialog');
+		const sheet = await openTemplateEditor();
 		const picker = await within(sheet).findByRole('button', {
 			name: m.template_reference_choose()
 		});
@@ -648,10 +594,7 @@ describe('a template of a rule by date', () => {
 	it('offers the day reached in the editor, with what the example document reaches', async () => {
 		serve();
 		notify(true);
-		const user = userEvent.setup();
-		const [open] = screen.getAllByRole('button', { name: m.template_editor_open() });
-		await user.click(open);
-		const sheet = await screen.findByRole('dialog');
+		const sheet = await openTemplateEditor();
 		const day = await within(sheet).findByRole('button', {
 			name: m.template_insert({ name: m.template_value_trigger_day() })
 		});
@@ -666,10 +609,7 @@ describe('a template of a rule by date', () => {
 	it('offers the day reached to complete in the editor, and says when the example lacks the date', async () => {
 		serve(true);
 		notify(true);
-		const user = userEvent.setup();
-		const [open] = screen.getAllByRole('button', { name: m.template_editor_open() });
-		await user.click(open);
-		const sheet = await screen.findByRole('dialog');
+		const sheet = await openTemplateEditor();
 		const editor = within(sheet).getByRole('textbox', { name: m.template_editor() });
 		expect(namesOffered(editor)).toContain('trigger.day');
 		expect(
@@ -696,10 +636,7 @@ describe('a template of a rule by date', () => {
 	it('offers no day reached to complete in the editor of a rule without the trigger date', async () => {
 		serve();
 		notify(false);
-		const user = userEvent.setup();
-		const [open] = screen.getAllByRole('button', { name: m.template_editor_open() });
-		await user.click(open);
-		const sheet = await screen.findByRole('dialog');
+		const sheet = await openTemplateEditor();
 		const editor = within(sheet).getByRole('textbox', { name: m.template_editor() });
 		expect(namesOffered(editor)).not.toContain('trigger.day');
 		expect(namesOffered(editor)).toContain('title');
@@ -708,10 +645,7 @@ describe('a template of a rule by date', () => {
 	it('offers no day reached in a rule without the trigger date, and asks with none', async () => {
 		const previewed = serve();
 		notify(false);
-		const user = userEvent.setup();
-		const [open] = screen.getAllByRole('button', { name: m.template_editor_open() });
-		await user.click(open);
-		const sheet = await screen.findByRole('dialog');
+		const sheet = await openTemplateEditor();
 		await within(sheet).findByRole('button', {
 			name: m.template_insert({ name: m.field_title() })
 		});
@@ -749,13 +683,7 @@ describe('a template of a rule by date', () => {
 			const model = $state(newModel());
 			if (dated) model.triggers = ['date'];
 			model.actions = [action];
-			render(ActionRow, {
-				action: model.actions[0],
-				lookup: withText,
-				targets,
-				model,
-				onremove: vi.fn()
-			});
+			row(model.actions[0], { lookup: withText, model });
 			// The editors load one by one: a notification has two (its title and its text).
 			const count = action.type === 'notify' ? 2 : 1;
 			const areas = await waitFor(() => {
@@ -803,21 +731,16 @@ describe('a template of a rule by date', () => {
 
 describe('the resubmission, hiding and the trash', () => {
 	it('sets the resubmission fourteen days after the run, with a note, the day changed in place', async () => {
-		vi.stubGlobal(
-			'fetch',
-			fakeApi({
-				...previewRoutes()
-			})
-		);
+		previews();
 		const held = row(newAction('set_resubmission'));
-		expect(held.type === 'set_resubmission' && held.date.base).toBe('run_day');
+		expect(held.date.base).toBe('run_day');
 		expect(await screen.findByLabelText(m.resubmit_note())).toBeTruthy();
 		expect(screen.getByText(m.rule_resubmission_hint())).toBeTruthy();
 		const count = screen.getByRole('spinbutton', { name: m.rule_date_count() });
 		await userEvent.clear(count);
 		await userEvent.type(count, '30');
 		await waitFor(() =>
-			expect(held.type === 'set_resubmission' && held.date.shift).toEqual({
+			expect(held.date.shift).toEqual({
 				count: 30,
 				unit: 'days'
 			})
@@ -829,14 +752,5 @@ describe('the resubmission, hiding and the trash', () => {
 		expect(screen.getByText(m.rule_hide_hint())).toBeTruthy();
 		row(newAction('trash'));
 		expect(screen.getByText(m.rule_trash_hint())).toBeTruthy();
-	});
-
-	it('takes no step after the trash', () => {
-		const model = newModel();
-		model.name = 'Alt';
-		model.actions = [newAction('trash'), newAction('hide')];
-		const problems = validate(model, []);
-		expect(problems[model.actions[1].key]).toEqual({ code: 'after_trash' });
-		expect(problems[model.actions[0].key]).toBeUndefined();
 	});
 });

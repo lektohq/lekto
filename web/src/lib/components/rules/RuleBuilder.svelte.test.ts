@@ -3,11 +3,12 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { RuleForm } from '#lib/rules/form.svelte.ts';
-import { newAction, newCondition, newModel } from '#lib/rules/model.ts';
+import { newAction, newCondition, newModel, type RuleModel } from '#lib/rules/model.ts';
 import RuleBuilder from './RuleBuilder.svelte';
 import { fakeApi, recording, type Sent, ruleDates } from '#lib/testing/api.ts';
 import { fieldOf, lookupOf, memberOf } from '#lib/testing/master-data.ts';
 import { previewRoutes } from '#lib/testing/templates.ts';
+import type { ComponentProps } from 'svelte';
 
 const lookup = lookupOf({
 	contacts: [],
@@ -22,6 +23,21 @@ const condition = (number: number) => m.rule_row_condition({ number });
 const button = (name: string) => screen.getByRole('button', { name });
 const focused = () => document.activeElement?.getAttribute('aria-label');
 
+/** The builder of `model`; `more`: what differs from a rule of a user without master data. */
+function build(model: RuleModel, more: Partial<ComponentProps<typeof RuleBuilder>> = {}) {
+	return render(RuleBuilder, {
+		model,
+		lookup,
+		targets: [],
+		errors: {},
+		general: null,
+		busy: false,
+		cancelHref: '/rules',
+		onsubmit: vi.fn(),
+		...more
+	});
+}
+
 function builder() {
 	const model = $state(newModel());
 	model.name = 'Regel';
@@ -31,16 +47,7 @@ function builder() {
 		newCondition('text')
 	];
 	model.actions = [newAction('remove_tags')];
-	render(RuleBuilder, {
-		model,
-		lookup,
-		targets: [],
-		errors: {},
-		general: null,
-		busy: false,
-		cancelHref: '/rules',
-		onsubmit: vi.fn()
-	});
+	build(model);
 	return model;
 }
 
@@ -122,16 +129,7 @@ describe('a period in an action', () => {
 		const model = $state(newModel());
 		model.name = 'Lohn';
 		model.actions = [newAction('set_field', { field_id: PERIOD, value: { start: '', end: '' } })];
-		render(RuleBuilder, {
-			model,
-			lookup: periods,
-			targets: [],
-			errors: {},
-			general: null,
-			busy: false,
-			cancelHref: '/rules',
-			onsubmit
-		});
+		build(model, { lookup: periods, onsubmit });
 		const save = screen.getByRole('button', { name: m.rule_save() }) as HTMLButtonElement;
 		const notation = screen.getByLabelText(
 			m.field_period_notation_of({ name: m.rule_condition_value() })
@@ -172,17 +170,7 @@ describe('the trigger date in the builder', () => {
 		model.name = 'Regel';
 		model.triggers = ['date'];
 		Object.assign(model.date, { base: 'field', fieldId: 'due' }, date);
-		render(RuleBuilder, {
-			model,
-			lookup: dated,
-			targets: [],
-			errors: { date: error },
-			dateFault,
-			general: null,
-			busy: false,
-			cancelHref: '/rules',
-			onsubmit: vi.fn()
-		});
+		build(model, { lookup: dated, errors: { date: error }, dateFault });
 	}
 
 	it('hands the error to the date trigger, at the number when the shift is wrong', () => {
@@ -212,16 +200,11 @@ describe('the trigger date in the builder', () => {
 		const form = new RuleForm();
 		form.check(model, dated.fields);
 		expect(form.errors.date).toBeTruthy();
-		render(RuleBuilder, {
-			model,
+		build(model, {
 			lookup: dated,
-			targets: [],
 			errors: form.errors,
 			dateFault: form.dateFault,
-			general: form.general,
-			busy: false,
-			cancelHref: '/rules',
-			onsubmit: vi.fn()
+			general: form.general
 		});
 	}
 	const base = () => screen.getByRole('combobox', { name: m.rule_date_base() });
@@ -285,17 +268,7 @@ describe('a rule of a space in the builder', () => {
 		model.triggers = ['date'];
 		Object.assign(model.date, { base: 'field', fieldId: 'due' });
 		model.actions = [newAction('notify', { recipients: 'users', user_ids: [] })];
-		render(RuleBuilder, {
-			model,
-			lookup: house,
-			targets: [],
-			place,
-			errors: {},
-			general: null,
-			busy: false,
-			cancelHref: '/rules',
-			onsubmit: vi.fn()
-		});
+		build(model, { lookup: house, place });
 		// The space the date trigger asks about the next document in.
 		return async () => {
 			const asked = () => sent.filter((request) => request.path.endsWith('/rules/dates/sample'));
@@ -349,16 +322,7 @@ describe('the documents a rule by date previews its templates with', () => {
 		model.triggers = ['ingest', 'date'];
 		Object.assign(model.date, { base: 'field', fieldId: 'due' });
 		model.actions = [newAction('notify', { title: 'Frist' })];
-		render(RuleBuilder, {
-			model,
-			lookup: lookupOf({ fields: [due] }),
-			targets: [],
-			errors: {},
-			general: null,
-			busy: false,
-			cancelHref: '/rules',
-			onsubmit: vi.fn()
-		});
+		build(model, { lookup: lookupOf({ fields: [due] }) });
 		return () =>
 			sent
 				.filter((request) => request.path === '/api/v1/templates/preview')
