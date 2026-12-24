@@ -8,8 +8,10 @@ import { describe, expect, it } from 'vitest';
 import openapi from '../openapi.json';
 import { CODE_MAX } from '#lib/components/CodeDialog.svelte';
 import { INBOX_PAGE_MAX } from '#lib/document-view.ts';
+import { HOLDER_CASES_MAX } from '#lib/holder-cases.ts';
 import { IDENTIFIER_VALUE_MAX } from '#lib/identifiers.ts';
 import { LENS_LIMITS } from '#lib/lenses.ts';
+import { LIMITS as FOLDER_LIMITS } from '#lib/intake-folders.ts';
 import { LIMITS as MAILBOX_LIMITS } from '#lib/mailboxes.ts';
 import { FOLDER_VALUE_MAX } from '#lib/folder-rules.ts';
 import { MAIL_VALUE_MAX, MAX_STEPS } from '#lib/mail-rules.ts';
@@ -160,6 +162,10 @@ const PAIRS: [label: string, ours: number, path: string, key: Key][] = [
 		'maxItems'
 	],
 	['MAX_STEPS', MAX_STEPS, 'MailRuleCreate.after', 'maxItems'],
+	['FOLDER_LIMITS.name', FOLDER_LIMITS.name, 'IntakeFolderCreate.name', 'maxLength'],
+	['FOLDER_LIMITS.path', FOLDER_LIMITS.path, 'IntakeFolderCreate.path', 'maxLength'],
+	['FOLDER_LIMITS.path', FOLDER_LIMITS.path, 'IntakeFolderCreate.move_to', 'maxLength'],
+	['FOLDER_LIMITS.path', FOLDER_LIMITS.path, 'IntakeFolderCreate.failed_to', 'maxLength'],
 	['MAILBOX_LIMITS.name', MAILBOX_LIMITS.name, 'MailboxCreate.name', 'maxLength'],
 	['MAILBOX_LIMITS.host', MAILBOX_LIMITS.host, 'MailboxCreate.host', 'maxLength'],
 	['MAILBOX_LIMITS.username', MAILBOX_LIMITS.username, 'MailboxCreate.username', 'maxLength'],
@@ -234,6 +240,7 @@ const FORMATS = new Set([
  * with where it is held to the API or why it is not an API limit. A new one needs its line in
  * `PAIRS`, or its entry (and the check) here. */
 const MAX_CONSTANTS: Record<string, string> = {
+	HOLDER_CASES_MAX: 'the cases of the holders, a limit the API only says in words',
 	INBOX_PAGE_MAX: 'the inbox in pages',
 	INBOX_PLACES_MAX: 'how far previous/next looks, no limit of the API',
 	LIST_PAGE_MAX: 'the list in pages',
@@ -303,6 +310,10 @@ describe('the limits of the forms', () => {
 		expect(SEARCH_PAGE_MAX).toBe(param('/api/v1/documents/search', 'post', 'limit').maximum);
 		// A search by words reaches its hits up to this offset.
 		expect(MAX_HITS).toBe(param('/api/v1/documents/search', 'post', 'offset').maximum);
+	});
+
+	it("knows how many cases of the holders' evaluation the API names", () => {
+		expect(at('HolderCasesOut.cases').description).toBe(`At most ${HOLDER_CASES_MAX}.`);
 	});
 
 	it('merges as many documents as an edit takes', () => {

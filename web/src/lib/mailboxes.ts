@@ -37,6 +37,9 @@ export const LIMITS = {
 	folders: 20
 } as const;
 
+/** The digits of the longest port, 65535. */
+export const PORT_DIGITS = 5;
+
 /** What the mailbox left out or could not do lately, and why Lekto set its fallback to nothing,
  * as lines in the lane's yellow (web/DESIGN.md, "Intake channels"). */
 export function cautions(mailbox: Mailbox): { key: string; text: string }[] {
