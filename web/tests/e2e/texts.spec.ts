@@ -5,11 +5,9 @@
 // `e2e`).
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { READ_ATTRIBUTES } from '../read-attributes.ts';
-
-const ADMIN = process.env.LEKTO_ADMIN_USERNAME ?? 'admin';
-const ADMIN_PASSWORD = process.env.LEKTO_ADMIN_PASSWORD ?? '';
+import { signIn, test } from './fixtures.ts';
 
 test.use({ locale: 'de-DE' });
 
@@ -42,11 +40,7 @@ const english = (names: string[]) =>
 	names.filter((name) => DEFAULTS.some((known) => known.test(name)));
 
 test('the libraries speak the language of the UI', async ({ page }) => {
-	await page.goto('/ui/login');
-	await page.locator('input[autocomplete="username"]').fill(ADMIN);
-	await page.locator('input[type="password"]').fill(ADMIN_PASSWORD);
-	await page.keyboard.press('Enter');
-	await page.waitForURL((url) => !url.pathname.endsWith('/login'));
+	await signIn(page);
 	await expect(page.locator('html')).toHaveAttribute('lang', 'de');
 
 	// The profile has a date field: its parts, then its calendar with the month buttons.

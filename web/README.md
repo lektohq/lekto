@@ -39,7 +39,9 @@ value as the positive one beside it, a number through `formatNumber` (a number w
 `'1.724'` under any key in the arguments of a message never stands in an English run:
 `tests/design-system.test.ts` fails on it).
 
-The specs (`tests/e2e`) run against the API serving the built UI. `smoke.spec.ts` creates a
+The specs (`tests/e2e`) run against the API serving the built UI; the admin at the API and in the
+UI, and documents out of processing, come from `fixtures.ts`, and what a spec makes it deletes
+again. `smoke.spec.ts` creates a
 user through the admin of the environment, signs in with password and TOTP, navigates, reloads and
 signs out. `areas.spec.ts` signs in as that admin (without a second factor), opens every area
 without a console error (a CSP violation is one) and creates and removes a contact, a space, a

@@ -2,40 +2,16 @@
 // once), opened, tested from its page, changed on its edit page and deleted from the list.
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
+import { expect } from '@playwright/test';
+import { signIn, test } from './fixtures.ts';
 import { watch } from './watch.ts';
-import { expect, test, type Page } from '@playwright/test';
 
-const ADMIN = process.env.LEKTO_ADMIN_USERNAME ?? 'admin';
-const ADMIN_PASSWORD = process.env.LEKTO_ADMIN_PASSWORD ?? '';
 const NAME = `e2e-webhook-${Date.now()}`;
-
-test.beforeAll(() => {});
 
 /** The webhook the test made, once it has one: deleted afterwards if the test did not. */
 let made = '';
 
-test.afterAll(async ({ playwright, baseURL }) => {
-	if (!made) return;
-	const api = await playwright.request.newContext({ baseURL });
-	const login = await api.post('/api/v1/auth/login', {
-		data: { username: ADMIN, password: ADMIN_PASSWORD }
-	});
-	const { csrf_token } = (await login.json()) as { csrf_token: string };
-	const gone = await api.delete(`/api/v1/webhooks/${made}`, {
-		headers: { 'X-CSRF-Token': csrf_token }
-	});
-	// Deleted by the test already, or now.
-	expect([204, 404]).toContain(gone.status());
-	await api.dispose();
-});
-
-async function signIn(page: Page) {
-	await page.goto('/ui/login');
-	await page.getByLabel('Username').fill(ADMIN);
-	await page.getByLabel('Password').fill(ADMIN_PASSWORD);
-	await page.getByRole('button', { name: 'Sign in' }).click();
-	await page.waitForURL('**/ui/');
-}
+test.afterAll(({ admin }) => admin.discard('/webhooks', made));
 
 test('a webhook is created, tested, changed and deleted', async ({ page }) => {
 	const problems = watch(page);

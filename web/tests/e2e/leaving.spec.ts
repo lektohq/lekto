@@ -2,19 +2,13 @@
 // asked about before the back button or a reload drops it, and the dialog closes with the page.
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
+import { expect } from '@playwright/test';
+import { signIn, test } from './fixtures.ts';
 import { watch } from './watch.ts';
-import { expect, test } from '@playwright/test';
-
-const ADMIN = process.env.LEKTO_ADMIN_USERNAME ?? 'admin';
-const ADMIN_PASSWORD = process.env.LEKTO_ADMIN_PASSWORD ?? '';
 
 test('a dialog with typed text asks before the page is left', async ({ page }) => {
 	const problems = watch(page);
-	await page.goto('/ui/login');
-	await page.getByLabel('Username').fill(ADMIN);
-	await page.getByLabel('Password').fill(ADMIN_PASSWORD);
-	await page.getByRole('button', { name: 'Sign in' }).click();
-	await page.waitForURL('**/ui/');
+	await signIn(page);
 
 	const name = page.getByRole('dialog').getByRole('textbox', { name: 'Name', exact: true });
 	const question = page.getByRole('alertdialog', { name: 'Discard your changes?' });

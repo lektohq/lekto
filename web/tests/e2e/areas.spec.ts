@@ -2,23 +2,16 @@
 // error (CSP violations included), and one create-and-remove round trip per kind of dialog.
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
+import { expect } from '@playwright/test';
+import { signIn, test } from './fixtures.ts';
 import { watch } from './watch.ts';
-import { expect, test } from '@playwright/test';
 
-const ADMIN = process.env.LEKTO_ADMIN_USERNAME ?? 'admin';
-const ADMIN_PASSWORD = process.env.LEKTO_ADMIN_PASSWORD ?? '';
 const NAME = `e2e-${Date.now()}`;
-
-test.beforeEach(() => {});
 
 test('every area opens, and the dialogs create things', async ({ page }) => {
 	const problems = watch(page);
 
-	await page.goto('/ui/login');
-	await page.getByLabel('Username').fill(ADMIN);
-	await page.getByLabel('Password').fill(ADMIN_PASSWORD);
-	await page.getByRole('button', { name: 'Sign in' }).click();
-	await page.waitForURL('**/ui/'); // the start page: the overview
+	await signIn(page);
 
 	const headings: [string, string][] = [
 		['/ui/documents', 'Documents'],

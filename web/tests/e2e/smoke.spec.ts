@@ -2,66 +2,38 @@
 // reload, sign out, and the return to the page after signing in again.
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { Api, test } from './fixtures.ts';
 import { code, step } from './totp.ts';
 
-const ADMIN = process.env.LEKTO_ADMIN_USERNAME ?? 'admin';
-const ADMIN_PASSWORD = process.env.LEKTO_ADMIN_PASSWORD ?? '';
 const USERNAME = `e2e-${Date.now()}`;
 const PASSWORD = 'correct horse battery staple';
-
-async function signIn(request: APIRequestContext, username: string, password: string) {
-	const response = await request.post('/api/v1/auth/login', { data: { username, password } });
-	expect(response.status(), await response.text()).toBe(200);
-	return ((await response.json()) as { csrf_token: string }).csrf_token;
-}
 
 let secret = '';
 let usedStep = 0;
 let userId = '';
 
-test.beforeAll(async ({ playwright, baseURL }) => {
-	const admin = await playwright.request.newContext({ baseURL });
-	const adminToken = await signIn(admin, ADMIN, ADMIN_PASSWORD);
-	const created = await admin.post('/api/v1/users', {
-		headers: { 'X-CSRF-Token': adminToken },
-		data: { username: USERNAME, role: 'user', password: PASSWORD }
-	});
-	expect(created.status(), await created.text()).toBe(201);
-	userId = ((await created.json()) as { id: string }).id;
-	await admin.dispose();
-
-	const user = await playwright.request.newContext({ baseURL });
-	const token = await signIn(user, USERNAME, PASSWORD);
-	const setup = await user.post('/api/v1/auth/totp', {
-		headers: { 'X-CSRF-Token': token },
-		data: { password: PASSWORD }
-	});
-	expect(setup.ok(), await setup.text()).toBe(true);
-	secret = ((await setup.json()) as { secret: string }).secret;
+test.beforeAll(async ({ admin, playwright, baseURL }) => {
+	userId = (
+		await admin.call('post', '/users', { username: USERNAME, role: 'user', password: PASSWORD })
+	).id;
+	const request = await playwright.request.newContext({ baseURL });
+	const user = await Api.signIn(request, USERNAME, PASSWORD);
+	secret = (await user.call('post', '/auth/totp', { password: PASSWORD })).secret;
 	usedStep = step();
-	const confirmed = await user.post('/api/v1/auth/totp/confirm', {
-		headers: { 'X-CSRF-Token': token },
-		data: { code: await code(secret, usedStep) }
-	});
-	expect(confirmed.ok(), await confirmed.text()).toBe(true);
-	await user.dispose();
+	await user.call('post', '/auth/totp/confirm', { code: await code(secret, usedStep) });
+	await request.dispose();
 });
 
 // The user goes again, with an empty personal space.
-test.afterAll(async ({ playwright, baseURL }) => {
+test.afterAll(async ({ admin }) => {
 	if (!userId) return;
-	const admin = await playwright.request.newContext({ baseURL });
-	const token = await signIn(admin, ADMIN, ADMIN_PASSWORD);
-	const headers = { 'X-CSRF-Token': token };
-	const removal = await (await admin.get(`/api/v1/users/${userId}/removal`)).json();
-	const spaces = (removal.blocking_spaces as { space_id: string }[]).map(({ space_id }) => ({
-		space_id,
-		remove: true
-	}));
-	const removed = await admin.delete(`/api/v1/users/${userId}`, { headers, data: { spaces } });
-	expect(removed.status(), await removed.text()).toBe(204);
-	await admin.dispose();
+	const removal = (await admin.call('get', `/users/${userId}/removal`)) as {
+		blocking_spaces: { space_id: string }[];
+	};
+	await admin.call('delete', `/users/${userId}`, {
+		spaces: removal.blocking_spaces.map(({ space_id }) => ({ space_id, remove: true }))
+	});
 });
 
 /**
@@ -74,15 +46,20 @@ async function freshCode(): Promise<string> {
 	return code(secret, usedStep);
 }
 
-test('sign in with TOTP, navigate, reload, sign out', async ({ page }) => {
-	await page.goto('/ui/documents');
-	await expect(page).toHaveURL(/\/ui\/login\?next=%2Fui%2Fdocuments$/);
-
+/** Signs in on the page of the sign-in, as a person does: the password, then a code. */
+async function signInWithCode(page: Page) {
 	await page.getByLabel('Username').fill(USERNAME);
 	await page.getByLabel('Password').fill(PASSWORD);
 	await page.getByRole('button', { name: 'Sign in' }).click();
 	await page.getByLabel('Six-digit code').fill(await freshCode());
 	await page.getByRole('button', { name: 'Sign in' }).click();
+}
+
+test('sign in with TOTP, navigate, reload, sign out', async ({ page }) => {
+	await page.goto('/ui/documents');
+	await expect(page).toHaveURL(/\/ui\/login\?next=%2Fui%2Fdocuments$/);
+
+	await signInWithCode(page);
 
 	await expect(page).toHaveURL(/\/ui\/documents$/);
 	const nav = page.getByRole('navigation', { name: 'Main navigation' });
@@ -110,11 +87,7 @@ test('sign in with TOTP, navigate, reload, sign out', async ({ page }) => {
 
 test('an ended session leads to the sign-in with the way back', async ({ page, context }) => {
 	await page.goto('/ui/login?next=%2Fui%2Fwebhooks');
-	await page.getByLabel('Username').fill(USERNAME);
-	await page.getByLabel('Password').fill(PASSWORD);
-	await page.getByRole('button', { name: 'Sign in' }).click();
-	await page.getByLabel('Six-digit code').fill(await freshCode());
-	await page.getByRole('button', { name: 'Sign in' }).click();
+	await signInWithCode(page);
 	await expect(page).toHaveURL(/\/ui\/webhooks$/);
 	// The page itself, not a page "not found" at that address.
 	await expect(page.getByRole('heading', { level: 1, name: 'Webhooks' })).toBeVisible();

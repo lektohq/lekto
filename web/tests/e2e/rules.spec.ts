@@ -4,21 +4,12 @@
 // unchanged (no new version), and deleted.
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
+import { expect, type Locator, type Page } from '@playwright/test';
+import { signIn, test } from './fixtures.ts';
 import { watch } from './watch.ts';
-import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 
-const ADMIN = process.env.LEKTO_ADMIN_USERNAME ?? 'admin';
-const ADMIN_PASSWORD = process.env.LEKTO_ADMIN_PASSWORD ?? '';
 const NAME = `e2e-rule-${Date.now()}`;
-const PDF = `%PDF-1.4
-1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
-3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]>>endobj
-trailer<</Root 1 0 R>>
-%%EOF
-% ${NAME}`;
 
-let api: APIRequestContext;
-let csrf = '';
 const created: { contact: string; tag: string; document: string; rule: string } = {
 	contact: '',
 	tag: '',
@@ -26,53 +17,19 @@ const created: { contact: string; tag: string; document: string; rule: string } 
 	rule: ''
 };
 
-async function call(method: 'post' | 'patch' | 'delete', path: string, data?: object) {
-	const response = await api[method](`/api/v1${path}`, {
-		headers: { 'X-CSRF-Token': csrf },
-		data
-	});
-	expect(response.ok(), await response.text()).toBe(true);
-	return response.status() === 204 ? null : await response.json();
-}
-
-test.beforeAll(async ({ playwright, baseURL }) => {
-	test.setTimeout(240_000);
-	api = await playwright.request.newContext({ baseURL });
-	const login = await api.post('/api/v1/auth/login', {
-		data: { username: ADMIN, password: ADMIN_PASSWORD }
-	});
-	expect(login.status(), await login.text()).toBe(200);
-	csrf = ((await login.json()) as { csrf_token: string }).csrf_token;
-	created.contact = (await call('post', '/contacts', { name: `${NAME} contact` })).id;
-	created.tag = (await call('post', '/tags', { name: `${NAME} tag` })).id;
-	const upload = await api.post('/api/v1/documents', {
-		headers: { 'X-CSRF-Token': csrf },
-		multipart: {
-			file: { name: `${NAME}.pdf`, mimeType: 'application/pdf', buffer: Buffer.from(PDF) }
-		}
-	});
-	expect(upload.status(), await upload.text()).toBe(202);
-	created.document = (await upload.json()).id;
-	// Out of processing (green, yellow or red, depending on the services), then the contact.
-	await expect
-		.poll(
-			async () => (await (await api.get(`/api/v1/documents/${created.document}`)).json()).lane,
-			{ timeout: 200_000 }
-		)
-		.not.toBeNull();
-	await call('patch', `/documents/${created.document}`, { contact_id: created.contact });
+test.beforeAll(async ({ admin }) => {
+	created.contact = (await admin.call('post', '/contacts', { name: `${NAME} contact` })).id;
+	created.tag = (await admin.call('post', '/tags', { name: `${NAME} tag` })).id;
+	[created.document] = await admin.uploadProcessed(NAME);
+	await admin.call('patch', `/documents/${created.document}`, { contact_id: created.contact });
 });
 
-test.afterAll(async () => {
-	if (!api) return;
+test.afterAll(async ({ admin }) => {
 	// The rule too, where the test stopped before deleting it.
-	if (created.rule) {
-		await api.delete(`/api/v1/rules/${created.rule}`, { headers: { 'X-CSRF-Token': csrf } });
-	}
-	if (created.document) await call('delete', `/documents/${created.document}`).catch(() => {});
-	if (created.tag) await call('delete', `/tags/${created.tag}`).catch(() => {});
-	if (created.contact) await call('delete', `/contacts/${created.contact}`).catch(() => {});
-	await api.dispose();
+	await admin.discard('/rules', created.rule);
+	await admin.discardDocuments(created.document);
+	await admin.discard('/tags', created.tag);
+	await admin.discard('/contacts', created.contact);
 });
 
 /** Choose `value` in a `Select`: on the desktop a popover of options, each with its value. */
@@ -100,15 +57,7 @@ async function addAction(page: Page, label: string) {
 	await page.getByRole('menuitem', { name: label, exact: true }).click();
 }
 
-async function signIn(page: Page) {
-	await page.goto('/ui/login');
-	await page.getByLabel('Username').fill(ADMIN);
-	await page.getByLabel('Password').fill(ADMIN_PASSWORD);
-	await page.getByRole('button', { name: 'Sign in' }).click();
-	await page.waitForURL('**/ui/');
-}
-
-test('a rule is built, dry-run, applied, changed and deleted', async ({ page }) => {
+test('a rule is built, dry-run, applied, changed and deleted', async ({ page, admin }) => {
 	const problems = watch(page, [
 		{ url: /\/api\/v1\/rules\/[^/]+$/, why: 'the switch the test refuses (404)' }
 	]);
@@ -167,7 +116,7 @@ test('a rule is built, dry-run, applied, changed and deleted', async ({ page }) 
 	await expect(
 		page.getByRole('region', { name: 'Done' }).getByText('1 changed, 0 unchanged, 0 skipped.')
 	).toBeVisible();
-	const document = await (await api.get(`/api/v1/documents/${created.document}`)).json();
+	const document = await admin.call('get', `/documents/${created.document}`);
 	expect(document.tag_ids).toContain(created.tag);
 
 	// Switched on, version 1; a change makes version 2 and switches it off until decided.
