@@ -80,7 +80,14 @@ from lekto.core.domain.master_data import (
     checked_title_pattern,
 )
 from lekto.core.domain.preset_names import NAME_KEYS, Shape, Translate, from_preset, to_preset
-from lekto.core.domain.presets import MEMBERS, TAG_KINDS, PresetKind
+from lekto.core.domain.presets import (
+    DOCUMENT_TYPES,
+    HEADERS,
+    MEMBERS,
+    REQUIRED_DOCUMENT_TYPES,
+    TAG_KINDS,
+    PresetKind,
+)
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.retention_periods import RetentionPeriod, period_from_json, period_to_json
 from lekto.core.domain.rules import (
@@ -112,6 +119,16 @@ names only."""
 
 RULE_DEFINITION = ("priority", "triggers", "date", "conditions", "actions")
 """The keys of a rule read as a whole."""
+TITLE_PATTERN = "title_pattern"
+RETENTION = "retention"
+TEMPLATE = "template"
+ASSIGNMENT = "assignment"
+DATA_TYPE = "data_type"
+SIGNED = "signed"
+PARENT = "parent"
+SCOPE = "scope"
+SPACE = "space"
+DEFINITION = "definition"
 DESCRIPTION = "description"
 """What a thing is for: a setting of types and fields, of the others only for the catalog."""
 
@@ -266,8 +283,8 @@ def canonical(
 
 
 _TEMPLATES: Mapping[PresetKind, str] = {
-    PresetKind.DOCUMENT_TYPE: "title_pattern",
-    PresetKind.FIELD: "template",
+    PresetKind.DOCUMENT_TYPE: TITLE_PATTERN,
+    PresetKind.FIELD: TEMPLATE,
     PresetKind.WEBHOOK: "body_template",
 }
 _ACTION_TEMPLATES: Mapping[str, tuple[str, ...]] = {
@@ -391,41 +408,41 @@ class _Simple(_Spec):
 class _Tags(_Simple):
     def defaults(self, kind: PresetKind) -> JsonObject:
         scope = kind.scope or TagScope.DOCUMENT
-        return {**self.blank, "assignment": scope.assignment.value, "shown": scope.shown}
+        return {**self.blank, ASSIGNMENT: scope.assignment.value, "shown": scope.shown}
 
 
 class _Rules(_Spec):
     shape: Shape = "rule"
-    keys = (*RULE_DEFINITION, "scope", "space_id")
+    keys = (*RULE_DEFINITION, SCOPE, "space_id")
     unit = frozenset(RULE_DEFINITION)
     unit_needed = True
 
     def values(self, item: Rule) -> Values:
-        return {"definition": item.definition, "scope": item.scope, "space": item.space_id}
+        return {DEFINITION: item.definition, SCOPE: item.scope, SPACE: item.space_id}
 
     def read(self, data: JsonObject, name: str) -> Values:
         found: Values = {}
         definition = {key: value for key, value in data.items() if key in self.unit}
         if definition or set(data) <= self.unit:
-            found["definition"] = definition_from_json({**definition, "name": name})
-        if "scope" in data:
-            found["scope"] = _enum(RuleScope)(data["scope"], "scope")
+            found[DEFINITION] = definition_from_json({**definition, "name": name})
+        if SCOPE in data:
+            found[SCOPE] = _enum(RuleScope)(data[SCOPE], "scope")
         if "space_id" in data:
-            found["space"] = _or_none(_id(SpaceId))(data["space_id"], "space")
+            found[SPACE] = _or_none(_id(SpaceId))(data["space_id"], "space")
         return found
 
     def write(self, values: Values) -> JsonObject:
         data: JsonObject = {}
-        definition: RuleDefinition | None = values.get("definition")
+        definition: RuleDefinition | None = values.get(DEFINITION)
         if definition is not None:
             written_ = definition_to_json(definition)
             del written_["name"]
             data.update(written_)
             data.setdefault("date", None)
-        if "scope" in values:
-            data["scope"] = values["scope"].value
-        if "space" in values:
-            space = values["space"]
+        if SCOPE in values:
+            data[SCOPE] = values[SCOPE].value
+        if SPACE in values:
+            space = values[SPACE]
             data["space_id"] = None if space is None else str(space)
         return data
 
@@ -435,7 +452,7 @@ class _Rules(_Spec):
             "triggers": [trigger.value for trigger in sorted(DEFAULT_TRIGGERS)],
             "date": None,
             "conditions": None,
-            "space": None,
+            SPACE: None,
         }
 
 
@@ -692,28 +709,28 @@ def _day_json(value: date | None) -> JsonValue:
 def _document_type(item: DocumentType) -> Values:
     return {
         "description": item.description,
-        "title_pattern": item.title_pattern,
+        TITLE_PATTERN: item.title_pattern,
         "group_ids": tuple(item.group_ids),
         "icon": item.icon,
         "relation_target": item.relation_target,
-        "retention": item.retention,
+        RETENTION: item.retention,
     }
 
 
 def _tag(item: Tag) -> Values:
     return {
         "parent_id": item.parent_id,
-        "assignment": item.assignment,
+        ASSIGNMENT: item.assignment,
         "shown": item.shown,
         "icon": item.icon,
         "color": item.color,
-        "retention": item.retention,
+        RETENTION: item.retention,
     }
 
 
 def _field(item: FieldDefinition) -> Values:
     return {
-        "data_type": item.data_type,
+        DATA_TYPE: item.data_type,
         "document_type_ids": None
         if item.document_type_ids is None
         else tuple(item.document_type_ids),
@@ -721,8 +738,8 @@ def _field(item: FieldDefinition) -> Values:
         "required": item.required,
         "required_document_type_ids": tuple(item.required_types),
         "description": item.description,
-        "assignment": item.assignment,
-        "template": item.template,
+        ASSIGNMENT: item.assignment,
+        TEMPLATE: item.template,
         "position": item.position,
     }
 
@@ -730,8 +747,8 @@ def _field(item: FieldDefinition) -> Values:
 def _webhook(item: Webhook) -> Values:
     return {
         "event_types": tuple(sorted(item.event_types)),
-        "signed": item.encrypted_secret is not None,
-        "headers": item.header_names,
+        SIGNED: item.encrypted_secret is not None,
+        HEADERS: item.header_names,
         "body": item.body,
         "body_template": item.body_template,
         "max_open_tasks": item.max_open_tasks,
@@ -743,19 +760,19 @@ _SPECS: Mapping[PresetKind, _Spec] = {
         "document_type",
         {
             "description": _DESCRIPTION,
-            "title_pattern": _Key(_checked(_or_none(require_text), checked_title_pattern)),
+            TITLE_PATTERN: _Key(_checked(_or_none(require_text), checked_title_pattern)),
             "group_ids": _Key(_checked(_ids(TagId), checked_groups), _write_ids),
             "icon": _ICON,
             "relation_target": _Key(require_bool),
-            "retention": _RETENTION,
+            RETENTION: _RETENTION,
         },
         {
             "description": None,
-            "title_pattern": None,
+            TITLE_PATTERN: None,
             "groups": [],
             "icon": None,
             "relation_target": False,
-            "retention": None,
+            RETENTION: None,
         },
         get=_document_type,
     ),
@@ -764,18 +781,18 @@ _SPECS: Mapping[PresetKind, _Spec] = {
             "tag",
             {
                 "parent_id": _Key(_or_none(_id(TagId)), _write_id),
-                "assignment": _Key(
+                ASSIGNMENT: _Key(
                     _checked(_enum(Assignment), partial(check_tag_assignment, scope)),
                     _write_enum,
                 ),
                 "shown": _Key(require_bool),
                 "icon": _ICON,
                 "color": _Key(_checked(_or_none(require_text), checked_color)),
-                "retention": _Key(
+                RETENTION: _Key(
                     _checked(_retention, partial(check_tag_retention, scope)), _write_retention
                 ),
             },
-            {"parent": None, "icon": None, "color": None, "retention": None},
+            {PARENT: None, "icon": None, "color": None, RETENTION: None},
             get=_tag,
         )
         for scope, kind in TAG_KINDS.items()
@@ -783,42 +800,42 @@ _SPECS: Mapping[PresetKind, _Spec] = {
     PresetKind.FIELD: _Simple(
         "field",
         {
-            "data_type": _Key(_enum(FieldType), _write_enum),
+            DATA_TYPE: _Key(_enum(FieldType), _write_enum),
             "document_type_ids": _Key(_or_none(_ids(DocumentTypeId)), _write_ids),
             "choices": _Key(_checked(require_texts, checked_choices), list),
             "required": _Key(require_bool),
             "required_document_type_ids": _Key(_ids(DocumentTypeId), _write_ids),
             "description": _DESCRIPTION,
-            "assignment": _Key(_enum(Assignment), _write_enum),
-            "template": _Key(_checked(_or_none(require_text), _at_most(MAX_FIELD_TEMPLATE))),
+            ASSIGNMENT: _Key(_enum(Assignment), _write_enum),
+            TEMPLATE: _Key(_checked(_or_none(require_text), _at_most(MAX_FIELD_TEMPLATE))),
             "position": _Key(_checked(require_int, checked_position)),
         },
         {
-            "document_types": None,
+            DOCUMENT_TYPES: None,
             "choices": [],
             "required": False,
-            "required_document_types": [],
+            REQUIRED_DOCUMENT_TYPES: [],
             "description": None,
-            "assignment": Assignment.AUTO.value,
-            "template": None,
+            ASSIGNMENT: Assignment.AUTO.value,
+            TEMPLATE: None,
             "position": 0,
         },
-        always=frozenset({"data_type"}),
+        always=frozenset({DATA_TYPE}),
         get=_field,
     ),
     PresetKind.WEBHOOK: _Simple(
         "webhook",
         {
             "event_types": _Key(_checked(require_texts, validate_event_types), list),
-            "signed": _Key(require_bool),
-            "headers": _Key(_checked(require_texts, validate_header_names), list),
+            SIGNED: _Key(require_bool),
+            HEADERS: _Key(_checked(require_texts, validate_header_names), list),
             "body": _Key(_enum(BodyFormat), _write_enum),
             "body_template": _Key(_checked(_or_none(require_text), _at_most(MAX_BODY_TEMPLATE))),
             "max_open_tasks": _Key(_checked(require_int, validate_open_tasks)),
         },
         {
-            "signed": True,
-            "headers": [],
+            SIGNED: True,
+            HEADERS: [],
             "body": BodyFormat.THIN.value,
             "body_template": None,
             "max_open_tasks": DEFAULT_OPEN_TASKS,

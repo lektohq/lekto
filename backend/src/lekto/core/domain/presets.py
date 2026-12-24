@@ -191,15 +191,18 @@ _THINGS: Mapping[PresetKind, Thing] = {
 }
 
 
+DOCUMENT_TYPES = "document_types"
+REQUIRED_DOCUMENT_TYPES = "required_document_types"
+HEADERS = "headers"
 MEMBERS: Mapping[PresetKind, frozenset[str]] = {
     PresetKind.DOCUMENT_TYPE: frozenset({"groups"}),
-    PresetKind.FIELD: frozenset({"document_types", "required_document_types", "choices"}),
-    PresetKind.WEBHOOK: frozenset({"headers"}),
+    PresetKind.FIELD: frozenset({DOCUMENT_TYPES, REQUIRED_DOCUMENT_TYPES, "choices"}),
+    PresetKind.WEBHOOK: frozenset({HEADERS}),
 }
 """The settings of a kind that are sets of names: joined where two presets hold the same thing,
 and with the one here's where it is overwritten. Missing, a set is empty, but a field without
 `document_types` is one of every type (`ALL_WHEN_MISSING`)."""
-ALL_WHEN_MISSING = frozenset({(PresetKind.FIELD, "document_types")})
+ALL_WHEN_MISSING = frozenset({(PresetKind.FIELD, DOCUMENT_TYPES)})
 
 
 type Key = tuple[PresetKind, str]
