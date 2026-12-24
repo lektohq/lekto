@@ -9,7 +9,8 @@ import httpx2
 import pytest
 
 from lekto.adapters.inbound.rest import PREFIX
-from lekto.adapters.inbound.rest.ui import IMMUTABLE, REVALIDATE, SECURITY_HEADERS
+from lekto.adapters.inbound.rest.headers import UI_HEADERS
+from lekto.adapters.inbound.rest.ui import IMMUTABLE, REVALIDATE
 from tests.unit.adapters.rest.support import api_with
 
 INDEX = "<!doctype html><title>lekto</title>"
@@ -40,7 +41,7 @@ async def client(build: Path) -> AsyncIterator[httpx2.AsyncClient]:
 
 
 def assert_secured(response: httpx2.Response) -> None:
-    for name, value in SECURITY_HEADERS.items():
+    for name, value in UI_HEADERS.items():
         assert response.headers[name] == value
 
 

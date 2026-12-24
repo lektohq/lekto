@@ -21,6 +21,7 @@ from lekto.adapters.inbound.problems import (
     problem,
     problem_responses,
 )
+from lekto.adapters.inbound.rest.headers import PRIVATE_HEADERS
 from lekto.adapters.inbound.rest.upload import MalformedUploadError, UploadTooLargeError
 from lekto.adapters.inbound.schemas import ReasonOut
 from lekto.core.domain.errors import (
@@ -68,16 +69,6 @@ __all__ = [
 ]
 
 log = logging.getLogger(__name__)
-
-
-PRIVATE_HEADERS = {
-    "Cache-Control": "no-store",
-    "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "no-referrer",
-}
-"""What `middleware.NoStore` sets on the API's answers; the answer to an unexpected error, which
-leaves the app past every middleware (Starlette's `ServerErrorMiddleware`), sets it
-itself."""
 
 
 def install(app: FastAPI) -> None:

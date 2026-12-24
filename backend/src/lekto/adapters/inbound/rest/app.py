@@ -67,6 +67,7 @@ from lekto.adapters.inbound.rest.auth import (
 )
 from lekto.adapters.inbound.rest.context import ApiContext
 from lekto.adapters.inbound.rest.events import EventHub
+from lekto.adapters.inbound.rest.headers import NO_FRAMES, NO_REFERRER
 from lekto.adapters.inbound.rest.middleware import Compress, LimitRequestBody, NoStore
 from lekto.adapters.inbound.rest.paths import HEALTH_PATH, LOGIN_PATH, MCP_PATH, PREFIX
 from lekto.adapters.inbound.rest.schemas.documents import ImportedMetadataIn
@@ -418,7 +419,8 @@ def _docs(title: str, *, ui: bool) -> Callable[[Request], Awaitable[HTMLResponse
     """The API documentation (Swagger UI) as FastAPI draws it, with Lekto's owl in the tab instead
     of FastAPI's icon, and its script and style from the web UI, not from a CDN. Its own
     Content-Security-Policy lets only those files and the page's one inline script run. Without
-    the web UI there is no page (404); the description stays at `openapi.json`."""
+    the web UI there is no page (404); the description stays at `openapi.json`. As a public path
+    it gets no `no-referrer` from `NoStore`."""
 
     async def docs(request: Request) -> HTMLResponse:
         if not ui:
@@ -426,7 +428,7 @@ def _docs(title: str, *, ui: bool) -> Callable[[Request], Awaitable[HTMLResponse
                 "The API documentation comes with the web UI. The API's description: "
                 f"{PREFIX}/openapi.json",
                 status_code=404,
-                headers=_DOCS_HEADERS,
+                headers=NO_REFERRER,
             )
         page = get_swagger_ui_html(
             openapi_url=f"{PREFIX}/openapi.json",
@@ -439,19 +441,15 @@ def _docs(title: str, *, ui: bool) -> Callable[[Request], Awaitable[HTMLResponse
             f"'sha256-{base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()}'"
             for script in _INLINE_SCRIPT.findall(bytes(page.body).decode())
         )
-        page.headers.update(_DOCS_HEADERS)
+        page.headers.update(NO_REFERRER)
         page.headers["Content-Security-Policy"] = (
             f"default-src 'none'; script-src 'self' {scripts}; style-src 'self'; "
             "style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; "
-            "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+            f"base-uri 'none'; form-action 'none'; {NO_FRAMES}"
         )
         return page
 
     return docs
-
-
-# The docs are among the public paths, which `NoStore` leaves alone.
-_DOCS_HEADERS = {"Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff"}
 
 
 def close_event_streams(app: FastAPI) -> None:

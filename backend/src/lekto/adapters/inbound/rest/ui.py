@@ -16,16 +16,12 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, RedirectResponse, Response
 from starlette.routing import BaseRoute, Route
 
+from lekto.adapters.inbound.rest.headers import UI_HEADERS
 from lekto.adapters.inbound.rest.problems import problem
 
 UI_PREFIX = "/ui"
 IMMUTABLE = "public, max-age=31536000, immutable"
 REVALIDATE = "no-cache"
-SECURITY_HEADERS = {
-    "Content-Security-Policy": "frame-ancestors 'none'",
-    "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "no-referrer",
-}
 # Files the build writes with a content hash in their name.
 _IMMUTABLE_DIRECTORY = "_app/immutable/"
 # The app's own files; a missing one is an error, not a page.
@@ -113,5 +109,5 @@ def _not_modified(request: Request, response: Response) -> bool:
 
 
 def _secured(response: Response) -> Response:
-    response.headers.update(SECURITY_HEADERS)
+    response.headers.update(UI_HEADERS)
     return response

@@ -10,7 +10,8 @@ from starlette.exceptions import HTTPException
 from starlette.middleware.gzip import DEFAULT_EXCLUDED_CONTENT_TYPES, GZipMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from lekto.adapters.inbound.rest.problems import PRIVATE_HEADERS, problem
+from lekto.adapters.inbound.rest.headers import NOSNIFF, PRIVATE_HEADERS
+from lekto.adapters.inbound.rest.problems import problem
 from lekto.adapters.inbound.schemas import ReasonOut
 from lekto.core.domain.media_types import EML, PDF
 from lekto.core.domain.reasons import ReasonCode, because
@@ -87,12 +88,11 @@ class LimitRequestBody:
 
 
 class NoStore:
-    """Marks every answer below `prefix` `Cache-Control: no-store`,
-    `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`, also errors and
-    redirects. `public` names the paths below the prefix that are not personal (health, the API
-    description): they are only `nosniff`.
-    On `cacheable` paths, a successful answer keeps the `Cache-Control` its route gives (a logo
-    with its version in the URL); every other answer there is marked as well."""
+    """Marks every answer below `prefix` with `PRIVATE_HEADERS`, also errors and redirects.
+    `public` names the paths below the prefix that are not personal (health, the API
+    description): they are only `nosniff`. On `cacheable` paths, a successful answer keeps the
+    `Cache-Control` its route gives (a logo with its version in the URL); every other answer
+    there is marked as well."""
 
     def __init__(
         self,
@@ -118,7 +118,7 @@ class NoStore:
 
             async def unsniffed(message: Message) -> None:
                 if message["type"] == "http.response.start":
-                    MutableHeaders(scope=message)["X-Content-Type-Options"] = "nosniff"
+                    MutableHeaders(scope=message).update(NOSNIFF)
                 await send(message)
 
             await self._app(scope, receive, unsniffed)
