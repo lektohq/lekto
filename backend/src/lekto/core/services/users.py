@@ -10,7 +10,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-auth.md`.
 """
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
@@ -344,87 +344,72 @@ class UserService:
             user = (await uow.users.get(id)).require_undeleted()
             if user.is_active_admin:
                 await keep_an_admin(uow, user)
-            blocking = await _blocking(uow, id)
-            spaces = {space.id: space for _, space in blocking}
-            unknown = sorted(set(chosen) - set(spaces), key=str)
-            if unknown:
-                raise ValidationError(f"spaces: {unknown[0]} does not stop deleting the user")
-            if open_ := [item for item, _ in blocking if item.id not in chosen]:
-                raise UserDeletionBlockedError(tuple(open_))
-            leaving = {
-                space.id
-                for space in await uow.spaces.list_accessible(id)
-                if space.personal_of == id
-            }
-            leaving |= {key for key, item in chosen.items() if item.how is not Settle.EDITOR}
             now = self._clock.now()
-            for item, space in blocking:
-                settlement = chosen[item.id]
-                if settlement.how not in item.choices:
-                    raise ValidationError(
-                        f"spaces: '{space.name}' cannot be settled by {settlement.how.value}"
-                    )
-                if settlement.move_to is not None:
-                    target = await _move_target(uow, settlement.move_to, leaving)
-                    for document in await _documents_in(uow, space.id):
-                        await move_by_person(
-                            uow,
-                            document,
-                            space,
-                            target,
-                            by=admin,
-                            now=now,
-                            rules=self._rules,
-                            prepared=prepared.get(document.id),
-                        )
-                    # Those in the trash go along, unseen: no one hears of them there.
-                    for document in await _trash_in(uow, space.id):
-                        document.move_to(target.id, now, by_person=True)
-                        document.pull_events()
-                        await uow.documents.update(document)
-                elif settlement.editor is not None:
-                    editor = await uow.users.find(settlement.editor)
-                    if editor is None or not editor.active or editor.id == id:
-                        raise NotFoundError("user", settlement.editor)
-                    space.set_member(editor.id, SpaceRole.EDIT)
-                    await uow.spaces.update(space)
-            for space in await uow.spaces.list_accessible(id):
-                if space.id not in leaving:
-                    space.remove_member(id)
-                    await uow.spaces.update(space)
-            for space_id in sorted(leaving, key=str):
-                gone = await uow.spaces.get(space_id)
-                await uow.spaces.remove(space_id)
-                await disable_rules(
-                    uow,
-                    now,
-                    because(ReasonCode.RULE_DISABLED_PERSONAL_SPACE, user=user.username)
-                    if gone.personal_of == id
-                    else because(ReasonCode.RULE_DISABLED_DELETED, kind="space", name=gone.name),
-                    refers_to(lambda refs: refs.spaces, space_id),
-                )
-                await pause_intake_rules_into(uow, now, space_id)
-            await pause_intake_rules_of_person(uow, now, id)
-            await drop_fallbacks_of_person(uow, now, user)
-            await uow.rules.remove_applications_by(id)
-            await remove_webhooks(uow, await uow.webhooks.list_for_owner(id), now)
-            await uow.lenses.remove_for_owner(id)
-            await uow.sessions.remove_for_user(id)
-            await uow.api_tokens.remove_for_user(id)
-            await uow.known_devices.remove_for_user(id)
-            await uow.push_devices.remove_for_user(id)
-            await uow.push_preferences.remove_for_user(id)
-            await uow.external_identities.remove_for_user(id)
-            await uow.credentials.remove(id)
-            await uow.inbox.remove_for_user(id)
-            await uow.bulk_operations.remove_for_user(id)
-            if await uow.profiles.find(id) is not None:
-                await uow.profiles.remove(id)
-            await uow.contacts.remove_identifiers_of(id)
+            leaving = await self._settle_spaces(uow, user, chosen, prepared, by=admin, now=now)
+            await _remove_spaces(uow, user, leaving, now)
+            await _remove_belongings(uow, user, now)
             user.delete(now)
             await uow.users.update(user)
             await uow.commit()
         log.info("user deleted", extra={"user_id": str(id)})
+
+    async def _settle_spaces(
+        self,
+        uow: UnitOfWork,
+        user: User,
+        chosen: Mapping[SpaceId, Settlement],
+        prepared: Mapping[DocumentId, Prepared],
+        *,
+        by: User,
+        now: datetime,
+    ) -> set[SpaceId]:
+        """Settle the spaces that stop deleting `user` as `chosen` says, each with a decision
+        (`delete_user`): what is moved is moved, who edits instead edits; the spaces that go with
+        the user, empty now."""
+        blocking = await _blocking(uow, user.id)
+        spaces = {space.id: space for _, space in blocking}
+        unknown = sorted(set(chosen) - set(spaces), key=str)
+        if unknown:
+            raise ValidationError(f"spaces: {unknown[0]} does not stop deleting the user")
+        if open_ := [item for item, _ in blocking if item.id not in chosen]:
+            raise UserDeletionBlockedError(tuple(open_))
+        leaving = {
+            space.id
+            for space in await uow.spaces.list_accessible(user.id)
+            if space.personal_of == user.id
+        }
+        leaving |= {key for key, item in chosen.items() if item.how is not Settle.EDITOR}
+        for item, space in blocking:
+            settlement = chosen[item.id]
+            if settlement.how not in item.choices:
+                raise ValidationError(
+                    f"spaces: '{space.name}' cannot be settled by {settlement.how.value}"
+                )
+            if settlement.move_to is not None:
+                target = await _move_target(uow, settlement.move_to, leaving)
+                for document in await _documents_in(uow, space.id):
+                    await move_by_person(
+                        uow,
+                        document,
+                        space,
+                        target,
+                        by=by,
+                        now=now,
+                        rules=self._rules,
+                        prepared=prepared.get(document.id),
+                    )
+                # Those in the trash go along, unseen: no one hears of them there.
+                for document in await _trash_in(uow, space.id):
+                    document.move_to(target.id, now, by_person=True)
+                    document.pull_events()
+                    await uow.documents.update(document)
+            elif settlement.editor is not None:
+                editor = await uow.users.find(settlement.editor)
+                if editor is None or not editor.active or editor.id == user.id:
+                    raise NotFoundError("user", settlement.editor)
+                space.set_member(editor.id, SpaceRole.EDIT)
+                await uow.spaces.update(space)
+        return leaving
 
     async def restore(self, actor: Actor, id: UserId) -> User:
         """Admins only: bring a deleted user back, inactive, with the role `user` (also a deleted
@@ -517,6 +502,53 @@ async def add_user(
     await uow.users.add(user)
     await uow.spaces.add(Space.create_personal(user=user.id, now=user.created_at))
     return user
+
+
+async def _remove_spaces(
+    uow: UnitOfWork, user: User, leaving: Collection[SpaceId], now: datetime
+) -> None:
+    """Take `user` out of every space, and the spaces `leaving` away with their rules; what files
+    into one of them, or names the user, is disabled or paused."""
+    for space in await uow.spaces.list_accessible(user.id):
+        if space.id not in leaving:
+            space.remove_member(user.id)
+            await uow.spaces.update(space)
+    for space_id in sorted(leaving, key=str):
+        gone = await uow.spaces.get(space_id)
+        await uow.spaces.remove(space_id)
+        await disable_rules(
+            uow,
+            now,
+            because(ReasonCode.RULE_DISABLED_PERSONAL_SPACE, user=user.username)
+            if gone.personal_of == user.id
+            else because(ReasonCode.RULE_DISABLED_DELETED, kind="space", name=gone.name),
+            refers_to(lambda refs: refs.spaces, space_id),
+        )
+        await pause_intake_rules_into(uow, now, space_id)
+    await pause_intake_rules_of_person(uow, now, user.id)
+    await drop_fallbacks_of_person(uow, now, user)
+
+
+async def _remove_belongings(uow: UnitOfWork, user: User, now: datetime) -> None:
+    """Delete what is the user's own besides their spaces: what they made for themselves, what
+    they started, their ways in, and what is known of them. The user's row stays (`User.delete`),
+    so the database removes none of it."""
+    id = user.id
+    await uow.rules.remove_applications_by(id)
+    await remove_webhooks(uow, await uow.webhooks.list_for_owner(id), now)
+    await uow.lenses.remove_for_owner(id)
+    await uow.sessions.remove_for_user(id)
+    await uow.api_tokens.remove_for_user(id)
+    await uow.known_devices.remove_for_user(id)
+    await uow.push_devices.remove_for_user(id)
+    await uow.push_preferences.remove_for_user(id)
+    await uow.external_identities.remove_for_user(id)
+    await uow.credentials.remove(id)
+    await uow.inbox.remove_for_user(id)
+    await uow.bulk_operations.remove_for_user(id)
+    if await uow.profiles.find(id) is not None:
+        await uow.profiles.remove(id)
+    await uow.contacts.remove_identifiers_of(id)
 
 
 async def _blocking(uow: UnitOfWork, id: UserId) -> list[tuple[BlockingSpace, Space]]:
