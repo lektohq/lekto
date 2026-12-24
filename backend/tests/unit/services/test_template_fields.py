@@ -11,7 +11,7 @@ from decimal import Decimal
 import pytest
 
 from lekto.adapters.outbound.memory.event_bus import MemoryEventBus
-from lekto.core.domain.classification import CHECKS, FieldCheck, checks_to_json, field_key
+from lekto.core.domain.classification import CHECKS, checks_to_json, field_key
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import (
     ConflictError,
@@ -22,8 +22,8 @@ from lekto.core.domain.events import DocumentUpdated
 from lekto.core.domain.fields import FieldDefinition, FieldType, FieldValue
 from lekto.core.domain.ids import ContactId, DocumentTypeId, FieldId, SpaceId
 from lekto.core.domain.master_data import Assignment
-from lekto.core.domain.pipeline import TEMPLATE_FIELDS, Lane, Node, NodeRun, Outcome
-from lekto.core.domain.reasons import ReasonCode, written
+from lekto.core.domain.pipeline import TEMPLATE_FIELDS, Lane, Node, NodeRun
+from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.rules import (
     AddTags,
@@ -40,6 +40,7 @@ from lekto.core.services._access import field_definitions
 from lekto.core.services.relations import RelationService
 from lekto.core.services.template_fields import SUBSCRIBER
 from tests import builders
+from tests.builders import sure, unsure
 from tests.unit.services.rules_support import Classifies, RuleWorld, all_of, definition
 from tests.unit.services.support import World, node_run
 
@@ -454,13 +455,8 @@ async def test_switching_a_field_the_model_reads_counts_the_values_of_people(set
     await setup.change(before, notiz=Decimal(7))
     async with setup.world.uow() as uow:
         for document, value in ((before, None), (read, "1")):
-            check = FieldCheck(
-                field=field_key(created.id),
-                outcome=Outcome.OK if value else Outcome.UNCERTAIN,
-                confidence=1.0,
-                value=value,
-                reasons=() if value else (written("not found"),),
-            )
+            key = field_key(created.id)
+            check = sure(key, value) if value else unsure(key)
             looked = node_run(document, Node.FIELDS, {CHECKS: checks_to_json([check])}, why="")
             await uow.processing_log.append(replace(looked, run=2))
         await uow.commit()

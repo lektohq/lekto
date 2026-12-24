@@ -5,21 +5,21 @@ from functools import partial
 from typing import Any
 
 from lekto.core.domain.classification import (
+    CONTACT,
     KNOWN,
     NEIGHBOUR_DOCUMENT,
     NEIGHBOURS,
     Candidate,
     CandidateSource,
-    FieldCheck,
     checks_to_json,
 )
 from lekto.core.domain.documents import Document
-from lekto.core.domain.pipeline import Node, NodeRun, Outcome
-from lekto.core.domain.reasons import written
+from lekto.core.domain.pipeline import Node, NodeRun
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role, User
 from tests import builders
+from tests.builders import unsure
 from tests.unit.services.support import World, node_run
 
 _run = partial(node_run, why="contact")
@@ -46,13 +46,8 @@ async def _scene(world: World) -> tuple[User, User, Document, Document, Document
         of=2,
         documents=(str(private.id), str(common.id)),
     )
-    check = FieldCheck(
-        field="contact",
-        outcome=Outcome.UNCERTAIN,
-        confidence=0.5,
-        reasons=(written("unsure"),),
-        candidates=(Candidate(value=None, label="Dr. Private", sources=(sources,)),),
-    )
+    candidate = Candidate(value=None, label="Dr. Private", sources=(sources,))
+    check = unsure(CONTACT, candidates=(candidate,))
     async with world.uow() as uow:
         for document in (private, common, new):
             await uow.documents.add(document)

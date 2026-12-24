@@ -14,7 +14,7 @@ import pytest
 
 from lekto.adapters.outbound.memory.facts import MemoryDocumentFactRepository
 from lekto.adapters.outbound.memory.master_data import MemoryContactRepository
-from lekto.core.domain.classification import CONTACT, FieldCheck, checks_to_json
+from lekto.core.domain.classification import CONTACT, FieldCheck
 from lekto.core.domain.classification import DOCUMENT_TYPE as TYPE
 from lekto.core.domain.document_facts import DocumentFact, rejected
 from lekto.core.domain.documents import Document, DocumentChanges
@@ -22,7 +22,7 @@ from lekto.core.domain.identifiers import Identifier, IdentifierKind, Identifier
 from lekto.core.domain.ids import DocumentId, new_id
 from lekto.core.domain.jobs import JobStatus
 from lekto.core.domain.pipeline import REJUDGE, Lane, Node, NodeResult, Outcome, ProcessingStatus
-from lekto.core.domain.reasons import Reason, ReasonCode, because
+from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import AskWebhook, Trigger
 from lekto.core.domain.users import Role, User
@@ -31,7 +31,7 @@ from lekto.core.services.master_data import replace_learned_identifiers
 from lekto.core.services.pipeline import PipelineService
 from lekto.core.services.profiles import ContactNumber, ProfileChanges, ProfileService
 from tests import builders
-from tests.builders import NOW, incoming, queued_jobs
+from tests.builders import NOW, checked, incoming, queued_jobs
 from tests.unit.domain.facts_support import fact
 from tests.unit.services.flows import answer_task, arrive, run_due, sent_to
 from tests.unit.services.rules_support import add_tags, channel_api, definition, rule_world
@@ -53,15 +53,10 @@ class Proposes:
         name = document.original_filename
         self.runs[name] += 1
         checks = [new(field, proposed) for field, proposed in self.names[name].items()]
-        reasons: tuple[Reason, ...] = (
-            (because(ReasonCode.NOTHING_RECOGNISED),) if name in self.red else checks[0].reasons
-        )
-        return NodeResult(
-            outcome=Outcome.FAILED if name in self.red else Outcome.UNCERTAIN,
-            reasons=reasons,
-            model_version="fake-llm 1",
-            output={"fields": checks_to_json(checks)},
-        )
+        if name not in self.red:
+            return checked(*checks)
+        nothing = (because(ReasonCode.NOTHING_RECOGNISED),)
+        return checked(*checks, outcome=Outcome.FAILED, reasons=nothing)
 
 
 class Sure:
@@ -72,7 +67,7 @@ class Sure:
 
     async def run(self, document: Document) -> NodeResult:
         self.runs[document.original_filename] += 1
-        return NodeResult(outcome=Outcome.OK, model_version="fake-llm 1", output={"fields": []})
+        return checked()
 
 
 def new(field: str, name: str) -> FieldCheck:

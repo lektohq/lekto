@@ -11,7 +11,14 @@ from uuid import UUID
 
 import pytest
 
-from lekto.core.domain.classification import FieldCheck, checks_to_json, field_key
+from lekto.core.domain.classification import (
+    CONTACT,
+    DOCUMENT_DATE,
+    DOCUMENT_TYPE,
+    TAGS,
+    FieldCheck,
+    field_key,
+)
 from lekto.core.domain.documents import UNSET, Document, DocumentChanges, Unset
 from lekto.core.domain.errors import (
     InvalidTransitionError,
@@ -24,7 +31,7 @@ from lekto.core.domain.events import DocumentConfirmed, DocumentFiled, DocumentM
 from lekto.core.domain.fields import FieldDefinition, FieldType, Money
 from lekto.core.domain.ids import ContactId, DocumentId, SpaceId, UserId
 from lekto.core.domain.inbox import Confirmation
-from lekto.core.domain.json_value import JsonValue
+from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.master_data import Assignment, Contact, DocumentType
 from lekto.core.domain.pipeline import PERSON, Lane, Node, NodeResult, Outcome, ProcessingStatus
 from lekto.core.domain.reasons import ReasonCode, because, written
@@ -35,10 +42,9 @@ from lekto.core.services.inbox import OpenNode, decide, field_checks
 from lekto.core.services.pipeline import MetadataResult, PipelineService
 from lekto.core.services.relating import RELATE_JOB
 from tests import builders
-from tests.builders import FAILED, NOW, Returns, document, incoming
+from tests.builders import FAILED, NOW, Returns, checked, document, incoming, sure, unsure
 from tests.unit.services.support import World
 
-UNSURE = "not shown in the text"
 OK = NodeResult(outcome=Outcome.OK)
 DOCUMENT = document(UserId(UUID(int=1)), SpaceId(UUID(int=2)))
 
@@ -53,47 +59,13 @@ class Scene:
 
 
 def classified(contact: Contact) -> NodeResult:
-    checks = [
-        FieldCheck(
-            field="contact",
-            outcome=Outcome.UNCERTAIN,
-            confidence=0.8,
-            reasons=(written("similar"),),
-            proposed="Stadtwerk",
-            suggestion=str(contact.id),
-        ),
-        FieldCheck(field="tags", outcome=Outcome.OK, confidence=1, value=[]),
-        FieldCheck(
-            field="document_date",
-            outcome=Outcome.UNCERTAIN,
-            confidence=0,
-            reasons=(written(UNSURE),),
-        ),
-    ]
-    return NodeResult(
-        outcome=Outcome.UNCERTAIN,
-        reasons=(written("contact, document_date"),),
-        model_version="fake-llm 1",
-        input={"truncated": True},
-        output={"fields": checks_to_json(checks)},
-    )
+    similar = unsure(CONTACT, str(contact.id), proposed="Stadtwerk", confidence=0.8)
+    return checked(similar, sure(TAGS, []), unsure(DOCUMENT_DATE), input={"truncated": True})
 
 
 def extracted(amount: FieldDefinition) -> NodeResult:
-    check = FieldCheck(
-        field=field_key(amount.id),
-        outcome=Outcome.UNCERTAIN,
-        confidence=0,
-        reasons=(written(UNSURE),),
-        proposed={"amount": "84.20", "currency": "EUR"},
-        suggestion={"amount": "84.20", "currency": "EUR"},
-    )
-    return NodeResult(
-        outcome=Outcome.UNCERTAIN,
-        reasons=(written("Betrag"),),
-        model_version="fake-llm 1",
-        output={"fields": checks_to_json([check])},
-    )
+    read: JsonObject = {"amount": "84.20", "currency": "EUR"}
+    return checked(unsure(field_key(amount.id), read, proposed=read))
 
 
 async def scene(world: World) -> Scene:
@@ -520,25 +492,6 @@ class Typed:
         return view.document
 
 
-def unsure(field: str, suggestion: JsonValue = None) -> FieldCheck:
-    return FieldCheck(
-        field=field,
-        outcome=Outcome.UNCERTAIN,
-        confidence=0.5,
-        reasons=(written(UNSURE),),
-        suggestion=suggestion,
-    )
-
-
-def asking(*checks: FieldCheck) -> NodeResult:
-    return NodeResult(
-        outcome=Outcome.UNCERTAIN if checks else Outcome.OK,
-        reasons=tuple(written(check.field) for check in checks),
-        model_version="fake-llm 1",
-        output={"fields": checks_to_json(list(checks))},
-    )
-
-
 async def typed(
     world: World,
     holds: str | None,
@@ -571,7 +524,7 @@ async def typed(
         for definition in fields.values():
             await uow.fields.add(definition)
         await uow.commit()
-    judged = asking(
+    judged = checked(
         unsure("document_date", "2026-03-31"),
         *([] if suggested is None else [unsure("document_type", str(types[suggested].id))]),
     )
@@ -585,8 +538,8 @@ async def typed(
         {
             Node.PARSE: Returns(parsed),
             Node.JUDGE: Returns(MetadataResult(judged, DocumentChanges(document_type_id=held))),
-            Node.FIELDS: Returns(asking(*opened)),
-            Node.APPLY_RULES: Returns(asking(*rules_ask)),
+            Node.FIELDS: Returns(checked(*opened)),
+            Node.APPLY_RULES: Returns(checked(*rules_ask)),
         }
     )
     received = await pipeline.receive(
@@ -878,14 +831,10 @@ async def test_a_red_document_can_be_taken_over(world: World) -> None:
 
 def recognised_nothing() -> NodeResult:
     """The judge's result where no signal recognised anything: red, with its checks open."""
-    checks = [
-        FieldCheck(field=name, outcome=Outcome.UNCERTAIN, confidence=0, reasons=(written(UNSURE),))
-        for name in ("contact", "document_type", "document_date")
-    ]
-    return NodeResult(
+    return checked(
+        *(unsure(name) for name in (CONTACT, DOCUMENT_TYPE, DOCUMENT_DATE)),
         outcome=Outcome.FAILED,
         reasons=(because(ReasonCode.NOTHING_RECOGNISED),),
-        output={"fields": checks_to_json(checks)},
     )
 
 

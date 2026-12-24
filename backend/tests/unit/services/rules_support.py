@@ -8,14 +8,20 @@ from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from typing import Any
 
-from lekto.core.domain.classification import FieldCheck, checks_to_json
+from lekto.core.domain.classification import (
+    CONTACT,
+    DOCUMENT_TYPE,
+    TAGS,
+    TITLE,
+    TOPIC,
+)
 from lekto.core.domain.documents import Channel, Document, DocumentChanges
 from lekto.core.domain.errors import PatternTimeoutError, ValidationError
 from lekto.core.domain.fields import FieldDefinition, FieldType
 from lekto.core.domain.ids import ContactId, DocumentTypeId, SpaceId, TagId
-from lekto.core.domain.json_value import JsonObject, JsonValue
+from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.master_data import Contact, DocumentType, Tag
-from lekto.core.domain.pipeline import Node, NodeResult, NodeRun, Outcome
+from lekto.core.domain.pipeline import Node, NodeRun
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import (
     Action,
@@ -39,7 +45,7 @@ from lekto.core.services.rules import RuleService
 from lekto.core.services.rules.retroactive import RuleApplicationService
 from lekto.core.services.users import UserService
 from tests import builders
-from tests.builders import incoming
+from tests.builders import checked, incoming, sure
 from tests.unit.services.support import World
 
 MAX_TEXT = builders.DEFAULT_SETTINGS.rule_max_text
@@ -95,38 +101,19 @@ class Classifies:
         self.topic = topic
 
     async def run(self, document: Document) -> MetadataResult:
-        checks: list[FieldCheck] = []
+        checks = []
         changes = DocumentChanges()
         if self.contact is not None:
-            checks.append(
-                FieldCheck(
-                    field="contact", outcome=Outcome.OK, confidence=0.9, value=str(self.contact)
-                )
-            )
+            checks.append(sure(CONTACT, str(self.contact), confidence=0.9))
             changes = DocumentChanges(contact_id=self.contact)
         if self.document_type is not None:
-            checks.append(
-                FieldCheck(
-                    field="document_type",
-                    outcome=Outcome.OK,
-                    confidence=0.9,
-                    value=str(self.document_type),
-                )
-            )
+            checks.append(sure(DOCUMENT_TYPE, str(self.document_type), confidence=0.9))
             changes = replace(changes, document_type_id=self.document_type)
         if self.topic is not None:
-            checks.append(
-                FieldCheck(field="topic", outcome=Outcome.OK, confidence=1, value=str(self.topic))
-            )
+            checks.append(sure(TOPIC, str(self.topic)))
             changes = replace(changes, topic_id=self.topic)
-        tags: list[JsonValue] = [str(tag) for tag in sorted(self.tags)]
-        checks.append(FieldCheck(field="tags", outcome=Outcome.OK, confidence=0.9, value=tags))
-        result = NodeResult(
-            outcome=Outcome.OK,
-            model_version="fake-llm 1",
-            output={"fields": checks_to_json(checks)},
-        )
-        return MetadataResult(result, changes, add_tags=self.tags)
+        checks.append(sure(TAGS, [str(tag) for tag in sorted(self.tags)], confidence=0.9))
+        return MetadataResult(checked(*checks), changes, add_tags=self.tags)
 
 
 class Titles:
@@ -136,16 +123,7 @@ class Titles:
         self.title = title
 
     async def run(self, document: Document) -> MetadataResult:
-        check = FieldCheck(field="title", outcome=Outcome.OK, confidence=1, value=self.title)
-        result = NodeResult(
-            outcome=Outcome.OK,
-            model_version="fake-llm 1",
-            output={"fields": checks_to_json([check])},
-        )
-        return MetadataResult(result, DocumentChanges(title=self.title))
-
-
-# --- rule definitions ---------------------------------------------------------------------------
+        return MetadataResult(checked(sure(TITLE, self.title)), DocumentChanges(title=self.title))
 
 
 def all_of(*items: Condition | Group[Condition], negate: bool = False) -> Group[Condition]:

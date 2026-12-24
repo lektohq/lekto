@@ -34,6 +34,7 @@ from lekto.composition.container import (
     webhook_policy_of,
 )
 from lekto.composition.settings import Settings
+from lekto.core.domain.classification import CHECKS, FieldCheck, checks_to_json, node_reasons
 from lekto.core.domain.documents import Document, Sha256
 from lekto.core.domain.fields import FieldDefinition, FieldType
 from lekto.core.domain.folder_intake import FolderOrigin
@@ -52,6 +53,7 @@ from lekto.core.domain.ids import (
     new_id,
 )
 from lekto.core.domain.jobs import Job, JobState
+from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.mail_intake import MailOrigin, OriginRole
 from lekto.core.domain.master_data import Contact, DocumentType, Tag
 from lekto.core.domain.pipeline import Lane, Node, NodeResult, NodeRun, Outcome
@@ -351,6 +353,35 @@ def processed(
     result = run_pipeline(document(owner, in_space, content=content), results)
     result.pull_events()
     return result
+
+
+def sure(field: str, value: JsonValue, **fields: Any) -> FieldCheck:
+    """A check that found `value` for `field`."""
+    values: dict[str, Any] = {"outcome": Outcome.OK, "confidence": 1.0, "value": value}
+    return FieldCheck(field=field, **{**values, **fields})
+
+
+def unsure(field: str, suggestion: JsonValue = None, **fields: Any) -> FieldCheck:
+    """A check that leaves `field` to a person."""
+    values: dict[str, Any] = {
+        "outcome": Outcome.UNCERTAIN,
+        "confidence": 0.5,
+        "reasons": (written("unsure"),),
+        "suggestion": suggestion,
+    }
+    return FieldCheck(field=field, **{**values, **fields})
+
+
+def checked(*checks: FieldCheck, **fields: Any) -> NodeResult:
+    """What a node gives with `checks`: uncertain by the reasons of those that are open."""
+    uncertain = [check for check in checks if not check.ok]
+    values: dict[str, Any] = {
+        "outcome": Outcome.UNCERTAIN if uncertain else Outcome.OK,
+        "reasons": node_reasons(uncertain),
+        "model_version": "fake-llm 1",
+        "output": {CHECKS: checks_to_json(list(checks))},
+    }
+    return NodeResult(**{**values, **fields})
 
 
 def _id_of(document: Document | DocumentId) -> DocumentId:

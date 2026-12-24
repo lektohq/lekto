@@ -7,8 +7,8 @@ from dataclasses import replace
 
 import pytest
 
-from lekto.core.domain.classification import FieldCheck, checks_to_json, field_key
-from lekto.core.domain.documents import Document, DocumentChanges
+from lekto.core.domain.classification import CONTACT, field_key
+from lekto.core.domain.documents import DocumentChanges
 from lekto.core.domain.fields import FieldType
 from lekto.core.domain.ids import DocumentId, SpaceId, new_id
 from lekto.core.domain.json_value import JsonObject
@@ -23,15 +23,14 @@ from lekto.core.domain.pipeline import (
     NodeRun,
     Outcome,
 )
-from lekto.core.domain.reasons import ReasonCode, because, written
+from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rule_planner import Note, NoteKind
 from lekto.core.domain.rules import ForceReview, RemoveTags, SetSpace, Trigger
 from lekto.core.domain.spaces import SpaceRole
-from lekto.core.services.pipeline import MetadataResult
 from lekto.core.services.rules.running import values_of_person
 from tests import builders
-from tests.builders import FAILED, document
+from tests.builders import FAILED, Returns, checked, document, sure, unsure
 from tests.unit.services.rules_support import (
     channel_api,
     contact_is,
@@ -44,22 +43,6 @@ from tests.unit.services.support import World
 
 CHANGE = (Trigger.CHANGE,)
 INGEST = (Trigger.INGEST,)
-
-
-class UnsureOfTheContact:
-    """Classification that leaves the contact open: the document waits in the inbox."""
-
-    async def run(self, document: Document) -> MetadataResult:
-        check = FieldCheck(
-            field="contact", outcome=Outcome.UNCERTAIN, confidence=0.2, reasons=(written("unsure"),)
-        )
-        result = NodeResult(
-            outcome=Outcome.UNCERTAIN,
-            reasons=(written("contact: unsure"),),
-            model_version="fake-llm 1",
-            output={"fields": checks_to_json([check])},
-        )
-        return MetadataResult(result, DocumentChanges())
 
 
 async def test_a_space_chosen_on_upload_stays(world: World) -> None:
@@ -140,7 +123,7 @@ async def test_a_review_the_confirmation_sets_off_still_holds_the_document(
     owner = await world.user()
     acme = await r.contact("ACME")
     await r.personal_rule(owner, definition("ACME", contact_is(acme.id), ForceReview("check")))
-    pipeline = r.pipeline(UnsureOfTheContact())
+    pipeline = r.pipeline(Returns(checked(unsure(CONTACT))))
     received = await pipeline.receive(Actor(owner.id), incoming_pdf(), filename="a.pdf")
     await world.drain(pipeline)
     assert (await r.stored(received)).lane is Lane.YELLOW
@@ -200,15 +183,8 @@ def person(version: str = RULES_CHANGE, *, run: int = 1, rule: str | None = None
 
 
 def model(value: str, *, ok: bool = True, run: int = 2, failed: bool = False) -> NodeRun:
-    check = FieldCheck(
-        field=KEY,
-        outcome=Outcome.OK if ok else Outcome.UNCERTAIN,
-        confidence=1.0,
-        value=value if ok else None,
-        suggestion=None if ok else value,
-        reasons=() if ok else (written("unsure"),),
-    )
-    made = entry(Node.FIELDS, "fake-llm 1", run, {"fields": checks_to_json([check])})
+    check = sure(KEY, value) if ok else unsure(KEY, value)
+    made = builders.node_run(DocumentId(new_id()), Node.FIELDS, checked(check), run=run)
     return replace(made, result=FAILED) if failed else made
 
 

@@ -11,8 +11,6 @@ from lekto.core.domain.classification import (
     TAGS,
     Candidate,
     CandidateSource,
-    FieldCheck,
-    checks_to_json,
 )
 from lekto.core.domain.document_facts import DocumentFact, FactOrigin
 from lekto.core.domain.documents import Document, DocumentChanges
@@ -20,14 +18,13 @@ from lekto.core.domain.first_runs import FACTS, RELATIONS, Decision, FieldVerdic
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import SpaceId
 from lekto.core.domain.master_data import Assignment, Contact
-from lekto.core.domain.pipeline import Lane, Node, NodeResult, Outcome
-from lekto.core.domain.reasons import written
+from lekto.core.domain.pipeline import Lane, Node
 from lekto.core.domain.relations import RelationState
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.users import User
 from lekto.core.services.pipeline import MetadataResult, PipelineService
 from tests import builders
-from tests.builders import NOW, Returns, incoming
+from tests.builders import NOW, Returns, checked, incoming, sure, unsure
 from tests.unit.services.support import World
 
 PDF = b"%PDF-1.7\n%%EOF\n"
@@ -61,42 +58,14 @@ def judged(
         ),
     )
     checks = [
-        FieldCheck(
-            field=CONTACT,
-            outcome=Outcome.OK,
-            confidence=0.9,
-            value=str(named.id),
-            candidates=candidates,
-        ),
-        FieldCheck(field=TAGS, outcome=Outcome.OK, confidence=1, value=[]),
-        FieldCheck(field=DOCUMENT_DATE, outcome=Outcome.OK, confidence=1, value=DATE.isoformat())
-        if sure_date
-        else FieldCheck(
-            field=DOCUMENT_DATE,
-            outcome=Outcome.UNCERTAIN,
-            confidence=0,
-            reasons=(written("no date"),),
-        ),
+        sure(CONTACT, str(named.id), confidence=0.9, candidates=candidates),
+        sure(TAGS, []),
+        sure(DOCUMENT_DATE, DATE.isoformat()) if sure_date else unsure(DOCUMENT_DATE),
     ]
     if space_suggestion is not None:
-        checks.append(
-            FieldCheck(
-                field=SPACE,
-                outcome=Outcome.UNCERTAIN,
-                confidence=0.5,
-                reasons=(written("space"),),
-                suggestion=str(space_suggestion),
-            )
-        )
-    uncertain = [check.field for check in checks if not check.ok]
-    result = NodeResult(
-        outcome=Outcome.UNCERTAIN if uncertain else Outcome.OK,
-        reasons=tuple(written(name) for name in uncertain),
-        model_version="fake-llm 1",
-        output={"fields": checks_to_json(checks)},
-    )
+        checks.append(unsure(SPACE, str(space_suggestion)))
     changes = DocumentChanges(contact_id=named.id, document_date=DATE if sure_date else None)
-    return MetadataResult(result, changes)
+    return MetadataResult(checked(*checks), changes)
 
 
 async def scene(world: World, *, sure_date: bool, space_suggestion: SpaceId | None = None) -> Scene:
