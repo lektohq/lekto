@@ -423,7 +423,7 @@ describe('RelationsCard', () => {
 		const slip = {
 			...accepted.refers_to[0],
 			document: other('contract', 'Arbeitsvertrag'),
-			evidence: { kind: 'target', date: '2027-02-01' },
+			evidence: { kind: 'target', fact_kind: null, value: null, date: '2027-02-01' },
 			changeable: false
 		};
 		serve(() => ({ ...accepted, refers_to: [slip], editable: false }));

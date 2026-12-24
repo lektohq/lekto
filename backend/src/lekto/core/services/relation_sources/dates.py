@@ -7,9 +7,8 @@ from typing import ClassVar
 
 from lekto.core.domain.document_facts import FactCriterion
 from lekto.core.domain.identifiers import DATING_KINDS
-from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.periods import Period
-from lekto.core.domain.relations import EvidenceKind, RelationState
+from lekto.core.domain.relations import EvidenceKind, LetterDateEvidence, RelationState
 from lekto.core.ports.repository import DocumentFilter
 from lekto.core.ports.unit_of_work import UnitOfWork
 from lekto.core.services.relation_sources import base
@@ -38,21 +37,21 @@ class Dates:
                 )
                 if item.id != document.id
             ]
-            evidence: JsonObject = {"kind": self.evidence.value, "date": fact.value}
+            evidence = LetterDateEvidence(day)
             state = RelationState.SET if len(dated) == 1 else RelationState.SUGGESTED
             found += [Found(item, state, evidence) for item in dated]
         if document.document_date is not None:
-            day_value = document.document_date.isoformat()
             same_day = await uow.documents.query(
                 DocumentFilter(contacts=contact, document_dates=Period.day(document.document_date)),
                 limit=base.LIMIT,
             )
-            evidence = {"kind": self.evidence.value, "date": day_value}
+            evidence = LetterDateEvidence(document.document_date)
             state = RelationState.SET if len(same_day) <= 1 else RelationState.SUGGESTED
             for kind in DATING_KINDS:
                 referring = await uow.documents.query(
                     DocumentFilter(
-                        contacts=contact, facts=(FactCriterion(kind=kind, value=day_value),)
+                        contacts=contact,
+                        facts=(FactCriterion(kind=kind, value=document.document_date.isoformat()),),
                     ),
                     limit=base.LIMIT,
                 )

@@ -15,8 +15,7 @@ from lekto.core.domain.document_facts import DocumentFact, FactCriterion, Holder
 from lekto.core.domain.documents import Document
 from lekto.core.domain.identifiers import PERSON_ONLY_KINDS, TARGET_KINDS, IdentifierKind
 from lekto.core.domain.ids import DocumentId, DocumentTypeId
-from lekto.core.domain.json_value import JsonObject
-from lekto.core.domain.relations import EvidenceKind, RelationState, age
+from lekto.core.domain.relations import Evidence, EvidenceKind, RelationState, age
 from lekto.core.ports.repository import DocumentFilter
 from lekto.core.ports.unit_of_work import UnitOfWork
 
@@ -30,7 +29,7 @@ class Found:
 
     other: Document
     state: RelationState
-    evidence: JsonObject
+    evidence: Evidence
 
 
 @dataclass(frozen=True)

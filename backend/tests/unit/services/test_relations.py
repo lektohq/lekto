@@ -10,8 +10,9 @@ import pytest
 from lekto.core.domain.documents import DocumentChanges
 from lekto.core.domain.errors import ConflictError, NotFoundError, PermissionDeniedError
 from lekto.core.domain.first_runs import RELATIONS, Verdict
+from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import DocumentId
-from lekto.core.domain.relations import RelationState
+from lekto.core.domain.relations import FactEvidence, RelationState
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.services.relations import Direction
@@ -77,7 +78,7 @@ async def test_a_suggestion_is_accepted_or_rejected_for_good(world: World) -> No
                 builders.relation(
                     newer,
                     invoice,
-                    evidence={"kind": "fact", "fact_kind": "invoice_number", "value": "4711"},
+                    evidence=FactEvidence(IdentifierKind.INVOICE_NUMBER, "4711"),
                 )
             )
         await uow.commit()

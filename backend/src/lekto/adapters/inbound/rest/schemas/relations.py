@@ -1,14 +1,27 @@
 """The relations between documents (`GET /documents/{id}/relations`)."""
 
 from datetime import date, datetime
-from typing import Any
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from lekto.adapters.inbound.schemas import RequestBody
-from lekto.core.domain.relations import RelationOrigin, RelationState
+from lekto.core.domain.identifiers import IdentifierKind
+from lekto.core.domain.relations import (
+    Evidence,
+    EvidenceKind,
+    FactEvidence,
+    LetterDateEvidence,
+    MailEvidence,
+    PeriodEvidence,
+    RelationOrigin,
+    RelationState,
+    TargetEvidence,
+)
 from lekto.core.services.relations import DocumentRelations, Related
+
+_Date = date  # for a field named `date`
 
 
 class RelatedDocumentOut(BaseModel):
@@ -27,15 +40,87 @@ class RelatedDocumentOut(BaseModel):
     )
 
 
+class MailEvidenceOut(BaseModel):
+    """One mail brought both documents."""
+
+    kind: Literal[EvidenceKind.MAIL]
+    message_id: str | None
+    subject: str
+
+
+class FactEvidenceOut(BaseModel):
+    """Both carry the same number of one matter: an invoice, order or file number."""
+
+    kind: Literal[EvidenceKind.FACT]
+    fact_kind: IdentifierKind
+    value: str = Field(description="The number as it is printed.")
+
+
+class TargetEvidenceOut(BaseModel):
+    """Both are about the same contract, policy, meter, account or employment."""
+
+    kind: Literal[EvidenceKind.TARGET]
+    fact_kind: IdentifierKind | None = Field(
+        description="The kind of the number both carry; null without one."
+    )
+    value: str | None = Field(description="The number as it is printed; null without one.")
+    date: _Date | None = Field(
+        description="Without a number: the document date of the target in force."
+    )
+
+
+class PeriodEvidenceOut(BaseModel):
+    """Both cover the same period."""
+
+    kind: Literal[EvidenceKind.PERIOD]
+    field_id: UUID = Field(description="The field of type `period`.")
+    period: str = Field(description="The period as a field's value has it.", examples=["2026-09"])
+
+
+class LetterDateEvidenceOut(BaseModel):
+    """One answers the other's letter of that day."""
+
+    kind: Literal[EvidenceKind.LETTER_DATE]
+    date: _Date
+
+
+EvidenceOut = Annotated[
+    MailEvidenceOut
+    | FactEvidenceOut
+    | TargetEvidenceOut
+    | PeriodEvidenceOut
+    | LetterDateEvidenceOut,
+    Field(discriminator="kind"),
+]
+
+
+def evidence_out(evidence: Evidence | None) -> EvidenceOut | None:
+    match evidence:
+        case None:
+            return None
+        case MailEvidence(message_id, subject):
+            return MailEvidenceOut(kind=EvidenceKind.MAIL, message_id=message_id, subject=subject)
+        case FactEvidence(fact_kind, value):
+            return FactEvidenceOut(kind=EvidenceKind.FACT, fact_kind=fact_kind, value=value)
+        case TargetEvidence(number, since):
+            return TargetEvidenceOut(
+                kind=EvidenceKind.TARGET,
+                fact_kind=None if number is None else number.fact_kind,
+                value=None if number is None else number.value,
+                date=since,
+            )
+        case PeriodEvidence(field_id, period):
+            return PeriodEvidenceOut(kind=EvidenceKind.PERIOD, field_id=field_id, period=period)
+        case LetterDateEvidence(day):
+            return LetterDateEvidenceOut(kind=EvidenceKind.LETTER_DATE, date=day)
+
+
 class RelatedOut(BaseModel):
     document: RelatedDocumentOut
     origin: RelationOrigin = Field(description="`person` set it, `lekto` recognised it.")
     state: RelationState = Field(description="`set`, or `suggested` (a person decides).")
-    evidence: dict[str, Any] = Field(
-        description=(
-            "What Lekto had: `kind` of the source (`fact`, `period`, ...) and its values; "
-            "empty for a person's."
-        )
+    evidence: EvidenceOut | None = Field(
+        description="What Lekto had, by its `kind`; null for a person's."
     )
     created_at: datetime
     decided_at: datetime | None = Field(description="When a person last decided it.")
@@ -59,7 +144,7 @@ class RelatedOut(BaseModel):
             ),
             origin=relation.origin,
             state=relation.state,
-            evidence=dict(relation.evidence),
+            evidence=evidence_out(relation.evidence),
             created_at=relation.created_at,
             decided_at=relation.decided_at,
             changeable=item.changeable,

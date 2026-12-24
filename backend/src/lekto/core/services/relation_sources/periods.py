@@ -8,9 +8,8 @@ from typing import ClassVar
 
 from lekto.core.domain.documents import Document
 from lekto.core.domain.ids import DocumentTypeId
-from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.periods import Period
-from lekto.core.domain.relations import EvidenceKind, RelationState
+from lekto.core.domain.relations import EvidenceKind, PeriodEvidence, RelationState
 from lekto.core.ports.repository import DocumentFilter
 from lekto.core.ports.unit_of_work import UnitOfWork
 from lekto.core.services.relation_sources import base
@@ -50,11 +49,7 @@ class Periods:
             ]
             facts = await kept_of(uow, same)
             same = [item for item in same if not apart(seen.kept, facts[item.id])]
-            evidence: JsonObject = {
-                "kind": self.evidence.value,
-                "field_id": str(field),
-                "period": period.notation,
-            }
+            evidence = PeriodEvidence(field, period.notation)
             by_type: dict[DocumentTypeId, list[Document]] = {}
             for item in same:
                 kind = item.document_type_id

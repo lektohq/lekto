@@ -33,6 +33,7 @@ from lekto.core.domain.relations import (
     Relation,
     RelationOrigin,
     RelationState,
+    evidence_to_json,
     ordered,
 )
 from lekto.core.ports.unit_of_work import UnitOfWork
@@ -49,7 +50,7 @@ RELATE_JOB = JobKind.PIPELINE_RELATE
 contact, type, date, fields or facts, and for every document (`lekto relate`); payload: the
 document id. Processing and log stay as they are."""
 
-TAKING_OVER = frozenset(source.evidence.value for source in SOURCES if source.takes_over)
+TAKING_OVER = frozenset(source.evidence for source in SOURCES if source.takes_over)
 """The kinds of evidence of the sources that relate a star to its centre."""
 
 
@@ -114,12 +115,12 @@ async def relate(uow: UnitOfWork, document: Document, now: datetime, *, zone: Zo
             and relation.state is not RelationState.REJECTED
             and other not in others
             # One of a mail holds once made.
-            and relation.evidence.get("kind") != EvidenceKind.MAIL
+            and relation.evidence_kind is not EvidenceKind.MAIL
             and not await _keeps(uow, other, document.id, zone)
         ):
             await uow.document_relations.remove(relation.newer, relation.older)
             dropped.append(relation)
-            if relation.evidence.get("kind") in TAKING_OVER:
+            if relation.evidence_kind in TAKING_OVER:
                 # The document is no longer the centre (the first of a matter, the target in
                 # force: its date, contact or number corrected): the other relates to the one
                 # that is now.
@@ -164,7 +165,7 @@ async def _taken_over(uow: UnitOfWork, seen: Seen, candidates: list[Found]) -> l
     document, zone = seen.document, seen.zone
     dropped: list[Relation] = []
     for item in candidates:
-        kind = item.evidence.get("kind")
+        kind = item.evidence.kind
         if kind not in TAKING_OVER or seen.age(item.other) < seen.age(document):
             continue
         for relation in await uow.document_relations.of_document(item.other.id):
@@ -174,7 +175,7 @@ async def _taken_over(uow: UnitOfWork, seen: Seen, candidates: list[Found]) -> l
                 and relation.origin is RelationOrigin.LEKTO
                 and relation.decided_at is None
                 and relation.state is not RelationState.REJECTED
-                and relation.evidence.get("kind") == kind
+                and relation.evidence_kind is kind
                 and not await _keeps(uow, item.other.id, other, zone)
                 and not await _keeps(uow, other, item.other.id, zone)
             ):
@@ -238,7 +239,7 @@ def relation_json(relation: Relation, document: DocumentId) -> JsonObject:
             Direction.REFERS_TO if relation.newer == document else Direction.REFERRED_BY
         ).value,
         "state": relation.state.value,
-        "evidence": dict(relation.evidence),
+        "evidence": evidence_to_json(relation.evidence),
     }
 
 

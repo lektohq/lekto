@@ -43396,6 +43396,31 @@
           }
         ]
       },
+      "FactEvidenceOut": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "fact",
+            "title": "Kind"
+          },
+          "fact_kind": {
+            "$ref": "#/components/schemas/IdentifierKind"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value",
+            "description": "The number as it is printed."
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "fact_kind",
+          "value"
+        ],
+        "title": "FactEvidenceOut",
+        "description": "Both carry the same number of one matter: an invoice, order or file number."
+      },
       "FactFilterBody": {
         "properties": {
           "kind": {
@@ -49298,6 +49323,27 @@
         "title": "LensSort",
         "description": "The sort of a lens: by relevance (only with words), or a key of the documents list,\ndescending with a `-`; `field` sorts by `Lens.sort_field_id` (not with words)."
       },
+      "LetterDateEvidenceOut": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "letter_date",
+            "title": "Kind"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "date"
+        ],
+        "title": "LetterDateEvidenceOut",
+        "description": "One answers the other's letter of that day."
+      },
       "LinkOut": {
         "properties": {
           "issuer": {
@@ -50200,6 +50246,38 @@
           "op"
         ],
         "title": "MailConditionBody"
+      },
+      "MailEvidenceOut": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "mail",
+            "title": "Kind"
+          },
+          "message_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Id"
+          },
+          "subject": {
+            "type": "string",
+            "title": "Subject"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "message_id",
+          "subject"
+        ],
+        "title": "MailEvidenceOut",
+        "description": "One mail brought both documents."
       },
       "MailField": {
         "type": "string",
@@ -53657,6 +53735,37 @@
         "title": "Period",
         "description": "The period the numbers cover, up to now: 30 days, the current month and the eleven\nbefore it, or all time."
       },
+      "PeriodEvidenceOut": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "period",
+            "title": "Kind"
+          },
+          "field_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Field Id",
+            "description": "The field of type `period`."
+          },
+          "period": {
+            "type": "string",
+            "title": "Period",
+            "description": "The period as a field's value has it.",
+            "examples": [
+              "2026-09"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "field_id",
+          "period"
+        ],
+        "title": "PeriodEvidenceOut",
+        "description": "Both cover the same period."
+      },
       "PeriodValue": {
         "properties": {
           "start": {
@@ -56319,10 +56428,42 @@
             "description": "`set`, or `suggested` (a person decides)."
           },
           "evidence": {
-            "additionalProperties": true,
-            "type": "object",
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/MailEvidenceOut"
+                  },
+                  {
+                    "$ref": "#/components/schemas/FactEvidenceOut"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TargetEvidenceOut"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PeriodEvidenceOut"
+                  },
+                  {
+                    "$ref": "#/components/schemas/LetterDateEvidenceOut"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "kind",
+                  "mapping": {
+                    "fact": "#/components/schemas/FactEvidenceOut",
+                    "letter_date": "#/components/schemas/LetterDateEvidenceOut",
+                    "mail": "#/components/schemas/MailEvidenceOut",
+                    "period": "#/components/schemas/PeriodEvidenceOut",
+                    "target": "#/components/schemas/TargetEvidenceOut"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Evidence",
-            "description": "What Lekto had: `kind` of the source (`fact`, `period`, ...) and its values; empty for a person's."
+            "description": "What Lekto had, by its `kind`; null for a person's."
           },
           "created_at": {
             "type": "string",
@@ -60814,6 +60955,60 @@
         ],
         "title": "TallyOut",
         "description": "How a measure fared against the decisions at the contacts."
+      },
+      "TargetEvidenceOut": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "target",
+            "title": "Kind"
+          },
+          "fact_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentifierKind"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The kind of the number both carry; null without one."
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value",
+            "description": "The number as it is printed; null without one."
+          },
+          "date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date",
+            "description": "Without a number: the document date of the target in force."
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "fact_kind",
+          "value",
+          "date"
+        ],
+        "title": "TargetEvidenceOut",
+        "description": "Both are about the same contract, policy, meter, account or employment."
       },
       "TemplatePreviewIn": {
         "properties": {

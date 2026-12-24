@@ -72,7 +72,13 @@ from lekto.core.domain.profiles import Profile
 from lekto.core.domain.progress import ProgressStatus
 from lekto.core.domain.proposals import Proposal, ProposalKind, ProposalStatus
 from lekto.core.domain.reasons import ReasonCode, because, written
-from lekto.core.domain.relations import Relation, RelationOrigin, RelationState, ordered
+from lekto.core.domain.relations import (
+    FactEvidence,
+    Relation,
+    RelationOrigin,
+    RelationState,
+    ordered,
+)
 from lekto.core.domain.releases import Release, UpdateCheck
 from lekto.core.domain.resubmission import Resubmission
 from lekto.core.domain.retention import KEPT_FOR_GOOD, Retention, RetentionOrigin
@@ -1818,42 +1824,33 @@ class UnitOfWorkContract:
             await uow.document_versions.add(replace(second, document_id=other.id, number=1))
             await uow.commit()
 
-    async def test_versions_relations_and_the_log_are_copies(
-        self, uow_factory: UnitOfWorkFactory
-    ) -> None:
+    async def test_versions_and_the_log_are_copies(self, uow_factory: UnitOfWorkFactory) -> None:
         """What a unit hands over or gets back is its own: changing it after the write or the
         read changes nothing stored."""
         owner, space = await owner_with_space(uow_factory)
-        newer, older = builders.processed(owner, space), builders.processed(owner, space)
-        version = builders.version(newer, detail={"pages": 1})
-        relation = builders.relation(newer, older, evidence={"kind": "mail"})
+        document = builders.processed(owner, space)
+        version = builders.version(document, detail={"pages": 1})
         run = builders.node_run(
-            newer, Node.RECEIVE, NodeResult(outcome=Outcome.OK, output={"pages": 1})
+            document, Node.RECEIVE, NodeResult(outcome=Outcome.OK, output={"pages": 1})
         )
 
-        def change(version: DocumentVersion, relation: Relation, run: NodeRun) -> None:
+        def change(version: DocumentVersion, run: NodeRun) -> None:
             version.detail["pages"] = 9
-            relation.evidence["kind"] = "changed"
             run.result.output["pages"] = 9
 
         async with uow_factory() as uow:
-            for document in (newer, older):
-                await uow.documents.add(document)
+            await uow.documents.add(document)
             await uow.document_versions.add(version)
-            await uow.document_relations.put(relation)
             await uow.processing_log.append(run)
-            change(version, relation, run)
+            change(version, run)
             await uow.commit()
         for _ in range(2):
             async with uow_factory() as uow:
-                (stored_version,) = await uow.document_versions.of_document(newer.id)
-                stored_relation = await uow.document_relations.find(newer.id, older.id)
-                (stored_run,) = await uow.processing_log.list_for(newer.id)
+                (stored_version,) = await uow.document_versions.of_document(document.id)
+                (stored_run,) = await uow.processing_log.list_for(document.id)
                 assert stored_version.detail == {"pages": 1}
-                assert stored_relation is not None
-                assert stored_relation.evidence == {"kind": "mail"}
                 assert stored_run.result.output == {"pages": 1}
-                change(stored_version, stored_relation, stored_run)
+                change(stored_version, stored_run)
                 await uow.commit()
 
     async def test_a_version_moves_to_another_document(
@@ -1894,7 +1891,7 @@ class UnitOfWorkContract:
         relation = builders.relation(
             reminder,
             invoice,
-            evidence={"kind": "fact", "fact_kind": "invoice_number", "value": "4711"},
+            evidence=FactEvidence(IdentifierKind.INVOICE_NUMBER, "4711"),
         )
         async with uow_factory() as uow:
             for document in (invoice, reminder, other):

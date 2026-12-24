@@ -25,7 +25,7 @@ describe('DocumentFacts', () => {
 						},
 						origin: 'person',
 						state: 'set',
-						evidence: {},
+						evidence: null,
 						created_at: '2026-11-20T10:00:00Z',
 						decided_at: '2026-11-20T10:00:00Z',
 						changeable: true

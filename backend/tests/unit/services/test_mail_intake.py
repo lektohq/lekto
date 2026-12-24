@@ -57,6 +57,7 @@ from lekto.core.domain.mail_traits import FlagColor, Importance, MailMarks
 from lekto.core.domain.master_data import DocumentType
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.reasons import ReasonCode, because
+from lekto.core.domain.relations import EvidenceKind
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import Condition, ConditionField, Operator
 from lekto.core.domain.spaces import SpaceRole
@@ -523,7 +524,7 @@ async def test_the_documents_of_a_mail_relate_and_stay_related(world: World) -> 
         frozenset((cover, pdf)),
         frozenset((cover, inner)),
     }
-    assert {relation.evidence["kind"] for relation in made.made} == {"mail"}
+    assert {relation.evidence_kind for relation in made.made} == {EvidenceKind.MAIL}
     async with world.uow() as uow:
         again = await relate(uow, await uow.documents.get(pdf), world.clock.now(), zone=world.zone)
         await uow.commit()

@@ -7229,6 +7229,23 @@ export interface components {
 			at_contact: boolean;
 		};
 		/**
+		 * FactEvidenceOut
+		 * @description Both carry the same number of one matter: an invoice, order or file number.
+		 */
+		FactEvidenceOut: {
+			/**
+			 * @description discriminator enum property added by openapi-typescript
+			 * @enum {string}
+			 */
+			kind: 'fact';
+			fact_kind: components['schemas']['IdentifierKind'];
+			/**
+			 * Value
+			 * @description The number as it is printed.
+			 */
+			value: string;
+		};
+		/**
 		 * FactFilterBody
 		 * @description A fact the documents have: of `kind`, with the value of `ref` (from
 		 *     `POST /identifiers/refs`); with no `ref` any value.
@@ -10018,6 +10035,22 @@ export interface components {
 			| 'field'
 			| '-field';
 		/**
+		 * LetterDateEvidenceOut
+		 * @description One answers the other's letter of that day.
+		 */
+		LetterDateEvidenceOut: {
+			/**
+			 * @description discriminator enum property added by openapi-typescript
+			 * @enum {string}
+			 */
+			kind: 'letter_date';
+			/**
+			 * Date
+			 * Format: date
+			 */
+			date: string;
+		};
+		/**
 		 * LinkOut
 		 * @description A link to an account at the identity provider.
 		 */
@@ -10444,6 +10477,21 @@ export interface components {
 			op: components['schemas']['MailOperator'];
 			/** Value */
 			value?: string | null;
+		};
+		/**
+		 * MailEvidenceOut
+		 * @description One mail brought both documents.
+		 */
+		MailEvidenceOut: {
+			/**
+			 * @description discriminator enum property added by openapi-typescript
+			 * @enum {string}
+			 */
+			kind: 'mail';
+			/** Message Id */
+			message_id: string | null;
+			/** Subject */
+			subject: string;
 		};
 		/**
 		 * MailField
@@ -12089,6 +12137,29 @@ export interface components {
 		 * @enum {string}
 		 */
 		Period: '30d' | '12m' | 'all';
+		/**
+		 * PeriodEvidenceOut
+		 * @description Both cover the same period.
+		 */
+		PeriodEvidenceOut: {
+			/**
+			 * @description discriminator enum property added by openapi-typescript
+			 * @enum {string}
+			 */
+			kind: 'period';
+			/**
+			 * Field Id
+			 * Format: uuid
+			 * @description The field of type `period`.
+			 */
+			field_id: string;
+			/**
+			 * Period
+			 * @description The period as a field's value has it.
+			 * @example 2026-09
+			 */
+			period: string;
+		};
 		/** PeriodValue */
 		PeriodValue: {
 			/**
@@ -13823,11 +13894,17 @@ export interface components {
 			state: components['schemas']['RelationState'];
 			/**
 			 * Evidence
-			 * @description What Lekto had: `kind` of the source (`fact`, `period`, ...) and its values; empty for a person's.
+			 * @description What Lekto had, by its `kind`; null for a person's.
 			 */
-			evidence: {
-				[key: string]: unknown;
-			};
+			evidence:
+				| (
+						| components['schemas']['MailEvidenceOut']
+						| components['schemas']['FactEvidenceOut']
+						| components['schemas']['TargetEvidenceOut']
+						| components['schemas']['PeriodEvidenceOut']
+						| components['schemas']['LetterDateEvidenceOut']
+				  )
+				| null;
 			/**
 			 * Created At
 			 * Format: date-time
@@ -15944,6 +16021,29 @@ export interface components {
 			 * @description Read before its kind had a holder (`read-facts` sets it).
 			 */
 			unread: number;
+		};
+		/**
+		 * TargetEvidenceOut
+		 * @description Both are about the same contract, policy, meter, account or employment.
+		 */
+		TargetEvidenceOut: {
+			/**
+			 * @description discriminator enum property added by openapi-typescript
+			 * @enum {string}
+			 */
+			kind: 'target';
+			/** @description The kind of the number both carry; null without one. */
+			fact_kind: components['schemas']['IdentifierKind'] | null;
+			/**
+			 * Value
+			 * @description The number as it is printed; null without one.
+			 */
+			value: string | null;
+			/**
+			 * Date
+			 * @description Without a number: the document date of the target in force.
+			 */
+			date: string | null;
 		};
 		/**
 		 * TemplatePreviewIn

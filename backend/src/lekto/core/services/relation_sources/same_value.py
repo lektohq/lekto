@@ -10,8 +10,7 @@ from typing import ClassVar
 from lekto.core.domain.document_facts import DocumentFact, FactCriterion
 from lekto.core.domain.documents import Document
 from lekto.core.domain.identifiers import Capability, kinds_with
-from lekto.core.domain.json_value import JsonObject
-from lekto.core.domain.relations import EvidenceKind, RelationState
+from lekto.core.domain.relations import EvidenceKind, FactEvidence, RelationState
 from lekto.core.ports.repository import DocumentFilter
 from lekto.core.ports.unit_of_work import UnitOfWork
 from lekto.core.services.relation_sources import base
@@ -37,11 +36,7 @@ class SameValue:
         for fact in seen.kept:
             if fact.kind not in LINKING_KINDS or sum(c.isdigit() for c in fact.value) < LINK_DIGITS:
                 continue
-            evidence: JsonObject = {
-                "kind": self.evidence.value,
-                "fact_kind": fact.kind.value,
-                "value": fact.shown,
-            }
+            evidence = FactEvidence(fact.kind, fact.shown)
             shared = await base.with_fact(uow, document, fact.kind, fact.value)
             # As many as the limit: no matter.
             if len(shared) >= base.LIMIT:
