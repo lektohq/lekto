@@ -254,21 +254,32 @@ export interface Mark {
 	pinned: boolean;
 }
 
+/** The marks of one thing at its `places`. */
+export function marksAt(
+	places: readonly Pick<Place, 'page' | 'boxes'>[] | null | undefined,
+	mark: Pick<Mark, 'key' | 'label'> & Partial<Pick<Mark, 'derived' | 'pinned'>>
+): Mark[] {
+	return (places ?? []).map(({ page, boxes }) => ({
+		derived: false,
+		pinned: false,
+		...mark,
+		page,
+		boxes
+	}));
+}
+
 export function marksOf(
 	key: string,
 	label: string,
 	check: Check,
 	{ pinned = false }: { pinned?: boolean } = {}
 ): Mark[] {
-	const derived = provenance(check) === 'derived';
-	return (check.locations ?? []).map((place) => ({
+	return marksAt(check.locations, {
 		key,
 		label,
-		page: place.page,
-		boxes: place.boxes,
-		derived,
+		derived: provenance(check) === 'derived',
 		pinned
-	}));
+	});
 }
 
 export interface Neighbours {
@@ -389,6 +400,10 @@ export const INBOX_PLACES_MAX = 1000;
 /** How long the viewer may take to lay out its pages once shown: a place is revealed again
  * after each of these waits, in milliseconds. */
 export const REVEAL_WAITS = [300, 900, 1800] as const;
+
+/** How long the Beam waits before it scrolls to a place, in milliseconds: who pages through the
+ * documents or the places quickly scrolls to none on the way. */
+export const BEAM_REVEAL_WAIT = 120;
 
 /** Reveals that wait for the viewer's layout. `soon` drops the ones of before; `drop` drops
  * all, when another document opens or the page is left. */

@@ -30,11 +30,17 @@
 	import * as Sheet from '#lib/components/ui/sheet/index.ts';
 	import { documentHref } from '#lib/candidates.ts';
 	import { fieldLabel } from '#lib/describe.ts';
-	import { inboxDocument, listDocument, marksOf, type Mark } from '#lib/document-view.ts';
+	import {
+		inboxDocument,
+		listDocument,
+		marksOf,
+		type Mark,
+		marksAt,
+		BEAM_REVEAL_WAIT
+	} from '#lib/document-view.ts';
 	import { describeError } from '#lib/errors.ts';
 	import { formatDate, formatNumber } from '#lib/i18n.ts';
 	import { kindLabel } from '#lib/identifiers.ts';
-	import { fieldId } from '#lib/review.ts';
 	import { latest } from '#lib/latest.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { jumpTo } from '#lib/way-back.ts';
@@ -274,14 +280,6 @@
 		return value.length > 24 ? `${value.slice(0, 23)}…` : value;
 	}
 
-	/** A field's name, as the document view names it. */
-	function fieldName(field: string): string {
-		const custom = fieldId(field);
-		return custom
-			? (fields?.find((entry) => entry.id === custom)?.name ?? field)
-			: fieldLabel(field, null);
-	}
-
 	const place = $derived.by(() => {
 		if (!id) return null;
 		if (own?.place) return own.place;
@@ -293,49 +291,38 @@
 		if (beam?.source?.kind === 'review') {
 			if (!own) return [];
 			return own.checks.flatMap((check, index) =>
-				marksOf(check.field, fieldName(check.field), check, { pinned: index === 0 })
+				marksOf(check.field, fieldLabel(check.field, { fields: fields ?? [] }), check, {
+					pinned: index === 0
+				})
 			);
 		}
 		if (beam?.source?.kind === 'rule') {
 			if (!own) return [];
 			return own.hits.flatMap((hit, index) =>
 				hit.occurrences.flatMap((occurrence, place) =>
-					occurrence.locations.map((location) => ({
+					marksAt(occurrence.locations, {
 						key: `hit-${index}-${place}`,
 						label: place === 0 ? shortened(hit.value) : '',
-						page: location.page,
-						boxes: location.boxes,
-						derived: false,
 						pinned: index === 0 && place === 0
-					}))
+					})
 				)
 			);
 		}
 		if (beam?.source?.kind === 'search') {
 			if (!own?.search) return [];
 			return own.search.occurrences.flatMap((occurrence, index) =>
-				occurrence.locations.map((location) => ({
-					key: `word-${index}`,
-					label: '',
-					page: location.page,
-					boxes: location.boxes,
-					derived: false,
-					pinned: occurrence.own
-				}))
+				marksAt(occurrence.locations, { key: `word-${index}`, label: '', pinned: occurrence.own })
 			);
 		}
 		const source = beam?.source;
 		if (!place || !source) return [];
 		const kind = kindLabel(source.identifier);
 		return place.occurrences.flatMap((occurrence, index) =>
-			occurrence.locations.map((location) => ({
+			marksAt(occurrence.locations, {
 				key: `place-${index}`,
 				label: occurrence.own ? kind : '',
-				page: location.page,
-				boxes: location.boxes,
-				derived: false,
 				pinned: occurrence.own
-			}))
+			})
 		);
 	});
 
@@ -347,7 +334,7 @@
 			occurrence?.locations[0] ?? (first ? { page: first.page, boxes: first.boxes } : undefined);
 		if (!target || !images || document?.id !== asked) return;
 		const shown = images;
-		const timer = setTimeout(() => shown.reveal(target), 120);
+		const timer = setTimeout(() => shown.reveal(target), BEAM_REVEAL_WAIT);
 		return () => clearTimeout(timer);
 	});
 
@@ -361,7 +348,7 @@
 		const shown = partPages;
 		const first = beam?.page ?? 1;
 		if (!part || !shown || first <= 1) return;
-		const timer = setTimeout(() => shown.reveal({ page: first, boxes: [] }), 120);
+		const timer = setTimeout(() => shown.reveal({ page: first, boxes: [] }), BEAM_REVEAL_WAIT);
 		return () => clearTimeout(timer);
 	});
 

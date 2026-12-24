@@ -58,7 +58,8 @@
 		type View,
 		hasArchive,
 		viewHref,
-		viewOf
+		viewOf,
+		marksAt
 	} from '#lib/document-view.ts';
 	import { describeLoad, reportError } from '#lib/errors.ts';
 	import { coalesced } from '#lib/coalesce.ts';
@@ -265,14 +266,13 @@
 
 	/** Show a code where it stands: the details on `place`, every place of the code marked. */
 	async function showCode(code: CodeFacts, place: CodePlace) {
-		codeMarks = code.places.map((each) => ({
-			key: `code:${each.page}`,
-			label: code.format,
-			page: each.page,
-			boxes: each.boxes,
-			derived: false,
-			pinned: each.page === place.page
-		}));
+		codeMarks = code.places.flatMap((each) =>
+			marksAt([each], {
+				key: `code:${each.page}`,
+				label: code.format,
+				pinned: each.page === place.page
+			})
+		);
 		side = 'left';
 		await show({ ...view, left: 'pages' });
 		// The viewer lays its pages out after it is shown.

@@ -62,10 +62,7 @@
 	});
 
 	/** What a person changed, by its name; a field by the field's. */
-	const label = (part: string) =>
-		part.startsWith('field:')
-			? (fields.find((entry) => `field:${entry.id}` === part)?.name ?? part)
-			: fieldLabel(part, null);
+	const label = (part: string) => fieldLabel(part, { fields });
 	const last = $derived(latest?.[0]?.computed_at ?? null);
 	const stats = $derived([
 		{ value: counts ? formatNumber(counts.valued) : '–', label: m.computed_with_value() },
