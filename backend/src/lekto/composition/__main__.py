@@ -1,7 +1,12 @@
-"""`lekto [--env-file FILE] [--config FILE] [check | migrate | check-schema | api | worker |
-evaluate | evaluate-search | reindex | render-pages | read-facts | relate | fetch-logos |
-reparse | train | calibrate | vapid-key | presets check DIR]`, the command line of Lekto
-(`[project.scripts]`; also `python -m lekto.composition`).
+"""`lekto [--env-file FILE] [--config FILE] [COMMAND]`, the command line of Lekto
+(`[project.scripts]`; also `python -m lekto.composition`). What the commands do:
+`docs/run/commands.md`; for developers `api`, `worker` (each until SIGTERM or SIGINT, only with a
+`LEKTO_ROLE` that has it) and the evaluations (`evaluation/README.md`).
+
+`COMMANDS` holds what each runs, `HELP` its line in the help, `_parser` its options, which follow
+the command; without one it is `check`. `_run` runs the work of a command that ends by itself and
+turns its outcome into the exit status, `_queue` makes a command that only queues jobs for the
+worker.
 
 The settings come from the `LEKTO_` environment variables, in the image from the container's
 environment, and below them from the configuration file `LEKTO_CONFIG_FILE` or `--config FILE`
@@ -10,66 +15,9 @@ instead (`env_file`), for the development instance in the devcontainer. As root,
 stops (in the image: `lekto-run lekto ...` runs it as `PUID:PGID`), unless `PUID=0` says root is
 meant.
 
-- `check [--environment]` (default): validate the configuration and print it without secrets;
-  with `--environment`, also the values the image's scripts go by (`IMAGE_SETTINGS`) as
-  `NAME=value` lines on stdout, as Lekto reads them (`init-lekto` hands them on).
-- `migrate`: validate, then bring the configured database to the newest schema. Run before the
-  API and the worker start (in the image: `init-migrations`).
-- `check-schema [--wait SECONDS]`: exit 0 if the database is at the newest schema of this
-  version, otherwise 1; with `--wait`, keep looking for that long while it is older or not
-  reachable. Never changes the database. The worker's start in the image waits with it for the
-  API container's migration.
-- `api`: serve the REST API until SIGTERM or SIGINT. Only with `LEKTO_ROLE` `all` or `api`.
-- `worker`: run the worker service until SIGTERM or SIGINT. Only with `LEKTO_ROLE` `all` or
-  `worker`.
-- `evaluate [--fake] [--runs cold,trained] [--cases DIR] [--output FILE]`: run the evaluation
-  set (default `evaluation`) against the configured language model, or with `--fake` against
-  the set's fixed answers, cold and trained (after taking over its training corpus and
-  training the classifier on it), or only the runs given, and write a Markdown report. Exits
-  with status 1 if a document came out green that should not have or with a wrong value, or a
-  field changed without a passed check.
-- `evaluate-search [--fake] [--words-only] [--models A,B] [--ratios 0,0.5,1] [--queries FILE]
-  [--cases DIR] [--output FILE]`: index the documents of the evaluation set with each embedding
-  model (default `LEKTO_EMBEDDING_MODEL`) in a temporary Meilisearch index, run the queries
-  (default `<cases>/search/queries.json`) at each semantic ratio and write a Markdown report. With
-  `--fake`, bag-of-words vectors and the in-memory index stand in for both; with `--words-only`,
-  the index has no embeddings and the queries run by words alone. Needs `LEKTO_MEILISEARCH_URL`
-  and, without `--words-only`, `LEKTO_EMBEDDING_BASE_URL` and `LEKTO_EMBEDDING_DIMENSIONS` (any
-  value; the real length is measured) as the configuration is checked first.
-- `reindex`: rebuild the search index from the database and the object store, in the foreground,
-  with progress. The search keeps working meanwhile. Needs `LEKTO_MEILISEARCH_URL`.
-- `render-pages`: queue the page images of every document from before the pages node existed
-  (its `pages` node is skipped); the worker renders them.
-- `read-facts`: queue reading the facts of every document with a text again: the worker reads
-  the codes on its pages and the identifiers its text shows, with whose an IBAN is (after an
-  update that reads facts differently, and for telling on how many contacts' documents an
-  identifier stands).
-- `relate`: queue finding the relations of every document not being processed: the worker
-  relates it with the documents it refers to and those that refer to it (for documents from
-  before the node `relate`, and after a document type became a relation target).
-- `fetch-logos`: queue fetching the logo of every contact without one that has a domain entered
-  among its identifiers (one whose fetch failed is not tried again); the worker asks the websites.
-  Needs `LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED=true`.
-- `reparse`: queue reading the text of every document again (after an update of the parser);
-  the worker reads them, and the search index takes up the new texts. Train the classifier
-  afterwards (`train`).
-- `train`: train the classifier from the confirmed documents now, in the foreground, and learn
-  identifiers of contacts from them (the worker does it on its own after enough confirmations).
-- `calibrate [--output FILE]`: measure, on the confirmed documents, from which threshold the
-  classifier and from which least similarity the similar documents name a contact, type, topic
-  or space rightly in at least 98 % of the cases, and write a Markdown report with numbers only
-  (default `calibration.md`). Only reads: a model of four fifths of them is trained in memory
-  and not stored, the start of each document of the fifth held out is embedded once. Takes as
-  long as a training and as many embeddings as that fifth.
-- `vapid-key`: print a new VAPID private key for notifications, the value of
-  `LEKTO_PUSH_VAPID_PRIVATE_KEY`; needs no configuration.
-- `presets check DIR`: check the preset files below `DIR` as `lektohq/lekto-presets` holds them
-  (`presets_check`): print each problem as `path:line: problem` and exit with status 1 if there
-  is one; needs no configuration.
-
-Options follow their command. Exits with status 1 when the command fails: with the message on
-stderr when the configuration (or the evaluation set) does not let it work, otherwise with the
-error in the log, as when the command does not fit `LEKTO_ROLE`.
+Exits with status 1 when the command fails: with the message on stderr when the configuration (or
+the evaluation set) does not let it work, otherwise with the error in the log, as when the command
+does not fit `LEKTO_ROLE`.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-composition.md`.
 """
