@@ -167,6 +167,11 @@ class CaseResult:
     # `TokenKind`, where the endpoint says).
     tokens: tuple[JsonValue, ...] = ()
 
+    @property
+    def lane_name(self) -> str:
+        """Its lane as the reports name it; `none` without one."""
+        return "none" if self.lane is None else self.lane.value
+
 
 async def evaluate(
     evaluation: EvaluationSet,
@@ -441,17 +446,19 @@ async def _run(
     return replace(result, run=environment.run, facts=facts, holders=holders)
 
 
+def accepted(check: FieldCheck) -> bool:
+    """Whether the value a check passed is applied without a person: a topic is always OK, set
+    or only suggested, and accepted only when it was set."""
+    return check.ok and (check.field != TOPIC or check.value is not None)
+
+
 async def _corrected(
     result: CaseResult, environment: Environment, master: MasterData, owner: User
 ) -> CaseResult:
     """A person sets the expected values: confirming a yellow document in the inbox, or
     changing a green one. A red one is left alone. What they corrected is read from the log,
     as `corrected` of their entry."""
-    automatic = frozenset(
-        name
-        for name, check in result.checks.items()
-        if check.ok and (name != TOPIC or check.value is not None)  # a topic may be suggested
-    )
+    automatic = frozenset(name for name, check in result.checks.items() if accepted(check))
     result = replace(result, automatic=automatic)
     if result.lane not in (Lane.GREEN, Lane.YELLOW):
         return result

@@ -222,8 +222,10 @@ async def _run(
         return model if not fake else fake_model_for(case)
 
     def report_progress(result: CaseResult) -> None:
-        lane = "none" if result.lane is None else result.lane.value
-        print(f"{result.run}: {result.case.name}: {lane} ({result.seconds:.1f} s)", flush=True)
+        print(
+            f"{result.run}: {result.case.name}: {result.lane_name} ({result.seconds:.1f} s)",
+            flush=True,
+        )
 
     started = datetime.now(UTC)
     results: dict[Run, list[CaseResult]] = {}
@@ -247,14 +249,14 @@ async def _run(
     )
     path = output or cases / "reports" / f"{started:%Y-%m-%d}-{slug(info.model)}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(render(results, info), encoding="utf-8")
-    summaries = [summarise(items, fake=fake) for items in results.values()]
+    summaries = {run: summarise(items, fake=fake) for run, items in results.items()}
+    path.write_text(render(results, summaries, info), encoding="utf-8")
     return Evaluation(
         path,
         [result for items in results.values() for result in items],
-        sum(len(summary.false_green) for summary in summaries),
-        sum(len(summary.green_but_wrong) for summary in summaries),
-        sum(len(summary.violations) for summary in summaries),
+        sum(len(summary.false_green) for summary in summaries.values()),
+        sum(len(summary.green_but_wrong) for summary in summaries.values()),
+        sum(len(summary.violations) for summary in summaries.values()),
     )
 
 

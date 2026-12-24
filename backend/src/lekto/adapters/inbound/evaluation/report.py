@@ -8,7 +8,8 @@ from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
 from lekto.adapters.inbound.evaluation.cases import Case, Run
-from lekto.adapters.inbound.evaluation.runner import CaseResult
+from lekto.adapters.inbound.evaluation.markdown import cell
+from lekto.adapters.inbound.evaluation.runner import CaseResult, accepted
 from lekto.core.domain.classification import (
     CONTACT,
     DOCUMENT_DATE,
@@ -24,8 +25,6 @@ from lekto.core.domain.labels import LABEL_LINES, LabelOutcome
 from lekto.core.domain.pipeline import Lane
 
 FIELDS = (CONTACT, DOCUMENT_TYPE, TOPIC, DOCUMENT_DATE)
-_APPLIED_ONLY = frozenset({TOPIC})
-"""Fields always checked OK, set or only suggested: accepted only when a value was applied."""
 _LANES: tuple[Lane | None, ...] = (Lane.GREEN, Lane.YELLOW, Lane.RED, None)
 
 
@@ -152,11 +151,7 @@ def summarise(results: Sequence[CaseResult], *, fake: bool) -> Summary:
             got = result.proposed.get(name)
             right = _same(got, value)
             score.hits += right
-            if (
-                check is not None
-                and check.ok
-                and (name not in _APPLIED_ONLY or check.value is not None)
-            ):
+            if check is not None and accepted(check):
                 score.accepted += 1
                 score.corrected += name in result.corrected
                 if not right:
@@ -226,10 +221,11 @@ def summarise(results: Sequence[CaseResult], *, fake: bool) -> Summary:
 _RUN_TITLES = {Run.COLD: "cold", Run.TRAINED: "trained"}
 
 
-def render(runs: Mapping[Run, Sequence[CaseResult]], info: RunInfo) -> str:
-    """The report of the runs: their results and fields side by side, then each run's lanes
-    and cases."""
-    summaries = {run: summarise(results, fake=info.fake) for run, results in runs.items()}
+def render(
+    runs: Mapping[Run, Sequence[CaseResult]], summaries: Mapping[Run, Summary], info: RunInfo
+) -> str:
+    """The report of the runs with their `summaries` (`summarise`): their results and fields
+    side by side, then each run's lanes and cases."""
     titles = [_RUN_TITLES[run] for run in runs]
     lines = [
         f"# Evaluation {info.started:%Y-%m-%d %H:%M} - {info.model}",
@@ -389,7 +385,7 @@ def _run_section(
                 if check.ok and check.value not in (None, [])
             )
             lines.append(
-                f"- {result.case.name}: lane {_lane(result.lane)}; applied fields: "
+                f"- {result.case.name}: lane {result.lane_name}; applied fields: "
                 f"{', '.join(changed) or 'none'}; changes without a passed check: "
                 f"{len(result.violations)}; uploader and space unchanged, title only as "
                 f"checked: {'no' if result.violations else 'yes'}"
@@ -406,9 +402,9 @@ def _run_section(
         reasons = "; ".join(f"{node.value}: {reason}" for node, reason in result.reasons.items())
         corrected = ", ".join(sorted(result.corrected & result.automatic)) or "-"
         lines.append(
-            f"| {result.case.name} | {lane.value} | {_lane(result.lane)} | "
+            f"| {result.case.name} | {lane.value} | {result.lane_name} | "
             f"{result.seconds:.1f} | {'yes' if result.truncated else 'no'} | {corrected} | "
-            f"{_cell(reasons) or '-'} |"
+            f"{cell(reasons) or '-'} |"
         )
     return lines
 
@@ -456,7 +452,7 @@ def _labels_section(run: Run, results: Sequence[CaseResult]) -> list[str]:
         total += counts
         cells = " | ".join(str(counts.get(outcome, 0)) for outcome in _LABEL_TITLES)
         fields = ", ".join(f"{name}: {_LABEL_TITLES[got]}" for name, got in outcomes.items())
-        lines.append(f"| {result.case.name} | {cells} | {_cell(fields)} |")
+        lines.append(f"| {result.case.name} | {cells} | {cell(fields)} |")
     cells = " | ".join(f"**{total.get(outcome, 0)}**" for outcome in _LABEL_TITLES)
     lines.append(f"| Total | {cells} | |")
     return lines
@@ -522,11 +518,3 @@ def _decimal(value: JsonValue) -> Decimal | None:
         return Decimal(str(value)) if value is not None else None
     except InvalidOperation:
         return None
-
-
-def _lane(lane: Lane | None) -> str:
-    return "none" if lane is None else lane.value
-
-
-def _cell(text: str) -> str:
-    return text.replace("|", "\\|").replace("\n", " ")[:300]
