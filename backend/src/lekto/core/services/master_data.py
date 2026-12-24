@@ -84,7 +84,7 @@ from lekto.core.services._access import (
     master_data_right,
     require_right,
 )
-from lekto.core.services._identifiers import as_seen, claim_identifiers, member_spaces, seen
+from lekto.core.services._identifiers import all_seen, claim_identifiers, member_spaces, seen
 from lekto.core.services._jobs import LEASE, RETRY, JobRunner
 from lekto.core.services._proposals import settle_proposals
 from lekto.core.services._rejudge import new_identifiers, queue_rejudge
@@ -985,11 +985,8 @@ class MasterDataService:
         members of the spaces it was learned in."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
-            items = await uow.contacts.list_all()
-            spaces = await member_spaces(uow, user)
-        return sorted(
-            (as_seen(item, user, spaces) for item in items), key=lambda item: sort_key(item.name)
-        )
+            items = await all_seen(uow, user)
+        return sorted(items, key=lambda item: sort_key(item.name))
 
     async def list_document_types(self, actor: Actor) -> list[DocumentType]:
         return await self._list(actor, _document_types)
@@ -1023,7 +1020,7 @@ class MasterDataService:
         """With the identifiers the caller sees (`list_contacts`)."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
-            return as_seen(await uow.contacts.get(id), user, await member_spaces(uow, user))
+            return await seen(uow, user, await uow.contacts.get(id))
 
     async def get_document_type(self, actor: Actor, id: DocumentTypeId) -> DocumentType:
         return await self._get(actor, _document_types, id)

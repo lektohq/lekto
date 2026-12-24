@@ -139,7 +139,7 @@ from lekto.core.services._access import (
 )
 from lekto.core.services._filters import check_conditions
 from lekto.core.services._first_runs import keep_verdicts
-from lekto.core.services._identifiers import as_seen, knows, member_spaces
+from lekto.core.services._identifiers import all_seen, knows
 from lekto.core.services._listing import Listing, listing
 from lekto.core.services._moves import move_by_person, move_target
 from lekto.core.services._tags import tag_counts, tag_tree
@@ -574,10 +574,9 @@ class DocumentService:
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             document, space = await readable_document(uow, user, id, with_trash=True)
-            # The contacts' identifiers as the caller sees them (`as_seen`): another's number,
-            # one learned in a space not theirs or rejected shows as unknown.
-            spaces = await member_spaces(uow, user)
-            contacts = [as_seen(item, user, spaces) for item in await uow.contacts.list_all()]
+            # The contacts' identifiers as the caller sees them: another's number, one learned
+            # in a space not theirs or rejected shows as unknown.
+            contacts = await all_seen(uow, user)
             definitions = await field_definitions(uow)
             editor = document_access(user, document, space) is SpaceRole.EDIT
             persons = await matching_persons(uow, user)
