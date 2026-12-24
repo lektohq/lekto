@@ -128,10 +128,10 @@ async def test_the_lane_follows_the_pipeline(setup: Setup) -> None:
 
 async def test_metadata_reaches_the_index_with_names_and_ids(setup: Setup) -> None:
     admin, owner = await setup.world.user(role=Role.ADMIN), await setup.world.user()
-    contact = await setup.master_data.create_contact(Actor(admin.id), "Stadtwerke")
-    kind = await setup.master_data.create_document_type(Actor(admin.id), "Rechnung")
-    tag = await setup.master_data.create_tag(Actor(admin.id), "Energie")
-    meter = await setup.master_data.create_field(Actor(admin.id), "Zähler", FieldType.TEXT)
+    contact = await setup.world.master_data.create_contact(Actor(admin.id), "Stadtwerke")
+    kind = await setup.world.master_data.create_document_type(Actor(admin.id), "Rechnung")
+    tag = await setup.world.master_data.create_tag(Actor(admin.id), "Energie")
+    meter = await setup.world.master_data.create_field(Actor(admin.id), "Zähler", FieldType.TEXT)
     document = await setup.document(owner)
     await setup.world.documents.change_metadata(
         Actor(owner.id),
@@ -222,7 +222,7 @@ def test_every_field_of_an_entry_is_asserted_by_a_test_of_the_entry() -> None:
 
 async def test_a_period_is_found_as_it_is_written(setup: Setup) -> None:
     admin, owner = await setup.world.user(role=Role.ADMIN), await setup.world.user()
-    period = await setup.master_data.create_field(
+    period = await setup.world.master_data.create_field(
         Actor(admin.id), "Bezugszeitraum", FieldType.PERIOD
     )
     document = await setup.document(owner)
@@ -246,9 +246,9 @@ async def test_the_values_of_date_fields_reach_the_index(setup: Setup) -> None:
     """A date as its day, a period as it is; other fields have no date to filter by."""
     admin, owner = await setup.world.user(role=Role.ADMIN), await setup.world.user()
     actor = Actor(admin.id)
-    period = await setup.master_data.create_field(actor, "Bezugszeitraum", FieldType.PERIOD)
-    due = await setup.master_data.create_field(actor, "Fällig", FieldType.DATE)
-    meter = await setup.master_data.create_field(actor, "Zähler", FieldType.TEXT)
+    period = await setup.world.master_data.create_field(actor, "Bezugszeitraum", FieldType.PERIOD)
+    due = await setup.world.master_data.create_field(actor, "Fällig", FieldType.DATE)
+    meter = await setup.world.master_data.create_field(actor, "Zähler", FieldType.TEXT)
     document = await setup.document(owner)
     await setup.world.documents.change_metadata(
         Actor(owner.id),
@@ -283,8 +283,8 @@ async def test_a_move_changes_the_space(setup: Setup) -> None:
 
 async def test_renaming_master_data_updates_the_documents_that_carry_it(setup: Setup) -> None:
     admin, owner = await setup.world.user(role=Role.ADMIN), await setup.world.user()
-    contact = await setup.master_data.create_contact(Actor(admin.id), "Stadtwerke")
-    tag = await setup.master_data.create_tag(Actor(admin.id), "Energie")
+    contact = await setup.world.master_data.create_contact(Actor(admin.id), "Stadtwerke")
+    tag = await setup.world.master_data.create_tag(Actor(admin.id), "Energie")
     with_contact = await setup.document(owner, "a")
     with_tag = await setup.document(owner, "b")
     neither = await setup.document(owner, "c")
@@ -295,8 +295,8 @@ async def test_renaming_master_data_updates_the_documents_that_carry_it(setup: S
         await setup.world.documents.change_metadata(Actor(owner.id), id, changes)
     await setup.settle()
 
-    await setup.master_data.change_contact(Actor(admin.id), contact.id, name="Energie AG")
-    await setup.master_data.change_tag(Actor(admin.id), tag.id, name="Strom")
+    await setup.world.master_data.change_contact(Actor(admin.id), contact.id, name="Energie AG")
+    await setup.world.master_data.change_tag(Actor(admin.id), tag.id, name="Strom")
     # Beside judging again what proposed the new name (`services._rejudge`).
     assert sorted(
         job.kind
@@ -314,7 +314,7 @@ async def test_renaming_master_data_updates_the_documents_that_carry_it(setup: S
 
 async def test_an_entry_holds_tags_with_ancestors_and_the_groups(setup: Setup) -> None:
     admin, owner = await setup.world.user(role=Role.ADMIN), await setup.world.user()
-    master = setup.master_data
+    master = setup.world.master_data
     insurance = await master.create_tag(Actor(admin.id), "Insurance")
     health = await master.create_tag(Actor(admin.id), "Health", parent_id=insurance.id)
     insurer = await master.create_tag(Actor(admin.id), "Insurer", scope=TagScope.CONTACT)
@@ -346,7 +346,7 @@ async def test_nesting_a_tag_or_changing_groups_refreshes_the_documents_concerne
     setup: Setup,
 ) -> None:
     admin, owner = await setup.world.user(role=Role.ADMIN), await setup.world.user()
-    master = setup.master_data
+    master = setup.world.master_data
     insurance = await master.create_tag(Actor(admin.id), "Insurance")
     health = await master.create_tag(Actor(admin.id), "Health", parent_id=insurance.id)
     car = await master.create_tag(Actor(admin.id), "Car")
@@ -396,7 +396,7 @@ async def test_nesting_a_tag_or_changing_groups_refreshes_the_documents_concerne
 
 async def test_an_entry_holds_the_topic_with_those_above_it(setup: Setup) -> None:
     admin, owner = await setup.world.user(role=Role.ADMIN), await setup.world.user()
-    master = setup.master_data
+    master = setup.world.master_data
     insurance = await master.create_tag(Actor(admin.id), "Insurance", scope=TagScope.TOPIC)
     health = await master.create_tag(
         Actor(admin.id), "Health", scope=TagScope.TOPIC, parent_id=insurance.id
@@ -832,7 +832,7 @@ async def test_a_rebuild_notices_a_rename_made_while_it_ran(world: World) -> Non
     setup = Setup(world, index=index, policy=replace(builders.INDEXING, batch_size=1))
     owner, admin = await world.user(), await world.user(role=Role.ADMIN)
     first, second = await setup.document(owner, "one"), await setup.document(owner, "two")
-    contact = await setup.master_data.create_contact(Actor(admin.id), "Stadtwerke")
+    contact = await setup.world.master_data.create_contact(Actor(admin.id), "Stadtwerke")
     for document in (first, second):
         changes = DocumentChanges(contact_id=contact.id)
         await world.documents.change_metadata(Actor(owner.id), document.id, changes)
@@ -840,7 +840,7 @@ async def test_a_rebuild_notices_a_rename_made_while_it_ran(world: World) -> Non
 
     async def rename() -> None:
         # The refresh and index jobs run now and write to the index that is about to be replaced.
-        await setup.master_data.change_contact(Actor(admin.id), contact.id, name="Energie AG")
+        await setup.world.master_data.change_contact(Actor(admin.id), contact.id, name="Energie AG")
         await setup.settle(pipeline=False)
 
     index.after_first_batch = rename

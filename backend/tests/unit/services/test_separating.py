@@ -32,7 +32,7 @@ from lekto.core.domain.rights import Actor
 from lekto.core.domain.separating import MAX_STACK_PAGES, separated_parts, separator_pages
 from lekto.core.domain.users import Role, User
 from lekto.core.domain.versions import VersionKind
-from lekto.core.ports.unit_of_work import UnitOfWork
+from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._intake import SPLIT_FROM
 from lekto.core.services.objects import original_key
 from lekto.core.services.pipeline import PipelineService
@@ -59,18 +59,27 @@ def pages_of(detail: JsonObject) -> list[JsonValue]:
     return [pick["page"] for pick in picks if isinstance(pick, dict)]
 
 
-def separating(
-    world: World, reader: FakeCodeReader, separators: Sequence[str] = ("PATCHT",)
-) -> PipelineService:
-    node = SeparateNode(
-        world.uow,
+def separate_node(
+    world: World,
+    reader: FakeCodeReader,
+    separators: Sequence[str] = ("PATCHT",),
+    *,
+    uow: UnitOfWorkFactory | None = None,
+) -> SeparateNode:
+    return SeparateNode(
+        uow or world.uow,
         world.object_store,
         reader,
         world.composer,
         separators=separators,
         pipeline_version="test",
     )
-    return world.pipeline(executors={Node.SEPARATE: node})
+
+
+def separating(
+    world: World, reader: FakeCodeReader, separators: Sequence[str] = ("PATCHT",)
+) -> PipelineService:
+    return world.pipeline({Node.SEPARATE: separate_node(world, reader, separators)})
 
 
 async def received(
@@ -331,14 +340,7 @@ async def test_parts_stored_as_storing_was_cancelled_keep_their_files(world: Wor
     """Cancelled while the database answered the commit of the node's result: the parts are
     stored, their files stay (`Separation.discard`)."""
     cancelled = CancelledCommit(world.uow)
-    node = SeparateNode(
-        cancelled,
-        world.object_store,
-        sheets(3),
-        world.composer,
-        separators=("PATCHT",),
-        pipeline_version="test",
-    )
+    node = separate_node(world, sheets(3), uow=cancelled)
 
     class ThenCancelled:
         async def run(self, document: Document) -> NodeResult | Separation:
@@ -423,14 +425,7 @@ class DeletedMeanwhile:
 
 async def test_the_parts_files_go_if_the_stack_is_deleted_first(world: World) -> None:
     owner = await world.user(role=Role.ADMIN)
-    node = SeparateNode(
-        world.uow,
-        world.object_store,
-        sheets(4),
-        world.composer,
-        separators=("PATCHT",),
-        pipeline_version="test",
-    )
+    node = separate_node(world, sheets(4))
     deleting = DeletedMeanwhile(world, node, owner)
     pipeline = world.pipeline(executors={Node.SEPARATE: deleting})
     await pipeline.receive(Actor(owner.id), incoming(STACK), filename="scan.pdf")
@@ -468,14 +463,7 @@ class FailsToStore:
 
 async def test_the_parts_files_go_if_the_result_is_not_stored(world: World) -> None:
     owner = await world.user(role=Role.ADMIN)
-    node = SeparateNode(
-        world.uow,
-        world.object_store,
-        sheets(4),
-        world.composer,
-        separators=("PATCHT",),
-        pipeline_version="test",
-    )
+    node = separate_node(world, sheets(4))
     failing = FailsToStore(node)
     pipeline = world.pipeline(executors={Node.SEPARATE: failing})
     await pipeline.receive(Actor(owner.id), incoming(STACK), filename="scan.pdf")

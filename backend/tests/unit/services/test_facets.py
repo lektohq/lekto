@@ -51,7 +51,7 @@ async def scene(world: World) -> Scene:
         await world.user(),
         await world.user(),
     )
-    master = setup.master_data
+    master = setup.world.master_data
     insurance = await master.create_tag(Actor(admin.id), "Insurance")
     health = await master.create_tag(Actor(admin.id), "Health", parent_id=insurance.id)
     car = await master.create_tag(Actor(admin.id), "Car")

@@ -32,7 +32,6 @@ from lekto.core.domain.rules import FOLDER_FIELDS, MAIL_FIELDS, Condition, Condi
 from lekto.core.domain.users import Role, User
 from lekto.core.ports.repository import Check, DocumentFilter, InboxCriterion
 from lekto.core.services._filters import lens_filter
-from lekto.core.services.search import SearchService
 from tests import builders
 from tests.unit.services.search_support import Setup
 from tests.unit.services.support import World
@@ -58,10 +57,7 @@ class Scene:
         views = await world.documents.query(self.actor, filter)
         found = {view.document.id for view in views}
         assert await world.documents.count(self.actor, filter) == len(found)
-        search = SearchService(
-            world.uow, world.clock, self.setup.index, builders.SEARCH, zone=world.zone
-        )
-        page = await search.search(self.actor, "Schreiben", filter)
+        page = await self.setup.search().search(self.actor, "Schreiben", filter)
         assert {item.document.id for item in page.items} == found
         return found
 
@@ -87,7 +83,7 @@ def within(lens: Lens, inside: bool = True) -> LensCondition:
 async def scene(world: World) -> Scene:
     setup = Setup(world, embeddings=None)
     admin, owner = await world.user(role=Role.ADMIN), await world.user()
-    note = await setup.master_data.create_field(Actor(admin.id), "Note", FieldType.TEXT)
+    note = await setup.world.master_data.create_field(Actor(admin.id), "Note", FieldType.TEXT)
     documents = []
     for words, value in (("Schreiben a", "Z-3"), ("Schreiben b", "Z-3141"), ("Schreiben c", None)):
         document = await setup.document(owner, words)

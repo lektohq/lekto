@@ -7,7 +7,6 @@ import json
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
-from typing import Any
 
 import pytest
 
@@ -31,7 +30,7 @@ from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.users import Role, User
-from lekto.core.ports.embeddings import EmbeddingResult, Embeddings
+from lekto.core.ports.embeddings import EmbeddingResult
 from lekto.core.ports.repository import DocumentFilter, Expiry
 from lekto.core.ports.search_index import SearchHit, SearchQuery, SearchResult, TextMatch
 from lekto.core.services import search as search_module
@@ -41,8 +40,6 @@ from lekto.core.services.search import (
     KEEP_VECTORS,
     WARM_EVERY,
     SearchMode,
-    SearchPolicy,
-    SearchService,
 )
 from tests import builders
 from tests.builders import UNCERTAIN, Returns
@@ -78,23 +75,10 @@ class Scene:
     shared_document: Document
     private_document: Document
 
-    def search(
-        self, policy: SearchPolicy | None = None, embeddings: Embeddings | str | None = "same"
-    ) -> SearchService:
-        used = self.setup.embeddings if isinstance(embeddings, str) else embeddings
-        return SearchService(
-            self.setup.world.uow,
-            self.setup.world.clock,
-            self.setup.index,
-            policy or builders.SEARCH,
-            embeddings=used,
-            zone=self.setup.world.zone,
-        )
-
     async def ids(
         self, user: User, text: str, filter: DocumentFilter | None = None
     ) -> set[DocumentId]:
-        page = await self.search(embeddings=None).search(Actor(user.id), text, filter)
+        page = await self.setup.search(embeddings=None).search(Actor(user.id), text, filter)
         return {item.document.id for item in page.items}
 
 
@@ -126,7 +110,7 @@ async def test_the_owner_finds_everything_in_any_lane(scene: Scene) -> None:
 
 async def test_hits_say_whether_they_stand_in_the_callers_inbox(scene: Scene) -> None:
     """New for its owner until they see it; never for someone it is shared with."""
-    search = scene.search(embeddings=None)
+    search = scene.setup.search(embeddings=None)
 
     async def in_inbox(user: User) -> list[bool]:
         page = await search.search(Actor(user.id), "Stromrechnung")
@@ -152,7 +136,9 @@ async def test_meaning_finds_only_what_the_caller_may_read(scene: Scene) -> None
         (scene.reader, {scene.shared_document.id}),
         (scene.stranger, set()),
     ):
-        page = await scene.search().search(Actor(user.id), "Stromrechnung", semantic_ratio=1.0)
+        page = await scene.setup.search().search(
+            Actor(user.id), "Stromrechnung", semantic_ratio=1.0
+        )
         assert page.semantic
         assert {item.document.id for item in page.items} == expected
 
@@ -265,12 +251,12 @@ async def test_a_deactivated_user_finds_nothing(scene: Scene) -> None:
 
 
 async def test_the_page_carries_access_score_and_snippet(scene: Scene) -> None:
-    page = await scene.search().search(Actor(scene.reader.id), "Stromrechnung")
+    page = await scene.setup.search().search(Actor(scene.reader.id), "Stromrechnung")
     (item,) = page.items
     assert item.access is SpaceRole.READ
     assert item.score is not None
     assert any(segment.match for segment in item.snippet)
-    owner_page = await scene.search().search(Actor(scene.owner.id), "Stromrechnung")
+    owner_page = await scene.setup.search().search(Actor(scene.owner.id), "Stromrechnung")
     assert owner_page.items[0].access is SpaceRole.EDIT
 
 
@@ -281,7 +267,7 @@ async def test_paging_goes_through_all_hits(scene: Scene) -> None:
     offset: int | None = 0
     pages = 0
     while offset is not None:
-        page = await scene.search(embeddings=None).search(
+        page = await scene.setup.search(embeddings=None).search(
             Actor(scene.owner.id), "Rechnung", offset=offset, limit=2
         )
         seen += [item.document.id for item in page.items]
@@ -305,7 +291,7 @@ async def test_what_the_index_does_not_hold_is_checked_and_counted_exactly(
     seen: list[DocumentId] = []
     offset: int | None = 0
     while offset is not None:
-        page = await scene.search(embeddings=None).search(
+        page = await scene.setup.search(embeddings=None).search(
             Actor(scene.owner.id), "Rechnung", left_out, offset=offset, limit=2
         )
         assert page.estimated_total == 4
@@ -325,7 +311,7 @@ async def test_the_search_asks_the_inbox_in_the_database(scene: Scene) -> None:
     ]
     await world.inbox.mark_seen(actor, numbers[1])  # out of the inbox
     await scene.setup.settle()
-    service = scene.search(embeddings=None)
+    service = scene.setup.search(embeddings=None)
     outside = await service.search(actor, "Rechnung", in_inbox=False)
     inside = await service.search(actor, "Rechnung", in_inbox=True)
     assert [item.document.id for item in outside.items] == [numbers[1]]
@@ -345,7 +331,7 @@ async def test_a_checked_total_counts_beyond_what_the_pages_reach(
     for number in range(6):
         await scene.setup.document(scene.owner, f"Zebrastreifen {number}")
     await scene.setup.settle()
-    service = scene.search(embeddings=None)
+    service = scene.setup.search(embeddings=None)
     plain = await service.search(Actor(scene.owner.id), "Zebrastreifen")
     # Leaves out a space none of the hits lies in: the same documents, checked.
     nothing_left_out = DocumentFilter(not_spaces=frozenset({scene.shared.id}))
@@ -363,7 +349,7 @@ async def test_a_checked_total_beyond_the_hits_checked_is_a_lower_bound(
     for number in range(6):
         await scene.setup.document(scene.owner, f"Zebrastreifen {number}")
     await scene.setup.settle()
-    service = scene.search(embeddings=None)
+    service = scene.setup.search(embeddings=None)
     actor = Actor(scene.owner.id)
     left_out = DocumentFilter(not_spaces=frozenset({scene.shared.id}))
     checked = await service.search(actor, "Zebrastreifen", left_out)
@@ -401,14 +387,7 @@ async def test_a_checked_search_counts_the_hits_of_the_words_it_keeps(scene: Sce
             ]
             return SearchResult(hits=hits, estimated_total=3, semantic=True, word_total=1)
 
-    index: Any = Spy()
-    service = SearchService(
-        scene.setup.world.uow,
-        scene.setup.world.clock,
-        index,
-        builders.SEARCH,
-        zone=scene.setup.world.zone,
-    )
+    service = scene.setup.search(search_index=Spy(), embeddings=None)
     actor = Actor(scene.owner.id)
     kept = await service.search(
         actor, "Strom", DocumentFilter(not_tags=frozenset({TagId(new_id())}))
@@ -425,17 +404,19 @@ async def test_a_page_with_dropped_hits_still_leads_to_the_next(scene: Scene) ->
     world = scene.setup.world
     for number in range(3):
         await scene.setup.document(scene.owner, f"Rechnung {number}")
-    first = await scene.search().search(Actor(scene.owner.id), "Rechnung", limit=1)
+    first = await scene.setup.search().search(Actor(scene.owner.id), "Rechnung", limit=1)
     await world.documents.delete(Actor(scene.owner.id), first.items[0].document.id)
-    page = await scene.search().search(Actor(scene.owner.id), "Rechnung", limit=1)
+    page = await scene.setup.search().search(Actor(scene.owner.id), "Rechnung", limit=1)
     assert page.next_offset == 1  # the index still counts the deleted one
     assert page.items == [] or page.items[0].document.id != first.items[0].document.id
 
 
 async def test_paging_stops_at_the_hits_an_index_can_reach(scene: Scene) -> None:
-    far = await scene.search().search(Actor(scene.owner.id), "Stromrechnung", offset=1000)
+    far = await scene.setup.search().search(Actor(scene.owner.id), "Stromrechnung", offset=1000)
     assert (far.items, far.next_offset) == ([], None)
-    near = await scene.search().search(Actor(scene.owner.id), "Stromrechnung", offset=995, limit=20)
+    near = await scene.setup.search().search(
+        Actor(scene.owner.id), "Stromrechnung", offset=995, limit=20
+    )
     assert near.next_offset is None
 
 
@@ -451,14 +432,7 @@ async def test_a_search_with_meaning_pages_on_whatever_the_words_estimate(scene:
 
     index = Estimating()
     index.replace_all(dict(scene.setup.index.documents))
-    service = SearchService(
-        scene.setup.world.uow,
-        scene.setup.world.clock,
-        index,
-        builders.SEARCH,
-        embeddings=scene.setup.embeddings,
-        zone=scene.setup.world.zone,
-    )
+    service = scene.setup.search(search_index=index)
     with_meaning = await service.search(
         Actor(scene.owner.id), "Rechnung", limit=1, semantic_ratio=0.5
     )
@@ -468,7 +442,7 @@ async def test_a_search_with_meaning_pages_on_whatever_the_words_estimate(scene:
 
 
 async def test_a_query_vector_of_another_length_goes_by_words(scene: Scene) -> None:
-    service = scene.search(replace(builders.SEARCH, dimensions=3))  # the fake vectors have more
+    service = scene.setup.search(settings={"embedding_dimensions": 3})  # the fake vectors have more
     page = await service.search(Actor(scene.owner.id), "Stromrechnung", semantic_ratio=0.5)
     assert page.semantic is False
     assert page.reason == because(ReasonCode.SEARCH_EMBED_DIMENSIONS, got=16, wanted=3)
@@ -479,7 +453,7 @@ async def test_with_embeddings_the_meaning_takes_part(scene: Scene) -> None:
     embeddings = scene.setup.embeddings
     assert isinstance(embeddings, FakeEmbeddings)
     before = len(embeddings.calls)
-    page = await scene.search().search(Actor(scene.owner.id), "Stromrechnung")
+    page = await scene.setup.search().search(Actor(scene.owner.id), "Stromrechnung")
     assert page.semantic
     assert embeddings.calls[before:] == [["Stromrechnung"]]
 
@@ -487,7 +461,7 @@ async def test_with_embeddings_the_meaning_takes_part(scene: Scene) -> None:
 async def test_the_query_gets_its_prefix(scene: Scene) -> None:
     embeddings = scene.setup.embeddings
     assert isinstance(embeddings, FakeEmbeddings)
-    await scene.search(replace(builders.SEARCH, query_prefix="query: ")).search(
+    await scene.setup.search(settings={"embedding_query_prefix": "query:"}).search(
         Actor(scene.owner.id), "Strom"
     )
     assert embeddings.calls[-1] == ["query: Strom"]
@@ -497,13 +471,13 @@ async def test_a_ratio_of_zero_embeds_nothing(scene: Scene) -> None:
     embeddings = scene.setup.embeddings
     assert isinstance(embeddings, FakeEmbeddings)
     before = len(embeddings.calls)
-    page = await scene.search().search(Actor(scene.owner.id), "Strom", semantic_ratio=0)
+    page = await scene.setup.search().search(Actor(scene.owner.id), "Strom", semantic_ratio=0)
     assert (page.mode, page.reason) == (SearchMode.WORDS, None)  # asked for: no reason
     assert len(embeddings.calls) == before
 
 
 async def test_without_embeddings_it_is_full_text(scene: Scene) -> None:
-    page = await scene.search(embeddings=None).search(Actor(scene.owner.id), "Stromrechnung")
+    page = await scene.setup.search(embeddings=None).search(Actor(scene.owner.id), "Stromrechnung")
     assert (page.mode, page.reason) == (
         SearchMode.WORDS,
         because(ReasonCode.SEARCH_NO_EMBEDDINGS),
@@ -512,7 +486,7 @@ async def test_without_embeddings_it_is_full_text(scene: Scene) -> None:
 
 
 async def test_a_down_embedding_service_leaves_full_text(scene: Scene) -> None:
-    page = await scene.search(embeddings=BrokenEmbeddings()).search(
+    page = await scene.setup.search(embeddings=BrokenEmbeddings()).search(
         Actor(scene.owner.id), "Stromrechnung"
     )
     assert (page.semantic, page.reason) == (False, because(ReasonCode.SEARCH_EMBED_FAILED))
@@ -520,18 +494,23 @@ async def test_a_down_embedding_service_leaves_full_text(scene: Scene) -> None:
     assert [item.document.id for item in page.items] == [scene.shared_document.id]
 
 
+IMPATIENT = {"search_embed_timeout": timedelta(milliseconds=20)}
+"""The search waits no longer for the meaning; a `Gated` one comes only once its gate opens."""
+
+
 async def test_a_slow_meaning_leaves_the_words_and_comes_later(scene: Scene) -> None:
     """The meaning of the query is not ready in time (a model is being loaded): the words
     answer, the embedding goes on, and the searcher learns when it is ready; the same search
     then takes the meaning into account, without asking the service again."""
     slow = Gated()
-    policy = replace(builders.SEARCH, embed_timeout=timedelta(milliseconds=20))
-    service = scene.search(policy, slow)
+    service = scene.setup.search(embeddings=slow, settings=IMPATIENT)
     ready: list[SearchMeaningReady] = []
     service.listen(ready.append)
     page = await service.search(Actor(scene.owner.id), "Stromrechnung")
     assert (page.mode, page.meaning_pending) == (SearchMode.WORDS, True)
-    assert page.reason == because(ReasonCode.SEARCH_EMBED_TIMEOUT, seconds=0.02)
+    assert page.reason == because(
+        ReasonCode.SEARCH_EMBED_TIMEOUT, seconds=IMPATIENT["search_embed_timeout"].total_seconds()
+    )
     assert len(page.items) == 1
     slow.gate.set()
     await service.settled()
@@ -543,7 +522,7 @@ async def test_a_slow_meaning_leaves_the_words_and_comes_later(scene: Scene) -> 
 
 async def test_a_meaning_that_fails_later_tells_nobody(scene: Scene) -> None:
     slow = Gated(fails=True)
-    service = scene.search(replace(builders.SEARCH, embed_timeout=timedelta(milliseconds=20)), slow)
+    service = scene.setup.search(embeddings=slow, settings=IMPATIENT)
     ready: list[SearchMeaningReady] = []
     service.listen(ready.append)
     assert (await service.search(Actor(scene.owner.id), "Strom")).meaning_pending
@@ -557,14 +536,7 @@ async def test_the_meaning_of_a_query_is_kept_a_while(scene: Scene) -> None:
     """Paging through a search embeds the query once; after `KEEP_VECTORS` it is asked again."""
     embeddings = FakeEmbeddings()
     clock = ManualClock(builders.NOW)
-    service = SearchService(
-        scene.setup.world.uow,
-        clock,
-        scene.setup.index,
-        builders.SEARCH,
-        embeddings,
-        zone=scene.setup.world.zone,
-    )
+    service = scene.setup.search(clock=clock, embeddings=embeddings)
     for offset in (0, 1):
         page = await service.search(Actor(scene.owner.id), "Rechnung", offset=offset, limit=1)
         assert page.semantic
@@ -577,14 +549,7 @@ async def test_the_meaning_of_a_query_is_kept_a_while(scene: Scene) -> None:
 async def test_warming_loads_the_model_at_most_once_a_minute(scene: Scene) -> None:
     embeddings = FakeEmbeddings()
     clock = ManualClock(builders.NOW)
-    service = SearchService(
-        scene.setup.world.uow,
-        clock,
-        scene.setup.index,
-        builders.SEARCH,
-        embeddings,
-        zone=scene.setup.world.zone,
-    )
+    service = scene.setup.search(clock=clock, embeddings=embeddings)
     assert await service.warm(Actor(scene.owner.id))
     assert not await service.warm(Actor(scene.reader.id))
     await service.settled()
@@ -592,7 +557,7 @@ async def test_warming_loads_the_model_at_most_once_a_minute(scene: Scene) -> No
     assert await service.warm(Actor(scene.owner.id))
     await service.settled()
     assert len(embeddings.calls) == 2
-    assert not await scene.search(embeddings=None).warm(Actor(scene.owner.id))
+    assert not await scene.setup.search(embeddings=None).warm(Actor(scene.owner.id))
 
 
 async def test_an_unreachable_index_raises(scene: Scene) -> None:
@@ -600,20 +565,14 @@ async def test_an_unreachable_index_raises(scene: Scene) -> None:
         async def search(self, query: SearchQuery) -> SearchResult:
             raise SearchUnavailableError("connection refused")
 
-    service = SearchService(
-        scene.setup.world.uow,
-        scene.setup.world.clock,
-        Down(),  # type: ignore[arg-type]
-        builders.SEARCH,
-        zone=scene.setup.world.zone,
-    )
+    service = scene.setup.search(search_index=Down(), embeddings=None)
     with pytest.raises(SearchUnavailableError) as raised:
         await service.search(Actor(scene.owner.id), "Strom")
     assert raised.value.reason == because(ReasonCode.SEARCH_INDEX_UNAVAILABLE)
 
 
 async def test_the_query_is_checked(scene: Scene) -> None:
-    service = scene.search()
+    service = scene.setup.search()
     for options in (
         {"text": "  "},
         {"text": "x", "semantic_ratio": 1.5},
@@ -633,13 +592,7 @@ async def test_the_index_never_sees_a_query_without_the_callers_rights(scene: Sc
             seen.append(query)
             return SearchResult(hits=[], estimated_total=0, semantic=False)
 
-    service = SearchService(
-        scene.setup.world.uow,
-        scene.setup.world.clock,
-        Spy(),  # type: ignore[arg-type]
-        builders.SEARCH,
-        zone=scene.setup.world.zone,
-    )
+    service = scene.setup.search(search_index=Spy(), embeddings=None)
     await service.search(Actor(scene.reader.id), "Strom")
     (query,) = seen
     assert query.visibility.reads == {scene.shared.id}
@@ -661,10 +614,8 @@ async def test_the_floor_of_the_meaning_goes_to_the_index(scene: Scene) -> None:
             seen.append(query)
             return SearchResult(hits=[], estimated_total=7, semantic=False, word_total=3)
 
-    index: Any = Spy()
-    policy = replace(builders.SEARCH, meaning_min_score=0.7)
-    page = await SearchService(
-        scene.setup.world.uow, scene.setup.world.clock, index, policy, zone=scene.setup.world.zone
+    page = await scene.setup.search(
+        search_index=Spy(), embeddings=None, settings={"search_min_meaning_score": 0.7}
     ).search(Actor(scene.owner.id), "x")
     assert seen[0].meaning_min_score == 0.7
     assert page.word_total == 3
@@ -674,7 +625,7 @@ async def test_admins_search_their_reach_or_everything(scene: Scene) -> None:
     """Admins see everything; by default their search is their reach, as for
     every user, and `all_users` widens it to every document. Nobody else may ask for it."""
     admin = await scene.setup.world.user("admin", role=Role.ADMIN)
-    search = scene.search(embeddings=None)
+    search = scene.setup.search(embeddings=None)
     assert (await search.search(Actor(admin.id), "Stromrechnung")).items == []
     for text, document in (
         ("Stromrechnung", scene.shared_document),
@@ -694,8 +645,8 @@ async def test_admins_search_their_reach_or_everything(scene: Scene) -> None:
 
 
 async def test_the_search_tells_whether_it_takes_the_meaning_into_account(scene: Scene) -> None:
-    assert scene.search().meaning
-    assert not scene.search(embeddings=None).meaning
+    assert scene.setup.search().meaning
+    assert not scene.setup.search(embeddings=None).meaning
 
 
 async def test_the_search_finds_documents_by_their_facts(scene: Scene) -> None:
@@ -755,15 +706,7 @@ async def test_the_places_of_a_hit_leave_out_leftovers_and_mark_the_best(scene: 
         async def matches(self, *_: object) -> list[TextMatch]:
             return named
 
-    index: Any = Named()
-    service = SearchService(
-        scene.setup.world.uow,
-        scene.setup.world.clock,
-        index,
-        builders.SEARCH,
-        store=store,
-        zone=scene.setup.world.zone,
-    )
+    service = scene.setup.search(search_index=Named(), embeddings=None)
     places = await service.places(Actor(scene.owner.id), document, "Weihnachtsgeld HU")
     assert places.matched == 4  # the leftover is no place
     assert [occurrence.own for occurrence in places.occurrences] == [False, True, False, False]

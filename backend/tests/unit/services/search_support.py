@@ -1,7 +1,7 @@
 """Shared by the tests of the indexing and the search service: a world with a search index that
 the event bus and the jobs keep up to date."""
 
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -21,8 +21,8 @@ from lekto.core.ports.embeddings import EmbeddingResult
 from lekto.core.ports.search_index import IndexBuild
 from lekto.core.services.classification.signals import NeighboursSignal
 from lekto.core.services.indexing import INDEX_JOB, SUBSCRIBER, IndexingPolicy, IndexingService
-from lekto.core.services.master_data import MasterDataService
 from lekto.core.services.pipeline import PipelineService
+from lekto.core.services.search import SearchService
 from tests import builders
 from tests.unit.services.support import World
 
@@ -106,11 +106,15 @@ class Setup:
             embeddings=self.embeddings,
         )
 
-    @property
-    def master_data(self) -> MasterDataService:
-        return MasterDataService(
-            self.world.uow, self.world.clock, builders.TEMPLATES, index_renames=True
-        )
+    def search(
+        self, *, settings: Mapping[str, Any] | None = None, **adapters: Any
+    ) -> SearchService:
+        """The search on this index with these embeddings; `adapters` and `settings` in place of
+        them (`World.wired`)."""
+        own = {"search_index": self.index, "embeddings": self.embeddings}
+        search = self.world.wired(settings=settings, **own | adapters).search
+        assert search is not None
+        return search
 
     async def settle(
         self, *, pipeline: bool = True, pipeline_service: PipelineService | None = None

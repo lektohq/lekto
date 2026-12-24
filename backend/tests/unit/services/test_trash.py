@@ -28,7 +28,7 @@ from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.trash import KEPT_AT_ZERO
 from lekto.core.domain.users import Role, Settle, Settlement, User
 from lekto.core.ports.repository import DocumentFilter
-from lekto.core.services.bulk import BulkService, Selection
+from lekto.core.services.bulk import Selection
 from lekto.core.services.inbox import open_nodes
 from lekto.core.services.objects import original_key, page_key
 from lekto.core.services.trash import TrashService
@@ -231,8 +231,7 @@ async def test_a_held_document_is_discarded_or_gives_way_to_the_old_one(world: W
         await world.documents.view(Actor(owner.id), again.id)
     assert (await world.documents.get(Actor(owner.id), document.id)).trash is None
     service = world.maintenance()
-    while await service.run_next_job():
-        pass
+    await builders.drain(service)
     assert await world.object_store.exists(original_key(document.sha256))
 
 
@@ -252,8 +251,7 @@ async def test_only_admins_delete_for_good(world: World) -> None:
     with pytest.raises(NotFoundError):
         await world.trash.purge(Actor(admin.id), document.id)
     service = world.maintenance()
-    while await service.run_next_job():
-        pass
+    await builders.drain(service)
     assert not await world.object_store.exists(original_key(document.sha256))
     assert not await world.object_store.exists(page_key(document.id, 1))
 
@@ -339,8 +337,7 @@ async def test_a_merged_document_waits_for_its_target_and_goes_with_it(world: Wo
     assert await world.trash.purge(Actor(admin.id), stack.id) == 2
     assert await world.trash.count(Actor(owner.id)) == 0
     service = world.maintenance()
-    while await service.run_next_job():
-        pass
+    await builders.drain(service)
     assert not await world.object_store.exists(original_key(scan.sha256))
 
 
@@ -574,26 +571,27 @@ async def test_bulk_restores_and_admins_delete_for_good(world: World) -> None:
         Actor(owner.id), incoming(b"%PDF-1.7 first"), filename="a.pdf"
     )
     second = await world.arrive(owner, filename="b.pdf")
-    bulk = BulkService(world.uow, world.clock, world.documents, world.pipeline(), None, world.trash)
-    deleting = await bulk.start(
+    deleting = await world.bulk.start(
         Actor(owner.id), Selection(ids=(first.id, second.id)), BulkAction(BulkKind.DELETE)
     )
-    await builders.drain(bulk)
-    assert (await bulk.get(Actor(owner.id), deleting.id)).changed == 2
+    await builders.drain(world.bulk)
+    assert (await world.bulk.get(Actor(owner.id), deleting.id)).changed == 2
     assert await world.trash.count(Actor(owner.id)) == 2
 
     with pytest.raises(PermissionDeniedError):
-        await bulk.start(Actor(owner.id), Selection(ids=(first.id,)), BulkAction(BulkKind.PURGE))
-    restoring = await bulk.start(
+        await world.bulk.start(
+            Actor(owner.id), Selection(ids=(first.id,)), BulkAction(BulkKind.PURGE)
+        )
+    restoring = await world.bulk.start(
         Actor(owner.id), Selection(ids=(first.id,)), BulkAction(BulkKind.RESTORE)
     )
-    await builders.drain(bulk)
-    assert (await bulk.get(Actor(owner.id), restoring.id)).changed == 1
-    purging = await bulk.start(
+    await builders.drain(world.bulk)
+    assert (await world.bulk.get(Actor(owner.id), restoring.id)).changed == 1
+    purging = await world.bulk.start(
         Actor(admin.id), Selection(ids=(first.id, second.id)), BulkAction(BulkKind.PURGE)
     )
-    await builders.drain(bulk)
-    done = await bulk.get(Actor(admin.id), purging.id)
+    await builders.drain(world.bulk)
+    done = await world.bulk.get(Actor(admin.id), purging.id)
     assert done.changed == 1
     assert [(id, reason.code) for id, reason in done.skipped] == [
         (first.id, ReasonCode.NOT_IN_TRASH)
@@ -605,12 +603,11 @@ async def test_bulk_skips_a_merged_document_whose_versions_lie_with_one_the_call
     world: World,
 ) -> None:
     owner, colleague, scan, _ = await _merged_from_a_shared_space(world)
-    bulk = BulkService(world.uow, world.clock, world.documents, world.pipeline(), None, world.trash)
-    restoring = await bulk.start(
+    restoring = await world.bulk.start(
         Actor(colleague.id), Selection(ids=(scan.id,)), BulkAction(BulkKind.RESTORE)
     )
-    await builders.drain(bulk)
-    done = await bulk.get(Actor(colleague.id), restoring.id)
+    await builders.drain(world.bulk)
+    done = await world.bulk.get(Actor(colleague.id), restoring.id)
     assert done.changed == 0
     assert done.skipped == [(scan.id, because(ReasonCode.MERGED_INTO_UNEDITABLE_UNSEEN))]
     assert (await world.documents.view(Actor(owner.id), scan.id)).document.trash is not None
