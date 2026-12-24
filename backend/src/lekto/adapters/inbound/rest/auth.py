@@ -15,7 +15,7 @@
 Why it is built so: `.knowledge/architecture/lekto-reasons-rest.md`.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Annotated, Any, Literal, TypedDict
 
 from fastapi import Depends, Request, Response
@@ -169,11 +169,11 @@ def _check_right(request: Request, principal: Principal) -> None:
     raise PermissionDeniedError(principal.lacks(needed, reads=needed in READ_RIGHTS))
 
 
-def _needs_session(dependant: Dependant) -> bool:
-    """Whether `dependant` (an operation's dependencies) asks for a session."""
-    return any(
-        item.call is session_principal or _needs_session(item) for item in dependant.dependencies
-    )
+def dependency_calls(dependant: Dependant) -> Iterator[Callable[..., object] | None]:
+    """What an operation depends on, at every depth."""
+    for dependency in dependant.dependencies:
+        yield dependency.call
+        yield from dependency_calls(dependency)
 
 
 class MarkedRoute(APIRoute):
@@ -187,7 +187,7 @@ class MarkedRoute(APIRoute):
     def __init__(self, path: str, endpoint: Callable[..., Any], **kwargs: Any) -> None:
         super().__init__(path, endpoint, **kwargs)
         extra = dict(self.openapi_extra or {})
-        if _needs_session(self.dependant):
+        if session_principal in dependency_calls(self.dependant):
             extra[RIGHT_KEY] = SESSION
         elif RIGHT_KEY not in extra and self.reads is not None and self.writes is not None:
             safe = self.methods is not None and self.methods <= SAFE_METHODS
