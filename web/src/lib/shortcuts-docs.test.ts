@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import type { Access } from './sections.ts';
 import { SHORTCUTS, type Shortcut, type ShortcutArea } from './shortcuts.ts';
 
 /** docs/use/keyboard.md names the keys of `SHORTCUTS`, area by area. */
@@ -42,6 +43,12 @@ function documented(heading: string): string[] {
 		.flatMap((line) => waysOf(line.split(' | ')[0]));
 }
 
+/** Whom the page names beside a key that only some may press. */
+const ACCESS: Record<Access, string> = {
+	admin: '(admins)',
+	master_data: '(who may create master data)'
+};
+
 describe('the page of the keyboard shortcuts', () => {
 	it.each(Object.entries(SECTIONS) as [ShortcutArea, string][])(
 		'names the keys of the area %s',
@@ -57,4 +64,17 @@ describe('the page of the keyboard shortcuts', () => {
 			expect({ lacks, unknown }, page).toEqual({ lacks: [], unknown: [] });
 		}
 	);
+
+	it('names who may press a key that is not for everyone', () => {
+		const rows = page.split('\n').filter((line) => line.startsWith('| `'));
+		for (const shortcut of Object.values(SHORTCUTS as Record<string, Shortcut>)) {
+			const way = shortcut.keys[0].join(' ');
+			// A chord stands once on the page; only those lead to an area.
+			const row =
+				way.startsWith('g ') && rows.find((line) => waysOf(line.split(' | ')[0])[0] === way);
+			if (!row) continue;
+			const who = Object.values(ACCESS).filter((text) => row.includes(text));
+			expect(who, row).toEqual(shortcut.access ? [ACCESS[shortcut.access]] : []);
+		}
+	});
 });
