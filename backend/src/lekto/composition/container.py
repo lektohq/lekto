@@ -331,7 +331,7 @@ def meilisearch_index(settings: Settings) -> Opened[MeilisearchIndex]:
             index=settings.meilisearch_index,
             # Vectors only where there is a model to compute them (settings guarantee the length).
             dimensions=settings.embedding_dimensions if settings.embedding_base_url else None,
-            locales=settings.search_locales.split("+"),
+            locales=settings.items_of("search_locales"),
             timeout=settings.meilisearch_timeout.total_seconds(),
             task_timeout=settings.meilisearch_task_timeout.total_seconds(),
         )
@@ -365,7 +365,7 @@ def ocrmypdf_engine(settings: Settings) -> OcrmypdfEngine:
             timeout=min(VISION_REQUEST_TIMEOUT, settings.vision_timeout),
         )
     return OcrmypdfEngine(
-        languages=settings.ocr_languages.split("+"),
+        languages=settings.items_of("ocr_languages"),
         timeout=settings.ocr_timeout,
         jobs=_cores_per_job(settings),
         vision=vision,
@@ -379,7 +379,7 @@ def layout_parser(settings: Settings) -> LayoutParser:
     return LayoutParser(
         timeout=settings.pdf_timeout,
         memory=int(settings.worker_max_child_memory),
-        languages=settings.ocr_languages.split("+"),
+        languages=settings.items_of("ocr_languages"),
     )
 
 
@@ -393,7 +393,7 @@ def text_locator(settings: Settings) -> PdfiumTextLocator:
     return PdfiumTextLocator(
         timeout=settings.pdf_timeout,
         memory=int(settings.worker_max_child_memory),
-        languages=settings.ocr_languages.split("+"),
+        languages=settings.items_of("ocr_languages"),
     )
 
 
@@ -434,7 +434,7 @@ def oidc_provider(settings: Settings) -> OidcProvider:
         client_id=settings.oidc_client_id,
         client_secret=settings.oidc_client_secret.get_secret_value(),
         redirect_uri=redirect_uri(settings),
-        scopes=settings.oidc_scopes.split(),
+        scopes=settings.items_of("oidc_scopes"),
         username_claim=settings.oidc_username_claim,
         groups_claim=settings.oidc_groups_claim,
     )
@@ -635,7 +635,7 @@ def build_memory_container(
             locale=settings.locale_code, currency=settings.locale_currency
         ),
         oidc=None,
-        search_index=MemorySearchIndex(locales=settings.search_locales.split("+")),
+        search_index=MemorySearchIndex(locales=settings.items_of("search_locales")),
         language_model=None,
         embeddings=None,
         classifier=FakeClassifier(),
@@ -909,11 +909,6 @@ def classification_nodes(
     }
 
 
-def separators_of(settings: Settings) -> tuple[str, ...]:
-    """The codes of separator sheets (`LEKTO_PDF_SEPARATOR_CODES`); none: stacks are never split."""
-    return tuple(code.strip() for code in settings.pdf_separator_codes.split(",") if code.strip())
-
-
 def own_paths_of(settings: Settings) -> tuple[PurePosixPath, ...]:
     """Where Lekto keeps its own data in the container, which no intake folder or target may
     overlap: the stored files (on the file system), the SQLite database, the configuration file
@@ -962,7 +957,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
             store,
             container.codes,
             container.composer,
-            separators=separators_of(settings),
+            separators=settings.items_of("pdf_separator_codes"),
             pipeline_version=__version__,
         ),
         Node.OCR: OcrNode(

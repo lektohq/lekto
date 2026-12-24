@@ -95,7 +95,7 @@ def evaluation_container(run: Run) -> Container:
     return replace(
         container,
         search_index=MemorySearchIndex(
-            dimensions=EMBEDDING_DIMENSIONS, locales=settings.search_locales.split("+")
+            dimensions=EMBEDDING_DIMENSIONS, locales=settings.items_of("search_locales")
         ),
         embeddings=BagOfWordsEmbeddings(dimensions=EMBEDDING_DIMENSIONS),
         classifier=SklearnClassifier(),

@@ -781,7 +781,7 @@ def test_the_policies_take_each_setting_as_set() -> None:
     assert (thresholds.accept, thresholds.suggest) == (0.95, 0.65)
     assert (thresholds.classifier, thresholds.similarity) == (classifier.thresholds, 0.7)
     assert container.search_policy_of(values).meaning_min_score == 0.4
-    assert container.separators_of(values) == ("PATCHT", "SEP")
+    assert values.items_of("pdf_separator_codes") == ("PATCHT", "SEP")
 
 
 def counting_days() -> set[type]:

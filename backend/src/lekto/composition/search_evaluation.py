@@ -180,7 +180,7 @@ def _backends(
         @asynccontextmanager
         async def memory(dimensions: int | None) -> AsyncIterator[SearchIndex]:
             yield MemorySearchIndex(
-                dimensions=dimensions, locales=settings.search_locales.split("+")
+                dimensions=dimensions, locales=settings.items_of("search_locales")
             )
 
         name = WORDS if embeddings is None else embeddings.model
@@ -234,7 +234,7 @@ def _meilisearch(
             api_key=None if key is None else key.get_secret_value(),
             index=f"lekto-eval-{secrets.token_hex(4)}",
             dimensions=dimensions,
-            locales=settings.search_locales.split("+"),
+            locales=settings.items_of("search_locales"),
             timeout=settings.meilisearch_timeout.total_seconds(),
             task_timeout=settings.meilisearch_task_timeout.total_seconds(),
         )

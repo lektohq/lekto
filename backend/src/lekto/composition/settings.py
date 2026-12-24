@@ -648,6 +648,14 @@ class Settings(BaseSettings):
             raise ConfigurationError(_report(problems))
         return self
 
+    def items_of(self, name: str) -> tuple[str, ...]:
+        """The values of a setting that holds several in one text (`LIST_SEPARATORS`), without
+        blanks around them and without empty ones."""
+        separator = LIST_SEPARATORS[name]
+        # Any whitespace separates where a space does.
+        parts = getattr(self, name).split(None if separator == " " else separator)
+        return tuple(part.strip() for part in parts if part.strip())
+
     @property
     def oidc_enabled(self) -> bool:
         return self.oidc_issuer is not None
@@ -663,7 +671,7 @@ class Settings(BaseSettings):
         assert self.oidc_issuer is not None
         if not re.fullmatch(r"https://[^\s/?#]+(/[^\s?#]*)?", self.oidc_issuer):
             problems.append(f"{named('oidc_issuer')}: must be an https URL without query")
-        if "openid" not in self.oidc_scopes.split():
+        if "openid" not in self.items_of("oidc_scopes"):
             problems.append(f"{named('oidc_scopes')}: must contain 'openid'")
         if self.public_url is None:
             problems.append(f"{named('public_url')} is required with OIDC (for the redirect URI)")
