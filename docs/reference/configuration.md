@@ -410,7 +410,7 @@ logos. Set both variables or neither; without them Lekto sends no notification.
 | Variable | Role | Default | Values | Meaning |
 | --- | --- | --- | --- | --- |
 | `LEKTO_LOCALE_CODE` | both | `de` | text | Locale in which templates write dates and amounts (Babel's names: `de`, `en_US`); the head of a mail set as a PDF speaks its language too (German, else English), and the language model names a new document type in its language while no type exists (else in that of the types), whatever language the document is in. See [templates.md](templates.md) |
-| `LEKTO_LOCALE_CURRENCY` | both | `EUR` | text | ISO 4217 code: the currency of an amount in a document that shows none, and of the `currency` filter in templates |
+| `LEKTO_LOCALE_CURRENCY` | both | `EUR` | text | ISO 4217 code: the currency of an amount in a document that shows none, of the `currency` filter in templates, and the one a new amount starts with in the web UI |
 
 ## The image
 

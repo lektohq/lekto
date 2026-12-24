@@ -57,6 +57,8 @@ class ApiContext:
     # Where browsers reach the web UI (`LEKTO_PUBLIC_URL` and `/ui`), for links MCP clients give
     # the user; None without `LEKTO_PUBLIC_URL`.
     ui_url: str | None = None
+    # The currency of an amount that names none (`LEKTO_LOCALE_CURRENCY`).
+    currency: str
     # The iCloud link of the shortcut for iPhone, iPad and Mac; None: the web UI offers none.
     shortcut_url: str | None = None
     # `False` only for development over plain HTTP: cookies without `Secure`.

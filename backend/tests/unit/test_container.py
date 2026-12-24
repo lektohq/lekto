@@ -896,10 +896,12 @@ async def test_the_services_take_each_setting_as_set() -> None:
 
 
 async def test_the_api_the_worker_and_the_updates_take_each_setting_as_set() -> None:
-    """The cookies, the shortcut, the sizes and the polling of the API, the dispatch of the
-    worker, the check for updates and the neighbours, each given a value that is no default."""
+    """The cookies, the currency, the shortcut, the sizes and the polling of the API, the dispatch
+    of the worker, the check for updates and the neighbours, each given a value that is no
+    default."""
     values = settings(
         session_cookie_secure=False,
+        locale_currency="CHF",
         ui_shortcut_url="https://shortcuts.example.org/lekto",
         api_max_upload_size="2MiB",
         api_max_request_size="3MiB",
@@ -912,6 +914,7 @@ async def test_the_api_the_worker_and_the_updates_take_each_setting_as_set() -> 
     services = build_services(memory, values)
     context = api_context(memory, values, services)
     assert not context.cookie_secure
+    assert context.currency == "CHF"
     assert context.shortcut_url == "https://shortcuts.example.org/lekto"
     assert (context.max_upload_size, context.max_request_size) == (2 * 1024**2, 3 * 1024**2)
     assert context.events_poll_interval == timedelta(milliseconds=250)

@@ -72,6 +72,12 @@ describe('loading the session', () => {
 		expect(session.user?.username).toBe('john');
 	});
 
+	it('knows the currency of the instance', async () => {
+		server[ME] = () => json(meOf({ currency: 'CHF' }));
+		await session.load();
+		expect(session.currency).toBe('CHF');
+	});
+
 	it('keeps the version of Lekto until the session ends', async () => {
 		await signedInAs();
 		expect(session.version).toBe('0.8.0');

@@ -122,6 +122,7 @@ async def test_login_sets_a_secure_cookie(api: Api) -> None:
     assert me.json()["authenticated_with"] == "session"
     assert me.json()["csrf_token"] == body["csrf_token"]
     assert me.json()["lekto_version"] == __version__
+    assert me.json()["currency"] == builders.DEFAULT_SETTINGS.locale_currency
     assert me.json()["shortcut_url"] is None  # none configured: the web UI offers no shortcut
 
 

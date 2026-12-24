@@ -2,10 +2,14 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { getLocale, setLocale } from '#lib/paraglide/runtime.js';
 import { emptyValue, isMoney, isPeriod, sameValue, toApi, toInput } from './fields.ts';
+import { session } from './session.svelte.ts';
 
 describe('field values', () => {
-	const before = getLocale();
-	afterEach(() => setLocale(before, { reload: false }));
+	const before = { locale: getLocale(), currency: session.currency };
+	afterEach(() => {
+		setLocale(before.locale, { reload: false });
+		session.currency = before.currency;
+	});
 
 	it('keeps text and trims it', () => {
 		expect(toApi('text', '  Hello ')).toBe('Hello');
@@ -60,7 +64,12 @@ describe('field values', () => {
 			amount: '84.20',
 			currency: 'EUR'
 		});
-		expect(emptyValue('amount')).toEqual({ amount: '', currency: 'EUR' });
+	});
+
+	it('starts an amount in the currency of the instance', () => {
+		session.currency = 'CHF';
+		expect(emptyValue('amount')).toEqual({ amount: '', currency: 'CHF' });
+		expect(toApi('amount', emptyValue('amount'))).toBeNull();
 	});
 
 	it('writes a period, one date as that day', () => {

@@ -51980,6 +51980,11 @@
             "title": "Instance Id",
             "description": "The id of this instance: random, made once, kept in the database (a restore keeps it). Tells instances apart, e.g. for Home Assistant."
           },
+          "currency": {
+            "type": "string",
+            "title": "Currency",
+            "description": "The currency of this instance, an ISO 4217 code (`LEKTO_LOCALE_CURRENCY`): of an amount that names none, and the one a client offers for a new amount."
+          },
           "shortcut_url": {
             "anyOf": [
               {
@@ -52011,6 +52016,7 @@
           "lekto_version",
           "api_version",
           "instance_id",
+          "currency",
           "shortcut_url",
           "preferences"
         ],
@@ -52019,6 +52025,7 @@
           {
             "api_version": "0.2",
             "authenticated_with": "token",
+            "currency": "EUR",
             "has_password": true,
             "instance_id": "6f1c2a9e-3b4d-4e8f-9a1b-2c3d4e5f6a7b",
             "lekto_version": "0.8.0",

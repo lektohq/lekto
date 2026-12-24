@@ -76,6 +76,7 @@ def api_context(container: Container, settings: Settings, services: Services) ->
     return ApiContext(
         services=services,
         cookie_secure=settings.session_cookie_secure,
+        currency=settings.locale_currency,
         shortcut_url=settings.ui_shortcut_url,
         event_bus=container.event_bus,
         wakeup=container.wakeup,

@@ -26,6 +26,9 @@ class Session {
 	/** The link of the shortcut for iPhone, iPad and Mac (`LEKTO_UI_SHORTCUT_URL`); null: the server
 	 * offers none, and the web UI shows nothing of it. */
 	shortcutUrl = $state<string | null>(null);
+	/** The currency of the instance (`LEKTO_LOCALE_CURRENCY`), which a new amount starts with; from
+	 * `GET /auth/me`, Lekto's default until it is known. */
+	currency = $state('EUR');
 	/** Whether the shortcuts of a single character key act (`lib/shortcuts.ts`); the user's
 	 * preference from `GET /auth/me`, on until it is known. */
 	characterKeys = $state(true);
@@ -74,6 +77,7 @@ class Session {
 			this.#csrf = data.csrf_token;
 			this.version = data.lekto_version;
 			this.shortcutUrl = data.shortcut_url;
+			this.currency = data.currency;
 			// A change on its way has the last word.
 			if (this.#keysWaiting === 0) this.characterKeys = data.preferences.character_keys;
 			return data;

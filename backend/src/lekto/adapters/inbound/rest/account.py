@@ -195,6 +195,7 @@ async def me(principal: Authenticated, request: Request, context: Context) -> Me
         lekto_version=__version__,
         api_version=API_VERSION,
         instance_id=await context.services.users.instance_id(principal.actor),
+        currency=context.currency,
         shortcut_url=context.shortcut_url,
         preferences=PreferencesBody.of(principal.user),
     )

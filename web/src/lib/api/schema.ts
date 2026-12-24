@@ -11121,6 +11121,7 @@ export interface components {
 		 * @example {
 		 *       "api_version": "0.2",
 		 *       "authenticated_with": "token",
+		 *       "currency": "EUR",
 		 *       "has_password": true,
 		 *       "instance_id": "6f1c2a9e-3b4d-4e8f-9a1b-2c3d4e5f6a7b",
 		 *       "lekto_version": "0.8.0",
@@ -11189,6 +11190,11 @@ export interface components {
 			 * @description The id of this instance: random, made once, kept in the database (a restore keeps it). Tells instances apart, e.g. for Home Assistant.
 			 */
 			instance_id: string;
+			/**
+			 * Currency
+			 * @description The currency of this instance, an ISO 4217 code (`LEKTO_LOCALE_CURRENCY`): of an amount that names none, and the one a client offers for a new amount.
+			 */
+			currency: string;
 			/**
 			 * Shortcut Url
 			 * @description The link that adds the shortcut "An Lekto senden" for iPhone, iPad and Mac (`LEKTO_UI_SHORTCUT_URL`); null: the server offers none.
