@@ -2,6 +2,7 @@
 # Before anything else: the user, the folders of the volume and the configuration.
 # Why it is built so: `.knowledge/architecture/lekto-reasons-image.md`.
 set -eu
+. /usr/local/lib/lekto/image.sh
 
 fail() {
   echo "init-lekto: $*" >&2
@@ -9,8 +10,7 @@ fail() {
 }
 
 # The settings init-lekto resolves below; until then none, not those of an earlier start either.
-settings=/run/lekto/image.env
-rm -f "$settings"
+rm -f "$SETTINGS"
 
 puid=${PUID:-1000}
 pgid=${PGID:-1000}
@@ -27,15 +27,14 @@ chown "$puid:$pgid" /run/lekto-home
 chmod 700 /run/lekto-home
 
 # The settings the scripts go by, as Lekto reads them (whitespace removed, a blank value as not
-# set, choices in lower case, its defaults, the configuration file): `NAME=value` lines in
-# /run/lekto/image.env, which this script, the services and the healthcheck read. The container's
-# environment stays as it was given: Lekto finds there only what was set. `lekto check` fails
-# with a readable message for any invalid or missing setting; it runs as the user of the
-# services, so that secret files and the configuration file must be readable by them.
-mkdir -p /run/lekto
-lekto-run lekto check --environment >"$settings.new" || exit 1
-mv "$settings.new" "$settings"
-setting() { sed -n "s/^$1=//p" "$settings"; }
+# set, choices in lower case, its defaults, the configuration file), for this script, the
+# services and the healthcheck. The container's environment stays as it was given: Lekto finds
+# there only what was set. `lekto check` fails with a readable message for any invalid or missing
+# setting; it runs as the user of the services, so that secret files and the configuration file
+# must be readable by them.
+mkdir -p "$(dirname "$SETTINGS")"
+lekto-run lekto check --environment >"$SETTINGS.new" || exit 1
+mv "$SETTINGS.new" "$SETTINGS"
 role=$(setting LEKTO_ROLE)
 db_type=$(setting LEKTO_DB_TYPE)
 db_sqlite_path=$(setting LEKTO_DB_SQLITE_PATH)

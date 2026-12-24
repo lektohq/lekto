@@ -5,6 +5,7 @@
 # it. It runs before init-lekto and reads the role as Lekto does itself (whitespace removed, a
 # blank value as not set, any case).
 set -eu
+. /usr/local/lib/lekto/image.sh
 source=/etc/s6-overlay/user-bundles.d
 target=$(printenv S6_RUNTIME_BUNDLEDIR)
 role=$(printf %s "${LEKTO_ROLE:-}" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
@@ -13,11 +14,12 @@ role=${role:-all}
 rm -rf "$target"
 mkdir -p "$target"
 cp -R "$source/." "$target/"
-case "$role" in
-  api) left=svc-worker ;;
-  worker) left=svc-api ;;
-  *) left= ;;
-esac
+left=
+if runs_api "$role" && ! runs_worker "$role"; then
+  left=svc-worker
+elif runs_worker "$role" && ! runs_api "$role"; then
+  left=svc-api
+fi
 if [ -n "$left" ]; then
   rm -f "$target/user/contents.d/$left"
   echo "stage2-hook: $left is not started with LEKTO_ROLE=$role"
