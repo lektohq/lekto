@@ -2,7 +2,7 @@
 `Raises`. The `world` fixture is in `conftest.py`."""
 
 import asyncio
-from collections.abc import Awaitable, Callable, Collection, Mapping
+from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import date
 from typing import Any, Literal, Self
@@ -539,6 +539,14 @@ class World:
                     case Document():
                         await uow.documents.add(item)
             await uow.commit()
+
+    async def shared_space(
+        self, owner: User, *, readers: Iterable[User] = (), editors: Iterable[User] = ()
+    ) -> Space:
+        """A space of `owner` with these further members, stored directly."""
+        space = builders.space(owner, readers=readers, editors=editors)
+        await self.add(space)
+        return space
 
     async def relations_of(self, document: Document) -> list[Relation]:
         """As stored, whoever may see them."""

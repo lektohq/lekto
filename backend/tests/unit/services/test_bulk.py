@@ -399,8 +399,7 @@ async def test_a_concurrent_change_while_the_job_is_held_runs_it_again_at_once(
 
     again = await bulk_service.start(Actor(owner.id), ids(document), BulkAction(BulkKind.CONFIRM))
     conflicts.extend(ConcurrencyError("deadlock") for _ in range(CONFLICT_ATTEMPTS))
-    while await bulk_service.run_next_job():
-        pass
+    await builders.drain(bulk_service)
     stopped = await bulk_service.get(Actor(owner.id), again.id)
     assert (stopped.status, stopped.error) == (
         ProgressStatus.FAILED,

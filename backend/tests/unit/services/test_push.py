@@ -66,8 +66,7 @@ async def told(world: World, service: PushService, sender: FakePushSender) -> li
     """Run what is due after the quiet; the messages sent meanwhile."""
     before = len(sender.sent)
     world.clock.advance(PUSH_DELAY)
-    while await service.run_next_job():
-        pass
+    await builders.drain(service)
     return [message for _, message in sender.sent[before:]]
 
 

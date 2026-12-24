@@ -646,8 +646,7 @@ async def test_the_pipeline_runs_a_node_anew_at_once_when_asked(world: World) ->
     again = Again()
     pipeline = world.pipeline({Node.SIGNAL_LLM: again})
     received = await pipeline.receive(Actor(owner.id), incoming_pdf(), filename="a.pdf")
-    while await pipeline.run_next_job():
-        pass
+    await builders.drain(pipeline)
     document = await world.reload(received)
     assert again.runs == 2
     assert document.processing.nodes[Node.SIGNAL_LLM].outcome is Outcome.OK

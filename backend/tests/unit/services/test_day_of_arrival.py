@@ -215,8 +215,7 @@ async def test_a_template_field_computes_with_the_day(
         async with world.uow() as uow:
             return (await uow.documents.get(document.id)).fields
 
-    while await world.template_fields.run_next_job():
-        pass
+    await builders.drain(world.template_fields)
     assert await values() == wanted
     async with world.uow() as uow:
         stored = await uow.documents.get(document.id)

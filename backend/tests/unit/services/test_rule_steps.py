@@ -34,6 +34,7 @@ from lekto.core.domain.webhooks import BodyFormat, Webhook
 from lekto.core.ports.webhook_sender import WebhookRequest
 from lekto.core.services.pipeline import PipelineService
 from lekto.core.services.rules.running import STEPS_LOG
+from tests import builders
 from tests.builders import incoming_pdf
 from tests.unit.services.flows import answer_task, arrive, run_due, sent_to
 from tests.unit.services.rules_support import (
@@ -360,8 +361,7 @@ async def test_an_ask_is_not_sent_once_its_owner_left_the_space_it_was_asked_in(
     editor = await world.user()
     office, webhook = await _office_asks_through(s, editor)
     received = await s.pipeline.receive(Actor(s.owner.id), incoming_pdf(), filename="a.pdf")
-    while await s.pipeline.run_next_job():  # the ask is queued, not delivered yet
-        pass
+    await builders.drain(s.pipeline)  # the ask is queued, not delivered yet
     await world.spaces.remove_member(Actor(s.owner.id), office.id, editor.id)
     await s.run()
 

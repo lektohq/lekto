@@ -32,6 +32,7 @@ from lekto.core.ports.composer import PageSource
 from lekto.core.services._intake import SPLIT_FROM
 from lekto.core.services.editing import AddedFile, EditingService
 from lekto.core.services.objects import original_key, page_key
+from tests import builders
 from tests.builders import HOUR, incoming
 from tests.unit.services.flows import mailed
 from tests.unit.services.support import (
@@ -170,13 +171,11 @@ async def test_without_a_part_that_replaces_it_the_document_goes_to_the_trash(
     assert "document.trashed" in world.event_types()
     service = world.maintenance()
     await service.schedule()
-    while await service.run_next_job():
-        pass
+    await builders.drain(service)
     assert await world.object_store.exists(original_key(document.sha256))
     # Once its time in the trash is up, its original goes; the parts are originals of their own.
     world.clock.advance(timedelta(days=TRASH_DAYS, hours=1))
-    while await service.run_next_job():
-        pass
+    await builders.drain(service)
     assert not await world.object_store.exists(original_key(document.sha256))
     for new in (first, second):
         assert await world.object_store.exists(original_key(new.sha256))

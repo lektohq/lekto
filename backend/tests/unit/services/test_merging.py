@@ -110,8 +110,7 @@ async def test_merging_makes_one_document_of_two(world: World) -> None:
     service = world.maintenance()
     await service.schedule()
     world.clock.advance(timedelta(days=TRASH_DAYS, hours=1))
-    while await service.run_next_job():
-        pass
+    await builders.drain(service)
     assert await world.object_store.exists(original_key(scan.sha256))
     assert not await world.object_store.exists(page_key(scan.id, 1))
     with pytest.raises(DuplicateDocumentError) as duplicate:

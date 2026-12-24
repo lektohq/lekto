@@ -102,10 +102,6 @@ async def log(world: World, webhook: Webhook) -> list[WebhookDelivery]:
     return sorted(rows, key=lambda row: (row.started_at, row.attempt))
 
 
-async def run_all(service: WebhookDeliveryService) -> int:
-    return await builders.drain(service)
-
-
 # --- fan-out ------------------------------------------------------------------------------------
 
 
@@ -123,9 +119,7 @@ async def test_an_event_is_queued_for_each_webhook_that_wants_its_type(world: Wo
 
 async def test_only_those_who_may_read_the_document_are_told(world: World) -> None:
     owner, friend, stranger = await world.user(), await world.user(), await world.user()
-    shared = builders.space(owner, "shared")
-    shared.set_member(friend.id, SpaceRole.READ)
-    await world.add(shared)
+    shared = await world.shared_space(owner, readers=[friend])
     in_shared = await seed(world, owner, shared)
     private = await seed(world, owner)
     yellow = await seed(world, owner, shared, green=False)
@@ -151,10 +145,7 @@ async def test_the_review_of_a_green_document_is_told_only_to_its_editors(
     documents only within reach. A friend who edits hears no more once only reading when the
     request goes."""
     owner, friend, editor = await world.user(), await world.user(), await world.user()
-    shared = builders.space(owner, "shared")
-    shared.set_member(friend.id, SpaceRole.READ)
-    shared.set_member(editor.id, SpaceRole.EDIT)
-    await world.add(shared)
+    shared = await world.shared_space(owner, readers=[friend], editors=[editor])
     green = await seed(world, owner, shared)
     yellow = builders.processed(owner, shared, {Node.JUDGE: UNCERTAIN})
     await world.add(yellow)
@@ -180,7 +171,7 @@ async def test_the_review_of_a_green_document_is_told_only_to_its_editors(
     assert len(deliveries(world)) == 9
 
     await world.spaces.set_member(Actor(owner.id), shared.id, editor.id, SpaceRole.READ)
-    assert await run_all(service) == 9
+    assert await builders.drain(service) == 9
     dropped = [
         (row.event_type, row.document_id)
         for row in await log(world, hooks[editor.id])
@@ -200,9 +191,7 @@ async def test_a_resubmission_is_told_only_to_its_editors(world: World) -> None:
     resubmission nor `document.date_reached` of its day; the owner, who edits it, hears both.
     Of the retention date's day and of another change both hear."""
     owner, friend = await world.user(), await world.user()
-    shared = builders.space(owner, "shared")
-    shared.set_member(friend.id, SpaceRole.READ)
-    await world.add(shared)
+    shared = await world.shared_space(owner, readers=[friend])
     green = await seed(world, owner, shared)
     green.resubmit(Resubmission(day=NOW.date(), note="Frist", at=NOW, by=owner.id), NOW)
     (changed,) = green.pull_events()
@@ -231,9 +220,7 @@ async def test_a_resubmission_is_told_only_to_its_editors(world: World) -> None:
 async def test_a_full_body_carries_no_resubmission(world: World) -> None:
     """Neither for its editor nor for its reader: the full body shows no resubmission."""
     owner, reader = await world.user(), await world.user()
-    shared = builders.space(owner, "shared")
-    shared.set_member(reader.id, SpaceRole.READ)
-    await world.add(shared)
+    shared = await world.shared_space(owner, readers=[reader])
     document = await seed(world, owner, shared)
     day = NOW.date() + timedelta(days=7)
     async with world.uow() as uow:
@@ -252,7 +239,7 @@ async def test_a_full_body_carries_no_resubmission(world: World) -> None:
         )
     service = world.webhook_delivery()
     await queue(world, document, service)
-    await run_all(service)
+    await builders.drain(service)
     bodies = [request.body.decode() for request in world.sender.requests]
     assert len(bodies) == 2
     assert not [body for body in bodies if day.isoformat() in body or "Frist" in body]
@@ -263,9 +250,7 @@ async def test_a_relation_is_told_only_to_who_reads_both_documents(world: World)
     neither end's `document.updated` with `relations` reaches the friend's webhook, at the
     fan-out or, after losing access to the other end, at delivery."""
     owner, friend = await world.user(), await world.user()
-    shared = builders.space(owner, "shared")
-    shared.set_member(friend.id, SpaceRole.READ)
-    await world.add(shared)
+    shared = await world.shared_space(owner, readers=[friend])
     invoice, reminder = await seed(world, owner, shared), await seed(world, owner)
     service = world.webhook_delivery()
     mine, _ = await hook(world, owner)
@@ -286,14 +271,12 @@ async def test_a_relation_is_told_only_to_who_reads_both_documents(world: World)
 
     # A letter in a second shared space refers to the invoice: the friend reads both and is
     # told, until they lose the invoice's space; the letter they still read.
-    other = builders.space(owner, "other")
-    other.set_member(friend.id, SpaceRole.READ)
-    await world.add(other)
+    other = await world.shared_space(owner, readers=[friend])
     letter = await seed(world, owner, other)
     await service.on_event(related(letter, invoice))
     assert len(deliveries(world)) == 4
     await world.spaces.remove_member(Actor(owner.id), shared.id, friend.id)
-    await run_all(service)
+    await builders.drain(service)
     (row,) = await log_of(world, friend)
     assert (row.outcome, row.document_id) == (DeliveryOutcome.DROPPED, letter.id)
 
@@ -308,9 +291,7 @@ async def test_an_admins_webhooks_report_their_reach_only(world: World) -> None:
     """Admins read everything, but their webhooks report only what they reach
     as a user: their own documents and green ones in their spaces and shares."""
     admin, user = await world.user(role=Role.ADMIN), await world.user()
-    shared = builders.space(user, "shared")
-    shared.set_member(admin.id, SpaceRole.READ)
-    await world.add(shared)
+    shared = await world.shared_space(user, readers=[admin])
     foreign = await seed(world, user)
     in_share = await seed(world, user, shared)
     unfinished = await seed(world, user, shared, green=False)
@@ -329,7 +310,7 @@ async def test_an_admins_webhooks_report_their_reach_only(world: World) -> None:
     # The rights are checked again when sending: still the reach, although the admin may
     # read the document.
     await world.spaces.remove_member(Actor(user.id), shared.id, admin.id)
-    assert await run_all(service) == 2
+    assert await builders.drain(service) == 2
     rows = await log(world, webhook)
     dropped = [row.document_id for row in rows if row.outcome is DeliveryOutcome.DROPPED]
     assert dropped == [in_share.id]
@@ -643,8 +624,7 @@ async def test_a_webhook_that_takes_tasks_is_never_switched_off(world: World) ->
     world.sender.answers = lambda request: 404
     for _ in range(4):
         await service.on_event(lane_changed(document))
-        while await service.run_next_job():
-            pass
+        await builders.drain(service)
     async with world.uow() as uow:
         states = {
             item.id: (item.active, item.failed_streak) for item in await uow.webhooks.list_all()
@@ -769,10 +749,8 @@ async def test_a_template_body_is_what_the_template_makes(world: World) -> None:
 async def test_a_template_body_shows_the_resubmission_only_to_an_editor(world: World) -> None:
     owner, reader = await world.user(), await world.user()
     document = await described(world, owner)
-    shared = builders.space(owner, "shared")
-    shared.set_member(reader.id, SpaceRole.READ)
+    shared = await world.shared_space(owner, readers=[reader])
     async with world.uow() as uow:
-        await uow.spaces.add(shared)
         stored = await uow.documents.get(document.id)
         stored.space_id = shared.id
         stored.resubmit(Resubmission(day=NOW.date(), note="Frist", at=NOW, by=owner.id), NOW)
@@ -794,8 +772,7 @@ async def test_a_template_body_shows_the_resubmission_only_to_an_editor(world: W
         )
     service = world.webhook_delivery()
     await queue(world, document, service)
-    while await service.run_next_job():
-        pass
+    await builders.drain(service)
     bodies = sorted(
         (json.loads(request.body) for request in world.sender.requests),
         key=lambda body: body["day"] or "",
@@ -871,8 +848,7 @@ async def test_a_field_renamed_is_renamed_in_the_template_and_not_deleted_while_
     assert untouched.body_template == '{"title": {{ title | json }}}'
     service = world.webhook_delivery()
     await queue(world, document, service)
-    while await service.run_next_job():
-        pass
+    await builders.drain(service)
     bodies = [json.loads(request.body) for request in world.sender.requests]
     assert {"amount": "120.50", "betrag": "Strom März"} in bodies
     async with world.uow() as uow:  # no document has a value of it any more
@@ -939,7 +915,7 @@ async def test_a_rule_s_request_names_the_rule(world: World) -> None:
             )
         await uow.commit()
     service = world.webhook_delivery()
-    await run_all(service)
+    await builders.drain(service)
     bodies = sorted(
         (json.loads(request.body) for request in world.sender.requests), key=lambda body: len(body)
     )
@@ -953,9 +929,7 @@ async def test_a_rule_s_request_names_the_rule(world: World) -> None:
 
 async def test_a_lost_right_drops_the_delivery_without_sending(world: World) -> None:
     owner, friend = await world.user(), await world.user()
-    shared = builders.space(owner, "shared")
-    shared.set_member(friend.id, SpaceRole.READ)
-    await world.add(shared)
+    shared = await world.shared_space(owner, readers=[friend])
     document = await seed(world, owner, shared)
     webhook, _ = await hook(world, friend)
     service = world.webhook_delivery()
@@ -989,7 +963,7 @@ async def test_a_switched_off_webhook_or_deactivated_owner_or_vanished_document_
         await uow.documents.remove(docs[2].id)
         await uow.commit()
 
-    assert await run_all(service) == 3
+    assert await builders.drain(service) == 3
     assert world.sender.requests == []
     rows = [(await log(world, h))[0] for h in hooks]
     assert [row.error for row in rows] == [
@@ -1067,7 +1041,7 @@ async def test_only_an_admins_webhook_may_reach_the_own_network(world: World) ->
     service = world.webhook_delivery()
     await service.on_event(lane_changed(document))
     await service.on_event(lane_changed(shared))
-    await run_all(service)
+    await builders.drain(service)
     sent = {request.url: request.private for request in world.sender.requests}
     assert sent == {"http://192.168.178.20/hook": True, URL: False}
 
@@ -1081,7 +1055,7 @@ async def test_a_target_in_the_own_network_is_dropped_once_its_owner_is_no_admin
     await demote(world, owner)
     service = world.webhook_delivery()
     await service.on_event(lane_changed(document))
-    await run_all(service)
+    await builders.drain(service)
     (row,) = await log(world, webhook)
     assert (row.outcome, row.status_code, row.next_attempt_at) == (
         DeliveryOutcome.DROPPED,
@@ -1199,7 +1173,7 @@ async def test_a_date_reached_says_which_date_and_the_day(world: World) -> None:
         occurred_at=NOW, document_id=document.id, date="field.due", day=date(2026, 10, 7)
     )
     await service.on_event(event)
-    await run_all(service)
+    await builders.drain(service)
     bodies = sorted((json.loads(request.body) for request in world.sender.requests), key=len)
     assert bodies[0] == {"what": "field.due", "when": "2026-10-07"}
     assert bodies[1] == {

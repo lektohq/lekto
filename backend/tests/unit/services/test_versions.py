@@ -25,6 +25,7 @@ from lekto.core.domain.rights import Actor
 from lekto.core.domain.versions import DocumentVersion, VersionKind
 from lekto.core.services.classification.nodes import _kept
 from lekto.core.services.objects import archive_key, derivative_keys, original_key, page_key
+from tests import builders
 from tests.builders import FAILED, Returns, incoming
 from tests.unit.services.support import (
     CONFIRMED_ON,
@@ -106,8 +107,7 @@ async def test_deleting_a_document_removes_the_originals_of_all_its_versions(
     await world.drain()
     await world.delete_for_good(Actor(owner.id), document.id)
     service = world.maintenance()
-    while await service.run_next_job():
-        pass
+    await builders.drain(service)
     assert not await world.object_store.exists(original_key(document.sha256))
     assert not await world.object_store.exists(original_key(second.sha256))
     # Its files may come in again.
