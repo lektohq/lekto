@@ -2,11 +2,22 @@ import type { components } from '#lib/api/schema.ts';
 import { session, type Right } from '#lib/session.svelte.ts';
 import { ADMIN_RIGHTS, AREAS, MANAGED_KINDS, ROLE_RIGHTS } from '#lib/token-rights.ts';
 
-type Role = components['schemas']['SessionOut']['user']['role'];
+type SessionOut = components['schemas']['SessionOut'];
+type Role = SessionOut['user']['role'];
 type Me = components['schemas']['Me'];
 
 /** Every right of the areas: what each user has. */
 const AREA_RIGHTS: readonly Right[] = AREAS.flatMap(({ rights }) => rights.map(([right]) => right));
+
+/** The answer of a sign-in with a password: John Doe, or `user` where a test tells them apart. */
+export function sessionOf(user: Partial<SessionOut['user']> = {}): SessionOut {
+	return {
+		user: { id: 'u1', username: 'john', role: 'user', active: true, ...user },
+		method: 'password',
+		expires_at: '2026-10-18T12:00:00Z',
+		csrf_token: 'token'
+	};
+}
 
 /**
  * Signs a user in for a test, as the answer of a sign-in with a password does: John Doe with the
@@ -19,12 +30,7 @@ export function signIn(
 	role: Role = 'user',
 	who: { id?: string; username?: string; roles?: readonly Right[] } = {}
 ): void {
-	session.start({
-		user: { id: who.id ?? 'u1', username: who.username ?? 'john', role, active: true },
-		method: 'password',
-		expires_at: '2026-10-18T12:00:00Z',
-		csrf_token: 'token'
-	});
+	session.start(sessionOf({ id: who.id ?? 'u1', username: who.username ?? 'john', role }));
 	session.rights = new Set(
 		role === 'admin'
 			? [...AREA_RIGHTS, ...ROLE_RIGHTS, ...ADMIN_RIGHTS]

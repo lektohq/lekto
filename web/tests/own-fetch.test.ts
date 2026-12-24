@@ -9,13 +9,6 @@ import { describe, expect, it } from 'vitest';
 const OWN = new Map([
 	['/src/lib/api/fetch.test.ts', 'checks the client’s own fetch: headers, answers, failures'],
 	[
-		'/src/lib/session.test.ts',
-		'answers the session’s requests in order, with the hooks of the client'
-	],
-	['/src/routes/login/login.test.ts', 'answers the sign-in in order and reads what was sent'],
-	['/src/lib/upload.test.ts', 'holds the uploads open and answers them one by one'],
-	['/src/lib/push-device.test.ts', 'a network that fails: `fetch` throws'],
-	[
 		'/src/lib/components/document/DocumentForm.test.ts',
 		'chooses between two fakes of `fakeApi`, each of which fails a request it has no route for'
 	]

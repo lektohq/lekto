@@ -11,23 +11,14 @@ import { calls, fakeApi, holdReads, masterData, noContent, problem } from '#lib/
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { shortcutsDialog } from '#lib/shortcuts-dialog.svelte.ts';
 import Page from './+page.svelte';
+import { meOf, sessionOf } from '#lib/testing/session.ts';
 import { settled } from '#lib/testing/time.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
-const USER = { id: 'u1', username: 'jane', display_name: 'Jane Doe', role: 'user' };
-const ME = {
-	user: USER,
-	method: 'password',
-	expires_at: '2026-11-22T12:00:00Z',
-	csrf_token: 'token',
-	lekto_version: '0.8.0',
-	shortcut_url: null,
-	has_password: true,
-	totp_enabled: false,
-	linked_accounts: []
-};
+const USER = { id: 'u1', username: 'jane' };
+const ME = meOf({ user: { ...USER, display_name: 'Jane Doe', role: 'user', active: true } });
 const PROFILE = {
 	user_id: 'u1',
 	display_name: 'Jane Doe',
@@ -40,7 +31,7 @@ const PROFILE = {
 
 describe('the settings', () => {
 	beforeEach(() => {
-		session.start({ ...ME, user: USER } as never);
+		session.start(sessionOf(USER));
 		goTo('/ui/settings');
 	});
 
@@ -182,7 +173,7 @@ describe('the settings', () => {
 
 describe('the switch of the shortcuts of one key', () => {
 	beforeEach(() => {
-		session.start({ ...ME, user: USER } as never);
+		session.start(sessionOf(USER));
 		goTo('/ui/settings?tab=profile');
 	});
 

@@ -5,7 +5,7 @@ import { BASE } from '#lib/base.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { pdfjsAssets } from '../../../vite-pdfjs.js';
 import PdfViewer from './PdfViewer.svelte';
-import { type Route, fakeApi, held } from '#lib/testing/api.ts';
+import { type Route, fakeApi, held, offline } from '#lib/testing/api.ts';
 
 // pdf.js replaced: the test watches only how a document is opened and dropped.
 const pdfjs = vi.hoisted(() => ({
@@ -107,9 +107,7 @@ describe('PdfViewer', () => {
 	});
 
 	it('says that the server is not reached as everywhere, and that no file is there', async () => {
-		serve(() => {
-			throw new TypeError('Failed to fetch');
-		});
+		serve(offline);
 		const lost = render(PdfViewer, { sources: SOURCES, label: 'PDF' });
 		expect(await screen.findByText(m.error_network())).toBeTruthy();
 		expect(screen.queryByText(/Failed to fetch/)).toBeNull();

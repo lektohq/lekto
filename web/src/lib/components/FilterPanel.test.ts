@@ -8,7 +8,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { lookupOf } from '#lib/testing/master-data.ts';
 import { tooltipOf } from '#lib/testing/tooltip.ts';
 import { knowConditions } from '#lib/testing/refs.ts';
-import { fakeApi, problem, held } from '#lib/testing/api.ts';
+import { fakeApi, problem, held, offline, type Route } from '#lib/testing/api.ts';
 import {
 	dialog,
 	facets,
@@ -621,7 +621,7 @@ describe('FilterPanel', () => {
 	});
 
 	describe('closing the dialog of the conditions before a seal is done', () => {
-		async function closedAfterCompleting(answer: () => Response | Promise<Response>) {
+		async function closedAfterCompleting(answer: Route) {
 			const user = userEvent.setup();
 			vi.stubGlobal('fetch', fakeApi({ 'POST /api/v1/documents/conditions': answer }));
 			const told = vi.spyOn(toast, 'error').mockImplementation(() => '');
@@ -645,9 +645,7 @@ describe('FilterPanel', () => {
 		});
 
 		it('tells that the server cannot be reached, by a toast', async () => {
-			const { told, onchange } = await closedAfterCompleting(() => {
-				throw new TypeError('Failed to fetch');
-			});
+			const { told, onchange } = await closedAfterCompleting(offline);
 			expect(onchange).not.toHaveBeenCalled();
 			expect(told).toHaveBeenCalledOnce();
 			expect(told).toHaveBeenCalledWith(m.error_network());

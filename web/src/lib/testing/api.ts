@@ -240,6 +240,11 @@ export function fakeApi(routes: Routes = {}, otherwise?: Route) {
 	});
 }
 
+/** A route that fails as a network does: `fetch` throws. */
+export const offline: Route = () => {
+	throw new TypeError('Failed to fetch');
+};
+
 /** A route that never answers: what asks it is still waiting when the test ends. */
 export const noAnswer: Route = () => new Promise(() => {});
 

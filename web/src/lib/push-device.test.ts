@@ -11,7 +11,7 @@ import {
 	unblockSteps,
 	watchPermission
 } from '#lib/push-device.ts';
-import { calls, fakeApi, noContent, problem } from '#lib/testing/api.ts';
+import { calls, fakeApi, noContent, problem, offline } from '#lib/testing/api.ts';
 import { deviceOf as agent } from '#lib/testing/browser.ts';
 
 describe('this device', () => {
@@ -232,12 +232,7 @@ describe('giving this device up on signing out', () => {
 
 	it('ends the subscription even when the server cannot be told', async () => {
 		const { subscription } = browserWith(ENDPOINT, 1);
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async () => {
-				throw new TypeError('Failed to fetch');
-			})
-		);
+		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/push/devices': offline }));
 
 		await expect(leaveDevice()).resolves.toBeUndefined();
 

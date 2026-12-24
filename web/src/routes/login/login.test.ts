@@ -6,18 +6,21 @@ import { goto } from '$app/navigation';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import Page from './+page.svelte';
-import { json, problem } from '#lib/testing/api.ts';
+import { problem, fakeApi, type Route, inTurn, sentTo } from '#lib/testing/api.ts';
+import { sessionOf } from '#lib/testing/session.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 
-const fetchMock = vi.fn<(request: Request) => Promise<Response>>();
+const LOGIN = 'POST /api/v1/auth/login';
+let fetchMock: ReturnType<typeof fakeApi>;
 
-const signedIn = {
-	user: { id: '0199a6c4-0000-7000-8000-000000000001', username: 'john', role: 'admin' },
-	method: 'password',
-	expires_at: '2026-10-09T12:00:00Z',
-	csrf_token: 'token'
-};
+/** The API, which answers one attempt to sign in after the other with these. */
+function serve(...answers: Route[]) {
+	fetchMock = fakeApi({ [LOGIN]: inTurn(...answers) });
+	vi.stubGlobal('fetch', fetchMock);
+}
+
+const signedIn = () => sessionOf({ role: 'admin' });
 
 // Fresh each time.
 const secondFactor = () =>
@@ -29,14 +32,8 @@ const secondFactor = () =>
 const refused = () =>
 	problem(401, { detail: 'invalid username or password', code: 'invalid_credentials' });
 
-async function bodyOf(call: number): Promise<Record<string, unknown>> {
-	return JSON.parse(await fetchMock.mock.calls[call][0].clone().text());
-}
-
 beforeEach(() => {
-	fetchMock.mockReset();
 	vi.mocked(goto).mockReset();
-	vi.stubGlobal('fetch', fetchMock);
 });
 
 afterEach(() => {
@@ -53,14 +50,18 @@ async function enterPassword() {
 
 describe('sign-in page', () => {
 	it('signs in and returns to the page the user came from', async () => {
-		fetchMock.mockResolvedValueOnce(json(signedIn));
+		serve(signedIn);
 		render(Page, { data: { next: '/ui/inbox', oidc: null, error: null } });
 		// The language and the look at the top are the page's banner.
 		expect(screen.getByRole('banner')).toBeTruthy();
 
 		await enterPassword();
 
-		expect(await bodyOf(0)).toMatchObject({ username: 'john', password: 'secret', code: null });
+		expect(await sentTo(fetchMock, LOGIN)).toMatchObject({
+			username: 'john',
+			password: 'secret',
+			code: null
+		});
 		expect(goto).toHaveBeenCalledWith('/ui/inbox', { replace: true });
 		expect(session.user?.username).toBe('john');
 		expect(session.csrfToken).toBe('token');
@@ -68,11 +69,11 @@ describe('sign-in page', () => {
 
 	it('starts the app afresh when another user signs in than this tab knew before', async () => {
 		// Someone was signed in here; their session ended, the page was never reloaded.
-		session.start({ ...signedIn, user: { ...signedIn.user, id: 'the-one-before' } } as never);
+		session.start(sessionOf({ id: 'the-one-before' }));
 		session.clear();
 		const replace = vi.fn();
 		vi.stubGlobal('location', { ...window.location, replace });
-		fetchMock.mockResolvedValueOnce(json(signedIn));
+		serve(signedIn);
 		render(Page, { data: { next: '/ui/inbox', oidc: null, error: null } });
 
 		await enterPassword();
@@ -83,11 +84,11 @@ describe('sign-in page', () => {
 	});
 
 	it('goes on within the app when the same user signs in again', async () => {
-		session.start(signedIn as never);
+		session.start(signedIn());
 		session.clear();
 		const replace = vi.fn();
 		vi.stubGlobal('location', { ...window.location, replace });
-		fetchMock.mockResolvedValueOnce(json(signedIn));
+		serve(signedIn);
 		render(Page, { data: { next: '/ui/inbox', oidc: null, error: null } });
 
 		await enterPassword();
@@ -97,7 +98,7 @@ describe('sign-in page', () => {
 	});
 
 	it('says when the password is wrong', async () => {
-		fetchMock.mockResolvedValueOnce(refused());
+		serve(refused);
 		render(Page, { data: { next: '/ui/', oidc: null, error: null } });
 
 		await enterPassword();
@@ -110,7 +111,7 @@ describe('sign-in page', () => {
 	});
 
 	it('asks for the second factor, then signs in with the code', async () => {
-		fetchMock.mockResolvedValueOnce(secondFactor()).mockResolvedValueOnce(json(signedIn));
+		serve(secondFactor, signedIn);
 		render(Page, { data: { next: '/ui/', oidc: null, error: null } });
 
 		const user = await enterPassword();
@@ -119,7 +120,7 @@ describe('sign-in page', () => {
 		await user.type(code, '123 456');
 		await user.click(screen.getByRole('button', { name: m.login_submit() }));
 
-		expect(await bodyOf(1)).toMatchObject({
+		expect(await sentTo(fetchMock, LOGIN)).toMatchObject({
 			username: 'john',
 			password: 'secret',
 			code: '123456',
@@ -129,7 +130,7 @@ describe('sign-in page', () => {
 	});
 
 	it('takes a recovery code instead', async () => {
-		fetchMock.mockResolvedValueOnce(secondFactor()).mockResolvedValueOnce(refused());
+		serve(secondFactor, refused);
 		render(Page, { data: { next: '/ui/', oidc: null, error: null } });
 
 		const user = await enterPassword();
@@ -137,14 +138,15 @@ describe('sign-in page', () => {
 		await user.type(screen.getByLabelText(m.login_recovery_label()), ' abcd-efgh ');
 		await user.click(screen.getByRole('button', { name: m.login_submit() }));
 
-		expect(await bodyOf(1)).toMatchObject({ code: null, recovery_code: 'abcd-efgh' });
+		expect(await sentTo(fetchMock, LOGIN)).toMatchObject({
+			code: null,
+			recovery_code: 'abcd-efgh'
+		});
 		expect((await screen.findByRole('alert')).textContent).toContain(m.login_code_failed());
 	});
 
 	it('says why no code can be checked, and still takes a recovery code', async () => {
-		fetchMock
-			.mockResolvedValueOnce(secondFactor())
-			.mockResolvedValueOnce(problem(409, { code: 'totp_secret_unreadable' }));
+		serve(secondFactor, () => problem(409, { code: 'totp_secret_unreadable' }));
 		render(Page, { data: { next: '/ui/', oidc: null, error: null } });
 
 		const user = await enterPassword();
@@ -160,7 +162,7 @@ describe('sign-in page', () => {
 	});
 
 	it('shows how long to wait after too many attempts', async () => {
-		fetchMock.mockResolvedValueOnce(
+		serve(() =>
 			problem(429, { detail: 'too many failed attempts; try again later' }, { 'retry-after': '30' })
 		);
 		render(Page, { data: { next: '/ui/', oidc: null, error: null } });
@@ -173,7 +175,7 @@ describe('sign-in page', () => {
 	});
 
 	it('shows the detail of other refusals', async () => {
-		fetchMock.mockResolvedValueOnce(problem(503, { detail: 'database: down' }));
+		serve(() => problem(503, { detail: 'database: down' }));
 		render(Page, { data: { next: '/ui/', oidc: null, error: null } });
 
 		await enterPassword();
