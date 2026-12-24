@@ -434,7 +434,7 @@ describe('the handles of a phone', () => {
 describe('PeriodFacet in the filter bar', () => {
 	it('chooses a year, a quick period, or a month of the chosen year', async () => {
 		const user = userEvent.setup();
-		const onchange = panel();
+		const { onchange } = panel();
 		const period = section(m.facet_period());
 		await user.click(within(period).getByRole('button', { name: /^2026/ }));
 		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, ...yearPeriod(2026) });
@@ -453,7 +453,7 @@ describe('PeriodFacet in the filter bar', () => {
 
 	it('chooses the years from one to another with a tap on a second year', async () => {
 		const user = userEvent.setup();
-		const onchange = panel({ ...NO_FILTERS, ...yearPeriod(2025) });
+		const { onchange } = panel({ ...NO_FILTERS, ...yearPeriod(2025) });
 		const period = section(m.facet_period());
 		await user.click(within(period).getByRole('button', { name: /^2026/ }));
 		const span = { dateFrom: yearPeriod(2025).dateFrom, dateTo: yearPeriod(2026).dateTo };
@@ -463,7 +463,7 @@ describe('PeriodFacet in the filter bar', () => {
 	it('names whole years as such, and lets them go', async () => {
 		const user = userEvent.setup();
 		const span = { dateFrom: yearPeriod(2025).dateFrom, dateTo: yearPeriod(2026).dateTo };
-		const onchange = panel({ ...NO_FILTERS, ...span });
+		const { onchange } = panel({ ...NO_FILTERS, ...span });
 		const period = section(m.facet_period());
 		for (const year of [/^2025/, /^2026/]) {
 			expect(within(period).getByRole('button', { name: year }).getAttribute('aria-pressed')).toBe(
@@ -477,7 +477,7 @@ describe('PeriodFacet in the filter bar', () => {
 
 	it('shows the months of a chosen year, those without documents disabled', async () => {
 		const user = userEvent.setup();
-		const onchange = panel({ ...NO_FILTERS, ...yearPeriod(2026) });
+		const { onchange } = panel({ ...NO_FILTERS, ...yearPeriod(2026) });
 		const months = within(section(m.facet_period())).getByRole('group', {
 			name: m.facet_months({ year: '2026' })
 		});
@@ -503,7 +503,7 @@ describe('PeriodFacet in the filter bar', () => {
 
 	it('goes back to the year from a chosen month', async () => {
 		const user = userEvent.setup();
-		const onchange = panel({ ...NO_FILTERS, ...monthPeriod('2026-09') });
+		const { onchange } = panel({ ...NO_FILTERS, ...monthPeriod('2026-09') });
 		const months = within(section(m.facet_period())).getByRole('group', {
 			name: m.facet_months({ year: '2026' })
 		});
@@ -515,7 +515,7 @@ describe('PeriodFacet in the filter bar', () => {
 
 	it('lets a chosen year go', async () => {
 		const user = userEvent.setup();
-		const onchange = panel({ ...NO_FILTERS, ...yearPeriod(2025) });
+		const { onchange } = panel({ ...NO_FILTERS, ...yearPeriod(2025) });
 		const year = within(section(m.facet_period())).getByRole('button', { name: /^2025/ });
 		expect(year.getAttribute('aria-pressed')).toBe('true');
 		await user.click(year);
