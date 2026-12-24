@@ -11,6 +11,7 @@ from lekto.core.domain.permissions import (
     can_file_into,
     can_hand_over,
     can_manage_space,
+    can_move_into,
     can_read_document,
     document_access,
     in_reach,
@@ -153,12 +154,8 @@ def test_moving_needs_edit_rights_on_both_spaces_or_hands_over(
     theirs = builders.personal_space(stranger)
     read_only = builders.space(stranger, readers=[editor])
 
-    # As `_moves.move_target` and the services ask: edit the document, and file into the
-    # target or hand it over.
     def may_move(user: User, target: Space) -> bool:
-        return can_edit_document(user, document, shared) and (
-            can_file_into(user, target) or can_hand_over(user, target)
-        )
+        return can_edit_document(user, document, shared) and can_move_into(user, target)
 
     assert may_move(editor, own)
     assert may_move(editor, theirs)  # handing over

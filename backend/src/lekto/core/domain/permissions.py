@@ -145,6 +145,12 @@ def can_hand_over(user: User, space: Space) -> bool:
     return user.active and space.personal_of is not None and space.personal_of != user.id
 
 
+def can_move_into(user: User, space: Space) -> bool:
+    """Whether `user` may put a document they edit into `space`: they edit it as well, or hand the
+    document over (`can_hand_over`)."""
+    return can_file_into(user, space) or can_hand_over(user, space)
+
+
 def can_manage_space(user: User, space: Space) -> bool:
     """Rename and delete a space, and choose the members of a shared one."""
     role = space_role(user, space)
