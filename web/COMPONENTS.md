@@ -151,26 +151,27 @@ the building blocks.
 
 ### Dialogs and sheets
 
-| Component         | For                                                                     | DESIGN.md                                                    |
-| ----------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `ui/dialog`       | Every dialog                                                            | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
-| `ui/alert-dialog` | A question that needs an answer                                         | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
-| `ui/sheet`        | A sheet from the side or the bottom                                     | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
-| `ui/popover`      | Something that opens in place over the page                             | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
-| `ui/command`      | A search with its list, in a picker                                     | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
-| `FormDialog`      | A short form in a dialog: title, fields, footer                         | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
-| `EditorShell`     | The frame of an editor: a form in a dialog whose body scrolls           | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
-| `GuardedDialog`   | A dialog with a form: asks before it drops what was typed, and deletes  | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
-| `DialogFooter`    | The footer of a dialog with a form: "Abbrechen", the submit, deleting   | [Footers](DESIGN.md#footers)                                 |
-| `DialogError`     | Why the action of a dialog with a form failed, beside its button        | [Footers](DESIGN.md#footers)                                 |
-| `PhoneEditorBar`  | The bar on top of an editor on a phone                                  | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
-| `PhoneSheet`      | A sheet from the bottom on a phone                                      | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
-| `ConfirmDialog`   | Asks before a destructive action                                        | [Destructive actions](DESIGN.md#destructive-actions)         |
-| `ConfirmFooter`   | The footer of a dialog that asks before an action                       | [Footers](DESIGN.md#footers)                                 |
-| `ChangeDialog`    | "Was die Änderung bewirkt": what a change would do, asked in one window | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
-| `SecretDialog`    | Shows a secret exactly once (token, webhook secret, recovery codes)     | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
-| `PasswordDialog`  | Asks for the current password before a step that needs it               | [Settings](DESIGN.md#settings)                               |
-| `CodeDialog`      | Asks for one code of the authenticator or a recovery code               | [Settings](DESIGN.md#settings)                               |
+| Component         | For                                                                        | DESIGN.md                                                    |
+| ----------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `ui/dialog`       | Every dialog                                                               | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
+| `ui/alert-dialog` | A question that needs an answer                                            | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
+| `ui/sheet`        | A sheet from the side or the bottom                                        | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
+| `ui/popover`      | Something that opens in place over the page                                | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
+| `ui/command`      | A search with its list, in a picker                                        | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
+| `FormDialog`      | A short form in a dialog: title, fields, footer                            | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
+| `EditorShell`     | The frame of an editor: a form in a dialog whose body scrolls              | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
+| `GuardedDialog`   | A dialog with a form: asks before it drops what was typed, and deletes     | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
+| `DialogFooter`    | The footer of a dialog with a form: "Abbrechen", the submit, deleting      | [Footers](DESIGN.md#footers)                                 |
+| `DialogError`     | Why the action of a dialog with a form failed, beside its button           | [Footers](DESIGN.md#footers)                                 |
+| `PhoneEditorBar`  | The bar on top of an editor on a phone                                     | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
+| `PhoneSheet`      | A sheet from the bottom on a phone                                         | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
+| `ConfirmDialog`   | Asks before a destructive action                                           | [Destructive actions](DESIGN.md#destructive-actions)         |
+| `ConfirmFooter`   | The footer of a dialog that asks before an action                          | [Footers](DESIGN.md#footers)                                 |
+| `ChangeDialog`    | "Was die Änderung bewirkt": what a change would do, asked in one window    | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
+| `SecretDialog`    | Shows a secret exactly once (token, webhook secret, recovery codes)        | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
+| `SecretField`     | A value to take over by hand, under its name, with a button that copies it | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
+| `PasswordDialog`  | Asks for the current password before a step that needs it                  | [Settings](DESIGN.md#settings)                               |
+| `CodeDialog`      | Asks for one code of the authenticator or a recovery code                  | [Settings](DESIGN.md#settings)                               |
 
 ### Avatars and icons
 

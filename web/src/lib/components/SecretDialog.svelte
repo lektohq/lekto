@@ -3,6 +3,7 @@
 	import Check from '@lucide/svelte/icons/check';
 	import Copy from '@lucide/svelte/icons/copy';
 	import type { Snippet } from 'svelte';
+	import SecretField from '#lib/components/SecretField.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import { writeClipboard } from '#lib/clipboard.ts';
@@ -17,7 +18,9 @@
 		description,
 		onclose,
 		returnTo = null,
-		extra
+		field = null,
+		extra,
+		action
 	}: {
 		secret: string | null;
 		title: string;
@@ -25,7 +28,11 @@
 		onclose: () => void;
 		/** Where the focus goes when the dialog closes. */
 		returnTo?: HTMLElement | null;
+		/** The secret as a field with its name, beside others in `extra`; null: on its own. */
+		field?: { label: string; hint?: string } | null;
 		extra?: Snippet;
+		/** What to do with it next, in place of "Ist gesichert" as the main action. */
+		action?: Snippet;
 	} = $props();
 
 	let copied = $state(false);
@@ -59,16 +66,25 @@
 			<Dialog.Description>{description}</Dialog.Description>
 		</Dialog.Header>
 		{#if secret}
-			<pre
-				class="rounded-xl border bg-secondary p-3 font-mono text-sm break-all whitespace-pre-wrap select-all"
-				data-testid="secret">{secret}</pre>
+			{#if field}
+				<SecretField {...field} value={secret} />
+			{:else}
+				<pre
+					class="rounded-xl border bg-secondary p-3 font-mono text-sm break-all whitespace-pre-wrap select-all"
+					data-testid="secret">{secret}</pre>
+			{/if}
 			{@render extra?.()}
 			<Dialog.Footer>
-				<Button variant="outline" onclick={copy}>
-					{#if copied}<Check aria-hidden="true" />{:else}<Copy aria-hidden="true" />{/if}
-					{copied ? m.secret_copied() : m.secret_copy()}
+				{#if !field}
+					<Button variant="outline" onclick={copy}>
+						{#if copied}<Check aria-hidden="true" />{:else}<Copy aria-hidden="true" />{/if}
+						{copied ? m.secret_copied() : m.secret_copy()}
+					</Button>
+				{/if}
+				<Button variant={action ? 'outline' : 'default'} onclick={onclose}>
+					{m.secret_done()}
 				</Button>
-				<Button onclick={onclose}>{m.secret_done()}</Button>
+				{@render action?.()}
 			</Dialog.Footer>
 		{/if}
 	</Dialog.Content>
