@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { TONE_FILL } from '#lib/tones.ts';
 	import type { Snippet } from 'svelte';
 
 	// The words a search or a lookup found, marked in the text around them: the snippet of a
@@ -6,6 +7,6 @@
 	let { children }: { children: Snippet } = $props();
 </script>
 
-<mark class="rounded-sm bg-lane-yellow px-0.5 text-lane-yellow-foreground">
+<mark class={['rounded-sm px-0.5', TONE_FILL.yellow]}>
 	{@render children()}
 </mark>

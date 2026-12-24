@@ -75,7 +75,9 @@ writes the classes by hand. A mark without text (a step of the processing band, 
 of the counts, of the matrix, `AlertDot`) is `TONE_DOT`: the ground in a full edge of 1.5 px,
 `border-dot`. That is the one
 width of a border around a box outside Tailwind's scale; an outline without a ground (waiting,
-skipped) takes it too. A stripe too thin for a ground is `LANE_STRIPE`.
+skipped) takes it too (`WAITING_DOT`). A stripe too thin for a ground is `LANE_STRIPE`, a dot with
+a halo beside a sentence (the worker, the index) `TONE_HALO`; a lane in a chart takes the colours of
+`LANE_CHART`.
 
 Tags have their own palette (twelve colours tuned for both modes, or an own `#rrggbb`). `chipLook()`
 in `lib/chips.ts` draws it. The text follows the contrast.

@@ -46,7 +46,7 @@
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
 	import * as Table from '#lib/components/ui/table/index.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
-	import type { Tone } from '#lib/tones.ts';
+	import { TONE_LINE, TONE_TEXT, type Tone } from '#lib/tones.ts';
 	import SearchField from '#lib/components/SearchField.svelte';
 	import Loading from '#lib/components/Loading.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
@@ -388,10 +388,8 @@
 											'absolute top-3 right-1/2 hidden w-full @3xl:block',
 											step.open
 												? cn(
-														'h-0 border-t-2 border-dashed',
-														red
-															? 'border-lane-red-foreground/60'
-															: 'border-lane-yellow-foreground/60'
+														'h-0 border-t-2 border-dashed opacity-60',
+														TONE_LINE[red ? 'red' : 'yellow']
 													)
 												: grey
 													? 'h-0.5 bg-muted-foreground/40'
@@ -415,9 +413,8 @@
 										step.open
 											? cn(
 													'border-dashed',
-													red
-														? 'border-lane-red-foreground text-lane-red-foreground'
-														: 'border-lane-yellow-foreground text-lane-yellow-foreground'
+													TONE_LINE[red ? 'red' : 'yellow'],
+													TONE_TEXT[red ? 'red' : 'yellow']
 												)
 											: grey
 												? 'border-muted-foreground/60 text-muted-foreground'

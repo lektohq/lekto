@@ -2,6 +2,11 @@
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-ui.md`.
 	import type { VariantProps } from 'tailwind-variants';
 	import { tv } from '#lib/tailwind.ts';
+	import { TONE_EDGE, TONE_FILL, type Tone } from '#lib/tones.ts';
+
+	// The title and the description in the tone's text colour alike.
+	const admonition = (tone: Tone) =>
+		`${TONE_FILL[tone]} ${TONE_EDGE[tone]} *:data-[slot=alert-description]:text-current`;
 
 	export const alertVariants = tv({
 		base: "grid gap-0.5 rounded-xl border px-3.5 py-3 text-left text-sm has-[>svg]:grid-cols-[auto_1fr] has-[>svg]:gap-x-2.5 *:[svg]:row-span-2 *:[svg]:translate-y-0.5 *:[svg]:text-current *:[svg:not([class*='size-'])]:size-4 group/alert relative w-full",
@@ -9,12 +14,10 @@
 			variant: {
 				default: 'bg-card text-card-foreground',
 				// Admonitions, each with its icon. A tip is blue.
-				note: 'border-note-foreground/25 bg-note text-note-foreground *:data-[slot=alert-description]:text-note-foreground',
-				tip: 'border-note-foreground/25 bg-note text-note-foreground *:data-[slot=alert-description]:text-note-foreground',
-				warning:
-					'border-lane-yellow-foreground/25 bg-lane-yellow text-lane-yellow-foreground *:data-[slot=alert-description]:text-lane-yellow-foreground',
-				caution:
-					'border-lane-red-foreground/25 bg-lane-red text-lane-red-foreground *:data-[slot=alert-description]:text-lane-red-foreground'
+				note: admonition('note'),
+				tip: admonition('note'),
+				warning: admonition('yellow'),
+				caution: admonition('red')
 			}
 		},
 		defaultVariants: {

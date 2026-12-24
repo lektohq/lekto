@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	import { LANE_CHART, LANE_MARK } from '#lib/tones.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -35,10 +36,10 @@
 
 	/** The look of each kind, in the bar and in its legend. */
 	export const VERDICT_TONES: Record<keyof Verdicts, string> = {
-		taken: 'bg-chart-1',
-		accepted: 'bg-lane-green ring-1 ring-lane-green-foreground/35 ring-inset',
-		corrected: 'bg-chart-3',
-		added: 'bg-lane-yellow ring-1 ring-lane-yellow-foreground/35 ring-inset'
+		taken: LANE_CHART.green.fill,
+		accepted: LANE_MARK.green,
+		corrected: LANE_CHART.red.fill,
+		added: LANE_MARK.yellow
 	};
 </script>
 

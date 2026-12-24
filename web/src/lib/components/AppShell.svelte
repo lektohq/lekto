@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { TONE_FILL } from '#lib/tones.ts';
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
 	import ShortcutKeys from '#lib/components/ShortcutKeys.svelte';
 	import SteadyText from '#lib/components/SteadyText.svelte';
@@ -155,7 +156,10 @@
 {#snippet allUsersMark()}
 	<!-- An admin who sees all users is told so at a glance. -->
 	<span
-		class="absolute -top-0.5 -right-0.5 grid size-4 place-items-center rounded-full border-2 border-card bg-lane-yellow text-lane-yellow-foreground"
+		class={cn(
+			'absolute -top-0.5 -right-0.5 grid size-4 place-items-center rounded-full border-2 border-card',
+			TONE_FILL.yellow
+		)}
 		aria-hidden="true"
 	>
 		<Users class="size-2.5" />

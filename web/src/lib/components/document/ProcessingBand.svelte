@@ -16,11 +16,18 @@
 	import { NODE_LABELS } from '#lib/node-labels.ts';
 	import type { Node } from '#lib/pipeline.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { LANE_MARK, LANE_STRIPE, TONE_TEXT } from '#lib/tones.ts';
+	import {
+		LANE_MARK,
+		LANE_STRIPE,
+		OVERRULED_RING,
+		TONE_LINE,
+		TONE_RING,
+		TONE_TEXT,
+		type Tone
+	} from '#lib/tones.ts';
 	import { PHASE_LABELS, type Phase } from '#lib/steps.ts';
 	import { cn } from '#lib/utils.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
-	import type { Tone } from '#lib/tones.ts';
 
 	// The run in one bar (`band`): the phases side by side by how long they took, the steps by
 	// their duration and colour, the steps that ran beside the longest one as thin stripes below
@@ -66,8 +73,7 @@
 		green: LANE_MARK.green,
 		yellow: LANE_MARK.yellow,
 		red: LANE_MARK.red,
-		running:
-			'motion-safe:animate-pulse bg-lane-running ring-1 ring-inset ring-lane-running-foreground/35',
+		running: cn('motion-safe:animate-pulse', LANE_MARK.running),
 		waiting:
 			'border border-dashed border-muted-foreground/60 bg-[repeating-linear-gradient(45deg,var(--color-muted)_0_4px,transparent_4px_8px)]',
 		carried: 'bg-muted ring-1 ring-inset ring-border'
@@ -76,28 +82,12 @@
 		green: LANE_STRIPE.green,
 		yellow: LANE_STRIPE.yellow,
 		red: LANE_STRIPE.red,
-		running: 'motion-safe:animate-pulse bg-lane-running-foreground/50',
+		running: cn('motion-safe:animate-pulse', LANE_STRIPE.running),
 		waiting: 'bg-muted-foreground/30',
 		carried: 'bg-muted-foreground/25'
 	};
-	// The ring of the lit segment, in its colour.
-	const rings: Record<BandTone, string> = {
-		green: 'ring-lane-green-foreground',
-		yellow: 'ring-lane-yellow-foreground',
-		red: 'ring-lane-red-foreground',
-		running: 'ring-lane-running-foreground',
-		waiting: 'ring-muted-foreground',
-		carried: 'ring-muted-foreground'
-	};
-	const brackets: Record<BandTone, string> = {
-		green: 'border-lane-green-foreground',
-		yellow: 'border-lane-yellow-foreground',
-		red: 'border-lane-red-foreground',
-		running: 'border-lane-running-foreground',
-		waiting: 'border-muted-foreground',
-		carried: 'border-muted-foreground'
-	};
-	// The state in the reading line, as the badge of its lane.
+	// The tone of a segment's ring, of the brackets of the lit one and of the badge in the reading
+	// line.
 	const BADGE_TONE: Record<BandTone, Tone> = {
 		green: 'green',
 		yellow: 'yellow',
@@ -211,9 +201,9 @@
 			stripe
 				? ['h-[3px] shrink-0', stripes[step.tone]]
 				: ['min-h-0 w-full flex-1', tones[step.tone]],
-			!stripe && step.overruled && 'ring-2 ring-lane-yellow-foreground/60 ring-inset',
+			!stripe && step.overruled && ['ring-2 ring-inset', OVERRULED_RING],
 			lit !== null && !on && 'opacity-35',
-			on && !stripe && ['ring-2 ring-inset', rings[step.tone]]
+			on && !stripe && ['ring-2 ring-inset', TONE_RING[BADGE_TONE[step.tone]]]
 		)}
 		style:width={stripe ? `${step.share * 100}%` : undefined}
 		onmouseenter={() => onhighlight(step.node)}
@@ -269,14 +259,17 @@
 		{#if lit && span}
 			<span
 				data-band-bracket
-				class={cn('absolute top-[3px] h-1.5 rounded-b border-dot border-t-0', brackets[lit.tone])}
+				class={cn(
+					'absolute top-[3px] h-1.5 rounded-b border-dot border-t-0',
+					TONE_LINE[BADGE_TONE[lit.tone]]
+				)}
 				style:left={`${span.left}px`}
 				style:width={`${span.width}px`}
 			>
 				<span
 					class={cn(
 						'absolute top-full left-1/2 h-1 w-0 -translate-x-1/2 border-l-[1.5px]',
-						brackets[lit.tone]
+						TONE_LINE[BADGE_TONE[lit.tone]]
 					)}
 				></span>
 			</span>

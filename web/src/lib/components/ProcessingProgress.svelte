@@ -1,5 +1,6 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/web-ui.md`.
+	import { TONE_TEXT } from '#lib/tones.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { NODE_LABELS } from '#lib/node-labels.ts';
@@ -46,7 +47,7 @@
 				return state.outcome === 'failed'
 					? 'bg-destructive'
 					: state.outcome === 'uncertain'
-						? 'bg-lane-yellow-foreground'
+						? `bg-current ${TONE_TEXT.yellow}`
 						: 'bg-primary';
 		}
 	}

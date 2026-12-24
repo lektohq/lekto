@@ -42,7 +42,7 @@
 	import { cn } from '#lib/utils.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
-	import type { Tone } from '#lib/tones.ts';
+	import { TONE_HALO, type Tone } from '#lib/tones.ts';
 	import Loading from '#lib/components/Loading.svelte';
 	import MaintenanceDialog from '#lib/components/system/MaintenanceDialog.svelte';
 	import { session } from '#lib/session.svelte.ts';
@@ -229,12 +229,7 @@
 			<p class="flex items-center gap-2.5">
 				<span
 					aria-hidden="true"
-					class={cn(
-						'size-2.5 rounded-full',
-						still
-							? 'bg-lane-yellow-foreground ring-4 ring-lane-yellow'
-							: 'bg-lane-green-foreground ring-4 ring-lane-green'
-					)}
+					class={cn('size-2.5 rounded-full', TONE_HALO[still ? 'yellow' : 'green'])}
 				></span>
 				<span>
 					<span class="font-medium">{still ? m.jobs_worker_stale() : m.jobs_worker_active()}</span>

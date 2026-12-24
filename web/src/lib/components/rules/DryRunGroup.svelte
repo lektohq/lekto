@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { STEP_TINT, TONE_EDGE } from '#lib/tones.ts';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point';
 	import type { Snippet } from 'svelte';
@@ -41,14 +42,14 @@
 <Card.Root
 	as="section"
 	size="flush"
-	class={cn('overflow-hidden', conflict && 'border-lane-yellow-foreground/35')}
+	class={cn('overflow-hidden', conflict && TONE_EDGE.yellow)}
 	aria-label={name}
 >
 	<div
 		class={cn(
 			'flex items-center gap-3 px-4 py-3',
 			open && 'border-b',
-			conflict ? 'bg-lane-yellow/40' : 'bg-muted/50'
+			conflict ? STEP_TINT.yellow : 'bg-muted/50'
 		)}
 	>
 		{#if conflict}

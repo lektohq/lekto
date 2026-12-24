@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { TONE_HALO } from '#lib/tones.ts';
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-rules.md`.
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import ChevronsDown from '@lucide/svelte/icons/chevrons-down';
@@ -150,12 +151,7 @@
 		/>
 	{:else if application.status === 'queued' && waiting?.still}
 		<!-- As the page "System" says it (web/DESIGN.md, "Colour roles": lane colours mean state). -->
-		<span
-			aria-hidden="true"
-			class={cn(
-				'size-2.5 shrink-0 rounded-full bg-lane-yellow-foreground ring-4 ring-lane-yellow',
-				inset
-			)}
+		<span aria-hidden="true" class={cn('size-2.5 shrink-0 rounded-full', TONE_HALO.yellow, inset)}
 		></span>
 	{:else if application.status === 'queued'}
 		<LoaderCircle

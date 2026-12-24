@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { TONE_HALO } from '#lib/tones.ts';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import ListChecks from '@lucide/svelte/icons/list-checks';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
@@ -126,10 +127,7 @@
 					</SectionTitle>
 					{#if status.index.indexing}
 						<Badge variant="note" size="md">
-							<span
-								aria-hidden="true"
-								class="size-2 rounded-full bg-note-foreground ring-[3px] ring-note-foreground/20"
-							></span>
+							<span aria-hidden="true" class={['size-2 rounded-full', TONE_HALO.note]}></span>
 							{m.search_writing()}
 						</Badge>
 					{/if}

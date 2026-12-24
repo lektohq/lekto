@@ -25,6 +25,7 @@
 	import { NODE_LABELS } from '#lib/node-labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { monthLabel } from '#lib/system.ts';
+	import { LANE_CHART } from '#lib/tones.ts';
 	import { cn } from '#lib/utils.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import HolderEvaluationCard from '#lib/components/system/HolderEvaluationCard.svelte';
@@ -62,29 +63,13 @@
 		{ value: '12m', label: m.automation_period_12m },
 		{ value: 'all', label: m.automation_period_all }
 	];
-	const LANES: { lane: Lane; label: () => string; solid: string }[] = [
-		{
-			lane: 'green',
-			label: m.lane_green,
-			solid: 'bg-chart-1'
-		},
-		{
-			lane: 'yellow',
-			label: m.lane_yellow,
-			solid: 'bg-chart-2'
-		},
-		{
-			lane: 'red',
-			label: m.lane_red,
-			solid: 'bg-chart-3'
-		}
+	const LANES: { lane: Lane; label: () => string }[] = [
+		{ lane: 'green', label: m.lane_green },
+		{ lane: 'yellow', label: m.lane_yellow },
+		{ lane: 'red', label: m.lane_red }
 	];
-	const SOLID: Record<Lane | 'running', string> = {
-		green: 'bg-chart-1',
-		yellow: 'bg-chart-2',
-		red: 'bg-chart-3',
-		running: 'bg-muted-foreground/40'
-	};
+	const flowFill = (part: Lane | 'running') =>
+		part === 'running' ? 'bg-muted-foreground/40' : LANE_CHART[part].fill;
 	const SIGNAL_NODES = new Set([
 		'signal_llm',
 		'signal_classifier',
@@ -93,9 +78,9 @@
 	]);
 	const SHOWN_CUSTOM = 3;
 	const chartConfig = {
-		green: { label: m.lane_green(), color: 'var(--chart-1)' },
-		yellow: { label: m.lane_yellow(), color: 'var(--chart-2)' },
-		red: { label: m.lane_red(), color: 'var(--chart-3)' }
+		green: { label: m.lane_green(), color: LANE_CHART.green.color },
+		yellow: { label: m.lane_yellow(), color: LANE_CHART.yellow.color },
+		red: { label: m.lane_red(), color: LANE_CHART.red.color }
 	} satisfies Chart.ChartConfig;
 	const zone = browserZone();
 
@@ -302,8 +287,8 @@
 						})}
 						class="flex h-3.5 gap-[3px] overflow-hidden rounded-full"
 					>
-						{#each LANES as { lane, solid } (lane)}
-							<div class={solid} style:flex="{report.lanes[lane]} 1 0"></div>
+						{#each LANES as { lane } (lane)}
+							<div class={LANE_CHART[lane].fill} style:flex="{report.lanes[lane]} 1 0"></div>
 						{/each}
 					</div>
 					<div class="grid grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-4">
@@ -381,7 +366,7 @@
 									class="flex h-2.5 gap-[3px] overflow-hidden rounded-full"
 								>
 									{#each flow.parts as part (part.key)}
-										<div class={SOLID[part.key]} style:flex="{part.count} 1 0"></div>
+										<div class={flowFill(part.key)} style:flex="{part.count} 1 0"></div>
 									{/each}
 								</div>
 								<span class="text-meta text-muted-foreground">{caption}</span>
@@ -412,8 +397,8 @@
 				</span>
 			</div>
 			<div class="mt-3 flex flex-wrap gap-4 text-meta text-muted-foreground">
-				{#each LANES as { lane, label, solid } (lane)}
-					{@render swatch(solid, label())}
+				{#each LANES as { lane, label } (lane)}
+					{@render swatch(LANE_CHART[lane].fill, label())}
 				{/each}
 			</div>
 			<div role="img" aria-label={m.automation_months_label()} class="mt-3">

@@ -2399,6 +2399,14 @@ describe('the design system (web/DESIGN.md)', () => {
 		).toEqual([]);
 	});
 
+	it('takes the ground, the edge and the ring of a lane from tones.ts, never written by hand', () => {
+		const LANE = /(?<![\w-])(?:bg|border|ring)-lane-\w+/;
+		const written = [...Object.entries(sources), ...Object.entries(scripts)]
+			.filter(([path, source]) => path !== '/src/lib/tones.ts' && LANE.test(source))
+			.map(([path, source]) => `${path}: ${LANE.exec(source)?.[0]}`);
+		expect(written).toEqual([]);
+	});
+
 	it('carries no ID of a review finding in a test name, a comment or the code', () => {
 		// An ID such as two capitals, an optional digit, a hyphen, an optional K and two digits points
 		// to the why and when of an earlier review; those live in the vault only, not in this
