@@ -17,6 +17,7 @@ from lekto.core.domain.pipeline import (
     NodeResult,
     Outcome,
 )
+from lekto.core.ports.codes import CodeReader
 from lekto.core.ports.llm import StructuredRequest
 from lekto.core.services.classification.nodes import (
     ClassificationPolicy,
@@ -54,6 +55,10 @@ Stromverbrauch vom 01.01.2026 bis 31.03.2026
 
 Zahlbar bis 15.04.2026.
 """
+REMINDER = (
+    "Mahnung\nRechnungsnummer: M-77\nIhre Rechnung Nr. 4711 ist offen.\nKundennummer 12345678\n"
+)
+"""Names its own number and that of the invoice it refers to."""
 IBAN = "DE89 3704 0044 0532 0130 00"
 
 
@@ -282,6 +287,26 @@ async def judge(
             return result
         await record(world, document, node, result)
     return await judge_step(world, locator=locator, **policy).run(document)
+
+
+async def read_facts(
+    world: World, document: Document, reader: CodeReader | None = None
+) -> FactsResult:
+    """What the facts signal reads in the text and, with `reader`, in the codes."""
+    result = await FactsSignal(world.uow, world.object_store, reader).run(document)
+    assert isinstance(result, FactsResult)
+    return result
+
+
+async def apply_facts(
+    world: World, document: Document, reader: CodeReader | None = None
+) -> NodeResult:
+    """Read the facts and keep them, as the pipeline does; what its log shows."""
+    result = await read_facts(world, document, reader)
+    async with world.uow() as uow:
+        applied = await result.apply(uow, await uow.documents.get(document.id), builders.NOW)
+        await uow.commit()
+    return applied
 
 
 async def store_signals(

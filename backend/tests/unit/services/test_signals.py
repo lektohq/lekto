@@ -22,6 +22,7 @@ from tests import builders
 from tests.unit.services.classification_support import (
     contacts,
     output,
+    read_facts,
 )
 from tests.unit.services.search_support import Meanings
 from tests.unit.services.support import World
@@ -50,7 +51,7 @@ async def test_facts_are_names_and_identifiers_in_the_text(world: World) -> None
     await contacts(world, utility, insurer, rejected)
     document = await world.stored(await world.user(), TEXT)
 
-    result = await FactsSignal(world.uow, world.object_store).run(document)
+    result = await read_facts(world, document)
     assert output(result)["named"] == [
         {"contact_id": str(utility.id), "name": "Stadtwerke Musterstadt", "alias": False},
         {"contact_id": str(insurer.id), "name": "Nord KV", "alias": True},
@@ -75,7 +76,7 @@ async def test_a_payee_s_number_is_no_evidence_of_its_contact(world: World) -> N
         "02.10.2026   Lastschrift   Stadtwerke Musterstadt KdNr 4711-0815   -45,00 EUR\n"
     )
     document = await world.stored(await world.user(), text)
-    result = await FactsSignal(world.uow, world.object_store).run(document)
+    result = await read_facts(world, document)
     assert output(result)["identifiers"] == []
     assert output(result)["foreign_identifiers"] == [
         {"contact_id": str(utility.id), "kind": "customer_number", "value": number.value}
@@ -106,12 +107,7 @@ async def test_the_classifier_proposes_with_its_probabilities(world: World) -> N
 
     for number in range(2):
         for contact, text in ((utility, "Stadtwerke Stromrechnung"), (bank, "Beispielbank Saldo")):
-            confirmed = await world.stored(owner, f"{text} {number}", contact=contact)
-            async with world.uow() as uow:
-                current = await uow.documents.get(confirmed.id)
-                current.mark_confirmed(builders.NOW)
-                await uow.documents.update(current)
-                await uow.commit()
+            await world.stored(owner, f"{text} {number}", contact=contact, confirmed=True)
     await service.train()
     result = await signal.run(document)
     assert result.model_version == "classifier 1"

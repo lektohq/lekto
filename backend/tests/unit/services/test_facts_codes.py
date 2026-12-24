@@ -18,11 +18,16 @@ from lekto.core.domain.pipeline import Node
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.users import Role
 from lekto.core.ports.codes import CodeReading
-from lekto.core.services.classification.signals import FactsResult, FactsSignal
 from lekto.core.services.nodes import OcrNode
 from lekto.core.services.objects import archive_key, codes_key, original_key
 from tests import builders
-from tests.unit.services.classification_support import contacts, output
+from tests.unit.services.classification_support import (
+    REMINDER,
+    apply_facts,
+    contacts,
+    output,
+    read_facts,
+)
 from tests.unit.services.support import World
 
 GIRO_IBAN = "DE89370400440532013000"
@@ -36,18 +41,12 @@ async def with_archive(world: World, document: Document) -> Document:
     return document
 
 
-async def facts(world: World, document: Document, reader: FakeCodeReader) -> FactsResult:
-    result = await FactsSignal(world.uow, world.object_store, reader).run(document)
-    assert isinstance(result, FactsResult)
-    return result
-
-
 async def test_the_identifiers_and_the_payee_of_a_code_count(world: World) -> None:
     payee = builders.contact("Lekto Test GmbH")
     await contacts(world, payee)
     text = "Rechnung 4711\nBetrag 123,45 EUR\n"  # neither the payee nor its IBAN in the text
     document = await with_archive(world, await world.stored(await world.user(), text))
-    result = await facts(world, document, FakeCodeReader([FAKE_GIRO_CODE]))
+    result = await read_facts(world, document, FakeCodeReader([FAKE_GIRO_CODE]))
     assert output(result)["named"] == [
         {"contact_id": str(payee.id), "name": "Lekto Test GmbH", "alias": False, "in_code": True}
     ]
@@ -60,8 +59,8 @@ async def test_the_identifiers_and_the_payee_of_a_code_count(world: World) -> No
 async def test_the_codes_are_read_once_and_again_with_a_new_archive(world: World) -> None:
     reader = FakeCodeReader([FAKE_GIRO_CODE])
     document = await with_archive(world, await world.stored(await world.user(), TEXT))
-    await facts(world, document, reader)
-    await facts(world, document, reader)
+    await read_facts(world, document, reader)
+    await read_facts(world, document, reader)
     assert len(reader.calls) == 1
     assert await world.object_store.exists(codes_key(document.id))
     # The OCR writes a new archive: its codes are read again.
@@ -70,7 +69,7 @@ async def test_the_codes_are_read_once_and_again_with_a_new_archive(world: World
     )
     await OcrNode(world.object_store, FakeOcr()).run(document)
     assert not await world.object_store.exists(codes_key(document.id))
-    await facts(world, document, reader)
+    await read_facts(world, document, reader)
     assert len(reader.calls) == 2
 
 
@@ -81,26 +80,21 @@ class Broken(FakeCodeReader):
 
 async def test_codes_that_cannot_be_read_leave_the_facts_of_the_text(world: World) -> None:
     document = await with_archive(world, await world.stored(await world.user(), TEXT))
-    result = await facts(world, document, Broken())
+    result = await read_facts(world, document, Broken())
     assert "codes" not in output(result)
     assert {fact.key for fact in result.facts} == {(IdentifierKind.IBAN, OWN_IBAN), CUSTOMER}
     assert not await world.object_store.exists(codes_key(document.id))
     # Without an archive (or a reader) there are no codes either.
     other = await world.stored(await world.user(), TEXT)
-    assert "codes" not in output(await facts(world, other, FakeCodeReader([FAKE_GIRO_CODE])))
+    assert "codes" not in output(await read_facts(world, other, FakeCodeReader([FAKE_GIRO_CODE])))
 
 
 async def confirmed(world: World, contact: Contact, codes: list[Code]) -> Document:
     """A document of `contact` whose facts ran in its processing, then confirmed."""
     owner = await world.user()
     document = await with_archive(world, await world.stored(owner, TEXT, contact=contact))
-    result = await facts(world, document, FakeCodeReader(codes))
-    async with world.uow() as uow:
-        current = await uow.documents.get(document.id)
-        await result.apply(uow, current, builders.NOW)
-        current.mark_confirmed(builders.NOW)
-        await uow.documents.update(current)
-        await uow.commit()
+    await apply_facts(world, document, FakeCodeReader(codes))
+    await world.mark_confirmed(document)
     return document
 
 
@@ -160,12 +154,9 @@ async def test_read_codes_reads_the_facts_of_documents_from_before(world: World)
     utility = builders.contact("Werke")
     await contacts(world, utility)
     owner = await world.user()
-    document = await with_archive(world, await world.stored(owner, TEXT, contact=utility))
-    async with world.uow() as uow:
-        current = await uow.documents.get(document.id)
-        current.mark_confirmed(builders.NOW)
-        await uow.documents.update(current)
-        await uow.commit()
+    document = await with_archive(
+        world, await world.stored(owner, TEXT, contact=utility, confirmed=True)
+    )
     reader = FakeCodeReader([FAKE_GIRO_CODE])
     pipeline = world.pipeline(codes=reader)
     assert await pipeline.request_facts() == 1
@@ -183,21 +174,15 @@ async def test_the_report_lists_the_document_s_numbers(world: World) -> None:
     """Its own invoice number and the one of the invoice a reminder refers to, as the text
     reads, with where they stand; a customer number stays among the identifiers."""
     owner = await world.user()
-    text = (
-        "Mahnung\nRechnungsnummer: M-77\nIhre Rechnung Nr. 4711 ist offen.\nKundennummer 12345678\n"
-    )
-    document = await world.stored(owner, text)
-    result = await facts(world, document, FakeCodeReader([]))
-    async with world.uow() as uow:
-        await result.apply(uow, await uow.documents.get(document.id), builders.NOW)
-        await uow.commit()
+    document = await world.stored(owner, REMINDER)
+    await apply_facts(world, document)
     report = await world.documents.facts(Actor(owner.id), document.id)
     numbers = [(item.fact.kind, item.fact.value) for item in report.numbers]
     assert numbers == [
         (IdentifierKind.INVOICE_NUMBER, "M77"),
         (IdentifierKind.INVOICE_NUMBER, "4711"),
     ]
-    assert text[report.numbers[1].spans[0].start : report.numbers[1].spans[0].end] == "4711"
+    assert REMINDER[report.numbers[1].spans[0].start : report.numbers[1].spans[0].end] == "4711"
     assert [item.kind for item in report.facts.identifiers] == [IdentifierKind.CUSTOMER_NUMBER]
 
 
@@ -219,10 +204,7 @@ async def test_the_report_lists_every_identifier_of_a_long_statement(world: Worl
         f"02.10.2026   Lastschrift   {iban}   -1,00 EUR\n" for iban in ibans
     )
     document = await world.stored(owner, text)
-    result = await facts(world, document, FakeCodeReader([]))
-    async with world.uow() as uow:
-        await result.apply(uow, await uow.documents.get(document.id), builders.NOW)
-        await uow.commit()
+    await apply_facts(world, document)
     report = await world.documents.facts(Actor(owner.id), document.id)
     assert sorted(item.fact.value for item in report.numbers) == sorted(ibans)
     assert report.decided == ()
@@ -236,10 +218,7 @@ async def test_the_report_shows_an_identifier_rejected_at_a_contact(world: World
     bank.set_identifiers([], rejected=[Identifier(*CUSTOMER)])
     await contacts(world, bank)
     document = await world.stored(owner, TEXT)
-    result = await facts(world, document, FakeCodeReader([]))
-    async with world.uow() as uow:
-        await result.apply(uow, await uow.documents.get(document.id), builders.NOW)
-        await uow.commit()
+    result = await apply_facts(world, document)
     report = await world.documents.facts(Actor(owner.id), document.id)
     (customer,) = [item for item in report.facts.identifiers if item.key == CUSTOMER]
     assert (customer.contact_id, customer.rejected_at) == (None, bank.id)

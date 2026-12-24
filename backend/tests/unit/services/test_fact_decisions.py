@@ -6,7 +6,6 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`.""
 
 import pytest
 
-from lekto.adapters.outbound.memory import FakeCodeReader
 from lekto.core.domain.classification import CONTACT
 from lekto.core.domain.document_facts import (
     DocumentFact,
@@ -30,28 +29,25 @@ from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role, User
 from lekto.core.services._rejudge import REJUDGE_JOB, RejudgeJob
-from lekto.core.services.classification.signals import FactsSignal
 from lekto.core.services.documents import IdentifierFact
 from lekto.core.services.fact_decisions import FactAction, FactDecision
 from lekto.core.services.master_data import replace_learned_identifiers
 from tests import builders
-from tests.unit.services.classification_support import contacts, output
+from tests.unit.services.classification_support import (
+    REMINDER,
+    apply_facts,
+    contacts,
+    output,
+    read_facts,
+)
 from tests.unit.services.support import World
 
 K = IdentifierKind
-TEXT = "Mahnung\nRechnungsnummer: M-77\nIhre Rechnung Nr. 4711 ist offen.\nKundennummer 12345678\n"
-
-
-async def run_facts(world: World, document: Document) -> None:
-    result = await FactsSignal(world.uow, world.object_store, FakeCodeReader([])).run(document)
-    async with world.uow() as uow:
-        await result.apply(uow, await uow.documents.get(document.id), builders.NOW)  # type: ignore[union-attr]
-        await uow.commit()
 
 
 async def with_facts(world: World, owner: User, contact: Contact | None = None) -> Document:
-    document = await world.stored(owner, TEXT, contact=contact)
-    await run_facts(world, document)
+    document = await world.stored(owner, REMINDER, contact=contact)
+    await apply_facts(world, document)
     return document
 
 
@@ -107,7 +103,7 @@ async def test_a_person_adds_corrects_rejects_and_withdraws(world: World) -> Non
 
     # A new run of the facts signal leaves the person's decisions as they are.
     before = await kept(world, document)
-    await run_facts(world, document)
+    await apply_facts(world, document)
     assert await kept(world, document) == before
 
     # Withdrawn: a fact is as the sources find it now, one only a person gave goes.
@@ -181,8 +177,8 @@ async def test_only_editors_and_admins_decide(world: World) -> None:
     async with world.uow() as uow:
         await uow.documents.add(document)
         await uow.commit()
-    await world.put_text(document, TEXT)
-    await run_facts(world, document)
+    await world.put_text(document, REMINDER)
+    await apply_facts(world, document)
     reject = decide(FactAction.REJECT, K.INVOICE_NUMBER, "M77")
     with pytest.raises(PermissionDeniedError):
         await world.documents.decide_fact(Actor(reader.id), document.id, reject)
@@ -215,7 +211,7 @@ async def test_a_rejected_fact_is_no_evidence_of_a_contact(world: World) -> None
     await world.documents.decide_fact(
         Actor(owner.id), document.id, decide(FactAction.REJECT, K.CUSTOMER_NUMBER, "12345678")
     )
-    result = await FactsSignal(world.uow, world.object_store, FakeCodeReader([])).run(document)
+    result = await read_facts(world, document)
     assert output(result)["identifiers"] == []
 
 
@@ -338,8 +334,8 @@ async def test_a_learned_number_corrected_at_the_contact_stays_learned_where_it_
 
 async def test_a_decision_before_the_first_run_stopped_is_early(world: World) -> None:
     owner = await world.user()
-    document = await world.stored(owner, TEXT)
-    await run_facts(world, document)
+    document = await world.stored(owner, REMINDER)
+    await apply_facts(world, document)
     async with world.uow() as uow:
         current = await uow.documents.get(document.id)
         # Still in its first run: the first stop is not recorded yet.
@@ -360,7 +356,7 @@ async def test_admins_see_and_decide_the_found_facts_of_a_person(world: World) -
     further facts and decide it; others never see a person's."""
     owner, admin = await world.user(), await world.user(role=Role.ADMIN)
     document = await world.stored(owner, "Steuer-ID 86 095 742 001\nRechnungsnummer: M-77")
-    await run_facts(world, document)
+    await apply_facts(world, document)
     tax = (K.TAX_ID, "86095742001")
     seen = await world.documents.facts(Actor(admin.id), document.id)
     assert tax in {item.fact.key for item in seen.decided}
@@ -376,7 +372,7 @@ async def test_a_number_the_patterns_miss_is_an_identifier_of_the_report(world: 
     it among the identifiers as the judge counts it, to attach while no contact has it, not
     among the other kept facts (`domain.document_facts.read_identifiers`)."""
     admin = await world.user(role=Role.ADMIN)
-    document = await world.stored(admin, TEXT + "K" + " " * 32 + "K-77881\n")
+    document = await world.stored(admin, REMINDER + "K" + " " * 32 + "K-77881\n")
     number = Identifier.parse(K.CUSTOMER_NUMBER, "K-77881")
     read = DocumentFact(
         kind=number.kind,

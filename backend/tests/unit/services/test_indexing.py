@@ -1011,11 +1011,7 @@ async def test_the_facts_read_outside_processing_reach_the_index(setup: Setup) -
         archive_key(document.id), FAKE_PDF, content_type="application/pdf"
     )
     pipeline = setup.world.pipeline(codes=FakeCodeReader([FAKE_GIRO_CODE]))
-    async with setup.world.uow() as uow:
-        current = await uow.documents.get(document.id)
-        current.mark_confirmed(NOW)
-        await uow.documents.update(current)
-        await uow.commit()
+    await setup.world.mark_confirmed(document)
     assert await pipeline.request_facts() == 1
     await setup.settle(pipeline_service=pipeline)
     assert any(token.startswith("iban|") for token in setup.entry(document.id).facts)

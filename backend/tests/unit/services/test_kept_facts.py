@@ -11,7 +11,6 @@ from typing import Any
 
 import pytest
 
-from lekto.adapters.outbound.memory import FakeCodeReader
 from lekto.core.domain import document_facts, holders
 from lekto.core.domain.document_facts import FactOrigin, HolderKind, ReadFact, facts_at, standing
 from lekto.core.domain.evidence import normalise
@@ -21,8 +20,9 @@ from lekto.core.domain.pipeline import Node, NodeResult, Outcome
 from lekto.core.services.classification import kept_facts
 from lekto.core.services.classification.answers import read_fact_to_json
 from lekto.core.services.classification.kept_facts import TextFacts, keep_facts, merged_facts
-from lekto.core.services.classification.signals import MODEL_FACTS, FactsResult, FactsSignal
+from lekto.core.services.classification.signals import MODEL_FACTS
 from tests import builders
+from tests.unit.services.classification_support import read_facts
 from tests.unit.services.support import World
 
 TEXT = (
@@ -105,8 +105,7 @@ async def test_the_facts_signal_waits_for_the_model_s_half_before_it_reads_it(
     stay."""
     owner = await world.user()
     document = await world.stored(owner, TEXT)
-    patterns = await FactsSignal(world.uow, world.object_store, FakeCodeReader([])).run(document)
-    assert isinstance(patterns, FactsResult)
+    patterns = await read_facts(world, document)
     model = [ReadFact(kind="customer_number", value="12345", evidence="Kundennummer 12345")]
     keeping = world.uow()
     async with keeping as uow:

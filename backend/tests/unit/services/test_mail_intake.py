@@ -60,13 +60,14 @@ from lekto.core.ports.mail_server import MailInfo
 from lekto.core.services import mail_intake as intake_module
 from lekto.core.services._channel import LEASE, MAX_PER_RUN
 from lekto.core.services._push_queue import PUSH_JOB
-from lekto.core.services.classification.signals import FactsResult, FactsSignal, sender_line
+from lekto.core.services.classification.signals import sender_line
 from lekto.core.services.mail_intake import FETCH_JOB, MailIntakeService, fetch_key
 from lekto.core.services.pipeline import PipelineService
 from lekto.core.services.relating import relate
 from tests import builders, mails
 from tests.builders import drain, incoming
 from tests.mails import LOGIN
+from tests.unit.services.classification_support import read_facts
 from tests.unit.services.intake_suite import IntakeSuite
 from tests.unit.services.support import World
 
@@ -553,8 +554,7 @@ async def test_an_attachment_counts_its_sender_as_evidence(world: World) -> None
         attachment = await uow.documents.get(origins[1].document_id)
     assert origins[1].role is OriginRole.ATTACHMENT
     await world.put_text(attachment, b"Rechnung 4711")
-    found = await FactsSignal(world.uow, world.object_store).run(attachment)
-    assert isinstance(found, FactsResult)
+    found = await read_facts(world, attachment)
     identifiers = found.result.output["identifiers"]
     assert isinstance(identifiers, list)
     assert {item["contact_id"] for item in identifiers if isinstance(item, dict)} == {

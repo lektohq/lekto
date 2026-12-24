@@ -506,6 +506,14 @@ class World:
             await uow.users.update(stored)
             await uow.commit()
 
+    async def mark_confirmed(self, document: Document) -> None:
+        """Set directly on the stored document: nothing runs again as after a person's."""
+        async with self.uow() as uow:
+            stored = await uow.documents.get(document.id)
+            stored.mark_confirmed(self.clock.now())
+            await uow.documents.update(stored)
+            await uow.commit()
+
     async def delete_for_good(self, actor: Actor, id: DocumentId) -> None:
         """`actor` deletes the document, and an admin deletes it from the trash for good."""
         await self.documents.delete(actor, id)

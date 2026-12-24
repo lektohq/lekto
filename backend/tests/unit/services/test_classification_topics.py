@@ -9,7 +9,6 @@ from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.master_data import Assignment, Contact, Tag, TagScope
 from lekto.core.domain.pipeline import NodeResult, Outcome
 from lekto.core.services.classification.prompts import PROPOSE_PROMPT
-from lekto.core.services.classification.signals import FactsResult, FactsSignal
 from lekto.core.services.pipeline import MetadataResult
 from tests import builders
 from tests.builders import NOW
@@ -20,6 +19,7 @@ from tests.unit.services.classification_support import (
     model,
     output,
     proposal,
+    read_facts,
     signal_step,
 )
 from tests.unit.services.support import World
@@ -102,8 +102,7 @@ async def test_the_model_is_asked_for_a_topic_of_the_contacts_it_sees(world: Wor
 async def test_the_facts_tell_the_topic_an_identifier_points_to(world: World) -> None:
     nord, _, topics = await seed(world)
     document = await document_with(world, PAY_SLIP)
-    ran = await FactsSignal(world.uow, world.object_store).run(document)
-    assert isinstance(ran, FactsResult)
+    ran = await read_facts(world, document)
     assert ran.result.output["identifiers"] == [
         {
             "contact_id": str(nord.id),
