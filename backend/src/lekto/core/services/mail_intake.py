@@ -23,6 +23,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-mail.md`.
 import asyncio
 import logging
 import tempfile
+from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from itertools import batched
@@ -276,7 +277,7 @@ class MailIntakeService(
         if not rules or not waiting:
             return
         current = [record for record in waiting if record.uidvalidity == uidvalidity]
-        infos = {info.uid: info for info in await session.info(folder, [r.uid for r in current])}
+        infos = await _infos(session, folder, [record.uid for record in current])
         now = self._clock.now()
         for record in waiting:
             if record.uidvalidity != uidvalidity or record.uid not in infos:
@@ -616,7 +617,7 @@ class MailIntakeService(
         async with self._uow() as uow:
             due = [r for r in await uow.mail_records.steps_due(mailbox.id) if r.folder == folder]
         current = [record.uid for record in due if record.uidvalidity == uidvalidity]
-        present = {info.uid for info in await session.info(folder, current)} if current else set()
+        present = await _infos(session, folder, current)
         for record in due:
             if record.uidvalidity == uidvalidity and record.uid in present:
                 await self._run_steps(session, record, count)
@@ -669,6 +670,16 @@ class MailIntakeService(
             else:
                 done.append(StepOutcome(step))
         return tuple(done)
+
+
+async def _infos(session: MailSession, folder: str, uids: Iterable[int]) -> dict[int, MailInfo]:
+    """The mails `uids` still in `folder`, asked for as many at once as a run takes: a command
+    that names thousands is longer than some servers read."""
+    return {
+        info.uid: info
+        for some in batched(uids, MAX_PER_RUN, strict=False)
+        for info in await session.info(folder, some)
+    }
 
 
 async def _mark(

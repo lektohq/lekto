@@ -1194,11 +1194,9 @@ async def test_a_mailbox_may_start_from_the_first_day_there_is(world: World, sin
     assert [d.original_filename for d in await world.visible(person.id)] == ["Alt.eml"]
 
 
-async def test_the_server_is_asked_about_as_many_mails_as_a_run_takes(
-    world: World, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Also from a day long ago: a command that names many thousand mails is longer than a server
-    has to take."""
+@pytest.fixture
+def asked(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """How many mails each question to the server named."""
     asked: list[int] = []
     ask = MemoryMailSession.info
 
@@ -1207,6 +1205,14 @@ async def test_the_server_is_asked_about_as_many_mails_as_a_run_takes(
         return await ask(self, folder, uids)
 
     monkeypatch.setattr(MemoryMailSession, "info", info)
+    return asked
+
+
+async def test_the_server_is_asked_about_as_many_mails_as_a_run_takes(
+    world: World, asked: list[int]
+) -> None:
+    """Also from a day long ago: a command that names many thousand mails is longer than a server
+    has to take."""
     _, person, _ = await _setup(world, start=FetchStart.SINCE_DATE, since=date(2020, 1, 1))
     for number in range(3 * MAX_PER_RUN):
         _deliver(world, mails.plain_mail(f"Mail {number}"))
@@ -1217,6 +1223,26 @@ async def test_the_server_is_asked_about_as_many_mails_as_a_run_takes(
     assert asked == [MAX_PER_RUN] * 2  # the second tells that there is more
     await drain(service)
     assert len(await world.visible(person.id)) == 3 * MAX_PER_RUN
+
+
+async def test_the_server_is_asked_about_waiting_mails_and_steps_due_in_the_same_pieces(
+    world: World, asked: list[int]
+) -> None:
+    admin, person, mailbox = await _setup(world, everything=False)
+    for number in range(MAX_PER_RUN + 10):
+        _deliver(world, mails.plain_mail(f"Mail {number}"))
+    await _fetch(world, world.mail_intake())
+    asked.clear()
+    async with world.uow() as uow:
+        waiting = await uow.mail_records.waiting(mailbox.id)
+        for record in waiting:
+            await uow.mail_records.settle(replace(record, steps_due=(MailStep(MailAction.READ),)))
+        await uow.commit()
+    assert len(waiting) == MAX_PER_RUN + 10
+    other = all_(MailCondition(MailField.SUBJECT, MailOperator.CONTAINS, "Rechnung"))
+    await _rule(world, admin, mailbox, conditions=other, user_id=person.id)
+    await _fetch(world, world.mail_intake())
+    assert asked == [MAX_PER_RUN, 10] * 2  # the steps due, then the waiting mails
 
 
 async def test_a_run_takes_its_mails_from_all_folders_together(world: World) -> None:
