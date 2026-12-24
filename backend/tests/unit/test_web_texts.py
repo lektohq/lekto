@@ -4,7 +4,6 @@ name, and the names of what a notification says."""
 import json
 import re
 from collections.abc import Collection
-from pathlib import Path
 
 import pytest
 
@@ -13,8 +12,9 @@ from lekto.core.domain.fields import DATED_TYPES, SORTABLE_TYPES, SUMMED_TYPES, 
 from lekto.core.domain.proposals import PROPOSAL_KIND, PROPOSED_BY, PROPOSED_NAME
 from lekto.core.domain.push import DEFAULT_LOCALE, LOCALES, WAITING_TAG, PushParam
 from lekto.core.domain.reasons import ReasonCode, because
+from tests.repository import ROOT
 
-WEB = Path(__file__).resolve().parents[3] / "web"
+WEB = ROOT / "web"
 
 FIELD_WORDS = {
     FieldType.TEXT: ("text", "Text"),

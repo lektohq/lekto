@@ -3,7 +3,6 @@
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import re
-import subprocess
 from collections.abc import Iterable
 from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
@@ -35,6 +34,7 @@ from lekto.core.domain.jobs import RetryPolicy
 from lekto.core.domain.webhooks import PrivateTargets
 from tests.builders import settings_of
 from tests.integration.e2e import POLL, TUNING
+from tests.repository import API_HISTORY, ROOT, tracked_texts
 
 POSTGRES = {
     "LEKTO_DB_TYPE": "postgres",
@@ -829,7 +829,7 @@ def test_the_development_key_is_refused_with_secure_cookies(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The devcontainer's key is refused with secure cookies."""
-    compose = Path(__file__).parents[3] / ".devcontainer" / "compose.yml"
+    compose = ROOT / ".devcontainer" / "compose.yml"
     lines = [line.strip() for line in compose.read_text().splitlines()]
     assert f"LEKTO_SECRET_KEY: {DEVELOPMENT_SECRET_KEY}" in lines
     message = error_message(monkeypatch, {"LEKTO_SECRET_KEY": DEVELOPMENT_SECRET_KEY})
@@ -976,7 +976,7 @@ def test_invalid_search_settings(monkeypatch: pytest.MonkeyPatch, name: str, val
         load_settings()
 
 
-REFERENCE = Path(__file__).parents[3] / "docs" / "reference" / "configuration.md"
+REFERENCE = ROOT / "docs" / "reference" / "configuration.md"
 _ROW = re.compile(r"^\| `(LEKTO_[A-Z0-9_]+)` \| (API|Worker|both) \| (.*) \|$", re.MULTILINE)
 
 
@@ -1000,7 +1000,7 @@ def test_every_setting_is_documented_with_its_role() -> None:
     assert all(len(cells) == 4 for cells in _documented().values()), "a row lacks a column"
 
 
-DOCS = Path(__file__).parents[3] / "docs"
+DOCS = ROOT / "docs"
 UNITS = {"second": "seconds", "minute": "minutes", "hour": "hours", "day": "days"}
 
 
@@ -1277,7 +1277,6 @@ def test_the_end_to_end_tests_poll_for_events_often() -> None:
     assert TUNING.event_poll_interval != Settings.model_fields["event_poll_interval"].default
 
 
-ROOT = Path(__file__).parents[3]
 REFERENCE_PAGE = "docs/reference/configuration.md"
 FOREIGN = {
     "LEKTO_CONFIG_FILE": "names the configuration file, which is no setting",
@@ -1299,7 +1298,7 @@ NAMED_WRONGLY_ON_PURPOSE = (
     "backend/src/lekto/composition/settings.py",  # the old names themselves
     "backend/tests/",  # tests of how a wrong name is refused
     "migration/tests/",
-    "web/api-history/",  # earlier versions of the API stay as released
+    API_HISTORY,
 )
 VARIABLE = re.compile(r"LEKTO_[A-Z0-9]+(?:_[A-Z0-9]+)*(_?)")
 
@@ -1307,21 +1306,8 @@ VARIABLE = re.compile(r"LEKTO_[A-Z0-9]+(?:_[A-Z0-9]+)*(_?)")
 def _named_variables() -> Iterable[tuple[str, str, bool]]:
     """Each `LEKTO_` name a tracked text names: the file, the name, and whether it is the head
     of a family (`LEKTO_LLM_*`). Reports of runs are left out."""
-    listed = subprocess.run(
-        ["git", "-C", str(ROOT), "ls-files", "-z"], capture_output=True, check=True
-    ).stdout.decode()
-    for name in listed.split("\0"):
-        path = ROOT / name
-        if (
-            not name
-            or name.startswith(NAMED_WRONGLY_ON_PURPOSE)
-            or "/reports/" in name
-            or not path.is_file()
-        ):
-            continue
-        try:
-            text = path.read_text(encoding="utf-8")
-        except UnicodeDecodeError:
+    for name, text in tracked_texts(without=NAMED_WRONGLY_ON_PURPOSE):
+        if "/reports/" in name:
             continue
         for found in VARIABLE.finditer(text):
             yield name, found[0].removesuffix("_"), found[1] == "_"

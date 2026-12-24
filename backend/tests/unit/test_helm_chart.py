@@ -6,7 +6,6 @@ in Kubernetes and in the Compose examples."""
 import re
 from datetime import timedelta
 from functools import cache
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -14,8 +13,8 @@ import yaml
 
 from lekto.composition.settings import ENV_PREFIX, FILE_SUFFIX, Settings, variable_of
 from tests.builders import settings_of
+from tests.repository import ROOT
 
-ROOT = Path(__file__).resolve().parents[3]
 CHART = ROOT / "docker" / "helm" / "lekto"
 COMPOSE = ("compose.yml", "compose.postgres.yml")
 

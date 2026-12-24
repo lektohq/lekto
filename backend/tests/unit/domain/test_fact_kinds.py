@@ -4,7 +4,6 @@ normalised; the catalog answers by what a kind does.
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
 
 import re
-from pathlib import Path
 
 import pytest
 
@@ -37,6 +36,7 @@ from lekto.core.domain.identifiers import (
 from lekto.core.domain.identifiers.learning import LEARN_FROM
 from lekto.core.domain.ids import ContactId, new_id
 from lekto.core.services.classification.prompts import FACT_KINDS
+from tests.repository import BACKEND
 
 K = IdentifierKind
 
@@ -169,7 +169,7 @@ def test_a_customer_number_rejected_still_keeps_the_numbers_it_was_from_being_le
 
 # --- the catalog ---------------------------------------------------------------------------------
 
-SRC = Path(__file__).parents[3] / "src" / "lekto"
+SRC = BACKEND / "src" / "lekto"
 NAMED = re.compile(r"\bIdentifierKind\.[A-Z][A-Z_]+\b")
 NAMING_ALLOWED = {
     # The format of a code: a GiroCode holds an IBAN.

@@ -4,13 +4,12 @@ the version of its release (`LEKTO_VERSION`)."""
 import importlib
 import json
 import tomllib
-from pathlib import Path
 
 import pytest
 
 import lekto
+from tests.repository import ROOT
 
-ROOT = Path(__file__).parents[3]
 DEVELOPMENT = "0.0.0.dev0"
 
 

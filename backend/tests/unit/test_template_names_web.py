@@ -4,7 +4,6 @@ against `templates.NAMES`) and filters the renderer knows (`web/src/lib/template
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import re
-from pathlib import Path
 
 from lekto.adapters.outbound.liquid.renderer import LiquidTemplateRenderer
 from lekto.core.domain.templates import (
@@ -25,8 +24,9 @@ from lekto.core.domain.templates import (
     TRIGGER_VALUES,
     WEBHOOK_NAMES,
 )
+from tests.repository import WEB_LIB
 
-VALUES = Path(__file__).resolve().parents[3] / "web" / "src" / "lib" / "templates" / "values.ts"
+VALUES = WEB_LIB / "templates" / "values.ts"
 LIQUID = VALUES.with_name("liquid.ts")
 # What the web UI names apart from the list: a field by its key (`field.<key>`), the facts by
 # their kinds (`factNames`).

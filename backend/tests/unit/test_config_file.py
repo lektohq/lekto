@@ -21,9 +21,10 @@ from lekto.composition.settings import (
     load_settings,
     read_settings_file,
 )
+from tests.repository import ROOT
 
-EXAMPLE = Path(__file__).parents[3] / "docker" / "lekto.example.yaml"
-DEV_EXAMPLE = Path(__file__).parents[3] / ".devcontainer" / "dev.local.example.yaml"
+EXAMPLE = ROOT / "docker" / "lekto.example.yaml"
+DEV_EXAMPLE = ROOT / ".devcontainer" / "dev.local.example.yaml"
 
 # The same settings in each format.
 SAME = {

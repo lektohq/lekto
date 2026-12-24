@@ -9,7 +9,6 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import json
 import re
-import subprocess
 from pathlib import Path
 from typing import get_args
 
@@ -21,8 +20,8 @@ from lekto.core.domain.pipeline import Node
 from lekto.core.domain.rights import ADMIN_RIGHTS, AREA_RIGHTS, ROLE_RIGHTS
 from lekto.core.domain.rules import Action
 from lekto.core.domain.templates import NAMES, STEPS, TRIGGER, TRIGGER_VALUES, WEBHOOK_NAMES
+from tests.repository import API_HISTORY, ROOT, tracked_texts
 
-ROOT = Path(__file__).resolve().parents[3]
 DOCS = ROOT / "docs"
 PAGES = sorted(DOCS.rglob("*.md"))
 MESSAGES = ROOT / "web" / "messages" / "en.json"
@@ -42,8 +41,6 @@ PAGE_PATH = re.compile(r"(?<![\w-])docs/([\w/-]+\.md)")
 SITE_URL = re.compile(re.escape(SITE) + r"([\w./-]*)")
 # Files the site serves besides the pages (`.github/workflows/docs.yml` copies them in).
 SERVED = {"openapi.json"}
-# Released APIs keep the links they had.
-HISTORY = ("web/api-history/",)
 COMMANDS = DOCS / "run" / "commands.md"
 # The commands for developers: the image's services and the evaluations.
 DEVELOPER_COMMANDS = {"api", "worker", "evaluate", "evaluate-search"}
@@ -129,19 +126,6 @@ def _redirects() -> dict[str, str]:
     return moved
 
 
-def _tracked() -> list[Path]:
-    """The text files the repository tracks, the history of the API left out."""
-    listed = subprocess.run(
-        ["git", "-C", str(ROOT), "ls-files", "-z"], capture_output=True, check=True
-    ).stdout.decode()
-    files = []
-    for name in listed.split("\0"):
-        path = ROOT / name
-        if name and not name.startswith(HISTORY) and path.is_file():
-            files.append(path)
-    return files
-
-
 def test_bold_is_a_label_of_the_web_ui() -> None:
     """Bold stands for what the web UI shows, as `web/messages/en.json` writes it, alone or as a
     path of them (`STEP`), with a name or "…" for a value; another program's labels stand in
@@ -167,12 +151,7 @@ def test_every_link_to_a_page_finds_one() -> None:
     exists (or its old address redirects): a page that moves fails here until its links follow."""
     moved = _redirects()
     dead = []
-    for path in _tracked():
-        try:
-            text = path.read_text()
-        except UnicodeDecodeError:
-            continue
-        name = path.relative_to(ROOT)
+    for name, text in tracked_texts(without=(API_HISTORY,)):
         dead += [
             f"{name}: docs/{page}"
             for page in PAGE_PATH.findall(text)

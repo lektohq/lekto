@@ -53,13 +53,12 @@ from lekto.core.services.classification.prompts import (
 from lekto.core.services.relations import Direction, DocumentRelations, Related
 from tests import builders
 from tests.builders import settings_of
+from tests.repository import EVALUATION
 
 if TYPE_CHECKING:
     from lekto.adapters.inbound.evaluation.runner import CaseResult, Environment
     from lekto.core.domain.documents import Document
     from lekto.core.domain.ids import DocumentId
-
-SET = Path(__file__).parents[2] / "evaluation"
 
 
 @pytest_asyncio.fixture(scope="module", loop_scope="module")
@@ -67,7 +66,7 @@ async def fake_run(tmp_path_factory: pytest.TempPathFactory) -> tuple[Evaluation
     """One run of the set with its fixed answers, and its report: the tests that only read
     them share it."""
     report = tmp_path_factory.mktemp("evaluation") / "report.md"
-    evaluation = await run_evaluation(settings_of(), cases=SET, fake=True, output=report)
+    evaluation = await run_evaluation(settings_of(), cases=EVALUATION, fake=True, output=report)
     return evaluation, report.read_text(encoding="utf-8")
 
 
@@ -183,13 +182,13 @@ def test_a_person_correcting_the_type_gives_its_fields_as_well(
 
 async def test_a_real_run_needs_a_model(tmp_path: Path) -> None:
     with pytest.raises(ConfigurationError, match="LEKTO_LLM_BASE_URL"):
-        await run_evaluation(settings_of(), cases=SET, output=tmp_path / "r.md")
+        await run_evaluation(settings_of(), cases=EVALUATION, output=tmp_path / "r.md")
 
 
 def test_the_set_is_checked(tmp_path: Path) -> None:
     with pytest.raises(EvaluationSetError, match=r"master_data\.json: missing"):
         load_set(tmp_path)
-    shutil.copytree(SET, tmp_path / "set", ignore=shutil.ignore_patterns("reports"))
+    shutil.copytree(EVALUATION, tmp_path / "set", ignore=shutil.ignore_patterns("reports"))
     case = tmp_path / "set" / "cases" / "01-stromrechnung.json"
     data = json.loads(case.read_text(encoding="utf-8"))
     data["expected"]["contact"] = "Nobody"
@@ -199,7 +198,7 @@ def test_the_set_is_checked(tmp_path: Path) -> None:
 
 
 def test_the_set_takes_aliases_and_descriptions(tmp_path: Path) -> None:
-    shutil.copytree(SET, tmp_path / "set", ignore=shutil.ignore_patterns("reports"))
+    shutil.copytree(EVALUATION, tmp_path / "set", ignore=shutil.ignore_patterns("reports"))
     master = tmp_path / "set" / "master_data.json"
     data = json.loads(master.read_text(encoding="utf-8"))
     contact, kind = data["contacts"][0], data["document_types"][0]
@@ -216,7 +215,7 @@ def test_the_set_takes_aliases_and_descriptions(tmp_path: Path) -> None:
 
 
 async def test_green_with_a_wrong_value_counts(tmp_path: Path) -> None:
-    shutil.copytree(SET, tmp_path / "set", ignore=shutil.ignore_patterns("reports"))
+    shutil.copytree(EVALUATION, tmp_path / "set", ignore=shutil.ignore_patterns("reports"))
     case = tmp_path / "set" / "cases" / "01-stromrechnung.json"
     data = json.loads(case.read_text(encoding="utf-8"))
     data["expected"]["document_date"] = "2026-01-01"
@@ -236,10 +235,19 @@ def test_the_command(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     report = tmp_path / "report.md"
-    assert main(["evaluate", "--fake", "--cases", str(SET), "--output", str(report)]) == 0
+    assert main(["evaluate", "--fake", "--cases", str(EVALUATION), "--output", str(report)]) == 0
     assert report.exists()
     assert "cold: 01-stromrechnung: green" in capsys.readouterr().out
-    cold = ["evaluate", "--fake", "--runs", "cold", "--cases", str(SET), "--output", str(report)]
+    cold = [
+        "evaluate",
+        "--fake",
+        "--runs",
+        "cold",
+        "--cases",
+        str(EVALUATION),
+        "--output",
+        str(report),
+    ]
     assert main(cold) == 0
     assert "trained:" not in capsys.readouterr().out
     with pytest.raises(SystemExit):
@@ -247,7 +255,7 @@ def test_the_command(
     with pytest.raises(SystemExit):
         main(["check", "--fake"])
     with pytest.raises(SystemExit):
-        main(["check", "--cases", str(SET)])
+        main(["check", "--cases", str(EVALUATION)])
     assert main(["evaluate", "--cases", str(tmp_path)]) == 1
 
 
@@ -255,7 +263,7 @@ async def test_the_trained_run_learns_from_the_corpus() -> None:
     """The corpus is taken over and trained on: identifiers that stand on one contact's letters
     only are learned, the household's IBAN (on letters of many) and the utility's (also on the
     bank statements) are not. The sender known only by its identifiers is then green."""
-    evaluation = load_set(SET)
+    evaluation = load_set(EVALUATION)
     container = evaluation_container(Run.TRAINED)
     environment = build_environment(
         container,
@@ -330,7 +338,7 @@ def test_the_topic_is_set_by_an_identifier_and_a_signal_and_never_waits(
 async def test_a_field_s_description_reaches_the_model() -> None:
     """The pay slip lists the base salary before the gross total; the description of the
     field asks for the gross total, and the prompt carries it."""
-    evaluation = load_set(SET)
+    evaluation = load_set(EVALUATION)
     (case,) = [item for item in evaluation.cases if item.name == "35-lohnabrechnung-gesamtbrutto"]
     asked: list[str] = []
 
@@ -426,7 +434,7 @@ async def test_the_model_s_client_is_closed_however_the_run_ends(
     monkeypatch.setattr(evaluation_module, "evaluate", broken)
     settings = settings_of(llm_base_url="http://ollama:11434/v1")
     with pytest.raises(RuntimeError):
-        await run_evaluation(settings, cases=SET, output=tmp_path / "r.md")
+        await run_evaluation(settings, cases=EVALUATION, output=tmp_path / "r.md")
     assert client.closed
 
 
@@ -450,7 +458,7 @@ async def test_anthropic_s_api_is_evaluated_with_its_adapter(
         llm_anthropic_effort="medium",
     )
     with pytest.raises(RuntimeError):
-        await run_evaluation(settings, cases=SET, output=tmp_path / "r.md")
+        await run_evaluation(settings, cases=EVALUATION, output=tmp_path / "r.md")
     (model,) = made
     assert isinstance(model, AnthropicLanguageModel)
     assert (model.model, model.endpoint) == ("claude-sonnet-5-5", "api.anthropic.com")
@@ -471,7 +479,7 @@ async def test_the_report_names_anthropic_s_effort_not_the_settings_it_ignores(
 ) -> None:
     settings = settings_of(llm_type="anthropic", llm_anthropic_effort="medium")
     report = tmp_path / "r.md"
-    await run_evaluation(settings, cases=SET, fake=True, output=report, runs=[Run.COLD])
+    await run_evaluation(settings, cases=EVALUATION, fake=True, output=report, runs=[Run.COLD])
     text = report.read_text(encoding="utf-8")
     assert "- LEKTO_LLM_TYPE: `anthropic`" in text
     assert "- LEKTO_LLM_ANTHROPIC_EFFORT: `medium`" in text

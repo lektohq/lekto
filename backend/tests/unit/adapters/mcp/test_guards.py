@@ -6,7 +6,6 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`.""
 import json
 import re
 from datetime import timedelta
-from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -14,6 +13,7 @@ from mcp_types import CallToolResult
 
 from lekto.adapters.inbound.mcp.registry import DOMAINS, VERBS, Visibility, split_name
 from lekto.adapters.inbound.mcp.server import build_server
+from tests.repository import ROOT
 from tests.unit.adapters.mcp.support import call, error, listed_tools
 from tests.unit.adapters.rest.support import Api, Scene
 
@@ -21,7 +21,7 @@ BUDGET = 20_000
 """Characters of all tool definitions as a client receives them (about 5,000 tokens). Write
 descriptions short and put what all tools share into the instructions before raising it."""
 
-PAGE = Path(__file__).parents[5] / "docs" / "connect" / "mcp.md"
+PAGE = ROOT / "docs" / "connect" / "mcp.md"
 _SECTION = re.compile(r"^## Tools\n(.*?)(?=^## )", re.MULTILINE | re.DOTALL)
 _ROW = re.compile(r"^\| `([a-z_]+)` \| ((?:read|write|delete)(?:, admins)?) \| ", re.MULTILINE)
 

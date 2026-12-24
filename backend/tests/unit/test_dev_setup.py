@@ -9,7 +9,9 @@ from pathlib import Path
 
 import pytest
 
-DEVCONTAINER = Path(__file__).resolve().parents[3] / ".devcontainer"
+from tests.repository import ROOT
+
+DEVCONTAINER = ROOT / ".devcontainer"
 # Stands in for asyncpg: prints what the script connects to and what it runs.
 ASYNCPG = """\
 import json
