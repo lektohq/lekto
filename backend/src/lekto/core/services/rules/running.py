@@ -806,6 +806,18 @@ class Send:
         return {"id": str(self.rule_id), "name": self.name}
 
 
+CHECKED = "rules"
+"""Key of the rules looked at (`checked_rules`), in the input of a log entry of the rules; what they
+did stands in its output (`rule_planner.REPORTS`)."""
+RUN_SPACE = "space_id"
+"""Key of the space whose rules ran on arrival, in the input of an entry beside processing."""
+CHAIN = "chain"
+"""Key of the spaces the runs before went through, in the input of the entry of the node
+`apply_rules`."""
+SPACES = "spaces"
+"""Key of the spaces this run went through, where the rules filed the document on, in its output."""
+PROBLEMS = "problems"
+"""Key of the patterns and templates of rules that failed, in its output."""
 SENDS = "sends"
 """Key of the requests a rule run sends, in its log entry's output."""
 STEPS_LOG = "steps"
@@ -991,7 +1003,7 @@ class RuleRun:
     def output(self) -> JsonObject:
         data = self.plan.to_json()
         if self.problems:
-            data["problems"] = list[JsonValue](self.problems)
+            data[PROBLEMS] = list[JsonValue](self.problems)
         if self.steps:
             data[STEPS_LOG] = list[JsonValue](self.steps)
         if self.notes:

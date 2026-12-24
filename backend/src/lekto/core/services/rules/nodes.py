@@ -28,7 +28,7 @@ from lekto.core.domain.mail_intake import OriginRole
 from lekto.core.domain.master_data import Assignment
 from lekto.core.domain.pipeline import RULES, TRIGGER, Node, NodeResult, NodeRun, Outcome
 from lekto.core.domain.reasons import Reason, ReasonCode, because, reasons_to_json
-from lekto.core.domain.rule_planner import Mode, Notice, RuleAct
+from lekto.core.domain.rule_planner import REPORTS, REVIEWS, Mode, Notice, RuleAct
 from lekto.core.domain.rules import Rule, Trigger
 from lekto.core.domain.sorting import sort_key
 from lekto.core.domain.template_fields import Cause, Computed
@@ -41,11 +41,15 @@ from lekto.core.services._template_fields import compute_document, log_computed
 from lekto.core.services.inbox import MODEL_NODES, latest_entries
 from lekto.core.services.rules.running import (
     BACK_AND_FORTH,
+    CHAIN,
     CHANGES_UNFIT,
+    CHECKED,
     HIDES,
     NOTICES,
+    PROBLEMS,
     SENDS,
     SENDS_REFUSED,
+    SPACES,
     STEPS_LOG,
     STEPS_REPORTED,
     TRASHES,
@@ -298,12 +302,12 @@ class RulesResult:
                 break
         input: dict[str, JsonValue] = {
             TRIGGER: Trigger.INGEST.value,
-            "rules": checked_rules(looked),
+            CHECKED: checked_rules(looked),
         }
         if typed is not None:
             output[MAIL_TYPE] = str(typed)
         if earlier:
-            input["chain"] = [str(space) for space in earlier]
+            input[CHAIN] = [str(space) for space in earlier]
         if failures:
             failed = NodeResult(
                 outcome=Outcome.FAILED,
@@ -314,7 +318,7 @@ class RulesResult:
             )
             return _Chain(failed, asks, waiting, failed=True)
         if len(visited) > len(earlier) + 1:
-            output["spaces"] = [str(space) for space in visited[len(earlier) :]]
+            output[SPACES] = [str(space) for space in visited[len(earlier) :]]
             if _suggested_here(log, document):
                 document.settle(Node.JUDGE, now)
         if sends:
@@ -417,7 +421,7 @@ def chain_before(log: Sequence[NodeRun]) -> list[SpaceId]:
     for entry in reversed(runs):
         if entry.result.outcome is not Outcome.UNCERTAIN:
             break
-        chain = [SpaceId(UUID(str(space))) for space in as_list(entry.result.output.get("spaces"))]
+        chain = [SpaceId(UUID(str(space))) for space in as_list(entry.result.output.get(SPACES))]
         spaces = [*chain, *spaces]
     return list(dict.fromkeys(spaces))
 
@@ -428,7 +432,7 @@ def _merged(output: JsonObject, more: JsonObject) -> JsonObject:
     if not output:
         return more
     merged: JsonObject = dict(output)
-    for key in ("rules", CHECKS, "reviews", "problems", STEPS_LOG, STEPS_REPORTED):
+    for key in (REPORTS, CHECKS, REVIEWS, PROBLEMS, STEPS_LOG, STEPS_REPORTED):
         if key in more:
             merged[key] = [*as_list(output.get(key)), *as_list(more[key])]
     return merged

@@ -50,6 +50,8 @@ from lekto.core.ports.patterns import PatternMatcher
 from lekto.core.ports.templates import TemplateRenderer
 from lekto.core.ports.unit_of_work import UnitOfWork
 from lekto.core.services.rules.running import (
+    CHECKED,
+    RUN_SPACE,
     ArrivalStep,
     Chain,
     Prepared,
@@ -181,8 +183,8 @@ class ChangeRules:
                 version=self._version,
                 input={
                     TRIGGER: Trigger.INGEST.value,
-                    "space_id": str(here),
-                    "rules": checked_rules(rules),
+                    RUN_SPACE: str(here),
+                    CHECKED: checked_rules(rules),
                     **({} if applier is None else {ACTOR: str(applier.id), **via_entry(via)}),
                 },
                 loop=await looped(uow, visited, target) if looping and target else None,
@@ -309,7 +311,7 @@ class ChangeRules:
             definitions=definitions,
             now=now,
             version=self._version,
-            input=input | {"rules": checked_rules(rules)} if log else None,
+            input=input | {CHECKED: checked_rules(rules)} if log else None,
             arrival=self,
             prepared=prepared,
         )

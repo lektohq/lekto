@@ -78,6 +78,7 @@ from lekto.core.services.relating import queue_relate, relates_between
 from lekto.core.services.rules.changes import ChangeRules
 from lekto.core.services.rules.date_sample import date_source, dated_documents
 from lekto.core.services.rules.running import (
+    CHECKED,
     Prepared,
     checked_rules,
     following_rules,
@@ -383,7 +384,7 @@ class DateRules:
             version=self._version,
             input={
                 TRIGGER: Trigger.DATE.value,
-                "rules": checked_rules(rules),
+                CHECKED: checked_rules(rules),
                 DATES: [dates_entry(item.rule.id, item.base, item.reached) for item in items],
             },
             arrival=self._arrival,

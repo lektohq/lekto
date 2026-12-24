@@ -74,6 +74,8 @@ from lekto.core.services.rules.running import (
 )
 from lekto.core.services.tasks.desk import Ask, TaskRequest
 
+ASKING = "asking"
+"""The status, in the log, of a step that asks with this run."""
 NOT_ASKED = "not_asked"
 """The status, in the log, of a step that asks outside processing: it is not asked."""
 MAX_LOGGED_ANSWER = 10_000
@@ -298,7 +300,7 @@ class Walker:
             request=request,
             task=task,
         )
-        log.append(entry | {"status": "asking"})
+        log.append(entry | {"status": ASKING})
         return Walk(match, tuple(actions), steps, ask=ask, log=tuple(log))
 
     def _without_answer(

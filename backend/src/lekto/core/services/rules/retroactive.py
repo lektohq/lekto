@@ -98,6 +98,7 @@ from lekto.core.services.rules.dates import (
 from lekto.core.services.rules.management import visible_rule
 from lekto.core.services.rules.prefilter import prefilter
 from lekto.core.services.rules.running import (
+    CHECKED,
     ArrivalStep,
     PatternBudget,
     Prepared,
@@ -117,6 +118,7 @@ log = logging.getLogger(__name__)
 APPLY_JOB = "rules.apply"
 """Job kind of a rule application; payload: application id (`_enqueue`, `_application_id`)."""
 _APPLICATION = "application_id"
+"""Key of the application, in its job's payload and the input of the entries it writes."""
 BATCH = 25
 """Documents per job; the next job continues."""
 SCAN = 200
@@ -658,10 +660,10 @@ class RuleApplicationService:
             TRIGGER: TRIGGER_APPLY,
             ACTOR: str(user.id),
             **via_entry(via),
-            "rules": checked_rules([rule]),
+            CHECKED: checked_rules([rule]),
         }
         if application is not None:
-            input["application_id"] = str(application)
+            input[_APPLICATION] = str(application)
         if day is not None:
             input[DATES] = [dates_entry(rule.id, *day)]
         settled = await settle(

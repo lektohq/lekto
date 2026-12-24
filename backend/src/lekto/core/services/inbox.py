@@ -78,6 +78,7 @@ from lekto.core.domain.pipeline import (
 )
 from lekto.core.domain.reasons import Action, Reason, text_of
 from lekto.core.domain.rights import Actor, TokenRight
+from lekto.core.domain.rule_planner import REVIEWS
 from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.users import User
 from lekto.core.ports.clock import Clock
@@ -502,11 +503,6 @@ def confirmation(
         KEPT: list(decision.kept.get(node, ())),
     }
     return NodeResult(outcome=Outcome.OK, model_version=PERSON, output=output)
-
-
-REVIEWS = "reviews"
-"""Key of the reviews a person confirmed outside processing (`Document.reviews`, their reasons'
-texts), in the output of their `apply_rules` entry."""
 
 
 def review_confirmation(
