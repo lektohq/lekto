@@ -3,7 +3,7 @@
 from lekto.adapters.inbound.rest import PREFIX
 from tests.api import auth
 from tests.builders import NOW
-from tests.unit.adapters.rest.support import Api, upload
+from tests.unit.adapters.rest.support import Api, ids_of, upload
 
 
 async def test_the_stream_of_the_caller_s_documents(api: Api) -> None:
@@ -28,7 +28,7 @@ async def test_the_stream_keeps_the_inbox_filter_as_the_list(api: Api) -> None:
         params = {"in_inbox": in_inbox}
         listed = await api.client.get(f"{PREFIX}/documents", params=params, headers=auth(owner))
         assert listed.status_code == 200, listed.text
-        assert [item["id"] for item in listed.json()["items"]] == shown
+        assert ids_of(listed) == shown
         stream = await api.client.get(
             f"{PREFIX}/documents/stream", params=params, headers=auth(owner)
         )

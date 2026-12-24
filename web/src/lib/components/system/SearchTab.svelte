@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { systemHref } from '#lib/addresses.ts';
+	import { latest } from '#lib/latest.ts';
+	import { TONE_HALO } from '#lib/tones.ts';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import ListChecks from '@lucide/svelte/icons/list-checks';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
@@ -8,12 +11,13 @@
 	import { unwrap } from '#lib/api/call.ts';
 	import { ApiError } from '#lib/api/problem.ts';
 	import type { components } from '#lib/api/schema.ts';
+	import Meter from '#lib/components/Meter.svelte';
+	import PanelState from '#lib/components/PanelState.svelte';
 	import StatTile from '#lib/components/StatTile.svelte';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import { formatDuration } from '#lib/duration.ts';
+	import { formatMs } from '#lib/duration.ts';
 	import { describeError } from '#lib/errors.ts';
 	import { fileSize } from '#lib/file-passport.ts';
 	import { formatDate, formatNumber, formatPercent } from '#lib/i18n.ts';
@@ -23,7 +27,7 @@
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Separator } from '#lib/components/ui/separator/index.ts';
-	import Loading from '#lib/components/Loading.svelte';
+	import { pollWhileVisible } from '#lib/visible.ts';
 
 	// The tab "Search index" of the page "System": how much of the documents
 	// the index holds, with vectors, what is still to do and how long an indexing takes; who manages the
@@ -43,24 +47,23 @@
 	let checking = $state(false);
 	let rebuildAsked = $state(false);
 
+	const begin = latest();
 	async function load() {
+		const current = begin();
 		try {
-			status = await unwrap(api.GET('/api/v1/search/status'));
+			const found = await unwrap(api.GET('/api/v1/search/status'));
+			if (!current()) return;
+			status = found;
 			problem = null;
 		} catch (failure) {
+			if (!current()) return;
 			const code = failure instanceof ApiError ? failure.problem?.reason?.code : undefined;
 			if (code === 'search_not_configured') missing = true;
 			else problem = describeError(failure);
 		}
 	}
 
-	onMount(() => {
-		void load();
-		const timer = setInterval(() => {
-			if (document.visibilityState === 'visible' && !missing) void load();
-		}, POLL);
-		return () => clearInterval(timer);
-	});
+	onMount(() => pollWhileVisible(() => !missing && load(), POLL));
 
 	async function runCheck() {
 		if (checking) return;
@@ -82,7 +85,6 @@
 
 	const share = (part: number, whole: number) =>
 		whole === 0 ? 1 : Math.min(1, Math.max(0, part / whole));
-	const seconds = (ms: number) => formatDuration(ms / 1000);
 
 	const meaning = $derived(status?.model != null);
 	const inIndex = $derived(status ? share(status.index.documents, status.documents) : 0);
@@ -90,31 +92,14 @@
 	const since = $derived(status ? formatDate(status.since, { dateStyle: 'medium' }) : '');
 </script>
 
-{#snippet bar(value: number, label: string)}
-	<div
-		role="progressbar"
-		aria-label={label}
-		aria-valuemin={0}
-		aria-valuemax={100}
-		aria-valuenow={Math.round(value * 100)}
-		class="h-3 overflow-hidden rounded-full bg-muted"
-	>
-		<div class="h-full rounded-full bg-primary" style:width="{value * 100}%"></div>
-	</div>
-{/snippet}
-
 <div class="flex flex-col gap-6">
 	<!-- A failed reload: said above what was read before, which stays (web/DESIGN.md, "States"). -->
-	{#if problem && status && !missing}
-		<LoadProblem {problem} onretry={load} />
+	{#if !missing}
+		<PanelState {problem} loading={!status} onretry={load} />
 	{/if}
 	{#if missing}
 		<p class="text-muted-foreground">{m.reason_search_not_configured()}</p>
-	{:else if problem && !status}
-		<LoadProblem {problem} onretry={load} />
-	{:else if !status}
-		<Loading />
-	{:else}
+	{:else if status}
 		<div class="flex flex-wrap gap-6">
 			<Card.Root as="section" size="lg" class="flex min-w-0 flex-[2_1_520px] flex-col gap-5">
 				<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -126,10 +111,7 @@
 					</SectionTitle>
 					{#if status.index.indexing}
 						<Badge variant="note" size="md">
-							<span
-								aria-hidden="true"
-								class="size-2 rounded-full bg-note-foreground ring-[3px] ring-note-foreground/20"
-							></span>
+							<span aria-hidden="true" class={['size-2 rounded-full', TONE_HALO.note]}></span>
 							{m.search_writing()}
 						</Badge>
 					{/if}
@@ -147,7 +129,7 @@
 						</span>
 						<span class="text-figure tabular-nums">{formatPercent(inIndex)}</span>
 					</div>
-					{@render bar(inIndex, m.search_in_index())}
+					<Meter value={inIndex} label={m.search_in_index()} size="lg" />
 				</div>
 				{#if meaning}
 					<div class="flex flex-col gap-2">
@@ -163,7 +145,7 @@
 							</span>
 							<span class="text-figure tabular-nums">{formatPercent(embedded)}</span>
 						</div>
-						{@render bar(embedded, m.search_meaning())}
+						<Meter value={embedded} label={m.search_meaning()} size="lg" />
 					</div>
 				{/if}
 				<div class="grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-3">
@@ -213,7 +195,7 @@
 					{#if status.queued + status.running === 0}
 						{m.search_open_none()}
 					{:else if status.remaining_ms != null}
-						{m.search_open_done_in({ duration: seconds(status.remaining_ms) })}
+						{m.search_open_done_in({ duration: formatMs(status.remaining_ms) })}
 					{:else}
 						{m.search_open_unknown()}
 					{/if}
@@ -226,7 +208,7 @@
 					})}
 				</span>
 				<a
-					href="?tab=jobs"
+					href={systemHref('jobs')}
 					class="relative inline-flex items-center gap-1.5 text-meta text-brand after:absolute after:inset-x-0 after:-inset-y-0.5 hover:underline max-sm:after:-inset-y-3"
 				>
 					{m.search_open_link()}<ArrowRight class="size-3.5" aria-hidden="true" />
@@ -256,19 +238,19 @@
 								<span class="text-meta text-muted-foreground">{label}</span>
 								<div class="flex items-baseline gap-2">
 									<span class="text-figure tabular-nums">
-										{seconds(times.median_ms)}
+										{formatMs(times.median_ms)}
 									</span>
 									<span class="text-meta text-muted-foreground">{m.search_median()}</span>
 								</div>
 								<span class="text-meta text-muted-foreground">
 									{times.count === 1
-										? m.search_jobs_line_one({ p90: seconds(times.p90_ms) })
+										? m.search_jobs_line_one({ p90: formatMs(times.p90_ms) })
 										: m.search_jobs_line({
-												p90: seconds(times.p90_ms),
+												p90: formatMs(times.p90_ms),
 												count: formatNumber(times.count)
 											})}
 									{#if embedding && status.per_section_ms != null}
-										· {m.search_per_section({ duration: seconds(status.per_section_ms) })}
+										· {m.search_per_section({ duration: formatMs(status.per_section_ms) })}
 									{/if}
 								</span>
 							</Card.Root>
@@ -293,7 +275,7 @@
 				</div>
 				{#if check}
 					<span class="text-meta text-muted-foreground">
-						{m.search_check_took({ duration: seconds(check.took_ms) })}
+						{m.search_check_took({ duration: formatMs(check.took_ms) })}
 					</span>
 					<div class="grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-3">
 						{#each [[check.current, m.search_check_current(), 'good'], [check.missing, m.search_check_missing(), 'bad'], [check.outdated, m.search_check_outdated(), 'bad'], [check.other_model, m.search_check_other_model(), 'bad'], [check.extra, m.search_check_extra(), 'bad']] as const as [count, label, kind] (label)}

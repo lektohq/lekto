@@ -7,40 +7,33 @@
 	import Tag from '@lucide/svelte/icons/tag';
 	import Users from '@lucide/svelte/icons/users';
 	import X from '@lucide/svelte/icons/x';
-	import type { components } from '#lib/api/schema.ts';
 	import IconButton from '#lib/components/IconButton.svelte';
+	import BulkReprocessDialog from '#lib/components/BulkReprocessDialog.svelte';
+	import BulkTagsDialog from '#lib/components/BulkTagsDialog.svelte';
+	import BulkValueDialog from '#lib/components/BulkValueDialog.svelte';
 	import BulkFieldDialog, { type TypeCount } from '#lib/components/BulkFieldDialog.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
-	import FormDialog from '#lib/components/FormDialog.svelte';
-	import ReprocessFields from '#lib/components/ReprocessFields.svelte';
 	import SearchSelect from '#lib/components/SearchSelect.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import SelectionBar from '#lib/components/SelectionBar.svelte';
 	import SelectionChooser from '#lib/components/SelectionChooser.svelte';
 	import TagPicker from '#lib/components/TagPicker.svelte';
-	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Progress } from '#lib/components/ui/progress/index.ts';
 	import { reportError } from '#lib/errors.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { spaceOptions, type Lookup } from '#lib/masterdata.svelte.ts';
-	import { NODE_LABELS } from '#lib/node-labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { phone } from '#lib/phone.svelte.ts';
-	import { descendants, isReprocessNode, pipeline, type GraphNode } from '#lib/pipeline.ts';
-	import { readBySetting, type Vision } from '#lib/vision.ts';
 	import { session } from '#lib/session.svelte.ts';
-	import { MAX_CHOSEN, MODEL_CALLS, WARN_ABOVE, bulkDocuments, bulkResult } from '#lib/bulk.ts';
+	import { MAX_CHOSEN, bulkDocuments, bulkResult } from '#lib/bulk.ts';
 	import {
 		type BulkAction,
 		type BulkOperation,
 		type BulkRun,
 		type BulkSelection
 	} from '#lib/bulk.svelte.ts';
-
-	type ReprocessNode = components['schemas']['ReprocessNode'];
 
 	// The bar of the selection mode of the documents list (web/DESIGN.md, "Choosing many"): an
 	// X that ends the mode, "Auswählen" (a menu: this page, all N hits, none, end the mode), how
@@ -131,52 +124,16 @@
 	const shown = (which: NonNullable<typeof dialog>) => dialog === which;
 	const showing = (which: NonNullable<typeof dialog>) => (value: boolean) => {
 		if (value) dialog = which;
-		else if (dialog === which) close();
+		else if (dialog === which) dialog = null;
 	};
-
-	let adding = $state<string[]>([]);
-	let removing = $state<string[]>([]);
-	let contact = $state('');
-	let documentType = $state('');
-	let topic = $state('');
-	let space = $state('');
-	let fromNode = $state<ReprocessNode>('ocr');
-	let graph = $state<GraphNode[]>([]);
-	let vision = $state<Vision | null>(null);
 
 	const documents = $derived(bulkDocuments(count));
 	const spaces = $derived(lookup ? spaceOptions(lookup.spaces, lookup.users, session.user) : []);
-	const nodes = $derived(
-		graph
-			.map((entry) => entry.node)
-			.filter(isReprocessNode)
-			.map((node) => ({ value: node, label: NODE_LABELS[node]() }))
-	);
-	// From the model's step on, every document asks the model (proposal and facts).
-	const asksModel = $derived(
-		fromNode === 'signal_llm' || descendants(graph, fromNode).has('signal_llm')
-	);
-	// From the text recognition on, the VLM reads by itself as set (`LEKTO_VISION_READ`): a
-	// warning says so before the person starts it, for every document chosen.
-	const visionWarning = $derived(fromNode === 'ocr' ? readBySetting(vision) : null);
-
-	async function startReprocess() {
-		dialog = 'reprocess';
-		if (graph.length === 0) {
-			try {
-				const found = await pipeline();
-				graph = found.nodes;
-				vision = found.vision;
-			} catch (error) {
-				reportError(error);
-			}
-		}
-	}
 
 	/** Start `action` on the selection; the page follows it until it ends. */
 	async function start(action: BulkAction) {
 		await run.start(selection(), action);
-		close();
+		dialog = null;
 	}
 
 	// Into the trash: documents chosen one by one at once, the toast takes them back; every hit
@@ -205,17 +162,6 @@
 		} catch (error) {
 			reportError(error);
 		}
-	}
-
-	/** No dialog open, and the next one starts empty. */
-	function close() {
-		dialog = null;
-		adding = [];
-		removing = [];
-		contact = '';
-		documentType = '';
-		topic = '';
-		space = '';
 	}
 </script>
 
@@ -328,7 +274,7 @@
 				</DropdownMenu.Item>
 			{/if}
 			<DropdownMenu.Item onSelect={() => at('confirm')}>{m.bulk_confirm()}</DropdownMenu.Item>
-			<DropdownMenu.Item onSelect={startReprocess}>{m.bulk_reprocess()}</DropdownMenu.Item>
+			<DropdownMenu.Item onSelect={open('reprocess')}>{m.bulk_reprocess()}</DropdownMenu.Item>
 			<DropdownMenu.Separator />
 			<DropdownMenu.Item variant="destructive" onSelect={trash}>
 				{m.trash_move()}
@@ -372,111 +318,88 @@
 	</SelectionChooser>
 {/snippet}
 
+{#snippet contactField(value: string, choose: (value: string) => void)}
+	<SearchSelect
+		id="bulk-contact"
+		title={m.picker_title_contact()}
+		bind:value={() => value, choose}
+		options={(lookup?.contacts ?? []).map((entry) => ({
+			value: entry.id,
+			label: entry.name,
+			keywords: entry.aliases?.join(' ')
+		}))}
+		placeholder={m.value_unset()}
+		noneLabel={m.value_unset()}
+	/>
+{/snippet}
+
+{#snippet typeField(value: string, choose: (value: string) => void)}
+	<SearchSelect
+		id="bulk-type"
+		title={m.picker_title_type()}
+		bind:value={() => value, choose}
+		options={(lookup?.documentTypes ?? []).map((entry) => ({ value: entry.id, label: entry.name }))}
+		placeholder={m.value_unset()}
+		noneLabel={m.value_unset()}
+	/>
+{/snippet}
+
+{#snippet topicField(value: string, choose: (value: string) => void)}
+	<TagPicker
+		id="bulk-topic"
+		label={m.field_topic()}
+		labelledby="bulk-topic-label"
+		title={m.picker_title_topic()}
+		scope="topic"
+		tags={lookup?.tags ?? []}
+		selected={value === '' ? [] : [value]}
+		onchange={(next) => choose(next[0] ?? '')}
+		single
+	/>
+{/snippet}
+
+{#snippet spaceField(value: string, choose: (value: string) => void)}
+	<Select id="bulk-space" bind:value={() => value, choose} options={spaces} />
+{/snippet}
+
 {#if lookup}
-	<FormDialog
+	<BulkTagsDialog
 		bind:open={() => shown('tags'), showing('tags')}
-		title={m.bulk_tags_title()}
-		description={m.bulk_hint({ documents })}
-		submitLabel={m.bulk_change()}
-		disabled={adding.length === 0 && removing.length === 0}
-		action={() => start({ kind: 'change_tags', add_tag_ids: adding, remove_tag_ids: removing })}
-	>
-		<Field.Field>
-			<Field.Label id="bulk-add-label">{m.bulk_add()}</Field.Label>
-			<TagPicker
-				id="bulk-add"
-				label={m.bulk_add()}
-				labelledby="bulk-add-label"
-				title={m.field_tags()}
-				scope="document"
-				tags={lookup.tags}
-				selected={adding}
-				onchange={(next) => (adding = next)}
-				offered={(tag) => !removing.includes(tag.id)}
-			/>
-		</Field.Field>
-		<Field.Field>
-			<Field.Label id="bulk-remove-label">{m.bulk_remove()}</Field.Label>
-			<TagPicker
-				id="bulk-remove"
-				label={m.bulk_remove()}
-				labelledby="bulk-remove-label"
-				title={m.field_tags()}
-				scope="document"
-				tags={lookup.tags}
-				selected={removing}
-				onchange={(next) => (removing = next)}
-				offered={(tag) => !adding.includes(tag.id)}
-			/>
-		</Field.Field>
-	</FormDialog>
+		tags={lookup.tags}
+		{documents}
+		{start}
+	/>
 
-	<FormDialog
+	<BulkValueDialog
 		bind:open={() => shown('contact'), showing('contact')}
+		id="bulk-contact"
 		title={m.bulk_contact_title()}
-		description={m.bulk_hint({ documents })}
-		submitLabel={m.bulk_set()}
-		action={() => start({ kind: 'set_contact', contact_id: contact || null })}
-	>
-		<Field.Field>
-			<Field.Label for="bulk-contact">{m.field_contact()}</Field.Label>
-			<SearchSelect
-				id="bulk-contact"
-				title={m.picker_title_contact()}
-				bind:value={contact}
-				options={lookup.contacts.map((entry) => ({
-					value: entry.id,
-					label: entry.name,
-					keywords: entry.aliases?.join(' ')
-				}))}
-				placeholder={m.value_unset()}
-				noneLabel={m.value_unset()}
-			/>
-		</Field.Field>
-	</FormDialog>
+		label={m.field_contact()}
+		{documents}
+		action={(contact) => start({ kind: 'set_contact', contact_id: contact })}
+		field={contactField}
+	/>
 
-	<FormDialog
+	<BulkValueDialog
 		bind:open={() => shown('type'), showing('type')}
+		id="bulk-type"
 		title={m.bulk_type_title()}
-		description={m.bulk_hint({ documents })}
-		submitLabel={m.bulk_set()}
-		action={() => start({ kind: 'set_document_type', document_type_id: documentType || null })}
-	>
-		<Field.Field>
-			<Field.Label for="bulk-type">{m.field_document_type()}</Field.Label>
-			<SearchSelect
-				id="bulk-type"
-				title={m.picker_title_type()}
-				bind:value={documentType}
-				options={lookup.documentTypes.map((entry) => ({ value: entry.id, label: entry.name }))}
-				placeholder={m.value_unset()}
-				noneLabel={m.value_unset()}
-			/>
-		</Field.Field>
-	</FormDialog>
+		label={m.field_document_type()}
+		{documents}
+		action={(type) => start({ kind: 'set_document_type', document_type_id: type })}
+		field={typeField}
+	/>
 
-	<FormDialog
+	<BulkValueDialog
 		bind:open={() => shown('topic'), showing('topic')}
+		id="bulk-topic"
 		title={m.bulk_topic_title()}
-		description={m.bulk_hint({ documents })}
-		submitLabel={m.bulk_set()}
-		action={() => start({ kind: 'set_topic', topic_id: topic || null })}
-	>
-		<Field.Field>
-			<Field.Label id="bulk-topic-label">{m.field_topic()}</Field.Label>
-			<TagPicker
-				id="bulk-topic"
-				label={m.field_topic()}
-				labelledby="bulk-topic-label"
-				title={m.picker_title_topic()}
-				scope="topic"
-				tags={lookup.tags}
-				selected={topic === '' ? [] : [topic]}
-				onchange={(next) => (topic = next[0] ?? '')}
-				single
-			/>
-		</Field.Field>
-	</FormDialog>
+		label={m.field_topic()}
+		group
+		{documents}
+		action={(topic) => start({ kind: 'set_topic', topic_id: topic })}
+		field={topicField}
+	/>
 
 	<BulkFieldDialog
 		bind:open={() => shown('field'), showing('field')}
@@ -494,48 +417,26 @@
 		action={(day, note) => start({ kind: 'resubmit', day, note })}
 	/>
 
-	<FormDialog
+	<BulkValueDialog
 		bind:open={() => shown('move'), showing('move')}
+		id="bulk-space"
 		title={m.bulk_move_title()}
-		description={m.bulk_hint({ documents })}
+		label={m.field_space()}
 		submitLabel={m.move_title()}
-		disabled={!space}
-		action={() => start({ kind: 'move', space_id: space })}
-	>
-		<Field.Field>
-			<Field.Label for="bulk-space">{m.field_space()}</Field.Label>
-			<Select id="bulk-space" bind:value={space} options={spaces} />
-		</Field.Field>
-	</FormDialog>
+		required
+		{documents}
+		action={async (space) => {
+			if (space) await start({ kind: 'move', space_id: space });
+		}}
+		field={spaceField}
+	/>
 
-	<FormDialog
+	<BulkReprocessDialog
 		bind:open={() => shown('reprocess'), showing('reprocess')}
-		title={m.bulk_reprocess_title({ documents })}
-		description={m.reprocess_hint()}
-		submitLabel={m.reprocess_title()}
-		disabled={nodes.length === 0}
-		action={() => start({ kind: 'reprocess', from_node: fromNode })}
-	>
-		<ReprocessFields
-			id="bulk-node"
-			{nodes}
-			bind:fromNode
-			note={fromNode === 'ocr' && !visionWarning ? m.bulk_reprocess_vision() : null}
-		>
-			{#if visionWarning}
-				<Alert.Root variant="warning">
-					<Alert.Description>{visionWarning}</Alert.Description>
-				</Alert.Root>
-			{/if}
-			{#if asksModel && count > WARN_ABOVE}
-				<Alert.Root variant="warning">
-					<Alert.Description>
-						{m.bulk_reprocess_model({ calls: formatNumber(count * MODEL_CALLS) })}
-					</Alert.Description>
-				</Alert.Root>
-			{/if}
-		</ReprocessFields>
-	</FormDialog>
+		{count}
+		{documents}
+		{start}
+	/>
 {/if}
 
 <ConfirmDialog

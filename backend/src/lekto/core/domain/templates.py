@@ -10,15 +10,15 @@ import re
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from datetime import date
 from decimal import Decimal
+from enum import StrEnum
 from zoneinfo import ZoneInfo
 
 from lekto.core.domain.codes import Code, giro_code
 from lekto.core.domain.document_facts import (
     DocumentFact,
     FactOrigin,
-    FactState,
     person_only,
-    private,
+    public,
     reading_order,
 )
 from lekto.core.domain.documents import Document
@@ -87,12 +87,31 @@ TRIGGER_VALUES = ("date", "day", "reached")
 """What a rule's templates see of the day a rule with the trigger `date` ran for (`TRIGGER`):
 `trigger.date` (the base by name), `trigger.day` (the base date), `trigger.reached` (the day
 reached; `date_trigger.DateTrigger.values`)."""
-WEBHOOK_NAMES = (*NAMES, EVENT, "document_id", "lane", "link", RULE, TASK, STEPS)
+DOCUMENT_ID = "document_id"
+LANE = "lane"
+LINK = "link"
+EVENT_VALUES = ("id", "type", "occurred_at")
+"""What `event` holds, besides what an event says beyond its document."""
+RULE_VALUES = ("id", "name")
+"""What `rule` holds."""
+TASK_VALUES = ("id", "callback", "token", "deadline")
+"""What `task` holds."""
+WEBHOOK_NAMES = (*NAMES, EVENT, DOCUMENT_ID, LANE, LINK, RULE, TASK, STEPS)
 """What the template of a webhook's body sees besides a rule's values: the event (`event.type`,
 `event.id`, `event.occurred_at`), the document's id, lane and link into the web UI, the rule
 that sends or asks (`rule.id`, `rule.name`; only then), and for a task (`domain.tasks`) the task
 (`task.id`, `task.callback`, `task.token`, `task.deadline`) and what the rule's steps before
 brought (`steps.<name>`)."""
+
+
+class TemplatePurpose(StrEnum):
+    """Who a template is for: it says what the template sees, and what its text is."""
+
+    RULE = "rule"  # a rule's action or a title pattern: the document's values, `steps`, `trigger`
+    # A webhook's body: the event, the document's id, lane and link too; it must make JSON.
+    WEBHOOK = "webhook"
+    # A template field: what every reader sees of the document, and of other documents.
+    FIELD = "field"
 
 
 EDITORS_ONLY = (RESUBMISSION, RESUBMISSION_NOTE)
@@ -155,13 +174,13 @@ def template_values(
             if value is not None
         },
         **facts_values(kept_facts, codes),
-        resubmission=None if document.resubmission is None else document.resubmission.day,
+        resubmission=document.resubmission_day,
         resubmission_note=None
         if document.resubmission is None or not document.resubmission.note
         else document.resubmission.note,
         retain_until=None
         if document.retention is None or document.retention.kept_for_good
-        else document.retention.until,
+        else document.retain_until,
         hidden=True if document.hidden is not None else None,
     )
     shown = NAMES if editor else [name for name in NAMES if name not in EDITORS_ONLY]
@@ -185,10 +204,7 @@ def facts_values(
       person, the model, the patterns or a code, the first of these it has).
 
     None where there is nothing."""
-    shown = sorted(
-        (fact for fact in kept_facts if fact.state is not FactState.REJECTED and not private(fact)),
-        key=reading_order,
-    )
+    shown = sorted(public(kept_facts), key=reading_order)
     facts: dict[str, TemplateValue] = {}
     for fact in shown:
         facts.setdefault(fact.kind.value, fact.shown)
@@ -289,13 +305,31 @@ def known_fact_path(path: str) -> bool:
     return kind is not None and not person_only(kind) and not rest
 
 
+_LIQUID = re.compile(
+    r"\{%-?\s*(?P<block>raw|comment)\s*-?%\}.*?\{%-?\s*end(?P=block)\s*-?%\}"
+    r"|\{\{.*?\}\}|\{%.*?%\}",
+    re.DOTALL,
+)
+"""The parts of a template that are no text: raw blocks and comments (`block`), outputs, tags."""
+
+
 def rename_field_key(template: str, old: str, new: str) -> str:
-    """`template` with `field.<old>` written `field.<new>` (also `field["<old>"]`); a key that
-    only begins the same (`field.<old>_x`) stays."""
-    pattern = re.compile(
-        rf"(?<![\w.]){FIELD}(?:\.{re.escape(old)}(?!\w)|\[(['\"]){re.escape(old)}\1\])"
+    """`template` with `field.<old>` written `field.<new>` (also `field["<old>"]`) where it names
+    the value: in an output or a tag. A key that only begins the same (`field.<old>_x`), text, a
+    string, a raw block and a comment stay."""
+    key = re.escape(old)
+    path = re.compile(
+        rf"(?<![\w.]){FIELD}\s*(?:\.\s*{key}(?![\w-])|\[\s*(['\"]){key}\1\s*\])"
+        r"|'[^']*'|\"[^\"]*\""
     )
-    return pattern.sub(f"{FIELD}.{new}", template)
+
+    def renamed(found: re.Match[str]) -> str:
+        return found[0] if found[0][0] in "'\"" else f"{FIELD}.{new}"
+
+    def code(found: re.Match[str]) -> str:
+        return found[0] if found["block"] else path.sub(renamed, found[0])
+
+    return _LIQUID.sub(code, template)
 
 
 def uses_field(paths: Iterable[str], key: str) -> bool:

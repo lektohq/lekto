@@ -12,11 +12,24 @@
 
 	// A few facts of one thing, each a label and a value (DESIGN.md "Lists", "Detail list"): the
 	// labels in a column of 7.5 rem, muted; the values beside them, breaking where they must. The
-	// card around it gives the padding (`class`).
-	let { rows, class: className }: { rows: DetailRow[]; class?: string } = $props();
+	// card around it gives the padding (`class`). `sm`: small text inside a row, the labels as wide
+	// as they are.
+	let {
+		rows,
+		size = 'default',
+		class: className
+	}: { rows: DetailRow[]; size?: 'default' | 'sm'; class?: string } = $props();
 </script>
 
-<dl class={cn('grid grid-cols-[7.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm', className)}>
+<dl
+	class={cn(
+		'grid gap-x-3',
+		size === 'sm'
+			? 'grid-cols-[auto_minmax(0,1fr)] gap-y-0.5 text-meta'
+			: 'grid-cols-[7.5rem_minmax(0,1fr)] gap-y-1.5 text-sm',
+		className
+	)}
+>
 	<!-- Keyed by place. -->
 	{#each rows as row, index (index)}
 		<dt class="text-muted-foreground">{row[0]}</dt>

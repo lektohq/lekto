@@ -81,14 +81,9 @@ async def scene(world: World) -> Scene:
     await world.spaces.set_member(
         Actor(scene.owner.id), scene.shared.id, scene.writer.id, SpaceRole.EDIT
     )
-    received = await world.pipeline().receive(
-        Actor(scene.owner.id),
-        incoming(b"%PDF-1.7 electricity"),
-        filename="electricity.pdf",
-        space=scene.shared.id,
+    scene.document = await world.arrive(
+        scene.owner, b"%PDF-1.7 electricity", filename="electricity.pdf", space=scene.shared.id
     )
-    await world.drain()
-    scene.document = await world.documents.get(Actor(scene.owner.id), received.id)
     assert scene.document.lane is Lane.GREEN
     world.database.outbox.clear()
     return scene
@@ -342,11 +337,12 @@ async def test_a_deactivated_user_and_a_document_in_the_inbox_have_fewer_readers
     assert set(event.readers) == {scene.owner.id, scene.writer.id}
 
     world.database.outbox.clear()
-    received = await world.pipeline().receive(
-        Actor(scene.owner.id), incoming(b"%PDF-1.7 yellow"), filename="y.pdf", space=scene.shared.id
+    yellow = await world.arrive(
+        scene.owner,
+        pipeline=world.pipeline({Node.JUDGE: Returns(UNCERTAIN)}),
+        filename="y.pdf",
+        space=scene.shared.id,
     )
-    await world.drain(world.pipeline({Node.JUDGE: Returns(UNCERTAIN)}))
-    yellow = await world.documents.get(Actor(scene.owner.id), received.id)
     assert yellow.lane is Lane.YELLOW
     world.database.outbox.clear()
     await world.documents.delete(Actor(scene.owner.id), yellow.id)
@@ -404,7 +400,7 @@ async def test_query_pages_newest_first(world: World, scene: Scene) -> None:
             filename=f"{number}.pdf",
         )
         arrived.append(received.id)
-    newest = max(arrived)  # by id: within a millisecond the ids do not follow the calls
+    newest = arrived[-1]
     async with world.uow() as uow:
         stored = await uow.documents.get(newest)
         stored.created_at = builders.NOW - timedelta(days=400)
@@ -412,7 +408,7 @@ async def test_query_pages_newest_first(world: World, scene: Scene) -> None:
         await uow.commit()
     everything = await world.documents.query(Actor(scene.owner.id), DocumentFilter(), limit=500)
     ids = [view.document.id for view in everything]
-    assert ids == sorted(arrived, reverse=True)
+    assert ids == arrived[::-1]
     first = await world.documents.query(Actor(scene.owner.id), DocumentFilter(), limit=2)
     rest = await world.documents.query(
         Actor(scene.owner.id), DocumentFilter(), after=first[-1].document.id, limit=200
@@ -452,9 +448,7 @@ async def test_downloads_need_read_access(world: World, scene: Scene, tmp_path: 
 
 async def test_the_text_is_read_in_pieces(world: World, scene: Scene) -> None:
     text = "Strom März 84,20 €\n" * 5  # more than one piece, with non-ASCII characters
-    await world.object_store.put(
-        text_key(scene.document.id), text.encode(), content_type="text/markdown"
-    )
+    await world.put_text(scene.document, text)
     first = await world.documents.read_text(Actor(scene.reader.id), scene.document.id, limit=30)
     assert (first.text, first.offset, first.total_length) == (text[:30], 0, len(text))
     assert first.next_offset == 30
@@ -478,9 +472,7 @@ async def test_a_piece_of_text_holds_at_most_what_the_service_allows(
     world: World, scene: Scene
 ) -> None:
     """None or a larger limit give a whole piece, for REST and MCP alike."""
-    await world.object_store.put(
-        text_key(scene.document.id), b"0123456789", content_type="text/markdown"
-    )
+    await world.put_text(scene.document, b"0123456789")
     documents = DocumentService(
         world.uow, world.clock, world.object_store, text_max=4, zone=world.zone
     )
@@ -495,9 +487,7 @@ async def test_a_piece_of_text_holds_at_most_what_the_service_allows(
 
 
 async def test_the_text_is_for_readers_only(world: World, scene: Scene) -> None:
-    await world.object_store.put(
-        text_key(scene.document.id), b"secret", content_type="text/markdown"
-    )
+    await world.put_text(scene.document, b"secret")
     with pytest.raises(NotFoundError):
         await world.documents.read_text(Actor(scene.stranger.id), scene.document.id, limit=10)
     with pytest.raises(NotFoundError):
@@ -562,10 +552,7 @@ async def test_a_document_is_found_by_the_end_of_its_id(world: World) -> None:
     one.id = DocumentId(UUID(hex="1" * 20 + twin))
     two.id = DocumentId(UUID(hex="2" * 20 + "ff" + twin[2:]))
     hidden.id = DocumentId(UUID(hex="3" * 20 + twin))
-    async with world.uow() as uow:
-        for document in (one, two, hidden):
-            await uow.documents.add(document)
-        await uow.commit()
+    await world.add(one, two, hidden)
     documents = world.documents
 
     assert await documents.resolve(Actor(owner.id), one.id.hex[-12:]) == one.id

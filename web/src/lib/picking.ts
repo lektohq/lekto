@@ -7,28 +7,30 @@
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
+import { nameKey } from '#lib/name-key.ts';
 
 /** `selected` with `value` in it (`on`) or without it. */
 export function toggled(selected: readonly string[], value: string, on: boolean): string[] {
 	return on ? [...selected, value] : selected.filter((entry) => entry !== value);
 }
 
-/** `selected` with `value` taken out if it is in it, else added: a chip tapped. */
-export function flipped(selected: readonly string[], value: string): string[] {
-	return toggled(selected, value, !selected.includes(value));
-}
-
 /** `options`, then what was made from a picker (`made`, a contact made from its search) that
  * they do not hold yet: what was made shows until the list it belongs to, loaded again, holds
  * it. */
-export function withMade<T extends { value: string }>(
+export function withMade<T>(
 	options: readonly T[],
-	made: readonly T[]
+	made: readonly T[],
+	key: (entry: T) => string
 ): T[] {
-	return [
-		...options,
-		...made.filter((entry) => !options.some((option) => option.value === entry.value))
-	];
+	const known = new Set(options.map(key));
+	return [...options, ...made.filter((entry) => !known.has(key(entry)))];
+}
+
+/** Whether `query` may become a new entry beside `names`: something typed that none of them is
+ * (regardless of case and surrounding spaces). */
+export function nameFree(names: readonly string[], query: string): boolean {
+	const wanted = nameKey(query);
+	return wanted !== '' && !names.some((name) => nameKey(name) === wanted);
 }
 
 /** A query as it is held against the options: trimmed, regardless of case. */
@@ -91,32 +93,4 @@ export function matchesAllWords(
 		texts.filter((text): text is string => !!text).join('\n'),
 		searchWords(query)
 	);
-}
-
-/**
- * `items` by name under their first letter, as `locale` sorts them. Letters the language files
- * as one (A, a and Ä in German; not Ä in Swedish, which comes after Z) share a group under the
- * plain one: sorting and grouping follow the same rule.
- */
-export function byLetter<T extends { label: string }>(
-	items: readonly T[],
-	locale: string
-): { letter: string; items: T[] }[] {
-	const collator = new Intl.Collator(locale, { sensitivity: 'base' });
-	// Space around a name counts for neither.
-	const name = (item: T) => item.label.trim();
-	const first = (item: T) => (Array.from(name(item))[0] ?? '').toLocaleUpperCase(locale);
-	const groups: { letter: string; items: T[] }[] = [];
-	for (const item of items.toSorted((a, b) => collator.compare(name(a), name(b)))) {
-		const letter = first(item);
-		const last = groups.at(-1);
-		if (last && collator.compare(last.letter, letter) === 0) {
-			last.items.push(item);
-			// "A" before "Ä": the group is named by the plain letter.
-			if (letter < last.letter) last.letter = letter;
-		} else {
-			groups.push({ letter, items: [item] });
-		}
-	}
-	return groups;
 }

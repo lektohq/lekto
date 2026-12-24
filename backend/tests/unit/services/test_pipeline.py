@@ -33,7 +33,6 @@ from lekto.core.domain.events import (
 )
 from lekto.core.domain.ids import ContactId, DocumentId, TagId
 from lekto.core.domain.jobs import JobStatus
-from lekto.core.domain.master_data import Tag
 from lekto.core.domain.pipeline import (
     CURRENT_SIGNALS,
     NODES,
@@ -46,20 +45,15 @@ from lekto.core.domain.pipeline import (
     Outcome,
     ProcessingStatus,
 )
-from lekto.core.domain.reasons import ReasonCode, because
+from lekto.core.domain.reasons import ReasonCode, because, written
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role, User
 from lekto.core.ports.unit_of_work import UnitOfWork
-from lekto.core.services._jobs import NODE_JOB
+from lekto.core.services._aside import FACTS_JOB, REPARSE_JOB
+from lekto.core.services._jobs import LEASE, NODE_JOB, STOPPED
 from lekto.core.services.objects import original_key
-from lekto.core.services.pipeline import (
-    CATCH_UP_JOB,
-    FACTS_JOB,
-    REPARSE_JOB,
-    MetadataResult,
-    PipelineService,
-)
+from lekto.core.services.pipeline import CATCH_UP_JOB, MetadataResult, PipelineService
 from lekto.core.services.relating import RELATE_JOB
 from tests import builders
 from tests.builders import FAILED, NOW, SAMPLES, UNCERTAIN, PlaceholderNode, Returns, incoming
@@ -146,8 +140,8 @@ async def test_pipeline_runs_to_green(world: World) -> None:
     assert isinstance(events[-1], LaneChanged) and events[-1].new is Lane.GREEN
     log = await world.documents.processing_log(Actor(owner.id), document.id)
     assert in_graph_order([entry.node for entry in log])
-    assert len(world.database.jobs) == len(NODES) - 1
-    assert all(job.status is JobStatus.DONE for job in world.database.jobs.values())
+    assert len(world.jobs_of()) == len(NODES) - 1
+    assert all(job.status is JobStatus.DONE for job in world.jobs_of())
 
 
 async def test_a_running_node_is_visible_until_its_result_is_stored(world: World) -> None:
@@ -182,7 +176,7 @@ async def test_uncertain_step_ends_yellow(world: World) -> None:
     assert stored.lane is Lane.YELLOW
     log = await world.documents.processing_log(Actor(owner.id), stored.id)
     classify = next(entry for entry in log if entry.node is Node.JUDGE)
-    assert classify.result.reason == "new contact"
+    assert classify.result.reasons == (written("new contact"),)
 
 
 async def test_failed_result_stops_red(world: World) -> None:
@@ -213,7 +207,7 @@ async def test_a_node_still_queued_after_a_failure_is_dropped_and_retried_later(
     assert pages.calls == 0
     stored = await world.documents.get(Actor(owner.id), document.id)
     assert stored.processing.nodes[Node.PAGES] == NodeState()
-    assert all(job.status is not JobStatus.QUEUED for job in world.database.jobs.values())
+    assert all(job.status is not JobStatus.QUEUED for job in world.jobs_of())
 
     working = world.pipeline({Node.PAGES: pages})
     retried = (await working.retry(Actor(owner.id), document.id)).document
@@ -229,42 +223,41 @@ async def test_exceptions_are_retried_with_backoff(world: World) -> None:
     owner, document = await receive(world, pipeline)
     # The pages, and the first attempt of the OCR, which fails.
     assert await world.drain(pipeline) == len(Node.SEPARATE.successors)
-    assert not await pipeline.run_next_job()  # waits 30 s
+    assert not await pipeline.run_next_job()  # waits
     waiting = await world.documents.get(Actor(owner.id), document.id)
     assert waiting.processing.nodes[Node.OCR] == NodeState()  # not shown as running meanwhile
     assert NodeDeferred.type in world.event_types()
-    world.clock.advance(timedelta(seconds=30))
+    world.clock.advance(builders.RETRY.delay)
     assert await pipeline.run_next_job()  # attempt 2 fails
-    world.clock.advance(timedelta(seconds=59))
-    assert not await pipeline.run_next_job()  # waits 60 s
+    world.clock.advance(builders.RETRY.delay * 2 - timedelta(seconds=1))
+    assert not await pipeline.run_next_job()  # waits twice as long
     world.clock.advance(timedelta(seconds=1))
     await world.drain(pipeline)  # attempt 3 succeeds, the rest follows
     assert flaky.calls == 3
     stored = await world.documents.get(Actor(owner.id), document.id)
     assert stored.lane is Lane.GREEN
-    ocr_job = next(
-        job for job in world.database.jobs.values() if job.payload["node"] == Node.OCR.value
-    )
+    ocr_job = next(job for job in world.jobs_of(node=Node.OCR))
     assert (ocr_job.attempts, ocr_job.status) == (3, JobStatus.DONE)
     assert ocr_job.last_error == "OSError: scanner glitch"
 
 
 async def test_exhausted_retries_end_red_and_retry_recovers(world: World) -> None:
-    broken = Raises(times=3)
+    attempts = builders.RETRY.max_attempts
+    broken = Raises(times=attempts)
     pipeline = world.pipeline({Node.OCR: broken})
     owner, document = await receive(world, pipeline)
-    for _ in range(3):
+    for attempt in range(attempts):
         assert await world.drain(pipeline)
-        world.clock.advance(timedelta(minutes=5))
+        world.clock.advance(builders.RETRY.delay * 2**attempt)
     assert not await pipeline.run_next_job()
     stored = await world.documents.get(Actor(owner.id), document.id)
     assert stored.lane is Lane.RED
     log = await world.documents.processing_log(Actor(owner.id), stored.id)
     assert log[-1].result.outcome is Outcome.FAILED
-    assert log[-1].result.reason == "OSError: scanner glitch"
-    ocr_job = next(
-        job for job in world.database.jobs.values() if job.payload["node"] == Node.OCR.value
+    assert log[-1].result.reasons == (
+        because(ReasonCode.NODE_CRASHED, error="OSError", detail="scanner glitch"),
     )
+    ocr_job = next(job for job in world.jobs_of(node=Node.OCR))
     assert ocr_job.status is JobStatus.FAILED
 
     retried = (await pipeline.retry(Actor(owner.id), stored.id)).document
@@ -273,7 +266,7 @@ async def test_exhausted_retries_end_red_and_retry_recovers(world: World) -> Non
     await world.drain(pipeline)
     stored = await world.documents.get(Actor(owner.id), stored.id)
     assert stored.lane is Lane.GREEN
-    assert broken.calls == 4
+    assert broken.calls == attempts + 1
 
 
 class Unavailable:
@@ -294,9 +287,10 @@ class Unavailable:
 
 async def drain_with_waits(world: World, pipeline: PipelineService) -> None:
     """Every job, the deferred ones once they are due."""
-    for _ in range(5):
+    for attempt in range(builders.RETRY.max_attempts):
         await world.drain(pipeline)
-        world.clock.advance(timedelta(minutes=5))
+        world.clock.advance(builders.RETRY.delay * 2**attempt)
+    await world.drain(pipeline)
 
 
 async def test_a_signal_whose_service_is_back_runs_again(world: World) -> None:
@@ -315,19 +309,17 @@ async def test_a_signal_whose_service_is_back_runs_again(world: World) -> None:
 async def test_a_signal_whose_service_stays_away_abstains_after_the_last_attempt(
     world: World,
 ) -> None:
-    neighbours = Unavailable(times=10)
+    neighbours = Unavailable(times=builders.RETRY.max_attempts + 1)
     pipeline = world.pipeline({Node.SIGNAL_NEIGHBOURS: neighbours})
     owner, document = await receive(world, pipeline)
     await drain_with_waits(world, pipeline)
-    assert neighbours.calls == 3  # the retry policy's attempts
+    assert neighbours.calls == builders.RETRY.max_attempts
     log = await world.documents.processing_log(Actor(owner.id), document.id)
     (entry,) = [item for item in log if item.node is Node.SIGNAL_NEIGHBOURS]
     assert entry.result == Unavailable.FALLBACK  # it abstains instead of failing
     assert (await world.documents.get(Actor(owner.id), document.id)).lane is Lane.GREEN
     (job,) = [
-        job
-        for job in world.database.jobs.values()
-        if job.payload.get("node") == Node.SIGNAL_NEIGHBOURS.value
+        job for job in world.jobs_of() if job.payload.get("node") == Node.SIGNAL_NEIGHBOURS.value
     ]
     assert job.status is JobStatus.DONE
 
@@ -360,22 +352,26 @@ async def test_a_fallback_the_pipeline_completes_after_the_last_attempt(world: W
     assert entry.result == Unavailable.FALLBACK
 
 
-async def test_skipped_pages_are_caught_up_on_without_a_new_run(world: World) -> None:
-    owner, document = await receive(world)
-    await world.drain()
-    red = await world.pipeline({Node.PARSE: Returns(FAILED)}).receive(
-        Actor(owner.id), incoming(b"%PDF-1.7 red"), filename="red.pdf"
-    )
-    await world.drain(world.pipeline({Node.PARSE: Returns(FAILED)}))
-    processing = await world.pipeline().receive(
-        Actor(owner.id), incoming(b"%PDF-1.7 p"), filename="p.pdf"
-    )
-    async with world.uow() as uow:  # as revision 0010 leaves documents from before the node
-        for id in (document.id, red.id, processing.id):
-            stored = await uow.documents.get(id)
+async def skip_pages(world: World, *documents: Document) -> None:
+    """Leave `documents` as revision 0010 leaves those from before the pages node."""
+    async with world.uow() as uow:
+        for document in documents:
+            stored = await uow.documents.get(document.id)
             stored.processing.nodes[Node.PAGES] = NodeState(status=NodeStatus.SKIPPED)
             await uow.documents.update(stored)
         await uow.commit()
+
+
+async def test_skipped_pages_are_caught_up_on_without_a_new_run(world: World) -> None:
+    owner, document = await receive(world)
+    await world.drain()
+    red = await world.arrive(
+        owner, pipeline=world.pipeline({Node.PARSE: Returns(FAILED)}), filename="red.pdf"
+    )
+    processing = await world.pipeline().receive(
+        Actor(owner.id), incoming(b"%PDF-1.7 p"), filename="p.pdf"
+    )
+    await skip_pages(world, document, red, processing)
     world.database.outbox.clear()
 
     pages = Returns(builders.OK)
@@ -399,7 +395,7 @@ async def test_skipped_pages_are_caught_up_on_without_a_new_run(world: World) ->
         assert stored.processing.nodes[Node.PAGES].status is NodeStatus.DONE
         log = await world.documents.processing_log(Actor(owner.id), id)
         assert log[-1].node is Node.PAGES and log[-1].run == 1
-    kinds = [job.kind for job in world.database.jobs.values() if job.status is JobStatus.DONE]
+    kinds = [job.kind for job in world.jobs_of(status=JobStatus.DONE)]
     assert kinds.count(CATCH_UP_JOB) == 3
     assert LaneChanged.type not in [
         event.type
@@ -411,11 +407,7 @@ async def test_skipped_pages_are_caught_up_on_without_a_new_run(world: World) ->
 async def test_a_failed_catch_up_keeps_the_node_skipped_and_blocks_nothing(world: World) -> None:
     owner, document = await receive(world)
     await world.drain()
-    async with world.uow() as uow:
-        stored = await uow.documents.get(document.id)
-        stored.processing.nodes[Node.PAGES] = NodeState(status=NodeStatus.SKIPPED)
-        await uow.documents.update(stored)
-        await uow.commit()
+    await skip_pages(world, document)
     pipeline = world.pipeline({Node.PAGES: Returns(FAILED)})
     assert await pipeline.catch_up(Node.PAGES) == 1
     await world.drain(pipeline)
@@ -424,7 +416,7 @@ async def test_a_failed_catch_up_keeps_the_node_skipped_and_blocks_nothing(world
     assert (stored.lane, stored.processing.status) == (Lane.GREEN, ProcessingStatus.COMPLETED)
     log = await world.documents.processing_log(Actor(owner.id), document.id)
     assert (log[-1].node, log[-1].result.outcome) == (Node.PAGES, Outcome.FAILED)
-    (job,) = [job for job in world.database.jobs.values() if job.kind == CATCH_UP_JOB]
+    (job,) = world.jobs_of(CATCH_UP_JOB)
     assert job.status is JobStatus.FAILED
     assert await pipeline.catch_up(Node.PAGES) == 1  # tried again next time
     await pipeline.reprocess_from(Actor(owner.id), document.id, Node.JUDGE)  # not blocked
@@ -433,11 +425,7 @@ async def test_a_failed_catch_up_keeps_the_node_skipped_and_blocks_nothing(world
 async def test_a_catch_up_job_is_stale_once_the_document_runs_again(world: World) -> None:
     owner, document = await receive(world)
     await world.drain()
-    async with world.uow() as uow:
-        stored = await uow.documents.get(document.id)
-        stored.processing.nodes[Node.PAGES] = NodeState(status=NodeStatus.SKIPPED)
-        await uow.documents.update(stored)
-        await uow.commit()
+    await skip_pages(world, document)
     pages = Returns(builders.OK)
     pipeline = world.pipeline({Node.PAGES: pages})
     assert await pipeline.catch_up(Node.PAGES) == 1
@@ -446,7 +434,7 @@ async def test_a_catch_up_job_is_stale_once_the_document_runs_again(world: World
     assert pages.calls == 0
     stored = await world.documents.get(Actor(owner.id), document.id)
     assert stored.processing.nodes[Node.PAGES].status is NodeStatus.SKIPPED
-    assert all(job.status is JobStatus.DONE for job in world.database.jobs.values())
+    assert all(job.status is JobStatus.DONE for job in world.jobs_of())
 
 
 async def test_the_text_is_read_again_beside_processing(world: World) -> None:
@@ -454,10 +442,9 @@ async def test_the_text_is_read_again_beside_processing(world: World) -> None:
     not being processed; their nodes, lane and run stay, the log gets the reading."""
     owner, document = await receive(world)
     await world.drain()
-    red = await world.pipeline({Node.OCR: Returns(FAILED)}).receive(
-        Actor(owner.id), incoming(b"%PDF-1.7 red"), filename="red.pdf"
+    red = await world.arrive(
+        owner, pipeline=world.pipeline({Node.OCR: Returns(FAILED)}), filename="red.pdf"
     )
-    await world.drain(world.pipeline({Node.OCR: Returns(FAILED)}))
     busy = await world.pipeline().receive(
         Actor(owner.id), incoming(b"%PDF-1.7 busy"), filename="b.pdf"
     )
@@ -473,7 +460,7 @@ async def test_the_text_is_read_again_beside_processing(world: World) -> None:
     assert (stored.lane, stored.processing.run) == (Lane.GREEN, 1)
     log = await world.documents.processing_log(Actor(owner.id), document.id)
     assert (log[-1].node, log[-1].run, log[-1].result.input.get("reparse")) == (Node.PARSE, 1, True)
-    kinds = [job.kind for job in world.database.jobs.values() if job.status is JobStatus.DONE]
+    kinds = [job.kind for job in world.jobs_of(status=JobStatus.DONE)]
     assert kinds.count(REPARSE_JOB) == 1
     types = [
         event.type
@@ -512,11 +499,7 @@ async def test_only_admins_queue_the_maintenance_over_every_document(world: Worl
     admin asks; a user may not."""
     owner, document = await receive(world)
     await world.drain()
-    async with world.uow() as uow:  # a document from before the pages node
-        stored = await uow.documents.get(document.id)
-        stored.processing.nodes[Node.PAGES] = NodeState(status=NodeStatus.SKIPPED)
-        await uow.documents.update(stored)
-        await uow.commit()
+    await skip_pages(world, document)
     admin = await world.user(role=Role.ADMIN)
     pipeline = world.pipeline()
     for request in (
@@ -530,9 +513,7 @@ async def test_only_admins_queue_the_maintenance_over_every_document(world: Worl
     assert await pipeline.request_relate(Actor(admin.id)) == 0  # queued already
     assert await pipeline.request_render_pages(Actor(admin.id)) == 1
     assert await pipeline.request_read_facts(Actor(admin.id)) == 1
-    kinds = sorted(
-        job.kind for job in world.database.jobs.values() if job.status is JobStatus.QUEUED
-    )
+    kinds = sorted(job.kind for job in world.jobs_of(status=JobStatus.QUEUED))
     assert kinds == [CATCH_UP_JOB, FACTS_JOB, RELATE_JOB]
 
 
@@ -558,10 +539,7 @@ async def test_retry_and_reprocess_are_for_the_editors(world: World) -> None:
     shared = await world.spaces.create(Actor(owner.id), "Shared")
     await world.spaces.set_member(Actor(owner.id), shared.id, reader.id, SpaceRole.READ)
     await world.spaces.set_member(Actor(owner.id), shared.id, editor.id, SpaceRole.EDIT)
-    document = await world.pipeline().receive(
-        Actor(owner.id), incoming(PDF), filename="a.pdf", space=shared.id
-    )
-    await world.drain()
+    document = await world.arrive(owner, PDF, space=shared.id)
     with pytest.raises(PermissionDeniedError):
         await world.pipeline().reprocess_from(Actor(reader.id), document.id, Node.OCR)
     await world.pipeline().reprocess_from(Actor(editor.id), document.id, Node.OCR)
@@ -597,9 +575,7 @@ async def test_a_reader_learns_which_green_document_holds_the_file(world: World)
     personal = await world.personal_space(owner)
     green = builders.processed(owner, personal)
     green.sha256 = Sha256.of(b"%PDF-1.7 green")
-    async with world.uow() as uow:
-        await uow.documents.add(green)
-        await uow.commit()
+    await world.add(green)
     await world.spaces.set_member(Actor(owner.id), personal.id, reader.id, SpaceRole.READ)
     with pytest.raises(DuplicateDocumentError) as info:
         await world.pipeline().receive(
@@ -616,9 +592,7 @@ async def test_a_duplicate_in_the_target_is_named_only_to_who_reads_it(world: Wo
     await world.spaces.set_member(Actor(owner.id), shared.id, editor.id, SpaceRole.EDIT)
     held = builders.document(owner, shared)
     held.sha256 = Sha256.of(PDF)
-    async with world.uow() as uow:
-        await uow.documents.add(held)
-        await uow.commit()
+    await world.add(held)
     admin = await world.user(role=Role.ADMIN)
     with pytest.raises(DuplicateDocumentError) as info:
         await world.pipeline().receive(
@@ -666,22 +640,22 @@ async def test_stale_jobs_are_skipped(world: World) -> None:
     pipeline = world.pipeline({Node.OCR: calls})
     assert await world.drain(pipeline) == len(Node.SEPARATE.successors)  # both stale
     assert calls.calls == 0
-    nodes = [job for job in world.database.jobs.values() if job.kind == NODE_JOB]
+    nodes = world.jobs_of(NODE_JOB)
     assert all(job.status is JobStatus.DONE for job in nodes)
 
 
 async def crash(world: World) -> None:
     """A worker claims the next job and dies; its lease runs out."""
     async with world.uow() as uow:
-        assert await uow.jobs.claim(now=world.clock.now(), lease=timedelta(minutes=10))
+        assert await uow.jobs.claim(now=world.clock.now(), lease=LEASE)
         await uow.commit()
-    world.clock.advance(timedelta(minutes=10))
+    world.clock.advance(LEASE)
 
 
 async def test_a_step_that_keeps_killing_the_worker_ends_red(world: World) -> None:
     owner, document = await receive(world)
     postpone(world, Node.PAGES, timedelta(hours=1))
-    for _ in range(3):
+    for _ in range(builders.RETRY.max_attempts):
         await crash(world)
     ocr = Returns(FAILED)
     pipeline = world.pipeline({Node.OCR: ocr})
@@ -690,7 +664,9 @@ async def test_a_step_that_keeps_killing_the_worker_ends_red(world: World) -> No
     stored = await world.documents.get(Actor(owner.id), document.id)
     assert stored.lane is Lane.RED
     log = await world.documents.processing_log(Actor(owner.id), document.id)
-    assert log[-1].result.reason is not None and "ran out of time" in log[-1].result.reason
+    assert log[-1].result.reasons == (
+        because(ReasonCode.NODE_ATTEMPTS_EXHAUSTED, attempts=builders.RETRY.max_attempts),
+    )
     assert not await pipeline.run_next_job()
 
 
@@ -703,7 +679,7 @@ async def test_a_worker_that_lost_its_claim_stores_nothing(world: World) -> None
         async def run(self, document: Document) -> NodeResult:
             world.clock.advance(node_lease(world.settings) + timedelta(minutes=1))
             async with world.uow() as uow:
-                assert await uow.jobs.claim(now=world.clock.now(), lease=timedelta(minutes=10))
+                assert await uow.jobs.claim(now=world.clock.now(), lease=LEASE)
                 await uow.commit()
             return FAILED
 
@@ -713,7 +689,7 @@ async def test_a_worker_that_lost_its_claim_stores_nothing(world: World) -> None
     assert stored.processing.nodes[Node.OCR].status is NodeStatus.RUNNING
     assert stored.processing.outcome(Node.OCR) is None
     assert stored.lane is None
-    (job,) = [job for job in world.database.jobs.values() if job.payload["node"] == Node.OCR.value]
+    (job,) = world.jobs_of(node=Node.OCR)
     assert (job.status, job.attempts) == (JobStatus.RUNNING, 2)
 
 
@@ -722,7 +698,7 @@ async def test_invalid_job_payload_fails_the_job(world: World) -> None:
         await uow.jobs.enqueue(NODE_JOB, {"node": Node.OCR.value}, run_at=world.clock.now())
         await uow.commit()
     assert await world.pipeline().run_next_job()
-    (job,) = world.database.jobs.values()
+    (job,) = world.jobs_of()
     assert job.status is JobStatus.FAILED
     assert job.last_error is not None and job.last_error.startswith("invalid payload")
 
@@ -774,7 +750,7 @@ async def test_an_unprocessable_document_fails_at_once(world: World) -> None:
     log = await world.documents.processing_log(Actor(owner.id), document.id)
     assert (log[-1].node, log[-1].result.reason) == (Node.OCR, "the PDF is encrypted")
     assert log[-1].result.reasons == (because(ReasonCode.PDF_ENCRYPTED),)
-    (job,) = [job for job in world.database.jobs.values() if job.payload["node"] == Node.OCR.value]
+    (job,) = world.jobs_of(node=Node.OCR)
     assert job.status is JobStatus.FAILED
 
 
@@ -792,12 +768,12 @@ async def test_a_cancelled_step_releases_its_job_at_once(world: World) -> None:
         with pytest.raises(asyncio.CancelledError):
             await task
 
-    (job,) = [job for job in world.database.jobs.values() if job.payload["node"] == Node.OCR.value]
+    (job,) = world.jobs_of(node=Node.OCR)
     assert (job.status, job.tries, job.run_at, job.last_error) == (
         JobStatus.QUEUED,
         0,
         world.clock.now(),
-        "interrupted: the worker stopped",
+        STOPPED,
     )
     await world.drain()  # another worker takes it over without waiting for the lease
     world.clock.advance(timedelta(hours=1))
@@ -891,14 +867,13 @@ class Changes:
         self.add_tags = add_tags
 
     async def run(self, document: Document) -> MetadataResult:
-        return MetadataResult(NodeResult(outcome=Outcome.OK), self.changes, self.add_tags)
+        sure = NodeResult(outcome=Outcome.OK, confidence=0.97)
+        return MetadataResult(sure, self.changes, self.add_tags)
 
 
 async def test_a_step_changes_metadata_with_its_result(world: World) -> None:
-    tag = Tag.create(name="Strom", now=NOW)
-    async with world.uow() as uow:
-        await uow.tags.add(tag)
-        await uow.commit()
+    tag = builders.tag("Strom")
+    await world.add(tag)
     changes = DocumentChanges(tag_ids=frozenset({tag.id}))
     pipeline = world.pipeline({Node.JUDGE: Changes(changes)})
     owner, document = await receive(world, pipeline)
@@ -909,11 +884,8 @@ async def test_a_step_changes_metadata_with_its_result(world: World) -> None:
 
 
 async def test_classified_tags_are_added_to_the_documents_tags(world: World) -> None:
-    mine, strom = Tag.create(name="Mine", now=NOW), Tag.create(name="Strom", now=NOW)
-    async with world.uow() as uow:
-        await uow.tags.add(mine)
-        await uow.tags.add(strom)
-        await uow.commit()
+    mine, strom = builders.tag("Mine"), builders.tag("Strom")
+    await world.add(mine, strom)
     pipeline = world.pipeline({Node.JUDGE: Changes(DocumentChanges(), frozenset({strom.id}))})
     owner, document = await receive(world, pipeline)
     await world.documents.change_metadata(
@@ -937,5 +909,5 @@ async def test_changes_that_no_longer_fit_make_the_step_uncertain(world: World) 
     assert stored.contact_id is None
     log = await world.documents.processing_log(Actor(owner.id), document.id)
     classified = next(entry for entry in log if entry.node is Node.JUDGE)
-    assert classified.result.outcome is Outcome.UNCERTAIN
-    assert (classified.result.reason or "").startswith("the master data changed during the node")
+    assert (classified.result.outcome, classified.result.confidence) == (Outcome.UNCERTAIN, 0)
+    assert [reason.code for reason in classified.result.reasons] == [ReasonCode.MASTER_DATA_CHANGED]

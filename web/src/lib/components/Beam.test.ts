@@ -6,9 +6,10 @@ import { goto } from '$app/navigation';
 import { fieldLabel } from '#lib/describe.ts';
 import { kindLabel } from '#lib/identifiers.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { documentOf, processingOf } from '#lib/testing/documents.ts';
+import { documentOf, processingOf, reviewOf, openNode, openCheck } from '#lib/testing/documents.ts';
 import { calls, fakeApi, notFound, pdf } from '#lib/testing/api.ts';
 import { leaveBeam, openBeam, showPages } from '#lib/beam.svelte.ts';
+import { contactOf, fieldOf } from '#lib/testing/master-data.ts';
 import { goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import Beam from './Beam.svelte';
 
@@ -58,24 +59,17 @@ beforeEach(() => {
 				}),
 			'GET /api/v1/documents/a/archive': () => pdf(),
 			'GET /api/v1/documents/b': () => notFound('document', 'b'),
-			'GET /api/v1/contacts/c1': () => ({ id: 'c1', name: 'Stadtwerke' }),
-			'GET /api/v1/documents/a/review': () => ({
-				document: {},
-				nodes: [],
-				open: [
-					{
-						node: 'judge',
-						outcome: 'uncertain',
-						reason: '',
-						reasons: [],
-						fields: [
-							{ field: 'contact', locations: [{ page: 1, boxes: [BOX] }] },
-							{ field: 'field:f1', locations: [{ page: 2, boxes: [BOX] }] }
-						]
-					}
-				]
-			}),
-			'GET /api/v1/fields': () => [{ id: 'f1', name: 'Betrag' }],
+			'GET /api/v1/contacts/c1': () => contactOf({ id: 'c1', name: 'Stadtwerke' }),
+			'GET /api/v1/documents/a/review': () =>
+				reviewOf({
+					open: [
+						openNode('judge', null, [
+							openCheck('contact', null, { locations: [{ page: 1, boxes: [BOX] }] }),
+							openCheck('field:f1', null, { locations: [{ page: 2, boxes: [BOX] }] })
+						])
+					]
+				}),
+			'GET /api/v1/fields': () => [fieldOf({ id: 'f1', name: 'Betrag' })],
 			'GET /api/v1/rules/r1/apply/hits/a': () => ({
 				hits: [
 					{
@@ -242,7 +236,7 @@ describe('Beam', () => {
 	});
 
 	it("opens a document of the document list with the list's neighbours", async () => {
-		goTo(LIST, {}, { beam: { ...beam(0), list: true } });
+		goTo(LIST, {}, { beam: { ...beam(0), origin: 'list' } });
 		render(Beam);
 		await screen.findByRole('dialog', { name: 'Stromrechnung März' });
 		await userEvent.click(screen.getByRole('button', { name: m.beam_open_document() }));
@@ -250,7 +244,7 @@ describe('Beam', () => {
 	});
 
 	it('opens a document of the inbox there, with its neighbours', async () => {
-		goTo('/ui/inbox', {}, { beam: { ...beam(0), from: 'Eingang', inbox: true } });
+		goTo('/ui/inbox', {}, { beam: { ...beam(0), from: 'Eingang', origin: 'inbox' } });
 		render(Beam);
 		await screen.findByRole('dialog', { name: 'Stromrechnung März' });
 		await userEvent.click(screen.getByRole('button', { name: m.beam_open_document() }));
@@ -299,7 +293,7 @@ describe('Beam', () => {
 			'/ui/inbox',
 			{},
 			{
-				beam: { ...beam(0), from: 'Eingang', inbox: true, source: { kind: 'review' } }
+				beam: { ...beam(0), from: 'Eingang', origin: 'inbox', source: { kind: 'review' } }
 			}
 		);
 		render(Beam);
@@ -318,7 +312,7 @@ describe('Beam', () => {
 			'/ui/inbox',
 			{},
 			{
-				beam: { ...beam(0), from: 'Eingang', inbox: true, source: { kind: 'review' } }
+				beam: { ...beam(0), from: 'Eingang', origin: 'inbox', source: { kind: 'review' } }
 			}
 		);
 		render(Beam);

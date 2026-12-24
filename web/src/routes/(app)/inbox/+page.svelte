@@ -6,6 +6,7 @@
 	import { toast } from 'svelte-sonner';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { documentHref } from '#lib/addresses.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
@@ -21,14 +22,13 @@
 	import UploadDialog from '#lib/components/UploadDialog.svelte';
 	import UploadSummary from '#lib/components/UploadSummary.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import { coalesced } from '#lib/coalesce.ts';
+	import { coalesced, LIST_PAUSE_MS } from '#lib/coalesce.ts';
 	import { describeError, reportError } from '#lib/errors.ts';
 	import { events } from '#lib/events.svelte.ts';
 	import { listRefresh } from '#lib/list-events.ts';
 	import { inbox, type InboxSummary } from '#lib/inbox.svelte.ts';
 	import { inboxTabHref, inboxTabOf, type InboxItem, type InboxTab } from '#lib/inbox-view.ts';
 	import { readDrop } from '#lib/intake.ts';
-	import { inboxDocument } from '#lib/document-view.ts';
 	import { shortcutWay } from '#lib/key-shortcut.ts';
 	import { listKeys } from '#lib/list-keys.ts';
 	import { oneWay, SHORTCUTS } from '#lib/shortcuts.ts';
@@ -147,7 +147,7 @@
 		void lookup.load();
 		// An event fetches the list again, at most once in a while; a step of a document being
 		// processed only if the inbox shows that document (`lib/list-events.ts`).
-		const refresh = coalesced(() => void list.refresh(), 400);
+		const refresh = coalesced(() => void list.refresh(), LIST_PAUSE_MS);
 		const stop = events.subscribe((event) => {
 			const wanted = listRefresh(event, (id) => list.items.some((item) => item.document.id === id));
 			if (wanted !== 'none') refresh();
@@ -210,7 +210,7 @@
 	let listElement = $state<HTMLElement | null>(null);
 	const listKey = listKeys({
 		list: () => listElement,
-		open: (id) => void goto(inboxDocument(id)),
+		open: (id) => void goto(documentHref(id, 'inbox')),
 		seen: (id) => {
 			const item = list.items.find((entry) => entry.document.id === id);
 			if (item?.tab === 'new' && busy === null) void mark(id, true);
@@ -313,7 +313,7 @@
 									onunseen={(id) => mark(id, false)}
 									onview={(id) =>
 										openBeam(documentsOnce(list.items), id, m.nav_inbox(), {
-											inbox: true,
+											origin: 'inbox',
 											source: { kind: 'review' }
 										})}
 								/>

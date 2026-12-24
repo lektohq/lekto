@@ -7,14 +7,14 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`.""
 from functools import partial
 from typing import Any
 
-from lekto.core.domain.classification import FieldCheck, checks_to_json
+from lekto.core.domain.classification import SPACE, checks_to_json
 from lekto.core.domain.documents import Document
-from lekto.core.domain.pipeline import Node, NodeRun, Outcome
-from lekto.core.domain.reasons import written
+from lekto.core.domain.pipeline import Node, NodeRun
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role, User
 from tests import builders
+from tests.builders import unsure
 from tests.unit.services.support import World, node_run
 
 _run = partial(node_run, why="space")
@@ -36,13 +36,7 @@ async def _scene(world: World) -> tuple[User, User, User, Document]:
             {"user_id": str(carla.id), "strength": "weak", "evidence": ["alias"]},
         ]
     }
-    check = FieldCheck(
-        field="space",
-        outcome=Outcome.UNCERTAIN,
-        confidence=0.5,
-        reasons=(written("names someone who would not see it there"),),
-        unseen_by=(str(erika.id), str(bob.id), str(carla.id)),
-    )
+    check = unsure(SPACE, unseen_by=(str(erika.id), str(bob.id), str(carla.id)))
     judge: dict[str, object] = {
         "fields": checks_to_json([check]),
         "persons": [

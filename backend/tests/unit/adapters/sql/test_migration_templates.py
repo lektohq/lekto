@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any, get_args
 
+import pytest
 import sqlalchemy as sa
 
 from lekto.adapters.outbound.sql import tables as t
@@ -17,6 +18,7 @@ from lekto.adapters.outbound.sql.migrations.templates import (
 )
 from lekto.core.domain.ids import new_id
 from lekto.core.domain.rules import Action
+from lekto.core.domain.templates import rename_field_key
 
 OLD = "{{ facts.credit_note_number }}"
 NEW = "{{ facts.invoice_number }}"
@@ -106,3 +108,34 @@ def test_every_stored_template_is_written_anew() -> None:
         ),
         *fixed,
     ]
+
+
+@pytest.mark.parametrize(
+    ("template", "after"),
+    [
+        ("{{ field.old }}", "{{ field.new }}"),
+        ("{{- field.old | upcase -}}", "{{- field.new | upcase -}}"),
+        ("{{ field.old.amount }}", "{{ field.new.amount }}"),
+        ("{{ field['old'] }} {{ field[\"old\"] }}", "{{ field.new }} {{ field.new }}"),
+        (
+            "{% if field.old == 'x' %}{{ field.old }}{% endif %}",
+            "{% if field.new == 'x' %}{{ field.new }}{% endif %}",
+        ),
+        ("{{ field.old_x }} {{ xfield.old }} {{ a.field.old }}", None),
+        ("The value field.old is shown", None),
+        ("{{ 'field.old' | upcase }}", None),
+        ("{% raw %}{{ field.old }}{% endraw %}", None),
+        ("{%- comment -%}{{ field.old }}{%- endcomment -%}", None),
+    ],
+)
+def test_a_field_s_key_is_renamed_where_a_template_names_it(
+    template: str, after: str | None
+) -> None:
+    """The rename of a field and the revisions, which use a parser, do the same."""
+    expected = template if after is None else after
+    assert rename_field_key(template, "old", "new") == expected
+
+    def rename(path: tuple[str, ...]) -> tuple[str, ...] | None:
+        return ("field", "new", *path[2:]) if path[:2] == ("field", "old") else None
+
+    assert templates.renamed(template, rename) == expected

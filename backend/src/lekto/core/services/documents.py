@@ -60,11 +60,11 @@ from lekto.core.domain.facts import (
 )
 from lekto.core.domain.fields import (
     MAX_SUMMED_FIELDS,
-    SORTABLE_TYPES,
     SUMMED_TYPES,
     FieldDefinition,
     FieldType,
     FieldValue,
+    sortable,
 )
 from lekto.core.domain.filters import FilterCondition, Without
 from lekto.core.domain.first_runs import Decision
@@ -84,7 +84,7 @@ from lekto.core.domain.ids import (
 )
 from lekto.core.domain.locations import Box, Location
 from lekto.core.domain.master_data import Assignment, TagScope
-from lekto.core.domain.periods import local_day
+from lekto.core.domain.periods import dated_day, local_day
 from lekto.core.domain.permissions import (
     can_edit_document,
     can_read_document,
@@ -103,7 +103,7 @@ from lekto.core.domain.template_fields import Cause, Computed
 from lekto.core.domain.text_places import TextPlaces
 from lekto.core.domain.trash import TrashReason
 from lekto.core.domain.users import User
-from lekto.core.domain.versions import DocumentVersion, VersionKind
+from lekto.core.domain.versions import DocumentVersion, VersionKind, origin_id
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.metadata import FileMetadata, MetadataReader
 from lekto.core.ports.object_store import ObjectStore
@@ -122,23 +122,27 @@ from lekto.core.ports.repository import (
 from lekto.core.ports.templates import TemplateRenderer
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import (
+    ReadableDocuments,
     access_to,
     admin_only,
-    cached_space,
     check_fact_filter,
     checked_changes,
     controllable_document,
+    ended_at,
     field_definitions,
+    listed_access,
     load_actor,
     load_lister,
     readable_document,
     readable_log,
+    user_labels,
 )
-from lekto.core.services._filters import check_conditions, check_filter
+from lekto.core.services._filters import check_conditions
 from lekto.core.services._first_runs import keep_verdicts
 from lekto.core.services._identifiers import as_seen, knows, member_spaces
+from lekto.core.services._listing import Listing, listing
 from lekto.core.services._moves import move_by_person, move_target
-from lekto.core.services._tags import expand, expanded, tag_counts, tag_tree
+from lekto.core.services._tags import tag_counts, tag_tree
 from lekto.core.services._template_fields import (
     compute_document,
     follow_old_series,
@@ -146,7 +150,7 @@ from lekto.core.services._template_fields import (
 )
 from lekto.core.services._trash import put_in_trash, went_into
 from lekto.core.services.fact_decisions import FactDecision, decide_fact
-from lekto.core.services.inbox import Review, inbox_filter, node_reviews, open_nodes
+from lekto.core.services.inbox import Review, node_reviews, open_nodes
 from lekto.core.services.inbox import in_inbox as open_in_inbox
 from lekto.core.services.objects import (
     EXCHANGE_NODES,
@@ -338,11 +342,7 @@ def _kept_fact(
 ) -> DocumentFact | None:
     """The first of `facts` of `kind` and `value` no person rejected."""
     return next(
-        (
-            fact
-            for fact in facts
-            if fact.kind is kind and fact.value == value and fact.state is not FactState.REJECTED
-        ),
+        (fact for fact in facts if fact.kind is kind and fact.value == value and fact.counts),
         None,
     )
 
@@ -363,11 +363,8 @@ def _number_shown(user: User, fact: DocumentFact) -> bool:
 
 async def _check_sortable(uow: UnitOfWork, order: DocumentOrder) -> None:
     """ValidationError if `order` sorts by a field that is missing or of another type than
-    `SORTABLE_TYPES`."""
-    if order.field is None:
-        return
-    definition = await uow.fields.find(order.field)
-    if definition is None or definition.data_type not in SORTABLE_TYPES:
+    one a list sorts by (`sortable`)."""
+    if order.field is not None and not sortable(await uow.fields.find(order.field)):
         raise ValidationError(because(ReasonCode.SORT_FIELD_INVALID))
 
 
@@ -376,16 +373,12 @@ async def _origins(
 ) -> dict[DocumentId, str]:
     """The documents `versions` were split off by their title now, those `user` may read (also
     in the trash, where splitting leaves them)."""
-    found: dict[DocumentId, str] = {}
-    for version in versions:
-        named = version.detail.get("document")
-        if version.kind is not VersionKind.SPLIT or not isinstance(named, str):
-            continue
-        origin = await uow.documents.find_with_trash(DocumentId(UUID(named)))
-        space = None if origin is None else await uow.spaces.find(origin.space_id)
-        if origin is not None and space is not None and can_read_document(user, origin, space):
-            found[origin.id] = origin.title
-    return found
+    named = [
+        origin
+        for version in versions
+        if version.kind is VersionKind.SPLIT and (origin := origin_id(version.detail)) is not None
+    ]
+    return await ReadableDocuments(uow, user, with_trash=True).titles(named)
 
 
 async def _position(
@@ -399,11 +392,7 @@ async def _position(
     if order.key is SortKey.ARRIVAL:
         return DocumentPosition(after)
     last = await uow.documents.find(after)
-    if last is not None and not everyone:
-        space = await uow.spaces.find(last.space_id)
-        if space is None or document_access(user, last, space) is None:
-            last = None
-    if last is None:
+    if last is None or not await ended_at(uow, user, last, everyone=everyone):
         raise ValidationError("cursor: its document is gone; start from the first page")
     return DocumentPosition.of(last, order)
 
@@ -592,7 +581,7 @@ class DocumentService:
             definitions = await field_definitions(uow)
             editor = document_access(user, document, space) is SpaceRole.EDIT
             persons = await matching_persons(uow, user)
-            labels = {item.id: item.label for item in await uow.users.list_all()}
+            labels = await user_labels(uow)
             stored = {fact.key: fact for fact in await uow.document_facts.of_document(id)}
         try:
             text = await load_text(store, id)
@@ -688,9 +677,8 @@ class DocumentService:
             document, _ = await controllable_document(
                 uow, await load_actor(uow, actor), id, Action.DECIDE_FACTS
             )
-            candidates = await rules.rules(uow, document)
-            candidates += await rules.followers(uow, candidates)
-        prepared = await rules.prepare(candidates, document) if candidates else Prepared()
+            candidates = await rules.candidates(uow, document)
+        prepared = await rules.prepare(candidates, document)
 
         async def run_rules(
             uow: UnitOfWork, user: User, document: Document, kept_before: Sequence[DocumentFact]
@@ -794,7 +782,7 @@ class DocumentService:
             raise NotFoundError(
                 "fact", value, because(ReasonCode.FACT_NOT_FOUND, kind=kind.value, value=value)
             )
-        dated = document.document_date or local_day(document.created_at, self._zone)
+        dated = dated_day(document.document_date, document.created_at, self._zone)
         return await place_of(self._object_store, id, document.title, dated, fact)
 
     async def identifier_places(
@@ -818,7 +806,7 @@ class DocumentService:
             fact = _kept_fact(kept.get(document.id, []), kind, value)
             if fact is None:
                 continue
-            dated = document.document_date or local_day(document.created_at, self._zone)
+            dated = dated_day(document.document_date, document.created_at, self._zone)
             places.append(
                 await place_of(self._object_store, document.id, document.title, dated, fact)
             )
@@ -846,33 +834,26 @@ class DocumentService:
         arrival, or if the order is by a field that is missing or of a type no list sorts by."""
         limit = max(1, min(limit, PAGE_LIMIT))
         async with self._uow() as uow:
-            user = await load_lister(uow, actor, all_users, Action.LIST_ALL_DOCUMENTS)
-            filter = await check_filter(uow, user, filter, self.today(), zone=self._zone)
-            await _check_sortable(uow, order)
-            position = await _position(uow, user, order, after, everyone=all_users)
-            filter = await expanded(
-                uow, inbox_filter(filter, actor.id, in_inbox, all_users=all_users)
+            asked = await listing(
+                uow,
+                actor,
+                filter,
+                self.today(),
+                zone=self._zone,
+                action=Action.LIST_ALL_DOCUMENTS,
+                all_users=all_users,
+                in_inbox=in_inbox,
             )
-            if all_users:
-                documents = await uow.documents.query(
-                    filter, order=order, after=position, limit=limit, offset=offset
-                )
-            else:
-                documents = await uow.documents.query_visible(
-                    actor.id, filter, order=order, after=position, limit=limit, offset=offset
-                )
+            await _check_sortable(uow, order)
+            position = await _position(uow, asked.user, order, after, everyone=all_users)
             spaces: dict[SpaceId, Space] = {}
             readable = []
-            for document in documents:
-                space = await cached_space(uow, spaces, document.space_id)
-                access = document_access(user, document, space)
-                if access is None:
-                    log.error(
-                        "the repository listed a document the user may not read",
-                        extra={"document_id": str(document.id), "user_id": str(actor.id)},
-                    )
-                    continue
-                readable.append((document, access))
+            for document in await asked.documents(
+                uow, order=order, after=position, limit=limit, offset=offset
+            ):
+                access = await listed_access(uow, asked.user, document, spaces)
+                if access is not None:
+                    readable.append((document, access))
             waiting = await open_in_inbox(
                 uow, actor.id, [document for document, _ in readable], all_users=all_users
             )
@@ -897,13 +878,12 @@ class DocumentService:
         more than `AGGREGATE_MAX` documents. ValidationError for a field that is neither an
         amount nor a number."""
         async with self._uow() as uow:
-            user = await load_actor(uow, actor)
-            filter = await check_filter(uow, user, filter, self.today(), zone=self._zone)
+            asked = await self._counted(uow, actor, filter)
+            filter = asked.filter
             if field is not None:
                 definition = (await field_definitions(uow)).get(field)
                 if definition is None or definition.data_type not in SUMMED_TYPES:
                     raise ValidationError(because(ReasonCode.SUM_FIELD_INVALID))
-            filter = await expanded(uow, filter)
             if by is None and among is None:
                 total = await uow.documents.count(filter, actor.id)
                 sums = (
@@ -913,9 +893,7 @@ class DocumentService:
                 )
                 return Aggregate(total, tuple(sums))
             if among is None:
-                documents = await uow.documents.query_visible(
-                    actor.id, filter, limit=AGGREGATE_MAX + 1
-                )
+                documents = await asked.documents(uow, limit=AGGREGATE_MAX + 1)
             else:
                 ids = sorted({id.hex for id in among})
                 documents = []
@@ -1074,13 +1052,31 @@ class DocumentService:
         document) match `filter` and `in_inbox` (`inbox_filter`), counted as `facets` counts
         its total (a lens in the sidebar)."""
         async with self._uow() as uow:
-            lister = await load_lister(
-                uow, actor, all_users, Action.COUNT_ALL_DOCUMENTS, TokenRight.ADMIN_COUNT_ALL
-            )
-            filter = await check_filter(uow, lister, filter, self.today(), zone=self._zone)
-            tree = await tag_tree(uow)
-            filter = inbox_filter(filter, actor.id, in_inbox, all_users=all_users)
-            return await uow.documents.count(expand(filter, tree), None if all_users else actor.id)
+            asked = await self._counted(uow, actor, filter, all_users=all_users, in_inbox=in_inbox)
+            return await uow.documents.count(asked.filter, asked.reach)
+
+    async def _counted(
+        self,
+        uow: UnitOfWork,
+        actor: Actor,
+        filter: DocumentFilter,
+        *,
+        all_users: bool = False,
+        in_inbox: bool | None = None,
+        right: TokenRight = TokenRight.ADMIN_COUNT_ALL,
+    ) -> Listing:
+        """Who counts by `filter`, and what (`listing`)."""
+        return await listing(
+            uow,
+            actor,
+            filter,
+            self.today(),
+            zone=self._zone,
+            action=Action.COUNT_ALL_DOCUMENTS,
+            right=right,
+            all_users=all_users,
+            in_inbox=in_inbox,
+        )
 
     async def sums(
         self,
@@ -1100,19 +1096,19 @@ class DocumentService:
         if len(fields) > MAX_SUMMED_FIELDS:
             raise ValidationError(because(ReasonCode.INPUT_TOO_MANY, max=MAX_SUMMED_FIELDS))
         async with self._uow() as uow:
-            lister = await load_lister(
-                uow, actor, all_users, Action.COUNT_ALL_DOCUMENTS, TokenRight.ADMIN_DOCUMENTS_ALL
+            asked = await self._counted(
+                uow,
+                actor,
+                filter,
+                all_users=all_users,
+                in_inbox=in_inbox,
+                right=TokenRight.ADMIN_DOCUMENTS_ALL,
             )
-            filter = await check_filter(uow, lister, filter, self.today(), zone=self._zone)
             for id in fields:
                 definition = await uow.fields.find(id)
                 if definition is None or definition.data_type not in SUMMED_TYPES:
                     raise ValidationError(because(ReasonCode.SUM_FIELD_INVALID))
-            tree = await tag_tree(uow)
-            filter = inbox_filter(filter, actor.id, in_inbox, all_users=all_users)
-            return await uow.documents.sum_fields(
-                expand(filter, tree), None if all_users else actor.id, fields
-            )
+            return await uow.documents.sum_fields(asked.filter, asked.reach, fields)
 
     async def facets(
         self,
@@ -1130,22 +1126,17 @@ class DocumentService:
         the whole filter. A tag, topic or group counts the documents with it or one below it,
         each once, as its filter finds them."""
         async with self._uow() as uow:
-            lister = await load_lister(
-                uow, actor, all_users, Action.COUNT_ALL_DOCUMENTS, TokenRight.ADMIN_COUNT_ALL
-            )
-            filter = await check_filter(uow, lister, filter, self.today(), zone=self._zone)
-            user = None if all_users else actor.id
+            asked = await self._counted(uow, actor, filter, all_users=all_users, in_inbox=in_inbox)
+            filter, user = asked.filter, asked.reach
             tree = await tag_tree(uow)
             documents = uow.documents
-            filter = inbox_filter(filter, actor.id, in_inbox, all_users=all_users)
 
             # Counted by the database, never row by row: each either-or part without its own
             # choice.
             async def grouped(criteria: DocumentFilter, by: FacetBy) -> dict[Any, int]:
-                return await documents.count_grouped(expand(criteria, tree), user, by)
+                return await documents.count_grouped(criteria, user, by)
 
-            whole = expand(filter, tree)
-            total = await documents.count(whole, user)
+            total = await documents.count(filter, user)
             without = filter.without
             contacts = await grouped(
                 replace(
@@ -1186,10 +1177,10 @@ class DocumentService:
             below: dict[UUID, Collection[TagId]] = {
                 tag.id: tree.with_descendants([tag.id]) for tag in tree.of_scope(TagScope.DOCUMENT)
             }
-            tags = await documents.count_tagged(below, user, whole)
-            left_out = {id: held for id, held in below.items() if id in filter.not_tags}
+            tags = await documents.count_tagged(below, user, filter)
+            left_out = {id: held for id, held in below.items() if id in asked.named.not_tags}
             if left_out:
-                kept = expand(replace(filter, not_tags=frozenset()), tree)
+                kept = replace(filter, not_tags=frozenset())
                 tags |= await documents.count_tagged(left_out, user, kept)
             contact_groups = {item.id: item.group_ids for item in await uow.contacts.list_all()}
             type_groups = {item.id: item.group_ids for item in await uow.document_types.list_all()}
@@ -1247,10 +1238,10 @@ class DocumentService:
             return readers
 
     async def who_may(self, candidates: Collection[Actor], right: TokenRight) -> set[Actor]:
-        """Those of `candidates` who may `right`, an admin right or one of a role, with their
-        rights: who hears of every document event (SSE, `admin:documents_all`), also of a
-        deletion, whose stored readers name only those who had it within reach, and of a fetched
-        mailbox or a scanned folder (`manage:intake`)."""
+        """Those of `candidates` who may `right` with their rights: who hears of every document
+        event (SSE, `admin:documents_all`), also of a deletion, whose stored readers name only
+        those who had it within reach, and of an event about no document
+        (`SystemEvent.right`)."""
         if not candidates:
             return set()
         async with self._uow() as uow:
@@ -1335,8 +1326,7 @@ class DocumentService:
                 document, _ = await controllable_document(
                     uow, await load_actor(uow, actor), id, Action.CHANGE_DOCUMENT
                 )
-                candidates = await rules.rules(uow, document)
-                candidates += await rules.followers(uow, candidates)
+                candidates = await rules.candidates(uow, document)
             prepared = await rules.prepare(candidates, document)
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
@@ -1453,11 +1443,7 @@ class DocumentService:
                 user = await load_actor(uow, actor)
                 document, _ = await controllable_document(uow, user, id, Action.MOVE_DOCUMENT)
                 entering = await uow.spaces.find(space)
-                arriving = (
-                    []
-                    if entering is None
-                    else await self._rules.arrival_rules(uow, document, entering)
-                )
+                arriving = await self._rules.arrival_rules(uow, document, entering)
             prepared = await self._rules.prepare(arriving, document)
         async with self._uow() as uow:
             user = await load_actor(uow, actor)

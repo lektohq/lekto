@@ -5,6 +5,7 @@
 	import PageImage from '#lib/components/pages/PageImage.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { ChoiceBox } from '#lib/components/ui/choice/index.ts';
+	import { TURNED } from '#lib/page-edit.ts';
 	import { cn } from '#lib/utils.ts';
 
 	// A page of a stack to edit (web/DESIGN.md, "Page tile"): the paper of the page in a square,
@@ -52,9 +53,6 @@
 
 	// A click on the tile reaches the box as a click of its own, without the keys held.
 	let shift = false;
-
-	// The class names in full.
-	const TURNED = { 0: '', 90: 'rotate-90', 180: 'rotate-180', 270: '-rotate-90' } as const;
 </script>
 
 <label

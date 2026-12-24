@@ -34,14 +34,21 @@ async def test_relating_documents(api: Api) -> None:
     assert (gone.status_code, gone.json()["reason"]["code"]) == (404, "relation_not_found")
 
 
+async def related(api: Api, headers: dict[str, str]) -> tuple[str, str]:
+    """Two documents, the second refers to the first."""
+    first = await upload(api, headers)
+    second = await upload(api, headers, content=b"%PDF-1.7 other")
+    answer = await api.client.post(
+        f"{DOCUMENTS}/{second}/relations", json={"document_id": first}, headers=headers
+    )
+    assert answer.status_code == 200, answer.text
+    await api.drain()
+    return first, second
+
+
 async def test_a_related_document_in_the_trash_is_marked(api: Api) -> None:
     owner = await api.user()
-    first = await upload(api, auth(owner))
-    second = await upload(api, auth(owner), content=b"%PDF-1.7 other")
-    await api.client.post(
-        f"{DOCUMENTS}/{second}/relations", json={"document_id": first}, headers=auth(owner)
-    )
-    await api.drain()
+    first, second = await related(api, auth(owner))
     assert (await api.client.delete(f"{DOCUMENTS}/{first}", headers=auth(owner))).status_code == 204
 
     seen = (await api.client.get(f"{DOCUMENTS}/{second}/relations", headers=auth(owner))).json()
@@ -55,12 +62,7 @@ async def test_a_related_document_in_the_trash_is_marked(api: Api) -> None:
 
 async def test_a_related_document_that_is_hidden_is_marked(api: Api) -> None:
     owner = await api.user()
-    first = await upload(api, auth(owner))
-    second = await upload(api, auth(owner), content=b"%PDF-1.7 other")
-    await api.client.post(
-        f"{DOCUMENTS}/{second}/relations", json={"document_id": first}, headers=auth(owner)
-    )
-    await api.drain()
+    first, second = await related(api, auth(owner))
     hidden = await api.client.put(f"{DOCUMENTS}/{first}/hidden", headers=auth(owner))
     assert hidden.status_code == 204, hidden.text
 

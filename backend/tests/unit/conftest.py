@@ -6,16 +6,15 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 import logging
 import os
 from collections.abc import Iterator
-from pathlib import Path
 
 import pytest
 import structlog
 
 from tests.builders import SECRET_KEY, TRUSTED_PROXY
 from tests.ci_files import OutsideReads, held_to_the_ci
+from tests.repository import BACKEND
 
 NOT_ROOT = 1000
-BACKEND = Path(__file__).parents[2]
 
 outside_reads = OutsideReads()
 outside_reads.start()

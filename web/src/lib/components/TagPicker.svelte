@@ -11,7 +11,8 @@
 	import * as Popover from '#lib/components/ui/popover/index.ts';
 	import type { Tag, TagScope } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { SCOPE_RULES } from '#lib/tag-scopes.ts';
+	import { withMade } from '#lib/picking.ts';
+	import { SCOPE_RULES, lookOf } from '#lib/tag-scopes.ts';
 	import { phone } from '#lib/phone.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { creatable, createWithDetails } from '#lib/tag-create.ts';
@@ -81,10 +82,7 @@
 	let opener: HTMLElement | null = null;
 	// Tags made here, until `tags` holds them too.
 	let made = $state<Tag[]>([]);
-	const known = $derived([
-		...tags,
-		...made.filter((tag) => !tags.some((other) => other.id === tag.id))
-	]);
+	const known = $derived(withMade(tags, made, (tag) => tag.id));
 	// A tag is created by who may create its kind (`tagKind`).
 	const mayCreate = $derived(creating && session.may(managed(tagKind(scope), 'create')));
 	const canCreate = $derived(mayCreate && creatable(known, scope, query));
@@ -175,8 +173,7 @@
 	{#each chips as tag (tag.id)}
 		<TagChip
 			{tag}
-			group={isGroup}
-			topic={isTopic}
+			look={lookOf(scope)}
 			interactive
 			onremove={disabled
 				? undefined

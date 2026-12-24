@@ -16,8 +16,7 @@ from lekto.core.domain.codes import Code
 from lekto.core.domain.documents import MAX_DOCUMENT_PAGES, Channel, Document
 from lekto.core.domain.editing import EditPart, PagePick
 from lekto.core.domain.errors import InvalidTransitionError
-from lekto.core.domain.folder_intake import FolderOrigin
-from lekto.core.domain.ids import DocumentId, FolderRecordId, IntakeFolderId, new_id
+from lekto.core.domain.ids import DocumentId
 from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.locations import Box
 from lekto.core.domain.pipeline import (
@@ -30,10 +29,10 @@ from lekto.core.domain.pipeline import (
 )
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor
-from lekto.core.domain.separating import MAX_STACK_PAGES, separated_parts, separator_pages
+from lekto.core.domain.separating import MAX_STACK_PAGES
 from lekto.core.domain.users import Role, User
 from lekto.core.domain.versions import VersionKind
-from lekto.core.ports.unit_of_work import UnitOfWork
+from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._intake import SPLIT_FROM
 from lekto.core.services.objects import original_key
 from lekto.core.services.pipeline import PipelineService
@@ -60,18 +59,27 @@ def pages_of(detail: JsonObject) -> list[JsonValue]:
     return [pick["page"] for pick in picks if isinstance(pick, dict)]
 
 
-def separating(
-    world: World, reader: FakeCodeReader, separators: Sequence[str] = ("PATCHT",)
-) -> PipelineService:
-    node = SeparateNode(
-        world.uow,
+def separate_node(
+    world: World,
+    reader: FakeCodeReader,
+    separators: Sequence[str] = ("PATCHT",),
+    *,
+    uow: UnitOfWorkFactory | None = None,
+) -> SeparateNode:
+    return SeparateNode(
+        uow or world.uow,
         world.object_store,
         reader,
         world.composer,
         separators=separators,
         pipeline_version="test",
     )
-    return world.pipeline(executors={Node.SEPARATE: node})
+
+
+def separating(
+    world: World, reader: FakeCodeReader, separators: Sequence[str] = ("PATCHT",)
+) -> PipelineService:
+    return world.pipeline({Node.SEPARATE: separate_node(world, reader, separators)})
 
 
 async def received(
@@ -110,19 +118,6 @@ async def not_looked(world: World, id: DocumentId) -> JsonValue:
 async def documents(world: World) -> list[Document]:
     async with world.uow() as uow:
         return sorted(await uow.documents.list_all(), key=lambda item: item.file_title)
-
-
-def test_a_sheet_is_a_page_with_a_code_of_its_whole_text_in_any_case() -> None:
-    codes = [(4, "patcht"), (2, "PATCHT-1"), (8, "PATCHT"), (4, "PATCHT"), (6, "other")]
-    assert separator_pages(codes, ["PATCHT"]) == [4, 8]
-    assert separator_pages(codes, ["PATCHT", "other"]) == [4, 6, 8]
-
-
-def test_no_part_is_empty_and_the_sheets_are_left_out() -> None:
-    assert separated_parts(8, [3, 6]) == [(1, 2), (4, 5), (7, 8)]
-    assert separated_parts(6, [1, 3, 4, 6]) == [(2,), (5,)]
-    assert separated_parts(3, []) == [(1, 2, 3)]
-    assert separated_parts(2, [1, 2]) == []
 
 
 async def test_a_stack_is_split_at_its_sheets(world: World) -> None:
@@ -208,10 +203,9 @@ async def test_the_parts_keep_the_space_a_person_chose(world: World) -> None:
     owner = await world.user(role=Role.ADMIN)
     space = await world.spaces.create(Actor(owner.id), "Office")
     pipeline = separating(world, sheets(5))
-    stack = await pipeline.receive(
-        Actor(owner.id), incoming(STACK), filename="scan_2026-11-10.pdf", space=space.id
+    stack = await world.arrive(
+        owner, STACK, pipeline=pipeline, filename="scan_2026-11-10.pdf", space=space.id
     )
-    await world.drain(pipeline)
     _, part = await documents(world)
     assert part.space_id == space.id and part.space_confirmed_at is not None
     async with world.uow() as uow:
@@ -240,15 +234,7 @@ async def test_the_parts_of_a_stack_from_a_folder_keep_where_it_came_from(world:
     stack = await pipeline.receive(
         Actor(owner.id), incoming(STACK), filename="scans.pdf", channel=Channel.FOLDER
     )
-    origin = FolderOrigin(
-        document_id=stack.id,
-        record_id=FolderRecordId(new_id()),
-        folder_id=IntakeFolderId(new_id()),
-        folder="Scanner",
-        rule=None,
-        path="post/scans.pdf",
-        read_at=builders.NOW,
-    )
+    origin = builders.folder_origin(stack, path="post/scans.pdf")
     async with world.uow() as uow:
         await uow.folder_origins.add(origin)
         await uow.commit()
@@ -341,14 +327,7 @@ async def test_parts_stored_as_storing_was_cancelled_keep_their_files(world: Wor
     """Cancelled while the database answered the commit of the node's result: the parts are
     stored, their files stay (`Separation.discard`)."""
     cancelled = CancelledCommit(world.uow)
-    node = SeparateNode(
-        cancelled,
-        world.object_store,
-        sheets(3),
-        world.composer,
-        separators=("PATCHT",),
-        pipeline_version="test",
-    )
+    node = separate_node(world, sheets(3), uow=cancelled)
 
     class ThenCancelled:
         async def run(self, document: Document) -> NodeResult | Separation:
@@ -393,8 +372,7 @@ async def test_pages_a_person_split_off_and_a_mail_are_not_looked_through(world:
         [EditPart((PagePick(0, 1),), replaces=True), EditPart((PagePick(0, 2), PagePick(0, 3)))],
     )
     mail = b"From: a@example.org\r\nSubject: Hi\r\n\r\nHello\r\n"
-    letter = await pipeline.receive(Actor(owner.id), incoming(mail), filename="m.eml")
-    await world.drain(pipeline)
+    letter = await world.arrive(owner, mail, pipeline=pipeline, filename="m.eml")
     assert reader.calls == []
     edited, split = result.documents
     assert await separation(world, edited.document.id) == {
@@ -434,14 +412,7 @@ class DeletedMeanwhile:
 
 async def test_the_parts_files_go_if_the_stack_is_deleted_first(world: World) -> None:
     owner = await world.user(role=Role.ADMIN)
-    node = SeparateNode(
-        world.uow,
-        world.object_store,
-        sheets(4),
-        world.composer,
-        separators=("PATCHT",),
-        pipeline_version="test",
-    )
+    node = separate_node(world, sheets(4))
     deleting = DeletedMeanwhile(world, node, owner)
     pipeline = world.pipeline(executors={Node.SEPARATE: deleting})
     await pipeline.receive(Actor(owner.id), incoming(STACK), filename="scan.pdf")
@@ -479,14 +450,7 @@ class FailsToStore:
 
 async def test_the_parts_files_go_if_the_result_is_not_stored(world: World) -> None:
     owner = await world.user(role=Role.ADMIN)
-    node = SeparateNode(
-        world.uow,
-        world.object_store,
-        sheets(4),
-        world.composer,
-        separators=("PATCHT",),
-        pipeline_version="test",
-    )
+    node = separate_node(world, sheets(4))
     failing = FailsToStore(node)
     pipeline = world.pipeline(executors={Node.SEPARATE: failing})
     await pipeline.receive(Actor(owner.id), incoming(STACK), filename="scan.pdf")

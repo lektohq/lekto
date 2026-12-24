@@ -35,10 +35,6 @@ class SqlWebhookRepository(SqlRepository[WebhookId, Webhook], WebhookRepository)
     async def remove(self, id: WebhookId) -> None:
         await self._tx.write(delete(self.table).where(self.table.c.id == id))
 
-    async def remove_for_owner(self, owner: UserId) -> int:
-        result = await self._tx.write(delete(self.table).where(self.table.c.owner_id == owner))
-        return int(result.rowcount)
-
     async def list_for_owner(self, owner: UserId) -> list[Webhook]:
         rows = await self._tx.read(
             select(self.table)

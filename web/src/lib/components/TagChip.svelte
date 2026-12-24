@@ -1,6 +1,7 @@
 <script lang="ts" module>
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-fields.md`.
 	import { chipStyle, isHex } from '#lib/colors.ts';
+	import type { TagLook } from '#lib/tag-scopes.ts';
 	import { cn } from '#lib/utils.ts';
 
 	/** The colours of a chip, a pill like every chip (web/DESIGN.md, "Chips"): filled for a tag,
@@ -8,8 +9,8 @@
 	 * (`chipStyle` sets the variables). An own colour may be close to the card (white in light,
 	 * black in dark): with `ring`, a faint ring keeps a tag's shape. A closed tag
 	 * (web/DESIGN.md, "Closed tags") is muted with a hairline, whatever its colour. */
-	export function chipLook(
-		kind: 'tag' | 'topic' | 'group' | 'closed',
+	function chipLook(
+		kind: TagLook | 'closed',
 		given: string | null | undefined,
 		ring = true
 	): string {
@@ -70,8 +71,7 @@
 	// for a screen reader; a toggle `aria-pressed="mixed"` (web/DESIGN.md, "Filter bar").
 	let {
 		tag,
-		group = false,
-		topic = false,
+		look = 'tag',
 		interactive = false,
 		size = 'md',
 		onremove,
@@ -89,8 +89,7 @@
 		excluded = false
 	}: {
 		tag: Pick<Tag, 'id' | 'name' | 'path'> & Partial<Pick<Tag, 'icon' | 'color' | 'closed'>>;
-		group?: boolean;
-		topic?: boolean;
+		look?: TagLook;
 		interactive?: boolean;
 		size?: 'sm' | 'md';
 		onremove?: () => void;
@@ -145,7 +144,7 @@
 					{style}
 					class={cn(
 						// The chosen chip's ring takes the place of the faint one.
-						chipLook(topic ? 'topic' : group ? 'group' : 'tag', tag.color, !pressed),
+						chipLook(look, tag.color, !pressed),
 						size === 'sm' ? 'h-6 px-2 text-xs' : 'h-8 px-3 text-sm',
 						'relative transition-shadow max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-inset-y-1.5',
 						// Chosen: 2 px of `primary` at the pill's edge and 2 px of the card inside it,
@@ -153,7 +152,7 @@
 						// of the 2 px.
 						pressed &&
 							!excluded &&
-							(topic || group
+							(look !== 'tag'
 								? 'border-primary ring-3 inset-ring-1 ring-card inset-ring-primary ring-inset'
 								: 'ring-4 inset-ring-2 ring-card inset-ring-primary ring-inset'),
 						excluded && left,
@@ -191,7 +190,7 @@
 								'font-medium',
 								TONE_FILL[change === 'added' ? 'green' : 'red']
 							)
-						: chipLook(closed ? 'closed' : topic ? 'topic' : group ? 'group' : 'tag', tag.color),
+						: chipLook(closed ? 'closed' : look, tag.color),
 					size === 'sm' ? 'h-6 pl-2 text-xs' : 'h-8 pl-3 text-sm',
 					onremove ? (size === 'sm' ? 'pr-0.75' : 'pr-1') : size === 'sm' ? 'pr-2' : 'pr-3',
 					excluded && left

@@ -1,15 +1,19 @@
 """Query parameters that routes share: the filter of documents (`GET /documents`,
 `POST /documents/search`), the switches to every user's documents and rules (`all_users`),
-document counts and the page of an intake channel's log; and how their descriptions say who may
-call them (`.knowledge/architecture/lekto-reasons-rest.md`)."""
+document counts, the page of an intake channel's log, the order of a list and the time zone;
+and how their descriptions say who may call them
+(`.knowledge/architecture/lekto-reasons-rest.md`)."""
 
 from dataclasses import replace
 from datetime import date
+from enum import StrEnum
 from typing import Annotated
 from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import Depends, Query
 from fastapi.exceptions import RequestValidationError
+from pydantic import AfterValidator
 
 from lekto.adapters.inbound.lanes import LANES, LaneFilter
 from lekto.adapters.inbound.limits import MAX_SELECTED
@@ -17,21 +21,22 @@ from lekto.adapters.inbound.rest.auth import CurrentUser
 from lekto.adapters.inbound.rest.context import Context
 from lekto.adapters.inbound.rest.schemas.conditions import MAX_CONDITIONS_REF, open_conditions
 from lekto.adapters.inbound.rest.schemas.refs import fact_criterion
-from lekto.adapters.inbound.schemas import MAX_POSITION
-from lekto.adapters.inbound.states import HiddenFilter
+from lekto.adapters.inbound.schemas import MAX_POSITION, maybe
 from lekto.core.domain.document_facts import FactCriterion
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.filters import Without
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import ContactId, DocumentTypeId, FieldId, SpaceId, TagId, id_reference
-from lekto.core.domain.lenses import MAX_FILTER_FACTS, MAX_FILTER_VALUES
+from lekto.core.domain.lenses import MAX_FILTER_FACTS, MAX_FILTER_VALUES, HiddenFilter, LensSort
+from lekto.core.domain.master_data import TagScope
 from lekto.core.domain.periods import Period
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import TokenRight
 from lekto.core.ports.identity import RefCipher
-from lekto.core.ports.repository import PAGE_LIMIT, DocumentFilter
+from lekto.core.ports.repository import PAGE_LIMIT, DocumentFilter, DocumentOrder, SortKey
 
 ADMINS_ONLY = "Admins only."
+DOCUMENT_EDITORS = "Editors of the document's space and admins."
 
 
 def needs(right: TokenRight) -> str:
@@ -40,19 +45,27 @@ def needs(right: TokenRight) -> str:
     return f"Needs `{right.value}`, from a role or as an admin (403)."
 
 
-TAG_RIGHTS = (
-    "Needs the right of its scope, from a role or as an admin (403): `manage:tags{step}` for a "
-    "document tag or topic, `manage:contacts{step}` for a contact group, "
-    "`manage:document_types{step}` for a type group."
-)
-"""The rights a tag needs by its scope; `step` is `_create` to create one, empty to change or
-delete one."""
+def tag_rights(*, creating: bool = False) -> str:
+    """The same for a tag, whose scope decides the right."""
+
+    def right(scope: TagScope) -> str:
+        return (scope.upkeep.create if creating else scope.upkeep.maintain).value
+
+    return (
+        f"Needs the right of its scope, from a role or as an admin (403): "
+        f"`{right(TagScope.DOCUMENT)}` for a document tag or topic, `{right(TagScope.CONTACT)}` "
+        f"for a contact group, `{right(TagScope.DOCUMENT_TYPE)}` for a type group."
+    )
+
+
 SESSION_ONLY_NOTE = " Needs a session; API tokens are refused (403)."
 
 MAX_IDS = MAX_FILTER_VALUES
 """Ids of one kind a filter names at most: as many as a lens holds."""
 MAX_FACTS = MAX_FILTER_FACTS
 """Facts a filter names at most: as many as a lens holds."""
+MAX_ZONE = 64
+"""Characters of an IANA time zone name."""
 
 
 type Ids = Annotated[list[UUID] | None, Query(max_length=MAX_IDS)]
@@ -182,7 +195,7 @@ def document_filter(
         document_type_groups=(TagId(id) for id in document_type_group_id or ()),
         topics=(TagId(id) for id in topic_id or ()),
         spaces=(SpaceId(id) for id in space_id or ()),
-        field=None if field_id is None else FieldId(field_id),
+        field=maybe(FieldId, field_id),
         field_values=_field_values(field_id, field_from, field_to),
         document_dates=_dates(document_date_from, document_date_to),
         facts=(_fact(item, context.refs) for item in dict.fromkeys(fact or ())),
@@ -309,3 +322,52 @@ LogOffset = Annotated[int, Query(ge=0, le=MAX_POSITION)]
 """Where a page of an intake channel's log (mails, files) starts."""
 LogLimit = Annotated[int, Query(ge=1, le=PAGE_LIMIT)]
 """How many entries a page of an intake channel's log holds at most."""
+
+
+DocumentListSort = StrEnum(  # type: ignore[misc]
+    "DocumentListSort",
+    {sort.name: sort.value for sort in LensSort if sort is not LensSort.RELEVANCE},
+)
+DocumentListSort.__doc__ = (
+    "The keys of `DocumentSort`, and `field`: by the value of the field `sort_field_id`.\n"
+    "Only the list sorts by a field."
+)
+DocumentSort = StrEnum(  # type: ignore[misc]
+    "DocumentSort",
+    {
+        sort.name: sort.value
+        for sort in LensSort
+        if sort is not LensSort.RELEVANCE and not sort.by_field
+    },
+)
+DocumentSort.__doc__ = (
+    "A key to sort by, descending with a `-` before it. Documents without a date come last\n"
+    "either way."
+)
+# Both are a lens's sorts (`LensSort`) without `relevance`, the search's without `field` too:
+# a key the lenses gain reaches the list and the search.
+
+
+def order_of(sort: str, field: FieldId | None = None) -> DocumentOrder:
+    """A key of `DocumentListSort` or `DocumentSort` as an order; ValidationError unless
+    `field` is given exactly for `field` and `-field`."""
+    return DocumentOrder(SortKey(sort.lstrip("-")), ascending=not sort.startswith("-"), field=field)
+
+
+def _zone(name: str) -> str:
+    try:
+        ZoneInfo(name)
+    except ZoneInfoNotFoundError, ValueError:
+        raise ValueError(f"unknown time zone: {name!r:.80}") from None
+    return name
+
+
+Zone = Annotated[
+    str,
+    Query(
+        max_length=MAX_ZONE,
+        description="The IANA time zone the days and months are counted in.",
+        examples=["Europe/Berlin"],
+    ),
+    AfterValidator(_zone),
+]

@@ -3,7 +3,15 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { isShareId, leftOut, SHARED_MAX_BYTES, SHARED_MAX_FILES } from '#lib/app-cache.ts';
+	import { PAGES } from '#lib/addresses.ts';
+	import {
+		isShareId,
+		leftOut,
+		SHARED_MAX_BYTES,
+		SHARED_MAX_FILES,
+		shareAddress,
+		sharePath
+	} from '#lib/app-cache.ts';
 	import { BASE } from '#lib/base.ts';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.ts';
@@ -78,7 +86,7 @@
 			files = found;
 		} else {
 			missing = true;
-			await goto(`${BASE}/share`, { replace: true });
+			await goto(sharePath(BASE), { replace: true });
 		}
 	}
 
@@ -89,7 +97,7 @@
 		} catch (error) {
 			reportError(error);
 		}
-		await goto(`${BASE}/inbox`, { replace: true });
+		await goto(PAGES.inbox, { replace: true });
 	}
 
 	/** A file's upload has a result: it leaves the device. */
@@ -106,9 +114,9 @@
 			settled: (file, state) => {
 				if (state !== 'failed') drop(file);
 			},
-			again: `${BASE}/share?id=${id}`
+			again: shareAddress(BASE, id, 0)
 		});
-		await goto(`${BASE}/inbox`, { replace: true });
+		await goto(PAGES.inbox, { replace: true });
 	}
 
 	async function discard() {
@@ -132,7 +140,7 @@
 				{m.share_too_large({ ...limits, count: formatNumber(left) })}
 			{/if}
 			{#snippet action()}
-				<Button variant="outline" href={`${BASE}/inbox`}>{m.share_to_inbox()}</Button>
+				<Button variant="outline" href={PAGES.inbox}>{m.share_to_inbox()}</Button>
 			{/snippet}
 		</EmptyNote>
 	{:else if files}

@@ -72,7 +72,8 @@ async def _tools() -> dict[str, str]:
     """The description of each tool, as the server lists it."""
     server = MCPServer("described")
     specs: dict[str, ToolSpec] = {}
-    context: Any = SimpleNamespace(text_max=1, trash=SimpleNamespace(kept=timedelta(days=1)))
+    services = SimpleNamespace(trash=SimpleNamespace(kept=timedelta(days=1)))
+    context: Any = SimpleNamespace(text_max=1, services=services)
     add_tools(Tools(server, specs), context)
     return {tool.name: tool.description or "" for tool in await server.list_tools()}
 

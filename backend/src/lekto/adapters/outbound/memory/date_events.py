@@ -4,9 +4,9 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING
-from uuid import NAMESPACE_URL, UUID, uuid5
+from uuid import UUID
 
-from lekto.adapters.outbound.memory.database import DATE_EVENT_MARKS
+from lekto.adapters.outbound.memory.database import DATE_EVENT_MARKS, row_key
 from lekto.adapters.outbound.memory.rows import MemoryRows
 from lekto.core.ports.repository import DateEventMark, DateEventMarkRepository
 
@@ -26,9 +26,8 @@ def _row_id(mark: DateEventMark) -> UUID:
     """The key of the row of `mark`: its document, date (the column of its own, or the field) and
     day, as the SQL table's."""
     source = mark.source
-    return uuid5(
-        NAMESPACE_URL,
-        f"lekto:date-event:{mark.document_id}:{source.column}:{source.field_id}:{source.end}:{mark.day}",
+    return row_key(
+        "date-event", mark.document_id, source.column, source.field_id, source.end, mark.day
     )
 
 

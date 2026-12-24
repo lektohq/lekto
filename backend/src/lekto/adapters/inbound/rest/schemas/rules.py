@@ -25,6 +25,7 @@ from lekto.adapters.inbound.schemas import (
     RuleEffectOut,
     RuleNoteOut,
     RuleReportOut,
+    maybe,
 )
 from lekto.core.domain.fields import FieldType
 from lekto.core.domain.identifiers import IdentifierKind
@@ -60,6 +61,7 @@ from lekto.core.domain.rules import (
 )
 from lekto.core.domain.rules_json import definition_to_json
 from lekto.core.domain.tasks import DEFAULT_TIMEOUT, MAX_TIMEOUT, MIN_TIMEOUT
+from lekto.core.domain.templates import TemplatePurpose
 from lekto.core.domain.text_match import MAX_STARS
 from lekto.core.domain.validation import MAX_NAME
 from lekto.core.domain.webhooks import MAX_BODY_TEMPLATE
@@ -434,7 +436,7 @@ class ConditionStepOut(BaseModel):
     )
 
 
-ActionSchema = Annotated[
+_Plain = (
     SetSpaceAction
     | SetContactAction
     | SetDocumentTypeAction
@@ -450,28 +452,11 @@ ActionSchema = Annotated[
     | SetResubmissionAction
     | HideAction
     | TrashAction
-    | ConditionStepAction,
-    Field(discriminator="type"),
-]
-ActionOutSchema = Annotated[
-    SetSpaceAction
-    | SetContactAction
-    | SetDocumentTypeAction
-    | SetTopicAction
-    | SetTitleAction
-    | AddTagsAction
-    | RemoveTagsAction
-    | SetFieldAction
-    | ForceReviewAction
-    | SendWebhookAction
-    | NotifyAction
-    | AskWebhookAction
-    | SetResubmissionAction
-    | HideAction
-    | TrashAction
-    | ConditionStepOut,
-    Field(discriminator="type"),
-]
+)
+"""The actions the API takes and gives in the same form: all but the condition step."""
+
+ActionSchema = Annotated[_Plain | ConditionStepAction, Field(discriminator="type")]
+ActionOutSchema = Annotated[_Plain | ConditionStepOut, Field(discriminator="type")]
 """An action as Lekto answers with it: a condition step may have no conditions left."""
 
 
@@ -678,7 +663,7 @@ class RuleOut(_RuleDefinitionOut):
                 "space_id": rule.space_id,
                 "version": rule.current.number,
                 "enabled": rule.enabled,
-                "disabled_reason": None if reason is None else ReasonOut.of(reason),
+                "disabled_reason": maybe(ReasonOut.of, reason),
                 "dates_since": rule.dates_since,
                 "managed_by_document_type_id": rule.managed_by,
                 "created_at": rule.created_at,
@@ -707,8 +692,8 @@ class TemplatePreviewIn(RequestBody):
     document_id: UUID | None = Field(
         default=None, description="A document the caller may read, to render the template with."
     )
-    purpose: Literal["rule", "webhook", "field"] = Field(
-        default="rule",
+    purpose: Literal[TemplatePurpose.RULE, TemplatePurpose.WEBHOOK, TemplatePurpose.FIELD] = Field(
+        default=TemplatePurpose.RULE,
         description=(
             "`webhook`: the template of a webhook's body. It sees `event` (here a "
             "`webhook.test`), `document_id`, `lane` and `link` too, is rendered as it is "
@@ -864,7 +849,7 @@ class ArrivalStepOut(BaseModel):
             rules=[RuleReportOut.of(report) for report in step.reports],
             moved_to=step.moved_to,
             looped_to=step.looped_to,
-            problem=None if problem is None else ReasonOut.of(problem),
+            problem=maybe(ReasonOut.of, problem),
         )
 
 

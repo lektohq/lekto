@@ -19,7 +19,9 @@ TEXT = "text/plain; charset=utf-8"
 JSON = "application/json"
 EML = "message/rfc822"
 
-SUPPORTED: tuple[str, ...] = (PDF, JPEG, PNG, TIFF, EML)
+DOCUMENT_IMAGES: tuple[str, ...] = (JPEG, PNG, TIFF)
+"""Images Lekto takes as documents."""
+SUPPORTED: tuple[str, ...] = (PDF, *DOCUMENT_IMAGES, EML)
 """PDFs, photos or scans as images, and mails (`.eml`). Office files are not supported."""
 
 SNIFF_SIZE = 1024

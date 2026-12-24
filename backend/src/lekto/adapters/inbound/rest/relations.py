@@ -5,14 +5,12 @@ from uuid import UUID
 
 from fastapi import APIRouter
 
-from lekto.adapters.inbound.rest.auth import PROTECTED, CurrentUser, Via, area
+from lekto.adapters.inbound.rest.auth import DOCUMENTS_AREA, PROTECTED, CurrentUser, Via
 from lekto.adapters.inbound.rest.context import Context
 from lekto.adapters.inbound.rest.problems import problem_responses
 from lekto.adapters.inbound.rest.schemas.relations import RelateIn, RelationsOut
 from lekto.core.domain.ids import DocumentId
-from lekto.core.domain.rights import TokenRight
 
-DOCUMENTS_AREA = area(TokenRight.DOCUMENTS_READ, TokenRight.DOCUMENTS_WRITE)
 router = APIRouter(
     route_class=DOCUMENTS_AREA, prefix="/documents", tags=["relations"], dependencies=PROTECTED
 )
@@ -32,7 +30,7 @@ WHO = (
     responses=problem_responses(401, 404, 422),
 )
 async def relations(id: UUID, user: CurrentUser, context: Context) -> RelationsOut:
-    return RelationsOut.of(await context.relations.relations(user, DocumentId(id)))
+    return RelationsOut.of(await context.services.relations.relations(user, DocumentId(id)))
 
 
 @router.post(
@@ -49,8 +47,10 @@ async def relations(id: UUID, user: CurrentUser, context: Context) -> RelationsO
 async def relate(
     id: UUID, body: RelateIn, user: CurrentUser, via: Via, context: Context
 ) -> RelationsOut:
-    await context.relations.relate(user, DocumentId(id), DocumentId(body.document_id), via=via)
-    return RelationsOut.of(await context.relations.relations(user, DocumentId(id)))
+    await context.services.relations.relate(
+        user, DocumentId(id), DocumentId(body.document_id), via=via
+    )
+    return RelationsOut.of(await context.services.relations.relations(user, DocumentId(id)))
 
 
 @router.delete(
@@ -68,5 +68,5 @@ async def relate(
 async def unrelate(
     id: UUID, other_id: UUID, user: CurrentUser, via: Via, context: Context
 ) -> RelationsOut:
-    await context.relations.unrelate(user, DocumentId(id), DocumentId(other_id), via=via)
-    return RelationsOut.of(await context.relations.relations(user, DocumentId(id)))
+    await context.services.relations.unrelate(user, DocumentId(id), DocumentId(other_id), via=via)
+    return RelationsOut.of(await context.services.relations.relations(user, DocumentId(id)))

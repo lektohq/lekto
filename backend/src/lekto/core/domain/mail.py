@@ -12,6 +12,7 @@ a document of the type `body_type_id` where a rule does not say otherwise.
 attempt failed (a reason), and how many mails and documents it has taken.
 """
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from enum import StrEnum
@@ -40,6 +41,11 @@ MAX_FOLDERS = 20
 MAX_FOLDER = 1000  # characters of a folder's name
 DEFAULT_INTERVAL = timedelta(minutes=5)
 DEFAULT_FOLDER = "INBOX"
+
+
+def folder_order(names: Iterable[str]) -> tuple[str, ...]:
+    """The folders of an account as they are listed: the inbox first, the others by name."""
+    return tuple(sorted(names, key=lambda name: (name != DEFAULT_FOLDER, name.casefold())))
 
 
 class MailSecurity(StrEnum):

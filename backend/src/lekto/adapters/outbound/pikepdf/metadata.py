@@ -20,6 +20,7 @@ import pikepdf
 from PIL import ExifTags, Image, UnidentifiedImageError
 
 from lekto.adapters.outbound.imaging import DOCUMENT_FORMATS
+from lekto.adapters.outbound.pikepdf.opened import opened_pdf
 from lekto.core.domain import media_types
 from lekto.core.domain.errors import UnprocessableDocumentError
 from lekto.core.domain.reasons import ReasonCode, because
@@ -53,8 +54,9 @@ def _read(source: Path) -> FileMetadata:
             handle.seek(0)
             return _mail(handle)
     if kind == media_types.PDF:
-        return _pdf(source)
-    if kind in (media_types.JPEG, media_types.PNG, media_types.TIFF):
+        with opened_pdf(source) as pdf:
+            return _read_pdf(pdf)
+    if kind in media_types.DOCUMENT_IMAGES:
         return _image(source)
     raise UnprocessableDocumentError(because(ReasonCode.FILE_NOT_PDF_OR_IMAGE))
 
@@ -65,25 +67,6 @@ def _text(value: object) -> str | None:
     text = ", ".join(map(str, value)) if isinstance(value, list | tuple) else str(value)
     text = _CONTROL.sub("", text).strip()
     return text[:MAX_VALUE] if text else None
-
-
-# What qpdf raises for a damaged file: on opening, and on reading an object later (it reads
-# them as they are used), as `RuntimeError` too ("/Count is wrong after flattening pages tree").
-_DAMAGED = (pikepdf.PdfError, RuntimeError)
-
-
-def _pdf(source: Path) -> FileMetadata:
-    try:
-        pdf = pikepdf.open(source)
-    except pikepdf.PasswordError:
-        raise UnprocessableDocumentError(because(ReasonCode.PDF_ENCRYPTED)) from None
-    except _DAMAGED:
-        raise UnprocessableDocumentError(because(ReasonCode.PDF_UNREADABLE)) from None
-    try:
-        with pdf:
-            return _read_pdf(pdf)
-    except _DAMAGED:
-        raise UnprocessableDocumentError(because(ReasonCode.PDF_UNREADABLE)) from None
 
 
 def _read_pdf(pdf: pikepdf.Pdf) -> FileMetadata:

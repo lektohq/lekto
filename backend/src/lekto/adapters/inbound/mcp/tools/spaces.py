@@ -12,6 +12,7 @@ from lekto.adapters.inbound.context import ApiContext
 from lekto.adapters.inbound.mcp.names import FORMER_ACCOUNT, Names, member_labels, space_label
 from lekto.adapters.inbound.mcp.output import compact
 from lekto.adapters.inbound.mcp.registry import Tools, principal_of
+from lekto.adapters.inbound.schemas import maybe
 from lekto.core.domain.ids import SpaceId
 from lekto.core.domain.lenses import Lens
 from lekto.core.domain.rights import Actor, TokenRight
@@ -74,7 +75,7 @@ def add_space_tools(tools: Tools, context: ApiContext) -> None:
     )
     async def spaces_list(ctx: Context) -> str:
         user = principal_of(ctx).actor
-        spaces = await context.spaces.list_spaces(user)
+        spaces = await context.services.spaces.list_spaces(user)
         people = await member_labels(context, user, spaces)
         return compact(
             SpacesOut(
@@ -104,19 +105,19 @@ def add_space_tools(tools: Tools, context: ApiContext) -> None:
     async def lenses_list(ctx: Context) -> str:
         user = principal_of(ctx).actor
         names = await (await Names.load(context, user)).with_spaces(context, user)
-        lenses = await context.lenses.list_lenses(user)
+        lenses = await context.services.lenses.list_lenses(user)
         return compact(LensesOut(lenses=[_lens(lens, names) for lens in lenses]))
 
 
 async def space_name(context: ApiContext, user: Actor, id: SpaceId) -> str:
     """How the caller reads the space `id`: a personal one by its person's name."""
-    space = await context.spaces.get(user, id)
+    space = await context.services.spaces.get(user, id)
     return space_label(space, await member_labels(context, user, [space]))
 
 
 def _lens(lens: Lens, names: Names) -> LensOut:
     chosen = lens.filter
-    field = None if chosen.field_id is None else names.fields.get(chosen.field_id)
+    field = maybe(names.fields.get, chosen.field_id)
 
     def named(ids: Iterable[UUID], table: Mapping[UUID, str]) -> list[str]:
         return [table[id] for id in ids if id in table]

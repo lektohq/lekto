@@ -1,5 +1,6 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-lists.md`.
+	import { documentHref } from '#lib/addresses.ts';
 	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
@@ -9,7 +10,6 @@
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import { openBeam } from '#lib/beam.svelte.ts';
-	import { documentHref } from '#lib/candidates.ts';
 	import CutText from '#lib/components/CutText.svelte';
 	import DocumentLink from '#lib/components/DocumentLink.svelte';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
@@ -245,7 +245,7 @@
 				{/each}
 			</ul>
 		{:else}
-			<Card.Root size="flush" class="overflow-x-auto" bind:ref={scroller}>
+			<Card.Root size="flush" class="overflow-x-auto" bind:ref={scroller} data-stream-scroller>
 				<div
 					class="grid"
 					style:grid-template-columns={columns}

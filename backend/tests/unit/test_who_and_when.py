@@ -5,32 +5,12 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import codecs
 import re
-import subprocess
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
-# The published documents of earlier API versions stay as they were released.
-HISTORY = ("web/api-history/",)
+from tests.repository import API_HISTORY, tracked_texts
+
 # The maintainer's first name, encoded with rot13.
 MAINTAINER = codecs.decode("Gbov", "rot13")
 WHO_OR_WHEN = re.compile(rf"\b{MAINTAINER}s?\b|\b[Ii]ssue #\d+")
-
-
-def _texts() -> list[tuple[str, str]]:
-    """Each text file the repository tracks, by its path, with its text."""
-    listed = subprocess.run(
-        ["git", "-C", str(ROOT), "ls-files", "-z"], capture_output=True, check=True
-    ).stdout.decode()
-    texts = []
-    for name in listed.split("\0"):
-        path = ROOT / name
-        if not name or name.startswith(HISTORY) or not path.is_file():
-            continue
-        try:
-            texts.append((name, path.read_text(encoding="utf-8")))
-        except UnicodeDecodeError:
-            continue
-    return texts
 
 
 def test_no_file_names_who_decided_or_an_issue() -> None:
@@ -38,7 +18,7 @@ def test_no_file_names_who_decided_or_an_issue() -> None:
     reason goes into the vault, and the code points there."""
     found = [
         f"{name}:{number}: {line.strip()[:100]}"
-        for name, text in _texts()
+        for name, text in tracked_texts(without=(API_HISTORY,))
         for number, line in enumerate(text.splitlines(), 1)
         if WHO_OR_WHEN.search(line)
     ]

@@ -11,7 +11,7 @@ from decimal import Decimal
 import pytest
 
 from lekto.adapters.outbound.memory.event_bus import MemoryEventBus
-from lekto.core.domain.classification import CHECKS, FieldCheck, checks_to_json, field_key
+from lekto.core.domain.classification import CHECKS, checks_to_json, field_key
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import (
     ConflictError,
@@ -22,25 +22,24 @@ from lekto.core.domain.events import DocumentUpdated
 from lekto.core.domain.fields import FieldDefinition, FieldType, FieldValue
 from lekto.core.domain.ids import ContactId, DocumentTypeId, FieldId, SpaceId
 from lekto.core.domain.master_data import Assignment
-from lekto.core.domain.pipeline import TEMPLATE_FIELDS, Lane, Node, NodeRun, Outcome
-from lekto.core.domain.reasons import ReasonCode, written
+from lekto.core.domain.pipeline import TEMPLATE_FIELDS, Lane, Node, NodeRun
+from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.rules import (
     AddTags,
-    Condition,
     ConditionField,
     Operator,
     SetField,
-    Trigger,
 )
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.template_fields import Cause
 from lekto.core.domain.users import Role, User
 from lekto.core.services._access import field_definitions
-from lekto.core.services.relations import RelationService
 from lekto.core.services.template_fields import SUBSCRIBER
 from tests import builders
-from tests.unit.services.rules_support import Classifies, RuleWorld, all_of, definition
+from tests.builders import sure, unsure
+from tests.conditions import all_, cond, definition
+from tests.unit.services.rules_support import INGEST, Classifies, RuleWorld
 from tests.unit.services.support import World, node_run
 
 INVOICE = "Rechnung"
@@ -131,9 +130,7 @@ class Setup:
         return stored.fields.get(field.id)
 
     async def relate(self, first: Document, second: Document) -> None:
-        await RelationService(self.world.uow, self.world.clock, zone=self.world.zone).relate(
-            Actor(self.owner.id), first.id, second.id
-        )
+        await self.world.relations.relate(Actor(self.owner.id), first.id, second.id)
 
 
 @pytest.fixture
@@ -166,7 +163,7 @@ async def test_a_change_rule_sees_the_computed_value(setup: Setup) -> None:
     await setup.field("Brutto")
     double = await setup.field("Doppelt", "{{ field.brutto | times: 2 }}")
     tag = await setup.rules.tag("Groß")
-    seen = Condition(field=ConditionField.FIELD, op=Operator.PRESENT, field_id=double.id)
+    seen = cond(ConditionField.FIELD, Operator.PRESENT, field_id=double.id)
     await setup.rules.global_rule(definition("Sieht", seen, AddTags(frozenset({tag.id}))))
     document = await setup.document()
     async with setup.world.uow() as uow:
@@ -174,7 +171,7 @@ async def test_a_change_rule_sees_the_computed_value(setup: Setup) -> None:
     await setup.rules.documents.change_metadata(
         Actor(setup.owner.id), document.id, DocumentChanges(fields={keys["brutto"]: Decimal(3)})
     )
-    stored = await setup.rules.stored(document)
+    stored = await setup.rules.world.reload(document)
     assert stored.fields[double.id] == Decimal(6)
     assert tag.id in stored.tag_ids
 
@@ -186,10 +183,8 @@ async def test_intake_computes_them_and_a_rule_sees_them(setup: Setup) -> None:
     invoice = await setup.rules.document_type(INVOICE)
     named = await setup.field("Art", "{{ document_type }}", data_type=FieldType.TEXT)
     tag = await setup.rules.tag("Benannt")
-    seen = Condition(
-        field=ConditionField.FIELD, op=Operator.IS, value="Rechnung", field_id=named.id
-    )
-    rule = definition("Sieht", seen, AddTags(frozenset({tag.id})), triggers=(Trigger.INGEST,))
+    seen = cond(ConditionField.FIELD, Operator.IS, "Rechnung", field_id=named.id)
+    rule = definition("Sieht", seen, AddTags(frozenset({tag.id})), triggers=INGEST)
     await setup.rules.global_rule(rule)
     document = await setup.rules.arrive(setup.owner, classify=Classifies(document_type=invoice.id))
     assert document.fields[named.id] == "Rechnung"
@@ -265,9 +260,7 @@ async def test_a_relation_that_goes_or_a_document_in_the_trash_empties_it(setup:
     await setup.world.trash.restore(Actor(setup.owner.id), found.invoice.id)
     await setup.settle()
     assert await setup.value(found.reminder, found.open) == Decimal(100)
-    await RelationService(setup.world.uow, setup.world.clock, zone=setup.world.zone).unrelate(
-        Actor(setup.owner.id), found.reminder.id, found.invoice.id
-    )
+    await setup.world.relations.unrelate(Actor(setup.owner.id), found.reminder.id, found.invoice.id)
     await setup.settle()
     assert await setup.value(found.reminder, found.open) is None
 
@@ -346,14 +339,12 @@ async def test_a_template_field_naming_the_resubmission_is_refused(setup: Setup)
     ):
         with pytest.raises(ValidationError) as refused:
             await setup.field("Erinnerung", template, data_type=FieldType.TEXT)
-        assert refused.value.reason is not None
         assert refused.value.reason.code is ReasonCode.TEMPLATE_UNKNOWN_VALUE
     reminder = await setup.field("Erinnerung", "{{ title }}", data_type=FieldType.TEXT)
     with pytest.raises(ValidationError) as changed:
         await setup.world.master_data.change_field(
             setup.admin, reminder.id, template="{{ resubmission_note }}"
         )
-    assert changed.value.reason is not None
     assert changed.value.reason.code is ReasonCode.TEMPLATE_UNKNOWN_VALUE
 
 
@@ -366,16 +357,13 @@ async def test_a_template_field_keeps_the_resubmission_from_readers(setup: Setup
     await setup.world.spaces.set_member(Actor(owner.id), shared.id, reader.id, SpaceRole.READ)
     invoice = await setup.rules.document_type(INVOICE)
     reminder_type = await setup.rules.document_type(REMINDER)
-    async with setup.world.uow() as uow:
-        saved = FieldDefinition.create(
-            name="Erinnerung",
-            data_type=FieldType.TEXT,
-            now=builders.NOW,
-            assignment=Assignment.TEMPLATE,
-            template="{{ resubmission_note | default: 'none' }}",
-        )
-        await uow.fields.add(saved)
-        await uow.commit()
+    saved = builders.field(
+        "Erinnerung",
+        FieldType.TEXT,
+        assignment=Assignment.TEMPLATE,
+        template="{{ resubmission_note | default: 'none' }}",
+    )
+    await setup.world.add(saved)
     looped = await setup.field(
         "Erinnerungen",
         "{% for item in related_list.rechnung %}{{ item.resubmission_note }}{% endfor %}",
@@ -455,13 +443,8 @@ async def test_switching_a_field_the_model_reads_counts_the_values_of_people(set
     await setup.change(before, notiz=Decimal(7))
     async with setup.world.uow() as uow:
         for document, value in ((before, None), (read, "1")):
-            check = FieldCheck(
-                field=field_key(created.id),
-                outcome=Outcome.OK if value else Outcome.UNCERTAIN,
-                confidence=1.0,
-                value=value,
-                reasons=() if value else (written("not found"),),
-            )
+            key = field_key(created.id)
+            check = sure(key, value) if value else unsure(key)
             looked = node_run(document, Node.FIELDS, {CHECKS: checks_to_json([check])}, why="")
             await uow.processing_log.append(replace(looked, run=2))
         await uow.commit()
@@ -526,7 +509,7 @@ async def test_who_maintains_the_fields_counts_only_documents_within_their_reach
 
 async def test_a_field_a_rule_sets_is_not_switched_to_a_template(setup: Setup) -> None:
     note = await setup.field("Notiz")
-    api = all_of(Condition(field=ConditionField.CHANNEL, op=Operator.IS, value="api"))
+    api = all_(cond(ConditionField.CHANNEL, Operator.IS, "api"))
     await setup.rules.global_rule(definition("Setzt", api, SetField(note.id, "1")))
     with pytest.raises(ConflictError) as refused:
         await setup.world.master_data.change_field(

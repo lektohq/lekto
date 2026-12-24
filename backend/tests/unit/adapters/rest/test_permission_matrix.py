@@ -42,6 +42,8 @@ from tests.unit.adapters.rest.support import (
     Scene,
     build_scene,
     file_part,
+    ids_of,
+    listed_ids,
     unique_pdf,
     upload,
 )
@@ -497,13 +499,13 @@ async def test_the_inbox_is_the_editors_and_all_of_them_for_admins(api: Api) -> 
     ]:
         response = await api.client.get(f"{PREFIX}/inbox", headers=scene.headers[actor])
         assert response.status_code == 200, response.text
-        assert [item["document"]["id"] for item in response.json()["items"]] == expected, actor
+        assert ids_of(response) == expected, actor
         summary = await api.client.get(f"{PREFIX}/inbox/summary", headers=scene.headers[actor])
         assert summary.json()["open"] == len(expected), actor
     every = await api.client.get(
         f"{PREFIX}/inbox", params={"all_users": True}, headers=scene.headers["admin"]
     )
-    assert [item["document"]["id"] for item in every.json()["items"]] == open
+    assert ids_of(every) == open
     for path, method in INBOX_LISTS:
         for actor in ("owner", "reader", "stranger", "read_token"):
             response = await api.client.request(
@@ -635,19 +637,7 @@ async def test_hidden_and_missing_documents_look_alike(api: Api) -> None:
 
 
 async def listed(scene: Scene, actor: str, **params: Any) -> set[str]:
-    found: set[str] = set()
-    cursor = None
-    while True:
-        query = {**params, "limit": 1, **({"cursor": cursor} if cursor else {})}
-        response = await scene.api.client.get(
-            f"{PREFIX}/documents", params=query, headers=scene.headers[actor]
-        )
-        assert response.status_code == 200, response.text
-        page = response.json()
-        found |= {item["id"] for item in page["items"]}
-        cursor = page["next_cursor"]
-        if cursor is None:
-            return found
+    return set(await listed_ids(scene.api, scene.headers[actor], **params))
 
 
 async def test_lists_show_only_readable_documents(api: Api) -> None:
@@ -1103,7 +1093,7 @@ async def test_spaces(api: Api) -> None:
 async def test_a_contacts_logo_is_read_by_all_and_changed_by_admins(api: Api) -> None:
     scene = await build_scene(api)
     url = f"{PREFIX}/contacts/{scene.contact}/logo"
-    files = {"file": ("logo.png", image((64, 64)), "image/png")}
+    files = file_part("logo.png", image((64, 64)))
     for actor, status in {**NOT_ADMIN, **DENIED}.items():
         response = await api.client.put(url, files=files, headers=scene.headers[actor])
         assert response.status_code == status, actor

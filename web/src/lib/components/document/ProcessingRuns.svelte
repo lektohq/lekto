@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { LANE_LABELS } from '#lib/components/LaneBadge.svelte';
+	import DetailList, { type DetailRow } from '#lib/components/DetailList.svelte';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import type { components } from '#lib/api/schema.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -35,10 +37,10 @@
 	} = $props();
 
 	const statusLabel: Record<Status, () => string> = {
-		processing: m.lane_running,
-		review: m.lane_yellow,
+		processing: LANE_LABELS.running,
+		review: LANE_LABELS.yellow,
 		failed: m.outcome_failed,
-		completed: m.lane_green
+		completed: LANE_LABELS.green
 	};
 	const statusText: Record<Status, string> = {
 		processing: 'text-lane-running-foreground',
@@ -52,6 +54,25 @@
 		const seconds = glanceSeconds(value);
 		return seconds === null ? null : formatDuration(seconds);
 	};
+
+	const rows = $derived.by(() => {
+		const facts: DetailRow[] = [[m.log_status(), statusLabel[current.status]()]];
+		if (current.started) {
+			facts.push([m.log_started(), formatMoment(current.started, 'medium', true)]);
+		}
+		const took = length(current);
+		if (took) facts.push([m.log_duration(), took]);
+		if (tokens) {
+			facts.push([
+				m.log_tokens(),
+				m.log_tokens_sum({
+					input: formatNumber(tokens.input),
+					output: formatNumber(tokens.output)
+				})
+			]);
+		}
+		return facts;
+	});
 </script>
 
 <Card.Root as="section" aria-labelledby="runs-heading" class="flex min-w-0 flex-col gap-4">
@@ -87,34 +108,7 @@
 	{:else}
 		<SectionTitle size="card" id="runs-heading">{m.log_run({ run: shown })}</SectionTitle>
 	{/if}
-	<dl
-		class={cn(
-			'grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm',
-			runs.length > 1 && 'border-t border-muted pt-4'
-		)}
-	>
-		<dt class="text-muted-foreground">{m.log_status()}</dt>
-		<dd>{statusLabel[current.status]()}</dd>
-		{#if current.started}
-			<dt class="text-muted-foreground">{m.log_started()}</dt>
-			<dd class="tabular-nums">
-				{formatMoment(current.started, 'medium', true)}
-			</dd>
-		{/if}
-		{#if length(current)}
-			<dt class="text-muted-foreground">{m.log_duration()}</dt>
-			<dd class="whitespace-nowrap tabular-nums">{length(current)}</dd>
-		{/if}
-		{#if tokens}
-			<dt class="text-muted-foreground">{m.log_tokens()}</dt>
-			<dd class="tabular-nums">
-				{m.log_tokens_sum({
-					input: formatNumber(tokens.input),
-					output: formatNumber(tokens.output)
-				})}
-			</dd>
-		{/if}
-	</dl>
+	<DetailList {rows} class={cn('tabular-nums', runs.length > 1 && 'border-t border-muted pt-4')} />
 	{#if canReprocess}
 		<div class="border-t border-muted pt-4">
 			<Button variant="outline" onclick={onreprocess}>

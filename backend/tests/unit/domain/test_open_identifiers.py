@@ -9,7 +9,6 @@ from lekto.core.domain.document_facts import (
 )
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource
 from lekto.core.domain.ids import UserId, new_id
-from lekto.core.domain.master_data import Contact
 from lekto.core.domain.open_identifiers import (
     OpenSource,
     Recommendation,
@@ -18,7 +17,7 @@ from lekto.core.domain.open_identifiers import (
 )
 from lekto.core.domain.profiles import Person
 from lekto.core.domain.reasons import ReasonCode
-from tests.builders import NOW
+from tests import builders
 from tests.unit.domain.facts_support import seen
 
 IBAN = (IdentifierKind.IBAN, "DE02120300000000202051")
@@ -31,7 +30,7 @@ INVOICE = (IdentifierKind.INVOICE_NUMBER, "R-4711")
 
 
 def test_a_learned_one_is_open_with_the_documents_that_show_it() -> None:
-    utility = Contact.create(name="Stadtwerke", now=NOW)
+    utility = builders.contact("Stadtwerke")
     utility.set_learned([Identifier(*CUSTOMER, IdentifierSource.LEARNED)])
     sightings = [seen(utility.id, CUSTOMER, 1), seen(utility.id, CONTRACT, 9, written="1234 5678")]
     (item,) = open_identifiers([utility], sightings)
@@ -44,7 +43,7 @@ def test_a_learned_one_is_open_with_the_documents_that_show_it() -> None:
 def test_a_domain_that_fits_its_contact_s_name_is_suggested_for_it() -> None:
     """A contact's kind at no contact is no longer open (unknown): only a domain whose
     name fits the contact of its documents, while that contact has none entered."""
-    utility, bank = (Contact.create(name=name, now=NOW) for name in ("Stadtwerke Nord", "Bank"))
+    utility, bank = (builders.contact(name) for name in ("Stadtwerke Nord", "Bank"))
     site = (IdentifierKind.EMAIL_DOMAIN, "stadtwerke-nord.example")
     portal = (IdentifierKind.EMAIL_DOMAIN, "kundenportal.example")
     sightings = [
@@ -68,7 +67,7 @@ def test_a_domain_that_fits_its_contact_s_name_is_suggested_for_it() -> None:
 def test_an_iban_or_a_meter_number_is_no_contact_s() -> None:
     """A contact carries neither: they are never open at one, nor suggested for one
     (an IBAN is suggested for a person's profile only)."""
-    utility, bank = (Contact.create(name=name, now=NOW) for name in ("Stadtwerke", "Bank"))
+    utility, bank = (builders.contact(name) for name in ("Stadtwerke", "Bank"))
     payee = Holder(HolderKind.THIRD_PARTY, HolderSource.RULE, "Stadtwerke")
     own = Holder(HolderKind.SENDER, HolderSource.RULE)
     sightings = [
@@ -85,7 +84,7 @@ def test_an_iban_or_a_meter_number_is_no_contact_s() -> None:
 def test_a_recipient_s_iban_is_suggested_for_their_profile() -> None:
     """Named, for the person it names; unnamed, for the user whose personal space holds the
     document; not one they declined, nor where the documents point to two people."""
-    bank = Contact.create(name="Bank", now=NOW)
+    bank = builders.contact("Bank")
     max_, lisa = UserId(new_id()), UserId(new_id())
     persons = [Person(max_, "Max Nord"), Person(lisa, "Lisa Nord", aliases=("Lisa Süd",))]
     named = Holder(HolderKind.RECIPIENT, HolderSource.RULE, "Max Nord")
@@ -111,7 +110,7 @@ def test_a_recipient_s_iban_is_suggested_for_their_profile() -> None:
 def test_a_recipient_s_domain_or_customer_number_is_suggested_for_no_profile() -> None:
     """A person has no e-mail domain or customer number among their numbers: nothing to
     suggest."""
-    bank = Contact.create(name="Bank", now=NOW)
+    bank = builders.contact("Bank")
     max_ = UserId(new_id())
     named = Holder(HolderKind.RECIPIENT, HolderSource.RULE, "Max Nord")
     domain = (IdentifierKind.EMAIL_DOMAIN, "nord-familie.example")
@@ -120,9 +119,8 @@ def test_a_recipient_s_domain_or_customer_number_is_suggested_for_no_profile() -
 
 
 def test_what_a_contact_or_a_person_has_is_not_open() -> None:
-    utility = Contact.create(
-        name="Stadtwerke",
-        now=NOW,
+    utility = builders.contact(
+        "Stadtwerke",
         identifiers=[Identifier(*OTHER), Identifier(IdentifierKind.EMAIL_DOMAIN, "nord.example")],
     )
     utility.set_identifiers(
@@ -140,7 +138,7 @@ def test_what_a_contact_or_a_person_has_is_not_open() -> None:
 
 
 def test_the_most_documents_come_first_then_the_newest() -> None:
-    utility = Contact.create(name="Stadtwerke", now=NOW)
+    utility = builders.contact("Stadtwerke")
     utility.set_learned(
         [
             Identifier(*CUSTOMER, IdentifierSource.LEARNED),
@@ -186,7 +184,7 @@ def advice(item: object) -> tuple[Recommendation, ReasonCode] | None:
 
 
 def test_one_in_two_documents_of_its_contact_alone_is_recommended_to_confirm() -> None:
-    utility = Contact.create(name="Stadtwerke", now=NOW)
+    utility = builders.contact("Stadtwerke")
     utility.set_learned([Identifier(*CUSTOMER, IdentifierSource.LEARNED)])
     (one,) = open_identifiers([utility], [seen(utility.id, CUSTOMER, 1)])
     assert advice(one) is None  # one document tells too little
@@ -201,7 +199,7 @@ def test_one_in_two_documents_of_its_contact_alone_is_recommended_to_confirm() -
 
 
 def test_a_number_of_a_kind_with_a_holder_needs_its_contact_s_each_time() -> None:
-    utility = Contact.create(name="Stadtwerke", now=NOW)
+    utility = builders.contact("Stadtwerke")
     # Learned before domains were entered by hand only.
     utility.set_learned([Identifier(*DOMAIN, IdentifierSource.LEARNED)])
     unread = [seen(utility.id, DOMAIN, 1), seen(utility.id, DOMAIN, 2)]  # read before holders
@@ -214,7 +212,7 @@ def test_a_number_of_a_kind_with_a_holder_needs_its_contact_s_each_time() -> Non
 
 
 def test_a_customer_number_is_its_contact_s_unless_a_booking_gives_it_another() -> None:
-    utility = Contact.create(name="Stadtwerke", now=NOW)
+    utility = builders.contact("Stadtwerke")
     utility.set_learned([Identifier(*CUSTOMER, IdentifierSource.LEARNED)])
     # No holder told: the contact's, as before customer numbers had holders.
     unbooked = [seen(utility.id, CUSTOMER, 1), seen(utility.id, CUSTOMER, 2)]
@@ -231,7 +229,7 @@ def test_a_customer_number_is_its_contact_s_unless_a_booking_gives_it_another() 
 
 
 def test_a_learned_customer_number_of_the_bookings_is_recommended_to_reject() -> None:
-    bank = Contact.create(name="Bank", now=NOW)
+    bank = builders.contact("Bank")
     bank.set_learned([Identifier(*CUSTOMER, IdentifierSource.LEARNED)])
     payees = [seen(bank.id, CUSTOMER, day, holder=THIRD) for day in (1, 2, 3)]
     (item,) = open_identifiers([bank], payees)
@@ -239,7 +237,7 @@ def test_a_learned_customer_number_of_the_bookings_is_recommended_to_reject() ->
 
 
 def test_a_learned_one_someone_else_holds_is_recommended_to_reject() -> None:
-    bank = Contact.create(name="Bank", now=NOW)
+    bank = builders.contact("Bank")
     bank.set_learned([Identifier(*DOMAIN, IdentifierSource.LEARNED)])
     payees = [seen(bank.id, DOMAIN, day, holder=THIRD) for day in (1, 2, 3)]
     (item,) = open_identifiers([bank], payees)
@@ -248,7 +246,7 @@ def test_a_learned_one_someone_else_holds_is_recommended_to_reject() -> None:
 
 
 def test_one_other_contacts_hold_as_theirs_is_recommended_to_reject() -> None:
-    shop, other = (Contact.create(name=name, now=NOW) for name in ("Versandhaus", "Portal"))
+    shop, other = (builders.contact(name) for name in ("Versandhaus", "Portal"))
     shop.set_learned([Identifier(*OTHER, IdentifierSource.LEARNED)])
     sightings = [seen(shop.id, OTHER, 1), seen(shop.id, OTHER, 2), seen(other.id, OTHER, 3)]
     (item,) = open_identifiers([shop, other], sightings)
@@ -256,7 +254,7 @@ def test_one_other_contacts_hold_as_theirs_is_recommended_to_reject() -> None:
 
 
 def test_a_payee_on_another_s_statement_does_not_count_against_it() -> None:
-    utility, bank = (Contact.create(name=name, now=NOW) for name in ("Stadtwerke", "Bank"))
+    utility, bank = (builders.contact(name) for name in ("Stadtwerke", "Bank"))
     utility.set_learned([Identifier(*OTHER, IdentifierSource.LEARNED)])
     sightings = [
         seen(utility.id, OTHER, 1),
@@ -268,7 +266,7 @@ def test_a_payee_on_another_s_statement_does_not_count_against_it() -> None:
 
 
 def test_one_that_several_contacts_documents_show_is_not_open() -> None:
-    utility, bank = (Contact.create(name=name, now=NOW) for name in ("Stadtwerke", "Bank"))
+    utility, bank = (builders.contact(name) for name in ("Stadtwerke", "Bank"))
     utility.set_learned([Identifier(*CUSTOMER, IdentifierSource.LEARNED)])
     # One at no contact that two contacts' documents show is not open at all.
     shared = [seen(utility.id, OTHER, 1), seen(utility.id, OTHER, 2), seen(bank.id, OTHER, 3)]
@@ -276,7 +274,7 @@ def test_one_that_several_contacts_documents_show_is_not_open() -> None:
 
 
 def test_a_suggestion_two_documents_name_is_recommended() -> None:
-    bank = Contact.create(name="Bank", now=NOW)
+    bank = builders.contact("Bank")
     persons = [Person(UserId(new_id()), "Max Nord")]
     named = Holder(HolderKind.RECIPIENT, HolderSource.RULE, "Max Nord")
     once = [seen(bank.id, IBAN, 3, holder=named)]

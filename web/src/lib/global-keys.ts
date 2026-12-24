@@ -8,21 +8,9 @@
  */
 import { BASE } from '#lib/base.ts';
 import { isShortcut, mayPress } from '#lib/key-shortcut.ts';
-import { acts, G, isKey, SHORTCUTS, wayOf, type ShortcutName } from '#lib/shortcuts.ts';
+import { acts, G, isKey, SHORTCUTS, wayOf, WAYS_TO } from '#lib/shortcuts.ts';
 
 export const SEQUENCE_MS = 1500;
-
-/** Where G then a key leads, below the base. */
-export const GO_TARGETS = {
-	goOverview: '/',
-	goInbox: '/inbox',
-	goDocuments: '/documents',
-	goSpaces: '/spaces',
-	goRules: '/rules',
-	goWebhooks: '/webhooks',
-	goMasterData: '/admin/master-data',
-	goUsers: '/admin/users'
-} as const satisfies Partial<Record<ShortcutName, string>>;
 
 export interface GlobalActions {
 	help(): void;
@@ -46,8 +34,7 @@ export function globalKeys(actions: GlobalActions, now: () => number = Date.now)
 				return;
 			}
 			if (within) {
-				for (const [name, path] of Object.entries(GO_TARGETS)) {
-					const shortcut = SHORTCUTS[name as keyof typeof GO_TARGETS];
+				for (const { path, shortcut } of WAYS_TO) {
 					if (wayOf(event, shortcut, 1) >= 0 && mayPress(event)) {
 						event.preventDefault();
 						if (acts(shortcut)) actions.go(`${BASE}${path}`);

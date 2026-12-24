@@ -28,7 +28,7 @@ def default_answer(received: Received) -> tuple[int, dict[str, str]]:
 class LocalReceiver:
     """Use as `async with LocalReceiver() as receiver`. `answer` maps a request to a status code
     and headers; the path `/slow` is never answered, and the path `/trickle` is answered one header
-    line at a time, every 0.1 seconds for 1.5 seconds, each pause well below any timeout a test
+    line at a time, every 0.1 seconds for 30 seconds, each pause well below any timeout a test
     sets."""
 
     def __init__(
@@ -91,7 +91,7 @@ class LocalReceiver:
             lines += [f"{name}: {value}" for name, value in extra.items()]
             if path == "/trickle":
                 writer.write(f"{lines.pop(0)}\r\n".encode())
-                for number in range(15):
+                for number in range(300):
                     await asyncio.sleep(0.1)
                     writer.write(f"X-Trickle-{number}: x\r\n".encode())
                     await writer.drain()

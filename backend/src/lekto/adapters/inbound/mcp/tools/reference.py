@@ -4,7 +4,7 @@ as the caller may see it (`.knowledge/decisions/2026-11-01-mcp.md`). Rules
 are made, changed and applied in the web UI; identifiers are decided there."""
 
 from datetime import date, datetime
-from typing import Annotated, Literal
+from typing import Annotated
 from uuid import UUID
 
 from mcp.server.mcpserver import Context
@@ -16,12 +16,12 @@ from lekto.adapters.inbound.mcp.names import (
     Names,
     identifier_kind,
     member_labels,
-    similar_names,
     space_label,
+    unknown_name,
 )
 from lekto.adapters.inbound.mcp.output import compact
 from lekto.adapters.inbound.mcp.registry import Tools, principal_of
-from lekto.adapters.inbound.schemas import MAX_POSITION
+from lekto.adapters.inbound.schemas import MAX_POSITION, maybe
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.identifiers import MAX_IDENTIFIER_VALUE, normalise_identifier
 from lekto.core.domain.ids import short_id
@@ -135,9 +135,10 @@ def add_reference_tools(tools: Tools, context: ApiContext) -> None:
         chosen = identifier_kind(kind, "identifier")
         normal = normalise_identifier(chosen, value)
         holders = [
-            contact.name for contact in await context.master_data.holders_of(user, chosen, normal)
+            contact.name
+            for contact in await context.services.master_data.holders_of(user, chosen, normal)
         ]
-        places = await context.documents.identifier_places(user, chosen, normal)
+        places = await context.services.documents.identifier_places(user, chosen, normal)
         return compact(
             IdentifierFoundOut(
                 kind=chosen.value,
@@ -169,14 +170,14 @@ def add_reference_tools(tools: Tools, context: ApiContext) -> None:
     )
     async def identifiers_open(
         ctx: Context,
-        source: Literal["learned", "suggested"] | None = None,
+        source: OpenSource | None = None,
         query: Annotated[str | None, Field(max_length=MAX_IDENTIFIER_VALUE)] = None,
         offset: Annotated[int, Field(ge=0, le=MAX_POSITION)] = 0,
     ) -> str:
         user = principal_of(ctx).actor
-        page = await context.open_identifiers.page(
+        page = await context.services.open_identifiers.page(
             user,
-            source=None if source is None else OpenSource(source),
+            source=source,
             words=query,
             offset=offset,
             limit=OPEN_SIZE,
@@ -191,7 +192,7 @@ def add_reference_tools(tools: Tools, context: ApiContext) -> None:
                         value=item.written or item.value,
                         source=item.source.value,
                         contacts=[page.names[id] for id in item.contacts if id in page.names],
-                        person=None if item.person is None else page.persons.get(item.person),
+                        person=maybe(page.persons.get, item.person),
                         documents=len(item.seen),
                         last=item.last,
                         recommended=(
@@ -214,7 +215,7 @@ def add_reference_tools(tools: Tools, context: ApiContext) -> None:
     )
     async def rules_list(ctx: Context) -> str:
         user = principal_of(ctx).actor
-        rules = await context.rules.list_rules(user)
+        rules = await context.services.rules.list_rules(user)
         spaces = await _spaces(context, user)
         return compact(RulesOut(rules=[_rule(rule, spaces) for rule in rules]))
 
@@ -228,8 +229,8 @@ def add_reference_tools(tools: Tools, context: ApiContext) -> None:
     async def rules_get(ctx: Context, name: str, space: str | None = None) -> str:
         user = principal_of(ctx).actor
         spaces = await _spaces(context, user)
-        found = _named_rule(await context.rules.list_rules(user), name, space, spaces)
-        rule = await context.rules.get(user, found.id)
+        found = _named_rule(await context.services.rules.list_rules(user), name, space, spaces)
+        rule = await context.services.rules.get(user, found.id)
         names = await Names.load(context, user)
         lookup: dict[str, str] = {
             str(id): label
@@ -263,10 +264,10 @@ def add_reference_tools(tools: Tools, context: ApiContext) -> None:
     )
     async def system_status(ctx: Context) -> str:
         user = principal_of(ctx).actor
-        jobs = await context.jobs.summary(user)
+        jobs = await context.services.jobs.summary(user)
         search = None
-        if context.indexing is not None:
-            index = await context.indexing.status(user)
+        if context.services.indexing is not None:
+            index = await context.services.indexing.status(user)
             search = SearchStatusOut(
                 documents=index.documents,
                 with_meaning=index.stats.embedded,
@@ -274,8 +275,8 @@ def add_reference_tools(tools: Tools, context: ApiContext) -> None:
                 model=index.model,
             )
         classifier = None
-        if context.classifier is not None:
-            status = await context.classifier.status(user)
+        if context.services.classifier is not None:
+            status = await context.services.classifier.status(user)
             model = status.model
             classifier = ClassifierStatusOut(
                 model=None if model is None else model.number,
@@ -288,13 +289,13 @@ def add_reference_tools(tools: Tools, context: ApiContext) -> None:
                 jobs=[
                     JobKindOut(
                         kind=item.kind,
-                        running=item.running,
-                        due=item.due,
-                        planned=item.planned,
-                        failed=item.failed,
+                        running=item.count(JobState.RUNNING),
+                        due=item.count(JobState.DUE),
+                        planned=item.count(JobState.PLANNED),
+                        failed=item.count(JobState.FAILED),
                     )
                     for item in jobs.kinds
-                    if item.running or item.due or item.planned or item.failed
+                    if any(item.count(state) for state in JobState if state is not JobState.DONE)
                 ],
                 search=search,
                 classifier=classifier,
@@ -304,7 +305,7 @@ def add_reference_tools(tools: Tools, context: ApiContext) -> None:
 
 async def _spaces(context: ApiContext, user: Actor) -> dict[UUID, tuple[Space, str]]:
     """The caller's spaces with how they read them (a personal one by its person's name)."""
-    spaces = await context.spaces.list_spaces(user)
+    spaces = await context.services.spaces.list_spaces(user)
     people = await member_labels(context, user, spaces)
     return {space.id: (space, space_label(space, people)) for space in spaces}
 
@@ -347,9 +348,7 @@ def _named_rule(
     wanted = name_key(name)
     named = [rule for rule in rules if name_key(rule.current.definition.name) == wanted]
     if not named:
-        alike = similar_names(name, {rule.current.definition.name for rule in rules})
-        hint = f"; similar: {', '.join(alike)}" if alike else ""
-        raise ValidationError(f"no rule named '{name}'{hint}")
+        raise unknown_name("rule", name, (rule.current.definition.name for rule in rules))
     where = {id(rule): _where(rule, spaces) for rule in named}
     if space is not None:
         found = [rule for rule in named if name_key(where[id(rule)]) == name_key(space)]

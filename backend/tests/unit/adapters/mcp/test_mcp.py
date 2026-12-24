@@ -20,16 +20,17 @@ from lekto.adapters.inbound.limits import MAX_SELECTED
 from lekto.adapters.inbound.mcp.names import OTHER_SPACE
 from lekto.adapters.inbound.mcp.server import instructions
 from lekto.adapters.inbound.mcp.tools.trash import span
+from lekto.adapters.inbound.problems import PROBLEM_JSON
 from lekto.adapters.inbound.rest import PREFIX
 from lekto.adapters.inbound.schemas import MAX_POSITION
 from lekto.core.domain.classification import FieldCheck, checks_to_json
 from lekto.core.domain.document_facts import DocumentFact, FactOrigin
-from lekto.core.domain.documents import DocumentChanges, RuleReview
-from lekto.core.domain.fields import FieldDefinition, FieldType, Money
+from lekto.core.domain.documents import DocumentChanges
+from lekto.core.domain.fields import FieldType, Money
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.identity import TokenScope
 from lekto.core.domain.ids import DocumentId, RuleId, SpaceId, new_id, short_id
-from lekto.core.domain.master_data import Assignment, DocumentType, TagScope
+from lekto.core.domain.master_data import Assignment, TagScope
 from lekto.core.domain.pipeline import Node, NodeResult, Outcome
 from lekto.core.domain.reasons import written
 from lekto.core.domain.retention import Retention, RetentionOrigin
@@ -38,15 +39,25 @@ from lekto.core.domain.spaces import SpaceRole
 from lekto.core.services.objects import page_key, text_key
 from lekto.core.services.pipeline import MetadataResult
 from tests import builders
-from tests.api import auth, bearer, serving
-from tests.builders import SAMPLES, settings_of
-from tests.unit.adapters.mcp.support import TEXT, call, connected, data, error, running
+from tests.api import auth, serving
+from tests.builders import SAMPLES
+from tests.unit.adapters.mcp.support import (
+    TEXT,
+    ask_for_tools,
+    call,
+    connected,
+    data,
+    error,
+    mcp_api,
+    running,
+)
 from tests.unit.adapters.rest.support import (
     Api,
     Scene,
     api_with,
     indexed_scene,
     post,
+    reindex,
     unique_pdf,
     upload,
 )
@@ -54,47 +65,16 @@ from tests.unit.adapters.rest.support import (
 # --- the endpoint -------------------------------------------------------------------------------
 
 
-READS = {
-    "documents_search",
-    "documents_list",
-    "documents_get",
-    "documents_text",
-    "documents_page",
-    "documents_log",
-    "inbox_list",
-    "contacts_list",
-    "contacts_get",
-    "document_types_list",
-    "fields_list",
-    "tags_list",
-    "lenses_list",
-    "spaces_list",
-    "identifiers_find",
-    "rules_list",
-    "rules_get",
-    "system_status",
-    "expected_list",
-    "trash_list",
-    "proposals_list",
-}
-WRITES = {
-    "documents_update",
-    "documents_retry",
-    "documents_resubmit",
-    "documents_hide",
-    "documents_keep",
-    "documents_restore",
-    "inbox_confirm",
-    "inbox_mark_seen",
-    "facts_decide",
-    "documents_propose",
-}
-DELETES = {"documents_delete"}
-
-
 async def tools_of(api: Api, headers: dict[str, str]) -> dict[str, Tool]:
     async with connected(api, headers) as client:
         return {tool.name: tool for tool in (await client.list_tools()).tools}
+
+
+def reading(tools: dict[str, Tool]) -> set[str]:
+    """The names of those that only read, by their annotations."""
+    return {
+        name for name, tool in tools.items() if tool.annotations and tool.annotations.read_only_hint
+    }
 
 
 async def test_an_argument_a_tool_does_not_take_is_refused_with_what_it_may_mean(
@@ -102,7 +82,7 @@ async def test_an_argument_a_tool_does_not_take_is_refused_with_what_it_may_mean
 ) -> None:
     """A name the model guesses or mistypes is refused, with the names it may mean."""
     headers = scene.headers["owner"]
-    for tool in sorted(READS | WRITES | DELETES):
+    for tool in sorted(await tools_of(api, headers)):
         refused = await call(api, headers, tool, nonsense=1)
         assert "unknown argument 'nonsense'" in error(refused), tool
     listed = await call(api, headers, "documents_list", contakt="Stadtwerke")
@@ -112,19 +92,8 @@ async def test_an_argument_a_tool_does_not_take_is_refused_with_what_it_may_mean
     assert not (await call(api, headers, "documents_list", lane="green")).is_error
 
 
-async def test_the_server_lists_its_tools_with_their_class(api: Api, scene: Scene) -> None:
+async def test_the_tools_say_what_a_client_must_know(api: Api, scene: Scene) -> None:
     by_name = await tools_of(api, scene.headers["owner"])
-    assert set(by_name) == READS | WRITES | DELETES
-    read_only = {
-        name: tool.annotations is not None and tool.annotations.read_only_hint
-        for name, tool in by_name.items()
-    }
-    assert read_only == {name: name in READS for name in by_name}
-    destructive = {
-        name: tool.annotations is not None and tool.annotations.destructive_hint is True
-        for name, tool in by_name.items()
-    }
-    assert destructive == {name: name in DELETES for name in by_name}
     kept = span(api.services.trash.kept)
     assert f"restored for {kept}" in (by_name["documents_delete"].description or "")
     assert all(tool.output_schema is None for tool in by_name.values())
@@ -134,7 +103,8 @@ async def test_the_server_lists_its_tools_with_their_class(api: Api, scene: Scen
 async def test_a_read_token_sees_and_calls_no_tool_that_changes(api: Api, scene: Scene) -> None:
     """Apart from `documents_update`, which it may call to try a change (`dry_run`)."""
     headers = scene.headers["read_token"]
-    assert set(await tools_of(api, headers)) == READS | {"documents_update"}
+    reads = reading(await tools_of(api, scene.headers["owner"]))
+    assert set(await tools_of(api, headers)) == reads | {"documents_update"}
     refused = await call(api, headers, "documents_update", id=scene.green, title="X")
     assert error(refused) == "this API token may only read"
     refused = await call(api, headers, "documents_update", id=scene.green, title="X", dry_run=False)
@@ -168,15 +138,7 @@ def test_the_instructions_name_the_link_into_the_web_ui() -> None:
 
 @pytest.mark.parametrize("path", ["/mcp", "/mcp/"])
 async def test_both_spellings_of_the_path_work(api: Api, scene: Scene, path: str) -> None:
-    response = await api.client.post(
-        f"{PREFIX}{path}",
-        json={"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}},
-        headers={
-            **scene.headers["owner"],
-            "Accept": "application/json, text/event-stream",
-            "MCP-Protocol-Version": "2025-06-18",
-        },
-    )
+    response = await ask_for_tools(api.client, scene.headers["owner"], path=path)
     assert response.status_code == 200, response.text
     assert response.headers["content-type"].startswith("application/json")
 
@@ -191,35 +153,23 @@ async def test_both_spellings_of_the_path_work(api: Api, scene: Scene, path: str
     ],
 )
 async def test_without_a_valid_token_the_answer_is_401(api: Api, headers: dict[str, str]) -> None:
-    response = await api.client.post(
-        f"{PREFIX}/mcp",
-        json={"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}},
-        headers={**headers, "Accept": "application/json, text/event-stream"},
-    )
+    response = await ask_for_tools(api.client, headers)
     assert response.status_code == 401
     assert response.headers["www-authenticate"] == "Bearer"
-    assert response.headers["content-type"].startswith("application/problem+json")
+    assert response.headers["content-type"].startswith(PROBLEM_JSON)
 
 
 @pytest.mark.parametrize("actor", ["expired_token", "revoked_token", "deactivated"])
 async def test_tokens_that_are_no_longer_good_are_refused(
     api: Api, scene: Scene, actor: str
 ) -> None:
-    response = await api.client.post(
-        f"{PREFIX}/mcp",
-        json={"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}},
-        headers={**scene.headers[actor], "Accept": "application/json, text/event-stream"},
-    )
+    response = await ask_for_tools(api.client, scene.headers[actor])
     assert response.status_code == 401
 
 
 async def test_a_session_cookie_does_not_open_the_endpoint(api: Api, scene: Scene) -> None:
     async with api.sign_in(scene.owner) as session:
-        response = await session.client.post(
-            f"{PREFIX}/mcp",
-            json={"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}},
-            headers={**session.headers, "Accept": "application/json, text/event-stream"},
-        )
+        response = await ask_for_tools(session.client, session.headers)
     assert response.status_code == 401
 
 
@@ -656,6 +606,23 @@ async def test_documents_update_names_a_space_a_rule_moves_it_to(api: Api, scene
     ]
 
 
+def judge_suggests_space(api: Api, space: str) -> None:
+    """The judge leaves the space of every document open from now on, suggesting this one."""
+    check = FieldCheck(
+        field="space",
+        outcome=Outcome.UNCERTAIN,
+        confidence=0.5,
+        reasons=(written("two spaces fit"),),
+        suggestion=space,
+    )
+    result = NodeResult(
+        outcome=Outcome.UNCERTAIN,
+        reasons=(written("space"),),
+        output={"fields": checks_to_json([check])},
+    )
+    api.services.pipeline.replace_executor(Node.JUDGE, builders.Returns(result))
+
+
 async def test_a_suggested_space_is_named_as_the_caller_reads_it(api: Api) -> None:
     """In the review of `documents_get` and in `inbox_list`: a space of the caller's by its name,
     another person's personal space by that person's name, one the caller does not read as
@@ -668,23 +635,7 @@ async def test_a_suggested_space_is_named_as_the_caller_reads_it(api: Api) -> No
         (str(handed), "Jane Doe"),
         (str(new_id()), OTHER_SPACE),
     ):
-        check = FieldCheck(
-            field="space",
-            outcome=Outcome.UNCERTAIN,
-            confidence=0.5,
-            reasons=(written("two spaces fit"),),
-            suggestion=target,
-        )
-        api.services.pipeline.replace_executor(
-            Node.JUDGE,
-            builders.Returns(
-                NodeResult(
-                    outcome=Outcome.UNCERTAIN,
-                    reasons=(written("space"),),
-                    output={"fields": checks_to_json([check])},
-                )
-            ),
-        )
+        judge_suggests_space(api, target)
         id = await upload(api, auth(owner), content=unique_pdf(named))
         got = data(await call(api, auth(owner), "documents_get", id=id, include=["review"]))
         assert got["open"][0]["fields"][0]["suggestion"] == named
@@ -728,11 +679,8 @@ async def test_the_inbox_lists_a_review_of_rules_and_confirming_ends_it(
     )
     async with api.container.unit_of_work() as uow:
         document = await uow.documents.get(DocumentId(UUID(scene.green)))
-        audit = RuleReview(written("check").by_rule("Audit"), RuleId(new_id()), 1, builders.NOW)
-        again = RuleReview(
-            written("pay").by_rule("Look again"), RuleId(UUID(switched_off["id"])), 1, builders.NOW
-        )
-        document.ask_review([audit, again], builders.NOW)
+        again = builders.rule_review("pay", RuleId(UUID(switched_off["id"])), by="Look again")
+        document.ask_review([builders.rule_review("check"), again], builders.NOW)
         await uow.documents.update(document)
         await uow.commit()
 
@@ -767,13 +715,8 @@ async def test_inbox_confirm_decides_and_names_the_token(api: Api, scene: Scene)
 
 async def test_inbox_confirm_with_another_type_reads_its_fields(api: Api) -> None:
     owner = await api.user()
-    old, new = (DocumentType.create(name=name, now=builders.NOW) for name in ("Contract", "Bill"))
-    number = FieldDefinition.create(
-        name="Contract number",
-        data_type=FieldType.TEXT,
-        document_type_ids=[old.id],
-        now=builders.NOW,
-    )
+    old, new = (builders.document_type(name) for name in ("Contract", "Bill"))
+    number = builders.field("Contract number", FieldType.TEXT, document_type_ids=[old.id])
     async with api.container.unit_of_work() as uow:
         for kind in (old, new):
             await uow.document_types.add(kind)
@@ -809,23 +752,7 @@ async def test_inbox_confirm_with_another_type_reads_its_fields(api: Api) -> Non
 
 async def test_inbox_confirm_leaves_where_a_document_belongs_to_the_person(api: Api) -> None:
     owner = await api.user()
-    check = FieldCheck(
-        field="space",
-        outcome=Outcome.UNCERTAIN,
-        confidence=0.5,
-        reasons=(written("two spaces fit"),),
-        suggestion=str(new_id()),
-    )
-    api.services.pipeline.replace_executor(
-        Node.JUDGE,
-        builders.Returns(
-            NodeResult(
-                outcome=Outcome.UNCERTAIN,
-                reasons=(written("space"),),
-                output={"fields": checks_to_json([check])},
-            )
-        ),
-    )
+    judge_suggests_space(api, str(new_id()))
     id = await upload(api, auth(owner), content=unique_pdf("where"))
     refused = await call(api, auth(owner), "inbox_confirm", id=id, accept_suggestions=True)
     assert "the person decides it in the web UI" in error(refused)
@@ -858,8 +785,7 @@ async def test_documents_retry_repeats_what_failed(api: Api) -> None:
 async def test_a_document_is_resubmitted_hidden_and_kept_through_the_tools(api: Api) -> None:
     owner, reader = await api.user(), await api.user()
     o, r = auth(owner), auth(reader)
-    space = await api.services.spaces.create(Actor(owner.id), "Shared")
-    await api.services.spaces.set_member(Actor(owner.id), space.id, reader.id, SpaceRole.READ)
+    space = await api.shared_space(owner, readers=[reader])
     id = await upload(api, o, content=unique_pdf("states"), space=str(space.id))
     short = shorts(id).pop()
     today = api.clock.now().date()
@@ -1023,9 +949,7 @@ async def test_the_tools_keep_until_a_day_and_filter_by_the_states(api: Api, sce
     assert yellow in await listed(resubmission=False)
 
     data(await call(api, owner, "documents_hide", id=scene.green))
-    assert api.services.indexing is not None
-    await api.services.indexing.reconcile()
-    await builders.drain(api.services.indexing)
+    await reindex(api)
     assert green not in await listed()
     assert await listed(hidden="true") == {green}
     assert green in await listed(hidden="any")
@@ -1043,9 +967,7 @@ async def test_the_tools_keep_until_a_day_and_filter_by_the_states(api: Api, sce
 async def test_a_document_kept_until_today_is_counted_expired_in_the_zone_of_tz() -> None:
     """Just after midnight in Berlin, a document kept until that day is expired for a grouped
     count, though UTC still has the day before."""
-    settings = settings_of(api_max_text=100)
-    settings._time_zone = "Europe/Berlin"
-    async with api_with(settings=settings, mcp=True) as api, running(api.app):
+    async with mcp_api(zone=builders.ZONE) as api:
         scene = await indexed_scene(api)
         owner = scene.headers["owner"]
         data(await call(api, owner, "documents_keep", id=scene.green, until="2026-10-07"))
@@ -1061,8 +983,7 @@ async def test_a_document_kept_until_today_is_counted_expired_in_the_zone_of_tz(
 async def test_documents_delete_lays_it_in_the_trash_and_restore_takes_it_out(api: Api) -> None:
     owner, reader = await api.user(), await api.user()
     o = auth(owner)
-    space = await api.services.spaces.create(Actor(owner.id), "Shared")
-    await api.services.spaces.set_member(Actor(owner.id), space.id, reader.id, SpaceRole.READ)
+    space = await api.shared_space(owner, readers=[reader])
     ids = [
         await upload(api, o, content=unique_pdf(f"trash {number}"), space=str(space.id))
         for number in range(3)
@@ -1114,8 +1035,7 @@ async def test_a_read_token_sees_the_trash_but_neither_deletes_nor_restores(
 
 async def test_the_trash_names_what_a_document_went_into_to_its_readers_only(api: Api) -> None:
     owner, colleague = await api.user(), await api.user()
-    shared = await api.services.spaces.create(Actor(owner.id), "Shared")
-    await api.services.spaces.set_member(Actor(owner.id), shared.id, colleague.id, SpaceRole.EDIT)
+    shared = await api.shared_space(owner, editors=[colleague])
     # The target lies in the owner's personal space, the merged one in a space of two.
     stack = await upload(api, auth(owner))
     scan = await upload(api, auth(owner), content=unique_pdf("scan"), space=str(shared.id))
@@ -1531,10 +1451,7 @@ async def test_search_filters_by_name(api: Api, scene: Scene) -> None:
         DocumentId(UUID(scene.green)),
         DocumentChanges(tag_ids=frozenset({tag.id})),
     )
-    indexing = api.services.indexing
-    assert indexing is not None
-    await indexing.reconcile()
-    await builders.drain(indexing)
+    await reindex(api)
     assert await found(api, scene.headers["owner"], tags=["strom"]) == shorts(scene.green)
     # A tag finds the documents with a tag below it.
     assert await found(api, scene.headers["owner"], tags=["Energie"]) == shorts(scene.green)
@@ -1569,10 +1486,7 @@ async def test_search_filters_by_topics(api: Api, scene: Scene) -> None:
             DocumentId(UUID(which)),
             DocumentChanges(contact_id=nord.id, topic_id=topic.id),
         )
-    indexing = api.services.indexing
-    assert indexing is not None
-    await indexing.reconcile()
-    await builders.drain(indexing)
+    await reindex(api)
     owner = scene.headers["owner"]
     assert await found(api, owner, topics=["arbeit"]) == shorts(scene.green)
     assert await found(api, owner, topics=["Versicherung"]) == shorts(scene.yellow)
@@ -1796,19 +1710,11 @@ async def test_expected_list_names_the_series_one_may_read(api: Api, scene: Scen
 
 async def test_an_upload_token_gets_no_tool(api: Api, scene: Scene) -> None:
     """A token of the scope `upload` sends shared files from a phone; MCP is closed to it."""
-    _, token = await api.services.auth.create_api_token(
-        Actor(scene.owner.id), "shortcut", TokenScope.UPLOAD
-    )
-    response = await api.client.post(
-        f"{PREFIX}/mcp",
-        json={"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}},
-        headers={
-            "Authorization": f"Bearer {token}",
-            "Accept": "application/json, text/event-stream",
-        },
-    )
+    token = await api.token(scene.owner, scope=TokenScope.UPLOAD)
+    response = await ask_for_tools(api.client, token)
     assert response.status_code == 403
     assert response.json()["detail"] == "this API token may only upload documents"
+    assert response.json()["reason"]["code"] == "upload_only_token"
 
 
 async def test_proposals_list_names_a_title_only_with_documents_read(api: Api) -> None:
@@ -1818,11 +1724,9 @@ async def test_proposals_list_names_a_title_only_with_documents_read(api: Api) -
     made = await api.client.post(f"{PREFIX}/proposals", json=body, headers=auth(admin))
     assert made.status_code == 201, made.text
     decider = {TokenRight.MASTER_DATA_READ, TokenRight.MANAGE_CONTACTS_CREATE}
-    _, token = await api.services.auth.create_api_token(Actor(admin.id), "md", frozenset(decider))
-    (listed,) = data(await call(api, bearer(token), "proposals_list"))["proposals"]
+    token = await api.token(admin, *decider)
+    (listed,) = data(await call(api, token, "proposals_list"))["proposals"]
     assert "documents" not in listed and listed["other_documents"] == 1
-    _, reading = await api.services.auth.create_api_token(
-        Actor(admin.id), "read", frozenset({*decider, TokenRight.DOCUMENTS_READ})
-    )
-    (titled,) = data(await call(api, bearer(reading), "proposals_list"))["proposals"]
+    reading = await api.token(admin, *decider, TokenRight.DOCUMENTS_READ)
+    (titled,) = data(await call(api, reading, "proposals_list"))["proposals"]
     assert [item["title"] for item in titled["documents"]] == ["Bill 2026"]

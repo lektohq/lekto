@@ -4,7 +4,6 @@ one, found in the tables, and that no other module of the adapter reads reasons 
 import re
 from collections.abc import Awaitable, Callable, Iterator, Mapping
 from dataclasses import fields, is_dataclass, replace
-from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -20,13 +19,13 @@ from lekto.core.domain.documents import RuleReview
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.mail import MailAction, MailStep, StepOutcome
 from lekto.core.domain.mail_rules import MailRule, MailRuleChanges
-from lekto.core.domain.pipeline import Node, NodeResult, NodeRun, Outcome
+from lekto.core.domain.pipeline import Node, NodeResult, Outcome
 from lekto.core.domain.reasons import Reason, ReasonCode, because, reasons_to_json, written
 from lekto.core.domain.webhooks import DeliveryOutcome
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from tests import builders
 from tests.builders import NOW
-from tests.contracts import intake_folders, mail_records, mailboxes, rules, tasks, webhooks
+from tests.contracts import intake_folders, mail_records, mailboxes, rules, webhooks
 from tests.contracts.unit_of_work import owner_with_space
 
 NEWER = "code_of_a_newer_version"
@@ -87,14 +86,10 @@ async def _stored_everywhere(uow_factory: UnitOfWorkFactory) -> dict[str, Load]:
         now=NOW,
     )
     bulk.skipped.append((document.id, a_reason("bulk")))
-    run = NodeRun(
-        document_id=document.id,
-        node=Node.JUDGE,
-        run=1,
-        result=NodeResult(outcome=Outcome.UNCERTAIN, reasons=(a_reason("node"),), confidence=0.4),
-        pipeline_version="0.1.0",
-        started_at=NOW,
-        duration=timedelta(0),
+    run = builders.node_run(
+        document,
+        Node.JUDGE,
+        NodeResult(outcome=Outcome.UNCERTAIN, reasons=(a_reason("node"),), confidence=0.4),
     )
 
     webhook = webhooks.a_webhook(owner)
@@ -105,7 +100,7 @@ async def _stored_everywhere(uow_factory: UnitOfWorkFactory) -> dict[str, Load]:
         error=unsent.text,
         reason=unsent,
     )
-    task = tasks.a_task()
+    task = builders.task()
     task.reason = a_reason("task")
 
     mailbox = mailboxes.a_mailbox()

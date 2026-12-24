@@ -4,7 +4,7 @@ permission matrix (its actors and documents: `test_permission_matrix`). The MCP 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`.
 """
 
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import timedelta
@@ -19,23 +19,29 @@ from lekto.adapters.inbound.context import STREAM_KEEP_ALIVE, STREAM_RECHECK
 from lekto.adapters.inbound.mcp import McpEndpoint
 from lekto.adapters.inbound.rest import MCP_PATH, PREFIX, create_app
 from lekto.adapters.inbound.rest.auth import CSRF_HEADER
+from lekto.adapters.inbound.services import Services
 from lekto.adapters.outbound.memory import ManualClock
 from lekto.composition.api import api_context
 from lekto.composition.container import (
     Container,
-    Services,
     build_memory_container,
     build_services,
 )
 from lekto.composition.settings import Settings
+from lekto.core.domain.classification import Candidate, CandidateSource, FieldCheck, checks_to_json
+from lekto.core.domain.documents import DocumentChanges
 from lekto.core.domain.identity import TokenScope
-from lekto.core.domain.ids import DocumentId
-from lekto.core.domain.pipeline import SIGNALS, Node
-from lekto.core.domain.rights import Actor
+from lekto.core.domain.ids import DocumentId, new_id
+from lekto.core.domain.labels import LabelCheck, LabelOutcome
+from lekto.core.domain.master_data import Contact
+from lekto.core.domain.pipeline import SIGNALS, Node, NodeResult, Outcome
+from lekto.core.domain.reasons import written
+from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.users import Role, User
 from lekto.core.services.imports import ImportedFieldsNode, ImportedJudgeNode, ImportedSignal
 from lekto.core.services.objects import archive_key, preview_key
+from lekto.core.services.pipeline import MetadataResult
 from tests import builders
 from tests.api import auth, bearer, issue_token
 from tests.builders import PASSWORD, SAMPLES, UNCERTAIN, PlaceholderNode, Returns
@@ -106,6 +112,30 @@ class Api:
 
     async def admin(self, name: str | None = None) -> User:
         return await self.user(name, Role.ADMIN)
+
+    async def shared_space(
+        self,
+        owner: User,
+        *,
+        readers: Sequence[User] = (),
+        editors: Sequence[User] = (),
+        name: str = "Shared",
+    ) -> Space:
+        """A space of `owner` that `readers` may read and `editors` change."""
+        spaces, actor = self.services.spaces, Actor(owner.id)
+        space = await spaces.create(actor, name)
+        for members, role in ((readers, SpaceRole.READ), (editors, SpaceRole.EDIT)):
+            for member in members:
+                await spaces.set_member(actor, space.id, member.id, role)
+        return space
+
+    async def token(
+        self, user: User, *rights: str, scope: TokenScope | None = None
+    ) -> dict[str, str]:
+        """Headers with another API token of `user`: with these `rights`, or a `scope`."""
+        allowed = scope or frozenset(map(TokenRight, rights))
+        _, token = await self.services.auth.create_api_token(Actor(user.id), "narrow", allowed)
+        return bearer(token)
 
     def new_client(self, *, raise_app_exceptions: bool = True) -> httpx2.AsyncClient:
         """Another client of the app; `raise_app_exceptions=False` answers what the server
@@ -228,6 +258,69 @@ async def upload(
     return str(response.json()["id"])
 
 
+def open_contact_and_date(contact: Contact) -> NodeResult:
+    """What a judge leaves open: whether the document is of `contact`, and its date."""
+    checks = [
+        FieldCheck(
+            field="contact",
+            outcome=Outcome.UNCERTAIN,
+            confidence=0.8,
+            reasons=(written("'Stadtwerk' is similar to the contact 'Stadtwerke'"),),
+            proposed="Stadtwerk",
+            suggestion=str(contact.id),
+            candidates=(
+                Candidate(
+                    value=str(contact.id),
+                    label="Stadtwerke",
+                    sources=(
+                        CandidateSource(signal="signal_llm", score=0.8, quote="Stadtwerk"),
+                        CandidateSource(
+                            signal="signal_neighbours",
+                            names=True,
+                            score=2 / 3,
+                            votes=2,
+                            of=3,
+                            documents=(str(new_id()),) * 2,
+                        ),
+                        CandidateSource(
+                            signal="signal_facts", identifiers=("iban",), named_in_text=True
+                        ),
+                    ),
+                ),
+            ),
+        ),
+        FieldCheck(
+            field="document_date",
+            outcome=Outcome.UNCERTAIN,
+            confidence=0,
+            reasons=(written("the date does not appear in the text"),),
+            proposed="2026-03-31",
+            label=LabelCheck("Datum", LabelOutcome.APART),
+        ),
+    ]
+    return NodeResult(
+        outcome=Outcome.UNCERTAIN,
+        reasons=(written("contact, document_date"),),
+        model_version="fake-llm 1",
+        input={"truncated": False},
+        output={"fields": checks_to_json(checks)},
+    )
+
+
+async def yellow(
+    api: Api, owner: User, changes: DocumentChanges | None = None
+) -> tuple[str, Contact]:
+    """A yellow document of `owner` whose contact and date are open, and the contact suggested
+    for it; `changes` are what its judge has set."""
+    contact = builders.contact("Stadtwerke")
+    async with api.container.unit_of_work() as uow:
+        await uow.contacts.add(contact)
+        await uow.commit()
+    judged = MetadataResult(open_contact_and_date(contact), changes or DocumentChanges())
+    api.services.pipeline.replace_executor(Node.JUDGE, Returns(judged))
+    return await upload(api, auth(owner)), contact
+
+
 ACTORS = [
     "owner",
     "reader",
@@ -243,6 +336,41 @@ ACTORS = [
 DENIED = {"expired_token": 401, "revoked_token": 401, "deactivated": 401, "deactivated_admin": 401}
 PEOPLE = ["owner", "reader", "writer", "stranger", "admin"]
 """The actors who can sign in. Each acts with their API token; `Scene.session` signs one in."""
+
+
+async def upload_many(api: Api, headers: dict[str, str], count: int) -> list[str]:
+    """That many documents, processed together: `0.pdf` and so on, the first the oldest."""
+    ids = [
+        await upload(
+            api,
+            headers,
+            content=unique_pdf(str(number)),
+            filename=f"{number}.pdf",
+            drain=False,
+        )
+        for number in range(count)
+    ]
+    await api.drain()
+    return ids
+
+
+def ids_of(response: httpx2.Response) -> list[str]:
+    """The ids of the documents on a page of a list or of the search, in its order."""
+    assert response.status_code == 200, response.text
+    return [item.get("document", item)["id"] for item in response.json()["items"]]
+
+
+async def listed_ids(api: Api, headers: dict[str, str], **params: Any) -> list[str]:
+    """The ids of the documents in the list, read to its end, one on a page."""
+    found: list[str] = []
+    cursor = None
+    while True:
+        query = {**params, "limit": 1, **({"cursor": cursor} if cursor else {})}
+        page = await api.client.get(DOCUMENTS, params=query, headers=headers)
+        found += ids_of(page)
+        cursor = page.json()["next_cursor"]
+        if cursor is None:
+            return found
 
 
 @dataclass
@@ -274,12 +402,8 @@ async def build_scene(api: Api) -> Scene:
     stranger, admin = await api.user("stranger"), await api.admin("admin")
     gone = await api.user("deactivated")
     retired = await api.admin("retired")
-    spaces = api.services.spaces
-    shared = await spaces.create(Actor(owner.id), "Shared")
-    for user, level in [(reader, SpaceRole.READ), (writer, SpaceRole.EDIT)]:
-        await spaces.set_member(Actor(owner.id), shared.id, user.id, level)
-    await spaces.set_member(Actor(owner.id), shared.id, gone.id, SpaceRole.EDIT)
-    own_space = await spaces.create(Actor(owner.id), "Private")
+    shared = await api.shared_space(owner, readers=[reader], editors=[writer, gone])
+    own_space = await api.shared_space(owner, name="Private")
 
     async def put(name: str, *, drain: bool = True) -> str:
         return await upload(
@@ -308,7 +432,6 @@ async def build_scene(api: Api) -> Scene:
         await api.container.object_store.put(preview_key(document), b"RIFF", content_type="x")
     contact = await api.services.master_data.create_contact(Actor(admin.id), "ACME")
 
-    _, read_token = await api.services.auth.create_api_token(Actor(owner.id), "r", TokenScope.READ)
     _, expired = await api.services.auth.create_api_token(
         Actor(owner.id),
         "e",
@@ -328,7 +451,7 @@ async def build_scene(api: Api) -> Scene:
         "writer": auth(writer),
         "stranger": auth(stranger),
         "admin": auth(admin),
-        "read_token": bearer(read_token),
+        "read_token": await api.token(owner, scope=TokenScope.READ),
         "expired_token": bearer(expired),
         "revoked_token": bearer(revoked),
         "deactivated": auth(gone),
@@ -340,11 +463,16 @@ async def build_scene(api: Api) -> Scene:
     )
 
 
-async def indexed_scene(api: Api) -> Scene:
-    """The scene with its documents in the search index."""
-    scene = await build_scene(api)
+async def reindex(api: Api) -> None:
+    """Bring the search index up to date, as the worker does."""
     indexing = api.services.indexing
     assert indexing is not None
     await indexing.reconcile()
     await builders.drain(indexing)
+
+
+async def indexed_scene(api: Api) -> Scene:
+    """The scene with its documents in the search index."""
+    scene = await build_scene(api)
+    await reindex(api)
     return scene

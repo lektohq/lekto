@@ -9,8 +9,7 @@ from lekto.adapters.inbound.rest.auth import RIGHT_KEY
 from lekto.composition.openapi import openapi_document
 from lekto.core.domain.users import Role
 from tests.api import auth, bearer
-from tests.builders import SAMPLES
-from tests.unit.adapters.rest.support import Api, post, unique_pdf, upload
+from tests.unit.adapters.rest.support import Api, post, sample_file, unique_pdf, upload
 
 HOME_ASSISTANT = [
     "documents:read",
@@ -103,7 +102,7 @@ async def test_home_assistant_counts_the_household_and_reads_nothing_of_others(
     """An admin's token as Home Assistant's: the numbers of every user, its own documents, no
     one else's, no management."""
     admin, owner = await api.admin(), await api.user()
-    files = {"file": ("scan.pdf", (SAMPLES / "scan.pdf").read_bytes(), "application/pdf")}
+    files = sample_file()
     uploaded = await api.client.post(f"{PREFIX}/documents", files=files, headers=auth(owner))
     assert uploaded.status_code == 202, uploaded.text
     document = uploaded.json()["id"]
@@ -157,13 +156,7 @@ async def test_every_count_of_all_users_takes_the_counting_right(api: Api) -> No
     ]
     assert f"{PREFIX}/documents/count" in counts
     assert len(counts) >= 3
-    async with api.sign_in(await api.admin()) as session:
-        created = await session.client.post(
-            f"{PREFIX}/auth/tokens",
-            json={"name": "counter", "rights": ["documents:count", "admin:count_all"]},
-            headers=session.headers,
-        )
-    counter = bearer(created.json()["token"])
+    counter = await api.token(await api.admin(), "documents:count", "admin:count_all")
     for path in counts:
         answer = await api.client.get(path, params={"all_users": "true"}, headers=counter)
         assert answer.status_code == 200, (path, answer.text)
@@ -179,13 +172,7 @@ async def test_a_counting_token_reads_no_value_of_a_document(api: Api) -> None:
         headers=auth(owner),
     )
     assert response.status_code == 200, response.text
-    async with api.sign_in(owner) as session:
-        created = await session.client.post(
-            f"{PREFIX}/auth/tokens",
-            json={"name": "counter", "rights": ["documents:count"]},
-            headers=session.headers,
-        )
-    counter = bearer(created.json()["token"])
+    counter = await api.token(owner, "documents:count")
     # The numbers of the reach only: not a document, its facets, nor the value of one.
     for path in (f"/documents/{document}", "/documents/facets"):
         assert (await api.client.get(f"{PREFIX}{path}", headers=counter)).status_code == 403
@@ -211,18 +198,8 @@ async def test_counting_every_user_reads_no_value_of_a_document(api: Api) -> Non
     )
     assert response.status_code == 200, response.text
 
-    async def token(*rights: str) -> dict[str, str]:
-        async with api.sign_in(admin) as session:
-            created = await session.client.post(
-                f"{PREFIX}/auth/tokens",
-                json={"name": "t", "rights": list(rights)},
-                headers=session.headers,
-            )
-        assert created.status_code == 201, created.text
-        return bearer(created.json()["token"])
-
     every = {"ids": document, "all_users": "true"}
-    counter = await token("documents:read", "admin:count_all")
+    counter = await api.token(admin, "documents:read", "admin:count_all")
     counted = await api.client.get(f"{PREFIX}/documents/count", params=every, headers=counter)
     assert counted.json()["total"] == 1
     summed = await api.client.get(
@@ -231,7 +208,7 @@ async def test_counting_every_user_reads_no_value_of_a_document(api: Api) -> Non
     assert summed.status_code == 403, summed.text
     assert summed.json()["reason"]["params"] == {"right": "admin:documents_all"}
 
-    reader = await token("documents:read", "admin:documents_all")
+    reader = await api.token(admin, "documents:read", "admin:documents_all")
     summed = await api.client.get(
         f"{PREFIX}/documents/sums", params={**every, "sum_field_id": total["id"]}, headers=reader
     )

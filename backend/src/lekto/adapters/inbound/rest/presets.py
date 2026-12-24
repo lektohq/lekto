@@ -59,7 +59,9 @@ FORMAT = (
     openapi_extra=right(ANY),
 )
 async def catalog(user: CurrentUser, context: Context) -> list[PresetCatalogEntryOut]:
-    return [PresetCatalogEntryOut.of(entry) for entry in await context.presets.catalog(user)]
+    return [
+        PresetCatalogEntryOut.of(entry) for entry in await context.services.presets.catalog(user)
+    ]
 
 
 @router.post(
@@ -78,7 +80,7 @@ async def catalog(user: CurrentUser, context: Context) -> list[PresetCatalogEntr
     openapi_extra={**right(ANY), **READS},
 )
 async def preview(body: PresetIn, user: CurrentUser, context: Context) -> PresetPreviewOut:
-    plan = await context.presets.preview(user, body.source(), body.domain_decisions())
+    plan = await context.services.presets.preview(user, body.source(), body.domain_decisions())
     return PresetPreviewOut.of(plan)
 
 
@@ -98,7 +100,7 @@ async def preview(body: PresetIn, user: CurrentUser, context: Context) -> Preset
     openapi_extra=right(ANY),
 )
 async def import_preset(body: PresetIn, user: CurrentUser, context: Context) -> PresetImportOut:
-    result = await context.presets.import_(user, body.source(), body.domain_decisions())
+    result = await context.services.presets.import_(user, body.source(), body.domain_decisions())
     return PresetImportOut.of(result)
 
 
@@ -114,4 +116,6 @@ async def export(
     context: Context, user: CurrentUser, kind: PresetKind, id: UUID, *, fields: bool = True
 ) -> PresetExportOut:
     """The export of a thing, for the routes of its kind."""
-    return PresetExportOut(yaml=await context.presets.export(user, kind, id, fields=fields))
+    return PresetExportOut(
+        yaml=await context.services.presets.export(user, kind, id, fields=fields)
+    )

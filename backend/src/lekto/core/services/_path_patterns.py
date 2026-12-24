@@ -9,7 +9,7 @@ from dataclasses import replace
 
 from lekto.core.domain.errors import PatternTimeoutError, ValidationError
 from lekto.core.domain.folder_intake import FolderFacts
-from lekto.core.domain.folder_rules import FolderRule, path_patterns, paths_of
+from lekto.core.domain.folder_rules import FolderRule, path_patterns
 from lekto.core.domain.text_match import path_regex, path_subject
 from lekto.core.ports.patterns import PatternMatcher
 
@@ -41,4 +41,4 @@ async def folder_facts(
     wanted = path_patterns(rules)
     if not wanted:
         return facts
-    return replace(facts, matches=await path_matches(matcher, wanted, paths_of(facts)))
+    return replace(facts, matches=await path_matches(matcher, wanted, facts.paths))

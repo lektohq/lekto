@@ -25,7 +25,9 @@ from lekto.adapters.inbound.bearer import bearer_token
 from lekto.adapters.inbound.context import ApiContext
 from lekto.adapters.inbound.mcp.server import build_server
 from lekto.adapters.inbound.problems import problem
+from lekto.adapters.inbound.schemas import ReasonOut, maybe
 from lekto.core.domain.errors import AuthenticationError
+from lekto.core.domain.reasons import ReasonCode, because
 
 log = logging.getLogger(__name__)
 
@@ -44,14 +46,18 @@ class BearerAuth:
             return
         try:
             token = bearer_token(Headers(scope=scope).get("authorization", ""))
-            principal = await self._context.auth.authenticate_token(token)
+            principal = await self._context.services.auth.authenticate_token(token)
         except AuthenticationError as error:
-            response = problem(401, str(error), headers={"WWW-Authenticate": "Bearer"})
+            coded = maybe(ReasonOut.of, error.reason)
+            response = problem(
+                401, str(error), reason=coded, headers={"WWW-Authenticate": "Bearer"}
+            )
             await response(scope, receive, send)
             return
         if principal.only_uploads:
             # A token for a shortcut that sends shared files: no tools at all.
-            response = problem(403, "this API token may only upload documents")
+            reason = because(ReasonCode.UPLOAD_ONLY_TOKEN)
+            response = problem(403, reason.text, reason=ReasonOut.of(reason))
             await response(scope, receive, send)
             return
         scope.setdefault("state", {})["principal"] = principal

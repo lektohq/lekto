@@ -3,9 +3,8 @@
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import re
-import subprocess
 from collections.abc import Iterable
-from datetime import time, timedelta
+from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
 from types import UnionType
 from typing import Annotated, Any, Literal, Union, get_args, get_origin
@@ -17,6 +16,7 @@ from pydantic.fields import FieldInfo
 from pydantic_core import PydanticUndefined
 
 from lekto.adapters.outbound.webpush.sender import new_private_key
+from lekto.composition.container import webhook_policy_of
 from lekto.composition.errors import ConfigurationError
 from lekto.composition.settings import (
     DEVELOPMENT_SECRET_KEY,
@@ -30,9 +30,12 @@ from lekto.composition.settings import (
     secret_fields,
 )
 from lekto.core.domain.identity import ProviderGroups
+from lekto.core.domain.jobs import RetryPolicy
 from lekto.core.domain.webhooks import PrivateTargets
 from tests.builders import settings_of
 from tests.integration.e2e import POLL, TUNING
+from tests.repository import API_HISTORY, ROOT, tracked_texts
+from tests.unit.settings_support import error_message, set_env
 
 POSTGRES = {
     "LEKTO_DB_TYPE": "postgres",
@@ -48,18 +51,6 @@ S3 = {
     "LEKTO_STORAGE_S3_ACCESS_KEY_ID": "key",
     "LEKTO_STORAGE_S3_SECRET_ACCESS_KEY": "secret",
 }
-
-
-def set_env(monkeypatch: pytest.MonkeyPatch, values: dict[str, str]) -> None:
-    for name, value in values.items():
-        monkeypatch.setenv(name, value)
-
-
-def error_message(monkeypatch: pytest.MonkeyPatch, values: dict[str, str]) -> str:
-    set_env(monkeypatch, values)
-    with pytest.raises(ConfigurationError) as info:
-        load_settings()
-    return str(info.value)
 
 
 def test_defaults() -> None:
@@ -827,7 +818,7 @@ def test_the_development_key_is_refused_with_secure_cookies(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The devcontainer's key is refused with secure cookies."""
-    compose = Path(__file__).parents[3] / ".devcontainer" / "compose.yml"
+    compose = ROOT / ".devcontainer" / "compose.yml"
     lines = [line.strip() for line in compose.read_text().splitlines()]
     assert f"LEKTO_SECRET_KEY: {DEVELOPMENT_SECRET_KEY}" in lines
     message = error_message(monkeypatch, {"LEKTO_SECRET_KEY": DEVELOPMENT_SECRET_KEY})
@@ -974,7 +965,7 @@ def test_invalid_search_settings(monkeypatch: pytest.MonkeyPatch, name: str, val
         load_settings()
 
 
-REFERENCE = Path(__file__).parents[3] / "docs" / "reference" / "configuration.md"
+REFERENCE = ROOT / "docs" / "reference" / "configuration.md"
 _ROW = re.compile(r"^\| `(LEKTO_[A-Z0-9_]+)` \| (API|Worker|both) \| (.*) \|$", re.MULTILINE)
 
 
@@ -996,6 +987,88 @@ def test_every_setting_is_documented_with_its_role() -> None:
         f"unknown there: {sorted(names - expected)}"
     )
     assert all(len(cells) == 4 for cells in _documented().values()), "a row lacks a column"
+
+
+DOCS = ROOT / "docs"
+UNITS = {"second": "seconds", "minute": "minutes", "hour": "hours", "day": "days"}
+
+
+def _written_default(name: str, text: str) -> object:
+    """The value that `text` in a page of the documentation says a setting has (`100 MiB`, `a
+    day`, `on by default`); None when it says something else."""
+    text = text.removesuffix(" by default")
+    field: dict[str, object] = {}
+    kind = _walk(Settings.model_fields[name].annotation, field)
+    if kind is bool:
+        return {"on": True, "off": False}.get(text)
+    if kind is timedelta:
+        found = re.fullmatch(r"(an?|\d+) (second|minute|hour|day)s?", text)
+        if found is None:
+            return None
+        number = int(found[1]) if found[1].isdigit() else 1
+        return timedelta(**{UNITS[found[2]]: number})
+    if kind is ByteSize:
+        return TypeAdapter(ByteSize).validate_python(text) if text[:1].isdigit() else None
+    if kind is time:
+        return time.fromisoformat(text) if re.fullmatch(r"\d\d:\d\d", text) else None
+    return int(text) if kind is int and text.isdigit() else None
+
+
+def test_the_other_pages_name_the_same_defaults() -> None:
+    """A default beside its variable, as `` `LEKTO_TRASH_DAYS` days, 30 by default `` or
+    `` `LEKTO_MAIL_TIMEOUT` (30 seconds) ``."""
+    default = settings_of()
+    named = 0
+    differ = []
+    for page in sorted(DOCS.rglob("*.md")):
+        written = re.findall(
+            r"`LEKTO_([A-Z0-9_]+)`(?:\s+\(([^()]+)\)|\s+days,\s+(\d+ by default))",
+            page.read_text(encoding="utf-8"),
+        )
+        for variable, *texts in written:
+            name = variable.lower()
+            text = " ".join("".join(texts).split())
+            value = _written_default(name, text) if name in Settings.model_fields else None
+            named += value is not None
+            if value is not None and value != getattr(default, name):
+                differ.append(f"{page.relative_to(DOCS)}: `LEKTO_{variable}` ({text})")
+    assert differ == [] and named >= 15
+
+
+def test_the_pages_name_what_follows_from_the_defaults() -> None:
+    """The waits between the attempts of a webhook, the times to stop and the body limits of the
+    proxies."""
+    default = settings_of()
+
+    def page(name: str) -> str:
+        return " ".join((DOCS / name).read_text(encoding="utf-8").split())
+
+    webhooks = webhook_policy_of(default)
+    policy = RetryPolicy(
+        max_attempts=webhooks.max_attempts,
+        delay=webhooks.retry_delay,
+        max_delay=webhooks.max_retry_delay,
+    )
+    at = datetime(2026, 1, 1, tzinfo=UTC)
+    waits = [
+        int((run - at).total_seconds())
+        for attempts in range(1, policy.max_attempts)
+        if (run := policy.next_run(attempts, at)) is not None
+    ]
+    assert waits[0] == 30 and all(wait % 60 == 0 for wait in waits[1:])
+    minutes = ", ".join(str(wait // 60) for wait in waits[1:])
+    assert f"(30 s, {minutes} minutes:" in page("connect/webhooks.md")
+
+    stopping = page("run/container.md")
+    worker = int(default.worker_shutdown_timeout.total_seconds())
+    assert f"| `LEKTO_WORKER_SHUTDOWN_TIMEOUT` | {worker} s |" in stopping
+    dockerfile = (DOCS.parent / "Dockerfile").read_text(encoding="utf-8")
+    (s6,) = re.findall(r"^ +S6_SERVICES_GRACETIME=(\d+) ", dockerfile, re.MULTILINE)
+    assert f"| `S6_SERVICES_GRACETIME` | {s6} ms |" in stopping
+
+    size = default.api_max_upload_size // 1024**2
+    assert f"client_max_body_size {size}m;" in page("start/reverse-proxy.md")
+    assert f"proxy-body-size: {size}m" in page("start/kubernetes.md")
 
 
 def _visit(items: Iterable[object], found: dict[str, object]) -> None:
@@ -1193,7 +1266,6 @@ def test_the_end_to_end_tests_poll_for_events_often() -> None:
     assert TUNING.event_poll_interval != Settings.model_fields["event_poll_interval"].default
 
 
-ROOT = Path(__file__).parents[3]
 REFERENCE_PAGE = "docs/reference/configuration.md"
 FOREIGN = {
     "LEKTO_CONFIG_FILE": "names the configuration file, which is no setting",
@@ -1215,7 +1287,7 @@ NAMED_WRONGLY_ON_PURPOSE = (
     "backend/src/lekto/composition/settings.py",  # the old names themselves
     "backend/tests/",  # tests of how a wrong name is refused
     "migration/tests/",
-    "web/api-history/",  # earlier versions of the API stay as released
+    API_HISTORY,
 )
 VARIABLE = re.compile(r"LEKTO_[A-Z0-9]+(?:_[A-Z0-9]+)*(_?)")
 
@@ -1223,21 +1295,8 @@ VARIABLE = re.compile(r"LEKTO_[A-Z0-9]+(?:_[A-Z0-9]+)*(_?)")
 def _named_variables() -> Iterable[tuple[str, str, bool]]:
     """Each `LEKTO_` name a tracked text names: the file, the name, and whether it is the head
     of a family (`LEKTO_LLM_*`). Reports of runs are left out."""
-    listed = subprocess.run(
-        ["git", "-C", str(ROOT), "ls-files", "-z"], capture_output=True, check=True
-    ).stdout.decode()
-    for name in listed.split("\0"):
-        path = ROOT / name
-        if (
-            not name
-            or name.startswith(NAMED_WRONGLY_ON_PURPOSE)
-            or "/reports/" in name
-            or not path.is_file()
-        ):
-            continue
-        try:
-            text = path.read_text(encoding="utf-8")
-        except UnicodeDecodeError:
+    for name, text in tracked_texts(without=NAMED_WRONGLY_ON_PURPOSE):
+        if "/reports/" in name:
             continue
         for found in VARIABLE.finditer(text):
             yield name, found[0].removesuffix("_"), found[1] == "_"

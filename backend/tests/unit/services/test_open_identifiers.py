@@ -18,7 +18,6 @@ from lekto.core.domain.open_identifiers import OpenSource
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.users import Role, User
-from lekto.core.services.objects import text_key
 from lekto.core.services.open_identifiers import OpenAction, OpenDecision
 from tests import builders
 from tests.builders import NOW
@@ -63,7 +62,7 @@ async def confirmed(
         await uow.documents.add(document)
         await uow.document_facts.replace_found(document.id, facts)
         await uow.commit()
-    await world.object_store.put(text_key(document.id), TEXT.encode(), content_type="text/plain")
+    await world.put_text(document, TEXT)
 
 
 async def setting(world: World) -> tuple[User, Contact, Contact]:
@@ -71,12 +70,9 @@ async def setting(world: World) -> tuple[User, Contact, Contact]:
     fits the utility's name, stands in a document of the utility only, the other customer
     number in documents of both (open nowhere)."""
     admin = await world.user(role=Role.ADMIN)
-    utility, bank = (Contact.create(name=name, now=NOW) for name in ("Stadtwerke", "Bank"))
+    utility, bank = (builders.contact(name) for name in ("Stadtwerke", "Bank"))
     utility.set_learned([Identifier(*CUSTOMER, IdentifierSource.LEARNED)])
-    async with world.uow() as uow:
-        await uow.contacts.add(utility)
-        await uow.contacts.add(bank)
-        await uow.commit()
+    await world.add(utility, bank)
     await confirmed(world, admin, utility, [CUSTOMER, SITE, SHARED])
     await confirmed(world, admin, utility, [CUSTOMER, SHARED])
     await confirmed(world, admin, bank, [SHARED])
@@ -226,10 +222,8 @@ async def test_a_suggestion_goes_into_a_profile_or_is_declined_there(world: Worl
     personal space): confirmed, it is in their profile; declined, it is not suggested again.
     Neither works with an API token."""
     admin = await world.user(role=Role.ADMIN)
-    bank = Contact.create(name="Bank", now=NOW)
-    async with world.uow() as uow:
-        await uow.contacts.add(bank)
-        await uow.commit()
+    bank = builders.contact("Bank")
+    await world.add(bank)
     yours = Holder(HolderKind.RECIPIENT, HolderSource.RULE)
     await confirmed(world, admin, bank, [IBAN], yours)
     (item,) = (await world.open_identifiers.page(Actor(admin.id))).items
@@ -265,10 +259,8 @@ async def test_a_person_without_a_display_name_is_named_by_their_username(world:
     them by that name."""
     admin = await world.user(role=Role.ADMIN)
     assert admin.display_name is None
-    bank = Contact.create(name="Bank", now=NOW)
-    async with world.uow() as uow:
-        await uow.contacts.add(bank)
-        await uow.commit()
+    bank = builders.contact("Bank")
+    await world.add(bank)
     await confirmed(world, admin, bank, [IBAN], Holder(HolderKind.RECIPIENT, HolderSource.RULE))
     page = await world.open_identifiers.page(Actor(admin.id), words=admin.username)
     assert [item.person for item in page.items] == [admin.id]

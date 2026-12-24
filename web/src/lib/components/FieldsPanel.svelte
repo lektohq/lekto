@@ -2,9 +2,9 @@
 	import Globe from '@lucide/svelte/icons/globe';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { tabLink } from '#lib/addresses.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
-	import { BASE } from '#lib/base.ts';
 	import Chip from '#lib/components/Chip.svelte';
 	import type { Fact } from '#lib/components/FactLine.svelte';
 	import FieldTypeTile from '#lib/components/FieldTypeTile.svelte';
@@ -17,6 +17,7 @@
 	import { without } from '#lib/entries.ts';
 	import { FIELD_TYPE_LOOK } from '#lib/field-type-look.ts';
 	import { FIELD_TYPES, fieldTypeLabel, isFieldType, type FieldType } from '#lib/fields.ts';
+	import { documentsLink } from '#lib/filters.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { loader } from '#lib/loader.svelte.ts';
 	import { fieldMatches } from '#lib/master-search.ts';
@@ -69,7 +70,7 @@
 	});
 
 	function choose(value: string) {
-		void goto(value === '' ? '?tab=fields' : `?tab=fields&data_type=${value}`, { reset: false });
+		void goto(tabLink('fields', value === '' ? {} : { data_type: value }), { reset: false });
 	}
 
 	const list = loader(
@@ -189,7 +190,7 @@
 							chipsWidth="w-72"
 							factsWidth="w-44"
 							{viewing}
-							usage={{ count: field.document_count, href: `${BASE}/documents?field=${field.id}` }}
+							usage={{ count: field.document_count, href: documentsLink({ field: field.id }) }}
 							onopen={() => masterDataDialogs.open('fields', field)}
 						>
 							{#snippet lead()}

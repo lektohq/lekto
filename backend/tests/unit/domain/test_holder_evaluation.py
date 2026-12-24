@@ -3,8 +3,7 @@
 from lekto.core.domain.document_facts import Holder, HolderKind, HolderSource
 from lekto.core.domain.holder_evaluation import HolderOutcome, Tally, evaluate
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource
-from lekto.core.domain.master_data import Contact
-from tests.builders import NOW
+from tests import builders
 from tests.unit.domain.facts_support import seen
 
 # A contact carries no IBANs: its e-mail domains are the numbers with a holder.
@@ -18,7 +17,7 @@ THIRD = Holder(HolderKind.THIRD_PARTY, HolderSource.RULE)
 
 
 def test_the_holders_and_the_recommendation_against_the_decisions() -> None:
-    utility, bank = (Contact.create(name=name, now=NOW) for name in ("Stadtwerke", "Bank"))
+    utility, bank = (builders.contact(name) for name in ("Stadtwerke", "Bank"))
     utility.set_identifiers(
         [Identifier(*OWN), Identifier(*CUSTOMER)],
         [Identifier(*OLD, IdentifierSource.REJECTED)],
@@ -47,7 +46,7 @@ def test_the_holders_and_the_recommendation_against_the_decisions() -> None:
 
 
 def test_the_ways_wrong_are_kept_apart() -> None:
-    utility = Contact.create(name="Stadtwerke", now=NOW)
+    utility = builders.contact("Stadtwerke")
     utility.set_identifiers([Identifier(*PORTAL)], [Identifier(*OWN, IdentifierSource.REJECTED)])
     sightings = [
         seen(utility.id, OWN, 1, holder=SENDER),  # the rule's, rejected: training learned it

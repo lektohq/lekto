@@ -24,7 +24,6 @@ from lekto.core.domain.fields import Money
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import DocumentTypeId, TaskId
 from lekto.core.domain.json_value import JsonObject, JsonValue, Written
-from lekto.core.domain.master_data import Contact
 from lekto.core.domain.pipeline import (
     Lane,
     Node,
@@ -46,25 +45,24 @@ from lekto.core.services.classification.external import (
     model_call_state,
     values_of,
 )
-from lekto.core.services.classification.nodes import FieldsNode, LlmSignal
 from lekto.core.services.classification.prompts import propose_rules
 from lekto.core.services.nodes import PagesResult
-from lekto.core.services.objects import exchanges_key, page_key, structure_key, text_key
+from lekto.core.services.objects import exchanges_key, page_key, structure_key
 from lekto.core.services.pipeline import MetadataResult, PipelineService
 from lekto.core.services.tasks.files import file_link
 from lekto.core.services.tasks.settling import Delegation
 from tests import builders
-from tests.builders import NOW, OK
+from tests.builders import OK, incoming_pdf
 from tests.unit.services.classification_support import (
     FIELDS,
     IBAN,
     INVOICE,
     Seeded,
+    llm_signal,
     proposal,
     seed,
 )
-from tests.unit.services.flows import answer_task, arrive, run_due, sent_to, stored
-from tests.unit.services.rules_support import incoming_pdf
+from tests.unit.services.flows import answer_task, arrive, run_due, sent_to
 from tests.unit.services.support import World
 
 URL = "http://agent.lan:8080/lekto"
@@ -80,7 +78,7 @@ class Parsed:
 
     async def run(self, document: Document) -> NodeResult:
         store = self.world.object_store
-        await store.put(text_key(document.id), self.text.encode(), content_type=media_types.TEXT)
+        await self.world.put_text(document, self.text)
         await store.put(structure_key(document.id), STRUCTURE, content_type=media_types.JSON)
         return OK
 
@@ -125,9 +123,6 @@ class Calls:
     async def run(self) -> None:
         await run_due(self.world, self.pipeline)
 
-    async def stored(self, document: Document) -> Document:
-        return await stored(self.world, document)
-
     def sent(self) -> list[WebhookRequest]:
         return sent_to(self.world, URL)
 
@@ -143,6 +138,10 @@ class Calls:
         return [entry for entry in log if entry.node is node][-1].result
 
 
+ANSWER_WITHIN = timedelta(minutes=10)
+"""How long the webhooks of `calls` have for an answer."""
+
+
 async def calls(world: World, *kinds: ModelCallKind, text: str = INVOICE) -> Calls:
     admin = await world.user(role=Role.ADMIN)
     seeded = await seed(world)
@@ -154,24 +153,18 @@ async def calls(world: World, *kinds: ModelCallKind, text: str = INVOICE) -> Cal
                 url=URL,
                 event_types=[],
                 signed=False,
-                model_call=ModelCallRole(kind, timedelta(minutes=10)),
+                model_call=ModelCallRole(kind, ANSWER_WITHIN),
             )
         ).webhook
         for kind in kinds or tuple(ModelCallKind)
     }
-    desk, store, policy = world.desk(), world.object_store, builders.CLASSIFICATION
     pipeline = world.pipeline(
         {
             Node.PARSE: Parsed(world, text),
             Node.PAGES: Rendered(world),
-            Node.SIGNAL_LLM: LlmSignal(
-                world.uow, store, None, world.clock, policy, zone=world.zone, desk=desk
-            ),
             Node.JUDGE: Typed(seeded.types["Rechnung"].id),
-            Node.FIELDS: FieldsNode(
-                world.uow, store, None, world.clock, policy, zone=world.zone, desk=desk
-            ),
-        }
+        },
+        keep={Node.SIGNAL_LLM, Node.FIELDS},
     )
     return Calls(world, admin, seeded, webhooks, pipeline)
 
@@ -229,7 +222,7 @@ async def test_a_webhook_proposes_and_extracts_and_the_lanes_come_as_with_the_mo
         1,
     )
     assert task["token"] == request.headers["lekto-task-token"]
-    assert task["deadline"] == "2026-10-06T12:10:00Z"
+    assert datetime.fromisoformat(task["deadline"]) == world.clock.now() + ANSWER_WITHIN
     sent = context["document"]
     assert (sent["filename"], sent["pages"], sent["text"]) == ("a.pdf", 2, INVOICE)
     assert len(sent["page_images"]) == 2 and "/files/content.json?" in sent["structure"]
@@ -241,17 +234,6 @@ async def test_a_webhook_proposes_and_extracts_and_the_lanes_come_as_with_the_mo
         "form": ("amount with currency"),
     }
     assert context["general_fields"] == ["a1"]
-    schema = context["answer_schema"]
-    assert "never the sender" in schema["properties"]["recipient"]["description"]
-    assert (
-        "character by character"
-        in (schema["properties"]["fields"]["items"]["properties"]["evidence"]["description"])
-    )
-    # The rules of the prompt, word for word, with the instance's language for a new name (the
-    # setting's default, `de`): the prompt's form (`propose-8`) is not the contract.
-    named = ("sender", "recipient", "document_type", "topic", "tags", "title", "language", "fields")
-    for name in named:
-        assert schema["properties"][name]["description"] == propose_rules("German")[name], name
 
     # The proposal names another type than the judge decides: the fields are read anew.
     answer = proposal(document_type="Vertrag", fields=FIELDS)
@@ -261,7 +243,7 @@ async def test_a_webhook_proposes_and_extracts_and_the_lanes_come_as_with_the_mo
     assert llm.input["contract"] == "propose-ext-1" and llm.input["webhook"] == "Agent propose"
     output: Any = llm.output
     assert output["proposal"]["document_type"] == "Vertrag"
-    document = await f.stored(document)
+    document = await f.world.reload(document)
     assert document.processing.nodes[Node.FIELDS].status is NodeStatus.DELEGATED
     asked = f.sent()[1]
     extract = body(asked)
@@ -276,22 +258,45 @@ async def test_a_webhook_proposes_and_extracts_and_the_lanes_come_as_with_the_mo
     assert "fields" in extract["answer_schema"]["required"]
 
     assert await f.answer(asked, ok(extracted(extract), producer="agent 2")) is None
-    document = await f.stored(document)
+    document = await f.world.reload(document)
     fields = await f.node(document, Node.FIELDS)
     assert (fields.outcome, fields.model_version) == (Outcome.OK, "agent 2")
     assert document.lane is Lane.GREEN
     amount = f.seeded.fields["Rechnungsbetrag"]
     assert document.fields[amount.id] == Money(Decimal("84.20"), "EUR")
 
-    # The context, without the task and its links, and the answer lie beside the document.
+
+async def test_the_propose_context_carries_the_prompt_s_rules(world: World) -> None:
+    """Word for word, with the instance's language for a new name (the setting's default, `de`):
+    the prompt's form (`propose-8`) is not the contract."""
+    f = await calls(world, ModelCallKind.PROPOSE)
+    await f.arrive()
+    (request,) = f.sent()
+    asked = body(request)["answer_schema"]["properties"]
+    assert "never the sender" in asked["recipient"]["description"]
+    evidence = asked["fields"]["items"]["properties"]["evidence"]
+    assert "character by character" in evidence["description"]
+    named = ("sender", "recipient", "document_type", "topic", "tags", "title", "language", "fields")
+    rules = propose_rules("German")
+    assert {name: asked[name]["description"] for name in named} == {
+        name: rules[name] for name in named
+    }
+
+
+async def test_the_exchange_lies_beside_the_document_without_its_links(world: World) -> None:
+    f = await calls(world, ModelCallKind.PROPOSE)
+    document = await f.arrive()
+    (request,) = f.sent()
+    answer = proposal(fields=FIELDS)
+    assert await f.answer(request, ok(answer)) is None
     kept = json.loads(await world.object_store.get(exchanges_key(document.id, Node.SIGNAL_LLM)))
     (run,) = exchanges_from_json(kept)
     (call,) = run.calls
-    assert json.loads(call.user)["contract"] == "propose-ext-1"
-    assert "task" not in json.loads(call.user) and call.model == "agent 1"
+    context = json.loads(call.user)
+    assert (context["contract"], call.model) == ("propose-ext-1", "agent 1")
+    assert "task" not in context
     # How many page images went as links, not the links.
-    kept_document = json.loads(call.user)["document"]
-    assert kept_document["page_images"] == 2 and "structure" not in kept_document
+    assert context["document"]["page_images"] == 2 and "structure" not in context["document"]
     assert json.loads(call.answer) == answer
 
 
@@ -300,13 +305,9 @@ async def test_a_webhook_that_answers_a_contact_with_its_other_names_means_the_c
 ) -> None:
     letter = INVOICE.replace("Stadtwerke Musterstadt GmbH", "Nord Krankenversicherung AG")
     f = await calls(world, ModelCallKind.PROPOSE, text=letter)
-    async with world.uow() as uow:
-        await uow.contacts.add(
-            Contact.create(
-                name="Nord Versicherungsgruppe", now=NOW, aliases=["Nord Krankenversicherung AG"]
-            )
-        )
-        await uow.commit()
+    await world.add(
+        builders.contact("Nord Versicherungsgruppe", aliases=["Nord Krankenversicherung AG"])
+    )
     document = await f.arrive()
     (request,) = f.sent()
     (listed,) = (item for item in body(request)["contacts"] if item["aliases"])
@@ -430,7 +431,7 @@ async def test_a_long_json_number_in_an_extract_answer_is_kept_as_written(world:
     exact: JsonValue = {"amount": "12345678901234567.25", "currency": "EUR"}
     assert values_of(task)[amount.id].value == exact
     await f.run()
-    document = await f.stored(document)
+    document = await f.world.reload(document)
     assert document.fields[amount.id] == Money(Decimal("12345678901234567.25"), "EUR")
 
 
@@ -536,7 +537,7 @@ async def test_the_links_give_the_files_until_the_deadline(world: World) -> None
     await world.documents.delete(Actor(f.admin.id), document.id)
     with pytest.raises(ConflictError):
         await fetch(sent["page_images"][0])
-    world.clock.advance(timedelta(minutes=10))
+    world.clock.advance(ANSWER_WITHIN)
     with pytest.raises(AuthenticationError):
         await fetch(sent["structure"])
 
@@ -566,7 +567,7 @@ async def test_an_answer_that_does_not_fit_is_refused_and_the_document_is_red(
     unfit = proposal()
     del unfit["title"]
     assert await f.answer(request, ok(unfit)) == "the answer: missing title"
-    document = await f.stored(document)
+    document = await f.world.reload(document)
     assert document.lane is Lane.RED
     result = await f.node(document, Node.SIGNAL_LLM)
     assert result.outcome is Outcome.FAILED
@@ -582,9 +583,9 @@ async def test_an_error_or_no_answer_makes_the_document_red(world: World, error:
     if error:
         await f.answer(request, {"status": "error", "reason": "the model is down"})
     else:
-        world.clock.advance(timedelta(minutes=10))
+        world.clock.advance(ANSWER_WITHIN)
         await f.run()
-    document = await f.stored(document)
+    document = await f.world.reload(document)
     assert document.lane is Lane.RED
     result = await f.node(document, Node.SIGNAL_LLM)
     code = ReasonCode.TASK_ERROR if error else ReasonCode.TASK_NO_ANSWER
@@ -645,10 +646,8 @@ async def test_the_pipeline_runs_a_node_anew_at_once_when_asked(world: World) ->
     again = Again()
     pipeline = world.pipeline({Node.SIGNAL_LLM: again})
     received = await pipeline.receive(Actor(owner.id), incoming_pdf(), filename="a.pdf")
-    while await pipeline.run_next_job():
-        pass
-    async with world.uow() as uow:
-        document = await uow.documents.get(received.id)
+    await builders.drain(pipeline)
+    document = await world.reload(received)
     assert again.runs == 2
     assert document.processing.nodes[Node.SIGNAL_LLM].outcome is Outcome.OK
     assert document.lane is Lane.GREEN
@@ -671,7 +670,7 @@ async def test_a_queued_model_call_whose_webhook_went_asks_the_model_again(world
     async with world.uow() as uow:
         (cancelled,) = await uow.tasks.list_for_run(second.id, Node.SIGNAL_LLM, 1)
     assert cancelled.status is TaskStatus.CANCELLED
-    assert (await f.stored(first)).processing.nodes[Node.SIGNAL_LLM].status is (
+    assert (await f.world.reload(first)).processing.nodes[Node.SIGNAL_LLM].status is (
         NodeStatus.DELEGATED
     )
 
@@ -691,18 +690,9 @@ async def test_a_role_that_moved_on_meanwhile_sends_nothing(world: World) -> Non
     webhook = f.webhooks[ModelCallKind.PROPOSE]
     owner = await world.user()
     received = await f.pipeline.receive(Actor(owner.id), incoming_pdf(), filename="a.pdf")
-    async with world.uow() as uow:
-        document = await uow.documents.get(received.id)
-    await world.object_store.put(text_key(document.id), INVOICE.encode(), content_type="text/plain")
-    signal = LlmSignal(
-        world.uow,
-        world.object_store,
-        None,
-        world.clock,
-        builders.CLASSIFICATION,
-        zone=world.zone,
-        desk=world.desk(),
-    )
+    document = await world.reload(received)
+    await world.put_text(document, INVOICE)
+    signal = llm_signal(world, None, desk=world.desk())
     call = await signal.run(document)  # the node reads the role ...
     assert isinstance(call, ExternalCall) and call.context is not None
     await world.webhooks.update(Actor(f.admin.id), webhook.id, model_call=None)  # ... it goes
@@ -732,17 +722,8 @@ async def test_a_run_that_failed_meanwhile_sends_nothing_and_frees_the_queue(
             await uow.documents.update(stored)
             await uow.commit()
     # The node of the third reads it: nothing goes out, and its waiting task frees its place.
-    async with world.uow() as uow:
-        stored = await uow.documents.get(third.id)
-    signal = LlmSignal(
-        world.uow,
-        world.object_store,
-        None,
-        world.clock,
-        builders.CLASSIFICATION,
-        zone=world.zone,
-        desk=world.desk(),
-    )
+    stored = await world.reload(third)
+    signal = llm_signal(world, None, desk=world.desk())
     call = await signal.run(stored)
     assert isinstance(call, ExternalCall)
     async with world.uow() as uow:

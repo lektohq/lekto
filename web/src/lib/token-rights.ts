@@ -112,11 +112,6 @@ export const ROLE_RIGHTS = [
 
 export type RoleRight = (typeof ROLE_RIGHTS)[number];
 
-/** Every right of the areas. */
-export const AREA_RIGHTS: readonly Right[] = AREAS.flatMap(({ rights }) =>
-	rights.map(([right]) => right)
-);
-
 /** Whether `may` lets a user work on any kind of master data (the page "Master data"). */
 export function managesMasterData(may: (right: Right) => boolean): boolean {
 	return MANAGED_KINDS.some(({ create }) => may(create));

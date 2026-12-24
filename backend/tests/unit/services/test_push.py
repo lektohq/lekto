@@ -10,26 +10,24 @@ import pytest
 
 from lekto.adapters.outbound.memory import FakePushSender
 from lekto.adapters.outbound.memory.push import FAKE_PUBLIC_KEY
-from lekto.core.domain.documents import Document, DocumentChanges, RuleReview
+from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.events import ReviewRequired
 from lekto.core.domain.identity import ViaToken
-from lekto.core.domain.ids import RuleId, new_id
 from lekto.core.domain.jobs import Job, JobStatus
 from lekto.core.domain.pipeline import Node
-from lekto.core.domain.proposals import ProposalKind
+from lekto.core.domain.proposals import ProposalKind, ProposalStatus
 from lekto.core.domain.push import PushDevice, PushKind, PushMessage
-from lekto.core.domain.reasons import written
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.users import Role, User
 from lekto.core.ports.push import PushOutcome
 from lekto.core.services import _jobs
 from lekto.core.services import push as push_module
 from lekto.core.services._jobs import JobRunner
-from lekto.core.services._push_queue import PUSH_DELAY, PUSH_JOB
+from lekto.core.services._push_queue import PUSH_DELAY, PUSH_JOB, queue_push
 from lekto.core.services.inbox import in_inbox
 from lekto.core.services.push import PushService
 from tests import builders
-from tests.builders import UNCERTAIN, Returns, incoming
+from tests.builders import UNCERTAIN, Returns
 from tests.contracts.push import AUTH
 from tests.unit.services.support import World
 
@@ -55,8 +53,7 @@ async def waiting(world: World, service: PushService, owner: User) -> Document:
     """A document of `owner` that comes to wait (yellow); the push service hears of it."""
     pipeline = world.pipeline({Node.JUDGE: Returns(UNCERTAIN)})
     content = f"%PDF-1.7 {next(_numbers)}".encode()
-    received = await pipeline.receive(Actor(owner.id), incoming(content), filename="a.pdf")
-    await world.drain(pipeline)
+    received = await world.arrive(owner, content, pipeline=pipeline)
     for event in world.events():
         if isinstance(event, ReviewRequired) and event.document_id == received.id:
             await service.on_event(event)
@@ -67,8 +64,7 @@ async def told(world: World, service: PushService, sender: FakePushSender) -> li
     """Run what is due after the quiet; the messages sent meanwhile."""
     before = len(sender.sent)
     world.clock.advance(PUSH_DELAY)
-    while await service.run_next_job():
-        pass
+    await builders.drain(service)
     return [message for _, message in sender.sent[before:]]
 
 
@@ -94,13 +90,10 @@ async def test_a_green_document_a_rule_puts_up_for_review_is_told_as_waiting(
     service = push(world, sender)
     owner = await world.user()
     await with_device(world, service, owner)
-    received = await world.pipeline().receive(
-        Actor(owner.id), incoming(b"%PDF-1.7 green"), filename="a.pdf"
-    )
-    await world.drain()
+    received = await world.arrive(owner)
     async with world.uow() as uow:
         document = await uow.documents.get(received.id)
-        review = RuleReview(written("check").by_rule("Audit"), RuleId(new_id()), 1, builders.NOW)
+        review = builders.rule_review("check")
         document.ask_review([review], builders.NOW)
         (event,) = [e for e in document.pull_events() if isinstance(e, ReviewRequired)]
         await uow.documents.update(document)
@@ -135,7 +128,7 @@ async def test_nobody_is_told_who_switched_it_off_or_has_no_device(world: World)
     await waiting(world, service, quiet)
     await waiting(world, service, deviceless)
     assert await told(world, service, sender) == []
-    assert [j for j in world.database.jobs.values() if j.kind == PUSH_JOB] == []
+    assert world.jobs_of(PUSH_JOB) == []
 
 
 async def test_a_document_seen_and_deleted_meanwhile_is_not_told(world: World) -> None:
@@ -170,8 +163,7 @@ async def test_a_document_noted_while_the_notification_is_made_is_told_with_it(
     await with_device(world, service, owner)
     await waiting(world, service, owner)
     pipeline = world.pipeline({Node.JUDGE: Returns(UNCERTAIN)})
-    late = await pipeline.receive(Actor(owner.id), incoming(b"%PDF-1.7 late"), filename="b.pdf")
-    await world.drain(pipeline)
+    late = await world.arrive(owner, pipeline=pipeline, filename="b.pdf")
     (event,) = [
         item
         for item in world.events()
@@ -206,11 +198,7 @@ async def test_a_notification_that_fails_runs_again_later(world: World) -> None:
     await with_device(world, service, owner)
     await waiting(world, service, owner)
     assert await told(world, service, sender) != []
-    (job,) = [
-        job
-        for job in world.database.jobs.values()
-        if job.kind == PUSH_JOB and job.payload.get("kind") == PushKind.WAITING.value
-    ]
+    (job,) = world.pushes(PushKind.WAITING)
     assert job.status is JobStatus.QUEUED
     assert job.last_error == "RuntimeError: broken"
 
@@ -222,8 +210,8 @@ async def test_a_given_up_job_reaches_who_manages_the_system_but_not_a_notificat
     admin = await world.user(role=Role.ADMIN)
     await world.user()
     system, intake = await world.user(), await world.user()
-    await world.roles.create(Actor(admin.id), "System", [TokenRight.MANAGE_SYSTEM], [system.id])
-    await world.roles.create(Actor(admin.id), "Intake", [TokenRight.MANAGE_INTAKE], [intake.id])
+    await world.give(admin, system, TokenRight.MANAGE_SYSTEM)
+    await world.give(admin, intake, TokenRight.MANAGE_INTAKE)
     runner = JobRunner(world.uow, world.clock)
 
     async def give_up(kind: str) -> None:
@@ -238,38 +226,39 @@ async def test_a_given_up_job_reaches_who_manages_the_system_but_not_a_notificat
 
     await give_up("logo")
     await give_up(PUSH_JOB)
-    notices = [
-        (j.payload["user_id"], j.payload["kind"], j.payload["params"])
-        for j in world.database.jobs.values()
-        if j.kind == PUSH_JOB and j.payload.get("kind") == "job_failed"
-    ]
-    assert sorted(notices) == sorted(
-        (str(user.id), "job_failed", {"kind": "logo"}) for user in (admin, system)
-    )
+    notices = world.pushes(PushKind.JOB_FAILED)
+    assert [job.payload["params"] for job in notices] == [{"kind": "logo"}] * 2
+    assert {job.payload["user_id"] for job in notices} == {str(admin.id), str(system.id)}
 
 
-async def test_a_notice_names_what_it_is_about(world: World) -> None:
+async def test_a_notice_names_what_it_is_about_to_who_holds_its_right(world: World) -> None:
+    """An admin, or whose role gives the right when it is told; not who holds another."""
     sender = FakePushSender()
     service = push(world, sender)
-    admin = await world.user(role=Role.ADMIN)
-    await with_device(world, service, admin)
+    admin = await world.user("admin", role=Role.ADMIN)
+    intake, system = await world.user("intake"), await world.user("system")
+    await world.give(admin, intake, TokenRight.MANAGE_INTAKE)
+    await world.give(admin, system, TokenRight.MANAGE_SYSTEM)
+    for number, user in enumerate((admin, intake, system)):
+        await with_device(world, service, user, number)
     async with world.uow() as uow:
-        from lekto.core.services._push_queue import queue_push
-
         await queue_push(
             uow,
             world.clock.now(),
-            [admin.id],
+            [admin.id, intake.id, system.id],
             PushKind.MAILBOX_FAILED,
             {"mailbox_id": "m-1", "name": "Rechnungen"},
         )
         await uow.commit()
-    (message,) = await told(world, service, sender)
-    assert (message.kind, message.params, message.url) == (
-        PushKind.MAILBOX_FAILED,
-        {"mailbox_id": "m-1", "name": "Rechnungen"},
-        "/ui/system/mailboxes/m-1",
-    )
+    messages = await told(world, service, sender)
+    assert [(message.kind, message.params, message.url) for message in messages] == [
+        (
+            PushKind.MAILBOX_FAILED,
+            {"mailbox_id": "m-1", "name": "Rechnungen"},
+            "/ui/system/mailboxes/m-1",
+        )
+    ] * 2
+    assert {device.user_id for device, _ in sender.sent} == {admin.id, intake.id}
 
 
 async def test_a_proposal_is_told_to_who_may_still_create_its_kind(world: World) -> None:
@@ -278,20 +267,11 @@ async def test_a_proposal_is_told_to_who_may_still_create_its_kind(world: World)
     sender = FakePushSender()
     service = push(world, sender)
     admin, clerk, kim = await world.user(role=Role.ADMIN), await world.user(), await world.user()
-    role = await world.roles.create(
-        Actor(admin.id), "Types", [TokenRight.MANAGE_DOCUMENT_TYPES_CREATE], [clerk.id]
-    )
+    role = await world.give(admin, clerk, TokenRight.MANAGE_DOCUMENT_TYPES_CREATE)
     for user in (admin, clerk):
         await with_device(world, service, user)
-    space = await world.personal_space(kim)
-    document = builders.run_pipeline(builders.document(kim, space))
-    async with world.uow() as uow:
-        await uow.documents.add(document)
-        await uow.commit()
-    other = builders.run_pipeline(builders.document(kim, space))
-    async with world.uow() as uow:
-        await uow.documents.add(other)
-        await uow.commit()
+    document = await world.stored(kim)
+    other = await world.stored(kim)
     ticket = ProposalKind.DOCUMENT_TYPE, "Ticket"
     await world.proposals.propose(Actor(kim.id), document.id, *ticket)
     await world.proposals.propose(Actor(kim.id), other.id, *ticket)
@@ -305,7 +285,7 @@ async def test_a_proposal_is_told_to_who_may_still_create_its_kind(world: World)
         ("Fare", 1),
         ("Ticket", 2),
     ]
-    assert fare.proposal.status.value == "open"
+    assert fare.proposal.status is ProposalStatus.OPEN
     assert {message.url for message in messages} == {"/ui/admin/master-data?tab=proposals"}
     assert {message.params["by"] for message in messages} == {kim.label}
     # Neither replaces the other, on the device or at the push service.
@@ -328,11 +308,7 @@ async def test_a_proposal_without_titles_names_neither_the_name_nor_its_proposer
     await service.set_preferences(
         Actor(admin.id), kinds=frozenset({PushKind.PROPOSALS}), titles=False
     )
-    space = await world.personal_space(kim)
-    document = builders.run_pipeline(builders.document(kim, space))
-    async with world.uow() as uow:
-        await uow.documents.add(document)
-        await uow.commit()
+    document = await world.stored(kim)
     proposed = await world.proposals.propose(
         Actor(kim.id), document.id, ProposalKind.CONTACT, "Praxis Muster"
     )

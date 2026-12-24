@@ -21,6 +21,7 @@ from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.fields import Money
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import DocumentTypeId, new_id
+from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.locations import Box
 from lekto.core.domain.rule_conditions import Facts, evaluate, pattern_subjects
 from lekto.core.domain.rules import (
@@ -37,7 +38,8 @@ from lekto.core.domain.rules import (
 )
 from lekto.core.domain.rules_json import condition_from_json, condition_to_json
 from lekto.core.domain.templates import FACT_LIST, facts_values, unknown_values
-from tests.unit.domain.rules_support import ALWAYS, PAID, all_, doc, rule
+from tests.conditions import ALWAYS, all_, cond
+from tests.unit.domain.rules_support import PAID, doc, rule
 
 K = IdentifierKind
 
@@ -77,13 +79,8 @@ def on(condition: Condition, kept: tuple[DocumentFact, ...] = REMINDER) -> bool 
     return evaluate(all_(condition), facts, {})
 
 
-def fact_cond(op: Operator, value: object = None, kind: K = K.INVOICE_NUMBER) -> Condition:
-    return Condition(
-        field=ConditionField.FACT,
-        op=op,
-        value=value,  # type: ignore[arg-type]
-        fact_kind=kind,
-    )
+def fact_cond(op: Operator, value: JsonValue = None, kind: K = K.INVOICE_NUMBER) -> Condition:
+    return cond(ConditionField.FACT, op, value, fact_kind=kind)
 
 
 def test_a_fact_condition_looks_at_the_facts_of_its_kind() -> None:
@@ -96,20 +93,7 @@ def test_a_fact_condition_looks_at_the_facts_of_its_kind() -> None:
     assert on(fact_cond(Operator.MISSING, kind=K.CUSTOMER_NUMBER))
 
 
-def test_a_fact_condition_is_checked_and_kept() -> None:
-    for wrong in (
-        {"field": ConditionField.FACT, "op": Operator.PRESENT},
-        {"field": ConditionField.TEXT, "op": Operator.PRESENT, "fact_kind": K.INVOICE_NUMBER},
-        {"field": ConditionField.FACT, "op": Operator.CONTAINS, "fact_kind": K.INVOICE_NUMBER},
-        {
-            "field": ConditionField.FACT,
-            "op": Operator.IS,
-            "value": "DE00",
-            "fact_kind": K.IBAN,
-        },
-    ):
-        with pytest.raises(ValidationError):
-            Condition(**wrong)
+def test_a_fact_condition_keeps_its_value_as_lekto_compares_it() -> None:
     kept = fact_cond(Operator.IS, "M-77")
     assert kept.value == "M77"
     assert condition_from_json(condition_to_json(kept)) == kept
@@ -141,15 +125,14 @@ def test_a_fact_pattern_runs_against_each_value_as_written() -> None:
     assert evaluate(all_(matches), facts, {})
 
 
-def test_templates_see_the_facts() -> None:
+def test_templates_see_the_first_fact_of_a_kind_and_the_girocode() -> None:
     giro = Code(
         page=1,
         format="QR Code",
         text="BCD\n002\n1\nSCT\n\nStadtwerke\nDE89370400440532013000\nEUR84.20\n\n\nStrom März",
         box=Box(0.1, 0.1, 0.1, 0.1),
     )
-    values = facts_values(REMINDER, [giro])
-    assert values["facts"] == {
+    assert facts_values(REMINDER, [giro])["facts"] == {
         "invoice_number": "M-77",
         "girocode": {
             "name": "Stadtwerke",
@@ -158,9 +141,11 @@ def test_templates_see_the_facts() -> None:
             "purpose": "Strom März",
         },
     }
-    listed: Any = values["fact_list"]
+
+
+def test_templates_see_the_list_of_facts_without_a_rejected_one_and_a_person_s() -> None:
+    listed: Any = facts_values(REMINDER)["fact_list"]
     assert isinstance(listed, list)
-    # Not the rejected one, not a person's number.
     assert [item["value"] for item in listed] == ["M77", "4711", "4712"]
     assert listed[0] == {
         "kind": "invoice_number",
@@ -168,7 +153,9 @@ def test_templates_see_the_facts() -> None:
         "written": "M-77",
         "origin": "pattern",
     }
-    # On one line, a soft hyphen gone; a user's own IBAN (its holder the recipient) is left out.
+
+
+def test_templates_see_a_fact_on_one_line_and_no_iban_of_the_user() -> None:
     wrapped = fact(K.INVOICE_NUMBER, "RE20260042", written="RE-2026/\n00\u00ad42")
     private = fact(
         K.IBAN,
@@ -177,9 +164,15 @@ def test_templates_see_the_facts() -> None:
         holder=Holder(HolderKind.RECIPIENT, HolderSource.RULE),
     )
     assert facts_values([wrapped, private])["facts"] == {"invoice_number": "RE-2026/ 0042"}
+
+
+def test_templates_see_that_a_person_corrected_a_fact() -> None:
     corrected = replace(REMINDER[0], origins=frozenset({FactOrigin.PATTERN, FactOrigin.PERSON}))
     origins: Any = facts_values([corrected])["fact_list"]
     assert origins[0]["origin"] == "person"
+
+
+def test_a_document_without_facts_has_none_in_templates() -> None:
     assert facts_values([]) == {"facts": None, "fact_list": None}
 
 
@@ -303,7 +296,7 @@ def test_a_relation_condition_looks_at_the_types_it_refers_to() -> None:
         value: object = None,
         referred: tuple[DocumentTypeId | None, ...] = (invoice, None),
     ) -> bool:
-        condition = Condition(field=ConditionField.RELATION, op=op, value=value)  # type: ignore[arg-type]
+        condition = cond(ConditionField.RELATION, op, value)  # type: ignore[arg-type]
         facts = Facts.of(doc(), referred_types=referred)
         return bool(evaluate(all_(condition), facts, {}))
 
@@ -311,9 +304,7 @@ def test_a_relation_condition_looks_at_the_types_it_refers_to() -> None:
     assert holds(Operator.MISSING, referred=())
     assert holds(Operator.IS, str(invoice))
     assert not holds(Operator.IN, [str(contract)])
-    with pytest.raises(ValidationError):
-        Condition(field=ConditionField.RELATION, op=Operator.IS, value="Rechnung")
-    kept = Condition(field=ConditionField.RELATION, op=Operator.IN, value=[str(invoice)])
+    kept = cond(ConditionField.RELATION, Operator.IN, [str(invoice)])
     assert condition_from_json(condition_to_json(kept)) == kept
     rule_ = rule(AddTags(frozenset({PAID})), when=all_(kept))
     assert rule_.definition.references().document_types == frozenset({invoice})

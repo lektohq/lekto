@@ -5,7 +5,7 @@
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import ScanText from '@lucide/svelte/icons/scan-text';
 	import { goto } from '$app/navigation';
-	import { BASE } from '#lib/base.ts';
+	import { systemHref } from '#lib/addresses.ts';
 	import { cardVariants } from '#lib/components/ui/card/index.ts';
 	import { cn } from '#lib/utils.ts';
 	import ChoiceCard from '#lib/components/ChoiceCard.svelte';
@@ -43,7 +43,6 @@
 	type Switched = components['schemas']['FieldSwitchOut'];
 
 	/** The longest template of a field (the API's). */
-	const MAX_TEMPLATE = 4000;
 
 	/** Where a field's value comes from, as the choice offers it. */
 	const ORIGINS = [
@@ -325,7 +324,7 @@
 				label: m.rule_apply_jobs(),
 				onClick: () => {
 					open = false;
-					void goto(`${BASE}/system?tab=jobs`);
+					void goto(systemHref('jobs'));
 				}
 			}
 		});
@@ -428,7 +427,7 @@
 						id="field-def-template"
 						bind:value={template}
 						label={m.field_def_template_label()}
-						maxlength={MAX_TEMPLATE}
+						maxlength={MASTER_LIMITS.template}
 						purpose="field"
 						{target}
 						types={typeKeys}
@@ -477,7 +476,7 @@
 				</Field.Field>
 			{/if}
 			{#if wasTemplate && assignment !== 'template'}
-				<Alert.Root variant="note" role="note">
+				<Alert.Root variant="note">
 					<Alert.Description>
 						{valued === 1
 							? m.field_left_template_one()

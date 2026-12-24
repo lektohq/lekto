@@ -2,7 +2,7 @@
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
-	import { BASE } from '#lib/base.ts';
+	import { systemHref } from '#lib/addresses.ts';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
 	import ChannelLines from '#lib/components/system/ChannelLines.svelte';
@@ -45,7 +45,7 @@
 	} = $props();
 </script>
 
-<PageHeader {title} back={{ href: `${BASE}/system?tab=intake`, label: m.system_tab_intake() }}>
+<PageHeader {title} back={{ href: systemHref('intake'), label: m.system_tab_intake() }}>
 	{#snippet actions()}
 		{#if channel}
 			<Button variant="outline" onclick={onedit}>

@@ -3,6 +3,7 @@
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import { LineChart, Spline } from 'layerchart';
 	import { onMount, untrack } from 'svelte';
+	import { Progress } from '#lib/components/ui/progress/index.ts';
 	import { latest } from '#lib/latest.ts';
 	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api/client.ts';
@@ -10,9 +11,10 @@
 	import { ApiError } from '#lib/api/problem.ts';
 	import type { components } from '#lib/api/schema.ts';
 	import { fieldLabel } from '#lib/describe.ts';
+	import Meter from '#lib/components/Meter.svelte';
+	import PanelState from '#lib/components/PanelState.svelte';
 	import StatTile from '#lib/components/StatTile.svelte';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import * as Chart from '#lib/components/ui/chart/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { describeError } from '#lib/errors.ts';
@@ -21,13 +23,13 @@
 	import { NODE_LABELS } from '#lib/node-labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { session } from '#lib/session.svelte.ts';
+	import { SIGNAL_NODES } from '#lib/signals.ts';
 	import { cn } from '#lib/utils.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
 	import * as Table from '#lib/components/ui/table/index.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Separator } from '#lib/components/ui/separator/index.ts';
-	import Loading from '#lib/components/Loading.svelte';
 	import { type DecidedVia, viaQuery } from '#lib/decided-via.ts';
 	import DecidedViaChoice from '#lib/components/system/DecidedViaChoice.svelte';
 
@@ -40,7 +42,6 @@
 	type Signals = components['schemas']['SignalsOut'];
 	type Node = components['schemas']['Node'];
 
-	const SIGNALS: Node[] = ['signal_llm', 'signal_classifier', 'signal_neighbours', 'signal_facts'];
 	const FIELDS = ['contact', 'document_type', 'topic', 'space', 'document_date'];
 	const chartConfig = {
 		contact: { label: m.field_contact(), color: 'var(--primary)' },
@@ -197,12 +198,12 @@
 		};
 		const best = Object.fromEntries(
 			FIELDS.map((field) => {
-				const shares = SIGNALS.map((signal) => rate(signal, field)?.share ?? -1);
+				const shares = SIGNAL_NODES.map((signal) => rate(signal, field)?.share ?? -1);
 				const top = Math.max(...shares);
-				return [field, top >= 0 ? SIGNALS[shares.indexOf(top)] : null];
+				return [field, top >= 0 ? SIGNAL_NODES[shares.indexOf(top)] : null];
 			})
 		);
-		return SIGNALS.map((signal) => ({
+		return SIGNAL_NODES.map((signal) => ({
 			signal,
 			cells: FIELDS.map((field) => ({
 				field,
@@ -216,16 +217,12 @@
 
 <div class="flex flex-col gap-6">
 	<!-- A failed reload: said above what was read before, which stays (web/DESIGN.md, "States"). -->
-	{#if problem && status && !unavailable}
-		<LoadProblem {problem} onretry={load} />
+	{#if !unavailable}
+		<PanelState {problem} loading={!status} onretry={load} />
 	{/if}
 	{#if unavailable}
 		<p class="text-muted-foreground">{m.classifier_not_configured()}</p>
-	{:else if problem && !status}
-		<LoadProblem {problem} onretry={load} />
-	{:else if !status}
-		<Loading />
-	{:else}
+	{:else if status}
 		<div class="flex flex-wrap gap-6">
 			<Card.Root as="section" size="lg" class="flex min-w-0 flex-[2_1_560px] flex-col gap-[18px]">
 				<div class="flex flex-wrap items-start justify-between gap-3">
@@ -289,19 +286,7 @@
 							{#each [[m.field_contact(), accuracy.contact], [m.field_document_type(), accuracy.document_type]] as const as [label, value] (label)}
 								<div class="grid grid-cols-[120px_1fr_48px] items-center gap-3">
 									<span class="text-meta">{label}</span>
-									<div
-										role="progressbar"
-										aria-label={label}
-										aria-valuemin={0}
-										aria-valuemax={100}
-										aria-valuenow={Math.round((value ?? 0) * 100)}
-										class="h-2.5 overflow-hidden rounded-full bg-muted"
-									>
-										<div
-											class="h-full rounded-full bg-primary"
-											style:width="{(value ?? 0) * 100}%"
-										></div>
-									</div>
+									<Meter value={value ?? 0} {label} />
 									<span class="text-right font-semibold tabular-nums">{percent(value)}</span>
 								</div>
 							{/each}
@@ -332,19 +317,12 @@
 						{m.classifier_next_of({ needed: formatNumber(needed) })}
 					</span>
 				</div>
-				<div
-					role="progressbar"
+				<Progress
+					value={Math.min(done, needed)}
+					max={Math.max(1, needed)}
 					aria-label={m.classifier_next_label()}
-					aria-valuemin={0}
-					aria-valuemax={needed}
-					aria-valuenow={Math.min(done, needed)}
-					class="h-2.5 overflow-hidden rounded-full bg-muted"
-				>
-					<div
-						class="h-full rounded-full bg-primary"
-						style:width="{Math.min(100, (100 * done) / Math.max(1, needed))}%"
-					></div>
-				</div>
+					class="h-2.5"
+				/>
 				<span class="text-meta text-muted-foreground">
 					{status.model
 						? m.classifier_next_text({ number: status.model.number })
@@ -505,12 +483,7 @@
 															</Badge>
 														{/if}
 													</span>
-													<div class="h-1.5 overflow-hidden rounded-full bg-muted">
-														<div
-															class="h-full rounded-full bg-primary"
-															style:width="{cell.rate.share * 100}%"
-														></div>
-													</div>
+													<Meter value={cell.rate.share} size="sm" />
 													<span class="text-xs text-muted-foreground">
 														{m.classifier_signal_of({
 															count: formatNumber(cell.rate.named),

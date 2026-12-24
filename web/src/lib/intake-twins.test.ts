@@ -10,8 +10,8 @@ import { folderOf, mailboxOf } from '#lib/testing/system.ts';
 import { saveErrorsAt, type Places } from '#lib/rules/errors.ts';
 import { LIMITS } from '#lib/rules/model.ts';
 import { newGroup, TREE_LIMITS, type TreeCondition, type TreeGroup } from '#lib/rules/tree.ts';
-import { problemOf } from '#lib/testing/api.ts';
-import { spaceOf } from '#lib/testing/master-data.ts';
+import { refusal } from '#lib/testing/api.ts';
+import { spaceOf, memberOf } from '#lib/testing/master-data.ts';
 import { FOLDER_FIELD_OPERATORS, type FolderField } from './folder-fields.ts';
 import {
 	noteOf as folderNoteOf,
@@ -27,7 +27,6 @@ import {
 	actionTexts as folderActionTexts,
 	canAddCondition as folderCanAddCondition,
 	canAddGroup as folderCanAddGroup,
-	complete as folderComplete,
 	conditionText as folderConditionText,
 	createBody as folderCreateBody,
 	dryRunBody as folderDryRunBody,
@@ -55,7 +54,6 @@ import {
 	actionTexts as mailActionTexts,
 	canAddCondition as mailCanAddCondition,
 	canAddGroup as mailCanAddGroup,
-	complete as mailComplete,
 	conditionText as mailConditionText,
 	createBody as mailCreateBody,
 	dryRunBody as mailDryRunBody,
@@ -200,16 +198,16 @@ const RULE_CHANNELS: RuleChannel[] = [
 ];
 
 describe.each(RULE_CHANNELS)('a $name rule', (channel) => {
-	const member = (role: 'edit' | 'view') =>
+	const member = (role: 'edit' | 'read') =>
 		spaceOf({
 			id: 's1',
 			name: 'Haushalt',
-			members: [{ user_id: 'u1', role } as never]
+			members: [memberOf('u1', { role })]
 		}) as unknown as Spaces extends readonly (infer S)[] | undefined ? S : never;
 
 	it.each([
 		{ label: 'a space the person edits', spaceId: 's1', role: 'edit', refused: false },
-		{ label: 'a space the person only views', spaceId: 's1', role: 'view', refused: true },
+		{ label: 'a space the person only reads', spaceId: 's1', role: 'read', refused: true },
 		{ label: 'a space that is not there', spaceId: 'gone', role: 'edit', refused: true }
 	] as const)('wants $label', ({ spaceId, role, refused }) => {
 		const problems = channel.validate(spaceId, [member(role)]);
@@ -218,7 +216,7 @@ describe.each(RULE_CHANNELS)('a $name rule', (channel) => {
 
 	it('puts what the API refuses next to the field or the condition it names', () => {
 		const { places, keys } = channel.places();
-		const refused = (detail: string) => new ApiError(422, problemOf(422, { detail }), null);
+		const refused = (detail: string) => refusal(422, { detail });
 		expect(
 			saveErrorsAt(
 				refused("conditions.all[0]: 'present' takes no value; user_id: no such active user"),
@@ -264,7 +262,6 @@ interface FormChannel {
 	showSpace: (form: Form, shown: boolean) => void;
 	newCondition: () => TreeCondition & { value: string };
 	validate: (form: Form, spaces?: Spaces) => Record<string, string>;
-	complete: (form: Form) => boolean;
 	canAddCondition: (form: Form) => boolean;
 	canAddGroup: (form: Form, group: Form['conditions']) => boolean;
 	createBody: (form: Form) => Record<string, unknown>;
@@ -293,7 +290,6 @@ const FORM_CHANNELS: FormChannel[] = [
 		},
 		newCondition: () => mailNewCondition(),
 		validate: (form, spaces) => mailValidate(asMail(form), spaces),
-		complete: (form) => mailComplete(asMail(form)),
 		canAddCondition: (form) => mailCanAddCondition(asMail(form)),
 		canAddGroup: (form, group) => mailCanAddGroup(asMail(form), group as never),
 		createBody: (form) => mailCreateBody(asMail(form)),
@@ -317,7 +313,6 @@ const FORM_CHANNELS: FormChannel[] = [
 		},
 		newCondition: () => folderNewCondition(),
 		validate: (form, spaces) => folderValidate(asFolder(form), spaces),
-		complete: (form) => folderComplete(asFolder(form)),
 		canAddCondition: (form) => folderCanAddCondition(asFolder(form)),
 		canAddGroup: (form, group) => folderCanAddGroup(asFolder(form), group as never),
 		createBody: (form) => folderCreateBody(asFolder(form)),
@@ -361,26 +356,25 @@ describe.each(FORM_CHANNELS)('the form of a $name rule', (channel) => {
 		}
 	});
 
-	it('refuses an empty group, takes an empty root, and is complete without a problem', () => {
+	it('refuses an empty group and a missing name, and takes an empty root', () => {
 		const form = channel.formOf(true);
-		expect(channel.complete(form)).toBe(true);
+		expect(channel.validate(form)).toEqual({});
 		const group = newGroup<TreeCondition & { value: string }>('any', []);
 		form.conditions.items.push(group);
 		expect(channel.validate(form)).toEqual({ [group.key]: m.rule_error_group_empty() });
-		expect(channel.complete(form)).toBe(false);
 		form.conditions.items = [];
-		expect(channel.complete(form)).toBe(true);
+		expect(channel.validate(form)).toEqual({});
 		form.name = '';
-		expect(channel.complete(form)).toBe(false);
+		expect(channel.validate(form)).not.toEqual({});
 	});
 
 	it('checks the space only where it was added and the spaces are known', () => {
 		const form = channel.formOf(true);
-		const viewed = spaceOf({ id: 's1', members: [{ user_id: 'u1', role: 'view' } as never] });
+		const reading = spaceOf({ id: 's1', members: [memberOf('u1', { role: 'read' })] });
 		expect(channel.validate(form).space).toBeUndefined();
-		expect(channel.validate(form, [viewed as never]).space).toBe(m.rule_error_choose());
+		expect(channel.validate(form, [reading]).space).toBe(m.rule_error_choose());
 		channel.showSpace(form, false);
-		expect(channel.validate(form, [viewed as never]).space).toBeUndefined();
+		expect(channel.validate(form, [reading]).space).toBeUndefined();
 	});
 
 	it('adds conditions and groups within the limits of the tree', () => {

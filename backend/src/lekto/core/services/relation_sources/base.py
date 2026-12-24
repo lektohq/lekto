@@ -11,7 +11,7 @@ from datetime import date, datetime
 from typing import ClassVar, Protocol
 from zoneinfo import ZoneInfo
 
-from lekto.core.domain.document_facts import DocumentFact, FactCriterion, FactState, HolderKind
+from lekto.core.domain.document_facts import DocumentFact, FactCriterion, HolderKind
 from lekto.core.domain.documents import Document
 from lekto.core.domain.identifiers import PERSON_ONLY_KINDS, TARGET_KINDS, IdentifierKind
 from lekto.core.domain.ids import DocumentId, DocumentTypeId
@@ -64,11 +64,7 @@ class Source(Protocol):
 
 async def kept(uow: UnitOfWork, document: DocumentId) -> list[DocumentFact]:
     """The document's facts no person rejected."""
-    return [
-        fact
-        for fact in await uow.document_facts.of_document(document)
-        if fact.state is not FactState.REJECTED
-    ]
+    return [fact for fact in await uow.document_facts.of_document(document) if fact.counts]
 
 
 async def kept_of(
@@ -76,10 +72,7 @@ async def kept_of(
 ) -> dict[DocumentId, list[DocumentFact]]:
     """`kept` for each of `documents` at once; one without facts has none."""
     facts = await uow.document_facts.of_documents([item.id for item in documents])
-    return {
-        item.id: [fact for fact in facts.get(item.id, []) if fact.state is not FactState.REJECTED]
-        for item in documents
-    }
+    return {item.id: [fact for fact in facts.get(item.id, []) if fact.counts] for item in documents}
 
 
 def fits(document: Document, other: Document) -> bool | None:

@@ -61,14 +61,12 @@ OpenAI-compatible model endpoint, local with Ollama or in the cloud, or Anthropi
 
 [docs.lekto.dev](https://docs.lekto.dev/) describes the latest release:
 
-| Section | Pages |
-| --- | --- |
-| [Get started](https://docs.lekto.dev/start/install/) | install, choose a setup, the language model, a reverse proxy, users and sign-in |
-| [Run Lekto](https://docs.lekto.dev/run/container/) | the container, the network, backup and restore, updating, the commands |
-| [Move from Paperless-ngx](https://docs.lekto.dev/migration/) | the migration, its plan and what comes after |
-| [Use Lekto](https://docs.lekto.dev/use/spaces/) | spaces, documents, adding, processing, deciding, the inbox, master data, relations, rules, search, notifications, the system page |
-| [Connect](https://docs.lekto.dev/connect/rest-api/) | the REST API, API tokens, webhooks, tasks, the MCP server, the clients |
-| [Reference](https://docs.lekto.dev/reference/configuration/) | the configuration and the templates |
+- [Get started](https://docs.lekto.dev/start/install/): install Lekto and set it up
+- [Run Lekto](https://docs.lekto.dev/run/container/): operate, back up and update it
+- [Move from Paperless-ngx](https://docs.lekto.dev/migration/)
+- [Use Lekto](https://docs.lekto.dev/use/spaces/): the web UI
+- [Connect](https://docs.lekto.dev/connect/rest-api/): the REST API, webhooks, MCP and the clients
+- [Reference](https://docs.lekto.dev/reference/configuration/): the configuration and the templates
 
 ## Development
 

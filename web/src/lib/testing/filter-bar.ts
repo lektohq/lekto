@@ -10,29 +10,12 @@ import type { components } from '#lib/api/schema.ts';
 import FilterPanel from '#lib/components/FilterPanel.svelte';
 import { NO_FILTERS, type Filters } from '#lib/filters.ts';
 import { formatDate } from '#lib/i18n.ts';
-import type { Tag } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { lookupOf } from '#lib/testing/master-data.ts';
+import { fakeApi } from '#lib/testing/api.ts';
+import { fieldOf, lookupOf, tagAt } from '#lib/testing/master-data.ts';
+import { choose } from '#lib/testing/select.ts';
 
 export type Facets = components['schemas']['DocumentFacetsOut'];
-
-export function tag(
-	id: string,
-	path: string[],
-	scope: string,
-	color: string | null = null,
-	parent: string | null = null
-) {
-	return {
-		id,
-		name: path[path.length - 1],
-		path,
-		scope,
-		color,
-		parent_id: parent,
-		shown: true
-	} as unknown as Tag;
-}
 
 export const lookup = lookupOf({
 	contacts: ['Nord', 'Süd', 'Ost', 'West', 'Mitte', 'Hafen', 'Bahn', 'Post'].map((name) => ({
@@ -45,12 +28,12 @@ export const lookup = lookupOf({
 		{ id: 'k2', name: 'Brief', group_ids: [] }
 	],
 	tags: [
-		tag('t1', ['Steuer'], 'document', 'amber'),
-		tag('t2', ['Steuer', 'Lohn'], 'document', null, 't1'),
-		tag('g1', ['Versorger'], 'contact', 'blue'),
-		tag('g1a', ['Versorger', 'Wasser'], 'contact', null, 'g1'),
-		tag('g2', ['Finanzen'], 'document_type'),
-		tag('p1', ['Wohnung'], 'topic')
+		tagAt('t1', ['Steuer'], null, { color: 'amber' }),
+		tagAt('t2', ['Steuer', 'Lohn'], 't1'),
+		tagAt('g1', ['Versorger'], null, { scope: 'contact', color: 'blue' }),
+		tagAt('g1a', ['Versorger', 'Wasser'], 'g1', { scope: 'contact' }),
+		tagAt('g2', ['Finanzen'], null, { scope: 'document_type' }),
+		tagAt('p1', ['Wohnung'], null, { scope: 'topic' })
 	],
 	fields: [],
 	spaces: [],
@@ -83,6 +66,8 @@ export const facets: Facets = {
 	undated: 2
 };
 
+/** The filter panel with the master data and counts from above: what it told its page, and what
+ * `render` gives. */
 export function panel(
 	filters: Filters = NO_FILTERS,
 	showCounts = true,
@@ -96,8 +81,43 @@ export function panel(
 	} = {}
 ) {
 	const onchange = vi.fn<(filters: Filters) => void>();
-	render(FilterPanel, { filters, lookup, facets, showCounts, onchange, ...extra });
-	return onchange;
+	const shown = render(FilterPanel, { filters, lookup, facets, showCounts, onchange, ...extra });
+	return { onchange, ...shown };
+}
+
+/** The master data with one field more, "Zähler", to ask for in a condition. */
+export const withCounter = {
+	...lookup,
+	fields: [fieldOf({ id: 'f2', name: 'Zähler', key: 'zaehler' })]
+};
+
+/** Fills the empty condition of `conditions` (the dialog of the conditions): whether a document
+ * has a value for "Zähler". */
+export async function completeCondition(
+	user: ReturnType<typeof userEvent.setup>,
+	conditions: HTMLElement
+) {
+	await choose(user, within(conditions).getByLabelText(m.rule_condition_field()), 'Zähler');
+	await choose(user, within(conditions).getByLabelText(m.rule_condition_operator()), 'present');
+}
+
+/** The API that seals conditions, by the references `r1`, `r2` and so on: gives what it was asked
+ * to seal. `before` runs ahead of each answer, with how many were asked for (the `route` of `held`
+ * keeps one back). */
+export function sealing(before: (asked: number) => unknown = () => null): unknown[] {
+	const sealed: unknown[] = [];
+	vi.stubGlobal(
+		'fetch',
+		fakeApi({
+			'POST /api/v1/documents/conditions': async (request) => {
+				const { conditions } = (await request.json()) as { conditions: unknown };
+				const asked = sealed.push(conditions);
+				await before(asked);
+				return { ref: `r${asked}`, conditions };
+			}
+		})
+	);
+	return sealed;
 }
 
 /** The row of a kind, or the period, by its name. */

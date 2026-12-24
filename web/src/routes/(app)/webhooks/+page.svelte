@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { NEW_WEBHOOK, webhookEditHref, webhookHref } from '#lib/addresses.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { switchedOffFailing } from '#lib/webhooks.ts';
 	import Plus from '@lucide/svelte/icons/plus';
@@ -6,8 +7,9 @@
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
-	import { BASE } from '#lib/base.ts';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
+	import ListRow from '#lib/components/ListRow.svelte';
+	import WebhookMarks from '#lib/components/WebhookMarks.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import EditButton from '#lib/components/EditButton.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
@@ -22,7 +24,6 @@
 	import { cn } from '#lib/utils.ts';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
 	import PresetNewMenu from '#lib/components/presets/PresetNewMenu.svelte';
-	import * as Card from '#lib/components/ui/card/index.ts';
 	import Loading from '#lib/components/Loading.svelte';
 
 	type Webhook = components['schemas']['WebhookOut'];
@@ -63,7 +64,7 @@
 		{#snippet actions()}
 			<PresetNewMenu
 				label={m.webhook_new()}
-				href="{BASE}/webhooks/new"
+				href={NEW_WEBHOOK}
 				kind="webhook"
 				title={m.preset_import_webhooks()}
 				onimported={() => void load()}
@@ -79,7 +80,7 @@
 		<EmptyNote>
 			{m.webhook_none()}
 			{#snippet action()}
-				<a href="{BASE}/webhooks/new" class={cn(buttonVariants({ variant: 'outline' }))}>
+				<a href={NEW_WEBHOOK} class={cn(buttonVariants({ variant: 'outline' }))}>
 					<Plus aria-hidden="true" />
 					{m.webhook_new()}
 				</a>
@@ -88,51 +89,35 @@
 	{:else}
 		<ul class="flex flex-col gap-2">
 			{#each hooks as hook (hook.id)}
-				<!-- The name's link takes the whole row; the switch and the pencil stand above it. -->
-				<Card.Root as="li" size="row" class="relative flex flex-wrap items-center gap-3">
-					<div class="flex min-w-0 flex-1 flex-col gap-1">
-						<span class="flex flex-wrap items-center gap-2">
-							<a
-								href="{BASE}/webhooks/{hook.id}"
-								class="truncate font-medium after:absolute after:inset-0 hover:underline"
-							>
-								{hook.name}
-							</a>
-							{#if !hook.signed}
-								<Badge variant="yellow">{m.webhook_unsigned()}</Badge>
-							{/if}
-							{#if hook.model_call}
-								<Badge variant="note">
-									{hook.model_call.kind === 'propose'
-										? m.webhook_model_call_propose()
-										: m.webhook_model_call_extract()}
-								</Badge>
-							{/if}
-							{#if session.isAdmin && hook.owner_id !== session.user?.id}
-								<Badge variant="outline">{ownerName(hook.owner_id)}</Badge>
-							{/if}
-						</span>
+				<ListRow name={hook.name} href={webhookHref(hook.id)}>
+					{#snippet badges()}
+						<WebhookMarks webhook={hook} />
+						{#if session.isAdmin && hook.owner_id !== session.user?.id}
+							<Badge variant="outline">{ownerName(hook.owner_id)}</Badge>
+						{/if}
+					{/snippet}
+					{#snippet lines()}
 						<span class="truncate font-mono text-sm text-muted-foreground">{hook.url}</span>
 						{#if switchedOffFailing(hook)}
 							<span class="text-sm text-destructive">
 								{m.webhook_failing({ count: formatNumber(hook.failed_streak) })}
 							</span>
 						{/if}
-					</div>
-					<Switch
-						class="relative z-10"
-						bind:checked={() => hook.active, (active) => switchOne(hook, active)}
-						disabled={busy === hook.id}
-						aria-label={hook.active
-							? m.webhook_switch_off({ name: hook.name })
-							: m.webhook_switch_on({ name: hook.name })}
-					/>
-					<EditButton
-						class="relative z-10"
-						label={m.webhook_edit_named({ name: hook.name })}
-						href="{BASE}/webhooks/{hook.id}/edit"
-					/>
-				</Card.Root>
+					{/snippet}
+					{#snippet controls()}
+						<Switch
+							bind:checked={() => hook.active, (active) => switchOne(hook, active)}
+							disabled={busy === hook.id}
+							aria-label={hook.active
+								? m.webhook_switch_off({ name: hook.name })
+								: m.webhook_switch_on({ name: hook.name })}
+						/>
+						<EditButton
+							label={m.webhook_edit_named({ name: hook.name })}
+							href={webhookEditHref(hook.id)}
+						/>
+					{/snippet}
+				</ListRow>
 			{/each}
 		</ul>
 	{/if}

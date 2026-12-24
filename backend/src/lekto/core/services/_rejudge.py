@@ -25,9 +25,10 @@ from typing import Self
 from uuid import UUID
 
 from lekto.core.domain.classification import CONTACT, DOCUMENT_TYPE, CheckField, FieldCheck
-from lekto.core.domain.document_facts import DocumentFact, FactState
+from lekto.core.domain.document_facts import DocumentFact
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, Key, matches
 from lekto.core.domain.ids import DocumentId
+from lekto.core.domain.jobs import optional_id, payload_id
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.names import best_match
 from lekto.core.domain.pipeline import REJUDGE, NodeResult, NodeRun, Outcome
@@ -84,12 +85,12 @@ class RejudgeJob:
             if not isinstance(item, list) or len(item) != 2:
                 raise TypeError(f"identifier {item!r}")
             keys.append((IdentifierKind(str(item[0])), str(item[1])))
-        spared = payload.get("spared")
+        spared = optional_id(payload, "spared")
         return cls(
             field=CheckField(str(payload["field"])),
-            id=UUID(str(payload["id"])),
+            id=payload_id(payload, "id"),
             names=tuple(str(name) for name in names),
-            spared=None if spared is None else DocumentId(UUID(str(spared))),
+            spared=None if spared is None else DocumentId(spared),
             identifiers=tuple(keys),
         )
 
@@ -167,7 +168,7 @@ def shows(facts: Iterable[DocumentFact], identifiers: Sequence[Identifier]) -> b
     (`identifiers.matches`: a domain also stands for its subdomains, a customer number for the
     contract number of its value); a fact a person rejected is none."""
     return any(
-        fact.state is not FactState.REJECTED and matches(identifier, (fact.kind, fact.value))
+        fact.counts and matches(identifier, (fact.kind, fact.value))
         for fact in facts
         for identifier in identifiers
     )

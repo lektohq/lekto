@@ -6,7 +6,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 import asyncio
 import itertools
 from collections.abc import Sequence
-from contextlib import AsyncExitStack
+from contextlib import AbstractAsyncContextManager, AsyncExitStack
 from datetime import date, timedelta
 from typing import Any
 from uuid import UUID
@@ -19,30 +19,76 @@ from lekto.adapters.inbound.rest import PREFIX, close_event_streams
 from lekto.adapters.inbound.rest.events import MAX_STREAMS, EventHub, Listener, message
 from lekto.adapters.outbound.memory import FakeEmbeddings
 from lekto.composition.openapi import openapi_document
-from lekto.core.domain.documents import RuleReview
+from lekto.core.domain.documents import Document
 from lekto.core.domain.events import (
     ClassifierTrained,
     DateReached,
     DocumentUpdated,
     DomainEvent,
+    IntakeFolderScanned,
     MailboxFetched,
     ProposalChanged,
     ReviewRequired,
 )
-from lekto.core.domain.ids import DocumentId, MailboxId, ProposalId, RuleId, UserId, new_id
+from lekto.core.domain.ids import (
+    DocumentId,
+    IntakeFolderId,
+    MailboxId,
+    ProposalId,
+    UserId,
+    new_id,
+)
 from lekto.core.domain.pipeline import Lane, Node
-from lekto.core.domain.reasons import written
+from lekto.core.domain.proposals import ProposalKind
 from lekto.core.domain.resubmission import Resubmission
 from lekto.core.domain.rights import Actor, TokenRight
-from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import User
 from lekto.core.ports.embeddings import EmbeddingResult
 from tests import builders
 from tests.api import Stream, auth, listen, serving, until
-from tests.builders import NOW, SAMPLES, UNCERTAIN, settings_of
-from tests.unit.adapters.rest.support import Api, api_with
+from tests.builders import NOW, UNCERTAIN, settings_of
+from tests.unit.adapters.rest.support import Api, api_with, sample_file
 
 EVENTS = f"{PREFIX}/events"
+
+
+def heard_by(hub: EventHub, actor: Actor) -> AbstractAsyncContextManager[Listener]:
+    """What `actor` hears at `hub`, in a place of their own."""
+    place = hub.place(actor.id)
+    assert place is not None
+    return hub.listen(actor, place)
+
+
+async def heard(api: Api, events: Sequence[DomainEvent], *users: User) -> list[list[DomainEvent]]:
+    """What each of `users` hears of `events`, in their order."""
+    hub = EventHub(api.services.documents)
+    async with AsyncExitStack() as stack:
+        listeners = [
+            await stack.enter_async_context(heard_by(hub, Actor(user.id))) for user in users
+        ]
+        for event in events:
+            await hub.handle(event)
+        queues = [listener.queue for listener in listeners]
+        waiting = [[queue.get_nowait() for _ in range(queue.qsize())] for queue in queues]
+    return [[item for item in items if isinstance(item, DomainEvent)] for items in waiting]
+
+
+async def green_with_a_reader(api: Api) -> tuple[User, User, User, Document]:
+    """The owner of a shared space, who may only read it, an admin, and a green document in it."""
+    owner, reader, admin = await api.user(), await api.user(), await api.admin()
+    green = builders.processed(owner, await api.shared_space(owner, readers=[reader]))
+    async with api.container.unit_of_work() as uow:
+        await uow.documents.add(green)
+        await uow.commit()
+    return owner, reader, admin, green
+
+
+def places_held(hub: EventHub, user: User) -> int:
+    """How many places for streams `user` holds: those of the bound that are not free."""
+    free = list(iter(lambda: hub.place(user.id), None))
+    for place in free:
+        place.free()
+    return MAX_STREAMS - len(free)
 
 
 async def listening(
@@ -60,13 +106,12 @@ async def listening(
 async def test_events_reach_only_users_who_may_read_the_document(api: Api) -> None:
     owner, reader, stranger = await api.user(), await api.user(), await api.user()
     admin = await api.admin()
-    shared = await api.services.spaces.create(Actor(owner.id), "Shared")
-    await api.services.spaces.set_member(Actor(owner.id), shared.id, reader.id, SpaceRole.READ)
+    shared = await api.shared_space(owner, readers=[reader])
 
     async with serving(api.app) as url, httpx2.AsyncClient(base_url=url, timeout=10) as client:
         streams, tasks = await listening(client, (owner, reader, stranger, admin))
 
-        files = {"file": ("scan.pdf", (SAMPLES / "scan.pdf").read_bytes(), "x/y")}
+        files = sample_file()
         response = await client.post(
             f"{PREFIX}/documents",
             files=files,
@@ -125,21 +170,26 @@ async def test_the_end_of_a_training_reaches_every_user(api: Api) -> None:
         await asyncio.wait_for(asyncio.gather(*tasks), timeout=5)
 
 
-async def test_the_end_of_a_fetch_reaches_the_admins_only(api: Api) -> None:
+async def test_the_end_of_a_fetch_or_a_scan_reaches_who_manages_the_intake(api: Api) -> None:
     user, admin = await api.user(), await api.admin()
-    mailbox = MailboxId(new_id())
+    mailbox, folder = MailboxId(new_id()), IntakeFolderId(new_id())
     async with serving(api.app) as url, httpx2.AsyncClient(base_url=url, timeout=10) as client:
         streams, tasks = await listening(client, (user, admin))
         async with api.container.unit_of_work() as uow:
             await uow.outbox.add(
-                [MailboxFetched(occurred_at=NOW, mailbox_id=mailbox, mails=3, later=1)]
+                [
+                    MailboxFetched(occurred_at=NOW, mailbox_id=mailbox, mails=3, later=1),
+                    IntakeFolderScanned(occurred_at=NOW, folder_id=folder, files=2),
+                    ClassifierTrained(occurred_at=NOW, number=5, examples=9),
+                ]
             )
-            await uow.outbox.add([ClassifierTrained(occurred_at=NOW, number=5, examples=9)])
             await uow.commit()
         await until(lambda: streams[user.id].types() == ["classifier.trained"])
-        await until(lambda: streams[admin.id].types() == ["mailbox.fetched", "classifier.trained"])
-        event = streams[admin.id].events[0]
-        assert (event["mailbox_id"], event["mails"], event["later"]) == (str(mailbox), 3, 1)
+        heard = ["mailbox.fetched", "intake_folder.scanned", "classifier.trained"]
+        await until(lambda: streams[admin.id].types() == heard)
+        fetched, scanned, _ = streams[admin.id].events
+        assert (fetched["mailbox_id"], fetched["mails"], fetched["later"]) == (str(mailbox), 3, 1)
+        assert (scanned["folder_id"], scanned["files"]) == (str(folder), 2)
         close_event_streams(api.app)
         await asyncio.wait_for(asyncio.gather(*tasks), timeout=5)
 
@@ -156,7 +206,7 @@ async def test_a_changed_proposal_reaches_who_decides_and_who_proposed_it(api: A
                     ProposalChanged(
                         occurred_at=NOW,
                         proposal_id=proposal,
-                        proposal_kind="contact",
+                        proposal_kind=ProposalKind.CONTACT,
                         proposers=(kim.id,),
                     ),
                     ClassifierTrained(occurred_at=NOW, number=5, examples=9),
@@ -177,9 +227,9 @@ async def test_a_changed_proposal_reaches_who_decides_and_who_proposed_it(api: A
 async def test_a_stream_for_one_document(api: Api) -> None:
     owner, stranger = await api.user(), await api.user()
     async with serving(api.app) as url, httpx2.AsyncClient(base_url=url, timeout=10) as client:
-        files = {"file": ("scan.pdf", (SAMPLES / "scan.pdf").read_bytes(), "x/y")}
+        files = sample_file()
         first = (await client.post(f"{PREFIX}/documents", files=files, headers=auth(owner))).json()
-        other = {"file": ("photo.jpg", (SAMPLES / "photo.jpg").read_bytes(), "x/y")}
+        other = sample_file("photo.jpg")
         await asyncio.sleep(0.1)  # the received events of both are delivered before listening
 
         hidden = await client.get(
@@ -203,7 +253,7 @@ async def test_a_user_holds_a_bounded_number_of_streams(api: Api) -> None:
     hub: EventHub = api.app.state.hub
     async with AsyncExitStack() as held:
         for _ in range(MAX_STREAMS):
-            await held.enter_async_context(hub.listen(Actor(user.id)))
+            await held.enter_async_context(heard_by(hub, Actor(user.id)))
         async with serving(api.app) as url, httpx2.AsyncClient(base_url=url, timeout=10) as client:
             refused = await client.get(EVENTS, headers=auth(user))
             assert refused.status_code == 429
@@ -213,7 +263,7 @@ async def test_a_user_holds_a_bounded_number_of_streams(api: Api) -> None:
             _, (task,) = await listening(client, (other,))  # each user counts on their own
             close_event_streams(api.app)
             await asyncio.wait_for(task, timeout=5)
-    assert hub.open_streams(user.id) == 0
+    assert places_held(hub, user) == 0
 
 
 async def test_simultaneous_streams_keep_to_the_bound(api: Api) -> None:
@@ -231,17 +281,17 @@ async def test_simultaneous_streams_keep_to_the_bound(api: Api) -> None:
         for _ in range(MAX_STREAMS + 1):
             missing = await client.get(EVENTS, params=hidden, headers=auth(user))
             assert missing.status_code == 404
-        assert hub.open_streams(user.id) == 0
+        assert places_held(hub, user) == 0
         streams = [Stream() for _ in range(4 * MAX_STREAMS)]
         tasks = [asyncio.create_task(listen(client, user, stream)) for stream in streams]
         for stream in streams:
             await asyncio.wait_for(stream.ready.wait(), timeout=10)
         statuses = [stream.status for stream in streams]
         assert (statuses.count(200), statuses.count(429)) == (MAX_STREAMS, 3 * MAX_STREAMS)
-        assert hub.open_streams(user.id) == MAX_STREAMS
+        assert places_held(hub, user) == MAX_STREAMS
         close_event_streams(api.app)
         await asyncio.wait_for(asyncio.gather(*tasks), timeout=10)
-    assert hub.open_streams(user.id) == 0
+    assert places_held(hub, user) == 0
 
 
 async def test_a_stream_ends_when_its_token_is_revoked() -> None:
@@ -377,7 +427,7 @@ async def test_a_relation_reaches_only_who_reads_both_documents() -> None:
     event = DocumentUpdated(
         document_id=invoice, occurred_at=NOW, fields=("relations",), related=reminder
     )
-    async with hub.listen(Actor(owner)) as mine, hub.listen(Actor(friend)) as theirs:
+    async with heard_by(hub, Actor(owner)) as mine, heard_by(hub, Actor(friend)) as theirs:
         await hub.handle(event)
         assert (mine.queue.qsize(), theirs.queue.qsize()) == (1, 0)
     assert "related" not in message(event)
@@ -389,15 +439,15 @@ async def test_a_token_hears_what_its_rights_open(api: Api) -> None:
     with `system:read` (`.knowledge/plans/token-rights.md`)."""
     admin, owner = await api.admin(), await api.user()
     hub = EventHub(api.services.documents)
-    files = {"file": ("scan.pdf", (SAMPLES / "scan.pdf").read_bytes(), "application/pdf")}
+    files = sample_file()
     uploaded = await api.client.post(f"{PREFIX}/documents", files=files, headers=auth(owner))
     document = DocumentId(UUID(uploaded.json()["id"]))
     reading = frozenset({TokenRight.DOCUMENTS_READ})
     every = reading | {TokenRight.ADMIN_DOCUMENTS_ALL, TokenRight.MANAGE_INTAKE}
     every |= {TokenRight.SYSTEM_READ}
     async with (
-        hub.listen(Actor(admin.id, reading)) as narrow,
-        hub.listen(Actor(admin.id, every)) as wide,
+        heard_by(hub, Actor(admin.id, reading)) as narrow,
+        heard_by(hub, Actor(admin.id, every)) as wide,
     ):
         await hub.handle(DocumentUpdated(document_id=document, occurred_at=NOW, fields=("title",)))
         await hub.handle(MailboxFetched(occurred_at=NOW, mailbox_id=MailboxId(new_id()), mails=1))
@@ -409,16 +459,13 @@ async def test_the_review_of_a_green_document_reaches_its_editors_only(api: Api)
     """A reader keeps a green document under a rule's review, but its `document.review_required`
     and `document.confirmed` reach only who may edit it; its other events reach the reader as
     before. Of a yellow document a reader hears nothing: a reader reads green documents only."""
-    owner, reader, admin = await api.user(), await api.user(), await api.admin()
-    shared = await api.services.spaces.create(Actor(owner.id), "Shared")
-    await api.services.spaces.set_member(Actor(owner.id), shared.id, reader.id, SpaceRole.READ)
-    green = builders.processed(owner, shared)
-    yellow = builders.processed(owner, shared, {Node.JUDGE: UNCERTAIN})
+    owner, reader, admin, green = await green_with_a_reader(api)
     async with api.container.unit_of_work() as uow:
-        await uow.documents.add(green)
+        shared = await uow.spaces.get(green.space_id)
+        yellow = builders.processed(owner, shared, {Node.JUDGE: UNCERTAIN})
         await uow.documents.add(yellow)
         await uow.commit()
-    review = RuleReview(written("check").by_rule("Audit"), RuleId(new_id()), 1, NOW)
+    review = builders.rule_review("check")
     green.ask_review([review], NOW)
     green.confirm_review(NOW)
     events = [
@@ -426,27 +473,19 @@ async def test_the_review_of_a_green_document_reaches_its_editors_only(api: Api)
         DocumentUpdated(document_id=green.id, occurred_at=NOW, fields=("title",)),
         ReviewRequired(document_id=yellow.id, occurred_at=NOW, lane=Lane.YELLOW),
     ]
-    hub = EventHub(api.services.documents)
-    async with (
-        hub.listen(Actor(owner.id)) as editing,
-        hub.listen(Actor(reader.id)) as reading,
-        hub.listen(Actor(admin.id)) as administering,
-    ):
-        for event in events:
-            await hub.handle(event)
+    editing, reading, administering = await heard(api, events, owner, reader, admin)
 
-        def heard(listener: Listener) -> list[str]:
-            items = [listener.queue.get_nowait() for _ in range(listener.queue.qsize())]
-            return [item.type for item in items if isinstance(item, DomainEvent)]
+    def told(items: list[DomainEvent]) -> list[object]:
+        return [item.type for item in items]
 
-        everything = [
-            "document.review_required",
-            "document.confirmed",
-            "document.updated",
-            "document.review_required",
-        ]
-        assert heard(editing) == heard(administering) == everything
-        assert heard(reading) == ["document.updated"]
+    everything = [
+        "document.review_required",
+        "document.confirmed",
+        "document.updated",
+        "document.review_required",
+    ]
+    assert told(editing) == told(administering) == everything
+    assert told(reading) == ["document.updated"]
     assert "review" not in message(events[1])
 
 
@@ -454,13 +493,7 @@ async def test_a_changed_resubmission_reaches_its_editors_only(api: Api) -> None
     """Setting a resubmission, putting it off ("later") and clearing it by confirming send
     `document.updated` with `resubmission`: it reaches who may edit the document, not who only
     reads it, and the other changes reach both."""
-    owner, reader, admin = await api.user(), await api.user(), await api.admin()
-    shared = await api.services.spaces.create(Actor(owner.id), "Shared")
-    await api.services.spaces.set_member(Actor(owner.id), shared.id, reader.id, SpaceRole.READ)
-    green = builders.processed(owner, shared)
-    async with api.container.unit_of_work() as uow:
-        await uow.documents.add(green)
-        await uow.commit()
+    owner, reader, admin, green = await green_with_a_reader(api)
     today, week = NOW.date(), NOW.date() + timedelta(days=7)
 
     def resubmission(day: date) -> Resubmission:
@@ -473,50 +506,28 @@ async def test_a_changed_resubmission_reaches_its_editors_only(api: Api) -> None
         *green.pull_events(),
         DocumentUpdated(document_id=green.id, occurred_at=NOW, fields=("title",)),
     ]
-    hub = EventHub(api.services.documents)
-    async with (
-        hub.listen(Actor(owner.id)) as editing,
-        hub.listen(Actor(reader.id)) as reading,
-        hub.listen(Actor(admin.id)) as administering,
-    ):
-        for event in events:
-            await hub.handle(event)
+    editing, reading, administering = await heard(api, events, owner, reader, admin)
 
-        def heard(listener: Listener) -> list[object]:
-            items = [listener.queue.get_nowait() for _ in range(listener.queue.qsize())]
-            return [message(item)["fields"] for item in items if isinstance(item, DomainEvent)]
+    def told(items: list[DomainEvent]) -> list[object]:
+        return [message(item)["fields"] for item in items]
 
-        changed = [["resubmission"]] * 3 + [["title"]]
-        assert heard(editing) == heard(administering) == changed
-        assert heard(reading) == [["title"]]
+    changed = [["resubmission"]] * 3 + [["title"]]
+    assert told(editing) == told(administering) == changed
+    assert told(reading) == [["title"]]
 
 
 async def test_the_day_of_a_resubmission_reaches_its_editors_only(api: Api) -> None:
     """`document.date_reached` of the resubmission reaches who may edit the document; of the
     retention date, its reader too."""
-    owner, reader, admin = await api.user(), await api.user(), await api.admin()
-    shared = await api.services.spaces.create(Actor(owner.id), "Shared")
-    await api.services.spaces.set_member(Actor(owner.id), shared.id, reader.id, SpaceRole.READ)
-    green = builders.processed(owner, shared)
-    async with api.container.unit_of_work() as uow:
-        await uow.documents.add(green)
-        await uow.commit()
+    owner, reader, admin, green = await green_with_a_reader(api)
     events = [
         DateReached(document_id=green.id, occurred_at=NOW, date=name, day=NOW.date())
         for name in ("resubmission", "retention")
     ]
-    hub = EventHub(api.services.documents)
-    async with (
-        hub.listen(Actor(owner.id)) as editing,
-        hub.listen(Actor(reader.id)) as reading,
-        hub.listen(Actor(admin.id)) as administering,
-    ):
-        for event in events:
-            await hub.handle(event)
+    editing, reading, administering = await heard(api, events, owner, reader, admin)
 
-        def heard(listener: Listener) -> list[object]:
-            items = [listener.queue.get_nowait() for _ in range(listener.queue.qsize())]
-            return [message(item)["date"] for item in items if isinstance(item, DomainEvent)]
+    def told(items: list[DomainEvent]) -> list[object]:
+        return [message(item)["date"] for item in items]
 
-        assert heard(editing) == heard(administering) == ["resubmission", "retention"]
-        assert heard(reading) == ["retention"]
+    assert told(editing) == told(administering) == ["resubmission", "retention"]
+    assert told(reading) == ["retention"]

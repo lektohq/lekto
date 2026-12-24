@@ -4,12 +4,14 @@
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
+import { PAGES } from '#lib/addresses.ts';
 import type { components } from '#lib/api/schema.ts';
 import { isIsoDay, isoDayLocal, lastDayOfMonth, pad2 } from '#lib/dates.ts';
+import { everyOf } from '#lib/every-of.ts';
 
 /** A kind a document may also lack (`without`): a contact, a type, a topic, tags. */
 export type Without = components['schemas']['Without'];
-export const WITHOUT: readonly Without[] = ['contact', 'document_type', 'topic', 'tags'];
+export const WITHOUT = everyOf<Without>()(['contact', 'document_type', 'topic', 'tags']);
 
 /** The hidden documents: left out (`false`, as by default), only they (`true`), or either
  * (`any`). */
@@ -54,7 +56,8 @@ export interface Filters {
 	/** Conditions as the rules have them, by their reference (`POST /documents/conditions`):
 	 * their values never stand in an address. */
 	conditions: string | null;
-	/** Documents with a value for this field (an older address; the conditions do it now). */
+	/** Documents with a value for this field (the link of a field's use; the bar offers the
+	 * conditions for it). */
 	field: string | null;
 	/** The value of that field (a date or a period) shares a day with these, both days included
 	 * (ISO days; either open); only with `field`. */
@@ -67,8 +70,8 @@ export interface Filters {
 	 * `dateTo` then hold its days as of today. Null: the days are meant as they stand, also
 	 * when they are the days of a quick pick today (the bar of a year). */
 	period: RelativePeriod | null;
-	/** Facts the document has, each as `kind:ref` (no ref for any value); all (an older
-	 * address; the conditions do it now). */
+	/** Facts the document has, each as `kind:ref` (no ref for any value); all (the link of an
+	 * open identifier; the bar offers the conditions for it). */
 	facts: string[];
 }
 
@@ -226,14 +229,29 @@ export function stateOf(filters: Filters, list: ChosenList, id: string): ValueSt
 	return filters[LEFT_OUT[list]].includes(id) ? 'not' : null;
 }
 
-/** A value of `list` one step on, as a tap moves it: neither → chosen → left out → neither. */
-export function stepped(filters: Filters, list: ChosenList, id: string): Partial<Filters> {
-	const state = stateOf(filters, list, id);
+/** A state one step on, as a tap moves it: neither → chosen → left out → neither. */
+export function nextState(state: ValueState): ValueState {
+	if (state === null) return 'on';
+	return state === 'on' ? 'not' : null;
+}
+
+/** `list` with the value `id` in `state`. */
+export function withState(
+	filters: Filters,
+	list: ChosenList,
+	id: string,
+	state: ValueState
+): Partial<Filters> {
 	const chosen = filters[list].filter((entry) => entry !== id);
 	const left = filters[LEFT_OUT[list]].filter((entry) => entry !== id);
-	if (state === null) chosen.push(id);
-	else if (state === 'on') left.push(id);
+	if (state === 'on') chosen.push(id);
+	else if (state === 'not') left.push(id);
 	return { [list]: chosen, [LEFT_OUT[list]]: left };
+}
+
+/** A value of `list` one step on. */
+export function stepped(filters: Filters, list: ChosenList, id: string): Partial<Filters> {
+	return withState(filters, list, id, nextState(stateOf(filters, list, id)));
 }
 
 /** The filters with documents that lack `kind` taken too, or no longer. */
@@ -316,6 +334,14 @@ export function writeFilters(params: URLSearchParams, filters: Filters): URLSear
 	return params;
 }
 
+/** The address of the documents list with `filter` alone, for a link to it; `more`: what else the
+ * list reads from its address (its layout). */
+export function documentsLink(filter: Partial<Filters>, more: Record<string, string> = {}): string {
+	const params = writeFilters(new URLSearchParams(), { ...NO_FILTERS, ...filter });
+	for (const [name, value] of Object.entries(more)) params.set(name, value);
+	return `${PAGES.documents}?${params}`;
+}
+
 /** The query of the API for these filters; `allUsers` from the scope setting. */
 export function apiQuery(filters: Filters, allUsers = false) {
 	const list = <T>(ids: T[]) => (ids.length > 0 ? ids : undefined);
@@ -365,16 +391,6 @@ export function withField(filters: Filters, field: string | null): Filters {
 	return { ...filters, field, fieldFrom: null, fieldTo: null };
 }
 
-/** The period of a field's values from what a `PeriodInput` gives: an empty day is open, days
- * the wrong way round are taken the right way. */
-export function fieldValues(start: string, end: string): Pick<Filters, 'fieldFrom' | 'fieldTo'> {
-	const from = day(start);
-	const to = day(end);
-	return from && to && to < from
-		? { fieldFrom: to, fieldTo: from }
-		: { fieldFrom: from, fieldTo: to };
-}
-
 /** A whole year or month of the document date, as the filters hold it. */
 export function yearPeriod(year: number): Pick<Filters, 'dateFrom' | 'dateTo'> {
 	return { dateFrom: `${year}-01-01`, dateTo: `${year}-12-31` };
@@ -388,12 +404,12 @@ export function monthPeriod(month: string): Pick<Filters, 'dateFrom' | 'dateTo'>
 
 /** A period that moves with the day: the quick picks of the filters, as the address and a lens
  * keep them. */
-export type RelativePeriod = 'this_year' | 'last_12_months' | 'last_year';
-export const RELATIVE_PERIODS: readonly RelativePeriod[] = [
+export type RelativePeriod = components['schemas']['RelativePeriod'];
+export const RELATIVE_PERIODS = everyOf<RelativePeriod>()([
 	'this_year',
 	'last_12_months',
 	'last_year'
-];
+]);
 
 /** The days of `period` as of `today`: this or last year, or the twelve months up to today. */
 export function relativePeriod(

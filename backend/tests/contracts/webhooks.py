@@ -228,23 +228,6 @@ class WebhookRepositoryContract:
             assert await uow.webhooks.deliveries(webhook.id) == []
             assert len(await uow.webhooks.deliveries(keep.id)) == 1
 
-    async def test_remove_for_owner_removes_their_webhooks_only(
-        self, uow_factory: UnitOfWorkFactory
-    ) -> None:
-        owner, other = await a_user(uow_factory), await a_user(uow_factory)
-        mine, theirs = a_webhook(owner), a_webhook(other)
-        async with uow_factory() as uow:
-            await uow.webhooks.add(mine)
-            await uow.webhooks.add(theirs)
-            await uow.webhooks.add_delivery(a_delivery(mine))
-            await uow.commit()
-        async with uow_factory() as uow:
-            assert await uow.webhooks.remove_for_owner(owner.id) == 1
-            assert await uow.webhooks.remove_for_owner(owner.id) == 0
-            await uow.commit()
-        async with uow_factory() as uow:
-            assert [w.id for w in await uow.webhooks.list_all()] == [theirs.id]
-
     async def test_deliveries_round_trip_newest_first_in_pages(
         self, uow_factory: UnitOfWorkFactory
     ) -> None:

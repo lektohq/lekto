@@ -177,26 +177,53 @@ def test_a_first_run_needs_its_entries_and_stops_after_it_began() -> None:
 # --- verdicts -----------------------------------------------------------------------------------
 
 
-def test_a_value_the_person_keeps_is_taken_over() -> None:
-    verdict = judge(CONTACT, A, A, ok(CONTACT, A))
-    assert verdict is not None and verdict.verdict is Verdict.TAKEN
+# A suggestion beside an ok check: a topic and tags the signals proposed but did not set, a space
+# the document could lie in.
+TOPIC_BESIDE = FieldCheck(field=TOPIC, outcome=Outcome.OK, confidence=1, suggestion=A)
+TAGS_BESIDE = FieldCheck(field=TAGS, outcome=Outcome.OK, confidence=1, value=[A], suggestion=[B, C])
+SPACE_BESIDE = FieldCheck(field=SPACE, outcome=Outcome.OK, confidence=1, suggestion=B)
 
 
-def test_a_value_the_person_replaces_or_removes_is_corrected() -> None:
-    assert getattr(judge(CONTACT, A, B, ok(CONTACT, A)), "verdict", None) is Verdict.CORRECTED
-    assert getattr(judge(CONTACT, A, None, ok(CONTACT, A)), "verdict", None) is Verdict.CORRECTED
-
-
-def test_a_suggestion_the_person_takes_is_accepted_another_value_corrects_it() -> None:
-    check = uncertain(CONTACT, A)
-    assert getattr(judge(CONTACT, None, A, check), "verdict", None) is Verdict.ACCEPTED
-    assert getattr(judge(CONTACT, None, B, check), "verdict", None) is Verdict.CORRECTED
-    assert getattr(judge(CONTACT, None, None, check), "verdict", None) is Verdict.CORRECTED
-
-
-def test_a_value_where_the_automation_had_none_is_added() -> None:
-    assert getattr(judge(TOPIC, None, A, uncertain(TOPIC)), "verdict", None) is Verdict.ADDED
-    assert getattr(judge(TOPIC, None, A), "verdict", None) is Verdict.ADDED
+@pytest.mark.parametrize(
+    ("check", "before", "after", "verdict"),
+    [
+        pytest.param(ok(CONTACT, A), A, A, Verdict.TAKEN, id="kept"),
+        pytest.param(ok(CONTACT, A), A, B, Verdict.CORRECTED, id="replaced"),
+        pytest.param(ok(CONTACT, A), A, None, Verdict.CORRECTED, id="removed"),
+        pytest.param(uncertain(CONTACT, A), None, A, Verdict.ACCEPTED, id="suggestion taken"),
+        pytest.param(uncertain(CONTACT, A), None, B, Verdict.CORRECTED, id="another value"),
+        pytest.param(uncertain(CONTACT, A), None, None, Verdict.CORRECTED, id="left empty"),
+        pytest.param(uncertain(TOPIC), None, A, Verdict.ADDED, id="nothing suggested"),
+        pytest.param(None, None, A, Verdict.ADDED, id="nothing checked"),
+        pytest.param(uncertain(TOPIC), None, None, None, id="empty on every side"),
+        pytest.param(ok(TAGS, []), [], [], None, id="no tags on any side"),
+        # A value a rule set for an uncertain field counts as the automation's.
+        pytest.param(uncertain(CONTACT, B), A, A, Verdict.TAKEN, id="set by a rule"),
+        # The space of an uncertain check is where the document landed, not the automation's.
+        pytest.param(uncertain(SPACE, B), A, A, Verdict.CORRECTED, id="stays where it landed"),
+        pytest.param(uncertain(SPACE, B), A, B, Verdict.ACCEPTED, id="space suggested"),
+        pytest.param(ok(SPACE, A), A, A, Verdict.TAKEN, id="space chosen"),
+        pytest.param(uncertain(SPACE), A, A, None, id="space neither chosen nor suggested"),
+        pytest.param(uncertain(SPACE), A, B, None, id="and moved by the person"),
+        pytest.param(ok(TAGS, [A, B]), [A, B], [B, A], Verdict.TAKEN, id="tags as a set"),
+        pytest.param(ok(TAGS, [A, B]), [A, B], [A], Verdict.CORRECTED, id="a tag removed"),
+        pytest.param(TOPIC_BESIDE, None, A, Verdict.ACCEPTED, id="topic beside ok taken"),
+        pytest.param(TOPIC_BESIDE, None, B, Verdict.CORRECTED, id="another topic"),
+        pytest.param(TOPIC_BESIDE, None, None, Verdict.CORRECTED, id="topic left empty"),
+        pytest.param(TAGS_BESIDE, [A], [A, B], Verdict.ACCEPTED, id="one tag beside ok taken"),
+        pytest.param(TAGS_BESIDE, [A], [C, B, A], Verdict.ACCEPTED, id="all tags taken"),
+        pytest.param(TAGS_BESIDE, [A], [A], Verdict.TAKEN, id="no tag beside ok taken"),
+        pytest.param(TAGS_BESIDE, [A], [B], Verdict.CORRECTED, id="the tag set is gone"),
+        pytest.param(SPACE_BESIDE, A, A, Verdict.TAKEN, id="space beside ok not taken"),
+        pytest.param(SPACE_BESIDE, A, B, Verdict.ACCEPTED, id="space beside ok taken"),
+    ],
+)
+def test_the_verdict_of_a_field(
+    check: FieldCheck | None, before: JsonValue, after: JsonValue, verdict: Verdict | None
+) -> None:
+    """What stood before the person decided, what stands after it, and the check between."""
+    found = judge(check.field if check else TOPIC, before, after, check)
+    assert (found and found.verdict) is verdict
 
 
 def test_a_custom_field_keeps_what_was_read_what_was_kept_and_the_quote() -> None:
@@ -228,52 +255,6 @@ def test_a_custom_field_keeps_what_was_read_what_was_kept_and_the_quote() -> Non
             decision=Decision.INBOX,
             read=A,
         )
-
-
-def test_a_field_empty_on_every_side_gets_no_verdict() -> None:
-    assert judge(TOPIC, None, None, uncertain(TOPIC)) is None
-    assert judge(TAGS, [], [], ok(TAGS, [])) is None
-
-
-def test_a_value_a_rule_set_for_an_uncertain_field_counts_as_the_automations() -> None:
-    assert getattr(judge(CONTACT, A, A, uncertain(CONTACT, B)), "verdict", None) is Verdict.TAKEN
-
-
-def test_the_space_of_an_uncertain_check_is_where_it_landed_not_the_automations() -> None:
-    check = uncertain(SPACE, B)
-    assert getattr(judge(SPACE, A, A, check), "verdict", None) is Verdict.CORRECTED
-    assert getattr(judge(SPACE, A, B, check), "verdict", None) is Verdict.ACCEPTED
-    assert getattr(judge(SPACE, A, A, ok(SPACE, A)), "verdict", None) is Verdict.TAKEN
-
-
-def test_tags_compare_as_a_set() -> None:
-    verdict = judge(TAGS, [A, B], [B, A], ok(TAGS, [A, B]))
-    assert verdict is not None and verdict.verdict is Verdict.TAKEN
-    assert getattr(judge(TAGS, [A, B], [A], ok(TAGS, [A, B])), "verdict", None) is (
-        Verdict.CORRECTED
-    )
-
-
-def test_a_suggestion_beside_an_ok_check_is_accepted_when_taken() -> None:
-    # Tags and a topic the signals proposed but did not set, a space the document could lie in.
-    topic = FieldCheck(field=TOPIC, outcome=Outcome.OK, confidence=1, suggestion=A)
-    assert getattr(judge(TOPIC, None, A, topic), "verdict", None) is Verdict.ACCEPTED
-    assert getattr(judge(TOPIC, None, B, topic), "verdict", None) is Verdict.CORRECTED
-    # Left empty against the suggestion.
-    assert getattr(judge(TOPIC, None, None, topic), "verdict", None) is Verdict.CORRECTED
-    tags = FieldCheck(field=TAGS, outcome=Outcome.OK, confidence=1, value=[A], suggestion=[B, C])
-    assert getattr(judge(TAGS, [A], [A, B], tags), "verdict", None) is Verdict.ACCEPTED
-    assert getattr(judge(TAGS, [A], [C, B, A], tags), "verdict", None) is Verdict.ACCEPTED
-    assert getattr(judge(TAGS, [A], [A], tags), "verdict", None) is Verdict.TAKEN
-    assert getattr(judge(TAGS, [A], [B], tags), "verdict", None) is Verdict.CORRECTED  # A gone
-    stays = FieldCheck(field=SPACE, outcome=Outcome.OK, confidence=1, suggestion=B)
-    assert getattr(judge(SPACE, A, A, stays), "verdict", None) is Verdict.TAKEN
-    assert getattr(judge(SPACE, A, B, stays), "verdict", None) is Verdict.ACCEPTED
-
-
-def test_a_space_the_automation_neither_chose_nor_suggested_gets_no_verdict() -> None:
-    assert judge(SPACE, A, A, uncertain(SPACE)) is None  # the signals disagreed, it stayed
-    assert judge(SPACE, A, B, uncertain(SPACE)) is None  # or the person moved it
 
 
 def test_each_signal_tells_whether_it_named_the_persons_value() -> None:

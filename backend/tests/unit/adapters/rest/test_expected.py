@@ -3,11 +3,12 @@
 from datetime import date, datetime
 
 from lekto.adapters.inbound.rest import PREFIX
-from lekto.core.domain.documents import DocumentChanges
-from lekto.core.domain.master_data import Contact, DocumentType
+from lekto.core.domain.documents import Document, DocumentChanges
+from lekto.core.domain.master_data import Contact
+from lekto.core.domain.users import User
 from tests import builders
 from tests.api import auth
-from tests.unit.adapters.rest.support import Api
+from tests.unit.adapters.rest.support import Api, upload
 
 
 async def test_the_expected_documents_of_the_caller(api: Api) -> None:
@@ -21,29 +22,33 @@ async def test_the_expected_documents_of_the_caller(api: Api) -> None:
     assert every.status_code == 200
 
 
-async def test_a_series_as_the_api_gives_it(api: Api) -> None:
-    owner = await api.user()
-    uow = api.container.unit_of_work
-    contact = Contact.create(name="Stadtwerke", now=builders.NOW)
-    kind = DocumentType.create(name="Abschlag", now=builders.NOW)
-    async with uow() as unit:
-        await unit.contacts.add(contact)
-        await unit.document_types.add(kind)
-        space = await unit.spaces.get_personal(owner.id)
+async def monthly_series(api: Api, owner: User) -> tuple[Contact, list[Document]]:
+    """A bill of "Stadtwerke" on the 15th of July, August and September; it is 1 October."""
+    contact = builders.contact("Stadtwerke")
+    kind = builders.document_type("Abschlag")
+    documents = []
+    async with api.container.unit_of_work() as uow:
+        await uow.contacts.add(contact)
+        await uow.document_types.add(kind)
+        space = await uow.spaces.get_personal(owner.id)
         for month in (7, 8, 9):
             document = builders.processed(owner, space)
-            document.apply_changes(
-                DocumentChanges(
-                    contact_id=contact.id,
-                    document_type_id=kind.id,
-                    document_date=date(2026, month, 15),
-                ),
-                {},
-                builders.NOW,
+            changes = DocumentChanges(
+                contact_id=contact.id,
+                document_type_id=kind.id,
+                document_date=date(2026, month, 15),
             )
-            await unit.documents.add(document)
-        await unit.commit()
+            document.apply_changes(changes, {}, builders.NOW)
+            await uow.documents.add(document)
+            documents.append(document)
+        await uow.commit()
     api.clock.set(datetime(2026, 10, 1, 12, tzinfo=builders.NOW.tzinfo))
+    return contact, documents
+
+
+async def test_a_series_as_the_api_gives_it(api: Api) -> None:
+    owner = await api.user()
+    contact, _ = await monthly_series(api, owner)
     found = await api.client.get(f"{PREFIX}/expected?tz=Europe/Berlin", headers=auth(owner))
     (series,) = found.json()
     assert {
@@ -63,46 +68,24 @@ async def test_a_series_as_the_api_gives_it(api: Api) -> None:
 
 async def test_where_a_document_stands_in_its_series(api: Api) -> None:
     owner = await api.user()
-    uow = api.container.unit_of_work
-    contact = Contact.create(name="Stadtwerke", now=builders.NOW)
-    kind = DocumentType.create(name="Abschlag", now=builders.NOW)
-    documents = []
-    async with uow() as unit:
-        await unit.contacts.add(contact)
-        await unit.document_types.add(kind)
-        space = await unit.spaces.get_personal(owner.id)
-        for month in (7, 8, 9):
-            document = builders.processed(owner, space)
-            document.apply_changes(
-                DocumentChanges(
-                    contact_id=contact.id,
-                    document_type_id=kind.id,
-                    document_date=date(2026, month, 15),
-                ),
-                {},
-                builders.NOW,
-            )
-            await unit.documents.add(document)
-            documents.append(document)
-        alone = builders.processed(owner, space)
-        await unit.documents.add(alone)
-        await unit.commit()
-    api.clock.set(datetime(2026, 10, 1, 12, tzinfo=builders.NOW.tzinfo))
-    first, middle, last = documents
-    found = await api.client.get(f"{PREFIX}/documents/{middle.id}/series", headers=auth(owner))
-    place = found.json()
-    assert (place["cadence"], place["documents"], place["next_date"]) == ("monthly", 3, None)
-    assert (place["previous"]["id"], place["next"]["id"]) == (str(first.id), str(last.id))
-    newest = await api.client.get(
-        f"{PREFIX}/documents/{last.id}/series?tz=Europe/Berlin", headers=auth(owner)
+    _, (_, middle, newest) = await monthly_series(api, owner)
+    alone = await upload(api, auth(owner))
+    found = await api.client.get(
+        f"{PREFIX}/documents/{newest.id}/series?tz=Europe/Berlin", headers=auth(owner)
     )
-    assert {key: newest.json()[key] for key in ("next", "next_date", "state")} == {
+    place = found.json()
+    assert place | {"previous": place["previous"]["id"]} == {
+        "cadence": "monthly",
+        "number": None,
+        "documents": 3,
+        "previous": str(middle.id),
         "next": None,
         "next_date": "2026-10-15",
+        "next_period": None,
         "state": "soon",
     }
-    none = await api.client.get(f"{PREFIX}/documents/{alone.id}/series", headers=auth(owner))
+    none = await api.client.get(f"{PREFIX}/documents/{alone}/series", headers=auth(owner))
     assert (none.status_code, none.json()) == (200, None)
     stranger = await api.user("stranger")
-    hidden = await api.client.get(f"{PREFIX}/documents/{middle.id}/series", headers=auth(stranger))
+    hidden = await api.client.get(f"{PREFIX}/documents/{newest.id}/series", headers=auth(stranger))
     assert hidden.status_code == 404

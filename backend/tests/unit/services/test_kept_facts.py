@@ -7,24 +7,22 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services-judgin
 import asyncio
 import threading
 from collections.abc import Callable
-from datetime import timedelta
 from typing import Any
 
 import pytest
 
-from lekto.adapters.outbound.memory import FakeCodeReader
 from lekto.core.domain import document_facts, holders
-from lekto.core.domain.document_facts import FactOrigin, HolderKind, ReadFact, found_facts
+from lekto.core.domain.document_facts import FactOrigin, HolderKind, ReadFact, facts_at, standing
 from lekto.core.domain.evidence import normalise
 from lekto.core.domain.holders import ReadHolder
 from lekto.core.domain.identifiers import IdentifierKind, identifiers_in, places_in
-from lekto.core.domain.pipeline import Node, NodeResult, NodeRun, Outcome
+from lekto.core.domain.pipeline import Node, NodeResult, Outcome
 from lekto.core.services.classification import kept_facts
 from lekto.core.services.classification.answers import read_fact_to_json
 from lekto.core.services.classification.kept_facts import TextFacts, keep_facts, merged_facts
-from lekto.core.services.classification.signals import MODEL_FACTS, FactsResult, FactsSignal
+from lekto.core.services.classification.signals import MODEL_FACTS
 from tests import builders
-from tests.unit.services.classification_support import stored
+from tests.unit.services.classification_support import read_facts
 from tests.unit.services.support import World
 
 TEXT = (
@@ -47,7 +45,7 @@ async def test_where_the_facts_stand_is_found_once_when_the_text_is_read(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     read = await TextFacts.read(TEXT)
-    expected = found_facts(TEXT, identifiers_in(TEXT), {CODED}, places_in(TEXT))
+    expected = facts_at(TEXT, standing(TEXT, identifiers_in(TEXT), places_in(TEXT)), {CODED})
     assert [fact.written for fact in expected] == [
         "DE02 1203 0000 0000 2020 51",
         "12345",
@@ -63,7 +61,7 @@ async def test_the_facts_are_merged_outside_the_loop_with_the_text_normalised_on
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     owner = await world.user()
-    document = await stored(world, owner, TEXT)
+    document = await world.stored(owner, TEXT)
     read = await TextFacts.read(TEXT)
     model = [ReadFact(kind="customer_number", value="12345", evidence="Kundennummer 12345")]
     told = [
@@ -106,24 +104,19 @@ async def test_the_facts_signal_waits_for_the_model_s_half_before_it_reads_it(
     stores meanwhile. It reads the model's facts from the log after the lock, so both halves
     stay."""
     owner = await world.user()
-    document = await stored(world, owner, TEXT)
-    patterns = await FactsSignal(world.uow, world.object_store, FakeCodeReader([])).run(document)
-    assert isinstance(patterns, FactsResult)
+    document = await world.stored(owner, TEXT)
+    patterns = await read_facts(world, document)
     model = [ReadFact(kind="customer_number", value="12345", evidence="Kundennummer 12345")]
     keeping = world.uow()
     async with keeping as uow:
         await uow.processing_log.append(
-            NodeRun(
-                document_id=document.id,
-                node=Node.SIGNAL_LLM,
-                run=1,
-                result=NodeResult(
+            builders.node_run(
+                document,
+                Node.SIGNAL_LLM,
+                NodeResult(
                     outcome=Outcome.OK,
                     output={MODEL_FACTS: [read_fact_to_json(fact) for fact in model]},
                 ),
-                pipeline_version="1",
-                started_at=builders.NOW,
-                duration=timedelta(seconds=1),
             )
         )
         await keep_facts(uow, document.id, await TextFacts.read(TEXT), model)

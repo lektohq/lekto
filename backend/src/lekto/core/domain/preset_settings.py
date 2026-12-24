@@ -14,7 +14,7 @@ webhooks) it only tells what the thing is for, in the catalog, and is not taken.
 """
 
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from datetime import date
 from enum import StrEnum
 from functools import partial
@@ -34,16 +34,32 @@ from lekto.core.domain.fields import (
 from lekto.core.domain.filters import Without, conditions_from_json, conditions_to_json
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import (
-    ContactId,
     DocumentTypeId,
     FieldId,
     SpaceId,
     TagId,
 )
-from lekto.core.domain.json_value import JsonObject, JsonValue
+from lekto.core.domain.json_value import (
+    JsonObject,
+    JsonValue,
+    require_bool,
+    require_date,
+    require_int,
+    require_known,
+    require_list,
+    require_member,
+    require_object,
+    require_text,
+    require_texts,
+    require_uuid,
+)
 from lekto.core.domain.lenses import (
+    ID_LISTS,
+    JSON_NAMES,
+    LISTED_IDS,
     MAX_CARD_FIELDS,
     Grouping,
+    HiddenFilter,
     Layout,
     Lens,
     LensFilter,
@@ -63,8 +79,15 @@ from lekto.core.domain.master_data import (
     checked_groups,
     checked_title_pattern,
 )
-from lekto.core.domain.preset_names import Shape, Translate, from_preset, to_preset
-from lekto.core.domain.presets import MEMBERS, TAG_KINDS, PresetKind
+from lekto.core.domain.preset_names import NAME_KEYS, Shape, Translate, from_preset, to_preset
+from lekto.core.domain.presets import (
+    DOCUMENT_TYPES,
+    HEADERS,
+    MEMBERS,
+    REQUIRED_DOCUMENT_TYPES,
+    TAG_KINDS,
+    PresetKind,
+)
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.retention_periods import RetentionPeriod, period_from_json, period_to_json
 from lekto.core.domain.rules import (
@@ -96,6 +119,16 @@ names only."""
 
 RULE_DEFINITION = ("priority", "triggers", "date", "conditions", "actions")
 """The keys of a rule read as a whole."""
+TITLE_PATTERN = "title_pattern"
+RETENTION = "retention"
+TEMPLATE = "template"
+ASSIGNMENT = "assignment"
+DATA_TYPE = "data_type"
+SIGNED = "signed"
+PARENT = "parent"
+SCOPE = "scope"
+SPACE = "space"
+DEFINITION = "definition"
 DESCRIPTION = "description"
 """What a thing is for: a setting of types and fields, of the others only for the catalog."""
 
@@ -120,7 +153,7 @@ class Read:
 
 def keys(kind: PresetKind) -> tuple[str, ...]:
     """The settings of `kind` in a preset, in the order an export writes them."""
-    return tuple(_RENAMES.get(key, key) for key in _spec(kind).keys)
+    return tuple(NAME_KEYS.get(key, key) for key in _spec(kind).keys)
 
 
 def members(kind: PresetKind) -> frozenset[str]:
@@ -250,8 +283,8 @@ def canonical(
 
 
 _TEMPLATES: Mapping[PresetKind, str] = {
-    PresetKind.DOCUMENT_TYPE: "title_pattern",
-    PresetKind.FIELD: "template",
+    PresetKind.DOCUMENT_TYPE: TITLE_PATTERN,
+    PresetKind.FIELD: TEMPLATE,
     PresetKind.WEBHOOK: "body_template",
 }
 _ACTION_TEMPLATES: Mapping[str, tuple[str, ...]] = {
@@ -285,7 +318,8 @@ def template_field_keys(paths: Iterable[str]) -> list[str]:
     return sorted({path.split(".")[1] for path in paths if path.startswith(f"{FIELD}.")})
 
 
-_NAME_SETS = frozenset({"groups", "document_types", "required_document_types"})
+_NAME_SETS = frozenset[str]().union(*MEMBERS.values()) & frozenset(NAME_KEYS.values())
+"""The settings that are sets of names of other things."""
 
 
 def _sorted(data: JsonObject) -> JsonObject:
@@ -374,41 +408,41 @@ class _Simple(_Spec):
 class _Tags(_Simple):
     def defaults(self, kind: PresetKind) -> JsonObject:
         scope = kind.scope or TagScope.DOCUMENT
-        return {**self.blank, "assignment": scope.assignment.value, "shown": scope.shown}
+        return {**self.blank, ASSIGNMENT: scope.assignment.value, "shown": scope.shown}
 
 
 class _Rules(_Spec):
     shape: Shape = "rule"
-    keys = (*RULE_DEFINITION, "scope", "space_id")
+    keys = (*RULE_DEFINITION, SCOPE, "space_id")
     unit = frozenset(RULE_DEFINITION)
     unit_needed = True
 
     def values(self, item: Rule) -> Values:
-        return {"definition": item.definition, "scope": item.scope, "space": item.space_id}
+        return {DEFINITION: item.definition, SCOPE: item.scope, SPACE: item.space_id}
 
     def read(self, data: JsonObject, name: str) -> Values:
         found: Values = {}
         definition = {key: value for key, value in data.items() if key in self.unit}
         if definition or set(data) <= self.unit:
-            found["definition"] = definition_from_json({**definition, "name": name})
-        if "scope" in data:
-            found["scope"] = _enum(RuleScope)(data["scope"], "scope")
+            found[DEFINITION] = definition_from_json({**definition, "name": name})
+        if SCOPE in data:
+            found[SCOPE] = _enum(RuleScope)(data[SCOPE], "scope")
         if "space_id" in data:
-            found["space"] = _id_or_none(SpaceId)(data["space_id"], "space")
+            found[SPACE] = _or_none(_id(SpaceId))(data["space_id"], "space")
         return found
 
     def write(self, values: Values) -> JsonObject:
         data: JsonObject = {}
-        definition: RuleDefinition | None = values.get("definition")
+        definition: RuleDefinition | None = values.get(DEFINITION)
         if definition is not None:
             written_ = definition_to_json(definition)
             del written_["name"]
             data.update(written_)
             data.setdefault("date", None)
-        if "scope" in values:
-            data["scope"] = values["scope"].value
-        if "space" in values:
-            space = values["space"]
+        if SCOPE in values:
+            data[SCOPE] = values[SCOPE].value
+        if SPACE in values:
+            space = values[SPACE]
             data["space_id"] = None if space is None else str(space)
         return data
 
@@ -418,7 +452,7 @@ class _Rules(_Spec):
             "triggers": [trigger.value for trigger in sorted(DEFAULT_TRIGGERS)],
             "date": None,
             "conditions": None,
-            "space": None,
+            SPACE: None,
         }
 
 
@@ -456,12 +490,12 @@ class _Lenses(_Spec):
                     found[key] = lens_filter_from_json(value)
                     found[key].check_values()
                 case "query":
-                    found[key] = _text_or_none(value, key)
+                    found[key] = _or_none(require_text)(value, key)
                     checked_query(found[key])
                 case "sort":
                     found[key] = None if value is None else _enum(LensSort)(value, key)
                 case "sort_field_id" | "due_field_id":
-                    found[key] = _id_or_none(FieldId)(value, key)
+                    found[key] = _or_none(_id(FieldId))(value, key)
                 case "grouping":
                     found[key] = _enum(Grouping)(value, key)
                 case "layout":
@@ -504,81 +538,25 @@ class _Lenses(_Spec):
 # --- readers ----------------------------------------------------------------------------------
 
 
-def _text_or_none(value: JsonValue, where: str) -> str | None:
-    if value is not None and not isinstance(value, str):
-        raise ValidationError(f"{where}: expected text")
-    return value
-
-
-def _text(value: JsonValue, where: str) -> str:
-    if not isinstance(value, str):
-        raise ValidationError(f"{where}: expected text")
-    return value
-
-
-def _bool(value: JsonValue, where: str) -> bool:
-    if not isinstance(value, bool):
-        raise ValidationError(f"{where}: expected true or false")
-    return value
-
-
-def _bool_or_none(value: JsonValue, where: str) -> bool | None:
-    return None if value is None else _bool(value, where)
-
-
-def _int(value: JsonValue, where: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise ValidationError(f"{where}: expected a whole number")
-    return value
-
-
-def _texts(value: JsonValue, where: str) -> tuple[str, ...]:
-    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
-        raise ValidationError(f"{where}: expected a list of texts")
-    return tuple(str(item) for item in value)
-
-
-def _uuid(value: JsonValue, where: str) -> UUID:
-    try:
-        return UUID(str(value))
-    except ValueError:
-        raise ValidationError(f"{where}: {value!r} is no id") from None
+def _or_none[T](read_: Callable[[JsonValue, str], T]) -> Callable[[JsonValue, str], T | None]:
+    """`read_` for what may be missing."""
+    return lambda value, where: None if value is None else read_(value, where)
 
 
 def _ids[I: UUID](kind: Callable[[UUID], I]) -> Callable[[JsonValue, str], tuple[I, ...]]:
     def read_(value: JsonValue, where: str) -> tuple[I, ...]:
-        if not isinstance(value, list):
-            raise ValidationError(f"{where}: expected a list")
-        return tuple(dict.fromkeys(kind(_uuid(item, where)) for item in value))
+        ids = (kind(require_uuid(item, where)) for item in require_list(value, where))
+        return tuple(dict.fromkeys(ids))
 
     return read_
 
 
-def _ids_or_none[I: UUID](
-    kind: Callable[[UUID], I],
-) -> Callable[[JsonValue, str], tuple[I, ...] | None]:
-    def read_(value: JsonValue, where: str) -> tuple[I, ...] | None:
-        return None if value is None else _ids(kind)(value, where)
-
-    return read_
-
-
-def _id_or_none[I: UUID](kind: Callable[[UUID], I]) -> Callable[[JsonValue, str], I | None]:
-    def read_(value: JsonValue, where: str) -> I | None:
-        return None if value is None else kind(_uuid(value, where))
-
-    return read_
+def _id[I: UUID](kind: Callable[[UUID], I]) -> Callable[[JsonValue, str], I]:
+    return lambda value, where: kind(require_uuid(value, where))
 
 
 def _enum[E: StrEnum](kind: type[E]) -> Callable[[JsonValue, str], E]:
-    def read_(value: JsonValue, where: str) -> E:
-        try:
-            return kind(str(value))
-        except ValueError:
-            allowed = ", ".join(item.value for item in kind)
-            raise ValidationError(f"{where}: one of {allowed}, not {value!r}") from None
-
-    return read_
+    return lambda value, where: require_member(kind, value, where)
 
 
 def _retention(value: JsonValue, where: str) -> RetentionPeriod | None:
@@ -623,9 +601,9 @@ def _at_most(limit: int) -> Callable[[str | None], None]:
     return check
 
 
-_TEXT = _Key(_text_or_none)
-_DESCRIPTION = _Key(_checked(_text_or_none, checked_description))
-_ICON = _Key(_checked(_text_or_none, checked_icon))
+_TEXT = _Key(_or_none(require_text))
+_DESCRIPTION = _Key(_checked(_or_none(require_text), checked_description))
+_ICON = _Key(_checked(_or_none(require_text), checked_icon))
 _RETENTION = _Key(_retention, _write_retention)
 _NAME_LENGTHS: Mapping[PresetKind, int] = {
     PresetKind.WEBHOOK: MAX_WEBHOOK_NAME,
@@ -635,44 +613,13 @@ _NAME_LENGTHS: Mapping[PresetKind, int] = {
 
 # --- the lens's filter ------------------------------------------------------------------------
 
-_FILTER_LISTS = {
-    "contact_ids": ContactId,
-    "document_type_ids": DocumentTypeId,
-    "contact_group_ids": TagId,
-    "document_type_group_ids": TagId,
-    "topic_ids": TagId,
-    "tag_ids": TagId,
-    "space_ids": SpaceId,
-}
-_FILTER_KEYS = frozenset(
-    {
-        *_FILTER_LISTS,
-        *(f"not_{key}" for key in _FILTER_LISTS),
-        "field_id",
-        "field_from",
-        "field_to",
-        "document_date_from",
-        "document_date_to",
-        "document_period",
-        "facts",
-        "without",
-        "in_inbox",
-        "hidden",
-        "expired",
-        "resubmission",
-        "conditions",
-    }
-)
-_HIDDEN: Mapping[bool | None, str] = {False: "false", True: "true", None: "any"}
+_FILTER_KEYS = frozenset(JSON_NAMES.get(item.name, item.name) for item in fields(LensFilter))
 
 
 def lens_filter_to_json(filter: LensFilter) -> JsonObject:
     """The filter with the keys of the API's lens (`LensFilterBody`), a fact with its value;
     only what it sets (no empty list, no null, `hidden` only other than `false`)."""
-    data: JsonObject = {}
-    for key in _FILTER_LISTS:
-        data[key] = [str(id) for id in getattr(filter, key)]
-        data[f"not_{key}"] = [str(id) for id in getattr(filter, f"not_{key}")]
+    data: JsonObject = {name: [str(id) for id in getattr(filter, name)] for name in ID_LISTS}
     data.update(
         {
             "field_id": _write_id(filter.field_id),
@@ -684,7 +631,7 @@ def lens_filter_to_json(filter: LensFilter) -> JsonObject:
             "facts": [{"kind": item.kind.value, "value": item.value} for item in filter.facts],
             "without": [item.value for item in filter.without],
             "in_inbox": filter.in_inbox,
-            "hidden": _HIDDEN[filter.hidden],
+            "hidden": HiddenFilter.of(filter.hidden).value,
             "expired": filter.expired,
             "resubmission": filter.resubmitted,
             "conditions": None
@@ -695,33 +642,26 @@ def lens_filter_to_json(filter: LensFilter) -> JsonObject:
     return {
         key: value
         for key, value in data.items()
-        if value not in (None, []) and (key, value) != ("hidden", "false")
+        if value not in (None, []) and (key, value) != ("hidden", HiddenFilter.FALSE)
     }
 
 
 def lens_filter_from_json(value: JsonValue) -> LensFilter:
     """As `lens_filter_to_json` writes it, each key optional; ValidationError, naming the
     place, for what does not fit."""
-    if not isinstance(value, dict):
-        raise ValidationError("filter: expected a mapping")
-    unknown = sorted(set(value) - _FILTER_KEYS)
-    if unknown:
-        raise ValidationError(f"filter: unknown key '{unknown[0]}'")
+    value = require_object(value, "filter")
+    require_known(value, _FILTER_KEYS, "filter")
     found: dict[str, Any] = {}
-    for key, kind in _FILTER_LISTS.items():
-        for name in (key, f"not_{key}"):
-            if name in value:
-                found[name] = _ids(kind)(value[name], f"filter.{name}")
+    for name in ID_LISTS:
+        if name in value:
+            kind = LISTED_IDS[name.removeprefix("not_")]
+            found[name] = _ids(kind)(value[name], f"filter.{name}")
     if "field_id" in value:
-        found["field_id"] = _id_or_none(FieldId)(value["field_id"], "filter.field_id")
-    for key, target in (
-        ("field_from", "field_from"),
-        ("field_to", "field_to"),
-        ("document_date_from", "date_from"),
-        ("document_date_to", "date_to"),
-    ):
+        found["field_id"] = _or_none(_id(FieldId))(value["field_id"], "filter.field_id")
+    for name in ("field_from", "field_to", "date_from", "date_to"):
+        key = JSON_NAMES.get(name, name)
         if key in value:
-            found[target] = _day(value[key], f"filter.{key}")
+            found[name] = _or_none(require_date)(value[key], f"filter.{key}")
     if value.get("document_period") is not None:
         found["relative_period"] = _enum(RelativePeriod)(
             value["document_period"], "filter.document_period"
@@ -730,47 +670,33 @@ def lens_filter_from_json(value: JsonValue) -> LensFilter:
         found["facts"] = _facts(value["facts"])
     if "without" in value:
         found["without"] = tuple(
-            _enum(Without)(item, "filter.without") for item in _texts(value["without"], "without")
+            _enum(Without)(item, "filter.without")
+            for item in require_texts(value["without"], "without")
         )
-    for key, target in (("in_inbox", "in_inbox"), ("expired", "expired")):
+    for name in ("in_inbox", "expired", "resubmitted"):
+        key = JSON_NAMES.get(name, name)
         if key in value:
-            found[target] = _bool_or_none(value[key], f"filter.{key}")
-    if "resubmission" in value:
-        found["resubmitted"] = _bool_or_none(value["resubmission"], "filter.resubmission")
+            found[name] = _or_none(require_bool)(value[key], f"filter.{key}")
     if "hidden" in value:
-        hidden = {text: state for state, text in _HIDDEN.items()}
-        if value["hidden"] not in hidden:
-            raise ValidationError("filter.hidden: one of false, true, any")
-        found["hidden"] = hidden[str(value["hidden"])]
+        found["hidden"] = _enum(HiddenFilter)(value["hidden"], "filter.hidden").hidden
     if value.get("conditions") is not None:
         found["conditions"] = conditions_from_json(value["conditions"], "filter.conditions")
     return LensFilter(**found)
 
 
 def _facts(value: JsonValue) -> tuple[FactCriterion, ...]:
-    if not isinstance(value, list):
-        raise ValidationError("filter.facts: expected a list")
     found: list[FactCriterion] = []
-    for index, item in enumerate(value):
+    for index, item in enumerate(require_list(value, "filter.facts")):
         where = f"filter.facts[{index}]"
         if not isinstance(item, dict) or set(item) - {"kind", "value"}:
             raise ValidationError(f"{where}: expected kind and value")
         found.append(
             FactCriterion(
                 _enum(IdentifierKind)(item.get("kind"), f"{where}.kind"),
-                _text_or_none(item.get("value"), f"{where}.value"),
+                _or_none(require_text)(item.get("value"), f"{where}.value"),
             )
         )
     return tuple(found)
-
-
-def _day(value: JsonValue, where: str) -> date | None:
-    if value is None:
-        return None
-    try:
-        return date.fromisoformat(str(value))
-    except ValueError:
-        raise ValidationError(f"{where}: expected a day (YYYY-MM-DD)") from None
 
 
 def _day_json(value: date | None) -> JsonValue:
@@ -783,28 +709,28 @@ def _day_json(value: date | None) -> JsonValue:
 def _document_type(item: DocumentType) -> Values:
     return {
         "description": item.description,
-        "title_pattern": item.title_pattern,
+        TITLE_PATTERN: item.title_pattern,
         "group_ids": tuple(item.group_ids),
         "icon": item.icon,
         "relation_target": item.relation_target,
-        "retention": item.retention,
+        RETENTION: item.retention,
     }
 
 
 def _tag(item: Tag) -> Values:
     return {
         "parent_id": item.parent_id,
-        "assignment": item.assignment,
+        ASSIGNMENT: item.assignment,
         "shown": item.shown,
         "icon": item.icon,
         "color": item.color,
-        "retention": item.retention,
+        RETENTION: item.retention,
     }
 
 
 def _field(item: FieldDefinition) -> Values:
     return {
-        "data_type": item.data_type,
+        DATA_TYPE: item.data_type,
         "document_type_ids": None
         if item.document_type_ids is None
         else tuple(item.document_type_ids),
@@ -812,8 +738,8 @@ def _field(item: FieldDefinition) -> Values:
         "required": item.required,
         "required_document_type_ids": tuple(item.required_types),
         "description": item.description,
-        "assignment": item.assignment,
-        "template": item.template,
+        ASSIGNMENT: item.assignment,
+        TEMPLATE: item.template,
         "position": item.position,
     }
 
@@ -821,8 +747,8 @@ def _field(item: FieldDefinition) -> Values:
 def _webhook(item: Webhook) -> Values:
     return {
         "event_types": tuple(sorted(item.event_types)),
-        "signed": item.encrypted_secret is not None,
-        "headers": item.header_names,
+        SIGNED: item.encrypted_secret is not None,
+        HEADERS: item.header_names,
         "body": item.body,
         "body_template": item.body_template,
         "max_open_tasks": item.max_open_tasks,
@@ -834,19 +760,19 @@ _SPECS: Mapping[PresetKind, _Spec] = {
         "document_type",
         {
             "description": _DESCRIPTION,
-            "title_pattern": _Key(_checked(_text_or_none, checked_title_pattern)),
+            TITLE_PATTERN: _Key(_checked(_or_none(require_text), checked_title_pattern)),
             "group_ids": _Key(_checked(_ids(TagId), checked_groups), _write_ids),
             "icon": _ICON,
-            "relation_target": _Key(_bool),
-            "retention": _RETENTION,
+            "relation_target": _Key(require_bool),
+            RETENTION: _RETENTION,
         },
         {
             "description": None,
-            "title_pattern": None,
+            TITLE_PATTERN: None,
             "groups": [],
             "icon": None,
             "relation_target": False,
-            "retention": None,
+            RETENTION: None,
         },
         get=_document_type,
     ),
@@ -854,19 +780,19 @@ _SPECS: Mapping[PresetKind, _Spec] = {
         kind: _Tags(
             "tag",
             {
-                "parent_id": _Key(_id_or_none(TagId), _write_id),
-                "assignment": _Key(
+                "parent_id": _Key(_or_none(_id(TagId)), _write_id),
+                ASSIGNMENT: _Key(
                     _checked(_enum(Assignment), partial(check_tag_assignment, scope)),
                     _write_enum,
                 ),
-                "shown": _Key(_bool),
+                "shown": _Key(require_bool),
                 "icon": _ICON,
-                "color": _Key(_checked(_text_or_none, checked_color)),
-                "retention": _Key(
+                "color": _Key(_checked(_or_none(require_text), checked_color)),
+                RETENTION: _Key(
                     _checked(_retention, partial(check_tag_retention, scope)), _write_retention
                 ),
             },
-            {"parent": None, "icon": None, "color": None, "retention": None},
+            {PARENT: None, "icon": None, "color": None, RETENTION: None},
             get=_tag,
         )
         for scope, kind in TAG_KINDS.items()
@@ -874,42 +800,42 @@ _SPECS: Mapping[PresetKind, _Spec] = {
     PresetKind.FIELD: _Simple(
         "field",
         {
-            "data_type": _Key(_enum(FieldType), _write_enum),
-            "document_type_ids": _Key(_ids_or_none(DocumentTypeId), _write_ids),
-            "choices": _Key(_checked(_texts, checked_choices), list),
-            "required": _Key(_bool),
+            DATA_TYPE: _Key(_enum(FieldType), _write_enum),
+            "document_type_ids": _Key(_or_none(_ids(DocumentTypeId)), _write_ids),
+            "choices": _Key(_checked(require_texts, checked_choices), list),
+            "required": _Key(require_bool),
             "required_document_type_ids": _Key(_ids(DocumentTypeId), _write_ids),
             "description": _DESCRIPTION,
-            "assignment": _Key(_enum(Assignment), _write_enum),
-            "template": _Key(_checked(_text_or_none, _at_most(MAX_FIELD_TEMPLATE))),
-            "position": _Key(_checked(_int, checked_position)),
+            ASSIGNMENT: _Key(_enum(Assignment), _write_enum),
+            TEMPLATE: _Key(_checked(_or_none(require_text), _at_most(MAX_FIELD_TEMPLATE))),
+            "position": _Key(_checked(require_int, checked_position)),
         },
         {
-            "document_types": None,
+            DOCUMENT_TYPES: None,
             "choices": [],
             "required": False,
-            "required_document_types": [],
+            REQUIRED_DOCUMENT_TYPES: [],
             "description": None,
-            "assignment": Assignment.AUTO.value,
-            "template": None,
+            ASSIGNMENT: Assignment.AUTO.value,
+            TEMPLATE: None,
             "position": 0,
         },
-        always=frozenset({"data_type"}),
+        always=frozenset({DATA_TYPE}),
         get=_field,
     ),
     PresetKind.WEBHOOK: _Simple(
         "webhook",
         {
-            "event_types": _Key(_checked(_texts, validate_event_types), list),
-            "signed": _Key(_bool),
-            "headers": _Key(_checked(_texts, validate_header_names), list),
+            "event_types": _Key(_checked(require_texts, validate_event_types), list),
+            SIGNED: _Key(require_bool),
+            HEADERS: _Key(_checked(require_texts, validate_header_names), list),
             "body": _Key(_enum(BodyFormat), _write_enum),
-            "body_template": _Key(_checked(_text_or_none, _at_most(MAX_BODY_TEMPLATE))),
-            "max_open_tasks": _Key(_checked(_int, validate_open_tasks)),
+            "body_template": _Key(_checked(_or_none(require_text), _at_most(MAX_BODY_TEMPLATE))),
+            "max_open_tasks": _Key(_checked(require_int, validate_open_tasks)),
         },
         {
-            "signed": True,
-            "headers": [],
+            SIGNED: True,
+            HEADERS: [],
             "body": BodyFormat.THIN.value,
             "body_template": None,
             "max_open_tasks": DEFAULT_OPEN_TASKS,
@@ -927,15 +853,3 @@ def _spec(kind: PresetKind) -> _Spec:
     if spec is None:
         raise ValueError(f"a preset holds no {kind}")
     return spec
-
-
-_RENAMES = {
-    "group_ids": "groups",
-    "parent_id": "parent",
-    "document_type_ids": "document_types",
-    "required_document_type_ids": "required_document_types",
-    "space_id": "space",
-    "sort_field_id": "sort_field",
-    "card_field_ids": "card_fields",
-    "due_field_id": "due_field",
-}

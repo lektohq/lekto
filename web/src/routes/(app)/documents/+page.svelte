@@ -1,5 +1,7 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
+	import { PAGES, documentHref } from '#lib/addresses.ts';
+	import { Chosen } from '#lib/chosen.svelte.ts';
 	import { scrollBehavior } from '#lib/motion.ts';
 	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import LayoutGrid from '@lucide/svelte/icons/layout-grid';
@@ -10,10 +12,9 @@
 	import Waypoints from '@lucide/svelte/icons/waypoints';
 	import StreamView from '#lib/components/documents/StreamView.svelte';
 	import Info from '@lucide/svelte/icons/info';
-	import ListChecks from '@lucide/svelte/icons/list-checks';
 	import X from '@lucide/svelte/icons/x';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
-	import { MediaQuery, SvelteMap } from 'svelte/reactivity';
+	import { SvelteMap } from 'svelte/reactivity';
 	import { toast } from 'svelte-sonner';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -38,7 +39,7 @@
 	import { BulkRun, type BulkSelection } from '#lib/bulk.svelte.ts';
 	import { MAX_DOCUMENTS, MAX_HITS } from '#lib/bulk.ts';
 	import { phone } from '#lib/phone.svelte.ts';
-	import { desktop } from '#lib/desktop.svelte.ts';
+	import { desktop, wideDesktop } from '#lib/desktop.svelte.ts';
 	import { offerPageSearch } from '#lib/page-search.ts';
 	import { aside, HEADER, type Aside } from '#lib/sticky-head.ts';
 	import { SELECTION_TOP } from '#lib/components/SelectionBar.svelte';
@@ -56,7 +57,7 @@
 	import Segmented from '#lib/components/Segmented.svelte';
 	import SortMenu from '#lib/components/SortMenu.svelte';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
-	import { coalesced } from '#lib/coalesce.ts';
+	import { coalesced, LIST_PAUSE_MS } from '#lib/coalesce.ts';
 	import { without } from '#lib/entries.ts';
 	import { describeError } from '#lib/errors.ts';
 	import { events } from '#lib/events.svelte.ts';
@@ -118,30 +119,30 @@
 	import { ListPlace, type Place } from '#lib/list-place.svelte.ts';
 	import { Pager } from '#lib/paging.svelte.ts';
 	import { rememberedPageSize } from '#lib/page-size.ts';
+	import { pageHref, pageOf } from '#lib/pagination.ts';
 	import Pagination from '#lib/components/Pagination.svelte';
 	import { reasonText } from '#lib/reasons.ts';
 	import { SearchNote } from '#lib/search-note.svelte.ts';
 	import { meaningSearch, warmSearch } from '#lib/meaning-search.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { scope } from '#lib/scope.svelte.ts';
-	import { TRASH_PATH } from '#lib/trash.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { canChange } from '#lib/permissions.ts';
 	import DocumentRowMenu from '#lib/components/DocumentRowMenu.svelte';
 	import { cn } from '#lib/utils.ts';
 	import { onChange } from '#lib/watch.svelte.ts';
 	import { openBeam } from '#lib/beam.svelte.ts';
-	import { listDocument } from '#lib/document-view.ts';
 	import { returnTo } from '#lib/return-to.svelte.ts';
 	import { gotoSearching, stateWords } from '#lib/words.ts';
 	import { selectionOf } from '#lib/selection.ts';
+	import { visibleSections } from '#lib/sections.ts';
 	import PageTitle from '#lib/components/page/PageTitle.svelte';
 	import SearchField from '#lib/components/SearchField.svelte';
+	import SelectionMode from '#lib/components/SelectionMode.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import PhoneSheet from '#lib/components/PhoneSheet.svelte';
 	import Loading from '#lib/components/Loading.svelte';
 	import Upload from '@lucide/svelte/icons/upload';
-	import { BASE } from '#lib/base.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 
 	// The documents (the archive): listed (newest document date first) or, with words in `q`,
@@ -468,16 +469,11 @@
 		};
 	}, rememberedPageSize('documents'));
 
-	/** The page the link asks for, from 1. */
-	const pageNumber = $derived(Math.max(1, Number(page.url.searchParams.get('page')) || 1));
+	const pageNumber = $derived(pageOf(page.url.searchParams));
 
 	/** Show another page: a new entry in the history (`replace`: none, the list changed). */
 	function goToPage(next: number, replace = false) {
-		// eslint-disable-next-line svelte/prefer-svelte-reactivity
-		const params = new URLSearchParams(page.url.search);
-		if (next > 1) params.set('page', String(next));
-		else params.delete('page');
-		void gotoSearching(params.size > 0 ? `?${params}` : page.url.pathname, query, { replace });
+		void gotoSearching(pageHref(page.url, next), query, { replace });
 	}
 
 	/** Show `size` documents per page, on the page that holds the first one shown so far; that
@@ -497,33 +493,33 @@
 	// search and filters (`allHits`). What the list shows changing lets go of them; the mode stays
 	// until the person ends it.
 	let selecting = $state(false);
-	let chosen = $state<string[]>([]);
+	const chosen = new Chosen();
 	let allHits = $state(false);
 	const pageIds = $derived(list.items.map((item) => item.document.id));
-	const isChosen = (id: string) => allHits || chosen.includes(id);
+	const isChosen = (id: string) => allHits || chosen.has(id);
 	const hits = $derived(
 		!list.loaded ? null : searching ? Math.min(list.total, MAX_HITS) : list.total
 	);
-	const chosenCount = $derived(allHits ? (hits ?? 0) : chosen.length);
+	const chosenCount = $derived(allHits ? (hits ?? 0) : chosen.size);
 	const beyondPage = $derived(!allHits && hits !== null && hits > pageIds.length);
 
 	function choose(id: string, on: boolean) {
 		if (allHits) {
 			// One taken out of all: the page stays chosen, the rest of the hits not.
 			allHits = false;
-			chosen = pageIds.filter((item) => item !== id);
+			chosen.clear();
+			chosen.addAll(pageIds.filter((item) => item !== id));
 			return;
 		}
-		chosen = on ? [...chosen, id] : chosen.filter((item) => item !== id);
+		chosen.turn(id, on);
 	}
 
 	function choosePage() {
-		if (allHits) return;
-		chosen = [...new Set([...chosen, ...pageIds])];
+		if (!allHits) chosen.addAll(pageIds);
 	}
 
 	function letGo() {
-		chosen = [];
+		chosen.clear();
 		allHits = false;
 	}
 
@@ -537,14 +533,17 @@
 	function view(id: string) {
 		const ids = list.items.map((item) => item.document.id);
 		const source = searching ? { kind: 'search' as const, words: query } : undefined;
-		openBeam(ids, id, lens?.name ?? m.nav_documents(), { list: true, ...(source && { source }) });
+		openBeam(ids, id, lens?.name ?? m.nav_documents(), {
+			origin: 'list',
+			...(source && { source })
+		});
 	}
 
 	// J, K, Shift+Enter and X through the list (`lib/list-keys.ts`); X turns on the selection mode.
 	let listElement = $state<HTMLElement | null>(null);
 	const listKey = listKeys({
 		list: () => listElement,
-		open: (id) => void goto(listDocument(id)),
+		open: (id) => void goto(documentHref(id, 'list')),
 		choose: (id) => {
 			selecting = true;
 			choose(id, !isChosen(id));
@@ -557,7 +556,7 @@
 	}
 
 	function selection(): BulkSelection {
-		if (!allHits) return { ids: chosen, query: {} };
+		if (!allHits) return { ids: [...chosen], query: {} };
 		return { ids: null, query: listQuery(), words: searching ? query : undefined };
 	}
 
@@ -575,7 +574,7 @@
 		for (const item of list.items) seen.set(item.document.id, item.document);
 	});
 	const chosenDocuments: Document[] = $derived(
-		chosen.flatMap((id) => {
+		[...chosen].flatMap((id) => {
 			const known = list.items.find((item) => item.document.id === id)?.document ?? seen.get(id);
 			return known ? [known] : [];
 		})
@@ -587,7 +586,7 @@
 			? searching || !facets
 				? null
 				: hitTypes(facets.document_types, filters.types)
-			: chosenDocuments.length === chosen.length
+			: chosenDocuments.length === chosen.size
 				? countTypes(chosenDocuments.map((document) => document.document_type_id ?? null))
 				: null
 	);
@@ -749,7 +748,7 @@
 			void loadLensCounts();
 			void loadArchive();
 			streamVersion += 1;
-		}, 400);
+		}, LIST_PAUSE_MS);
 		const stop = events.subscribe((event) => {
 			const wanted = listRefresh(event, (id) => list.items.some((item) => item.document.id === id));
 			if (wanted === 'none') return;
@@ -902,7 +901,6 @@
 	// line, or below the row; while the selection bar of a desktop stands, it owns the line and
 	// the titles stick below it.
 	// Below `xl` the sort and "Lens bearbeiten" are icons.
-	const roomy = new MediaQuery('(width >= 80rem)');
 	let pageHead = $state<HTMLElement | null>(null);
 	let toolRow = $state<HTMLElement | null>(null);
 	let toolsWidth = $state(0);
@@ -972,7 +970,7 @@
 <!-- The page's own search, where the header has none (`header-search.ts`): on a phone in the
 row of filters, on a desktop narrow by the title. -->
 {#snippet searchForm(compact: boolean)}
-	{@const places = searchPlaces(session.isAdmin)}
+	{@const places = searchPlaces(visibleSections().length)}
 	<form
 		role="search"
 		novalidate
@@ -1032,7 +1030,7 @@ row of filters, on a desktop narrow by the title. -->
 		allHref={page.url.pathname}
 		{changed}
 		counts={lensCounts}
-		trashHref={TRASH_PATH}
+		trashHref={PAGES.trash}
 		onadd={lookup ? () => edit(null) : undefined}
 		onimport={(way) => {
 			importWay = way;
@@ -1043,15 +1041,12 @@ row of filters, on a desktop narrow by the title. -->
 {/snippet}
 
 {#snippet selectButton(compact: boolean)}
-	<IconButton
-		variant="outline"
-		class={cn(compact && 'shrink-0', selecting && 'border-primary bg-panel text-primary')}
-		label={m.bulk_mode()}
-		aria-pressed={selecting}
-		onclick={() => (selecting ? endSelecting() : (selecting = true))}
-	>
-		<ListChecks aria-hidden="true" />
-	</IconButton>
+	<SelectionMode
+		icon
+		class={compact ? 'shrink-0' : ''}
+		on={selecting}
+		onchange={(on) => (on ? (selecting = true) : endSelecting())}
+	/>
 {/snippet}
 
 {#snippet bulkBar()}
@@ -1209,7 +1204,7 @@ is its own. -->
 			bind:clientWidth={toolsWidth}
 			class="absolute top-0 right-0 flex items-center gap-2 bg-background pl-3"
 		>
-			{#if !streaming}{@render sortMenu(!roomy.current)}{@render selectButton(false)}{/if}
+			{#if !streaming}{@render sortMenu(!wideDesktop.current)}{@render selectButton(false)}{/if}
 			<Segmented
 				names="hidden"
 				label={m.layout_label()}
@@ -1221,7 +1216,7 @@ is its own. -->
 				}))}
 				onchange={(next) => show(next as Layout)}
 			/>
-			{#if lens && lookup && roomy.current}
+			{#if lens && lookup && wideDesktop.current}
 				<Button variant="outline" onclick={() => edit(lens)}>
 					<Pencil aria-hidden="true" />
 					{m.lens_edit()}
@@ -1431,7 +1426,7 @@ is its own. -->
 					{#snippet action()}
 						{#if first}
 							<!-- Documents come in through the inbox, the one place to upload. -->
-							<a href="{BASE}/inbox" class={cn(buttonVariants({ variant: 'outline' }))}>
+							<a href={PAGES.inbox} class={cn(buttonVariants({ variant: 'outline' }))}>
 								<Upload aria-hidden="true" />
 								{m.documents_to_inbox()}
 							</a>
@@ -1470,7 +1465,7 @@ is its own. -->
 												fields={linesOf(item)}
 												chosen={selecting && isChosen(item.document.id)}
 												onchoose={selecting ? (on) => choose(item.document.id, on) : undefined}
-												href={listDocument(item.document.id)}
+												href={documentHref(item.document.id, 'list')}
 												onview={() => view(item.document.id)}
 											>
 												{@render snippetLine(item)}
@@ -1488,7 +1483,7 @@ is its own. -->
 												fields={linesOf(item)}
 												chosen={selecting && isChosen(item.document.id)}
 												onchoose={selecting ? (on) => choose(item.document.id, on) : undefined}
-												href={listDocument(item.document.id)}
+												href={documentHref(item.document.id, 'list')}
 												onview={() => view(item.document.id)}
 											>
 												{@render snippetLine(item)}
@@ -1497,7 +1492,7 @@ is its own. -->
 													{#if !selecting && canChange(item.document, session.user)}
 														<DocumentRowMenu
 															document={item.document}
-															href={listDocument(item.document.id)}
+															href={documentHref(item.document.id, 'list')}
 															onchanged={rowChanged}
 														/>
 													{/if}

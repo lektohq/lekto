@@ -6,11 +6,10 @@ from dataclasses import replace
 
 import pytest
 
-from lekto.core.domain.condition_tree import Group
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.ids import MailboxId, SpaceId, UserId, new_id
 from lekto.core.domain.json_value import JsonValue
-from lekto.core.domain.mail import MailAction, MailStep, step_flags
+from lekto.core.domain.mail import MAX_STEPS, MailAction, MailStep, step_flags
 from lekto.core.domain.mail_intake import MailParts
 from lekto.core.domain.mail_message import read_mail
 from lekto.core.domain.mail_rules import (
@@ -28,10 +27,11 @@ from lekto.core.domain.mail_rules import (
     unfit,
 )
 from lekto.core.domain.mail_traits import FlagColor, Importance, MailMarks
-from lekto.core.domain.master_data import DocumentType
 from lekto.core.domain.reasons import ReasonCode, because
+from lekto.core.domain.rules import MAX_PRIORITY
 from tests import builders
 from tests.builders import HOUR, NOW
+from tests.conditions import all_, any_
 from tests.mails import plain_mail, rich_mail
 
 FACTS = MailFacts(
@@ -114,7 +114,7 @@ MISS = MailCondition(MailField.SUBJECT, MailOperator.CONTAINS, "Newsletter")
 
 
 def test_the_tree_in_json() -> None:
-    tree = Group(mode="any", items=(HIT, Group(mode="all", items=(MISS,), negate=True)))
+    tree = any_(HIT, all_(MISS, negate=True))
     data = conditions_to_json(tree)
     assert data == {
         "any": [
@@ -132,7 +132,7 @@ def test_what_a_rule_must_name() -> None:
     with pytest.raises(ValidationError):
         MailStep(MailAction.MOVE)  # no folder
     with pytest.raises(ValidationError):
-        rule(priority=1001)
+        rule(priority=MAX_PRIORITY + 1)
     trash = (MailStep(MailAction.TRASH),)
     nothing = rule(parts=MailParts.NOTHING, space_id=SpaceId(new_id()), after=trash)
     assert (nothing.user_id, nothing.space_id) == (None, None)
@@ -150,7 +150,7 @@ def test_what_a_rule_must_name() -> None:
         (MailStep(MailAction.TRASH), MailStep(MailAction.READ)),  # trashing comes last
         (MailStep(MailAction.MOVE, "A"), MailStep(MailAction.TRASH)),  # one that ends it
         (MailStep(MailAction.READ), MailStep(MailAction.READ)),  # twice
-        tuple(MailStep(MailAction.ADD_KEYWORD, f"k{index}") for index in range(11)),
+        tuple(MailStep(MailAction.ADD_KEYWORD, f"k{index}") for index in range(MAX_STEPS + 1)),
     ],
 )
 def test_steps_in_their_order(steps: tuple[MailStep, ...]) -> None:
@@ -194,7 +194,7 @@ def test_the_steps_in_json() -> None:
     assert steps_from_json([]) == ()
     cases: list[tuple[JsonValue, str]] = [
         ({"action": "read"}, "after: expected a list"),
-        ([{"action": "nope"}], "after\\[0\\]: "),
+        ([{"action": "nope"}], "after\\[0\\].action: one of "),
         ([{"action": "flag", "value": "pink"}], "after\\[0\\]: flag"),
         ([{"action": "read", "value": 1}], "after\\[0\\].value"),
         ([{"action": "read", "x": 1}], "after\\[0\\]: unknown key"),
@@ -214,7 +214,7 @@ def test_the_facts_of_a_mail() -> None:
 
 
 def test_a_rule_read_without_its_steps_takes_a_change_only_with_them_anew() -> None:
-    unreadable = rule(conditions=Group(mode="all", items=(HIT,)))
+    unreadable = rule(conditions=all_(HIT))
     unreadable.pause(because(ReasonCode.MAIL_RULE_UNREADABLE, detail="x"), now=NOW)
     unreadable.conditions, unreadable.after = None, ()
     with pytest.raises(ValidationError, match="anew"):
@@ -224,7 +224,7 @@ def test_a_rule_read_without_its_steps_takes_a_change_only_with_them_anew() -> N
 
 def test_a_rule_is_unfit_for_a_type_gone() -> None:
     person = builders.user()
-    kind = DocumentType.create(name="Rechnung", now=NOW)
+    kind = builders.document_type("Rechnung")
     full = rule(user_id=person.id, text_type_id=kind.id)
     assert unfit(full, person, None, kind) is None
     assert unfit(full, person, None, None) is ReasonCode.MAIL_RULE_TYPE_GONE

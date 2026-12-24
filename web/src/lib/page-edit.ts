@@ -4,8 +4,29 @@
  * their order, each turned or not, and where the stack is cut into parts. Every change makes
  * a new stack; undoing goes back to an earlier one (`History`).
  */
+import { m } from '#lib/paraglide/messages.js';
 
 export type Turn = 0 | 90 | 180 | 270;
+
+/** The class that turns a page's image, its names in full. */
+export const TURNED: Record<Turn, string> = {
+	0: '',
+	90: 'rotate-90',
+	180: 'rotate-180',
+	270: '-rotate-90'
+};
+
+/** Whether a page turned so lies on its side. */
+export function sideways(turn: Turn | undefined): boolean {
+	return turn === 90 || turn === 270;
+}
+
+/** A page or a run of pages in words: "S. 3", "S. 1–3". */
+export function pageRange(first: number, last: number): string {
+	return first === last
+		? m.page_edit_part_page({ page: String(first) })
+		: m.page_edit_part_pages({ first: String(first), last: String(last) });
+}
 
 /** One page on the stack. `source` 0 is the document's original, 1, 2, … what was added (a
  * file, or the original of another document), in the order it was added. */
@@ -178,6 +199,51 @@ export function partRanges(stack: Stack): [number, number][] {
 		start += part.length;
 		return range;
 	});
+}
+
+/** What applying the parts makes of the documents whose pages are on the stack (the edited one
+ * first; more than one is a merge): `replacing`, the part that becomes the next version of the
+ * document `target` (in a merge; else of the edited one), `versions`, how many versions each
+ * has, once known. */
+export function summaryOf(
+	documents: readonly { id: string; title: string }[],
+	{
+		target,
+		replacing,
+		versions
+	}: { target: string; replacing: number | null; versions: Readonly<Record<string, number>> }
+): {
+	/** What the part at `index` becomes. */
+	becomes: (index: number) => string;
+	/** What is deleted, and what follows from it; null: nothing. */
+	gone: { titles: string[]; line: string } | null;
+} {
+	const merging = documents.length > 1;
+	const goal = (merging && documents.find((item) => item.id === target)) || documents[0];
+	// In a merge every document's versions become the goal's first, so the next follows all.
+	const version = documents.every((item) => item.id in versions)
+		? documents.reduce((sum, item) => sum + versions[item.id], 0) + 1
+		: null;
+	const becomes = (index: number) => {
+		if (replacing !== index) return m.page_edit_new();
+		return version === null
+			? m.page_edit_version_of_any({ title: goal.title })
+			: m.page_edit_version_of({ version: String(version), title: goal.title });
+	};
+	if (merging) {
+		const others = documents.filter((item) => item.id !== goal.id);
+		return {
+			becomes,
+			gone: {
+				titles: others.map((item) => item.title),
+				line: m.merge_moved({ target: goal.title })
+			}
+		};
+	}
+	return {
+		becomes,
+		gone: replacing === null ? { titles: [goal.title], line: m.page_edit_gone_lost() } : null
+	};
 }
 
 /** Earlier stacks to go back to, and those undone to go forward to again. */

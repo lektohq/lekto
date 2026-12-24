@@ -32,13 +32,14 @@ from lekto.adapters.outbound.imaging import (
     image_unreadable,
     in_plain_mode,
 )
+from lekto.adapters.outbound.pikepdf.opened import opened_pdf
+from lekto.adapters.outbound.system.files import atomic_target
 from lekto.core.domain import media_types
 from lekto.core.domain.editing import PagePick
 from lekto.core.domain.errors import UnprocessableDocumentError
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.ports.composer import PageComposer, PageSource
 
-_IMAGES = (media_types.JPEG, media_types.PNG, media_types.TIFF)
 # How a page shows an EXIF orientation, turned clockwise; the others mirror the picture.
 _TURNS = {1: 0, 3: 180, 6: 90, 8: 270}
 _POINTS_PER_INCH = 72
@@ -56,9 +57,9 @@ class PikepdfPageComposer(PageComposer):
 
 def _count(source: PageSource) -> int:
     if source.media_type == media_types.PDF:
-        with _opened_pdf(source.path) as pdf:
+        with opened_pdf(source.path) as pdf:
             return len(pdf.pages)
-    if source.media_type in _IMAGES:
+    if source.media_type in media_types.DOCUMENT_IMAGES:
         try:
             with Image.open(source.path, formats=DOCUMENT_FORMATS) as image:
                 return int(getattr(image, "n_frames", 1))
@@ -86,7 +87,6 @@ def _write(
     source_of: Callable[[int], pikepdf.Pdf], pages: Sequence[PagePick], target: Path
 ) -> None:
     """A PDF of `pages` at `target`; `source_of`: the open source of a number."""
-    partial = target.with_name(f".{target.name}.part")
     with pikepdf.new() as result:
         for pick in pages:
             source = source_of(pick.source)
@@ -100,45 +100,20 @@ def _write(
         result.trailer.ID = pikepdf.Array(
             [pikepdf.String(os.urandom(16)), pikepdf.String(os.urandom(16))]
         )
-        try:
-            result.save(partial)
-            partial.replace(target)
-        finally:
-            partial.unlink(missing_ok=True)
+        with atomic_target(target) as file:
+            result.save(file)
 
 
 @contextmanager
 def _as_pdf(source: PageSource) -> Iterator[pikepdf.Pdf]:
     if source.media_type == media_types.PDF:
-        with _opened_pdf(source.path) as pdf:
+        with opened_pdf(source.path) as pdf:
             yield pdf
-    elif source.media_type in _IMAGES:
+    elif source.media_type in media_types.DOCUMENT_IMAGES:
         with _image_pdf(source.path) as pdf:
             yield pdf
     else:
         raise UnprocessableDocumentError(because(ReasonCode.FILE_NOT_PDF_OR_IMAGE))
-
-
-# What qpdf raises for a damaged file: on opening, and on reading an object later (it reads
-# them as they are used), as `RuntimeError` too ("/Count is wrong after flattening pages tree").
-_DAMAGED = (pikepdf.PdfError, RuntimeError)
-
-
-@contextmanager
-def _opened_pdf(path: Path) -> Iterator[pikepdf.Pdf]:
-    """The PDF at `path`, open for the `with` block; UnprocessableDocumentError if it is
-    damaged, found on opening or when the block reads it (its pages, saving its pages)."""
-    try:
-        pdf = pikepdf.open(path)
-    except pikepdf.PasswordError:
-        raise UnprocessableDocumentError(because(ReasonCode.PDF_ENCRYPTED)) from None
-    except _DAMAGED:
-        raise UnprocessableDocumentError(because(ReasonCode.PDF_UNREADABLE)) from None
-    with pdf:
-        try:
-            yield pdf
-        except _DAMAGED:
-            raise UnprocessableDocumentError(because(ReasonCode.PDF_UNREADABLE)) from None
 
 
 def _image_pdf(path: Path) -> pikepdf.Pdf:

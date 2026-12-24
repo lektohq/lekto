@@ -86,6 +86,16 @@ afterEach(() => {
 });
 
 describe('the users', () => {
+	it('are for admins alone: anyone else is told so, and nothing is asked for', async () => {
+		signIn('user');
+		vi.stubGlobal('fetch', fakeApi({})); // no route: a request fails the test
+		render(Page);
+		expect((await screen.findByRole('alert')).textContent).toContain(m.admin_only());
+		// No "Try again"; the way back is the overview.
+		expect(screen.queryByRole('button', { name: m.retry() })).toBeNull();
+		expect(screen.queryByRole('button', { name: m.user_new() })).toBeNull();
+	});
+
 	it('are a list whose names open the account, a display name before the username', async () => {
 		render(Page);
 		const rows = await screen.findAllByRole('listitem');

@@ -4,7 +4,8 @@ reads the pages of a PDF runs in a child (`child`); in the worker itself it only
 Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-pdf.md`."""
 
 import threading
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
@@ -24,19 +25,44 @@ MODULE = "lekto.adapters.outbound.pdfium"
 """The module a child runs (`__main__`)."""
 
 
-def count_pages(path: Path) -> int:
-    """Pages of a PDF (blocking; run it in a thread)."""
+def open_pdf(path: Path) -> pypdfium2.PdfDocument:
+    """The PDF at `path`; call it, and close the document, under `LOCK`.
+    UnprocessableDocumentError if it cannot be read."""
+    try:
+        return pypdfium2.PdfDocument(path)
+    except pypdfium2.PdfiumError as error:
+        raise UnprocessableDocumentError(
+            because(ReasonCode.PDF_UNREADABLE_DETAIL, detail=str(error))
+        ) from None
+
+
+@contextmanager
+def opened(path: Path) -> Iterator[pypdfium2.PdfDocument]:
+    """The PDF at `path`, open for the `with` block, which runs under `LOCK`."""
     with LOCK:
+        document = open_pdf(path)
         try:
-            document = pypdfium2.PdfDocument(path)
-        except pypdfium2.PdfiumError as error:
-            raise UnprocessableDocumentError(
-                because(ReasonCode.PDF_UNREADABLE_DETAIL, detail=str(error))
-            ) from None
-        try:
-            return len(document)
+            yield document
         finally:
             document.close()
+
+
+@contextmanager
+def reading_page(number: int) -> Iterator[None]:
+    """For a block that reads page `number` (from 1): UnprocessableDocumentError, naming the
+    page, for what PDFium raises there."""
+    try:
+        yield
+    except pypdfium2.PdfiumError as error:
+        raise UnprocessableDocumentError(
+            because(ReasonCode.PDF_UNREADABLE_DETAIL, detail=f"page {number}: {error}")
+        ) from None
+
+
+def count_pages(path: Path) -> int:
+    """Pages of a PDF (blocking; run it in a thread)."""
+    with opened(path) as document:
+        return len(document)
 
 
 def has_unreadable_text(path: Path, reader: Reader | None = None) -> bool:
@@ -44,40 +70,31 @@ def has_unreadable_text(path: Path, reader: Reader | None = None) -> bool:
     judging fonts without a character map by a line of them (blocking). False for a PDF, or a
     page of it, that cannot be read."""
     judged: dict[str, bool] = {}
-    with LOCK:
-        try:
-            document = pypdfium2.PdfDocument(path)
-        except pypdfium2.PdfiumError:
-            return False
-        try:
+    try:
+        with opened(path) as document:
             return any(illegible(page, page.get_textpage(), reader, judged) for page in document)
-        except pypdfium2.PdfiumError:
-            return False
-        finally:
-            document.close()
+    except UnprocessableDocumentError, pypdfium2.PdfiumError:
+        return False
 
 
 def has_hidden_text(path: Path) -> bool:
     """Whether a page of the PDF has invisible text, the layer an OCR puts over a scan
     (blocking). False for a PDF, or a page of it, that cannot be read."""
-    with LOCK:
-        try:
-            document = pypdfium2.PdfDocument(path)
-        except pypdfium2.PdfiumError:
-            return False
-        try:
-            for page in document:
-                textpage = page.get_textpage()
-                for index in range(textpage.count_chars()):
-                    found = pdfium_c.FPDFText_GetTextObject(textpage, index)
-                    mode = pdfium_c.FPDFTextObj_GetTextRenderMode(found) if found else None
-                    if mode == pdfium_c.FPDF_TEXTRENDERMODE_INVISIBLE:
-                        return True
-            return False
-        except pypdfium2.PdfiumError:
-            return False
-        finally:
-            document.close()
+    try:
+        with opened(path) as document:
+            return any(_hides_text(page) for page in document)
+    except UnprocessableDocumentError, pypdfium2.PdfiumError:
+        return False
+
+
+def _hides_text(page: pypdfium2.PdfPage) -> bool:
+    textpage = page.get_textpage()
+    for index in range(textpage.count_chars()):
+        found = pdfium_c.FPDFText_GetTextObject(textpage, index)
+        mode = pdfium_c.FPDFTextObj_GetTextRenderMode(found) if found else None
+        if mode == pdfium_c.FPDF_TEXTRENDERMODE_INVISIBLE:
+            return True
+    return False
 
 
 @dataclass(frozen=True)

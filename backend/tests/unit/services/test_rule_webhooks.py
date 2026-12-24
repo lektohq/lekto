@@ -5,7 +5,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services-judgin
 
 import pytest
 
-from lekto.core.domain.documents import Document, DocumentChanges
+from lekto.core.domain.documents import MAX_TITLE, Document, DocumentChanges
 from lekto.core.domain.errors import NotFoundError, ValidationError
 from lekto.core.domain.ids import UserId, WebhookId, new_id
 from lekto.core.domain.json_value import JsonObject
@@ -23,25 +23,20 @@ from lekto.core.domain.rules import (
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import User
 from lekto.core.domain.webhooks import RULE_SEND, Webhook
-from lekto.core.services.rules.changes import ChangeRules
 from lekto.core.services.rules.running import (
     CHANGES_UNFIT,
     SENDS,
     SENDS_REFUSED,
-    Prepared,
     refusal,
 )
 from lekto.core.services.webhooks import DELIVER_JOB
-from tests import builders
-from tests.builders import TEMPLATES
+from tests.conditions import IS_API, definition, has_tag
 from tests.unit.services.rules_support import (
-    MAX_TEXT,
-    ZONE,
+    CHANGE,
+    INGEST,
     RuleWorld,
     add_tags,
-    channel_api,
-    definition,
-    has_tag,
+    files_into,
     rule_world,
 )
 from tests.unit.services.support import World
@@ -57,17 +52,13 @@ async def hook(world: World, owner: User, name: str = "HA") -> Webhook:
 def sent(world: World) -> list[JsonObject]:
     """The payloads of the queued requests rules send."""
     return [
-        job.payload
-        for job in world.database.jobs.values()
-        if job.kind == DELIVER_JOB and job.payload.get("type") == RULE_SEND
+        job.payload for job in world.jobs_of(DELIVER_JOB) if job.payload.get("type") == RULE_SEND
     ]
 
 
 async def notifying(r: RuleWorld, owner: User, webhook: Webhook, *more: Action) -> None:
     """A rule of the owner's personal space that sends every upload through `webhook`."""
-    await r.personal_rule(
-        owner, definition("Notify", channel_api(), *more, SendWebhook(webhook.id))
-    )
+    await r.personal_rule(owner, definition("Notify", IS_API, *more, SendWebhook(webhook.id)))
 
 
 async def test_a_green_document_sends_when_it_is_filed(world: World) -> None:
@@ -97,7 +88,7 @@ async def test_a_yellow_document_sends_once_confirmed_and_only_once(world: World
     pipeline = r.pipeline()
     await pipeline.confirm(Actor(owner.id), document.id, DocumentChanges(), accept_suggestions=True)
     await world.drain(pipeline)
-    assert (await r.stored(document)).lane is Lane.GREEN
+    assert (await r.world.reload(document)).lane is Lane.GREEN
     assert [payload["document_id"] for payload in sent(world)] == [str(document.id)]
 
 
@@ -109,7 +100,7 @@ async def test_a_webhook_whose_owner_cannot_read_the_document_turns_it_yellow(
     r = await rule_world(world)
     owner = await world.user()
     webhook = await hook(world, r.admin)
-    await r.global_rule(definition("Everything", channel_api(), SendWebhook(webhook.id)))
+    await r.global_rule(definition("Everything", IS_API, SendWebhook(webhook.id)))
     document = await r.arrive(owner)
     assert document.lane is Lane.YELLOW
     (entry,) = await r.rule_entries(document, RULES)
@@ -117,7 +108,7 @@ async def test_a_webhook_whose_owner_cannot_read_the_document_turns_it_yellow(
     pipeline = r.pipeline()
     await pipeline.confirm(Actor(owner.id), document.id, DocumentChanges(), accept_suggestions=True)
     await world.drain(pipeline)
-    assert (await r.stored(document)).lane is Lane.GREEN
+    assert (await r.world.reload(document)).lane is Lane.GREEN
     assert sent(world) == []
     latest = (await r.rule_entries(document, RULES))[-1]
     assert latest.result.output[SENDS_REFUSED] != []
@@ -130,7 +121,7 @@ async def test_the_preview_says_why_a_webhook_would_not_be_asked(world: World) -
     owner = await world.user()
     webhook = await hook(world, r.admin)
     document = await r.arrive(owner)
-    rule = await r.global_rule(definition("Everything", channel_api(), SendWebhook(webhook.id)))
+    rule = await r.global_rule(definition("Everything", IS_API, SendWebhook(webhook.id)))
     (item,) = (await r.applications.preview(Actor(owner.id), rule.id)).items
     assert (item.document.id, item.sends) == (document.id, ())
     assert [reason.code for reason in item.refused] == [ReasonCode.RULE_WEBHOOK_UNREADABLE]
@@ -146,7 +137,7 @@ async def test_a_rule_sends_only_through_webhooks_of_whoever_saves_it(world: Wor
     with pytest.raises(ValidationError, match="twice"):
         await r.personal_rule(
             owner,
-            definition("Twice", channel_api(), SendWebhook(mine.id), SendWebhook(mine.id)),
+            definition("Twice", IS_API, SendWebhook(mine.id), SendWebhook(mine.id)),
         )
 
 
@@ -169,7 +160,7 @@ async def test_a_change_rule_sends_once_the_change_is_stored(world: World) -> No
     tag = await r.tag("pay")
     await r.personal_rule(
         owner,
-        definition("Pay", has_tag(tag.id), SendWebhook(webhook.id), triggers=(Trigger.CHANGE,)),
+        definition("Pay", has_tag(tag.id), SendWebhook(webhook.id), triggers=CHANGE),
     )
     document = await r.arrive(owner)
     assert sent(world) == []
@@ -180,9 +171,7 @@ async def test_a_change_rule_sends_once_the_change_is_stored(world: World) -> No
         webhook.id
     ]
     assert sent(world) == []  # a preview sends nothing
-    await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(tag_ids=frozenset({tag.id}))
-    )
+    await r.change(owner, document, tag_ids=frozenset({tag.id}))
     assert [payload["document_id"] for payload in sent(world)] == [str(document.id)]
 
 
@@ -193,7 +182,7 @@ async def test_applying_to_existing_documents_sends_per_document(world: World) -
     tag = await r.tag("old")
     first, second = await r.arrive(owner), await r.arrive(owner)
     rule = await r.personal_rule(
-        owner, definition("Backfill", channel_api(), add_tags(tag.id), SendWebhook(webhook.id))
+        owner, definition("Backfill", IS_API, add_tags(tag.id), SendWebhook(webhook.id))
     )
     world.database.jobs.clear()
     preview = await r.applications.preview(Actor(owner.id), rule.id)
@@ -204,10 +193,7 @@ async def test_applying_to_existing_documents_sends_per_document(world: World) -
         second.id: [webhook.id],
     }
     assert sent(world) == []
-    await r.applications.start(
-        Actor(owner.id), rule.id, version=1, documents=[first.id, second.id], accept_conflicts=[]
-    )
-    await builders.drain(r.applications)
+    await r.apply(owner, rule, first, second)
     assert sorted(str(payload["document_id"]) for payload in sent(world)) == sorted(
         [str(first.id), str(second.id)]
     )
@@ -216,7 +202,7 @@ async def test_applying_to_existing_documents_sends_per_document(world: World) -
 async def test_an_admin_s_global_rule_sends_for_documents_the_admin_reaches(world: World) -> None:
     r = await rule_world(world)
     webhook = await hook(world, r.admin)
-    await r.global_rule(definition("Mine", channel_api(), SendWebhook(webhook.id)))
+    await r.global_rule(definition("Mine", IS_API, SendWebhook(webhook.id)))
     document = await r.arrive(r.admin)
     assert document.lane is Lane.GREEN
     assert [payload["document_id"] for payload in sent(world)] == [str(document.id)]
@@ -229,17 +215,15 @@ async def test_a_move_whose_rules_change_does_not_fit_sends_nothing(world: World
     shared = await world.spaces.create(Actor(owner.id), "Haushalt")
     await world.spaces.set_member(Actor(owner.id), shared.id, other.id, SpaceRole.EDIT)
     webhook = await hook(world, other)
-    too_long = SetTitle("{% for i in (1..501) %}x{% endfor %}")
+    too_long = SetTitle("{% for i in (1.." + str(MAX_TITLE + 1) + ") %}x{% endfor %}")
     await r.space_rule(
         other,
         shared.id,
-        definition(
-            "Long", channel_api(), too_long, SendWebhook(webhook.id), triggers=(Trigger.INGEST,)
-        ),
+        definition("Long", IS_API, too_long, SendWebhook(webhook.id), triggers=INGEST),
     )
     document = await r.arrive(owner)
     await r.documents.move(Actor(owner.id), document.id, shared.id)
-    assert (await r.stored(document)).title == document.title
+    assert (await r.world.reload(document)).title == document.title
     assert sent(world) == []
 
 
@@ -253,40 +237,16 @@ async def test_rules_that_move_it_back_send_nothing(world: World) -> None:
     webhook = await hook(world, other)
     ingest = (Trigger.INGEST,)
     await r.space_rule(
-        other, shared.id, definition("To them", channel_api(), SetSpace(theirs.id), triggers=ingest)
+        other, shared.id, definition("To them", IS_API, SetSpace(theirs.id), triggers=ingest)
     )
     await r.space_rule(
         other,
         theirs.id,
-        definition(
-            "Back", channel_api(), SetSpace(shared.id), SendWebhook(webhook.id), triggers=ingest
-        ),
+        definition("Back", IS_API, SetSpace(shared.id), SendWebhook(webhook.id), triggers=ingest),
     )
     document = await r.arrive(owner)
-    change = ChangeRules(
-        world.object_store,
-        r.matcher,
-        TEMPLATES,
-        max_text=MAX_TEXT,
-        pipeline_version="test",
-        zone=ZONE,
-    )
-    async with world.uow() as uow:
-        stored = await uow.documents.get(document.id)
-        assert stored is not None
-        stored.move_to(shared.id, builders.NOW)  # as a rule applied to it would
-        await change.after_arrival(
-            uow,
-            document=stored,
-            source=await world.personal_space(owner),
-            prepared=Prepared(),
-            definitions={},
-            now=builders.NOW,
-            by_person=False,
-        )
-        await uow.documents.update(stored)
-        await uow.commit()
-    assert (await r.stored(document)).space_id == theirs.id
+    await r.apply(owner, await r.personal_rule(owner, files_into(shared)), document)
+    assert (await r.world.reload(document)).space_id == theirs.id
     assert sent(world) == []
 
 
@@ -316,7 +276,7 @@ async def test_a_rule_whose_change_does_not_fit_waits_once_and_sends_nothing(
     r = await rule_world(world)
     owner = await world.user()
     webhook = await hook(world, owner)
-    too_long = SetTitle("{% for i in (1..501) %}x{% endfor %}")
+    too_long = SetTitle("{% for i in (1.." + str(MAX_TITLE + 1) + ") %}x{% endfor %}")
     await notifying(r, owner, webhook, too_long)
     document = await r.arrive(owner)
     assert document.lane is Lane.YELLOW
@@ -325,7 +285,7 @@ async def test_a_rule_whose_change_does_not_fit_waits_once_and_sends_nothing(
     pipeline = r.pipeline()
     await pipeline.confirm(Actor(owner.id), document.id, DocumentChanges(), accept_suggestions=True)
     await world.drain(pipeline)
-    assert (await r.stored(document)).lane is Lane.GREEN
+    assert (await r.world.reload(document)).lane is Lane.GREEN
     latest = (await r.rule_entries(document, RULES))[-1]
     assert latest.result.output[CHANGES_UNFIT] != []
     assert sent(world) == []

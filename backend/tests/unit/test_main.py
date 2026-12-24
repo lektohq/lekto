@@ -14,6 +14,7 @@ import time
 import urllib.request
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -22,10 +23,18 @@ from lekto.composition import container
 from lekto.composition.__main__ import main
 from lekto.composition.settings import load_settings
 from lekto.core.domain.documents import DocumentChanges
-from lekto.core.domain.master_data import Contact
 from lekto.core.services.objects import text_key
-from tests import builders
+from tests import builders, probes
 from tests.builders import PASSWORD, SECRET_KEY, TRUSTED_PROXY
+
+
+def _records(capsys: pytest.CaptureFixture[str]) -> list[dict[str, Any]]:
+    """The entries of the log since the last look, each with its values."""
+    return [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+
+
+def _events(capsys: pytest.CaptureFixture[str]) -> list[str]:
+    return [record["event"] for record in _records(capsys)]
 
 
 @pytest.fixture
@@ -65,7 +74,7 @@ def test_external_language_models_are_reported(
 
     assert main() == 0
 
-    events = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+    events = _records(capsys)
     warnings = [e for e in events if e["level"] == "warning"]
     assert [(e["variable"], e["host"]) for e in warnings] == [
         ("LEKTO_LLM_BASE_URL", "api.example.com")
@@ -88,7 +97,7 @@ def test_settings_anthropic_s_api_does_not_take_are_warned_of_and_the_start_goes
     monkeypatch.setenv("LEKTO_LLM_RESPONSE_FORMAT", "json_object")
     assert main() == 0
 
-    events = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+    events = _records(capsys)
     warnings = [e for e in events if e["level"] == "warning"]
     assert [e["variable"] for e in warnings] == [
         "LEKTO_LLM_TEMPERATURE",
@@ -110,7 +119,7 @@ def test_anthropic_s_effort_is_warned_of_with_an_openai_compatible_endpoint(
 
     assert main() == 0
 
-    events = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+    events = _records(capsys)
     warnings = [e for e in events if e["level"] == "warning"]
     assert [e["event"] for e in warnings] == [
         "LEKTO_LLM_ANTHROPIC_EFFORT does not apply to LEKTO_LLM_TYPE=openai-compatible and is "
@@ -121,7 +130,7 @@ def test_anthropic_s_effort_is_warned_of_with_an_openai_compatible_endpoint(
 
     monkeypatch.setenv("LEKTO_VISION_TYPE", "anthropic")
     assert main() == 0
-    events = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+    events = _records(capsys)
     assert [e["variable"] for e in events if e["level"] == "warning"] == [
         "LEKTO_LLM_ANTHROPIC_EFFORT"
     ]
@@ -134,7 +143,7 @@ def test_a_search_index_without_a_key_is_reported(
 
     assert main() == 0
 
-    events = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+    events = _records(capsys)
     [warning] = [e for e in events if e["level"] == "warning"]
     assert warning["variable"] == "LEKTO_MEILISEARCH_API_KEY"
     assert "without a key" in warning["event"]
@@ -197,7 +206,7 @@ def test_migrate_sets_up_an_empty_sqlite_database(
     with sqlite3.connect(path) as connection:
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master")}
     assert {"documents", "jobs", "outbox", "alembic_version"} <= tables
-    events = [json.loads(line)["event"] for line in capsys.readouterr().err.splitlines()]
+    events = _events(capsys)
     assert events.count("database migrated") == 2
 
 
@@ -217,7 +226,7 @@ def test_train_needs_a_classifier(
 @pytest.mark.usefixtures("sqlite_instance")
 def test_train_without_confirmed_documents_fails(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["train"]) == 1
-    events = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+    events = _records(capsys)
     assert "training the classifier failed" in [event["event"] for event in events]
 
 
@@ -278,10 +287,7 @@ async def _confirmed_letters(count: int) -> None:
     try:
         owner = builders.user()
         space = builders.space(owner)
-        contacts = [
-            Contact.create(name=name, now=builders.NOW)
-            for name in ("Muster Stadtwerke", "Muster Bank")
-        ]
+        contacts = [builders.contact(name) for name in ("Muster Stadtwerke", "Muster Bank")]
         async with built.unit_of_work() as uow:
             await uow.users.add(owner)
             await uow.spaces.add(space)
@@ -310,7 +316,7 @@ def test_render_pages_queues_the_documents_without_page_images(
 ) -> None:
     assert main(["render-pages"]) == 0
 
-    events = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+    events = _records(capsys)
     assert [e["documents"] for e in events if e["event"] == "render-pages queued"] == [0]
 
 
@@ -320,7 +326,7 @@ def test_read_facts_queues_the_documents_to_read_the_facts_of(
 ) -> None:
     assert main(["read-facts"]) == 0
 
-    events = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+    events = _records(capsys)
     assert [e["documents"] for e in events if e["event"] == "read-facts queued"] == [0]
 
 
@@ -336,7 +342,7 @@ def test_fetch_logos_queues_the_contacts_without_a_logo(
 
     monkeypatch.setenv("LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED", "true")
     assert main(["fetch-logos"]) == 0
-    events = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+    events = _records(capsys)
     assert [e["contacts"] for e in events if e["event"] == "fetch-logos queued"] == [0]
 
 
@@ -344,7 +350,7 @@ def test_fetch_logos_queues_the_contacts_without_a_logo(
 def test_reparse_queues_the_documents_to_read_again(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["reparse"]) == 0
 
-    events = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+    events = _records(capsys)
     assert [e["documents"] for e in events if e["event"] == "reparse queued"] == [0]
 
 
@@ -358,7 +364,7 @@ def test_reindex_rebuilds_the_index(
 
     assert main(["reindex"]) == 0
 
-    events = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+    events = _records(capsys)
     done = [event for event in events if event["event"] == "reindex finished"]
     assert [(e["documents"], e["queued"], e["removed"]) for e in done] == [(0, 0, 0)]
 
@@ -390,7 +396,7 @@ def test_a_service_only_runs_in_its_role(
     monkeypatch.setenv("LEKTO_ROLE", "worker")
     assert main(["api"]) == 1
 
-    events = [json.loads(line)["event"] for line in capsys.readouterr().err.splitlines()]
+    events = _events(capsys)
     assert "the worker does not run with LEKTO_ROLE=api" in events
     assert events[-1] == "the api does not run with LEKTO_ROLE=worker"
 
@@ -457,7 +463,6 @@ def test_the_api_serves_health_and_stops_on_sigterm(tmp_path: Path) -> None:
     command = [sys.executable, "-m", "lekto.composition"]
     subprocess.run([*command, "migrate"], env=environment, check=True, capture_output=True)
 
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     with subprocess.Popen(
         [*command, "api"], env=environment, stderr=subprocess.PIPE, text=True
     ) as process:
@@ -471,14 +476,14 @@ def test_the_api_serves_health_and_stops_on_sigterm(tmp_path: Path) -> None:
                 port = event["port"]
                 break
         assert port is not None, "".join(lines)
-        with opener.open(f"http://127.0.0.1:{port}/api/v1/health", timeout=5) as answer:
+        with probes.opener.open(f"http://127.0.0.1:{port}/api/v1/health", timeout=5) as answer:
             health = json.load(answer)
         login = urllib.request.Request(
             f"http://127.0.0.1:{port}/api/v1/auth/login",
             data=json.dumps({"username": "admin", "password": PASSWORD}).encode(),
             headers={"Content-Type": "application/json"},
         )
-        with opener.open(login, timeout=5) as answer:
+        with probes.opener.open(login, timeout=5) as answer:
             signed_in = json.load(answer)
             cookie = answer.headers["Set-Cookie"]
         process.send_signal(signal.SIGTERM)
@@ -489,10 +494,6 @@ def test_the_api_serves_health_and_stops_on_sigterm(tmp_path: Path) -> None:
     assert cookie.startswith("__Host-lekto_session=") and "Secure" in cookie
     assert "first admin created" in output
     assert PASSWORD not in output
-
-
-def _events(capsys: pytest.CaptureFixture[str]) -> list[str]:
-    return [json.loads(line)["event"] for line in capsys.readouterr().err.splitlines()]
 
 
 def test_check_schema_tells_whether_the_database_is_migrated(
@@ -588,7 +589,7 @@ def test_a_command_that_breaks_logs_why_and_exits_one(
 
     monkeypatch.setattr(target, broken)
     assert main(command) == 1
-    failed = [json.loads(line) for line in capsys.readouterr().err.splitlines()][-1]
+    failed = _records(capsys)[-1]
     assert failed["level"] == "error" and "RuntimeError: broken" in failed["exception"]
 
 
@@ -614,7 +615,7 @@ def test_the_settings_can_come_from_a_file(
     assert main(["--env-file", str(path)]) == 0
     assert main(["check", "--env-file", str(path)]) == 0  # after the command, too
 
-    events = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+    events = _records(capsys)
     assert "unknown configuration variable" not in [e["event"] for e in events]
     assert events[-1]["db_sqlite_path"] == str(tmp_path / "dev.db")
 
@@ -637,7 +638,7 @@ def test_the_settings_can_come_from_a_configuration_file(
 
     assert main(["check", "--config", str(path)]) == 0
 
-    events = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+    events = _records(capsys)
     warning, valid = events[-2], events[-1]
     assert warning["event"].startswith(f"{path} holds secrets (llm_api_key)")
     assert valid["config_file"] == str(path)

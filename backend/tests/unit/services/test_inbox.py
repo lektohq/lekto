@@ -11,7 +11,14 @@ from uuid import UUID
 
 import pytest
 
-from lekto.core.domain.classification import FieldCheck, checks_to_json, field_key
+from lekto.core.domain.classification import (
+    CONTACT,
+    DOCUMENT_DATE,
+    DOCUMENT_TYPE,
+    TAGS,
+    FieldCheck,
+    field_key,
+)
 from lekto.core.domain.documents import UNSET, Document, DocumentChanges, Unset
 from lekto.core.domain.errors import (
     InvalidTransitionError,
@@ -24,21 +31,21 @@ from lekto.core.domain.events import DocumentConfirmed, DocumentFiled, DocumentM
 from lekto.core.domain.fields import FieldDefinition, FieldType, Money
 from lekto.core.domain.ids import ContactId, DocumentId, SpaceId, UserId
 from lekto.core.domain.inbox import Confirmation
-from lekto.core.domain.json_value import JsonValue
+from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.master_data import Assignment, Contact, DocumentType
 from lekto.core.domain.pipeline import PERSON, Lane, Node, NodeResult, Outcome, ProcessingStatus
 from lekto.core.domain.reasons import ReasonCode, because, written
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role, User
+from lekto.core.services.documents import DocumentView
 from lekto.core.services.inbox import OpenNode, decide, field_checks
-from lekto.core.services.objects import text_key
 from lekto.core.services.pipeline import MetadataResult, PipelineService
 from lekto.core.services.relating import RELATE_JOB
-from tests.builders import FAILED, NOW, Returns, document, incoming
+from tests import builders
+from tests.builders import FAILED, NOW, Returns, checked, document, incoming, sure, unsure
 from tests.unit.services.support import World
 
-UNSURE = "not shown in the text"
 OK = NodeResult(outcome=Outcome.OK)
 DOCUMENT = document(UserId(UUID(int=1)), SpaceId(UUID(int=2)))
 
@@ -51,70 +58,41 @@ class Scene:
     pipeline: PipelineService
     document: Document
 
+    async def confirm(
+        self, document: Document | None = None, *, space: SpaceId | None = None, **changes: Any
+    ) -> DocumentView | None:
+        """The owner confirms it (or `document`) with the date it lacks and its suggestions."""
+        return await self.pipeline.confirm(
+            Actor(self.owner.id),
+            (document or self.document).id,
+            DocumentChanges(document_date=date(2026, 3, 31), **changes),
+            accept_suggestions=True,
+            space=space,
+        )
+
 
 def classified(contact: Contact) -> NodeResult:
-    checks = [
-        FieldCheck(
-            field="contact",
-            outcome=Outcome.UNCERTAIN,
-            confidence=0.8,
-            reasons=(written("similar"),),
-            proposed="Stadtwerk",
-            suggestion=str(contact.id),
-        ),
-        FieldCheck(field="tags", outcome=Outcome.OK, confidence=1, value=[]),
-        FieldCheck(
-            field="document_date",
-            outcome=Outcome.UNCERTAIN,
-            confidence=0,
-            reasons=(written(UNSURE),),
-        ),
-    ]
-    return NodeResult(
-        outcome=Outcome.UNCERTAIN,
-        reasons=(written("contact, document_date"),),
-        model_version="fake-llm 1",
-        input={"truncated": True},
-        output={"fields": checks_to_json(checks)},
-    )
+    similar = unsure(CONTACT, str(contact.id), proposed="Stadtwerk", confidence=0.8)
+    return checked(similar, sure(TAGS, []), unsure(DOCUMENT_DATE), input={"truncated": True})
 
 
 def extracted(amount: FieldDefinition) -> NodeResult:
-    check = FieldCheck(
-        field=field_key(amount.id),
-        outcome=Outcome.UNCERTAIN,
-        confidence=0,
-        reasons=(written(UNSURE),),
-        proposed={"amount": "84.20", "currency": "EUR"},
-        suggestion={"amount": "84.20", "currency": "EUR"},
-    )
-    return NodeResult(
-        outcome=Outcome.UNCERTAIN,
-        reasons=(written("Betrag"),),
-        model_version="fake-llm 1",
-        output={"fields": checks_to_json([check])},
-    )
+    read: JsonObject = {"amount": "84.20", "currency": "EUR"}
+    return checked(unsure(field_key(amount.id), read, proposed=read))
 
 
 async def scene(world: World) -> Scene:
     owner = await world.user()
-    contact = Contact.create(name="Stadtwerke", now=NOW)
-    amount = FieldDefinition.create(name="Betrag", data_type=FieldType.AMOUNT, now=NOW)
-    async with world.uow() as uow:
-        await uow.contacts.add(contact)
-        await uow.fields.add(amount)
-        await uow.commit()
+    contact = builders.contact("Stadtwerke")
+    amount = builders.field("Betrag", FieldType.AMOUNT)
+    await world.add(contact, amount)
     pipeline = world.pipeline(
         {
             Node.JUDGE: Returns(classified(contact)),
             Node.FIELDS: Returns(extracted(amount)),
         }
     )
-    document = await pipeline.receive(
-        Actor(owner.id), incoming(b"%PDF-1.7\n%%EOF\n"), filename="a.pdf"
-    )
-    await world.drain(pipeline)
-    stored = await world.documents.get(Actor(owner.id), document.id)
+    stored = await world.arrive(owner, pipeline=pipeline)
     return Scene(owner, contact, amount, pipeline, stored)
 
 
@@ -126,13 +104,7 @@ async def test_confirming_into_another_users_personal_space_hands_it_over(
     s = await scene(world)
     receiver = await world.user()
     home = await world.personal_space(receiver)
-    view = await s.pipeline.confirm(
-        Actor(s.owner.id),
-        s.document.id,
-        DocumentChanges(document_date=date(2026, 3, 31)),
-        accept_suggestions=True,
-        space=home.id,
-    )
+    view = await s.confirm(space=home.id)
     assert view is None
     confirmed = [event for event in world.events() if isinstance(event, DocumentConfirmed)]
     moved = [event for event in world.events() if isinstance(event, DocumentMoved)]
@@ -157,13 +129,7 @@ async def test_confirming_into_a_space_the_caller_only_reads(world: World) -> No
     other = await world.user()
     home = await world.personal_space(other)
     await world.spaces.set_member(Actor(other.id), home.id, s.owner.id, SpaceRole.READ)
-    view = await s.pipeline.confirm(
-        Actor(s.owner.id),
-        s.document.id,
-        DocumentChanges(document_date=date(2026, 3, 31)),
-        accept_suggestions=True,
-        space=home.id,
-    )
+    view = await s.confirm(space=home.id)
     assert view is None
     await world.drain(s.pipeline)
     document = await world.documents.get(Actor(s.owner.id), s.document.id)
@@ -179,13 +145,7 @@ async def test_confirming_into_a_space_of_the_same_editors_makes_nothing_new(
 ) -> None:
     s = await scene(world)
     archive = await world.spaces.create(Actor(s.owner.id), "Archive")
-    view = await s.pipeline.confirm(
-        Actor(s.owner.id),
-        s.document.id,
-        DocumentChanges(document_date=date(2026, 3, 31)),
-        accept_suggestions=True,
-        space=archive.id,
-    )
+    view = await s.confirm(space=archive.id)
     assert view is not None and view.access is SpaceRole.EDIT
     await world.drain(s.pipeline)
     document = await world.documents.get(Actor(s.owner.id), s.document.id)
@@ -197,12 +157,7 @@ async def test_a_person_confirms_the_metadata(world: World) -> None:
     the pipeline deriving the metadata, confirms nothing."""
     s = await scene(world)
     assert s.document.confirmed_at is None
-    await s.pipeline.confirm(
-        Actor(s.owner.id),
-        s.document.id,
-        DocumentChanges(document_date=date(2026, 3, 31)),
-        accept_suggestions=True,
-    )
+    await s.confirm()
     await world.drain(s.pipeline)
     confirmed = await world.documents.get(Actor(s.owner.id), s.document.id)
     assert confirmed.confirmed_at == world.clock.now()
@@ -256,7 +211,7 @@ async def test_the_model_deriving_contact_type_or_tags_ends_the_confirmation(
     world: World,
 ) -> None:
     s = await scene(world)
-    other = Contact.create(name="Andere", now=NOW)
+    other = builders.contact("Andere")
     async with world.uow() as uow:
         await uow.contacts.add(other)
         document = await uow.documents.get(s.document.id)
@@ -320,12 +275,7 @@ async def test_confirming_needs_a_decision_on_every_open_field(world: World) -> 
 
 async def test_a_confirmed_document_is_filed(world: World) -> None:
     s = await scene(world)
-    view = await s.pipeline.confirm(
-        Actor(s.owner.id),
-        s.document.id,
-        DocumentChanges(document_date=date(2026, 3, 31)),
-        accept_suggestions=True,
-    )
+    view = await s.confirm()
     assert view is not None
     confirmed = view.document
     assert view.access is SpaceRole.EDIT
@@ -374,12 +324,7 @@ async def contacts(world: World) -> dict[str, list[str]]:
 
 async def test_accepting_the_suggested_contact_learns_the_name_read(world: World) -> None:
     s = await scene(world)
-    await s.pipeline.confirm(
-        Actor(s.owner.id),
-        s.document.id,
-        DocumentChanges(document_date=date(2026, 3, 31)),
-        accept_suggestions=True,
-    )
+    await s.confirm()
     assert await contacts(world) == {"Stadtwerke": ["Stadtwerk"]}
     log = await world.documents.processing_log(Actor(s.owner.id), s.document.id)
     rules = next(
@@ -396,46 +341,29 @@ async def test_accepting_the_suggested_contact_learns_the_name_read(world: World
 async def test_choosing_another_contact_learns_there_by_any_user(world: World) -> None:
     """The owner is no admin; the alias moves from the suggested contact."""
     s = await scene(world)
-    chosen = Contact.create(name="Stadtwerk Netz", now=NOW)
+    chosen = builders.contact("Stadtwerk Netz")
     async with world.uow() as uow:
         await uow.contacts.add(chosen)
         suggested = await uow.contacts.get(s.contact.id)
         suggested.set_aliases(["Stadtwerk"])
         await uow.contacts.update(suggested)
         await uow.commit()
-    await s.pipeline.confirm(
-        Actor(s.owner.id),
-        s.document.id,
-        DocumentChanges(contact_id=chosen.id, document_date=date(2026, 3, 31)),
-        accept_suggestions=True,
-    )
+    await s.confirm(contact_id=chosen.id)
     assert await contacts(world) == {"Stadtwerk Netz": ["Stadtwerk"], "Stadtwerke": []}
 
 
 async def test_an_unrelated_name_is_not_learned(world: World) -> None:
     """The model read something else (often the recipient): no alias for the chosen one."""
     s = await scene(world)
-    chosen = Contact.create(name="Gemeindewerke", now=NOW)
-    async with world.uow() as uow:
-        await uow.contacts.add(chosen)
-        await uow.commit()
-    await s.pipeline.confirm(
-        Actor(s.owner.id),
-        s.document.id,
-        DocumentChanges(contact_id=chosen.id, document_date=date(2026, 3, 31)),
-        accept_suggestions=True,
-    )
+    chosen = builders.contact("Gemeindewerke")
+    await world.add(chosen)
+    await s.confirm(contact_id=chosen.id)
     assert await contacts(world) == {"Gemeindewerke": [], "Stadtwerke": []}
 
 
 async def test_nothing_is_learned_without_a_chosen_contact(world: World) -> None:
     s = await scene(world)
-    await s.pipeline.confirm(
-        Actor(s.owner.id),
-        s.document.id,
-        DocumentChanges(contact_id=None, document_date=date(2026, 3, 31)),
-        accept_suggestions=True,
-    )
+    await s.confirm(contact_id=None)
     assert await contacts(world) == {"Stadtwerke": []}
     log = await world.documents.processing_log(Actor(s.owner.id), s.document.id)
     assert all("learned_alias" not in entry.result.output for entry in log)
@@ -445,19 +373,12 @@ async def test_values_set_meanwhile_are_kept(world: World) -> None:
     """A value the owner set after the run (PATCH) decides its field; suggestions fill only
     the empty ones."""
     s = await scene(world)
-    chosen = Contact.create(name="Gemeindewerke", now=NOW)
-    async with world.uow() as uow:
-        await uow.contacts.add(chosen)
-        await uow.commit()
+    chosen = builders.contact("Gemeindewerke")
+    await world.add(chosen)
     await world.documents.change_metadata(
         Actor(s.owner.id), s.document.id, DocumentChanges(contact_id=chosen.id)
     )
-    await s.pipeline.confirm(
-        Actor(s.owner.id),
-        s.document.id,
-        DocumentChanges(document_date=date(2026, 3, 31)),
-        accept_suggestions=True,
-    )
+    await s.confirm()
     await world.drain(s.pipeline)
     document = await world.documents.get(Actor(s.owner.id), s.document.id)
     assert document.contact_id == chosen.id
@@ -520,25 +441,6 @@ class Typed:
         return view.document
 
 
-def unsure(field: str, suggestion: JsonValue = None) -> FieldCheck:
-    return FieldCheck(
-        field=field,
-        outcome=Outcome.UNCERTAIN,
-        confidence=0.5,
-        reasons=(written(UNSURE),),
-        suggestion=suggestion,
-    )
-
-
-def asking(*checks: FieldCheck) -> NodeResult:
-    return NodeResult(
-        outcome=Outcome.UNCERTAIN if checks else Outcome.OK,
-        reasons=tuple(written(check.field) for check in checks),
-        model_version="fake-llm 1",
-        output={"fields": checks_to_json(list(checks))},
-    )
-
-
 async def typed(
     world: World,
     holds: str | None,
@@ -552,27 +454,21 @@ async def typed(
     """The document `holds` one type; the judge suggests another (`suggested`). Its template
     fields are open too with `computed_open`, as when a field became one meanwhile."""
     owner = owner or await world.user()
-    types = {name: DocumentType.create(name=name, now=NOW) for name in ("Contract", "Invoice")}
+    types = {name: builders.document_type(name) for name in ("Contract", "Invoice")}
     old, new = types["Contract"].id, types["Invoice"].id
     fields = {
-        f"{whose} {assignment.value}": FieldDefinition.create(
-            name=f"{whose} {assignment.value}",
-            data_type=FieldType.TEXT,
+        f"{whose} {assignment.value}": builders.field(
+            f"{whose} {assignment.value}",
+            FieldType.TEXT,
             document_type_ids=kinds,
             assignment=assignment,
             template="{{ title }}" if assignment is Assignment.TEMPLATE else None,
-            now=NOW,
         )
         for whose, kinds in {"old": [old], "new": [new], "both": [old, new]}.items()
         for assignment in Assignment
     }
-    async with world.uow() as uow:
-        for kind in types.values():
-            await uow.document_types.add(kind)
-        for definition in fields.values():
-            await uow.fields.add(definition)
-        await uow.commit()
-    judged = asking(
+    await world.add(*types.values(), *fields.values())
+    judged = checked(
         unsure("document_date", "2026-03-31"),
         *([] if suggested is None else [unsure("document_type", str(types[suggested].id))]),
     )
@@ -586,15 +482,15 @@ async def typed(
         {
             Node.PARSE: Returns(parsed),
             Node.JUDGE: Returns(MetadataResult(judged, DocumentChanges(document_type_id=held))),
-            Node.FIELDS: Returns(asking(*opened)),
-            Node.APPLY_RULES: Returns(asking(*rules_ask)),
+            Node.FIELDS: Returns(checked(*opened)),
+            Node.APPLY_RULES: Returns(checked(*rules_ask)),
         }
     )
     received = await pipeline.receive(
         Actor(owner.id), incoming(b"%PDF-1.7\n%%EOF\n"), filename="a.pdf"
     )
     if parsed is OK:
-        await world.object_store.put(text_key(received.id), b"Text", content_type="text/plain")
+        await world.put_text(received, b"Text")
     await world.drain(pipeline)
     return Typed(owner, pipeline, received.id, types, fields)
 
@@ -640,7 +536,7 @@ async def test_its_relations_are_found_again(world: World, kind: str, jobs: int)
     document = await typed(world, "Contract")
     await document.confirm(kind, accept_suggestions=True)
 
-    queued = [job for job in world.database.jobs.values() if job.kind == RELATE_JOB]
+    queued = world.jobs_of(RELATE_JOB)
     assert len(queued) == jobs
 
 
@@ -727,7 +623,6 @@ async def test_a_field_of_neither_type_is_refused(world: World) -> None:
     s = await typed(world, None)
     with pytest.raises(ValidationError) as error:
         await s.confirm(None, {"old auto": "entered"})
-    assert error.value.reason is not None
     assert error.value.reason.code is ReasonCode.FIELD_NOT_FOR_TYPE
 
 
@@ -777,7 +672,7 @@ async def test_a_text_a_person_confirmed_without_is_none_to_read(
     goes on with them again, as there is still nothing to read."""
     s = await typed(world, None, parsed=FAILED, rules_ask=[unsure("title")])
     if stored is not None:
-        await world.object_store.put(text_key(s.id), stored, content_type="text/plain")
+        await world.put_text(s.id, stored)
     await s.confirm("Contract")
     await world.drain(s.pipeline)
     async with world.uow() as uow:
@@ -850,10 +745,7 @@ async def test_with_another_type_the_space_the_rules_suggest_can_be_accepted(
 async def test_a_red_document_can_be_taken_over(world: World) -> None:
     owner = await world.user()
     pipeline = world.pipeline({Node.JUDGE: Returns(FAILED)})
-    document = await pipeline.receive(
-        Actor(owner.id), incoming(b"%PDF-1.7\n%%EOF\n"), filename="a.pdf"
-    )
-    await world.drain(pipeline)
+    document = await world.arrive(owner, pipeline=pipeline)
     (item,) = await world.inbox.items(Actor(owner.id))
     assert (item.open[0].node, item.open[0].outcome, item.open[0].fields) == (
         Node.JUDGE,
@@ -879,14 +771,10 @@ async def test_a_red_document_can_be_taken_over(world: World) -> None:
 
 def recognised_nothing() -> NodeResult:
     """The judge's result where no signal recognised anything: red, with its checks open."""
-    checks = [
-        FieldCheck(field=name, outcome=Outcome.UNCERTAIN, confidence=0, reasons=(written(UNSURE),))
-        for name in ("contact", "document_type", "document_date")
-    ]
-    return NodeResult(
+    return checked(
+        *(unsure(name) for name in (CONTACT, DOCUMENT_TYPE, DOCUMENT_DATE)),
         outcome=Outcome.FAILED,
         reasons=(because(ReasonCode.NOTHING_RECOGNISED),),
-        output={"fields": checks_to_json(checks)},
     )
 
 
@@ -895,15 +783,10 @@ async def test_a_document_nothing_was_recognised_in_is_classified_by_a_person(
 ) -> None:
     # Red stays red, but its checks are open as an uncertain judge's.
     owner = await world.user()
-    contact = Contact.create(name="Muster Bäckerei", now=NOW)
-    async with world.uow() as uow:
-        await uow.contacts.add(contact)
-        await uow.commit()
+    contact = builders.contact("Muster Bäckerei")
+    await world.add(contact)
     pipeline = world.pipeline({Node.JUDGE: Returns(recognised_nothing())})
-    document = await pipeline.receive(
-        Actor(owner.id), incoming(b"%PDF-1.7\n%%EOF\n"), filename="a.pdf"
-    )
-    await world.drain(pipeline)
+    document = await world.arrive(owner, pipeline=pipeline)
     (item,) = await world.inbox.items(Actor(owner.id))
     assert item.document.lane is Lane.RED
     (judged,) = item.open
@@ -958,10 +841,7 @@ async def test_the_inbox_is_the_owners(world: World) -> None:
     space = await world.spaces.create(Actor(s.owner.id), "Shared")
     await world.spaces.set_member(Actor(s.owner.id), space.id, reader.id, SpaceRole.READ)
     pipeline = world.pipeline()
-    green = await pipeline.receive(
-        Actor(s.owner.id), incoming(b"%PDF-1.7 green\n"), filename="b.pdf", space=space.id
-    )
-    await world.drain(pipeline)
+    green = await world.arrive(s.owner, pipeline=pipeline, filename="b.pdf", space=space.id)
     with pytest.raises(PermissionDeniedError):
         await world.documents.review(Actor(reader.id), green.id)
     with pytest.raises(PermissionDeniedError):
@@ -973,17 +853,9 @@ async def test_a_confirmed_document_becomes_visible_to_the_spaces_readers(world:
     reader = await world.user()
     space = await world.spaces.create(Actor(s.owner.id), "Shared")
     await world.spaces.set_member(Actor(s.owner.id), space.id, reader.id, SpaceRole.READ)
-    document = await s.pipeline.receive(
-        Actor(s.owner.id), incoming(b"%PDF-1.7 shared\n"), filename="b.pdf", space=space.id
-    )
-    await world.drain(s.pipeline)
+    document = await world.arrive(s.owner, pipeline=s.pipeline, filename="b.pdf", space=space.id)
     assert await world.visible(reader.id) == []  # yellow: the editors' only
-    await s.pipeline.confirm(
-        Actor(s.owner.id),
-        document.id,
-        DocumentChanges(document_date=date(2026, 3, 31)),
-        accept_suggestions=True,
-    )
+    await s.confirm(document)
     await world.drain(s.pipeline)
     (visible,) = await world.visible(reader.id)
     assert (visible.id, visible.lane) == (document.id, Lane.GREEN)
@@ -1012,7 +884,7 @@ def test_suggestions_that_do_not_fit_are_refused() -> None:
 
 
 def test_fields_of_removed_fields_need_no_decision() -> None:
-    gone = FieldDefinition.create(name="Alt", data_type=FieldType.TEXT, now=NOW)
+    gone = builders.field("Alt", FieldType.TEXT)
     check = FieldCheck(
         field=field_key(gone.id), outcome=Outcome.UNCERTAIN, confidence=0, reasons=(written("x"),)
     )

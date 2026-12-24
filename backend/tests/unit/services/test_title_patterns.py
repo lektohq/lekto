@@ -12,15 +12,8 @@ from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.rules import Rule, SetTitle
 from lekto.core.domain.users import User
-from tests.unit.services.rules_support import (
-    Classifies,
-    RuleWorld,
-    Titles,
-    channel_api,
-    definition,
-    notes,
-    rule_world,
-)
+from tests.conditions import IS_API, definition
+from tests.unit.services.rules_support import Classifies, RuleWorld, Titles, notes, rule_world
 from tests.unit.services.support import World
 
 
@@ -77,9 +70,7 @@ async def test_renaming_a_field_renames_it_in_the_pattern_and_its_rule(world: Wo
     r = await rule_world(world)
     service = world.master_data
     kind = await service.create_document_type(Actor(r.admin.id), "Lohn")
-    gross = await service.create_field(
-        Actor(r.admin.id), "LA_Brutto", FieldType.AMOUNT, document_type_ids=[kind.id]
-    )
+    gross = await r.field("LA_Brutto", FieldType.AMOUNT, document_type_ids=[kind.id])
     await service.change_document_type(
         Actor(r.admin.id), kind.id, title_pattern="Lohn {{ field.la_brutto }}"
     )
@@ -93,7 +84,7 @@ async def test_renaming_a_field_renames_it_in_the_pattern_and_its_rule(world: Wo
     # Who maintains fields through a role renames it again: the rule's new version keeps the
     # author of the pattern.
     clerk = await world.user("clerk")
-    await world.roles.create(Actor(r.admin.id), "Fields", [TokenRight.MANAGE_FIELDS], [clerk.id])
+    await world.give(r.admin, clerk, TokenRight.MANAGE_FIELDS)
     await service.change_field(Actor(clerk.id), gross.id, name="Brutto")
     (rule,) = await title_rules(r)
     assert rule.definition.actions == (SetTitle("Lohn {{ field.brutto }}"),)
@@ -166,9 +157,7 @@ async def test_a_rule_of_the_owner_s_wins_over_the_pattern(world: World) -> None
     kind = await world.master_data.create_document_type(
         Actor(r.admin.id), "Rechnung", title_pattern="{{ document_type }}"
     )
-    await r.personal_rule(
-        owner, definition("Mine", channel_api(), SetTitle("Meine {{ filename }}"))
-    )
+    await r.personal_rule(owner, definition("Mine", IS_API, SetTitle("Meine {{ filename }}")))
 
     document = await r.arrive(
         owner, classify=Classifies(document_type=kind.id), fields=Titles("Strom")

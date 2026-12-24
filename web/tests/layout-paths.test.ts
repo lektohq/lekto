@@ -9,6 +9,7 @@ import { MASTER_TABS } from '#lib/master-tabs.ts';
 import { SETTINGS_TABS } from '#lib/profile.ts';
 import { SYSTEM_TABS } from '#lib/system.ts';
 import spec from './e2e/layout.spec.ts?raw';
+import { components } from './sources.ts';
 
 /** The pages and tabs the spec does not measure, each with why. This list may only shrink: a
  * page the spec comes to measure leaves it. */
@@ -29,11 +30,9 @@ const NOT_MEASURED = new Map([
 	])
 ] as [string, string][]);
 
-const ROUTES = import.meta.glob<string>('/src/routes/**/+page.svelte', {
-	query: '?raw',
-	import: 'default',
-	eager: true
-});
+const ROUTES = Object.fromEntries(
+	Object.entries(components).filter(([path]) => /^\/src\/routes\/.*\/\+page\.svelte$/.test(path))
+);
 
 /** A page's address with each parameter as `[x]`: `/ui/rules/[x]/edit`. */
 function pageOf(file: string): string {
@@ -60,7 +59,7 @@ const TABBED: { page: string; param: string; tabs: readonly string[] }[] = [
 	{
 		page: '/ui/admin/users',
 		param: 'tab',
-		tabs: [...source('/ui/admin/users').matchAll(/href: '\?tab=([\w-]+)'/g)].map(([, tab]) => tab)
+		tabs: [...source('/ui/admin/users').matchAll(/tabLink\('([\w-]+)'\)/g)].map(([, tab]) => tab)
 	},
 	{
 		page: '/ui/rules',

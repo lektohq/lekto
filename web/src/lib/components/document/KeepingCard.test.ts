@@ -1,19 +1,27 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import type { ComponentProps } from 'svelte';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import type { components } from '#lib/api/schema.ts';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatDate } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { resubmissionOf, retentionOf, documentOf } from '#lib/testing/documents.ts';
 import { lookupOf } from '#lib/testing/master-data.ts';
 import { weekdayDate } from '#lib/resubmission.ts';
-import { fakeApi, holdReads, noContent, problem, recording, type Sent } from '#lib/testing/api.ts';
-import { settled } from '#lib/testing/time.ts';
+import {
+	fakeApi,
+	holdReads,
+	noContent,
+	problem,
+	recording,
+	type Sent,
+	ruleDates,
+	held,
+	inTurn
+} from '#lib/testing/api.ts';
+import { settled, fixedDate, FAR_EAST } from '#lib/testing/time.ts';
 import KeepingCard from './KeepingCard.svelte';
 
-type Document = components['schemas']['DocumentDetails'];
-
-const document = { id: 'doc-1', title: 'Strom', space_id: 'home' } as Document;
+const document = documentOf({ title: 'Strom', space_id: 'home' });
 const lookup = lookupOf({
 	documentTypes: [{ id: 'invoice', name: 'Rechnung' }],
 	tags: [{ id: 'tax', name: 'Steuer' }],
@@ -21,25 +29,12 @@ const lookup = lookupOf({
 });
 
 const resubmission = {
-	resubmission: {
-		day: '2026-01-15',
-		note: 'Zahlung prüfen',
-		set_at: '2026-01-08T09:00:00Z',
-		set_by: 'erika',
-		rule_id: null
-	},
+	resubmission: resubmissionOf({ set_by: 'erika' }),
 	rules: []
 };
 
 const retention = {
-	retention: {
-		until: '2036-12-31',
-		kept_for_good: false,
-		origin: 'document_type',
-		source_id: 'invoice',
-		set_by: null,
-		set_at: null
-	},
+	retention: retentionOf(),
 	done: true,
 	sources: [
 		{
@@ -68,7 +63,7 @@ function serve(routes: Parameters<typeof fakeApi>[0] = {}) {
 			{
 				'GET /api/v1/documents/doc-1/resubmission': () => resubmission,
 				'GET /api/v1/documents/doc-1/retention': () => retention,
-				'GET /api/v1/rules/dates': () => ({ time: '06:00', time_zone: 'Europe/Berlin' }),
+				...ruleDates(),
 				'DELETE /api/v1/documents/doc-1/resubmission': () => noContent(),
 				'PUT /api/v1/documents/doc-1/resubmission': async (request) => ({
 					...resubmission,
@@ -127,11 +122,7 @@ describe('KeepingCard', () => {
 
 	it('says due and expired by the server’s day, not by the browser’s', async () => {
 		// 11:00 UTC on 15 December: the 16th on Kiritimati, still the 15th on the server (Berlin).
-		vi.stubEnv('TZ', 'Pacific/Kiritimati');
-		vi.useFakeTimers({ now: new Date('2026-12-15T11:00:00Z'), toFake: ['Date'] });
-		onTestFinished(() => {
-			vi.useRealTimers();
-		});
+		fixedDate('2026-12-15T11:00:00Z', FAR_EAST);
 		serve({
 			'GET /api/v1/documents/doc-1/resubmission': () => ({
 				...resubmission,
@@ -324,52 +315,38 @@ describe('KeepingCard', () => {
 		// The same state, a new object.
 		await rerender({ ...given, document: { ...document } });
 		expect(screen.getByText(weekdayDate('2026-01-15'))).toBeTruthy();
-		expect(screen.getByText(formatDate('2036-12-31'), { selector: '.font-medium' })).toBeTruthy();
+		const kept = screen.getByText(m.rule_field_retention()).nextElementSibling;
+		expect(kept?.textContent?.trim().startsWith(formatDate('2036-12-31'))).toBe(true);
 		await settled();
 		expect(screen.getByText(weekdayDate('2026-01-15'))).toBeTruthy();
 	});
 
 	it('drops the late answer of an earlier read', async () => {
-		let release = () => {};
-		let asked = 0;
+		const late = held();
 		serve({
-			'GET /api/v1/documents/doc-1/retention': () => {
-				asked += 1;
-				if (asked > 1) return retention;
-				return new Promise((resolve) => {
-					release = () =>
-						resolve({ ...retention, retention: { ...retention.retention, until: '2030-12-31' } });
-				});
-			}
+			'GET /api/v1/documents/doc-1/retention': inTurn(late.route, () => retention)
 		});
 		const given = { document, lookup, editable: false, onchanged: vi.fn() };
 		const { rerender } = render(KeepingCard, given);
-		await vi.waitFor(() => expect(asked).toBe(1));
+		await vi.waitFor(() => expect(late.asked).toBe(1));
 		await rerender({ ...given, document: { ...document } });
 		expect(await screen.findByText(m.retention_sources())).toBeTruthy();
-		release();
+		late.answer({ ...retention, retention: { ...retention.retention, until: '2030-12-31' } });
 		await settled();
 		expect(screen.queryByText(formatDate('2030-12-31'))).toBeNull();
 	});
 
 	it('drops the late failure of an earlier read', async () => {
-		let fail = () => {};
-		let asked = 0;
+		const late = held();
 		serve({
-			'GET /api/v1/documents/doc-1/retention': () => {
-				asked += 1;
-				if (asked > 1) return retention;
-				return new Promise((resolve) => {
-					fail = () => resolve(problem(500));
-				});
-			}
+			'GET /api/v1/documents/doc-1/retention': inTurn(late.route, () => retention)
 		});
 		const given = { document, lookup, editable: false, onchanged: vi.fn() };
 		const { rerender } = render(KeepingCard, given);
-		await vi.waitFor(() => expect(asked).toBe(1));
+		await vi.waitFor(() => expect(late.asked).toBe(1));
 		await rerender({ ...given, document: { ...document } });
 		expect(await screen.findByText(m.retention_sources())).toBeTruthy();
-		fail();
+		late.answer(problem(500));
 		await settled();
 		expect(screen.queryByRole('alert')).toBeNull();
 		expect(screen.getByText(m.retention_sources())).toBeTruthy();

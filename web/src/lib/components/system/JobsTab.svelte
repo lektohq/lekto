@@ -1,6 +1,4 @@
 <script lang="ts">
-	import CircleCheck from '@lucide/svelte/icons/circle-check';
-	import OctagonX from '@lucide/svelte/icons/octagon-x';
 	import RotateCw from '@lucide/svelte/icons/rotate-cw';
 	import Wrench from '@lucide/svelte/icons/wrench';
 	import { onMount } from 'svelte';
@@ -8,6 +6,7 @@
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
+	import PanelState from '#lib/components/PanelState.svelte';
 	import StatTile from '#lib/components/StatTile.svelte';
 	import StatusBadge from '#lib/components/StatusBadge.svelte';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
@@ -17,7 +16,7 @@
 	import Select from '#lib/components/Select.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Table from '#lib/components/ui/table/index.ts';
-	import { formatDuration } from '#lib/duration.ts';
+	import { formatDuration, formatMs } from '#lib/duration.ts';
 	import { describeError } from '#lib/errors.ts';
 	import { formatDate, formatNumber } from '#lib/i18n.ts';
 	import {
@@ -31,8 +30,10 @@
 		workersStill,
 		type Job,
 		type JobState,
-		type JobsSummary
+		type JobsSummary,
+		secondsBetween
 	} from '#lib/jobs.ts';
+	import { latest } from '#lib/latest.ts';
 	import { NODE_LABELS } from '#lib/node-labels.ts';
 	import { rememberedPageSize } from '#lib/page-size.ts';
 	import { Pager } from '#lib/paging.svelte.ts';
@@ -42,10 +43,11 @@
 	import { cn } from '#lib/utils.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
-	import type { Tone } from '#lib/tones.ts';
+	import { TONE_HALO, type Tone } from '#lib/tones.ts';
 	import Loading from '#lib/components/Loading.svelte';
 	import MaintenanceDialog from '#lib/components/system/MaintenanceDialog.svelte';
 	import { session } from '#lib/session.svelte.ts';
+	import { pollWhileVisible } from '#lib/visible.ts';
 
 	// The tab "Jobs" of the page "System": whether a worker takes jobs, how many stand where,
 	// and the jobs as a table, the open ones in the order the workers take them (what runs next
@@ -83,12 +85,16 @@
 		return { items: found.items, total: found.total };
 	}, rememberedPageSize('jobs'));
 
+	const begin = latest();
 	async function loadSummary() {
+		const current = begin();
 		try {
-			summary = await unwrap(api.GET('/api/v1/jobs/summary'));
+			const found = await unwrap(api.GET('/api/v1/jobs/summary'));
+			if (!current()) return;
+			summary = found;
 			problem = null;
 		} catch (failure) {
-			problem = describeError(failure);
+			if (current()) problem = describeError(failure);
 		}
 	}
 
@@ -101,20 +107,16 @@
 	}
 
 	async function refresh() {
-		await loadSummary();
 		void jobs.refresh();
+		await loadSummary();
 	}
 
 	onMount(() => {
-		void loadSummary();
-		void loadDurations();
-		void jobs.reload();
-		const visible = () => document.visibilityState === 'visible';
-		const fast = setInterval(() => visible() && void refresh(), POLL);
-		const slow = setInterval(() => visible() && void loadDurations(), SLOW_POLL);
+		const fast = pollWhileVisible(refresh, POLL);
+		const slow = pollWhileVisible(loadDurations, SLOW_POLL);
 		return () => {
-			clearInterval(fast);
-			clearInterval(slow);
+			fast();
+			slow();
 		};
 	});
 
@@ -159,7 +161,7 @@
 	const lastStarted = $derived(
 		summary?.last_started_at
 			? m.jobs_worker_last({
-					ago: formatDuration((now.getTime() - new Date(summary.last_started_at).getTime()) / 1000)
+					ago: formatDuration(secondsBetween(summary.last_started_at, now))
 				})
 			: m.jobs_worker_never()
 	);
@@ -206,35 +208,18 @@
 		failed: 'red',
 		done: 'green'
 	};
-	// A state in a lane's tone says it with an icon too, never by colour alone (web/DESIGN.md,
-	// "Badges"); the others are plain facts.
-	const STATE_ICONS: Partial<Record<JobState, typeof CircleCheck>> = {
-		failed: OctagonX,
-		done: CircleCheck
-	};
 	const NUMBER = 'text-right tabular-nums';
 </script>
 
 <div class="flex flex-col gap-6">
 	<!-- A failed reload: said above what was read before, which stays (web/DESIGN.md, "States"). -->
-	{#if problem && summary}
-		<LoadProblem {problem} onretry={loadSummary} />
-	{/if}
-	{#if problem && !summary}
-		<LoadProblem {problem} onretry={loadSummary} />
-	{:else if !summary || !all}
-		<Loading />
-	{:else}
+	<PanelState {problem} loading={!summary} onretry={loadSummary} />
+	{#if summary && all}
 		<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
 			<p class="flex items-center gap-2.5">
 				<span
 					aria-hidden="true"
-					class={cn(
-						'size-2.5 rounded-full',
-						still
-							? 'bg-lane-yellow-foreground ring-4 ring-lane-yellow'
-							: 'bg-lane-green-foreground ring-4 ring-lane-green'
-					)}
+					class={cn('size-2.5 rounded-full', TONE_HALO[still ? 'yellow' : 'green'])}
 				></span>
 				<span>
 					<span class="font-medium">{still ? m.jobs_worker_stale() : m.jobs_worker_active()}</span>
@@ -332,11 +317,7 @@
 										{job.node ? NODE_LABELS[job.node]() : kindLabel(job.kind)}
 									</Table.Cell>
 									<Table.Cell>
-										<StatusBadge
-											tone={TONES[job.state]}
-											label={STATE_LABELS[job.state]()}
-											icon={STATE_ICONS[job.state]}
-										/>
+										<StatusBadge tone={TONES[job.state]} label={STATE_LABELS[job.state]()} />
 									</Table.Cell>
 									<Table.Cell class="max-w-[22rem]">
 										{#if job.document}
@@ -446,13 +427,13 @@
 										<Table.Cell class="pl-0 font-medium">{kindLabel(item.kind)}</Table.Cell>
 										<Table.Cell class={NUMBER}>{formatNumber(item.count)}</Table.Cell>
 										<Table.Cell class={cn(NUMBER, 'text-muted-foreground')}>
-											{formatDuration(item.wait_median_ms / 1000)}
+											{formatMs(item.wait_median_ms)}
 										</Table.Cell>
 										<Table.Cell class={NUMBER}>
-											{formatDuration(item.run_median_ms / 1000)}
+											{formatMs(item.run_median_ms)}
 										</Table.Cell>
 										<Table.Cell class={cn(NUMBER, 'pr-0 text-muted-foreground')}>
-											{formatDuration(item.run_p90_ms / 1000)}
+											{formatMs(item.run_p90_ms)}
 										</Table.Cell>
 									</Table.Row>
 								{/each}

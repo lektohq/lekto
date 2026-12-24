@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DetailList, { type DetailRow } from '#lib/components/DetailList.svelte';
 	import Chip from '#lib/components/Chip.svelte';
 	import ChoiceCard from '#lib/components/ChoiceCard.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.ts';
@@ -71,9 +72,27 @@
 	}
 </script>
 
+{#snippet filed()}
+	<span class="font-semibold">{spaceName(document.space_id, lookup, viewer)}</span>
+{/snippet}
+{#snippet visibles()}
+	<span class="flex flex-wrap gap-1.5">
+		{#each memberChips(space?.members ?? [], viewer, green) as chip (chip.key)}
+			<Badge variant="muted">{chip.text}</Badge>
+		{/each}
+	</span>
+{/snippet}
+{#snippet settled()}
+	<span class="text-muted-foreground">
+		{document.space_confirmed_at
+			? m.filing_decided_at({ date: formatDate(document.space_confirmed_at) })
+			: m.filing_decided_lekto()}
+	</span>
+{/snippet}
+
 {#snippet note()}
 	{#if warning}
-		<Alert.Root variant="note" role="note" data-testid="filing-unseen">
+		<Alert.Root variant="note" data-testid="filing-unseen">
 			<Alert.Description>{warning}</Alert.Description>
 		</Alert.Root>
 	{/if}
@@ -179,26 +198,14 @@
 		class="gap-3 pb-4"
 		data-testid="filing-calm"
 	>
-		<dl class="grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)] gap-x-3 gap-y-2.5 text-sm">
-			<dt class="text-muted-foreground">{m.filing_space()}</dt>
-			<dd class="font-semibold">{spaceName(document.space_id, lookup, viewer)}</dd>
-			{#if space}
-				<dt class="text-muted-foreground">{m.filing_visible()}</dt>
-				<dd class="flex flex-wrap gap-1.5">
-					{#each memberChips(space.members, viewer, green) as chip (chip.key)}
-						<Badge variant="muted">{chip.text}</Badge>
-					{/each}
-				</dd>
-			{/if}
-			<dt class="text-muted-foreground">{m.filing_uploaded()}</dt>
-			<dd>{uploader}</dd>
-			<dt class="text-muted-foreground">{m.filing_decided()}</dt>
-			<dd class="text-muted-foreground">
-				{document.space_confirmed_at
-					? m.filing_decided_at({ date: formatDate(document.space_confirmed_at) })
-					: m.filing_decided_lekto()}
-			</dd>
-		</dl>
+		<DetailList
+			rows={[
+				[m.filing_space(), filed],
+				...(space ? ([[m.filing_visible(), visibles]] satisfies DetailRow[]) : []),
+				[m.filing_uploaded(), uploader],
+				[m.filing_decided(), settled]
+			]}
+		/>
 		{@render note()}
 	</FieldGroup>
 {/if}

@@ -8,11 +8,11 @@ admins decide; the kinds that are a person's alone (tax ID, social security numb
 A decision is a change of the document (`document.updated` with the field `facts`): the search
 index takes it in. The person's first decision about the facts of a document is a verdict on them
 (`first_runs.FACTS`): a correction or a rejection says the sources were wrong, an addition that
-they missed one. An admin who corrects a contact's kind of fact may correct it at the document's
-contact too (`at_contact`): the old value is rejected there (training does not learn it again),
-the new one takes its place: entered by hand, or, where the old one was learned, learned with
-the same spaces and user (who saw the old one sees the new one); as a person's choice it
-takes the value from another contact that only learned or rejected it.
+they missed one. Who manages contacts and corrects a contact's kind of fact may correct it at the
+document's contact too (`at_contact`): the old value is rejected there (training does not learn it
+again), the new one takes its place: entered by hand, or, where the old one was learned, learned
+with the same spaces and user (who saw the old one sees the new one); as a person's choice it takes
+the value from another contact that only learned or rejected it.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-facts.md`.
 """
@@ -45,9 +45,7 @@ from lekto.core.domain.events import DocumentUpdated
 from lekto.core.domain.first_runs import FACTS, Verdict
 from lekto.core.domain.identifiers import (
     CONTACT_KINDS,
-    Identifier,
     IdentifierKind,
-    IdentifierSource,
     Key,
 )
 from lekto.core.domain.identity import ViaToken
@@ -143,7 +141,7 @@ async def decide_fact(
                     person_fact, text, decision.kind, decision.value, FactState.ADDED
                 )
                 known = facts.get(given.key)
-                if known is not None and known.state is not FactState.REJECTED:
+                if known is not None and known.counts:
                     raise ConflictError(
                         because(ReasonCode.FACT_EXISTS, kind=given.kind.value, value=given.value)
                     )
@@ -228,51 +226,7 @@ async def _at_contact(
         return
     contact = await uow.contacts.get(document.contact_id)
     held = list(contact.identifiers)
-    before = next((item for item in contact.identifiers if item.key == old.key), None)
-    keep_private = before is not None and before.source is IdentifierSource.LEARNED
-    manual = [
-        item
-        for item in contact.identifiers
-        if item.source is IdentifierSource.MANUAL and item.key not in (old.key, new.key)
-    ]
-    if not keep_private:
-        manual.append(
-            Identifier(
-                new.kind,
-                new.value,
-                IdentifierSource.MANUAL,
-                None if before is None else before.topic_id,
-                None if before is None else before.user_id,
-            )
-        )
-    # The old value is rejected: training does not learn it again (`mine_identifiers`).
-    rejected_ = [
-        item
-        for item in contact.identifiers
-        if item.source is IdentifierSource.REJECTED and item.key not in (old.key, new.key)
-    ]
-    rejected_.append(Identifier(old.kind, old.value, IdentifierSource.REJECTED))
-    contact.set_identifiers(manual, rejected_)
-    if keep_private and before is not None:
-        # One learned keeps who sees it (the spaces it was learned in, its user).
-        learned = [
-            item
-            for item in contact.identifiers
-            if item.source is IdentifierSource.LEARNED and item.key != new.key
-        ]
-        contact.set_learned(
-            [
-                *learned,
-                Identifier(
-                    new.kind,
-                    new.value,
-                    IdentifierSource.LEARNED,
-                    before.topic_id,
-                    before.user_id,
-                    before.learned_in,
-                ),
-            ]
-        )
+    contact.correct_identifier(old.key, new.key)
     await claim_identifiers(uow, [contact], user)
     await uow.contacts.update(contact)
     await queue_rejudge(

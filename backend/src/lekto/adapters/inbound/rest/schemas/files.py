@@ -7,9 +7,9 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from lekto.adapters.inbound.schemas import DocumentRefOut
+from lekto.adapters.inbound.schemas import DocumentRefOut, maybe
 from lekto.core.domain.ids import DocumentId
-from lekto.core.domain.versions import DocumentVersion, VersionKind
+from lekto.core.domain.versions import DocumentVersion, VersionKind, origin_id
 from lekto.core.ports.metadata import FileMetadata, MetadataSource
 from lekto.core.services.documents import DocumentFiles, StoredFile
 
@@ -68,7 +68,7 @@ class StoredFileOut(BaseModel):
         return cls(
             size=stored.size,
             sha256=stored.sha256,
-            metadata=None if stored.metadata is None else FileMetadataOut.of(stored.metadata),
+            metadata=maybe(FileMetadataOut.of, stored.metadata),
         )
 
 
@@ -119,11 +119,9 @@ class DocumentVersionOut(BaseModel):
     def of(
         cls, version: DocumentVersion, *, current: bool, origins: Mapping[DocumentId, str]
     ) -> DocumentVersionOut:
-        named = version.detail.get("document")
-        origin = None
-        if version.kind is VersionKind.SPLIT and isinstance(named, str):
-            title = origins.get(DocumentId(UUID(named)))
-            origin = None if title is None else DocumentRefOut(id=UUID(named), title=title)
+        named = origin_id(version.detail) if version.kind is VersionKind.SPLIT else None
+        title = None if named is None else origins.get(named)
+        origin = None if named is None or title is None else DocumentRefOut(id=named, title=title)
         return cls(
             number=version.number,
             current=current,
@@ -205,7 +203,7 @@ class DocumentFilesOut(BaseModel):
             media_type=document.media_type,
             page_count=document.page_count,
             original=StoredFileOut.of(files.original),
-            archive=None if files.archive is None else StoredFileOut.of(files.archive),
+            archive=maybe(StoredFileOut.of, files.archive),
             versions=[
                 DocumentVersionOut.of(
                     version,

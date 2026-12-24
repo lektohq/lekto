@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query
 
-from lekto.adapters.inbound.rest.auth import PROTECTED, READS, CurrentUser, area
+from lekto.adapters.inbound.rest.auth import PROTECTED, READS, SYSTEM_AREA, CurrentUser
 from lekto.adapters.inbound.rest.context import Context
 from lekto.adapters.inbound.rest.params import LogLimit, LogOffset, needs
 from lekto.adapters.inbound.rest.problems import problem_responses
@@ -18,12 +18,12 @@ from lekto.adapters.inbound.rest.schemas.intake_folders import (
     IntakeFolderPatch,
     PathCheckOut,
 )
+from lekto.adapters.inbound.schemas import maybe
 from lekto.core.domain.folder_intake import FolderOutcome
 from lekto.core.domain.ids import FolderRuleId, IntakeFolderId
 from lekto.core.domain.rights import TokenRight
 from lekto.core.ports.repository import PAGE_SIZE
 
-SYSTEM_AREA = area(TokenRight.SYSTEM_READ, TokenRight.SYSTEM_WRITE)
 router = APIRouter(
     route_class=SYSTEM_AREA,
     prefix="/intake-folders",
@@ -53,7 +53,10 @@ FILES = (
     responses=problem_responses(401, 403),
 )
 async def list_intake_folders(user: CurrentUser, context: Context) -> list[IntakeFolderOut]:
-    return [IntakeFolderOut.of(item) for item in await context.intake_folders.list_folders(user)]
+    return [
+        IntakeFolderOut.of(item)
+        for item in await context.services.intake_folders.list_folders(user)
+    ]
 
 
 @router.post(
@@ -67,7 +70,7 @@ async def list_intake_folders(user: CurrentUser, context: Context) -> list[Intak
 async def create_intake_folder(
     body: IntakeFolderCreate, user: CurrentUser, context: Context
 ) -> IntakeFolderOut:
-    folder = await context.intake_folders.create(
+    folder = await context.services.intake_folders.create(
         user, name=body.name, path=body.path, changes=body.settings()
     )
     return IntakeFolderOut.of(folder)
@@ -91,13 +94,13 @@ async def create_intake_folder(
 async def check_intake_folder(
     body: FolderCheckBody, user: CurrentUser, context: Context
 ) -> list[PathCheckOut]:
-    checks = await context.intake_folders.check(
+    checks = await context.services.intake_folders.check(
         user,
         path=body.path,
         after=body.after,
         move_to=body.move_to,
         failed_to=body.failed_to,
-        folder_id=None if body.folder_id is None else IntakeFolderId(body.folder_id),
+        folder_id=maybe(IntakeFolderId, body.folder_id),
     )
     return [PathCheckOut.of(item) for item in checks]
 
@@ -114,7 +117,7 @@ async def check_intake_folder(
     responses=problem_responses(401, 403, 404, 422),
 )
 async def scan_intake_folder(id: UUID, user: CurrentUser, context: Context) -> None:
-    await context.folder_intake.scan_now(user, IntakeFolderId(id))
+    await context.services.folder_intake.scan_now(user, IntakeFolderId(id))
 
 
 @router.get(
@@ -139,11 +142,11 @@ async def list_folder_files(
     offset: LogOffset = 0,
     limit: LogLimit = PAGE_SIZE,
 ) -> FolderFilePageOut:
-    page = await context.intake_folders.files(
+    page = await context.services.intake_folders.files(
         user,
         IntakeFolderId(id),
         outcomes=frozenset(outcome) if outcome else None,
-        rule=None if rule_id is None else FolderRuleId(rule_id),
+        rule=maybe(FolderRuleId, rule_id),
         offset=offset,
         limit=limit,
     )
@@ -166,8 +169,8 @@ async def folder_file_summary(
     context: Context,
     rule_id: Annotated[UUID | None, Query(description="Only the files this rule took.")] = None,
 ) -> FolderFileSummaryOut:
-    summary = await context.intake_folders.file_summary(
-        user, IntakeFolderId(id), rule=None if rule_id is None else FolderRuleId(rule_id)
+    summary = await context.services.intake_folders.file_summary(
+        user, IntakeFolderId(id), rule=maybe(FolderRuleId, rule_id)
     )
     return FolderFileSummaryOut.of(summary)
 
@@ -180,7 +183,7 @@ async def folder_file_summary(
     responses=problem_responses(401, 403, 404, 422),
 )
 async def get_intake_folder(id: UUID, user: CurrentUser, context: Context) -> IntakeFolderOut:
-    return IntakeFolderOut.of(await context.intake_folders.get(user, IntakeFolderId(id)))
+    return IntakeFolderOut.of(await context.services.intake_folders.get(user, IntakeFolderId(id)))
 
 
 @router.patch(
@@ -195,7 +198,7 @@ async def get_intake_folder(id: UUID, user: CurrentUser, context: Context) -> In
 async def update_intake_folder(
     id: UUID, body: IntakeFolderPatch, user: CurrentUser, context: Context
 ) -> IntakeFolderOut:
-    folder = await context.intake_folders.change(user, IntakeFolderId(id), body.changes())
+    folder = await context.services.intake_folders.change(user, IntakeFolderId(id), body.changes())
     return IntakeFolderOut.of(folder)
 
 
@@ -207,4 +210,4 @@ async def update_intake_folder(
     responses=problem_responses(401, 403, 404, 422),
 )
 async def delete_intake_folder(id: UUID, user: CurrentUser, context: Context) -> None:
-    await context.intake_folders.delete(user, IntakeFolderId(id))
+    await context.services.intake_folders.delete(user, IntakeFolderId(id))

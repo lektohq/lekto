@@ -9,6 +9,7 @@ from typing import Protocol
 import pytest
 
 from lekto.core.domain.date_trigger import DateBase, DateTrigger
+from lekto.core.domain.dates import Shift, Unit
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.identity import ViaToken
 from lekto.core.domain.ids import ApiTokenId, new_id
@@ -23,17 +24,15 @@ from lekto.core.domain.rules import (
     MoveToTrash,
     Notify,
     Operator,
-    Rule,
     RuleDefinition,
     SendWebhook,
     SetDocumentType,
+    SetResubmission,
     SetSpace,
     SetTitle,
-    Trigger,
 )
 from lekto.core.domain.spaces import Space
 from lekto.core.domain.users import User
-from lekto.core.services.objects import text_key
 from lekto.core.services.rules.running import (
     CHANGES_UNFIT,
     HIDES,
@@ -43,25 +42,22 @@ from lekto.core.services.rules.running import (
     TRASHES,
 )
 from tests import builders
+from tests.builders import incoming_pdf
+from tests.conditions import IS_API, all_, cond, contact_is, definition
 from tests.unit.services.rules_support import (
+    CHANGE,
+    INGEST,
     Classifies,
     RuleWorld,
     add_tags,
-    all_of,
-    channel_api,
-    contact_is,
-    definition,
     files_into,
-    incoming_pdf,
     rule_world,
 )
 from tests.unit.services.support import World
-from tests.unit.services.test_rule_dates import run_on
 from tests.unit.services.test_rule_webhooks import hook, sent
 from tests.unit.services.test_space_rules import household
 
 TOMORROW = builders.NOW.date() + timedelta(days=1)
-INGEST = (Trigger.INGEST,)
 TOO_LONG = SetTitle("{% for i in (1..501) %}x{% endfor %}")
 
 
@@ -92,9 +88,7 @@ async def _on_arrival(
     pipeline = r.pipeline(model)
     document = await pipeline.receive(Actor(owner.id), incoming_pdf(), filename="scan.pdf")
     if text is not None:
-        await r.world.object_store.put(
-            text_key(document.id), text.encode(), content_type="text/markdown"
-        )
+        await r.world.put_text(document, text)
     await r.world.drain(pipeline)
     return document
 
@@ -107,10 +101,8 @@ async def _on_a_change(
     actions: tuple[Action, ...],
     text: str | None = None,
 ) -> Document:
-    dated = Condition(field=ConditionField.DOCUMENT_DATE, op=Operator.PRESENT)
-    await r.personal_rule(
-        owner, definition("Rule", all_of(when, dated), *actions, triggers=(Trigger.CHANGE,))
-    )
+    dated = cond(ConditionField.DOCUMENT_DATE, Operator.PRESENT)
+    await r.personal_rule(owner, definition("Rule", all_(when, dated), *actions, triggers=CHANGE))
     document = await r.arrive(owner, classify=model, text=text)
     await _date(r, owner, document)
     return document
@@ -127,7 +119,7 @@ async def _in_the_next_space(
     entrance = await r.world.spaces.create(Actor(owner.id), "Entrance")
     await r.space_rule(owner, entrance.id, definition("Rule", when, *actions, triggers=INGEST))
     document = await r.arrive(owner, classify=model, text=text)
-    await _apply(r, owner, await r.personal_rule(owner, files_into(entrance)), document)
+    await r.apply(owner, await r.personal_rule(owner, files_into(entrance)), document)
     return document
 
 
@@ -141,17 +133,11 @@ async def _on_a_date(
 ) -> Document:
     await r.personal_rule(
         owner,
-        RuleDefinition(
-            name="Rule",
-            conditions=all_of(when),
-            actions=actions,
-            triggers=frozenset({Trigger.DATE}),
-            date=DateTrigger(base=DateBase.DOCUMENT_DATE),
-        ),
+        definition("Rule", when, *actions, date=DateTrigger(base=DateBase.DOCUMENT_DATE)),
     )
     document = await r.arrive(owner, classify=model, text=text)
     await _date(r, owner, document)
-    await run_on(r, TOMORROW)
+    await r.run_on(TOMORROW)
     return document
 
 
@@ -165,18 +151,13 @@ async def _applied(
 ) -> Document:
     document = await r.arrive(owner, classify=model, text=text)
     rule = await r.personal_rule(owner, definition("Rule", when, *actions, triggers=INGEST))
-    await _apply(r, owner, rule, document)
+    await r.apply(owner, rule, document)
     return document
 
 
 async def _date(r: RuleWorld, owner: User, document: Document) -> None:
     changes = DocumentChanges(document_date=TOMORROW)
     await r.documents.change_metadata(Actor(owner.id), document.id, changes)
-
-
-async def _apply(r: RuleWorld, owner: User, rule: Rule, document: Document) -> None:
-    await r.applications.start(Actor(owner.id), rule.id, version=1, documents=[document.id])
-    await builders.drain(r.applications)
 
 
 WAYS: dict[str, Way] = {
@@ -221,7 +202,7 @@ async def test_what_the_rules_send_and_do_goes_with_their_change(world: World, w
         r,
         owner,
         Classifies(),
-        channel_api(),
+        IS_API,
         (SetSpace(archive.id), SendWebhook(webhook.id), Notify("Filed"), Hide()),
     )
 
@@ -243,7 +224,7 @@ async def test_a_change_that_does_not_fit_sends_and_does_nothing(world: World, w
         r,
         owner,
         Classifies(),
-        channel_api(),
+        IS_API,
         (TOO_LONG, SetSpace(archive.id), SendWebhook(webhook.id), Notify("Filed"), Hide()),
     )
 
@@ -261,7 +242,7 @@ async def test_applying_a_rule_lists_a_document_its_change_does_not_fit(world: W
     r = await rule_world(world)
     owner = await world.user()
     document = await r.arrive(owner)
-    rule = await r.personal_rule(owner, definition("Rule", channel_api(), TOO_LONG))
+    rule = await r.personal_rule(owner, definition("Rule", IS_API, TOO_LONG))
 
     started = await r.applications.start(
         Actor(owner.id), rule.id, version=1, documents=[document.id]
@@ -284,7 +265,7 @@ async def test_a_request_its_owner_may_not_send_there_is_reported(world: World, 
     theirs = await world.personal_space(receiver)
 
     document = await way(
-        r, owner, Classifies(), channel_api(), (SetSpace(theirs.id), SendWebhook(webhook.id))
+        r, owner, Classifies(), IS_API, (SetSpace(theirs.id), SendWebhook(webhook.id))
     )
 
     assert (await _now(r, document)).space_id == theirs.id
@@ -295,6 +276,8 @@ async def test_a_request_its_owner_may_not_send_there_is_reported(world: World, 
 
 @every_way
 async def test_no_rule_follows_into_the_next_space_from_the_trash(world: World, way: Way) -> None:
+    """What the rule that trashes the document sends goes; the space's rule neither changes
+    the document nor sends."""
     r = await rule_world(world)
     owner = await world.user()
     webhook = await hook(world, owner)
@@ -303,18 +286,24 @@ async def test_no_rule_follows_into_the_next_space_from_the_trash(world: World, 
         r,
         owner,
         definition(
-            "Tag", channel_api(), add_tags(tag.id), SendWebhook(webhook.id), triggers=INGEST
+            "Tag",
+            IS_API,
+            add_tags(tag.id),
+            SetResubmission(DateTrigger(base=DateBase.RUN_DAY, shift=Shift(7, Unit.DAYS))),
+            SendWebhook(webhook.id),
+            triggers=INGEST,
         ),
     )
 
-    document = await way(
-        r, owner, Classifies(), channel_api(), (SetSpace(archive.id), MoveToTrash())
-    )
+    actions = (SetSpace(archive.id), SendWebhook(webhook.id), MoveToTrash())
+    document = await way(r, owner, Classifies(), IS_API, actions)
 
     stored = await _now(r, document)
     assert stored.trash is not None and stored.space_id == archive.id
-    assert stored.tag_ids == frozenset()
-    assert sent(world) == []
+    assert stored.tag_ids == frozenset() and stored.resubmission is None
+    (payload,) = sent(world)
+    rule = payload["rule"]
+    assert isinstance(rule, dict) and rule["name"] == "Rule"
     assert TRASHES in await _logged(r, document)
 
 
@@ -329,11 +318,11 @@ async def test_the_rules_of_the_next_space_run_and_trust_no_more_than_the_first(
     utility = await r.contact("Stadtwerke")
     bill = await r.document_type("Rechnung")
     tag = await r.tag("Archived")
-    is_bill = Condition(field=ConditionField.DOCUMENT_TYPE, op=Operator.IS, value=str(bill.id))
+    is_bill = cond(ConditionField.DOCUMENT_TYPE, Operator.IS, str(bill.id))
     archive = await _archive(
         r,
         john,
-        definition("Tag", channel_api(), add_tags(tag.id), triggers=INGEST),
+        definition("Tag", IS_API, add_tags(tag.id), triggers=INGEST),
         definition("Share", is_bill, SetSpace(shared.id), triggers=INGEST),
     )
 
@@ -358,13 +347,13 @@ async def test_the_rules_of_the_next_space_read_the_text_the_first_were_prepared
     r = await rule_world(world)
     owner = await world.user()
     tag = await r.tag("Archived")
-    securities = Condition(field=ConditionField.TEXT, op=Operator.CONTAINS, value="Securities")
+    securities = cond(ConditionField.TEXT, Operator.CONTAINS, "Securities")
     archive = await _archive(
         r, owner, definition("Tag", securities, add_tags(tag.id), triggers=INGEST)
     )
 
     document = await way(
-        r, owner, Classifies(), channel_api(), (SetSpace(archive.id),), "Securities account"
+        r, owner, Classifies(), IS_API, (SetSpace(archive.id),), "Securities account"
     )
 
     assert (await _now(r, document)).tag_ids == {tag.id}
@@ -376,9 +365,7 @@ async def test_applying_a_rule_names_who_applied_it_in_the_next_space_too(world:
     r = await rule_world(world)
     owner = await world.user()
     tag = await r.tag("Archived")
-    archive = await _archive(
-        r, owner, definition("Tag", channel_api(), add_tags(tag.id), triggers=INGEST)
-    )
+    archive = await _archive(r, owner, definition("Tag", IS_API, add_tags(tag.id), triggers=INGEST))
     document = await r.arrive(owner)
     rule = await r.personal_rule(owner, files_into(archive))
     via = ViaToken(ApiTokenId(new_id()), "Script")

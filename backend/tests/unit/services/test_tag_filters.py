@@ -2,6 +2,7 @@
 for the documents whose contact or type is in it or a group below it."""
 
 from dataclasses import dataclass
+from typing import get_args, get_type_hints
 
 import pytest
 
@@ -11,9 +12,8 @@ from lekto.core.domain.ids import DocumentId, FieldId, TagId, new_id
 from lekto.core.domain.master_data import Tag, TagScope
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.users import Role, User
-from lekto.core.ports.repository import CountBy, DocumentFilter
+from lekto.core.ports.repository import TAG_FIELDS, TAG_SETS, CountBy, DocumentFilter, TagSets
 from lekto.core.services._tags import matches
-from lekto.core.services.search import SearchService
 from tests import builders
 from tests.unit.services.search_support import Setup
 from tests.unit.services.support import World
@@ -41,15 +41,19 @@ class Tags:
         return {view.document.id for view in views}
 
     async def searched(self, filter: DocumentFilter) -> set[DocumentId]:
-        search = SearchService(
-            self.setup.world.uow,
-            self.setup.world.clock,
-            self.setup.index,
-            builders.SEARCH,
-            zone=self.setup.world.zone,
+        page = await self.setup.search(embeddings=None).search(
+            Actor(self.owner.id), "Schreiben", filter
         )
-        page = await search.search(Actor(self.owner.id), "Schreiben", filter)
         return {item.document.id for item in page.items}
+
+
+def test_every_field_with_tags_is_widened() -> None:
+    """A field that names tags is in `TAG_SETS` or `TAG_FIELDS`: else a filter on it alone would
+    not reach the tags below."""
+    kinds = get_type_hints(DocumentFilter)
+    assert {name for name, kind in kinds.items() if kind is TagSets} == set(TAG_SETS)
+    one = {name for name, kind in kinds.items() if frozenset[TagId] in {kind, *get_args(kind)}}
+    assert one == set(TAG_FIELDS)
 
 
 def sets(*tags: Tag) -> tuple[frozenset[TagId], ...]:
@@ -63,7 +67,7 @@ async def tags(world: World) -> Tags:
     of a contact in Health insurer with a type in Medical bills, and one without."""
     setup = Setup(world, embeddings=None)
     admin, owner = await world.user(role=Role.ADMIN), await world.user()
-    master = setup.master_data
+    master = setup.world.master_data
     insurance = await master.create_tag(Actor(admin.id), "Insurance")
     health = await master.create_tag(Actor(admin.id), "Health", parent_id=insurance.id)
     car = await master.create_tag(Actor(admin.id), "Car", parent_id=insurance.id)
@@ -178,7 +182,7 @@ async def test_a_left_out_tag_counts_its_documents_in_the_facets(tags: Tags) -> 
 async def test_the_search_checks_groups_against_the_database(tags: Tags) -> None:
     document = await tags.setup.world.documents.get(Actor(tags.owner.id), tags.of_insurer.id)
     assert document.contact_id is not None
-    await tags.setup.master_data.change_contact(
+    await tags.setup.world.master_data.change_contact(
         Actor(tags.admin.id), document.contact_id, group_ids=[]
     )
     # The index still holds the group: its refresh has not run yet.

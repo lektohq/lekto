@@ -25,6 +25,7 @@ from lekto.core.domain.json_value import (
     as_list,
     as_object,
     as_text,
+    optional_uuid,
     require_date,
     require_object,
     require_uuid,
@@ -204,4 +205,5 @@ class ImportedMetadata:
 
 
 def _optional_id[I](value: JsonValue, kind: Callable[[UUID], I], where: str) -> I | None:
-    return None if value is None else kind(require_uuid(value, where))
+    id = optional_uuid(value, where)
+    return None if id is None else kind(id)

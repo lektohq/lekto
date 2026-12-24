@@ -32,6 +32,7 @@ from lekto.core.ports.composer import PageSource
 from lekto.core.services._intake import SPLIT_FROM
 from lekto.core.services.editing import AddedFile, EditingService
 from lekto.core.services.objects import original_key, page_key
+from tests import builders
 from tests.builders import HOUR, incoming
 from tests.unit.services.flows import mailed
 from tests.unit.services.support import (
@@ -143,10 +144,7 @@ async def test_pages_split_off_a_migrated_document_are_read_as_set(world: World)
     itself (`Processing.vision_by_setting`): a person's edit starts runs that follow the
     setting, the new documents' as the edited one's, though they came in as it did."""
     admin = await world.user(role=Role.ADMIN)
-    migrated = await world.pipeline().receive(
-        Actor(admin.id), incoming(STACK), filename="stack.pdf", channel=Channel.MIGRATION
-    )
-    await world.drain()
+    migrated = await world.arrive(admin, STACK, filename="stack.pdf", channel=Channel.MIGRATION)
     assert not migrated.processing.vision_by_setting
     result = await world.editing.edit(
         Actor(admin.id), migrated.id, [part(1, 2, replaces=True), part(3)]
@@ -173,13 +171,11 @@ async def test_without_a_part_that_replaces_it_the_document_goes_to_the_trash(
     assert "document.trashed" in world.event_types()
     service = world.maintenance()
     await service.schedule()
-    while await service.run_next_job():
-        pass
+    await builders.drain(service)
     assert await world.object_store.exists(original_key(document.sha256))
     # Once its time in the trash is up, its original goes; the parts are originals of their own.
     world.clock.advance(timedelta(days=TRASH_DAYS, hours=1))
-    while await service.run_next_job():
-        pass
+    await builders.drain(service)
     assert not await world.object_store.exists(original_key(document.sha256))
     for new in (first, second):
         assert await world.object_store.exists(original_key(new.sha256))
@@ -238,10 +234,7 @@ async def test_a_document_longer_than_lekto_reads_can_be_edited_but_not_made_lon
 ) -> None:
     owner = await world.user()
     pages = MAX_DOCUMENT_PAGES + 2
-    document = await world.pipeline().receive(
-        Actor(owner.id), incoming(fake_pdf(pages, "a whole folder")), filename="folder.pdf"
-    )
-    await world.drain()
+    document = await world.arrive(owner, fake_pdf(pages, "a whole folder"), filename="folder.pdf")
     before = world.object_store.keys()
     every = [*range(1, pages + 1)]
     with pytest.raises(ValidationError) as refused:
@@ -274,8 +267,7 @@ async def test_who_may_edit_and_what(world: World) -> None:
         await world.editing.edit(
             Actor(owner.id), document.id, [part(1, (1, 1), replaces=True)], [added(mail, "m.eml")]
         )
-    letter = await world.pipeline().receive(Actor(owner.id), incoming(mail), filename="m.eml")
-    await world.drain()
+    letter = await world.arrive(owner, mail, filename="m.eml")
     with pytest.raises(UnsupportedMediaTypeError, match="mail"):
         await world.editing.edit(Actor(owner.id), letter.id, [part(1)])
 

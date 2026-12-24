@@ -13,16 +13,13 @@ start, and a background job that works through it.
   is left alone (one in the trash, to delete it); one being processed is skipped, except to
   delete, restore or delete it for good. `restore` and `purge` act on documents in the trash
   only (named by id: a filter finds those in use). An error on one document
-  does not stop the others. After `BATCH` documents the job hands the worker back and continues
-  in a new job.
+  does not stop the others. The work goes on in jobs (`_progress.ProgressJobs`).
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-documents.md`.
 """
 
 import logging
 from dataclasses import dataclass, field, replace
-from datetime import datetime
-from uuid import UUID
 
 from lekto.core.domain.bulk import (
     MAX_DOCUMENTS,
@@ -43,8 +40,6 @@ from lekto.core.domain.errors import (
 from lekto.core.domain.fields import field_from_input, field_from_json, field_to_json
 from lekto.core.domain.identity import ViaToken
 from lekto.core.domain.ids import BulkOperationId, DocumentId
-from lekto.core.domain.jobs import Job
-from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.pipeline import Lane
 from lekto.core.domain.reasons import Action, Reason, ReasonCode, because
 from lekto.core.domain.resubmission import Resubmission
@@ -54,8 +49,8 @@ from lekto.core.ports.clock import Clock
 from lekto.core.ports.repository import PAGE_LIMIT, DocumentFilter
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import admin_only, load_actor, load_lister
-from lekto.core.services._jobs import CONFLICT_ATTEMPTS, LEASE, JobRunner, reason_of
 from lekto.core.services._moves import move_target
+from lekto.core.services._progress import ProgressJobs
 from lekto.core.services.documents import DocumentService
 from lekto.core.services.pipeline import PipelineService
 from lekto.core.services.search import SearchService
@@ -64,10 +59,8 @@ from lekto.core.services.trash import TrashService
 log = logging.getLogger(__name__)
 
 BULK_JOB = "documents.bulk"
-"""Job kind of a bulk operation; payload: operation id (`_enqueue`, `_operation_id`)."""
+"""Job kind of a bulk operation; payload: `_OPERATION`."""
 _OPERATION = "operation_id"
-BATCH = 25
-"""Documents per job; the next job continues."""
 
 
 @dataclass(frozen=True)
@@ -109,7 +102,15 @@ class BulkService:
         self._pipeline = pipeline
         self._search = search
         self._trash = trash
-        self._jobs = JobRunner(uow, clock)
+        self._work = ProgressJobs(
+            uow,
+            clock,
+            kind=BULK_JOB,
+            key=_OPERATION,
+            id=BulkOperationId,
+            stored=lambda unit: unit.bulk_operations,
+            step=self._next_document,
+        )
 
     job_kinds = (BULK_JOB,)
 
@@ -155,7 +156,7 @@ class BulkService:
                 rights=actor.rights,
             )
             await uow.bulk_operations.add(operation)
-            await _enqueue(uow, operation.id, now)
+            await self._work.enqueue(uow, operation.id)
             await uow.commit()
         return operation
 
@@ -220,56 +221,10 @@ class BulkService:
 
     async def run_next_job(self) -> bool:
         """Claim and run a due bulk job. Returns False if none was due."""
-        return await self._jobs.run_next(self.job_kinds, LEASE, self._attempt)
+        return await self._work.run_next(self.job_kinds)
 
-    async def _attempt(self, job: Job) -> None:
-        try:
-            await self._run(job)
-        except Exception as error:
-            if await self._jobs.claim_lost(job, error):
-                return
-            if isinstance(error, ConcurrencyError) and job.tries < CONFLICT_ATTEMPTS:
-                await self._jobs.again(job, reason_of(error), self._clock.now())
-                return
-            log.exception("bulk operation failed", extra={"job_id": str(job.id)})
-            await self._abort(job, error)
-
-    async def _abort(self, job: Job, error: Exception) -> None:
-        """An unexpected error: end the operation, and fail its job as every given up job
-        fails, the admins told (`JobRunner.end`). The payload was read before (`_run` ends an
-        unreadable one as invalid)."""
-
-        async def stop(uow: UnitOfWork) -> None:
-            operation = await uow.bulk_operations.find(_operation_id(job))
-            if operation is not None and not operation.finished:
-                operation.finish(self._clock.now(), error="stopped by an internal error")
-                await uow.bulk_operations.update(operation)
-
-        await self._jobs.end(job, error=reason_of(error), also=stop)
-
-    async def _run(self, job: Job) -> None:
-        try:
-            id = _operation_id(job)
-        except (KeyError, ValueError) as error:
-            await self._jobs.invalid(job, error)
-            return
-        for _ in range(BATCH):
-            if await self._next_document(id):
-                await self._jobs.end(job)
-                return
-        await self._jobs.end(job, also=lambda uow: _enqueue(uow, id, self._clock.now()))
-
-    async def _next_document(self, id: BulkOperationId) -> bool:
-        """Act on the next document of the operation; True if it is finished."""
-        async with self._uow() as uow:
-            operation = await uow.bulk_operations.find(id)
-            if operation is None or operation.finished:
-                return True
-            if not operation.remaining:
-                operation.finish(self._clock.now())
-                await uow.bulk_operations.update(operation)
-                await uow.commit()
-                return True
+    async def _next_document(self, id: BulkOperationId, operation: BulkOperation) -> bool:
+        """Act on the next document of the operation; True if that stopped it."""
         document = operation.remaining[0]
         try:
             outcome = await self._act(operation, document)
@@ -279,11 +234,12 @@ class BulkService:
             outcome = because(ReasonCode.SKIP_CHANGED_MEANWHILE)
         except DomainError as error:
             outcome = error.reason
+        if outcome is None:
+            await self._work.finish(id, "the user is no longer active")
+            return True
         async with self._uow() as uow:
             operation = await uow.bulk_operations.get(id)
-            if outcome is None:
-                operation.finish(self._clock.now(), error="the user is no longer active")
-            elif outcome is True:
+            if outcome is True:
                 operation.record_changed()
             elif outcome is False:
                 operation.record_unchanged()
@@ -291,7 +247,7 @@ class BulkService:
                 operation.record_skipped(document, outcome)
             await uow.bulk_operations.update(operation)
             await uow.commit()
-        return outcome is None
+        return False
 
     async def _act(self, operation: BulkOperation, id: DocumentId) -> bool | Reason:
         """Do the operation's action to the document as its person would by hand: True if it
@@ -450,14 +406,3 @@ async def _check_action(uow: UnitOfWork, user: User, action: BulkAction) -> Bulk
             value = field_to_json(field_from_input(definition, action.value))
             return replace(action, value=value)
     return action
-
-
-def _operation_id(job: Job) -> BulkOperationId:
-    """The operation of a `BULK_JOB`'s payload (`_enqueue`); KeyError or ValueError for a
-    payload that is none."""
-    return BulkOperationId(UUID(str(job.payload[_OPERATION])))
-
-
-async def _enqueue(uow: UnitOfWork, id: BulkOperationId, now: datetime) -> None:
-    payload: JsonObject = {_OPERATION: str(id)}
-    await uow.jobs.enqueue(BULK_JOB, payload, run_at=now, dedup_key=f"{BULK_JOB}:{id}")

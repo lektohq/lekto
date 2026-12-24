@@ -2,7 +2,7 @@
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { BASE } from '#lib/base.ts';
+	import { PAGES } from '#lib/addresses.ts';
 	import OnDemand from '#lib/components/OnDemand.svelte';
 	import { globalKeys } from '#lib/global-keys.ts';
 	import { gotoWithState } from '#lib/held-state.ts';
@@ -14,7 +14,7 @@
 	// page with the wish in the history entry of the inbox, which opens it there. A page that keeps
 	// the user (unsaved changes) passes the wish on with "Verwerfen" (`lib/held-state.ts`); where
 	// the user stays, nothing opens later.
-	const INBOX = `${BASE}/inbox`;
+	const INBOX = PAGES.inbox;
 	const keydown = globalKeys({
 		help: () => (shortcutsDialog.open = true),
 		upload: () => {

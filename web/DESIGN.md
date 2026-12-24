@@ -75,7 +75,9 @@ writes the classes by hand. A mark without text (a step of the processing band, 
 of the counts, of the matrix, `AlertDot`) is `TONE_DOT`: the ground in a full edge of 1.5 px,
 `border-dot`. That is the one
 width of a border around a box outside Tailwind's scale; an outline without a ground (waiting,
-skipped) takes it too. A stripe too thin for a ground is `LANE_STRIPE`.
+skipped) takes it too (`WAITING_DOT`). A stripe too thin for a ground is `LANE_STRIPE`, a dot with
+a halo beside a sentence (the worker, the index) `TONE_HALO`; a lane in a chart takes the colours of
+`LANE_CHART`.
 
 Tags have their own palette (twelve colours tuned for both modes, or an own `#rrggbb`). `chipLook()`
 in `lib/chips.ts` draws it. The text follows the contrast.
@@ -370,9 +372,9 @@ eye, named "„…“ ansehen".
 - **Free values as chips** (other spellings, other names): `ChipInput`.
 - **One height**: every field is 44 px high (`FIELD_HEIGHT`), in a row of
   fields too (a rule's conditions and actions, an identifier opened in its list, a space member's
-  role), and a `TagPicker` or `ChipInput` with one line of chips is as high. Only the narrow filter
-  bar and the lens editor beside it (`FilterPanel`, `LensEditor`) have fields of
-  36 px (`h-9`). `design-system.test.ts` allows no other height on a field, also through
+  role), and a `TagPicker` or `ChipInput` with one line of chips is as high. Only the search of
+  the narrow filter panel (`SearchField` with `size="sm"`) and the select of `LensEditor`
+  (`h-9`) are 36 px high. `design-system.test.ts` allows no other height on a field, also through
   `class={…}`; a raw `<input>` with a type (the colour well of `ColorPicker`) takes `h-11` by
   hand.
 
@@ -555,6 +557,10 @@ always beside a text that says it in words (`aria-hidden`): how often a webhook 
 one document ("1×", "2–7×", "≈ 13× je Verarbeitung"), with a line under the list that adds up
 the chosen events.
 
+`Meter` shows a share as a bar (`primary` on `muted`), its percentage beside or above it: how much
+of the documents the index holds, how often a signal was right. How far something is (the next
+training of the classifier) is a `Progress`.
+
 ### Tabs and switches
 
 Two components that **look different on purpose**:
@@ -613,9 +619,8 @@ cards in a column. Each row has:
 
 1. **Leading** (optional): avatar, icon or thumbnail.
 2. **Title**: a link to the detail page, or the opener of the editor where there is no detail page.
-   Where the row has a detail page, the title's link takes the whole row (on the link
-   `after:absolute after:inset-0`, the row `relative`); the controls of the row stand above it
-   (`relative z-10`).
+   It takes the whole row, and the controls of the row stand above it. A card in a column is
+   `ListRow`, which does both.
 3. **Secondary line**: `text-sm text-muted-foreground`, with badges at the title. The contacts
    and the types of the master data put their groups and what else they hold in columns of their
    own on a desktop (`MasterRow` with `columns`, see
@@ -731,7 +736,8 @@ were skipped, and "Zur Regel", with a toast. The link carries the application (`
 coming back shows its progress, not a new dry run.
 
 **A run's progress has one place:** a `Progress` stands only in the selection bar of a run on many
-(`DocumentsBulkBar`, `RuleApplyBar`) and in the summary of an upload; a page does not draw a run's
+(`DocumentsBulkBar`, `RuleApplyBar`) and in the summary of an upload (and, no run, for how far
+the next training of the classifier is); a page does not draw a run's
 progress of its own.
 
 **Pages**: the documents list pages as a table does, in its grid and its list,
@@ -1001,9 +1007,9 @@ the review banner and a failed step of a document, the notes of its steps and ru
 do not see, the cut stream, the sign-in error, the search note of the documents list. One look:
 `rounded-xl`, `px-3.5 py-3`, the variant's icon (a `note` always `Info`); text and buttons in the
 body, with `class` for a row (`flex flex-wrap items-center`). A button in an alert is a `Button` of
-its variants, never coloured in the alert's tone; its action is the primary one. `Alert` is
-`role="alert"` by default; a note that is no warning passes `role="status"` (it changes) or
-`role="note"` (it stands). Not a hint and so no `Alert`: the figures of the search check,
+its variants, never coloured in the alert's tone; its action is the primary one. A `warning`
+and a `caution` are `role="alert"`, the others `role="note"`; one that changes and is no alarm
+passes `role="status"`. Not a hint and so no `Alert`: the figures of the search check,
 `StatTile`s in the tones of the lanes ("Cards").
 
 Toasts (`svelte-sonner`) confirm an action that has finished ("Gespeichert", "3 Dokumente
@@ -2424,21 +2430,21 @@ it off ("von John über Token „Claude“"). Guard: `src/lib/via-token.test.ts`
 
 Allowed outside the token rules:
 
-| Where                                                                                                                                                                                                                                      | What                                                                                                                                                                                  |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PageViewer`, `DocumentThumb`, `CodeThumb`, `ContactAvatar`, `TotpCard`                                                                                                                                                                    | `bg-white` under paper, logos and the QR code                                                                                                                                         |
-| Overlays of `ui/dialog`, `ui/alert-dialog`, `ui/sheet`                                                                                                                                                                                     | `bg-black/*`: the dimmed page behind a dialog, as shadcn draws it                                                                                                                     |
-| The sign-in page, the error page                                                                                                                                                                                                           | a font size beyond the scale for the wordmark                                                                                                                                         |
-| The sign-in page                                                                                                                                                                                                                           | taller fields; the code to type in large digits                                                                                                                                       |
-| `DocumentFiles`                                                                                                                                                                                                                            | `hsl()` from data: the fingerprint colour from the file's hash                                                                                                                        |
-| `ColorPicker`, `lib/colors.ts`, `lib/theme-color.ts`                                                                                                                                                                                       | a colour as a value: a tag's own colour, the picker's start and the themes' grounds its contrast is computed against; the browser's bars (`tests/app.test.ts` holds them to `--card`) |
-| `PageViewer`, `PageImages`, `CodeThumb`, `ProcessingBand`, `ProcessingGraph`, `StepDetails`, `DocumentFiles`, `PeriodFacet`, `FilterValues`, `StreamView`, `AutomationTab`, `VerdictBar`, `ClassifierTab`, `SearchTab`, the documents page | `style=` and `style:` with sizes and places from data (zoom, durations, bars, columns) or measured (the sticky bars of the list)                                                      |
-| `ColorPicker`, `TagsPanel`, `TagPickerList`, `DocumentFiles`, the documents page                                                                                                                                                           | `style=` that sets a custom property a class reads, from data (`--depth`, `--steps`, `--chip-bg` from a token)                                                                        |
-| `lib/templates/codemirror.ts`                                                                                                                                                                                                              | its own theme, inside the editor's shadow root                                                                                                                                        |
-| `.lc-tooltip-*` in `app.css`                                                                                                                                                                                                               | LayerChart override: the ground of the library's tooltip                                                                                                                              |
-| `ui/*`                                                                                                                                                                                                                                     | shadcn internals (`data-[…]` variants); their look follows this document                                                                                                              |
-| `SelectionBar`                                                                                                                                                                                                                             | `Card size="flush"` with side padding only; its rows or buttons pad themselves top and bottom                                                                                         |
-| The card of the API tokens (`components/TokensCard.svelte`)                                                                                                                                                                                | today from the browser's clock: a token's last day ends at midnight in the browser's time                                                                                             |
+| Where                                                                                                                                                                                                                 | What                                                                                                                                                                                  |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PageViewer`, `DocumentThumb`, `CodeThumb`, `ContactAvatar`, `TotpCard`                                                                                                                                               | `bg-white` under paper, logos and the QR code                                                                                                                                         |
+| Overlays of `ui/dialog`, `ui/alert-dialog`, `ui/sheet` (`ui/layer-look.ts`)                                                                                                                                           | `bg-black/*`: the dimmed page behind a dialog, as shadcn draws it                                                                                                                     |
+| The sign-in page, the error page                                                                                                                                                                                      | a font size beyond the scale for the wordmark                                                                                                                                         |
+| The sign-in page                                                                                                                                                                                                      | taller fields; the code to type in large digits                                                                                                                                       |
+| `DocumentFiles`                                                                                                                                                                                                       | `hsl()` from data: the fingerprint colour from the file's hash                                                                                                                        |
+| `ColorPicker`, `lib/colors.ts`, `lib/theme-color.ts`                                                                                                                                                                  | a colour as a value: a tag's own colour, the picker's start and the themes' grounds its contrast is computed against; the browser's bars (`tests/app.test.ts` holds them to `--card`) |
+| `PageViewer`, `PageImages`, `CodeThumb`, `ProcessingBand`, `ProcessingGraph`, `StepDetails`, `DocumentFiles`, `PeriodFacet`, `FilterValues`, `StreamView`, `AutomationTab`, `VerdictBar`, `Meter`, the documents page | `style=` and `style:` with sizes and places from data (zoom, durations, bars, columns) or measured (the sticky bars of the list)                                                      |
+| `ColorPicker`, `TagsPanel`, `TagPickerList`, `DocumentFiles`, the documents page                                                                                                                                      | `style=` that sets a custom property a class reads, from data (`--depth`, `--steps`, `--chip-bg` from a token)                                                                        |
+| `lib/templates/codemirror.ts`                                                                                                                                                                                         | its own theme, inside the editor's shadow root                                                                                                                                        |
+| `.lc-tooltip-*` in `app.css`                                                                                                                                                                                          | LayerChart override: the ground of the library's tooltip                                                                                                                              |
+| `ui/*`                                                                                                                                                                                                                | shadcn internals (`data-[…]` variants); their look follows this document                                                                                                              |
+| `SelectionBar`                                                                                                                                                                                                        | `Card size="flush"` with side padding only; its rows or buttons pad themselves top and bottom                                                                                         |
+| The card of the API tokens (`components/TokensCard.svelte`)                                                                                                                                                           | today from the browser's clock: a token's last day ends at midnight in the browser's time                                                                                             |
 
 A new exception needs a row here and, where a guard test would refuse it, its entry in
 `tests/design-system.test.ts` (`EXCEPTIONS`). The theme of CodeMirror and the override of
@@ -2446,63 +2452,22 @@ LayerChart stand here without one.
 
 ## Enforcement
 
-- **Guard tests** (Vitest) fail `pnpm test` when a rule is broken:
-  - `tests/design-system.test.ts`: font sizes, radii, shadows and colours from the tokens only
-    (no arbitrary values, no Tailwind palette) outside the exceptions; `<h1>` only in
-    `PageTitle`; `<table>` only in `ui/table`; no `max-w-*` on dialog content or a `FormDialog`; icon buttons only through `IconButton`; the eye
-    `scan-eye` only where it shows a document in the Beam, a link to one document only from a
-    card of a list, the Beam and the navigation of the inbox ("Beam"); a toggled `Chip`
-    (`pressed`) only where each toggles on its own ("Tabs and switches"); a rule's switch only
-    through `RuleSwitch`, its toast and those of a mailbox and a webhook only from
-    `lib/rules/switch.ts` ("Mail rules"); every master data tab
-    in the order tabs, search, filter row, list, with no paragraph before the list, the contacts,
-    the types and the fields a page at a time through `MasterPages`, one `SortMenu` on the page,
-    a contact's and a type's row with `columns`, a tile around a type's icon only as `TypeAvatar`
-    ("Master data tabs"); no line of detail on an overview tile, the documents in the overview's
-    head, its tiles two to a row on the phone, each the way there ("Overview tiles"); tooltips only through `ui/tooltip` ("Help and tooltips"); `Progress` only in the
-    selection bars of runs on many and the upload summary ("Choosing many"); dates and times
-    through `DateInput`, no native date or time field, every search through `SearchField` at the
-    height of a field ("Fields"); "Abbrechen" before the
-    primary action, never after it ("Footers"); no height of its own on a `Button` or
-    `IconButton` ("Buttons"); a box of tone (`bg-lane-yellow`, `bg-lane-red`, `bg-note` with a
-    radius and padding) only as `Alert` ("Alerts"); a button in an alert in its variant, never in the
-    alert's tone ("Alerts"); formats only through `lib/i18n.ts` ("Formats"); no native `title`, every form `novalidate` ("Help and tooltips"); no own padding on a
-    `flush` card outside the exceptions ("Spacing and layout"); today only from the server's day
-    ("Resubmission and retention"); the owl (`Mascot`, `EmptyNote` with `mascot`) only at its
-    places ("Logo and owl"); a dashed box of muted words, and a paragraph of muted words for a card or list with nothing in it, only as `EmptyNote` ("States"); an inline
-    style and a colour as a value only in the files of "Exceptions"; a lone
-    radio only in `ChoiceCard` ("Checkboxes, radios, switches"); a contact chosen by searching,
-    never from a `Select`, a described switch only as `SwitchRow`, its line short ("Fields"); a
-    pill of a chip only as `Chip` or `TagChip` ("Chips"); the phone's editor bar only in `PhoneEditorBar` ("Dialogs, sheets,
-    editors"); every action of a selection bar with its icon ("Lists"); spins, pulses and
-    turns only `motion-safe` ("Motion"); a sticky element only
-    below the header at its offsets ("Sticky heads"); every page frame
-    `flex flex-col gap-6`, the document page `gap-4` ("Spacing and layout");
-    a pair of arrows back and forth only as `Stepper`, `Pagination` or in `DateInput`
-    ("Stepper"); what is disabled greyed only at `opacity-50`, by a variant as by a condition on
-    `disabled` ("Components"); the jobs first on the page "System", the maintenance a dialog of
-    theirs for who manages the system, no tab ("System page"); every handler asks for a shortcut of
-    `lib/shortcuts.ts`, never for a key of its own nor only for its first, and compares no key
-    itself outside the widgets with keys of their own ("Keyboard shortcuts"); every component
-    once in `COMPONENTS.md`, no line there without its component, each with a section of this
-    document ("Components");
-  - `src/lib/tips.test.ts`: one box of help at a time, the next without delay; a tooltip opens on
-    a focus Tab brought, not on one handed back;
-  - `src/lib/via-token.test.ts`: every file that has a person's API token (`via_token`, a
-    confirmation or an actor of the log) and names a person names the token through `viaToken`
-    ("Names of people");
-  - `tests/messages-tone.test.ts`: German texts without "Sie" and without a lowercase "du", and
-    "Nummer" never alone ("Fakt, Kennung, Nummer");
-  - `tests/app.test.ts`: the service worker keeps no answer of the API, only the app's own files;
-    the manifest starts below the base and names icons that exist in their sizes, one maskable;
-    the bars' colours are the tokens; every full-screen or bottom-edge surface keeps the safe
-    area free; the share target takes what an upload takes ("App");
-  - `tests/no-raw-text.test.ts`: no raw text in markup; `tests/no-raw-choice.test.ts`: no raw
+- **Guard tests** (Vitest) fail `pnpm test` when a rule is broken. Each case is named after the rule
+  it holds, so their names are the list of what is checked:
+  - `tests/design-system.test.ts`: the rules of this document that a machine can check, over every
+    component, page and module; `COMPONENTS.md` and the table of [Exceptions](#exceptions) too;
+  - `tests/no-raw-text.test.ts`, `tests/no-raw-choice.test.ts`: no raw text in markup, no raw
     checkbox or radio;
-  - `tests/own-fetch.test.ts`: no test sets `fetch` to a fake of its own that answers every
-    request, but those listed with why.
+  - `tests/messages-tone.test.ts`: how the German texts address the reader and name things
+    ("Fakt, Kennung, Nummer");
+  - `tests/app.test.ts`, `src/lib/app-cache.test.ts`: the installed app and what its service worker
+    keeps ("App");
+  - `src/lib/tips.test.ts`: one box of help at a time ("Help and tooltips");
+  - `src/lib/via-token.test.ts`: a person's API token is named through `viaToken` ("Names of
+    people").
 
-  Their lists of exceptions may only shrink.
+  A list of exceptions may only shrink: a file that no longer breaks the rule fails the test until
+  it is taken out. How the tests themselves are written stands in `README.md` ("Tests").
 
 - **Layout spec** (Playwright, `tests/e2e/layout.spec.ts`): every area at 320, 390, 1024 and 1440 px.
   No horizontal overflow, 44 px targets on the phone and 24 px wider (a larger invisible hit area

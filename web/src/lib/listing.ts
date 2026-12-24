@@ -11,26 +11,22 @@
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
 
+import type { components } from '#lib/api/schema.ts';
 import { isoDayLocal } from '#lib/dates.ts';
+import { everyOf } from '#lib/every-of.ts';
 import { forgetRefs } from '#lib/fact-refs.svelte.ts';
 import { forgetConditions } from '#lib/filter-conditions.svelte.ts';
 import { isFiltered, parseFilters, writeFilters, type Filters } from '#lib/filters.ts';
 import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { STORED, store, stored } from '#lib/stored.ts';
 
 export type FieldSort = 'field' | '-field';
-export type ListSort =
-	| '-document_date'
-	| 'document_date'
-	| '-created_at'
-	| 'created_at'
-	| 'title'
-	| '-title'
-	| FieldSort;
-export type Sort = ListSort | 'relevance';
-export type Layout = 'grid' | 'list' | 'stream';
+export type ListSort = Exclude<Sort, 'relevance'>;
+export type Sort = components['schemas']['LensSort'];
+export type Layout = components['schemas']['Layout'];
 
-export const LAYOUTS: readonly Layout[] = ['grid', 'list', 'stream'];
+export const LAYOUTS = everyOf<Layout>()(['grid', 'list', 'stream']);
 export const LAYOUT_LABELS: Record<Layout, () => string> = {
 	grid: m.layout_grid,
 	list: m.layout_list,
@@ -46,42 +42,18 @@ export const SORTABLE_TYPES: readonly FieldDefinition['data_type'][] = [
 	'period'
 ];
 
-export const FIELD_SORTS: readonly FieldSort[] = ['field', '-field'];
-export const LIST_SORTS: readonly ListSort[] = [
+export const FIELD_SORTS = everyOf<FieldSort>()(['field', '-field']);
+export const LIST_SORTS = everyOf<Exclude<ListSort, FieldSort>>()([
 	'-document_date',
 	'document_date',
 	'-created_at',
 	'created_at',
 	'title',
 	'-title'
-];
+]);
 export const SEARCH_SORTS: readonly Sort[] = ['relevance', ...LIST_SORTS];
+const SORT_KEYS = { list: STORED.sortList, search: STORED.sortSearch };
 const DEFAULT: Record<'list' | 'search', Sort> = { list: '-document_date', search: 'relevance' };
-
-const KEYS = {
-	list: 'lekto.documents.sort.list',
-	search: 'lekto.documents.sort.search',
-	layout: 'lekto.documents.layout',
-	filters: 'lekto.documents.filters',
-	collapsed: 'lekto.documents.filters-collapsed'
-};
-
-function stored(key: string): string | null {
-	try {
-		return globalThis.localStorage?.getItem(key) ?? null;
-	} catch {
-		return null;
-	}
-}
-
-function store(key: string, value: string | null): void {
-	try {
-		if (value === null) globalThis.localStorage?.removeItem(key);
-		else globalThis.localStorage?.setItem(key, value);
-	} catch {
-		// Not remembered: the defaults hold next time.
-	}
-}
 
 function valid(value: string | null, searching: boolean): Sort | null {
 	const sorts: readonly string[] = searching ? SEARCH_SORTS : LIST_SORTS;
@@ -147,13 +119,15 @@ export function sortOf(params: URLSearchParams, searching: boolean): Sort {
 		return asked as FieldSort;
 	}
 	return (
-		valid(params.get('sort'), searching) ?? valid(stored(KEYS[mode]), searching) ?? DEFAULT[mode]
+		valid(params.get('sort'), searching) ??
+		valid(stored(SORT_KEYS[mode]), searching) ??
+		DEFAULT[mode]
 	);
 }
 
 /** Remember `sort` for the next list or search; the URL carries it now. */
 export function rememberSort(sort: Sort, searching: boolean): void {
-	if (!isFieldSort(sort)) store(KEYS[searching ? 'search' : 'list'], sort);
+	if (!isFieldSort(sort)) store(SORT_KEYS[searching ? 'search' : 'list'], sort);
 }
 
 /**
@@ -203,19 +177,19 @@ export function byMonth<T>(
 }
 
 export function rememberedLayout(): Layout {
-	const found = stored(KEYS.layout);
+	const found = stored(STORED.layout);
 	return LAYOUTS.find((layout) => layout === found) ?? 'grid';
 }
 
 export function rememberLayout(layout: Layout): void {
-	store(KEYS.layout, layout);
+	store(STORED.layout, layout);
 }
 
 /** Remember `filters` of `user` for the next opening of the documents; none forgets them. They
  * are kept with the user they belong to. */
 export function rememberFilters(filters: Filters, user: string | undefined): void {
 	store(
-		KEYS.filters,
+		STORED.filters,
 		user !== undefined && isFiltered(filters)
 			? JSON.stringify({ user, filters: writeFilters(new URLSearchParams(), filters).toString() })
 			: null
@@ -225,7 +199,7 @@ export function rememberFilters(filters: Filters, user: string | undefined): voi
 /** The filters `user` last set in this browser, or null without any (or any that still
  * count); those of another user are none. */
 export function rememberedFilters(user: string | undefined): Filters | null {
-	const found = stored(KEYS.filters);
+	const found = stored(STORED.filters);
 	if (found === null || user === undefined) return null;
 	let kept: unknown;
 	try {
@@ -250,15 +224,15 @@ export function forgetFilterValues(): void {
 
 /** Forget the remembered filters: on signing out, nothing of them stays on the device. */
 export function forgetFilters(): void {
-	store(KEYS.filters, null);
+	store(STORED.filters, null);
 	forgetFilterValues();
 }
 
 /** Whether the panel of filters beside the list stands collapsed; open at first. */
 export function filtersCollapsed(): boolean {
-	return stored(KEYS.collapsed) === '1';
+	return stored(STORED.filtersCollapsed) === '1';
 }
 
 export function rememberFiltersCollapsed(collapsed: boolean): void {
-	store(KEYS.collapsed, collapsed ? '1' : null);
+	store(STORED.filtersCollapsed, collapsed ? '1' : null);
 }

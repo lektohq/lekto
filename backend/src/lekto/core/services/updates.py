@@ -21,7 +21,7 @@ from lekto.core.ports.clock import Clock
 from lekto.core.ports.releases import ReleaseFeed, ReleaseFeedError
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from lekto.core.services._access import load_actor
-from lekto.core.services._jobs import LEASE, JobRunner, lost
+from lekto.core.services._jobs import LEASE, JobRunner
 
 log = logging.getLogger(__name__)
 
@@ -73,10 +73,7 @@ class UpdateService:
         """Make sure a look is queued, shortly after now unless one is queued already."""
         if not self.checking:
             return
-        async with self._uow() as uow:
-            run_at = self._clock.now() + FIRST_LOOK
-            await uow.jobs.enqueue(UPDATE_CHECK_JOB, {}, run_at=run_at, dedup_key=UPDATE_CHECK_JOB)
-            await uow.commit()
+        await self._jobs.schedule(UPDATE_CHECK_JOB, self._clock.now() + FIRST_LOOK)
 
     async def run_next_job(self) -> bool:
         """Run a due look at the releases. Returns False if none was due."""
@@ -97,13 +94,12 @@ class UpdateService:
             async with self._uow() as uow:
                 if check is not None:
                     await uow.instance.record_update_check(check)
-                await uow.jobs.complete(job, now=now)
-                await uow.jobs.enqueue(
-                    UPDATE_CHECK_JOB, {}, run_at=now + self._interval, dedup_key=UPDATE_CHECK_JOB
-                )
+                await self._jobs.round_done(uow, job, now + self._interval)
                 await uow.commit()
-        except ConcurrencyError:
-            lost(job)
+        except ConcurrencyError as error:
+            await self._jobs.round_failed(
+                job, error, now + FIRST_LOOK, "storing the look at the releases failed"
+            )
             return
         if check is not None and check.latest is not None:
             log.info("a newer Lekto is out", extra={"version": check.latest.version})

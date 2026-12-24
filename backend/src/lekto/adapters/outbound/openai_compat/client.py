@@ -28,24 +28,28 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-services.md`
 
 import asyncio
 import base64
-import json
 import logging
 from collections.abc import Sequence
 from typing import Any, Literal
 
 import httpx2
 
-from lekto.adapters.outbound.http_client import ProtocolError, endpoint_of
-from lekto.adapters.outbound.http_client.model_api import JsonClient, json_body, refuses_images
+from lekto.adapters.outbound.http_client import endpoint_of
+from lekto.adapters.outbound.http_client.model_api import (
+    JsonClient,
+    json_body,
+    model_of,
+    schema_message,
+    structured_answer,
+)
 from lekto.adapters.outbound.http_client.openai import (
     answer_content,
     auth_headers,
     chat_url,
     embeddings_url,
 )
-from lekto.core.domain.errors import EmbeddingsError, ImagesRefusedError, LanguageModelError
+from lekto.core.domain.errors import EmbeddingsError, LanguageModelError
 from lekto.core.ports.embeddings import EmbeddingResult, Embeddings
-from lekto.core.ports.llm import SCHEMA_MESSAGE as SCHEMA_MESSAGE
 from lekto.core.ports.llm import LanguageModel, PageImage, StructuredAnswer, StructuredRequest
 
 log = logging.getLogger(__name__)
@@ -94,23 +98,8 @@ class OpenAiCompatLanguageModel(LanguageModel):
 
     async def complete(self, request: StructuredRequest) -> StructuredAnswer:
         body = await asyncio.to_thread(self._body, request)
-        try:
-            data = await self._client.post(body)
-        except LanguageModelError as error:
-            if request.images and refuses_images(str(error)):
-                raise ImagesRefusedError(str(error)) from None
-            raise
-        try:
-            content = answer_content(data)
-        except ProtocolError:
-            raise LanguageModelError("the language model sent an unusable response") from None
-        usage = data.get("usage")
-        usage = usage if isinstance(usage, dict) else {}
-        return StructuredAnswer(
-            content=content,
-            model=str(data.get("model") or self._model),
-            fingerprint=_optional_text(data.get("system_fingerprint")),
-            usage=usage,
+        return await structured_answer(
+            self._client, body, request, model=self._model, text_of=answer_content
         )
 
     def _body(self, request: StructuredRequest) -> bytes:
@@ -143,8 +132,7 @@ class OpenAiCompatLanguageModel(LanguageModel):
             {"role": "user", "content": request.task},
         ]
         if self._format == "json_object":
-            schema = json.dumps(request.schema, ensure_ascii=False, separators=(",", ":"))
-            messages.append({"role": "user", "content": SCHEMA_MESSAGE + schema})
+            messages.append({"role": "user", "content": schema_message(request)})
         if request.retry is not None:
             messages.append({"role": "user", "content": request.retry})
         return messages
@@ -195,12 +183,8 @@ class OpenAiCompatEmbeddings(Embeddings):
             raise EmbeddingsError(f"expected {len(texts)} vectors, got {len(vectors)}")
         if len({len(vector) for vector in vectors}) != 1 or not vectors[0]:
             raise EmbeddingsError("the embedding model sent vectors of different length")
-        return EmbeddingResult(vectors=vectors, model=str(data.get("model") or self._model))
+        return EmbeddingResult(vectors=vectors, model=model_of(data, self._model))
 
 
 def _data_url(image: PageImage) -> str:
     return f"data:{image.media_type};base64,{base64.b64encode(image.data).decode('ascii')}"
-
-
-def _optional_text(value: object) -> str | None:
-    return value if isinstance(value, str) and value else None

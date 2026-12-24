@@ -1,7 +1,7 @@
 """The IMAP adapter passes the contract suite against GreenMail: each test gets its own account
 through GreenMail's API.
 
-Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-contracts.md`."""
 
 import imaplib
 import json
@@ -20,8 +20,6 @@ from tests import probes
 from tests.builders import DEFAULT_SETTINGS
 from tests.contracts.mail_server import MailServerContract, MailWorld
 
-_opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-
 
 class _GreenMail:
     def __init__(self, host: str, port: int, api: str) -> None:
@@ -36,7 +34,7 @@ class _GreenMail:
             headers={"content-type": "application/json"},
             method="POST",
         )
-        with _opener.open(request, timeout=probes.TIMEOUT) as response:
+        with probes.opener.open(request, timeout=probes.TIMEOUT) as response:
             assert response.status == 200
         login = MailLogin(
             host=self._host,

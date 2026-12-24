@@ -27,7 +27,6 @@ from collections.abc import Collection, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime
-from pathlib import Path
 
 from lekto.core.domain import media_types
 from lekto.core.domain.documents import Document, Sha256
@@ -52,28 +51,40 @@ from lekto.core.domain.pipeline import (
 from lekto.core.domain.reasons import Action, ReasonCode, because
 from lekto.core.domain.relations import Relation
 from lekto.core.domain.rights import Actor
-from lekto.core.domain.trash import TrashReason, merged_detail
+from lekto.core.domain.trash import TrashReason, merged_detail, split_detail
 from lekto.core.domain.users import User
-from lekto.core.domain.versions import VersionKind
+from lekto.core.domain.versions import (
+    ADDED,
+    MADE_FROM,
+    MADE_OF,
+    MOVED,
+    SOURCES,
+    SPLIT_OFF,
+    VersionKind,
+    origin,
+)
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.composer import PageComposer, PageSource
 from lekto.core.ports.object_store import ObjectStore
 from lekto.core.ports.pages import PageRenderer
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import access_to, controllable_document, load_actor
-from lekto.core.services._intake import delete_derivatives, store_new_version, store_part
+from lekto.core.services._intake import (
+    delete_derivatives,
+    media_type_of,
+    store_new_version,
+    store_part,
+    storing_originals,
+)
+from lekto.core.services._parts import compose_parts
 from lekto.core.services._trash import put_in_trash
 from lekto.core.services.documents import DocumentView
 from lekto.core.services.nodes import work_directory
-from lekto.core.services.objects import original_key, remove_unnamed
+from lekto.core.services.objects import original_key
 from lekto.core.services.pipeline import VERSION_MEDIA_TYPES, IncomingFile
 from lekto.core.services.relations import RELATIONS_LOCK, find_pair, relation_events
 
 log = logging.getLogger(__name__)
-
-MOVED = "moved"
-"""Key of where a version of a merged document came from (its document, title and number
-there), in its detail at the target."""
 
 
 @dataclass(frozen=True)
@@ -127,7 +138,7 @@ class EditingService:
         WebP images as large as a document's page images, in their order; nothing is stored.
         UnsupportedMediaTypeError unless a PDF or an image; ValidationError if it is empty or its
         pages cannot be read (`_readable`) or it has more than `MAX_PREVIEW_PAGES`."""
-        kind = await _kind(file.path)
+        kind = await media_type_of(file.path, VERSION_MEDIA_TYPES)
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             await controllable_document(uow, user, id, Action.EDIT_PAGES)
@@ -179,7 +190,7 @@ class EditingService:
         goal = id if target is None else target
         if goal not in involved:
             raise ValidationError("target: the document edited or one of `documents`")
-        kinds = [await _kind(item.file.path) for item in added]
+        kinds = [await media_type_of(item.file.path, VERSION_MEDIA_TYPES) for item in added]
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             found = [await _editable(uow, user, each) for each in involved]
@@ -200,18 +211,13 @@ class EditingService:
             with _readable():
                 counts = [await self._composer.count_pages(source) for source in sources]
                 check_parts(parts, counts, merged=len(documents))
-                files = [work / f"part-{number}.pdf" for number in range(1, len(parts) + 1)]
-                await self._composer.compose(
-                    sources, {file: part.pages for file, part in zip(files, parts, strict=True)}
+                files = await compose_parts(
+                    self._composer, sources, [part.pages for part in parts], work
                 )
-                made = [
-                    _Part(part, await asyncio.to_thread(IncomingFile.of, file))
-                    for file, part in zip(files, parts, strict=True)
-                ]
-            try:
-                for item in made:
-                    key = original_key(item.file.sha256)
-                    await self._store.upload(key, item.file.path, content_type=media_types.PDF)
+            made = [_Part(part, file) for file, part in zip(files, parts, strict=True)]
+            async with storing_originals(self._uow, self._store) as storing:
+                for file in files:
+                    await storing.put(file.sha256, file.path, media_types.PDF)
                 result = await self._store_parts(
                     actor,
                     {document.id: document.sha256 for document in found},
@@ -219,11 +225,6 @@ class EditingService:
                     made,
                     [item.filename for item in added],
                 )
-            except BaseException:
-                # A part's file goes only if no document names it.
-                stored = [item.file.sha256 for item in made]
-                await asyncio.shield(remove_unnamed(self._uow, self._store, stored))
-                raise
         log.info(
             "pages edited",
             extra={
@@ -272,12 +273,7 @@ class EditingService:
             taken = await self._take_versions(uow, document, others, current)
             here = {item.id: current if item.id == goal else taken[item.sha256] for item in found}
             sources: list[JsonValue] | None = (
-                [
-                    {"document": str(item.id), "title": item.title, "version": here[item.id]}
-                    for item in found
-                ]
-                if others
-                else None
+                [origin(item.id, item.title, here[item.id]) for item in found] if others else None
             )
             edited = here[found[0].id]
             created: list[Document] = []
@@ -291,25 +287,22 @@ class EditingService:
             replacing = next((item for item in parts if item.part.replaces), None)
             stale: list[str] = []
             if replacing is None:  # not in a merge (`check_parts`)
-                parts_made: list[JsonValue] = [
-                    {"id": str(new.id), "title": new.title} for new in created
-                ]
                 await put_in_trash(
                     uow,
                     document,
                     now,
                     by=user.id,
                     reason=TrashReason.SPLIT,
-                    detail={"documents": parts_made},
+                    detail=split_detail((new.id, new.title) for new in created),
                 )
             else:
                 detail: JsonObject = {
                     **_pages(replacing.part, added),
-                    "from": edited,
-                    "split_off": [str(new.id) for new in created],
+                    MADE_FROM: edited,
+                    SPLIT_OFF: [str(new.id) for new in created],
                 }
                 if sources is not None:
-                    detail["documents"] = sources
+                    detail[SOURCES] = sources
                 kind = VersionKind.MERGED if others else VersionKind.EDITED
                 stale = await self._replace(uow, actor, document, replacing, kind, detail, now)
                 going = {item.id for item in others}
@@ -352,12 +345,7 @@ class EditingService:
                 number += 1
                 detail = version.detail
                 if MOVED not in detail:
-                    moved: JsonObject = {
-                        "document": str(other.id),
-                        "title": other.title,
-                        "version": version.number,
-                    }
-                    detail = {**detail, MOVED: moved}
+                    detail = {**detail, MOVED: origin(other.id, other.title, version.number)}
                 await uow.document_versions.move(
                     version, replace(version, document_id=target.id, number=number, detail=detail)
                 )
@@ -381,12 +369,10 @@ class EditingService:
         version's detail names them)."""
         detail: JsonObject = {
             **_pages(item.part, added),
-            "document": str(source.id),
-            "title": source.title,
-            "version": version,
+            **origin(source.id, source.title, version),
         }
         if sources is not None:
-            detail["documents"] = sources
+            detail[SOURCES] = sources
         return await store_part(
             uow,
             source,
@@ -474,18 +460,7 @@ def _readable() -> Iterator[None]:
         raise ValidationError(error.reason) from None
 
 
-async def _kind(path: Path) -> str:
-    """The media type of an added file; ValidationError if it is empty,
-    UnsupportedMediaTypeError unless a PDF or an image."""
-    return media_types.of_upload(await asyncio.to_thread(_head, path), VERSION_MEDIA_TYPES)
-
-
-def _head(path: Path) -> bytes:
-    with path.open("rb") as file:
-        return file.read(media_types.SNIFF_SIZE)
-
-
 def _pages(part: EditPart, added: Sequence[str]) -> JsonObject:
     """What a version's detail says of the pages it was made of: each page's source (0 the
     edited version, 1, 2, … the files in `added`), page and turn."""
-    return {"pages": [pick.to_json() for pick in part.pages], "added": list(added)}
+    return {MADE_OF: [pick.to_json() for pick in part.pages], ADDED: list(added)}

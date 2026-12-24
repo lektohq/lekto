@@ -1,4 +1,5 @@
-"""Adapters to the operating system: the system clock, child processes."""
+"""Adapters to the operating system: the system clock, child processes, files written beside their
+place (`files`)."""
 
 from lekto.adapters.outbound.system.clock import SystemClock
 from lekto.adapters.outbound.system.process import Completed, run_process

@@ -7,6 +7,7 @@ import shutil
 from collections.abc import Mapping
 from functools import partial
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -23,10 +24,11 @@ from lekto.composition.__main__ import main
 from lekto.composition.errors import ConfigurationError
 from lekto.composition.search_evaluation import parse_ratios, run_search_evaluation
 from lekto.composition.settings import Settings
-from tests.builders import settings_of
+from tests.builders import service_settings, settings_of
+from tests.repository import EVALUATION, ROOT
+from tests.unit.evaluation_support import Closing, broken
 
-SET = Path(__file__).parents[2] / "evaluation"
-EXAMPLES = Path(__file__).parents[3] / "examples" / "documents"
+EXAMPLES = ROOT / "examples" / "documents"
 
 
 def write_queries(path: Path, *queries: Mapping[str, object]) -> Path:
@@ -36,7 +38,7 @@ def write_queries(path: Path, *queries: Mapping[str, object]) -> Path:
 
 async def test_the_fake_run_finds_by_words_and_writes_a_report(tmp_path: Path) -> None:
     report = tmp_path / "report.md"
-    result = await run_search_evaluation(settings_of(), cases=SET, fake=True, output=report)
+    result = await run_search_evaluation(settings_of(), cases=EVALUATION, fake=True, output=report)
     (model,) = result.models
     assert [ratio.ratio for ratio in model.ratios] == [0.0, 0.5, 1.0]
     assert model.dimensions == 256
@@ -71,7 +73,7 @@ async def test_a_document_is_not_found_by_the_name_of_its_case(tmp_path: Path) -
     )
     result = await run_search_evaluation(
         settings_of(),
-        cases=SET,
+        cases=EVALUATION,
         queries=queries,
         fake=True,
         ratios=[0.0],
@@ -84,7 +86,7 @@ async def test_a_document_is_not_found_by_the_name_of_its_case(tmp_path: Path) -
 
 async def test_words_only_runs_without_embeddings(tmp_path: Path) -> None:
     result = await run_search_evaluation(
-        settings_of(), cases=SET, fake=True, words_only=True, output=tmp_path / "r.md"
+        settings_of(), cases=EVALUATION, fake=True, words_only=True, output=tmp_path / "r.md"
     )
     (model,) = result.models
     assert model.name == "words"
@@ -119,8 +121,8 @@ def test_a_query_on_a_contact_s_name_expects_every_document_of_the_contact() -> 
 
 
 def test_the_queries_are_checked(tmp_path: Path) -> None:
-    known = frozenset(case.name for case in load_set(SET).cases)
-    assert load_queries(SET / "search" / "queries.json", known).cases
+    known = frozenset(case.name for case in load_set(EVALUATION).cases)
+    assert load_queries(EVALUATION / "search" / "queries.json", known).cases
     good = {"query": "Strom", "kind": "exact", "expected": ["01-stromrechnung"]}
     with pytest.raises(EvaluationSetError, match="cannot read"):
         load_queries(tmp_path / "missing.json", known)
@@ -195,7 +197,7 @@ def test_ratios() -> None:
 
 
 async def test_a_real_run_needs_meilisearch_embeddings_and_a_model(tmp_path: Path) -> None:
-    run = partial(run_search_evaluation, cases=SET, output=tmp_path / "r.md")
+    run = partial(run_search_evaluation, cases=EVALUATION, output=tmp_path / "r.md")
     with pytest.raises(ConfigurationError, match="LEKTO_MEILISEARCH_URL"):
         await run(settings_of())
     settings = settings_of(meilisearch_url="http://meilisearch:7700")
@@ -216,7 +218,7 @@ async def test_a_real_run_needs_meilisearch_embeddings_and_a_model(tmp_path: Pat
 
 
 async def test_a_query_for_an_unknown_case_stops_the_run(tmp_path: Path) -> None:
-    shutil.copytree(SET, tmp_path / "set", ignore=shutil.ignore_patterns("reports"))
+    shutil.copytree(EVALUATION, tmp_path / "set", ignore=shutil.ignore_patterns("reports"))
     write_queries(
         tmp_path / "set" / "search" / "queries.json",
         {"query": "Strom", "kind": "exact", "expected": ["99-nothing"]},
@@ -229,7 +231,7 @@ async def test_a_query_for_an_unknown_case_stops_the_run(tmp_path: Path) -> None
 
 def test_the_command(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
     report = tmp_path / "report.md"
-    arguments = ["evaluate-search", "--fake", "--cases", str(SET), "--output", str(report)]
+    arguments = ["evaluate-search", "--fake", "--cases", str(EVALUATION), "--output", str(report)]
     assert main([*arguments, "--ratios", "0,1"]) == 0
     assert report.exists()
     assert "queries at ratio 1" in capsys.readouterr().out
@@ -262,22 +264,6 @@ def test_the_floor_keeps_what_a_word_or_the_meaning_finds() -> None:
     assert result.floor(0.76) == (0.5, 1.0)
 
 
-class Closing:
-    """A model client that says whether it was closed."""
-
-    model = endpoint = "stand-in"
-
-    def __init__(self) -> None:
-        self.closed = False
-
-    async def aclose(self) -> None:
-        self.closed = True
-
-
-async def broken(*args: object, **kwargs: object) -> None:
-    raise RuntimeError("the run failed")
-
-
 async def test_the_embedding_clients_are_closed_however_the_run_ends(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -295,7 +281,7 @@ async def test_the_embedding_clients_are_closed_however_the_run_ends(
     )
     with pytest.raises(RuntimeError):
         await run_search_evaluation(
-            settings, cases=SET, output=tmp_path / "r.md", models=["a", "b"]
+            settings, cases=EVALUATION, output=tmp_path / "r.md", models=["a", "b"]
         )
     assert [client.closed for client in clients] == [True, True]
 
@@ -310,9 +296,8 @@ async def test_the_run_counts_days_in_the_zone_of_tz(
         raise RuntimeError("noted")
 
     monkeypatch.setattr(search_evaluation_module, "evaluate_search", noting)
-    settings = settings_of()
-    settings._time_zone = "Asia/Tokyo"
+    settings = service_settings(zone=ZoneInfo("Asia/Tokyo"))
     with pytest.raises(RuntimeError, match="noted"):
-        await run_search_evaluation(settings, cases=SET, fake=True, output=tmp_path / "r.md")
+        await run_search_evaluation(settings, cases=EVALUATION, fake=True, output=tmp_path / "r.md")
     (services,) = built
     assert services.search(MemorySearchIndex(), None)._zone.key == "Asia/Tokyo"

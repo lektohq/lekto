@@ -12,14 +12,12 @@
 <script lang="ts">
 	import Check from '@lucide/svelte/icons/check';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
-	import Plus from '@lucide/svelte/icons/plus';
-	import Send from '@lucide/svelte/icons/send';
+	import OfferIcon from '#lib/components/OfferIcon.svelte';
 	import type { Snippet } from 'svelte';
 	import PickerShell from '#lib/components/PickerShell.svelte';
 	import * as Command from '#lib/components/ui/command/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { nameKey } from '#lib/name-key.ts';
-	import { matchesWords, searchWords, withMade } from '#lib/picking.ts';
+	import { matchesWords, searchWords, withMade, nameFree } from '#lib/picking.ts';
 	import { cn } from '#lib/utils.ts';
 	import { FIELD, FIELD_HEIGHT } from '#lib/components/ui/field-look.ts';
 
@@ -83,7 +81,7 @@
 	let query = $state('');
 	// Entries made here, until `options` hold them too.
 	let made = $state<SearchOption[]>([]);
-	const all = $derived(withMade(options, made));
+	const all = $derived(withMade(options, made, (option) => option.value));
 	const current = $derived(all.find((option) => option.value === value) ?? null);
 	const words = $derived(searchWords(query));
 	const found = $derived(
@@ -93,8 +91,10 @@
 	);
 	const offered = $derived(
 		create !== undefined &&
-			words !== '' &&
-			!all.some((option) => nameKey(option.label) === nameKey(query))
+			nameFree(
+				all.map((option) => option.label),
+				query
+			)
 	);
 
 	function pick(next: string) {
@@ -178,11 +178,7 @@
 			{#if offered && create}
 				<Command.Group class={cn(found.length > 0 && 'border-t')}>
 					<Command.Item value="create:" onSelect={() => make(create)} class="text-brand">
-						{#if proposes}
-							<Send aria-hidden="true" class="text-brand" />
-						{:else}
-							<Plus aria-hidden="true" class="text-brand" />
-						{/if}
+						<OfferIcon {proposes} class="text-brand" />
 						{createLabel({ name: query.trim() })}
 					</Command.Item>
 				</Command.Group>

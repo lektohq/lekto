@@ -11,9 +11,9 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-auth.md`.
 """
 
 import logging
+from collections.abc import Mapping
 from dataclasses import replace
 from datetime import timedelta
-from uuid import UUID
 
 from lekto.core.domain.errors import ConcurrencyError, ConflictError, NotFoundError
 from lekto.core.domain.events import DomainEvent, ReviewRequired
@@ -36,14 +36,17 @@ from lekto.core.domain.links import (
     Links,
 )
 from lekto.core.domain.pipeline import Lane
-from lekto.core.domain.proposals import PROPOSAL_KIND, ProposalStatus, proposal_right
+from lekto.core.domain.proposals import PROPOSAL_ID, PROPOSAL_KIND, ProposalStatus, proposal_right
 from lekto.core.domain.push import (
     GIVE_UP_AFTER,
     KIND_RIGHTS,
     MAX_DEVICES,
+    SUBJECT_KEYS,
+    WAITING_TAG,
     PushDevice,
     PushKind,
     PushMessage,
+    PushParam,
     PushPreferences,
 )
 from lekto.core.domain.reasons import ReasonCode, because
@@ -205,13 +208,13 @@ class PushService:
         return PushMessage(
             kind=PushKind.WAITING,
             params={
-                "count": max(count, len(still)),
-                "new": len(still),
-                "titles": [d.title for d in still[:TITLES]] if preferences.titles else [],
+                PushParam.COUNT: max(count, len(still)),
+                PushParam.NEW: len(still),
+                PushParam.TITLES: [d.title for d in still[:TITLES]] if preferences.titles else [],
             },
             url=self._links.ui(DOCUMENT.format(id=one) if one is not None else INBOX),
             badge=summary.open,
-            tag="lekto-waiting",
+            tag=WAITING_TAG,
             topic="waiting",
         )
 
@@ -253,18 +256,24 @@ class PushService:
         if count == 1:
             ((notice, document),) = kept
             words: JsonObject = (
-                {"rule": notice.name, "title": notice.title, "text": notice.text} if titles else {}
+                {
+                    PushParam.RULE: notice.name,
+                    PushParam.TITLE: notice.title,
+                    PushParam.TEXT: notice.text,
+                }
+                if titles
+                else {}
             )
             return PushMessage(
                 kind=PushKind.RULE,
-                params={"count": 1, **words},
+                params={PushParam.COUNT: 1, **words},
                 url=self._links.ui(DOCUMENT.format(id=document.id)),
                 tag=f"lekto-rule-{rule}",
             )
         named: JsonObject = (
             {
-                "rule": kept[-1][0].name,
-                "titles": [_shown(d.title) for _, d in reversed(kept[-TITLES:])],
+                PushParam.RULE: kept[-1][0].name,
+                PushParam.TITLES: [_shown(d.title) for _, d in reversed(kept[-TITLES:])],
             }
             if titles
             else {}
@@ -272,7 +281,7 @@ class PushService:
         ids = "&".join(f"ids={document.id}" for _, document in kept[-LINKED:])
         return PushMessage(
             kind=PushKind.RULE,
-            params={"count": count, **named},
+            params={PushParam.COUNT: count, **named},
             url=self._links.ui(f"{DOCUMENTS}?{ids}"),
             tag=f"lekto-rule-{rule}",
         )
@@ -411,10 +420,8 @@ async def _proposal_message(
     longer create its kind, or once it is decided or gone meanwhile."""
     if not person.may(proposal_right(params)):
         return None
-    try:
-        proposal = await uow.proposals.find(ProposalId(UUID(str(params.get("proposal_id")))))
-    except ValueError:
-        return None
+    id = as_uuid(params.get(PROPOSAL_ID))
+    proposal = None if id is None else await uow.proposals.find(ProposalId(id))
     if proposal is None or proposal.status is not ProposalStatus.OPEN:
         return None
     # Its own notification: a later proposal neither replaces it on the device nor at the push
@@ -422,25 +429,30 @@ async def _proposal_message(
     told = params if preferences.titles else {PROPOSAL_KIND: params.get(PROPOSAL_KIND)}
     return PushMessage(
         kind=PushKind.PROPOSALS,
-        params={**told, "proposal_id": str(proposal.id), "documents": len(proposal.documents)},
+        params={
+            **told,
+            PROPOSAL_ID: str(proposal.id),
+            PushParam.DOCUMENTS: len(proposal.documents),
+        },
         url=links.ui(PROPOSALS),
         tag=f"lekto-proposal-{proposal.id}",
     )
 
 
+_SUBJECT_PAGES: Mapping[PushKind, str] = {
+    PushKind.MAILBOX_FAILED: MAILBOX,
+    PushKind.FOLDER_FAILED: INTAKE_FOLDER,
+    PushKind.WEBHOOK_DISABLED: WEBHOOK,
+}
+"""The page of the thing a notification is about."""
+
+
 def _notice(links: Links, kind: PushKind, params: JsonObject) -> PushMessage:
     """A notification about one thing: a mailbox, an intake folder, a webhook, jobs."""
-    match kind:
-        case PushKind.MAILBOX_FAILED:
-            path = MAILBOX.format(id=params.get("mailbox_id", ""))
-        case PushKind.FOLDER_FAILED:
-            path = INTAKE_FOLDER.format(id=params.get("folder_id", ""))
-        case PushKind.WEBHOOK_DISABLED:
-            path = WEBHOOK.format(id=params.get("webhook_id", ""))
-        case PushKind.JOB_FAILED:
-            path = JOBS
-        case _:
-            path = HOME
+    if kind in _SUBJECT_PAGES:
+        path = _SUBJECT_PAGES[kind].format(id=params.get(SUBJECT_KEYS[kind], ""))
+    else:
+        path = JOBS if kind is PushKind.JOB_FAILED else HOME
     return PushMessage(
         kind=kind, params=params, url=links.ui(path), tag=f"lekto-{kind.value}", topic=kind.value
     )

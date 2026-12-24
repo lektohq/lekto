@@ -11,6 +11,7 @@ line; a token those of its rights its user holds.
 
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import NamedTuple
 
 from lekto.core.domain.ids import UserId
 
@@ -72,12 +73,22 @@ READ_RIGHTS = frozenset(
     if right.value.endswith(":read") or right is TokenRight.DOCUMENTS_COUNT
 )
 
+
+class Upkeep(NamedTuple):
+    """The rights of a role over a kind of master data."""
+
+    create: TokenRight
+    maintain: TokenRight  # change and delete, which includes creating
+
+
+CONTACTS = Upkeep(TokenRight.MANAGE_CONTACTS_CREATE, TokenRight.MANAGE_CONTACTS)
+DOCUMENT_TYPES = Upkeep(TokenRight.MANAGE_DOCUMENT_TYPES_CREATE, TokenRight.MANAGE_DOCUMENT_TYPES)
+TAGS = Upkeep(TokenRight.MANAGE_TAGS_CREATE, TokenRight.MANAGE_TAGS)
+FIELDS = Upkeep(TokenRight.MANAGE_FIELDS_CREATE, TokenRight.MANAGE_FIELDS)
+
 _IMPLIED = {
     TokenRight.DOCUMENTS_COUNT: TokenRight.DOCUMENTS_READ,
-    TokenRight.MANAGE_CONTACTS_CREATE: TokenRight.MANAGE_CONTACTS,
-    TokenRight.MANAGE_DOCUMENT_TYPES_CREATE: TokenRight.MANAGE_DOCUMENT_TYPES,
-    TokenRight.MANAGE_TAGS_CREATE: TokenRight.MANAGE_TAGS,
-    TokenRight.MANAGE_FIELDS_CREATE: TokenRight.MANAGE_FIELDS,
+    **{kind.create: kind.maintain for kind in (CONTACTS, DOCUMENT_TYPES, TAGS, FIELDS)},
 }
 """A right that another one includes: who may read the documents may count them; who maintains
 a kind of master data may create it."""

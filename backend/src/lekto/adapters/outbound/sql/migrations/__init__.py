@@ -6,8 +6,11 @@ make in place; foreign keys are switched off meanwhile (`env.py` refuses to run 
 and checked before the commit. A revision that has to build a table anew by hand calls
 `rebuild.rebuild`.
 
-Revisions do not import domain functions; they keep their own copies (`_key` in 0019,
-`_sort_key` in 0023, `_new_id` in 0016 and 0019). Why the revisions are built so:
+Revisions do not import domain functions; they keep their own copies. A new one copies the
+latest that needed the same: ids and the nodes of a document's processing from 0078 (its jobs
+that go: 0050), the kinds of a person's notifications from 0108. A column of JSON is read
+through `types.json_type`, which hands out its value: nothing to decode. Why the revisions are
+built so:
 `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 

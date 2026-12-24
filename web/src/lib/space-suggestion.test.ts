@@ -13,16 +13,13 @@ import {
 	unseenHere,
 	unseenText
 } from '#lib/space-suggestion.ts';
-import { lookupOf } from '#lib/testing/master-data.ts';
+import { lookupOf, memberOf } from '#lib/testing/master-data.ts';
 
 type OpenNode = components['schemas']['OpenNodeOut'];
 
-const member = (user_id: string, username: string, role: 'read' | 'edit' = 'edit') => ({
-	user_id,
-	username,
-	role,
-	active: true
-});
+const john = memberOf('u1', { username: 'john' });
+const erika = memberOf('u2', { username: 'erika', role: 'read' });
+const jane = memberOf('u3', { username: 'jane' });
 const lookup = lookupOf({
 	contacts: [],
 	documentTypes: [],
@@ -33,14 +30,14 @@ const lookup = lookupOf({
 			name: 'Personal',
 			personal_of: 'u1',
 			role: 'edit',
-			members: [member('u1', 'john')]
+			members: [john]
 		},
 		{
 			id: 'house',
 			name: 'Haushalt',
 			personal_of: null,
 			role: 'edit',
-			members: [member('u1', 'john'), member('u2', 'erika', 'read'), member('u3', 'jane')]
+			members: [john, erika, jane]
 		}
 	],
 	users: [
@@ -105,18 +102,14 @@ describe('the suggested space', () => {
 					name: 'Personal',
 					personal_of: 'u1',
 					role: 'edit',
-					members: [member('u1', 'john')]
+					members: [john]
 				},
 				{
 					id: 'house',
 					name: 'Haushalt',
 					personal_of: null,
 					role: 'edit',
-					members: [
-						member('u1', 'john'),
-						member('u2', 'erika', 'read'),
-						{ ...member('u3', 'jane'), active: false }
-					]
+					members: [john, erika, { ...jane, active: false }]
 				}
 			],
 			users: [{ id: 'u1', username: 'john', role: 'user', personal_space_id: 'mine' }]

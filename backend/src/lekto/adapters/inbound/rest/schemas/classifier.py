@@ -1,11 +1,13 @@
 """The classifier's status."""
 
+from dataclasses import asdict
 from datetime import datetime
 
 from pydantic import BaseModel, Field
 
+from lekto.adapters.inbound.schemas import maybe
 from lekto.core.domain.classifier import ClassifierModel
-from lekto.core.services.classifier import HOLDOUT_FROM, ClassifierStatus
+from lekto.core.services.classifier import HOLDOUT_EVERY, HOLDOUT_FROM, ClassifierStatus
 
 
 class ClassesOut(BaseModel):
@@ -32,7 +34,9 @@ class ThresholdsOut(BaseModel):
 
 
 class AccuracyOut(BaseModel):
-    tested: int = Field(description="Examples held out (a fifth) to measure the model.")
+    tested: int = Field(
+        description=f"Examples held out (one in {HOLDOUT_EVERY}) to measure the model."
+    )
     contact: float | None = Field(description="Share of them whose contact it named first.")
     document_type: float | None = Field(description="Share whose type it named first.")
 
@@ -54,7 +58,8 @@ class ClassifierModelOut(BaseModel):
     )
     accuracy: AccuracyOut | None = Field(
         description=(
-            f"Measured from {HOLDOUT_FROM} examples on: trained on four fifths, tested on the rest."
+            f"Measured from {HOLDOUT_FROM} examples on: one in {HOLDOUT_EVERY} is held out, and a "
+            "model trained on the rest names them."
         )
     )
     method: str | None = Field(examples=["scikit-learn 1.9.1 lekto-tfidf-logreg/1"])
@@ -62,19 +67,17 @@ class ClassifierModelOut(BaseModel):
     @classmethod
     def of(cls, model: ClassifierModel) -> ClassifierModelOut:
         summary = model.summary
-        classes = summary.get("classes")
-        accuracy = summary.get("accuracy")
-        learned = summary.get("learned_identifiers")
-        method = summary.get("method")
         return cls(
             number=model.number,
             trained_at=model.trained_at,
             examples=model.examples,
             examples_until=model.examples_until,
-            classes=ClassesOut.model_validate(classes if isinstance(classes, dict) else {}),
-            learned_identifiers=learned if isinstance(learned, int) else 0,
-            accuracy=(AccuracyOut.model_validate(accuracy) if isinstance(accuracy, dict) else None),
-            method=method if isinstance(method, str) else None,
+            classes=ClassesOut(**asdict(summary.classes)),
+            learned_identifiers=summary.learned_identifiers,
+            accuracy=(
+                None if summary.accuracy is None else AccuracyOut(**asdict(summary.accuracy))
+            ),
+            method=summary.method,
         )
 
 
@@ -91,7 +94,7 @@ class ClassifierStatusOut(BaseModel):
     @classmethod
     def of(cls, status: ClassifierStatus) -> ClassifierStatusOut:
         return cls(
-            model=None if status.model is None else ClassifierModelOut.of(status.model),
+            model=maybe(ClassifierModelOut.of, status.model),
             confirmed=status.confirmed,
             since=status.since,
             min_examples=status.policy.min_examples,

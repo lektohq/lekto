@@ -17,7 +17,8 @@
 		measureLabel,
 		outcomeLabel,
 		wrong,
-		type HolderCases
+		type HolderCases,
+		HOLDER_CASES_MAX
 	} from '#lib/holder-cases.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { latest } from '#lib/latest.ts';
@@ -28,8 +29,6 @@
 	// and in how many confirmed documents of the contact it stands. Its value, the eye before it,
 	// shows those documents in the Beam, the identifier marked; the Beam lies over the dialog.
 	type Case = components['schemas']['HolderCaseOut'];
-
-	const MAX = 100;
 
 	let { wanted, onclose }: { wanted: HolderCases | null; onclose: () => void } = $props();
 
@@ -116,9 +115,9 @@
 					</Card.Root>
 				{/each}
 			</ul>
-			{#if cases.length >= MAX}
+			{#if cases.length >= HOLDER_CASES_MAX}
 				<p class="text-meta text-muted-foreground">
-					{m.holders_cases_first({ count: formatNumber(MAX) })}
+					{m.holders_cases_first({ count: formatNumber(HOLDER_CASES_MAX) })}
 				</p>
 			{/if}
 			<p class="text-meta text-muted-foreground">{m.holders_cases_beam()}</p>

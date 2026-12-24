@@ -150,7 +150,7 @@ describe('the master data page by the rights of the user', () => {
 	);
 
 	it('shows no page to who may create no kind, though a role gives an operation', () => {
-		for (const roles of [[], ['manage:intake'], ['manage:contacts']] as Right[][]) {
+		for (const roles of [[], ['manage:intake'], ['manage:system']] as Right[][]) {
 			open('contacts', roles);
 			expect(screen.getByText(m.master_data_no_right())).toBeTruthy();
 			expect(screen.queryByRole('navigation', { name: m.nav_master_data() })).toBeNull();

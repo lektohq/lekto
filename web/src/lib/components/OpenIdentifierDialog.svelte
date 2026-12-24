@@ -7,13 +7,11 @@
 	import { openBeam } from '#lib/beam.svelte.ts';
 	import { latest } from '#lib/latest.ts';
 	import BeamTitle from '#lib/components/BeamTitle.svelte';
-	import EmptyNote from '#lib/components/EmptyNote.svelte';
+	import AdviceBadge from '#lib/components/AdviceBadge.svelte';
 	import Eyebrow from '#lib/components/page/Eyebrow.svelte';
 	import FormDialog from '#lib/components/FormDialog.svelte';
-	import Loading from '#lib/components/Loading.svelte';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
+	import PanelState from '#lib/components/PanelState.svelte';
 	import Mark from '#lib/components/Mark.svelte';
-	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import { describeError } from '#lib/errors.ts';
 	import { shown } from '#lib/facts.ts';
@@ -153,25 +151,21 @@
 	{#if item}
 		{#if item.recommendation}
 			<p class="flex flex-wrap items-center gap-2 text-meta">
-				<Badge variant={item.recommendation.action === 'confirm' ? 'green' : 'muted'}>
-					{item.recommendation.action === 'confirm'
-						? m.open_advise_confirm()
-						: m.open_advise_reject()}
-				</Badge>
+				<AdviceBadge advice={item.recommendation} />
 				<span class="text-muted-foreground">{reasonText(item.recommendation.reason)}</span>
 			</p>
 		{/if}
 		<div class="flex flex-col gap-2">
 			<Eyebrow>{m.open_places()}</Eyebrow>
-			{#if problem}
-				<LoadProblem {problem} onretry={() => item && load(item)} />
-			{:else if !detail}
-				<Loading />
-			{:else if detail.places.length === 0}
-				<EmptyNote compact>{m.open_places_none()}</EmptyNote>
-			{:else}
+			<PanelState
+				{problem}
+				loading={!detail}
+				empty={detail?.places.length === 0 ? m.open_places_none() : null}
+				size="sm"
+				onretry={() => item && load(item)}
+			>
 				<ul class="flex flex-col gap-2">
-					{#each detail.places as place (place.document_id)}
+					{#each detail?.places ?? [] as place (place.document_id)}
 						<Card.Root as="li" size="sm" class="flex flex-col gap-2">
 							<!-- The title opens the Beam; on a phone date and role stand below it. -->
 							<div class="flex flex-wrap items-center gap-x-2 gap-y-1 sm:flex-nowrap">
@@ -194,7 +188,7 @@
 						</Card.Root>
 					{/each}
 				</ul>
-			{/if}
+			</PanelState>
 		</div>
 		<p class="text-meta text-muted-foreground">{hint}</p>
 	{/if}

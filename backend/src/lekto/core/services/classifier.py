@@ -16,7 +16,13 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from lekto.core.domain.classifier import KEPT_MODELS, OWN_SPACE, ClassifierModel
+from lekto.core.domain.classifier import (
+    KEPT_MODELS,
+    OWN_SPACE,
+    Accuracy,
+    ClassifierModel,
+    ModelSummary,
+)
 from lekto.core.domain.document_facts import FactState, HolderKind
 from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import (
@@ -38,7 +44,6 @@ from lekto.core.domain.identifiers import (
 )
 from lekto.core.domain.ids import ClassifierModelId, UserId
 from lekto.core.domain.jobs import Job, RetryPolicy
-from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.profiles import Person
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
@@ -66,7 +71,7 @@ TRAIN_JOB = "classifier.train"
 _TRAIN_RETRY = RetryPolicy(max_attempts=3, delay=timedelta(minutes=5))
 _COMMIT_ATTEMPTS = 3  # a contact changed while the learned identifiers were written: again
 HOLDOUT_FROM = 50  # examples from which a share is held out to measure the model
-_HOLDOUT_EVERY = 5  # every fifth example: a fifth held out
+HOLDOUT_EVERY = 5  # one example in so many is held out
 _MODEL_TYPE = "application/octet-stream"
 
 
@@ -275,7 +280,7 @@ class ClassifierService:
         self,
         trained: TrainedModel,
         found: list[Confirmed],
-        accuracy: JsonObject | None,
+        accuracy: Accuracy | None,
         examples: int,
         until: datetime | None,
     ) -> tuple[ClassifierModel, int, list[ClassifierModel]]:
@@ -302,12 +307,13 @@ class ClassifierService:
             learned = await replace_learned_identifiers(
                 uow, mine_identifiers(found, taken, personal), now=self._clock.now()
             )
-            summary: JsonObject = {
-                **trained.summary,
-                "method": self._classifier.name,
-                "learned_identifiers": learned,
-                "accuracy": accuracy,
-            }
+            summary = ModelSummary(
+                classes=trained.classes,
+                method=self._classifier.name,
+                learned_identifiers=learned,
+                accuracy=accuracy,
+                size=trained.size,
+            )
             now = self._clock.now()
             model = ClassifierModel.create(
                 number=number,
@@ -330,11 +336,7 @@ class ClassifierService:
         """The documents a person confirmed the metadata or decided the space of, with their
         texts (one without a text yet is left out)."""
         async with self._uow() as uow:
-            # Only the tags and topics the classification sets are learned, not those set by
-            # hand, nor closed tags.
-            tags = await uow.tags.list_all()
-            targets = {tag.id for tag in TagTree.of(tags).targets()}
-            topics = {tag.id for tag in tags if tag.is_topic_target}
+            tree = TagTree.of(await uow.tags.list_all())
             spaces = {space.id: space for space in await uow.spaces.list_all()}
             names = {contact.id: contact.names() for contact in await uow.contacts.list_all()}
         documents = [
@@ -351,20 +353,19 @@ class ClassifierService:
             except NotFoundError:
                 continue
             text = shorten(raw, self.policy.text_limit).text
+            tags, topic = tree.taught(document.tag_ids, document.topic_id)
             example = TrainingExample(
                 text=text,
                 contact=document.contact_id,
                 document_type=document.document_type_id,
-                tags=frozenset(document.tag_ids & targets),
-                topic=document.topic_id if document.topic_id in topics else None,
+                tags=tags,
+                topic=topic,
                 space=space_label(document, spaces.get(document.space_id)),
                 labelled=document.confirmed_at is not None,
             )
             space = spaces.get(document.space_id)
             owner = None if space is None else space.personal_of
-            facts = [
-                fact for fact in kept.get(document.id, []) if fact.state is not FactState.REJECTED
-            ]
+            facts = [fact for fact in kept.get(document.id, []) if fact.counts]
             own = names.get(document.contact_id, ()) if document.contact_id else ()
             examples.append(
                 _Example(
@@ -372,9 +373,7 @@ class ClassifierService:
                     example,
                     owner,
                     rejected=frozenset(
-                        fact.key
-                        for fact in kept.get(document.id, [])
-                        if fact.state is FactState.REJECTED
+                        fact.key for fact in kept.get(document.id, []) if not fact.counts
                     ),
                     decided=frozenset(
                         fact.key
@@ -403,8 +402,8 @@ class ClassifierService:
         if len(examples) < HOLDOUT_FROM:
             return []
         ordered = sorted(examples, key=lambda item: item.document.id)
-        held = ordered[::_HOLDOUT_EVERY]
-        rest = [item for index, item in enumerate(ordered) if index % _HOLDOUT_EVERY]
+        held = ordered[::HOLDOUT_EVERY]
+        rest = [item for index, item in enumerate(ordered) if index % HOLDOUT_EVERY]
         model = await self._classifier.train([item.example for item in rest])
         return [
             HeldOut(
@@ -415,7 +414,7 @@ class ClassifierService:
             for item in held
         ]
 
-    async def _accuracy(self, examples: Sequence[_Example]) -> JsonObject | None:
+    async def _accuracy(self, examples: Sequence[_Example]) -> Accuracy | None:
         """The share of held-out confirmed examples whose contact and type the model trained on
         the rest names first; None with too few examples to tell."""
         try:
@@ -427,21 +426,21 @@ class ClassifierService:
             return None
         examples_held = [item.example for item in held]
         predictions = [item.prediction for item in held]
-        return {
-            "tested": len(held),
-            "contact": _hits(
+        return Accuracy(
+            tested=len(held),
+            contact=_hits(
                 examples_held,
                 predictions,
                 lambda e: e.contact if e.labelled else None,
                 _first_contact,
             ),
-            "document_type": _hits(
+            document_type=_hits(
                 examples_held,
                 predictions,
                 lambda e: e.document_type if e.labelled else None,
                 _first_type,
             ),
-        }
+        )
 
     async def _forget(self, key: str) -> None:
         try:

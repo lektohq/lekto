@@ -4,21 +4,26 @@
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import Loading from '#lib/components/Loading.svelte';
 
-	// What a panel of the master data shows in place of its list: the problem of its load (with
-	// a way to try again), that it is loading, or that there is nothing to list (`empty`, the
-	// words for it); else the list, `children`.
+	// What a panel shows in place of its content (web/DESIGN.md, "States"): the problem of its
+	// load (with a way to try again), that it is loading, or that there is nothing to list
+	// (`empty`, the words for it); else the content, `children`. Inside a card or a dialog the
+	// words for nothing are smaller (`size`, as `EmptyNote`). Where what was read before stays
+	// under the problem of a failed reload, the panel draws its content itself, below this one
+	// without `children`.
 	let {
 		problem,
 		loading,
-		empty,
+		empty = null,
+		size = 'md',
 		onretry,
 		children
 	}: {
 		problem: string | null;
 		loading: boolean;
-		empty: string | null;
+		empty?: string | null;
+		size?: 'md' | 'sm' | 'line';
 		onretry: () => void;
-		children: Snippet;
+		children?: Snippet;
 	} = $props();
 </script>
 
@@ -27,7 +32,7 @@
 {:else if loading}
 	<Loading />
 {:else if empty !== null}
-	<EmptyNote compact>{empty}</EmptyNote>
+	<EmptyNote compact {size}>{empty}</EmptyNote>
 {:else}
-	{@render children()}
+	{@render children?.()}
 {/if}

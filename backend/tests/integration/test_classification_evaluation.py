@@ -3,7 +3,6 @@
 filesystem; Postgres with S3). The lanes and the checks must come out as in memory."""
 
 from dataclasses import replace
-from pathlib import Path
 
 import pytest
 
@@ -14,8 +13,7 @@ from lekto.composition.evaluation import build_environment, evaluation_container
 from lekto.core.ports.llm import LanguageModel
 from lekto.core.ports.object_store import ObjectStore
 from tests.builders import settings_of
-
-SET = Path(__file__).parents[2] / "evaluation"
+from tests.repository import EVALUATION
 
 
 @pytest.mark.parametrize("run", list(Run))
@@ -23,7 +21,7 @@ async def test_the_fixed_answers_give_the_expected_lanes(
     stores: tuple[Database, ObjectStore], run: Run
 ) -> None:
     database, store = stores
-    evaluation = load_set(SET)
+    evaluation = load_set(EVALUATION)
 
     def model_for(case: Case) -> LanguageModel | None:
         assert case.fake is not None

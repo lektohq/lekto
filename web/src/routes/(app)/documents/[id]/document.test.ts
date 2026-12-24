@@ -11,7 +11,18 @@ import { events } from '#lib/events.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
-import { documentOf, inboxItem, listedOf, OWNER, summaryOf } from '#lib/testing/documents.ts';
+import {
+	documentOf,
+	inboxItem,
+	listedOf,
+	OWNER,
+	summaryOf,
+	processingOf,
+	reviewOf,
+	openNode,
+	checkOf,
+	nodeReviewOf
+} from '#lib/testing/documents.ts';
 import {
 	calls,
 	fakeApi,
@@ -20,7 +31,9 @@ import {
 	noContent,
 	notFound,
 	pdf,
-	problem
+	problem,
+	inTurn,
+	held
 } from '#lib/testing/api.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { returnTo } from '#lib/return-to.svelte.ts';
@@ -51,7 +64,7 @@ let emit: ((type: string, data?: object) => void) | null = null;
 function documentRoutes(id: string, current: () => Document): Parameters<typeof fakeApi>[0] {
 	return {
 		[`GET /api/v1/documents/${id}`]: () => current(),
-		[`GET /api/v1/documents/${id}/review`]: () => ({ document: current(), open: [], nodes: [] }),
+		[`GET /api/v1/documents/${id}/review`]: () => reviewOf({ document: current() }),
 		[`GET /api/v1/documents/${id}/reading`]: () => ({
 			vision: false,
 			asked: false,
@@ -103,14 +116,11 @@ function serve(current: () => Document, routes: Parameters<typeof fakeApi>[0] = 
 function waiting() {
 	const yellow = documentOf({
 		lane: 'yellow',
-		processing: { ...documentOf().processing, status: 'review' }
+		processing: processingOf({ status: 'review' })
 	});
 	const routes = {
-		'GET /api/v1/documents/doc-1/review': () => ({
-			document: yellow,
-			open: [{ node: 'judge', outcome: 'uncertain', reason: 'Widerspruch', fields: [] }],
-			nodes: []
-		}),
+		'GET /api/v1/documents/doc-1/review': () =>
+			reviewOf({ document: yellow, open: [openNode('judge', 'Widerspruch')] }),
 		'GET /api/v1/documents/doc-1/original': () => new Response('', { status: 404 })
 	};
 	return { yellow, routes };
@@ -205,56 +215,45 @@ describe('the frame of the page', () => {
 	);
 
 	it('drops "not found" as soon as it goes to another document', async () => {
-		let answer: (() => void) | null = null;
+		const second = held();
 		serve(() => documentOf(), {
 			'GET /api/v1/documents/doc-1': () => notFound('document', 'doc-1'),
-			'GET /api/v1/documents/doc-2': async () => {
-				await new Promise<void>((resolve) => (answer = resolve));
-				return documentOf({ id: 'doc-2', title: 'Zweites' });
-			}
+			'GET /api/v1/documents/doc-2': second.route
 		});
 		render(Page);
 		expect(await screen.findByText(m.document_not_found())).toBeTruthy();
 		goTo('/ui/documents/doc-2', { id: 'doc-2' });
-		await waitFor(() => expect(answer).not.toBeNull());
+		await waitFor(() => expect(second.asked).toBe(1));
 		expect(screen.queryByText(m.document_not_found())).toBeNull(); // while doc-2 still loads
 	});
 
 	it('steps on to another document while the pages of the one before stand', async () => {
 		goTo('/ui/documents/doc-1', { id: 'doc-1' });
-		let answer: (() => void) | null = null;
+		const second = held();
 		serve(() => documentOf(), {
 			...documentRoutes('doc-2', () => documentOf({ id: 'doc-2', title: 'Zweites' })),
-			'GET /api/v1/documents/doc-2': async () => {
-				await new Promise<void>((resolve) => (answer = resolve));
-				return documentOf({ id: 'doc-2', title: 'Zweites' });
-			}
+			'GET /api/v1/documents/doc-2': second.route
 		});
 		render(Page);
 		const firstPage = () =>
 			screen.queryAllByRole('img', { name: m.pdf_page({ current: '1', total: '2' }) });
 		await waitFor(() => expect(firstPage()).toHaveLength(1));
 		goTo('/ui/documents/doc-2', { id: 'doc-2' });
-		await waitFor(() => expect(answer).not.toBeNull());
+		await waitFor(() => expect(second.asked).toBe(1));
 		// While it loads: the frame of the page, not the document before.
 		expect(screen.getByRole('heading', { level: 1, name: m.document_generic() })).toBeTruthy();
 		expect(screen.queryByRole('heading', { name: 'Stromrechnung' })).toBeNull();
 		expect(globalThis.document.title).toBe(`${m.nav_documents()} · ${m.app_name()}`);
-		answer!();
+		second.answer(documentOf({ id: 'doc-2', title: 'Zweites' }));
 		expect(await screen.findByRole('heading', { level: 1, name: 'Zweites' })).toBeTruthy();
 		await waitFor(() => expect(firstPage()).toHaveLength(1));
 	});
 
 	it('steps back from a document not found to the one before', async () => {
 		goTo('/ui/documents/doc-1', { id: 'doc-1' });
-		let again: (() => void) | null = null;
-		let reads = 0;
+		const again = held();
 		serve(() => documentOf(), {
-			'GET /api/v1/documents/doc-1': async () => {
-				reads += 1;
-				if (reads > 1) await new Promise<void>((resolve) => (again = resolve));
-				return documentOf();
-			},
+			'GET /api/v1/documents/doc-1': inTurn(() => documentOf(), again.route),
 			'GET /api/v1/documents/doc-2': () => notFound('document', 'doc-2')
 		});
 		render(Page);
@@ -262,28 +261,25 @@ describe('the frame of the page', () => {
 		goTo('/ui/documents/doc-2', { id: 'doc-2' });
 		expect(await screen.findByText(m.document_not_found())).toBeTruthy();
 		goTo('/ui/documents/doc-1', { id: 'doc-1' });
-		await waitFor(() => expect(again).not.toBeNull());
+		await waitFor(() => expect(again.asked).toBe(1));
 		// While it is read anew: not what was said of the other one.
 		expect(screen.queryByText(m.document_not_found())).toBeNull();
-		again!();
+		again.answer(documentOf());
 		expect(await screen.findByRole('heading', { level: 1, name: 'Stromrechnung' })).toBeTruthy();
 	});
 
 	it('asks the facts beside the review and the reading, not after them', async () => {
-		let review: (() => void) | null = null;
+		const review = held();
 		// Read again: it has its text, and so facts to ask.
 		const read = documentOf({ lane: 'green', processing: { ...documentOf().processing, run: 2 } });
 		const api = serve(() => read, {
-			'GET /api/v1/documents/doc-1/review': async () => {
-				await new Promise<void>((resolve) => (review = resolve));
-				return { fields: [] };
-			},
+			'GET /api/v1/documents/doc-1/review': review.route,
 			'GET /api/v1/documents/doc-1/facts': () => ({ facts: [], codes: [] })
 		});
 		render(Page);
-		await waitFor(() => expect(review).not.toBeNull());
+		await waitFor(() => expect(review.asked).toBe(1));
 		await waitFor(() => expect(calls(api)).toContain('GET /api/v1/documents/doc-1/facts'));
-		review!();
+		review.answer({ fields: [] });
 	});
 
 	it('says so when the open document is gone on reading it anew', async () => {
@@ -367,19 +363,16 @@ describe('the frame of the page', () => {
 		let restored = false;
 		serve(() => documentOf({ lane: 'green', trash: restored ? null : trash }), {
 			...documentRoutes('doc-2', () => held),
-			'GET /api/v1/documents/doc-2/review': () => ({
-				document: held,
-				open: [
-					{
-						node: 'receive',
-						outcome: 'failed',
-						reason: 'file in trash',
-						reasons: [{ code: 'file_in_trash', params: { id: 'doc-1' } }],
-						fields: []
-					}
-				],
-				nodes: []
-			}),
+			'GET /api/v1/documents/doc-2/review': () =>
+				reviewOf({
+					document: held,
+					open: [
+						openNode('receive', 'file in trash', [], {
+							outcome: 'failed',
+							reasons: [{ code: 'file_in_trash', params: { id: 'doc-1' } }]
+						})
+					]
+				}),
 			'GET /api/v1/documents/doc-2/original': () => new Response('', { status: 404 }),
 			'POST /api/v1/documents/doc-1/restore': () => {
 				restored = true;
@@ -629,13 +622,10 @@ describe('confirming from the inbox', () => {
 			documentOf({
 				id,
 				lane: 'yellow',
-				processing: { ...documentOf().processing, status: 'review' }
+				processing: processingOf({ status: 'review' })
 			});
-		const open = (id: string) => () => ({
-			document: yellow(id),
-			open: [{ node: 'judge', outcome: 'uncertain', reason: 'Widerspruch', fields: [] }],
-			nodes: []
-		});
+		const open = (id: string) => () =>
+			reviewOf({ document: yellow(id), open: [openNode('judge', 'Widerspruch')] });
 		let confirmedOne = false;
 		const api = serve(() => yellow('doc-1'), {
 			'GET /api/v1/documents/doc-1/review': open('doc-1'),
@@ -740,27 +730,16 @@ describe('the document tab', () => {
 	it('marks the quote of a field in the text while the field is hovered', async () => {
 		goTo('/ui/documents/doc-1?left=text&right=form', { id: 'doc-1' });
 		const dated = () => ({ ...parsed(), document_date: '2026-03-12' });
-		const date = {
-			field: 'document_date',
-			outcome: 'ok',
-			confidence: 1,
-			reason: null,
-			proposed: null,
+		const date = checkOf('document_date', {
 			evidence: 'EBeschV 4711',
 			value: '2026-03-12',
-			suggestion: null,
-			new_name: null,
 			quote_shows_value: true,
-			locations: [{ page: 1, boxes: [{ x: 0.1, y: 0.2, width: 0.3, height: 0.02 }] }],
-			candidates: []
-		};
+			locations: [{ page: 1, boxes: [{ x: 0.1, y: 0.2, width: 0.3, height: 0.02 }] }]
+		});
 		serve(dated, {
 			...readable,
-			'GET /api/v1/documents/doc-1/review': () => ({
-				document: dated(),
-				open: [],
-				nodes: [{ node: 'fields', run: 2, outcome: 'ok', reason: null, fields: [date] }]
-			})
+			'GET /api/v1/documents/doc-1/review': () =>
+				reviewOf({ document: dated(), nodes: [nodeReviewOf('fields', [date], { run: 2 })] })
 		});
 		render(Page);
 		await waitFor(() =>

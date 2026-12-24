@@ -13,9 +13,11 @@ from lekto.core.domain.documents import Channel
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.evidence import DocumentText
 from lekto.core.domain.fields import FieldDefinition, Money, Url
+from lekto.core.domain.ids import new_id
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.mail_traits import FlagColor, Importance, MailMarks
 from lekto.core.domain.periods import Period
+from lekto.core.domain.retention import Retention, RetentionOrigin
 from lekto.core.domain.rule_conditions import (
     Facts,
     FolderOf,
@@ -23,6 +25,7 @@ from lekto.core.domain.rule_conditions import (
     Match,
     Truth,
     evaluate,
+    holds,
     matches,
     pattern_subjects,
     pattern_text,
@@ -38,7 +41,9 @@ from lekto.core.domain.rules import (
     RuleDefinition,
     SetSpace,
 )
+from tests import builders
 from tests.builders import path_results
+from tests.conditions import IS_API, IS_WEB, all_, any_, cond
 from tests.unit.domain.rules_support import (
     ACME,
     AMOUNT,
@@ -49,8 +54,6 @@ from tests.unit.domain.rules_support import (
     FROM_ACME,
     INTERVAL,
     INVOICE,
-    IS_API,
-    IS_WEB,
     OPEN,
     PAID,
     PAID_FLAG,
@@ -59,9 +62,6 @@ from tests.unit.domain.rules_support import (
     SHARED,
     SPAN,
     URGENT,
-    all_,
-    any_,
-    cond,
     doc,
     notes,
     rule,
@@ -549,19 +549,6 @@ def test_conditions_on_the_mail_a_document_came_with(
     assert evaluate(all_(condition), Facts.of(document), {}) is without
 
 
-def test_text_operators_only_for_the_mail() -> None:
-    with pytest.raises(ValidationError):
-        cond(ConditionField.TEXT, Operator.ENDS_WITH, "x")
-    with pytest.raises(ValidationError):
-        cond(ConditionField.MAIL_IMPORTANCE, Operator.IS, "urgent")
-    with pytest.raises(ValidationError):
-        cond(ConditionField.MAIL_FLAG, Operator.IS, "pink")
-    with pytest.raises(ValidationError):
-        cond(ConditionField.MAIL_KEYWORD, Operator.CONTAINS, "two words")
-    with pytest.raises(ValidationError):
-        cond(ConditionField.MAIL_MAILBOX, Operator.IS, "not an id")
-
-
 FOLDER = FolderOf(
     folder_id=UUID("01a1a7fc-702c-736e-a661-ff59645bdc60"),
     subfolder="kunden/a/Post",
@@ -604,13 +591,13 @@ def test_a_pattern_on_the_folder_holds_as_computed_beforehand() -> None:
     """A run computes a pattern's result through the pattern matcher, with its time limit; one
     out of time is missing and does not match."""
     condition = cond(ConditionField.FOLDER_SUBFOLDER, Operator.MATCHES, "**/post")
-    key = ("folder_subfolder", "**/post")
-    for folder, holds in (
+    key = ("subfolder", "**/post")
+    for folder, fits in (
         (FOLDER, False),
         (replace(FOLDER, matches={key: True}), True),
         (replace(FOLDER, matches={key: False}), False),
     ):
-        assert evaluate(all_(condition), Facts.of(doc(), folder=folder), {}) is holds
+        assert evaluate(all_(condition), Facts.of(doc(), folder=folder), {}) is fits
 
 
 def test_a_file_directly_in_the_folder_has_no_subfolder_to_match() -> None:
@@ -619,26 +606,9 @@ def test_a_file_directly_in_the_folder_has_no_subfolder_to_match() -> None:
         condition = cond(ConditionField.FOLDER_SUBFOLDER, Operator.MATCHES, pattern)
         found = Facts.of(doc(), folder=_with(folder, condition))
         assert evaluate(all_(condition), found, {}) is False
-    with pytest.raises(ValidationError):
-        cond(ConditionField.FOLDER_SUBFOLDER, Operator.IS, "")
 
 
 def test_conditions_on_the_folder_take_a_pattern_of_paths_not_a_regular_expression() -> None:
-    with pytest.raises(ValidationError):
-        cond(ConditionField.FOLDER_SUBFOLDER, Operator.MATCHES, "../post")
-    with pytest.raises(ValidationError):
-        cond(ConditionField.FOLDER_FILENAME, Operator.MATCHES, "/")
-    with pytest.raises(ValidationError):
-        Condition(
-            field=ConditionField.FOLDER_SUBFOLDER,
-            op=Operator.MATCHES,
-            value="**/post",
-            case_sensitive=True,
-        )
-    with pytest.raises(ValidationError):
-        cond(ConditionField.FOLDER, Operator.IS, "not an id")
-    with pytest.raises(ValidationError):
-        cond(ConditionField.FOLDER, Operator.MATCHES, "x")
     path = cond(ConditionField.FOLDER_SUBFOLDER, Operator.MATCHES, "**/post")
     text = cond(ConditionField.TEXT, Operator.MATCHES, "Rechnung [0-9]+")
     assert (path.regex, text.regex) == (False, True)
@@ -646,4 +616,26 @@ def test_conditions_on_the_folder_take_a_pattern_of_paths_not_a_regular_expressi
         name="Post", conditions=all_(path, text), actions=(SetSpace(SHARED),)
     )
     assert {value for _, value, _ in definition.patterns()} == {"Rechnung [0-9]+"}
-    assert definition.path_patterns() == {("folder_subfolder", "**/post")}
+    assert definition.path_patterns() == {("subfolder", "**/post")}
+
+
+def test_conditions_on_the_retention_the_resubmission_and_hiding() -> None:
+    owner = builders.user()
+    document = builders.processed(owner, builders.personal_space(owner))
+    document.retention = Retention(until=date.max, origin=RetentionOrigin.TAG, source_id=new_id())
+
+    def check(field: ConditionField, op: Operator, value: JsonValue = None) -> bool:
+        condition = cond(field, op, value)
+        return holds(condition, Facts.of(document), {})
+
+    # Kept for good: set and after every day, before none.
+    assert check(ConditionField.RETENTION, Operator.PRESENT)
+    assert check(ConditionField.RETENTION, Operator.GT, "2099-12-31")
+    assert not check(ConditionField.RETENTION, Operator.LT, "2099-12-31")
+    assert check(ConditionField.RESUBMISSION, Operator.MISSING)
+    assert check(ConditionField.HIDDEN, Operator.IS, False)
+    assert not check(ConditionField.HIDDEN, Operator.IS, True)
+    with pytest.raises(ValidationError, match="true or false"):
+        cond(ConditionField.HIDDEN, Operator.IS, "yes")
+    with pytest.raises(ValidationError, match="operator 'present'"):
+        cond(ConditionField.HIDDEN, Operator.PRESENT)

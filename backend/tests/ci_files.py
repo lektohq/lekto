@@ -16,11 +16,11 @@ from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from functools import cache
 from importlib.util import source_from_cache
-from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).parents[2]
+from tests.repository import ROOT
+
 OUTSIDE = f"{ROOT}{os.sep}"
 INSIDE = f"{ROOT / 'backend'}{os.sep}"
 # `name='…'` or `name="…$other…"`, a line of the job's script.

@@ -14,7 +14,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 from zoneinfo import ZoneInfo
 
-from lekto.core.domain.condition_tree import Group
+from lekto.core.domain.condition_tree import Group, count_conditions
 from lekto.core.domain.errors import NotFoundError, ValidationError
 from lekto.core.domain.fields import FieldDefinition, FieldValue, holds_dates
 from lekto.core.domain.filters import (
@@ -22,7 +22,6 @@ from lekto.core.domain.filters import (
     FilterCondition,
     LensCondition,
     check_fields,
-    count_conditions,
     lens_ids,
 )
 from lekto.core.domain.ids import DocumentId, FieldId, LensId, SpaceId

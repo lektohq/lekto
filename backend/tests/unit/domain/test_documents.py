@@ -30,7 +30,7 @@ from lekto.core.domain.events import (
     NodeCompleted,
     ReviewRequired,
 )
-from lekto.core.domain.fields import FieldDefinition, FieldType
+from lekto.core.domain.fields import FieldType
 from lekto.core.domain.ids import (
     ContactId,
     DocumentTypeId,
@@ -41,7 +41,6 @@ from lekto.core.domain.ids import (
     new_id,
 )
 from lekto.core.domain.pipeline import Lane, Node
-from lekto.core.domain.reasons import written
 from tests import builders
 from tests.builders import FAILED, NOW, UNCERTAIN
 
@@ -193,10 +192,8 @@ def test_tags_set_by_hand_alone_confirm_nothing() -> None:
 
 def test_field_values_are_validated_and_scoped() -> None:
     invoice, letter = DocumentTypeId(new_id()), DocumentTypeId(new_id())
-    total = FieldDefinition.create(
-        name="Total", data_type=FieldType.NUMBER, now=NOW, document_type_ids=[invoice]
-    )
-    note = FieldDefinition.create(name="Note", data_type=FieldType.TEXT, now=NOW)
+    total = builders.field("Total", FieldType.NUMBER, document_type_ids=[invoice])
+    note = builders.field("Note", FieldType.TEXT)
     definitions = {total.id: total, note.id: note}
     document = builders.received()
 
@@ -204,9 +201,7 @@ def test_field_values_are_validated_and_scoped() -> None:
         document.apply_changes(DocumentChanges(fields={total.id: 10}), definitions, LATER)
     with pytest.raises(NotFoundError):
         document.apply_changes(
-            DocumentChanges(
-                fields={FieldDefinition.create(name="x", data_type=FieldType.TEXT, now=NOW).id: "x"}
-            ),
+            DocumentChanges(fields={builders.field("x", FieldType.TEXT).id: "x"}),
             definitions,
             LATER,
         )
@@ -232,10 +227,8 @@ def test_field_values_are_validated_and_scoped() -> None:
 
 def test_field_values_are_checked_without_a_document() -> None:
     invoice = DocumentTypeId(new_id())
-    total = FieldDefinition.create(
-        name="Total", data_type=FieldType.NUMBER, now=NOW, document_type_ids=[invoice]
-    )
-    note = FieldDefinition.create(name="Note", data_type=FieldType.TEXT, now=NOW)
+    total = builders.field("Total", FieldType.NUMBER, document_type_ids=[invoice])
+    note = builders.field("Note", FieldType.TEXT)
     definitions = {total.id: total, note.id: note}
     changes = DocumentChanges(fields={total.id: 10, note.id: None})
     assert checked_fields(changes, definitions, invoice) == {total.id: Decimal(10)}
@@ -246,7 +239,7 @@ def test_field_values_are_checked_without_a_document() -> None:
 
 
 def test_failed_validation_changes_nothing() -> None:
-    note = FieldDefinition.create(name="Note", data_type=FieldType.TEXT, now=NOW)
+    note = builders.field("Note", FieldType.TEXT)
     document = builders.received()
     with pytest.raises(ValidationError):
         document.apply_changes(
@@ -331,10 +324,6 @@ def test_a_change_names_what_it_set_and_removed_in_one_order() -> None:
     ]
 
 
-def _review(text: str, rule: RuleId | None = None, since: datetime = NOW) -> RuleReview:
-    return RuleReview(written(text).by_rule("Audit"), rule or RuleId(new_id()), 1, since)
-
-
 def _waiting(document: Document) -> list[Lane]:
     return [event.lane for event in document.pull_events() if isinstance(event, ReviewRequired)]
 
@@ -343,14 +332,17 @@ def test_a_green_document_comes_to_wait_once_rules_ask_a_review() -> None:
     owner = builders.user()
     document = builders.processed(owner, builders.space(owner))
     rule = RuleId(new_id())
-    document.ask_review([_review("check", rule)], NOW)
+    document.ask_review([builders.rule_review("check", rule)], NOW)
     assert (document.lane, document.under_review, _waiting(document)) == (
         Lane.GREEN,
         True,
         [Lane.GREEN],
     )
     # The rule asks again: its reason anew since its first asking; another rule adds its own.
-    document.ask_review([_review("again", rule, LATER), _review("other", since=LATER)], LATER)
+    document.ask_review(
+        [builders.rule_review("again", rule, LATER), builders.rule_review("other", since=LATER)],
+        LATER,
+    )
     assert [(item.reason.text, item.since) for item in document.reviews] == [
         ("rule 'Audit': again", NOW),
         ("rule 'Audit': other", LATER),
@@ -370,13 +362,13 @@ def test_asking_a_review_that_changes_nothing_does_not_touch_the_document() -> N
     assert (document.updated_at, document.under_review) == (touched, False)
 
     rule = RuleId(new_id())
-    document.ask_review([_review("check", rule)], LATER)
+    document.ask_review([builders.rule_review("check", rule)], LATER)
     assert document.updated_at == LATER
     document.pull_events()
 
     # The same rule asks the same again: its reason keeps its first asking.
     document.ask_review(
-        [_review("check", rule, since=LATER + (LATER - NOW))], LATER + (LATER - NOW)
+        [builders.rule_review("check", rule, since=LATER + (LATER - NOW))], LATER + (LATER - NOW)
     )
     assert document.updated_at == LATER
     assert document.pull_events() == []
@@ -387,7 +379,7 @@ def test_confirming_a_review_ends_it_for_everyone() -> None:
     document = builders.processed(owner, builders.space(owner))
     with pytest.raises(InvalidTransitionError):
         document.confirm_review(LATER)
-    document.ask_review([_review("check")], NOW)
+    document.ask_review([builders.rule_review("check")], NOW)
     document.pull_events()
     document.confirm_review(LATER)
     assert document.reviews == ()
@@ -400,7 +392,7 @@ def test_the_review_of_a_green_document_is_for_its_editors_only() -> None:
     owner = builders.user()
     space = builders.space(owner)
     green = builders.processed(owner, space)
-    green.ask_review([_review("check")], NOW)
+    green.ask_review([builders.rule_review("check")], NOW)
     green.reprocess_from(Node.APPLY_RULES, LATER)
     builders.run_pipeline(green, now=LATER)  # green again under the review
     green.confirm_review(LATER)
@@ -426,7 +418,7 @@ def test_the_review_of_a_green_document_is_for_its_editors_only() -> None:
 def test_a_yellow_document_keeps_the_reasons_until_it_is_confirmed() -> None:
     owner = builders.user()
     document = builders.processed(owner, builders.space(owner), {Node.JUDGE: UNCERTAIN})
-    document.ask_review([_review("check")], NOW)
+    document.ask_review([builders.rule_review("check")], NOW)
     assert (len(document.reviews), document.under_review, _waiting(document)) == (1, False, [])
     document.confirm(Node.APPLY_RULES, LATER)
     assert document.reviews == ()
@@ -435,7 +427,7 @@ def test_a_yellow_document_keeps_the_reasons_until_it_is_confirmed() -> None:
 def test_a_run_that_ends_green_under_a_review_waits_again() -> None:
     owner = builders.user()
     document = builders.processed(owner, builders.space(owner))
-    document.ask_review([_review("check")], NOW)
+    document.ask_review([builders.rule_review("check")], NOW)
     document.pull_events()
     document.reprocess_from(Node.APPLY_RULES, LATER)
     builders.run_pipeline(document, now=LATER)

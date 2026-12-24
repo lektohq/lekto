@@ -12,14 +12,14 @@ from uuid import UUID
 from mcp.server.mcpserver import Context, Image
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
+from lekto.adapters.inbound.check_names import check_label, named_value
 from lekto.adapters.inbound.context import ApiContext
-from lekto.adapters.inbound.mcp.names import FORMER_ACCOUNT, Names
+from lekto.adapters.inbound.mcp.names import FORMER_ACCOUNT, FiledDocument, Names
 from lekto.adapters.inbound.mcp.names import people as names_of_people
 from lekto.adapters.inbound.mcp.output import compact
 from lekto.adapters.inbound.mcp.registry import Tools, principal_of
 from lekto.adapters.inbound.mcp.tools.spaces import space_name
 from lekto.adapters.inbound.schemas import FieldJson, FieldValueIn, field_json
-from lekto.adapters.inbound.states import HiddenFilter
 from lekto.core.domain.classification import CheckField, field_id_of
 from lekto.core.domain.document_facts import FactState
 from lekto.core.domain.documents import (
@@ -37,12 +37,11 @@ from lekto.core.domain.fields import FieldValue, field_from_input, field_to_json
 from lekto.core.domain.ids import (
     DocumentId,
     FieldId,
-    SpaceId,
     UserId,
     short_id,
 )
 from lekto.core.domain.json_value import JsonValue
-from lekto.core.domain.lenses import MAX_FILTER_VALUES, MAX_QUERY_LENGTH
+from lekto.core.domain.lenses import MAX_FILTER_VALUES, MAX_QUERY_LENGTH, HiddenFilter
 from lekto.core.domain.mail_intake import OriginRole
 from lekto.core.domain.mail_message import address_line
 from lekto.core.domain.pipeline import ACTOR, CONFIRMED_BY, VIA_TOKEN, NodeRun
@@ -153,21 +152,13 @@ class StateOut(BaseModel):
     hidden: bool | None = None
 
 
-class DocumentOut(BaseModel):
-    id: str
-    title: str
+class DocumentOut(FiledDocument):
     original_filename: str
     media_type: str
     channel: str
-    lane: str | None
     status: str
     space: str | None = None  # by name; a personal space by its person's
     access: SpaceRole
-    contact: str | None
-    document_type: str | None
-    topic: str | None
-    tags: list[str]
-    document_date: date | None
     fields: dict[str, FieldJson]
     created_at: datetime
     updated_at: datetime
@@ -175,28 +166,20 @@ class DocumentOut(BaseModel):
     resubmission: ResubmissionMcp | None = None  # for editors only
     retention: RetentionMcp | None = None
     hidden_since: datetime | None = None  # out of lists and searches unless asked for
-    relations: list[RelationOut] = []
+    relations: list[RelationOut] = Field(default_factory=list)
     series: SeriesOut | None = None
-    facts: list[FactOut] = []
-    open: list[OpenOut] = []  # why it is yellow or red
-    poorly_read: list[int] = []  # pages; their text may be wrong
+    facts: list[FactOut] = Field(default_factory=list)
+    open: list[OpenOut] = Field(default_factory=list)  # why it is yellow or red
+    poorly_read: list[int] = Field(default_factory=list)  # pages; their text may be wrong
     read_by_vision: bool | None = None
     mail: MailOut | None = None
     folder: FolderOut | None = None
 
 
-class SearchItem(BaseModel):
-    id: str
-    title: str
+class SearchItem(FiledDocument):
     score: float | None
     snippet: str
-    lane: str | None
     access: SpaceRole
-    contact: str | None
-    document_type: str | None
-    topic: str | None
-    tags: list[str]
-    document_date: date | None
     hidden: bool | None  # only true
 
 
@@ -323,16 +306,12 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
         page = await searching.search(
             user,
             query,
-            DocumentFilter(
-                contacts=None if contact is None else frozenset({names.find_contact(contact)}),
-                document_types=(
-                    None
-                    if document_type is None
-                    else frozenset({names.find_document_type(document_type)})
-                ),
-                tags=tuple(frozenset({names.find_tag(tag)}) for tag in tags or ()),
-                topics=frozenset(names.find_topic(topic) for topic in topics) if topics else None,
-                hidden=hidden.hidden,
+            names.narrowed(
+                DocumentFilter(hidden=hidden.hidden),
+                contact=contact,
+                document_type=document_type,
+                tags=tags,
+                topics=topics,
             ),
             offset=offset,
             limit=limit,
@@ -340,18 +319,12 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
         return compact(
             SearchOut(
                 items=[
-                    SearchItem(
-                        id=short_id(item.document.id),
-                        title=item.document.title,
+                    SearchItem.of(
+                        item.document,
+                        names,
                         score=None if item.score is None else round(item.score, 2),
                         snippet="".join(segment.text for segment in item.snippet),
-                        lane=None if item.document.lane is None else item.document.lane.value,
                         access=item.access,
-                        contact=names.contact(item.document.contact_id),
-                        document_type=names.document_type(item.document.document_type_id),
-                        topic=names.topic(item.document.topic_id),
-                        tags=names.tag_names(item.document.tag_ids),
-                        document_date=item.document.document_date,
                         hidden=item.document.hidden is not None or None,
                     )
                     for item in page.items
@@ -376,13 +349,15 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
         include: Annotated[list[Include] | None, Field(max_length=MAX_INCLUDE)] = None,
     ) -> str:
         user = principal_of(ctx).actor
-        view = await context.documents.view(user, await context.documents.resolve(user, id))
+        view = await context.services.documents.view(
+            user, await context.services.documents.resolve(user, id)
+        )
         document, wanted = view.document, set(include or ())
         names = await Names.load(context, user)
         out = document_out(document, view.access, names)
         out.space = await space_name(context, user, document.space_id)
         if document.channel is Channel.MAIL:
-            origin = await context.mail_intake.origin(user, document.id)
+            origin = await context.services.mail_intake.origin(user, document.id)
             if origin is not None:
                 out.mail = MailOut(
                     mailbox=origin.mailbox,
@@ -392,7 +367,7 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
                     attachment=origin.filename if origin.role is OriginRole.ATTACHMENT else None,
                 )
         elif document.channel is Channel.FOLDER:
-            found = await context.folder_intake.origin(user, document.id)
+            found = await context.services.folder_intake.origin(user, document.id)
             if found is not None:
                 out.folder = FolderOut(folder=found.folder, path=found.path)
         if "relations" in wanted:
@@ -400,14 +375,14 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
         if "series" in wanted:
             out.series = await series(context, user, document.id)
         if "facts" in wanted:
-            out.facts = facts_out(await context.documents.facts(user, document.id), names)
+            out.facts = facts_out(await context.services.documents.facts(user, document.id), names)
         if "review" in wanted and document.lane is not None:
-            review = await context.documents.review(user, document.id)
+            review = await context.services.documents.review(user, document.id)
             if suggests_space(review.open):
                 names = await names.with_spaces(context, user)
             out.open = [open_out(item, names) for item in review.open]
         if "reading" in wanted:
-            reading = await context.pipeline.reading(user, document.id)
+            reading = await context.services.pipeline.reading(user, document.id)
             out.poorly_read, out.read_by_vision = list(reading.poor), reading.vision or None
         return compact(out)
 
@@ -419,10 +394,10 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
     )
     async def documents_page(ctx: Context, id: str, page: Annotated[int, Field(ge=1)]) -> Image:
         user = principal_of(ctx).actor
-        document = await context.documents.resolve(user, id)
+        document = await context.services.documents.resolve(user, id)
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / "page"
-            info = await context.documents.download(
+            info = await context.services.documents.download(
                 user, document, DocumentFile.PAGE, target, page=page
             )
             data = await asyncio.to_thread(target.read_bytes)
@@ -437,8 +412,8 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
     )
     async def documents_log(ctx: Context, id: str, every_run: bool = False) -> str:
         user = principal_of(ctx).actor
-        document = await context.documents.resolve(user, id)
-        log = await context.documents.processing_log(user, document)
+        document = await context.services.documents.resolve(user, id)
+        log = await context.services.documents.processing_log(user, document)
         latest = max((entry.run for entry in log), default=0)
         users = await names_of_people(context, user)
         return compact(
@@ -460,9 +435,9 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
         limit: Annotated[int, Field(ge=1)] = text_max,
     ) -> str:
         user = principal_of(ctx).actor
-        piece = await context.documents.read_text(
+        piece = await context.services.documents.read_text(
             user,
-            await context.documents.resolve(user, id),
+            await context.services.documents.resolve(user, id),
             offset=offset,
             limit=limit,
         )
@@ -484,7 +459,9 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
     )
     async def documents_retry(ctx: Context, id: str) -> str:
         user = principal_of(ctx).actor
-        view = await context.pipeline.retry(user, await context.documents.resolve(user, id))
+        view = await context.services.pipeline.retry(
+            user, await context.services.documents.resolve(user, id)
+        )
         status = view.document.processing.status.value
         return compact(RetryOut(id=short_id(view.document.id), status=status))
 
@@ -506,16 +483,16 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
         later: bool = False,
     ) -> str:
         user = principal_of(ctx).actor
-        document = await context.documents.resolve(user, id)
+        document = await context.services.documents.resolve(user, id)
         if later:
             if day is None:
                 raise ValidationError("later: give the day")
-            await context.documents.later(user, document, day, note)
+            await context.services.documents.later(user, document, day, note)
         elif day is None:
-            await context.documents.clear_resubmission(user, document)
+            await context.services.documents.clear_resubmission(user, document)
         else:
-            await context.documents.resubmit(user, document, day, note or "")
-        resubmission, rules = await context.documents.resubmission_view(user, document)
+            await context.services.documents.resubmit(user, document, day, note or "")
+        resubmission, rules = await context.services.documents.resubmission_view(user, document)
         out = resubmission_out(resubmission)
         if out is not None:
             out.rules = [rule.definition.name for rule in rules]
@@ -531,11 +508,11 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
     )
     async def documents_hide(ctx: Context, id: str, hidden: bool = True) -> str:
         user = principal_of(ctx).actor
-        document = await context.documents.resolve(user, id)
+        document = await context.services.documents.resolve(user, id)
         if hidden:
-            changed = await context.documents.hide(user, document)
+            changed = await context.services.documents.hide(user, document)
         else:
-            changed = await context.documents.unhide(user, document)
+            changed = await context.services.documents.unhide(user, document)
         return compact(StateOut(id=short_id(document), hidden=changed.hidden is not None or None))
 
     @tools.write(
@@ -548,13 +525,13 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
     )
     async def documents_keep(ctx: Context, id: str, until: date | Literal["never"] | None) -> str:
         user = principal_of(ctx).actor
-        document = await context.documents.resolve(user, id)
+        document = await context.services.documents.resolve(user, id)
         if until is None:
-            await context.documents.reset_retention(user, document)
+            await context.services.documents.reset_retention(user, document)
         else:
             day = None if until == "never" else until
-            await context.documents.set_retention(user, document, day)
-        view = await context.documents.retention_view(user, document)
+            await context.services.documents.set_retention(user, document, day)
+        view = await context.services.documents.retention_view(user, document)
         names = await Names.load(context, user)
         out = StateOut(id=short_id(document), retention=retention_out(view.retention, names))
         return compact(out)
@@ -600,9 +577,9 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
             fields=fields,
             created_at=created_at,
         )
-        change = await context.documents.change_metadata(
+        change = await context.services.documents.change_metadata(
             user,
-            await context.documents.resolve(user, id),
+            await context.services.documents.resolve(user, id),
             changes_of(given, names),
             dry_run=dry_run,
             via=principal.via,
@@ -646,20 +623,14 @@ def retention_out(retention: Retention | None, names: Names) -> RetentionMcp | N
 
 
 def document_out(document: Document, access: SpaceRole, names: Names) -> DocumentOut:
-    return DocumentOut(
-        id=short_id(document.id),
-        title=document.title,
+    return DocumentOut.of(
+        document,
+        names,
         original_filename=document.original_filename,
         media_type=document.media_type,
         channel=document.channel.value,
-        lane=None if document.lane is None else document.lane.value,
         status=document.processing.status.value,
         access=access,
-        contact=names.contact(document.contact_id),
-        document_type=names.document_type(document.document_type_id),
-        topic=names.topic(document.topic_id),
-        tags=names.tag_names(document.tag_ids),
-        document_date=document.document_date,
         fields={
             names.field_name(key): field_json(value)
             for key, value in sorted(
@@ -679,7 +650,7 @@ async def relations(
     context: ApiContext, user: Actor, id: DocumentId, names: Names
 ) -> list[RelationOut]:
     """The document's relations with documents `user` reads too."""
-    related = await context.relations.relations(user, id)
+    related = await context.services.relations.relations(user, id)
     return [
         RelationOut(
             id=short_id(item.other.id),
@@ -695,7 +666,7 @@ async def relations(
 
 async def series(context: ApiContext, user: Actor, id: DocumentId) -> SeriesOut | None:
     """Where the document stands in its series among the documents `user` reads."""
-    place = await context.expected.place(user, id)
+    place = await context.services.expected.place(user, id)
     if place is None:
         return None
 
@@ -766,10 +737,10 @@ def open_out(item: OpenNode, names: Names) -> OpenOut:
         reason=item.reason,
         fields=[
             CheckOut(
-                field=_field_label(check.field, names),
+                field=check_label(check.field, names),
                 reason="; ".join(reason.text for reason in check.reasons) or None,
                 proposed=check.proposed,
-                suggestion=_named(check.field, check.suggestion, names),
+                suggestion=named_value(check.field, check.suggestion, names),
             )
             for check in item.fields
         ],
@@ -792,14 +763,14 @@ def rule_run_out(report: RuleReport, names: Names) -> RuleRunOut:
         scope=report.scope.value,
         applied=[
             EffectOut(
-                field=_field_label(effect.field, names),
-                old=_named(effect.field, effect.old, names),
-                new=_named(effect.field, effect.new, names),
+                field=check_label(effect.field, names),
+                old=named_value(effect.field, effect.old, names),
+                new=named_value(effect.field, effect.new, names),
             )
             for effect in report.applied
         ],
         notes=[
-            NoteOut(field=_field_label(note.field, names), kind=note.kind, reason=note.reason.text)
+            NoteOut(field=check_label(note.field, names), kind=note.kind, reason=note.reason.text)
             for note in report.notes
         ],
     )
@@ -819,31 +790,6 @@ def log_out(entry: NodeRun, users: dict[UserId, str]) -> LogEntryOut:
         by=None if not isinstance(by, str) else users.get(UserId(UUID(by)), FORMER_ACCOUNT),
         via_token=via.get("name") if isinstance(via, dict) else None,  # type: ignore[arg-type]
     )
-
-
-def _field_label(field: str, names: Names) -> str:
-    id = field_id_of(field)
-    return field if id is None else names.field_name(id)
-
-
-def _named(field: str, value: JsonValue, names: Names) -> JsonValue:
-    """A value of `field` with names for ids: a suggestion, or what a rule changed (one tag)."""
-    if not isinstance(value, str | list):
-        return value
-    match field:
-        case CheckField.CONTACT if isinstance(value, str):
-            return names.contact(UUID(value))
-        case CheckField.DOCUMENT_TYPE if isinstance(value, str):
-            return names.document_type(UUID(value))
-        case CheckField.TOPIC if isinstance(value, str):
-            return names.topic(UUID(value))
-        case CheckField.SPACE if isinstance(value, str):
-            return names.space(SpaceId(UUID(value)))
-        case CheckField.TAGS if isinstance(value, str):
-            return names.tag_names([UUID(value)])[0]
-        case CheckField.TAGS if isinstance(value, list):
-            return list[JsonValue](names.tag_names(UUID(str(item)) for item in value))
-    return value
 
 
 def changes_of(given: ChangesIn, names: Names) -> DocumentChanges:

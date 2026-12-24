@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/closed/audit-frontend-performance-2.md`.
 	import { page } from '$app/state';
+	import { tabLink } from '#lib/addresses.ts';
 	import UpdateNotice from '#lib/components/system/UpdateNotice.svelte';
 	import ConfigurationTab from '#lib/components/system/ConfigurationTab.svelte';
 	import IntakeTab from '#lib/components/system/IntakeTab.svelte';
@@ -38,7 +39,7 @@
 		label={m.system_tabs()}
 		tabs={systemTabs(may).map((value) => ({
 			key: value,
-			href: `?tab=${value}`,
+			href: tabLink(value),
 			label: LABELS[value]()
 		}))}
 		current={tab}

@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { PAGES } from '#lib/addresses.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { BASE } from '#lib/base.ts';
 	import { isShortcut, isShown } from '#lib/key-shortcut.ts';
 	import { openLens } from '#lib/open-lens.svelte.ts';
 	import { showPageSearch } from '#lib/page-search.ts';
@@ -23,7 +23,7 @@
 	let { class: className = '' }: { class?: string } = $props();
 
 	let input = $state<HTMLInputElement | null>(null);
-	const DOCUMENTS = `${BASE}/documents`;
+	const DOCUMENTS = PAGES.documents;
 	const inDocuments = $derived(page.url.pathname === DOCUMENTS);
 	// In the document view the field shows what is searched for, until the user types: the
 	// words of the history entry, or those of the lens a plain link opened (`lib/words.ts`).

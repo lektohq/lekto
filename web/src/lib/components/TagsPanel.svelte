@@ -4,11 +4,13 @@
 	import Layers from '@lucide/svelte/icons/layers';
 	import TagIcon from '@lucide/svelte/icons/tag';
 	import Users from '@lucide/svelte/icons/users';
+	import { masterDataHref, tabLink } from '#lib/addresses.ts';
+	import { documentsLink } from '#lib/filters.ts';
 	import type { TagKind } from '#lib/masterdata-api.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/** Each kind's section: icon, name, what it is for. */
-	export const SECTIONS: Record<TagKind, { icon: typeof TagIcon; about: () => string }> = {
+	const SECTIONS: Record<TagKind, { icon: typeof TagIcon; about: () => string }> = {
 		tags: { icon: TagIcon, about: m.tag_kind_document_about },
 		'contact-groups': { icon: Users, about: m.tag_kind_contact_about },
 		'type-groups': { icon: Layers, about: m.tag_kind_type_about },
@@ -25,7 +27,6 @@
 	import { page } from '$app/state';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
-	import { BASE } from '#lib/base.ts';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
 	import MasterRow, { type Usage } from '#lib/components/MasterRow.svelte';
 	import PanelState from '#lib/components/PanelState.svelte';
@@ -46,7 +47,7 @@
 		searched,
 		TAG_KIND_ORDER
 	} from '#lib/tag-kinds.ts';
-	import { SCOPE_RULES } from '#lib/tag-scopes.ts';
+	import { SCOPE_RULES, lookOf } from '#lib/tag-scopes.ts';
 	import { below, ofScope, visibleRows } from '#lib/tags.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
@@ -131,7 +132,7 @@
 	});
 
 	function choose(kind: TagKind | null) {
-		void goto(kind ? `?tab=tags&kind=${kind}` : '?tab=tags', { reset: false });
+		void goto(tabLink('tags', kind ? { kind } : {}), { reset: false });
 	}
 
 	function toggleKind(kind: TagKind) {
@@ -165,20 +166,18 @@
 		return found.filter((hint) => hint !== null);
 	}
 
-	const MASTER = `${BASE}/admin/master-data`;
-
 	/** What uses a tag, linked to where it is listed: documents; a contact group's contacts; a
 	 * type group's types; a topic's contacts and documents. */
 	function usage(kind: TagKind, tag: Tag): Usage[] {
 		const documents = {
 			count: tag.document_count,
-			href: `${BASE}/documents?${KINDS[kind].filter}=${tag.id}`
+			href: documentsLink({ [KINDS[kind].filter]: [tag.id] })
 		};
 		if (kind === 'contact-groups') {
 			return [
 				{
 					count: tag.contact_count,
-					href: `${MASTER}?tab=contacts&group=${tag.id}`,
+					href: masterDataHref('contacts', { group: tag.id }),
 					unit: 'contacts'
 				}
 			];
@@ -187,7 +186,7 @@
 			return [
 				{
 					count: tag.document_type_count,
-					href: `${MASTER}?tab=document-types&group=${tag.id}`,
+					href: masterDataHref('document-types', { group: tag.id }),
 					unit: 'types'
 				}
 			];
@@ -196,7 +195,7 @@
 			return [
 				{
 					count: tag.contact_count,
-					href: `${MASTER}?tab=contacts&topic=${tag.id}`,
+					href: masterDataHref('contacts', { topic: tag.id }),
 					unit: 'contacts'
 				},
 				documents
@@ -326,11 +325,7 @@
 										{/if}
 									{/snippet}
 									<span class="flex max-w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-										<TagChip
-											tag={{ ...tag, path: [tag.name] }}
-											topic={tag.scope === 'topic'}
-											group={SCOPE_RULES[tag.scope].group}
-										/>
+										<TagChip tag={{ ...tag, path: [tag.name] }} look={lookOf(tag.scope)} />
 										{#each hints(tag) as hint (hint)}
 											<Badge variant="muted">
 												{hint}

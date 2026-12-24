@@ -1,4 +1,4 @@
-import { belongsTo, SHARED_CACHE } from '#lib/app-cache.ts';
+import { belongsTo, SHARED_CACHE, SHARE_HEADERS } from '#lib/app-cache.ts';
 import { BASE } from '#lib/base.ts';
 
 /**
@@ -34,7 +34,7 @@ export async function readShared(id: string): Promise<File[]> {
 		const response = await found.cache.match(request);
 		if (!response) continue;
 		const blob = await response.blob();
-		const name = decodeURIComponent(response.headers.get('x-lekto-name') ?? 'file');
+		const name = decodeURIComponent(response.headers.get(SHARE_HEADERS.name) ?? 'file');
 		const file = new File([blob], name, { type: blob.type });
 		PLACES.set(file, { cache: found.cache, request });
 		files.push(file);

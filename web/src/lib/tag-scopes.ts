@@ -1,5 +1,8 @@
 import type { TagScope } from '#lib/masterdata.svelte.ts';
 
+/** How a tag is drawn (web/DESIGN.md, "Chips"): filled, a topic with an edge, a group outlined. */
+export type TagLook = 'tag' | 'topic' | 'group';
+
 /** What holds for every tag of a scope. */
 export interface ScopeRules {
 	/** They group contacts or document types: set by hand only, so nothing asks how. */
@@ -18,3 +21,8 @@ export const SCOPE_RULES: Record<TagScope, ScopeRules> = {
 	document_type: { group: true, shown: false, retention: true },
 	topic: { group: false, shown: true, retention: false }
 };
+
+export function lookOf(scope: TagScope): TagLook {
+	if (scope === 'topic') return 'topic';
+	return SCOPE_RULES[scope].group ? 'group' : 'tag';
+}

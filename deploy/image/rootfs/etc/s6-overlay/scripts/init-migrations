@@ -1,12 +1,12 @@
 #!/command/with-contenv sh
-# The database schema must be right before API and worker start. `all` and `api` migrate here.
-# A `worker` never migrates; svc-worker waits for the schema itself.
+# The database schema must be right before API and worker start. A container that runs the API
+# (`all`, `api`) migrates here. A `worker` never migrates; svc-worker waits for the schema itself.
 set -eu
+. /usr/local/lib/lekto/image.sh
 
-# LEKTO_ROLE as init-lekto resolved it.
-role=$(sed -n 's/^LEKTO_ROLE=//p' /run/lekto/image.env)
-if [ "$role" = worker ]; then
-  echo "init-migrations: LEKTO_ROLE=worker does not migrate; svc-worker waits for the schema"
+role=$(setting LEKTO_ROLE)
+if ! runs_api "$role"; then
+  echo "init-migrations: LEKTO_ROLE=$role does not migrate; svc-worker waits for the schema"
   exit 0
 fi
 exec lekto-run lekto migrate

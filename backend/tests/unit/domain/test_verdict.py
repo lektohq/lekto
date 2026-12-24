@@ -1,7 +1,6 @@
 """The judge's rules for contact, document type, topic and tags."""
 
 from dataclasses import replace
-from datetime import UTC, datetime
 from functools import partial
 
 import pytest
@@ -9,9 +8,9 @@ import pytest
 from lekto.core.domain import verdict
 from lekto.core.domain.classification import CandidateSource, FieldCheck
 from lekto.core.domain.ids import ContactId, DocumentTypeId, TagId
-from lekto.core.domain.master_data import Assignment, Contact, DocumentType, Tag, TagScope
+from lekto.core.domain.master_data import Assignment, Contact, Tag, TagScope
 from lekto.core.domain.pipeline import Outcome
-from lekto.core.domain.reasons import ReasonCode, written
+from lekto.core.domain.reasons import ReasonCode, because, written
 from lekto.core.domain.verdict import (
     ClassifierView,
     FactsView,
@@ -28,15 +27,14 @@ judge_type = partial(verdict.judge_type, thresholds=builders.THRESHOLDS)
 judge_tags = partial(verdict.judge_tags, thresholds=builders.THRESHOLDS)
 judge_topic = partial(verdict.judge_topic, thresholds=builders.THRESHOLDS)
 
-NOW = datetime(2026, 10, 13, tzinfo=UTC)
-UTILITY = Contact.create(name="Stadtwerke Musterstadt", now=NOW)
-BANK = Contact.create(name="Beispielbank", now=NOW)
-EMPLOYEE = Contact.create(name="Max Nord", now=NOW)
+UTILITY = builders.contact("Stadtwerke Musterstadt")
+BANK = builders.contact("Beispielbank")
+EMPLOYEE = builders.contact("Max Nord")
 CONTACTS = [UTILITY, BANK, EMPLOYEE]
-INVOICE = DocumentType.create(name="Rechnung", now=NOW)
-STATEMENT = DocumentType.create(name="Kontoauszug", now=NOW)
+INVOICE = builders.document_type("Rechnung")
+STATEMENT = builders.document_type("Kontoauszug")
 TYPES = [INVOICE, STATEMENT]
-ENERGY, MONEY = Tag.create(name="Energie", now=NOW), Tag.create(name="Finanzen", now=NOW)
+ENERGY, MONEY = builders.tag("Energie"), builders.tag("Finanzen")
 TAGS = [ENERGY, MONEY]
 
 
@@ -103,8 +101,8 @@ def test_a_contact_the_text_does_not_show_needs_a_second_signal() -> None:
 def test_a_name_as_similar_to_two_contacts_needs_hard_evidence() -> None:
     """ "Sparkasse" is as close to both savings banks: the classifier's choice alone does not
     settle it, the name in the text does."""
-    north = Contact.create(name="Sparkasse Nord", now=NOW)
-    south = Contact.create(name="Sparkasse Süd", now=NOW)
+    north = builders.contact("Sparkasse Nord")
+    south = builders.contact("Sparkasse Süd")
     banks = [north, south]
     sure = ClassifierView(
         contacts=[(north.id, 0.95)], known_contacts=frozenset({north.id, south.id})
@@ -190,12 +188,12 @@ def test_a_payslip_of_a_new_employer_is_green_by_its_proof() -> None:
     similar payslips are from John's employer, one from another, the classifier leans to
     John's employer (52 %) without naming it. The old employer is not in the text: no
     contradiction, the new one is green."""
-    employer = Contact.create(name="Muster Bäckerei", now=NOW)
+    employer = builders.contact("Muster Bäckerei")
     old, other = (
-        Contact.create(name="Jugendverein Muster", now=NOW),
-        Contact.create(name="muster gmbh", now=NOW),
+        builders.contact("Jugendverein Muster"),
+        builders.contact("muster gmbh"),
     )
-    insurer = Contact.create(name="Muster Versicherung", now=NOW)
+    insurer = builders.contact("Muster Versicherung")
     contacts = [employer, old, other, insurer]
     signals = Signals(
         model=model(sender="Muster Bäckerei"),
@@ -327,8 +325,8 @@ def test_a_signal_naming_another_value_contradicts_even_one_it_does_not_know() -
 
 def test_classes_of_the_model_that_no_longer_exist_are_left_out() -> None:
     """Two contacts were merged after the training: the model still names the deleted one."""
-    gone = Contact.create(name="Stadtwerke Alt", now=NOW)
-    kind = DocumentType.create(name="Abschlag", now=NOW)
+    gone = builders.contact("Stadtwerke Alt")
+    kind = builders.document_type("Abschlag")
     signals = Signals(
         model=model(sender="Stadtwerke Musterstadt", document_type="Rechnung"),
         classifier=classifier(gone.id, kind=kind.id, tags={TagId(gone.id): 0.99}),
@@ -423,12 +421,18 @@ def test_a_new_type_is_proposed() -> None:
     check = judge_type(Signals(model=model(new_document_type="Sammelbestätigung")), TYPES)
     assert (check.outcome, check.new_name) == (Outcome.UNCERTAIN, "Sammelbestätigung")
     assert check.reason == "no document type fits; a new type 'Sammelbestätigung' is proposed"
+    # Named like one of the list, but none of it: the same.
+    named = judge_type(Signals(model=model(document_type="Mahnung")), TYPES)
+    assert (named.outcome, named.new_name) == (Outcome.UNCERTAIN, "Mahnung")
+    none = judge_type(Signals(model=model()), TYPES)
+    assert (none.outcome, none.new_name) == (Outcome.UNCERTAIN, None)
+    assert none.reasons == (because(ReasonCode.TYPE_NONE),)
 
 
 def test_a_type_proposed_as_new_that_exists_by_now_is_the_one_the_model_names() -> None:
     """Made since the model answered (`services._rejudge`): no longer new, and green while no
     other signal knows it (a new value's cold start)."""
-    made = DocumentType.create(name="Sammelbestätigung", now=NOW)
+    made = builders.document_type("Sammelbestätigung")
     signals = Signals(model=model(new_document_type=" sammelbestätigung"))
     check = judge_type(signals, [*TYPES, made])
     assert (check.outcome, check.value, check.new_name) == (Outcome.OK, str(made.id), None)
@@ -463,7 +467,7 @@ def test_tags_two_signals_name_are_set_one_is_a_suggestion() -> None:
 
 
 def test_candidates_are_listed_as_lists_sort_names() -> None:
-    dentists, doctors = (Tag.create(name=name, now=NOW) for name in ("Zahnärzte", "Ärzte"))
+    dentists, doctors = (builders.tag(name) for name in ("Zahnärzte", "Ärzte"))
     check = judge_tags(Signals(model=model(tags=("Zahnärzte", "Ärzte"))), [dentists, doctors])
     assert [item.label for item in check.candidates] == ["Ärzte", "Zahnärzte"]
 
@@ -471,8 +475,8 @@ def test_candidates_are_listed_as_lists_sort_names() -> None:
 def test_tags_set_by_hand_are_never_proposed_and_a_child_beats_its_parent() -> None:
     """A status tag set by hand is no target even when a signal names it; set together with its
     child, a parent is left out (the child says more)."""
-    paid = Tag.create(name="Bezahlt", now=NOW, assignment=Assignment.MANUAL)
-    electricity = Tag.create(name="Strom", now=NOW, parent_id=ENERGY.id)
+    paid = builders.tag("Bezahlt", assignment=Assignment.MANUAL)
+    electricity = builders.tag("Strom", parent=ENERGY)
     tags = [*TAGS, paid, electricity]
     signals = Signals(
         model=model(tags=("Energie", "Strom", "Bezahlt")),
@@ -486,12 +490,12 @@ def test_tags_set_by_hand_are_never_proposed_and_a_child_beats_its_parent() -> N
 
 # --- topic ------------------------------------------------------------------------------------
 
-WORK = Tag.create(name="Arbeit", now=NOW, scope=TagScope.TOPIC)
-HEALTH = Tag.create(name="Krankenversicherung", now=NOW, scope=TagScope.TOPIC)
-PRIVATE = Tag.create(name="Privat", now=NOW, scope=TagScope.TOPIC, assignment=Assignment.MANUAL)
-ELSEWHERE = Tag.create(name="Girokonto", now=NOW, scope=TagScope.TOPIC)
+WORK = builders.tag("Arbeit", scope=TagScope.TOPIC)
+HEALTH = builders.tag("Krankenversicherung", scope=TagScope.TOPIC)
+PRIVATE = builders.tag("Privat", scope=TagScope.TOPIC, assignment=Assignment.MANUAL)
+ELSEWHERE = builders.tag("Girokonto", scope=TagScope.TOPIC)
 TOPICS = [WORK, HEALTH, PRIVATE, ELSEWHERE, *TAGS]
-NORD = Contact.create(name="Nord", now=NOW, topic_ids=[WORK.id, HEALTH.id, PRIVATE.id])
+NORD = builders.contact("Nord", topic_ids=[WORK.id, HEALTH.id, PRIVATE.id])
 GREEN = FieldCheck(field="contact", outcome=Outcome.OK, confidence=1, value=str(NORD.id))
 YELLOW = FieldCheck(
     field="contact",
@@ -584,9 +588,9 @@ def test_topics_named_against_each_other_leave_it_empty_with_all_candidates(
 
 
 def test_tied_topics_are_listed_as_lists_sort_names() -> None:
-    doctors = Tag.create(name="Ärzte", now=NOW, scope=TagScope.TOPIC)
-    dentists = Tag.create(name="Zahnärzte", now=NOW, scope=TagScope.TOPIC)
-    clinic = Contact.create(name="Praxis", now=NOW, topic_ids=[dentists.id, doctors.id])
+    doctors = builders.tag("Ärzte", scope=TagScope.TOPIC)
+    dentists = builders.tag("Zahnärzte", scope=TagScope.TOPIC)
+    clinic = builders.contact("Praxis", topic_ids=[dentists.id, doctors.id])
     green = FieldCheck(field="contact", outcome=Outcome.OK, confidence=1, value=str(clinic.id))
     facts = FactsView(
         identifiers={clinic.id: ("customer_number",) * 2},
@@ -625,8 +629,8 @@ def test_only_the_contacts_topics_that_the_classification_sets_count() -> None:
 
 # --- a recipient two contacts match alike -----------------------------------------------------
 
-GMBH = Contact.create(name="Nordlicht GmbH", now=NOW)
-AG = Contact.create(name="Nordlicht AG", now=NOW)
+GMBH = builders.contact("Nordlicht GmbH")
+AG = builders.contact("Nordlicht AG")
 
 
 @pytest.mark.parametrize("contacts", [[GMBH, AG], [AG, GMBH]], ids=["gmbh-first", "ag-first"])
@@ -640,8 +644,8 @@ def test_a_recipient_two_contacts_match_alike_is_neither_of_them(contacts: list[
     assert (check.outcome, check.value) == (Outcome.OK, str(AG.id))
 
 
-FIRST = Contact.create(name="Musterbau Objektgesellschaft 1 GmbH", now=NOW)
-SECOND = Contact.create(name="Musterbau Objektgesellschaft 2 GmbH", now=NOW)
+FIRST = builders.contact("Musterbau Objektgesellschaft 1 GmbH")
+SECOND = builders.contact("Musterbau Objektgesellschaft 2 GmbH")
 
 
 @pytest.mark.parametrize("contacts", [[FIRST, SECOND], [SECOND, FIRST]], ids=["first", "second"])

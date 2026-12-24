@@ -20,7 +20,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-facts.md`.
 """
 
 import re
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, replace
 from enum import StrEnum
 
@@ -63,6 +63,11 @@ class FactState(StrEnum):
     @property
     def by_person(self) -> bool:
         return self is not FactState.FOUND
+
+    @property
+    def counts(self) -> bool:
+        """Whether it is a fact of the document: a person did not reject it."""
+        return self is not FactState.REJECTED
 
 
 MAX_WRITTEN = 200
@@ -157,36 +162,31 @@ class DocumentFact:
         return self.kind, self.value
 
     @property
+    def counts(self) -> bool:
+        return self.state.counts
+
+    @property
     def shown(self) -> str:
         """As the text writes it, on one line: a soft hyphen gone, line breaks and other space
         one blank (`RE-2026/⏎0042` → `RE-2026/ 0042`); the value where only a code holds it."""
         return " ".join((self.written or self.value).replace("\u00ad", "").split()) or self.value
 
 
-def found_facts(
-    text: str,
-    in_text: Iterable[Key],
-    in_codes: Iterable[Key] = (),
-    places: Mapping[Key, int] | None = None,
-) -> tuple[DocumentFact, ...]:
-    """The facts a document shows: the identifiers in its text (`identifiers_in`) and in the
-    codes on its pages (`code_identifiers`), each once, as the text reads (those only in a code
-    last). Where one stands is `standing`."""
-    return facts_at(text, standing(text, in_text, places), in_codes)
+def public(facts: Iterable[DocumentFact]) -> list[DocumentFact]:
+    """What everyone who reads the document sees of its facts: those that count, without a
+    person's (`private`)."""
+    return [fact for fact in facts if fact.counts and not private(fact)]
 
 
 def standing(
-    text: str, in_text: Iterable[Key], places: Mapping[Key, int] | None = None
+    text: str, in_text: Iterable[Key], places: Mapping[Key, int]
 ) -> dict[Key, tuple[int, int] | None]:
     """Where each identifier in `text` (`in_text`) stands first: where its reader took it
     (`places`: in the normalised text, `places_in`), else where its value stands first; None
     if it stands nowhere as its kind writes it. A search of the whole text for each
     (`kept_facts.TextFacts` keeps the result)."""
     normalised = normalise(text) if places else ""
-    return {
-        key: _first(text, normalised, *key, None if places is None else places.get(key))
-        for key in in_text
-    }
+    return {key: _first(text, normalised, *key, places.get(key)) for key in in_text}
 
 
 def facts_at(
@@ -194,7 +194,9 @@ def facts_at(
     standing: Mapping[Key, tuple[int, int] | None],
     in_codes: Iterable[Key] = (),
 ) -> tuple[DocumentFact, ...]:
-    """`found_facts` with where the identifiers in the text stand (`standing`) known."""
+    """The facts a document shows: the identifiers in its text, with where each stands
+    (`standing`), and those in the codes on its pages (`code_identifiers`), each once, as the text
+    reads (those only in a code last)."""
     codes = set(in_codes)
     facts = []
     for kind, value in standing.keys() | codes:
@@ -309,7 +311,7 @@ def checked_read(
     where = _first(text, "", kind, value, None)
     if where is None:
         return because(ReasonCode.FACT_NOT_IN_TEXT, value=read.value)
-    quoted = quote_reason(
+    quoted = identifier_quote_reason(
         normalise(text) if normalised is None else normalised, read.evidence, kind, value
     )
     if quoted is not None:
@@ -328,20 +330,29 @@ def checked_read(
 
 
 def quote_reason(
-    normalised: str, evidence: str | None, kind: IdentifierKind, value: str
+    evidence: str | None, in_text: Callable[[str], bool], shows: Callable[[str], bool]
 ) -> Reason | None:
-    """Why the passage a reader quotes for a value of `kind` does not show it in the text
-    (`normalised`: the document's, normalised once by the caller): none given, not in the text,
-    or without the value as its kind writes it (`QUOTE_*`); None if it shows it. The facts and
-    the holders the language model read are checked by it alike."""
+    """Why the passage a reader quotes for a value (`evidence`) does not show it in the text:
+    none given, not in the text (`in_text`), or without the value (`shows`), in this order
+    (`QUOTE_*`); None if it shows it. Whatever the language model read is checked by it."""
     quote = (evidence or "").strip()
     if not quote:
         return because(ReasonCode.QUOTE_MISSING)
-    if not contains(normalised, quote):
+    if not in_text(quote):
         return because(ReasonCode.QUOTE_NOT_IN_TEXT)
-    if re.search(type_of(kind).written(value), quote, re.IGNORECASE) is None:
-        return because(ReasonCode.QUOTE_WITHOUT_VALUE)
-    return None
+    return None if shows(quote) else because(ReasonCode.QUOTE_WITHOUT_VALUE)
+
+
+def identifier_quote_reason(
+    normalised: str, evidence: str | None, kind: IdentifierKind, value: str
+) -> Reason | None:
+    """`quote_reason` for the value of an identifier, as its kind writes it, of a fact and of a
+    holder alike. `normalised`: the document's text, normalised once by the caller."""
+    return quote_reason(
+        evidence,
+        lambda quote: contains(normalised, quote),
+        lambda quote: re.search(type_of(kind).written(value), quote, re.IGNORECASE) is not None,
+    )
 
 
 def with_read(found: Iterable[DocumentFact], read: Iterable[DocumentFact]) -> list[DocumentFact]:
@@ -443,7 +454,7 @@ def fact_tokens(facts: Iterable[DocumentFact]) -> frozenset[str]:
     rejected by its kind and value, and by its kind alone."""
     tokens: set[str] = set()
     for fact in facts:
-        if fact.state is not FactState.REJECTED:
+        if fact.counts:
             tokens |= {_token(fact.kind, fact.value), _token(fact.kind, None)}
     return frozenset(tokens)
 
@@ -460,7 +471,5 @@ def read_identifiers(kept: Iterable[DocumentFact]) -> dict[Key, DocumentFact]:
     return {
         fact.key: fact
         for fact in kept
-        if fact.kind in CONTACT_KINDS
-        and fact.state is not FactState.REJECTED
-        and not fact.origins & FOUND_IN_TEXT
+        if fact.kind in CONTACT_KINDS and fact.counts and not fact.origins & FOUND_IN_TEXT
     }

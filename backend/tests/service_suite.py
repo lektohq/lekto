@@ -10,8 +10,9 @@ from datetime import date
 
 import pytest
 
+from lekto.adapters.inbound.services import Services
 from lekto.adapters.outbound.memory import ManualClock
-from lekto.composition.container import Services, build_memory_container, build_services
+from lekto.composition.container import build_memory_container, build_services
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import ConcurrencyError, DuplicateDocumentError
 from lekto.core.domain.identifiers import Identifier, IdentifierKind

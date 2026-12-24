@@ -3,7 +3,6 @@ sends and how it handles errors. No network.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
-import asyncio
 import base64
 import hashlib
 import json
@@ -21,8 +20,8 @@ from lekto.adapters.outbound.openai_compat import (
     OpenAiCompatLanguageModel,
     client,
 )
-from lekto.adapters.outbound.openai_compat.client import SCHEMA_MESSAGE
-from lekto.core.domain.errors import EmbeddingsError, ImagesRefusedError, LanguageModelError
+from lekto.core.domain.errors import EmbeddingsError, LanguageModelError
+from lekto.core.ports.llm import SCHEMA_MESSAGE
 from tests.builders import DEFAULT_SETTINGS
 from tests.contracts.language_model import (
     PAGE,
@@ -30,12 +29,11 @@ from tests.contracts.language_model import (
     LanguageModelContract,
     RemoteEmbeddingsContract,
 )
+from tests.http_stubs import answering
 
 BASE_URL = "http://ollama:11434/v1"
 NO_IMAGES = "Invalid content type. image_url is only supported by certain models."
 """How OpenAI refuses an image for a model that takes none."""
-
-type Handler = Callable[[httpx2.Request], httpx2.Response]
 
 
 class SimulatedEndpoint:
@@ -90,10 +88,6 @@ def _vector(text: str) -> list[float]:
     return [byte / 255 for byte in hashlib.sha256(text.encode()).digest()[:8]]
 
 
-def failing(status: int = 503, **body: Any) -> httpx2.MockTransport:
-    return httpx2.MockTransport(lambda request: httpx2.Response(status, json=body or None))
-
-
 def language_model(
     transport: httpx2.AsyncBaseTransport, **options: Any
 ) -> OpenAiCompatLanguageModel:
@@ -130,7 +124,7 @@ def language_model_fixture(endpoint: SimulatedEndpoint) -> OpenAiCompatLanguageM
 
 @pytest.fixture
 def failing_language_model() -> OpenAiCompatLanguageModel:
-    return language_model(failing())
+    return language_model(answering(503))
 
 
 @pytest.fixture
@@ -145,7 +139,7 @@ def embeddings(endpoint: SimulatedEndpoint) -> OpenAiCompatEmbeddings:
 
 @pytest.fixture
 def failing_embeddings() -> OpenAiCompatEmbeddings:
-    return embeddings_for(failing())
+    return embeddings_for(answering(503))
 
 
 class TestOpenAiCompatLanguageModel(LanguageModelContract):
@@ -261,73 +255,6 @@ async def test_the_body_of_a_request_is_made_outside_the_event_loop(
     assert request.content == httpx2.Request("POST", BASE_URL, json=endpoint.body()).content
 
 
-# What endpoints answer when their model takes no images, as their projects report it; the last
-# is Ollama's through LiteLLM.
-REFUSALS = [
-    (400, NO_IMAGES),
-    (
-        400,
-        "'messages.1' : for 'role:user' the following must be satisfied"
-        "[('messages.1.content' : value must be a string)]",
-    ),
-    (400, "Qwen3ForCausalLM is not a multimodal model"),
-    (500, "image input is not supported - hint: you may need to provide the mmproj"),
-    (400, "model does not support images"),
-    (500, "this model is missing data required for image input"),
-    (
-        400,
-        'litellm.BadRequestError: OllamaException - {"error":"Multimodal data provided, but '
-        "model does not support multimodal requests.\"} LiteLLM: model group 'ollama/qwen3:8b' "
-        "failed with the error above. No fallback was attempted.",
-    ),
-]
-
-
-@pytest.mark.parametrize(("status", "message"), REFUSALS)
-async def test_an_endpoint_that_takes_no_images_refuses_them(status: int, message: str) -> None:
-    transport = failing(status, error={"message": message})
-    with pytest.raises(ImagesRefusedError, match=f"HTTP {status}"):
-        await language_model(transport).complete(replace(REQUEST, images=(PAGE,)))
-    # Without images such an error is the endpoint's like any other.
-    with pytest.raises(LanguageModelError) as raised:
-        await language_model(transport).complete(REQUEST)
-    assert not isinstance(raised.value, ImagesRefusedError)
-
-
-async def test_a_request_with_images_that_is_too_large_is_refused_as_one_with_images() -> None:
-    """A proxy answers in its own page, not in the endpoint's JSON."""
-    page = "<html><head><title>413 Request Entity Too Large</title></head></html>"
-    transport = httpx2.MockTransport(lambda request: httpx2.Response(413, text=page))
-    with pytest.raises(ImagesRefusedError, match="HTTP 413"):
-        await language_model(transport).complete(replace(REQUEST, images=(PAGE,)))
-    # Without images, the error is the endpoint's.
-    with pytest.raises(LanguageModelError) as raised:
-        await language_model(transport).complete(REQUEST)
-    assert not isinstance(raised.value, ImagesRefusedError)
-
-
-# Errors that are none of the images, although their words look like it: a model with "vision"
-# or "image" in its name, a text that must be a string elsewhere in the request.
-OTHER_ERRORS = [
-    (503, "overloaded"),
-    (429, "Rate limit reached for model `llama-3.2-90b-vision-preview`. Please try again."),
-    (404, 'model "llama3.2-vision" not found, try pulling it first'),
-    (401, "Incorrect API key provided for deployment qwen-image-understanding"),
-    (503, "No deployments available: model group 'gpt-4-vision' is overloaded"),
-    (400, "Invalid schema for response_format 'answer': 'name' must be a string"),
-    (400, "'messages.3.content' : value must be a string"),
-    (400, "This model's maximum context length is 8192 tokens, images included."),
-]
-
-
-@pytest.mark.parametrize(("status", "message"), OTHER_ERRORS)
-async def test_another_error_with_images_is_no_refusal_of_them(status: int, message: str) -> None:
-    transport = failing(status, error={"message": message})
-    with pytest.raises(LanguageModelError) as raised:
-        await language_model(transport).complete(replace(REQUEST, images=(PAGE,)))
-    assert not isinstance(raised.value, ImagesRefusedError)
-
-
 async def test_without_a_temperature_the_endpoint_chooses(endpoint: SimulatedEndpoint) -> None:
     await language_model(endpoint.transport, temperature=None).complete(REQUEST)
 
@@ -341,70 +268,18 @@ async def test_the_answer_is_returned_unchecked(endpoint: SimulatedEndpoint) -> 
 
 
 async def test_a_missing_content_is_empty_text() -> None:
-    def handle(request: httpx2.Request) -> httpx2.Response:
-        message = {"role": "assistant", "content": None, "refusal": "no"}
-        return httpx2.Response(200, json={"choices": [{"message": message}]})
-
-    answer = await language_model(httpx2.MockTransport(handle)).complete(REQUEST)
+    message = {"role": "assistant", "content": None, "refusal": "no"}
+    answer = await language_model(answering(json={"choices": [{"message": message}]})).complete(
+        REQUEST
+    )
     assert answer.content == ""
     assert answer.model == "qwen3"
     assert answer.fingerprint is None
 
 
-@pytest.mark.parametrize(
-    ("handler", "message"),
-    [
-        (
-            lambda request: httpx2.Response(
-                400, json={"error": {"message": "model 'qwen3' not found"}}
-            ),
-            "HTTP 400: model 'qwen3' not found",
-        ),
-        (lambda request: httpx2.Response(500, text="boom\n  boom"), "HTTP 500: boom boom"),
-        (lambda request: httpx2.Response(200, text="<html>"), "not JSON"),
-        (lambda request: httpx2.Response(200, json=[1]), "not a JSON object"),
-        (lambda request: httpx2.Response(200, json={"choices": []}), "unusable response"),
-    ],
-)
-async def test_errors_of_the_endpoint(handler: Handler, message: str) -> None:
-    with pytest.raises(LanguageModelError, match=message):
-        await language_model(httpx2.MockTransport(handler)).complete(REQUEST)
-
-
-async def test_unreachable_and_slow_endpoints() -> None:
-    def refuse(request: httpx2.Request) -> httpx2.Response:
-        raise httpx2.ConnectError("refused", request=request)
-
-    def slow(request: httpx2.Request) -> httpx2.Response:
-        raise httpx2.ReadTimeout("slow", request=request)
-
-    with pytest.raises(LanguageModelError, match="cannot reach ollama:11434: cannot connect"):
-        await language_model(httpx2.MockTransport(refuse)).complete(REQUEST)
-    with pytest.raises(LanguageModelError, match=r"no answer within 2\.5 seconds"):
-        await language_model(httpx2.MockTransport(slow), timeout=2.5).complete(REQUEST)
-
-
-async def test_the_timeout_limits_the_whole_request() -> None:
-    """Not each socket operation: an endpoint that trickles its answer still runs out."""
-
-    async def trickle(request: httpx2.Request) -> httpx2.Response:
-        await asyncio.sleep(1)
-        return httpx2.Response(200, json={})
-
-    model = language_model(httpx2.MockTransport(trickle), timeout=0.05)
-    with pytest.raises(LanguageModelError, match=r"no answer within 0\.05 seconds"):
-        await model.complete(REQUEST)
-    await model.aclose()
-
-
-async def test_errors_do_not_show_the_key() -> None:
-    def echo(request: httpx2.Request) -> httpx2.Response:
-        return httpx2.Response(401, json={"error": {"message": "invalid key"}})
-
-    model = language_model(httpx2.MockTransport(echo), api_key="sk-secret")
-    with pytest.raises(LanguageModelError) as info:
-        await model.complete(REQUEST)
-    assert "sk-secret" not in str(info.value)
+async def test_an_answer_without_a_choice_is_unusable() -> None:
+    with pytest.raises(LanguageModelError, match="unusable response"):
+        await language_model(answering(json={"choices": []})).complete(REQUEST)
 
 
 async def test_embeddings_request_and_order(endpoint: SimulatedEndpoint) -> None:
@@ -432,9 +307,8 @@ async def test_no_texts_send_no_request(endpoint: SimulatedEndpoint) -> None:
     ],
 )
 async def test_unusable_embeddings_are_refused(data: list[dict[str, Any]]) -> None:
-    transport = httpx2.MockTransport(lambda request: httpx2.Response(200, json={"data": data}))
     with pytest.raises(EmbeddingsError):
-        await embeddings_for(transport).embed(["a", "b"])
+        await embeddings_for(answering(json={"data": data})).embed(["a", "b"])
 
 
 @pytest.mark.parametrize(

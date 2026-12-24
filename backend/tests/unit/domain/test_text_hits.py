@@ -79,9 +79,7 @@ def test_the_traced_texts_are_the_texts_the_rules_read(text: str) -> None:
     assert traced_without_markup(text).text == without_markup(text)
 
 
-def test_the_traced_texts_of_the_samples_are_the_texts_the_rules_read() -> None:
-    for path in sorted(SAMPLES.glob("*")):
-        if path.suffix not in (".txt", ".md", ".eml", ".html"):
-            continue
-        text = path.read_bytes().decode("utf-8", "replace")
-        assert traced_normalise(text).text == normalise(text), path.name
+def test_the_traced_texts_of_a_whole_mail_are_the_texts_the_rules_read() -> None:
+    text = (SAMPLES / "mail.eml").read_text(encoding="utf-8")
+    assert traced_normalise(text).text == normalise(text)
+    assert traced_without_markup(text).text == without_markup(text)

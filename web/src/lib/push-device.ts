@@ -133,7 +133,7 @@ export async function leaveDevice(): Promise<void> {
 	}
 }
 
-/** The tag of the notification that says what waits (`push.py` of the core). */
+/** The tag of the notification that says what waits (`WAITING_TAG` in the core's `push.py`). */
 const WAITING_TAG = 'lekto-waiting';
 
 /**

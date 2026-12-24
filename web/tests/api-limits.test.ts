@@ -8,8 +8,10 @@ import { describe, expect, it } from 'vitest';
 import openapi from '../openapi.json';
 import { CODE_MAX } from '#lib/components/CodeDialog.svelte';
 import { INBOX_PAGE_MAX } from '#lib/document-view.ts';
+import { HOLDER_CASES_MAX } from '#lib/holder-cases.ts';
 import { IDENTIFIER_VALUE_MAX } from '#lib/identifiers.ts';
 import { LENS_LIMITS } from '#lib/lenses.ts';
+import { LIMITS as FOLDER_LIMITS } from '#lib/intake-folders.ts';
 import { LIMITS as MAILBOX_LIMITS } from '#lib/mailboxes.ts';
 import { FOLDER_VALUE_MAX } from '#lib/folder-rules.ts';
 import { MAIL_VALUE_MAX, MAX_STEPS } from '#lib/mail-rules.ts';
@@ -29,6 +31,7 @@ import { MAX_SELECTED } from '#lib/selection.ts';
 import { TIMEOUT } from '#lib/tasks.ts';
 import { TOKEN_NAME_MAX } from '#lib/tokens.svelte.ts';
 import { WEBHOOK_LIMITS } from '#lib/webhooks.ts';
+import { components, line, offenders, product, testing } from './sources.ts';
 
 type Node = {
 	$ref?: string;
@@ -160,6 +163,10 @@ const PAIRS: [label: string, ours: number, path: string, key: Key][] = [
 		'maxItems'
 	],
 	['MAX_STEPS', MAX_STEPS, 'MailRuleCreate.after', 'maxItems'],
+	['FOLDER_LIMITS.name', FOLDER_LIMITS.name, 'IntakeFolderCreate.name', 'maxLength'],
+	['FOLDER_LIMITS.path', FOLDER_LIMITS.path, 'IntakeFolderCreate.path', 'maxLength'],
+	['FOLDER_LIMITS.path', FOLDER_LIMITS.path, 'IntakeFolderCreate.move_to', 'maxLength'],
+	['FOLDER_LIMITS.path', FOLDER_LIMITS.path, 'IntakeFolderCreate.failed_to', 'maxLength'],
 	['MAILBOX_LIMITS.name', MAILBOX_LIMITS.name, 'MailboxCreate.name', 'maxLength'],
 	['MAILBOX_LIMITS.host', MAILBOX_LIMITS.host, 'MailboxCreate.host', 'maxLength'],
 	['MAILBOX_LIMITS.username', MAILBOX_LIMITS.username, 'MailboxCreate.username', 'maxLength'],
@@ -181,6 +188,12 @@ const PAIRS: [label: string, ours: number, path: string, key: Key][] = [
 	['MASTER_LIMITS.aliases', M.aliases, 'ContactCreate.aliases', 'maxItems'],
 	['MASTER_LIMITS.aliases', M.aliases, 'ContactPatch.aliases', 'maxItems'],
 	['MASTER_LIMITS.titlePattern', M.titlePattern, 'DocumentTypeCreate.title_pattern', 'maxLength'],
+	...(['FieldCreate', 'FieldPatch', 'FieldSwitchIn'].map((schema) => [
+		'MASTER_LIMITS.template',
+		M.template,
+		`${schema}.template`,
+		'maxLength'
+	]) as [string, number, string, Key][]),
 	['MASTER_LIMITS.position.min', M.position.min, 'FieldCreate.position', 'minimum'],
 	['MASTER_LIMITS.position.max', M.position.max, 'FieldCreate.position', 'maximum'],
 	['PROFILE_LIMITS.username', P.username, 'UserCreate.username', 'maxLength'],
@@ -215,12 +228,11 @@ const NAMED: [label: string, ours: number, name: string][] = [
 const named = (openapi as unknown as { 'x-limits': Record<string, number> })['x-limits'];
 
 /** A field that is a number or a length of its own and no limit of the API (`#rrggbb`, an ISO
- * 4217 currency, a port, a sign-in code). This list may only shrink. */
+ * 4217 currency, a sign-in code). This list may only shrink. */
 const FORMATS = new Set([
 	'/src/lib/components/ColorPicker.svelte',
 	'/src/lib/components/FieldValueInput.svelte',
 	'/src/lib/components/rules/ValueInput.svelte',
-	'/src/lib/components/system/MailboxDialog.svelte',
 	'/src/routes/login/+page.svelte'
 ]);
 
@@ -228,6 +240,7 @@ const FORMATS = new Set([
  * with where it is held to the API or why it is not an API limit. A new one needs its line in
  * `PAIRS`, or its entry (and the check) here. */
 const MAX_CONSTANTS: Record<string, string> = {
+	HOLDER_CASES_MAX: 'the cases of the holders, a limit the API only says in words',
 	INBOX_PAGE_MAX: 'the inbox in pages',
 	INBOX_PLACES_MAX: 'how far previous/next looks, no limit of the API',
 	LIST_PAGE_MAX: 'the list in pages',
@@ -241,21 +254,6 @@ const MAX_CONSTANTS: Record<string, string> = {
 	SHARED_MAX_BYTES: 'how much shared files wait on the device, no limit of the API',
 	SHARED_MAX_FILES: 'how much shared files wait on the device, no limit of the API'
 };
-
-const sources = import.meta.glob(
-	['/src/**/*.ts', '/src/**/*.svelte', '!/src/lib/paraglide/**', '!/src/lib/api/schema.ts'],
-	{
-		query: '?raw',
-		import: 'default',
-		eager: true
-	}
-) as Record<string, string>;
-
-const components = import.meta.glob('/src/**/*.svelte', {
-	query: '?raw',
-	import: 'default',
-	eager: true
-}) as Record<string, string>;
 
 describe('the limits of the forms', () => {
 	it.each(PAIRS)('%s is the API’s (%s %s)', (_, ours, path, key) => {
@@ -272,7 +270,7 @@ describe('the limits of the forms', () => {
 	});
 
 	it('holds every exported limit to the API, and lists none that is gone', () => {
-		const exported = Object.values(sources)
+		const exported = Object.values(product)
 			.flatMap((source) => [...source.matchAll(/^\s*export const ([A-Z][A-Z0-9_]*)\b/gm)])
 			.map((found) => found[1])
 			.filter((name) => name.includes('MAX'))
@@ -299,6 +297,10 @@ describe('the limits of the forms', () => {
 		expect(MAX_HITS).toBe(param('/api/v1/documents/search', 'post', 'offset').maximum);
 	});
 
+	it("knows how many cases of the holders' evaluation the API names", () => {
+		expect(at('HolderCasesOut.cases').description).toBe(`At most ${HOLDER_CASES_MAX}.`);
+	});
+
 	it('merges as many documents as an edit takes', () => {
 		expect(MAX_MERGED).toBe(formPart('/api/v1/documents/{id}/edit', 'documents').maxItems);
 	});
@@ -312,31 +314,19 @@ describe('the limits of the forms', () => {
 	});
 
 	it('types no limit into a component: each comes from its constant', () => {
-		const literal = /\b(?:maxlength|min|max)=\{-?\d/;
-		const found = Object.entries(components)
-			.filter(([path, source]) => !FORMATS.has(path) && literal.test(source))
-			.map(
-				([path, source]) =>
-					`${path}: ${source
-						.split('\n')
-						.find((line) => literal.test(line))
-						?.trim()}`
-			);
-		expect(found).toEqual([]);
+		const literal = /\b(?:maxlength|min|max)=(?:\{-?\d|"-?\d)/;
+		expect(
+			offenders((source) => line(source, literal), { files: components, except: FORMATS })
+		).toEqual([]);
 	});
 
 	it('gives the template editors no limit of their own', () => {
 		const own = /maxlength = \d|maxlength \?\? \d/;
-		const editors = {
-			...components,
-			...(import.meta.glob(
-				['/src/lib/templates/*.ts', '/src/lib/testing/fake-template-editor.ts'],
-				{ query: '?raw', import: 'default', eager: true }
-			) as Record<string, string>)
-		};
-		const found = Object.entries(editors)
-			.filter(([path, source]) => /\/templates?\/|template-editor/.test(path) && own.test(source))
-			.map(([path]) => path);
-		expect(found).toEqual([]);
+		expect(
+			offenders(
+				(source, path) => (/\/templates?\/|template-editor/.test(path) ? line(source, own) : null),
+				{ files: { ...product, ...testing } }
+			)
+		).toEqual([]);
 	});
 });

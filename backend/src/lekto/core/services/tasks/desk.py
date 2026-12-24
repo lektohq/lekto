@@ -13,34 +13,31 @@ A request that cannot be made (the template does not make JSON, `LEKTO_PUBLIC_UR
 fails the task at once, as an answer that does not come.
 """
 
-import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Protocol
-from uuid import UUID
 
 from lekto.core.domain.documents import Document
-from lekto.core.domain.errors import MissingValueError, ValidationError
 from lekto.core.domain.identity import hash_token, new_token
 from lekto.core.domain.ids import EventId, TaskId
-from lekto.core.domain.json_value import JsonObject
+from lekto.core.domain.jobs import payload_id
+from lekto.core.domain.json_value import JsonObject, compact_json
 from lekto.core.domain.links import TASK_RESULT, Links
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.tasks import TOKEN_PREFIX, Task, TaskKind, TaskStatus, TaskStep
-from lekto.core.domain.templates import RULE, STEPS, TASK, TemplateValue, json_value
+from lekto.core.domain.templates import STEPS, TASK, TASK_VALUES, TemplateValue, json_value
 from lekto.core.domain.webhooks import (
     BodyFormat,
     Webhook,
     event_body,
-    rendered_body,
     webhook_timestamp,
 )
 from lekto.core.ports.identity import SecretCipher
 from lekto.core.ports.templates import TemplateRenderer
 from lekto.core.ports.unit_of_work import UnitOfWork
-from lekto.core.services._templates import event_values
+from lekto.core.services._templates import event_values, webhook_body
 from lekto.core.services.tasks.files import file_link
 from lekto.core.services.tasks.settling import end_task, wake_queue
 from lekto.core.services.webhooks.delivery import TaskRequestText, queue_task_delivery
@@ -59,7 +56,7 @@ def task_payload(id: TaskId) -> JsonObject:
 
 def payload_task(payload: JsonObject) -> TaskId:
     """The task of a `task_payload`; KeyError or ValueError for a payload that is none."""
-    return TaskId(UUID(str(payload["task_id"])))
+    return TaskId(payload_id(payload, "task_id"))
 
 
 def callback_url(links: Links, task: Task) -> str | None:
@@ -208,12 +205,10 @@ class TaskDesk:
         now: datetime,
     ) -> bytes | str:
         """The request's body; why not, if it cannot be made."""
-        about: JsonObject = {
-            "id": str(task.id),
-            "callback": callback,
-            "token": token,
-            "deadline": webhook_timestamp(ends),
-        }
+        deadline = webhook_timestamp(ends)
+        about: JsonObject = dict(
+            zip(TASK_VALUES, (str(task.id), callback, token, deadline), strict=True)
+        )
         request = ask.request
         webhook = ask.webhook
         if request.contract is not None:
@@ -223,14 +218,14 @@ class TaskDesk:
                 "kind": task.kind.value,
                 "document_id": str(task.document_id),
                 "run": task.run,
-                "deadline": about["deadline"],
+                "deadline": deadline,
                 "callback": callback,
                 "token": token,
             }
             made = request.contract.body(
                 named, lambda name: file_link(links, self._cipher, task, name, ends)
             )
-            return json.dumps(made, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+            return compact_json(made).encode("utf-8")
         if webhook.body is not BodyFormat.TEMPLATE:
             return event_body(
                 event_id=task.id,
@@ -243,22 +238,14 @@ class TaskDesk:
                 task=about,
                 steps=request.steps,
             )
-        assert webhook.body_template is not None
         values: dict[str, TemplateValue] = {
             **request.values,
             **event_values(EventId(task.id), task.kind.value, now),
             TASK: {key: str(value) for key, value in about.items()},
         }
-        if request.rule is not None:
-            values[RULE] = {key: str(value) for key, value in request.rule.items()}
         if (steps := json_value(request.steps)) is not None:
             values[STEPS] = steps
-        try:
-            return rendered_body(self._templates.render(webhook.body_template, values))
-        except MissingValueError as missing:
-            return f"the template writes a missing value: {missing.path}"
-        except (ValidationError, ValueError) as invalid:
-            return str(invalid)
+        return webhook_body(self._templates, webhook, values, request.rule)
 
 
 async def _room(uow: UnitOfWork, webhook: Webhook) -> bool:

@@ -4,11 +4,11 @@
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import json
-from pathlib import Path
 
 from lekto.core.domain.master_data import RETENTION_SCOPES, TagScope
+from tests.repository import WEB_LIB
 
-RULES = Path(__file__).resolve().parents[3] / "web" / "src" / "lib" / "tag-scopes.json"
+RULES = WEB_LIB / "tag-scopes.json"
 
 
 def test_the_web_ui_has_the_rules_of_each_scope() -> None:

@@ -1,6 +1,5 @@
 """Mail rules: what a mailbox's mails bring in."""
 
-from collections.abc import Callable
 from datetime import datetime
 from uuid import UUID
 
@@ -13,12 +12,10 @@ from lekto.adapters.inbound.rest.schemas.intake import (
     EditedRuleId,
     decider_help,
 )
-from lekto.adapters.inbound.schemas import ReasonOut, RequestBody
-from lekto.core.domain.changes import UNSET, Unset
-from lekto.core.domain.condition_tree import MAX_CONDITIONS, MAX_DEPTH
+from lekto.adapters.inbound.schemas import ReasonOut, RequestBody, maybe
+from lekto.core.domain.changes import UNSET
 from lekto.core.domain.ids import DocumentTypeId, SpaceId, UserId
 from lekto.core.domain.intake import Decider
-from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.mail import MAX_FOLDER, MAX_STEPS, MailAction, MailStep
 from lekto.core.domain.mail_intake import KEPT_RECORDS, MailOutcome, MailParts
 from lekto.core.domain.mail_rules import (
@@ -48,9 +45,7 @@ AFTER_HELP = (
     f"at most {MAX_STEPS}. A step the server refuses is noted at the mailbox; the next ones go on."
 )
 CONDITIONS_HELP = (
-    "A tree as a document rule's: a group of `all` or `any`, `not` turns it around; its items "
-    f"are conditions or groups again, nested at most {MAX_DEPTH} deep, at most {MAX_CONDITIONS} "
-    "conditions. "
+    f"{groups.TREE_HELP} "
     "Fields: `sender`, `recipient` (To or Cc), `to`, `cc` and `subject` with `contains`, `is`, "
     "`starts_with`, `ends_with` (an address or a name, regardless of case); `folder` with `is`; "
     "`attachments` with `present` or `missing` (attachments Lekto takes); `importance` with `is` "
@@ -96,18 +91,15 @@ groups.resolve(MailAllGroup, MailAnyGroup, condition=MailConditionBody)
 type MailGroup = MailAllGroup | MailAnyGroup
 
 
-def _tree(group: MailGroup) -> MailConditions:
-    data: JsonValue = group.model_dump(mode="json", by_alias=True, exclude_defaults=True)
-    tree = conditions_from_json(data)
-    assert tree is not None
+def _tree(group: BaseModel) -> MailConditions:
+    tree = conditions_from_json(groups.tree_json(group))
+    assert tree is not None  # only null is no tree
     return tree
 
 
 def _group_out(conditions: MailConditions | None) -> MailGroup | None:
     data = conditions_to_json(conditions)
-    if data is None:
-        return None
-    return MailAnyGroup.model_validate(data) if "any" in data else MailAllGroup.model_validate(data)
+    return None if data is None else groups.group_of(data, MailAllGroup, MailAnyGroup)
 
 
 class _Rule(RequestBody):
@@ -131,29 +123,14 @@ class _Rule(RequestBody):
     enabled: bool | None = None
 
     def changes(self, name: str | None) -> MailRuleChanges:
-        given = self.model_fields_set
-
-        def optional[T](
-            key: str, value: UUID | None, kind: Callable[[UUID], T]
-        ) -> T | Unset | None:
-            if key not in given:
-                return UNSET
-            return None if value is None else kind(value)
-
         return MailRuleChanges(
             name=UNSET if name is None else name,
             priority=UNSET if self.priority is None else self.priority,
-            conditions=(
-                UNSET
-                if "conditions" not in given
-                else None
-                if self.conditions is None
-                else _tree(self.conditions)
-            ),
+            conditions=self.given("conditions", self.conditions, _tree),
             parts=UNSET if self.parts is None else self.parts,
-            user_id=optional("user_id", self.user_id, UserId),
-            space_id=optional("space_id", self.space_id, SpaceId),
-            text_type_id=optional("text_type_id", self.text_type_id, DocumentTypeId),
+            user_id=self.given("user_id", self.user_id, UserId),
+            space_id=self.given("space_id", self.space_id, SpaceId),
+            text_type_id=self.given("text_type_id", self.text_type_id, DocumentTypeId),
             after=UNSET if self.after is None else tuple(item.domain() for item in self.after),
             enabled=UNSET if self.enabled is None else self.enabled,
         )
@@ -279,9 +256,7 @@ class MailRuleOut(BaseModel):
             text_type_id=rule.text_type_id,
             after=[MailStepBody.of(step) for step in rule.after],
             enabled=rule.enabled,
-            disabled_reason=(
-                None if rule.disabled_reason is None else ReasonOut.of(rule.disabled_reason)
-            ),
+            disabled_reason=(maybe(ReasonOut.of, rule.disabled_reason)),
             created_at=rule.created_at,
             updated_at=rule.updated_at,
         )

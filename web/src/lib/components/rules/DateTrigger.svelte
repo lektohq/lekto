@@ -12,7 +12,16 @@
 	import { latest } from '#lib/latest.ts';
 	import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { END_LABELS, UNIT_LABELS, dateBaseLabel, describeDate } from '#lib/rules/describe.ts';
+	import {
+		END_LABELS,
+		UNIT_LABELS,
+		dateBaseLabel,
+		describeDate,
+		baseOption,
+		baseOptions,
+		readBaseOption,
+		type DatePurpose
+	} from '#lib/rules/describe.ts';
 	import {
 		ENDS,
 		MAX_SHIFT,
@@ -20,7 +29,6 @@
 		UNITS,
 		checkDate,
 		dateToApi,
-		isDateBase,
 		type DateNode,
 		type DateSample,
 		type End
@@ -50,7 +58,7 @@
 		lookup: { fields: readonly FieldDefinition[] };
 		spaceId?: string | null;
 		/** The trigger of a rule, a retention period, or the day of a resubmission step. */
-		purpose?: 'rule' | 'retention' | 'resubmission';
+		purpose?: DatePurpose;
 		error?: string;
 		/** The id of the error where another part shows it (a step's row); else it stands below. */
 		errorId?: string;
@@ -65,54 +73,11 @@
 
 	const NONE = 'none';
 
-	// The bases: the document date, the day it came in, but for a period the resubmission and the
-	// retention date, for a resubmission step the day the rule runs, each date field, each
-	// period's start and end. A field's option is `field:<id>`, a period's `field:<id>:start` or
-	// `:end`.
-	const bases = $derived([
-		{ value: 'document_date', label: m.rule_date_base_document_date() },
-		{ value: 'added', label: m.rule_date_base_added() },
-		...(purpose !== 'retention'
-			? [
-					{ value: 'resubmission', label: m.rule_date_base_resubmission() },
-					{ value: 'retention', label: m.rule_date_base_retention() }
-				]
-			: []),
-		...(purpose === 'resubmission'
-			? [{ value: 'run_day', label: m.rule_date_base_run_day() }]
-			: []),
-		...lookup.fields.filter(isDateBase).flatMap((field) =>
-			field.data_type === 'period'
-				? (['start', 'end'] as const).map((bound) => ({
-						value: `field:${field.id}:${bound}`,
-						label: dateBaseLabel({ base: 'field', fieldId: field.id, bound }, lookup)
-					}))
-				: [{ value: `field:${field.id}`, label: field.name }]
-		)
-	]);
-	const baseValue = $derived(
-		date.base !== 'field'
-			? date.base
-			: `field:${date.fieldId ?? ''}${date.bound ? `:${date.bound}` : ''}`
-	);
+	const bases = $derived(baseOptions(purpose, lookup));
+	const baseValue = $derived(baseOption(date));
 
 	function chooseBase(value: string) {
-		if (
-			value === 'document_date' ||
-			value === 'added' ||
-			value === 'resubmission' ||
-			value === 'retention' ||
-			value === 'run_day'
-		) {
-			date.base = value;
-			date.fieldId = null;
-			date.bound = null;
-			return;
-		}
-		const [, id, bound] = value.split(':');
-		date.base = 'field';
-		date.fieldId = id;
-		date.bound = bound === 'start' || bound === 'end' ? bound : null;
+		Object.assign(date, readBaseOption(value));
 	}
 
 	const directions = [

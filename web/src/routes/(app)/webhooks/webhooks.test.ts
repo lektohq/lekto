@@ -1,8 +1,9 @@
 // The list of webhooks: a switch on each row that takes effect at once, like rules and mailboxes.
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
+import { openMenu } from '#lib/testing/layers.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, masterData } from '#lib/testing/api.ts';
@@ -51,10 +52,7 @@ describe('the list of webhooks', () => {
 		expect(await screen.findByText(m.webhook_none())).toBeTruthy();
 		// In the head a menu (empty, or from a preset), in the note a link.
 		expect(screen.getByRole('link', { name: m.webhook_new() })).toBeTruthy();
-		await fireEvent.pointerDown(screen.getByRole('button', { name: m.webhook_new() }), {
-			button: 0,
-			pointerType: 'mouse'
-		});
+		await openMenu(screen.getByRole('button', { name: m.webhook_new() }));
 		expect(await screen.findByRole('menuitem', { name: m.preset_new_empty() })).toBeTruthy();
 		expect(screen.getByRole('menuitem', { name: m.preset_new_catalog() })).toBeTruthy();
 		expect(screen.getByRole('menuitem', { name: m.preset_new_paste() })).toBeTruthy();

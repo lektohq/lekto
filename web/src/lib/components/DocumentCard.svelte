@@ -1,9 +1,9 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-lists.md`.
+	import { documentHref } from '#lib/addresses.ts';
 	import DocumentStateMarks from '#lib/components/DocumentStateMarks.svelte';
 	import type { Snippet } from 'svelte';
 	import type { components } from '#lib/api/schema.ts';
-	import { BASE } from '#lib/base.ts';
 	import type { CardLine } from '#lib/card-fields.ts';
 	import CardFields from '#lib/components/CardFields.svelte';
 	import DocumentLink from '#lib/components/DocumentLink.svelte';
@@ -13,13 +13,14 @@
 	import InboxMark from '#lib/components/InboxMark.svelte';
 	import TagChip from '#lib/components/TagChip.svelte';
 	import Tip from '#lib/components/Tip.svelte';
-	import { shownChips } from '#lib/tags.ts';
 	import TypeIcon from '#lib/components/TypeIcon.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { dayOf } from '#lib/dates.ts';
 	import { formatDate, formatNumber } from '#lib/i18n.ts';
 	import { documentParts, type Lookup } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { session } from '#lib/session.svelte.ts';
+	import { documentChips } from '#lib/tags.ts';
 	import { cn } from '#lib/utils.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import { ChoiceBox } from '#lib/components/ui/choice/index.ts';
@@ -38,7 +39,7 @@
 	let {
 		document,
 		lookup,
-		href = `${BASE}/documents/${document.id}`,
+		href = documentHref(document.id),
 		children,
 		fields = [],
 		chosen = false,
@@ -57,19 +58,14 @@
 
 	const { contact, kind, foreign } = $derived(documentParts(document, lookup, session.user?.id));
 	// The topic first, then the tags, then the groups of contact and type; three fit a line.
-	const chips = $derived.by(() => {
-		if (!lookup) return [];
-		const topic = document.topic_id ? shownChips(lookup.tags, [document.topic_id]) : [];
-		const groups = shownChips(lookup.tags, [
-			...(contact?.group_ids ?? []),
-			...(kind?.group_ids ?? [])
-		]);
-		return [
-			...topic.map((tag) => ({ tag, look: 'topic' as const })),
-			...shownChips(lookup.tags, document.tag_ids).map((tag) => ({ tag, look: 'tag' as const })),
-			...groups.map((tag) => ({ tag, look: 'group' as const }))
-		];
-	});
+	const chips = $derived(
+		lookup
+			? documentChips(lookup.tags, document, [
+					...(contact?.group_ids ?? []),
+					...(kind?.group_ids ?? [])
+				])
+			: []
+	);
 	const FITS = 3;
 	const rest = $derived(chips.slice(FITS));
 	const uid = $props.id();
@@ -145,18 +141,13 @@
 						<span id="{uid}-type" class="truncate">{kind?.name}</span>
 					</span>
 					<span id="{uid}-date" class="shrink-0 tabular-nums">
-						{formatDate(document.document_date ?? document.created_at)}
+						{formatDate(dayOf(document))}
 					</span>
 				</span>
 				{#if chips.length > 0}
 					<span class="mt-1 flex min-w-0 items-center gap-1 overflow-hidden">
 						{#each chips.slice(0, FITS) as chip (chip.tag.id)}
-							<TagChip
-								tag={chip.tag}
-								topic={chip.look === 'topic'}
-								group={chip.look === 'group'}
-								size="sm"
-							/>
+							<TagChip tag={chip.tag} look={chip.look} size="sm" />
 						{/each}
 						{#if rest.length > 0}
 							<!-- The names of the rest, cut off here, on hover. -->

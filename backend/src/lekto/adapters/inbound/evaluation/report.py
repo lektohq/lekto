@@ -8,7 +8,8 @@ from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
 from lekto.adapters.inbound.evaluation.cases import Case, Run
-from lekto.adapters.inbound.evaluation.runner import CaseResult
+from lekto.adapters.inbound.evaluation.markdown import cell
+from lekto.adapters.inbound.evaluation.runner import CaseResult, accepted
 from lekto.core.domain.classification import (
     CONTACT,
     DOCUMENT_DATE,
@@ -18,13 +19,12 @@ from lekto.core.domain.classification import (
     TITLE,
     TOPIC,
 )
+from lekto.core.domain.exchanges import TokenKind
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.labels import LABEL_LINES, LabelOutcome
 from lekto.core.domain.pipeline import Lane
 
 FIELDS = (CONTACT, DOCUMENT_TYPE, TOPIC, DOCUMENT_DATE)
-_APPLIED_ONLY = frozenset({TOPIC})
-"""Fields always checked OK, set or only suggested: accepted only when a value was applied."""
 _LANES: tuple[Lane | None, ...] = (Lane.GREEN, Lane.YELLOW, Lane.RED, None)
 
 
@@ -75,7 +75,7 @@ class Summary:
     violations: list[str]
     seconds: list[float]
     # Per document the tokens of its model calls summed by kind (`document_tokens`).
-    tokens: list[dict[str, int]] = field(default_factory=list)
+    tokens: list[dict[TokenKind, int]] = field(default_factory=list)
     tags_set: int = 0  # documents tags were set on without a person
     tags_corrected: int = 0  # of those, the person changed the tags afterwards
     facts_expected: int = 0  # facts the cases that score them expect
@@ -151,11 +151,7 @@ def summarise(results: Sequence[CaseResult], *, fake: bool) -> Summary:
             got = result.proposed.get(name)
             right = _same(got, value)
             score.hits += right
-            if (
-                check is not None
-                and check.ok
-                and (name not in _APPLIED_ONLY or check.value is not None)
-            ):
+            if check is not None and accepted(check):
                 score.accepted += 1
                 score.corrected += name in result.corrected
                 if not right:
@@ -225,10 +221,11 @@ def summarise(results: Sequence[CaseResult], *, fake: bool) -> Summary:
 _RUN_TITLES = {Run.COLD: "cold", Run.TRAINED: "trained"}
 
 
-def render(runs: Mapping[Run, Sequence[CaseResult]], info: RunInfo) -> str:
-    """The report of the runs: their results and fields side by side, then each run's lanes
-    and cases."""
-    summaries = {run: summarise(results, fake=info.fake) for run, results in runs.items()}
+def render(
+    runs: Mapping[Run, Sequence[CaseResult]], summaries: Mapping[Run, Summary], info: RunInfo
+) -> str:
+    """The report of the runs with their `summaries` (`summarise`): their results and fields
+    side by side, then each run's lanes and cases."""
     titles = [_RUN_TITLES[run] for run in runs]
     lines = [
         f"# Evaluation {info.started:%Y-%m-%d %H:%M} - {info.model}",
@@ -388,7 +385,7 @@ def _run_section(
                 if check.ok and check.value not in (None, [])
             )
             lines.append(
-                f"- {result.case.name}: lane {_lane(result.lane)}; applied fields: "
+                f"- {result.case.name}: lane {result.lane_name}; applied fields: "
                 f"{', '.join(changed) or 'none'}; changes without a passed check: "
                 f"{len(result.violations)}; uploader and space unchanged, title only as "
                 f"checked: {'no' if result.violations else 'yes'}"
@@ -405,9 +402,9 @@ def _run_section(
         reasons = "; ".join(f"{node.value}: {reason}" for node, reason in result.reasons.items())
         corrected = ", ".join(sorted(result.corrected & result.automatic)) or "-"
         lines.append(
-            f"| {result.case.name} | {lane.value} | {_lane(result.lane)} | "
+            f"| {result.case.name} | {lane.value} | {result.lane_name} | "
             f"{result.seconds:.1f} | {'yes' if result.truncated else 'no'} | {corrected} | "
-            f"{_cell(reasons) or '-'} |"
+            f"{cell(reasons) or '-'} |"
         )
     return lines
 
@@ -455,7 +452,7 @@ def _labels_section(run: Run, results: Sequence[CaseResult]) -> list[str]:
         total += counts
         cells = " | ".join(str(counts.get(outcome, 0)) for outcome in _LABEL_TITLES)
         fields = ", ".join(f"{name}: {_LABEL_TITLES[got]}" for name, got in outcomes.items())
-        lines.append(f"| {result.case.name} | {cells} | {_cell(fields)} |")
+        lines.append(f"| {result.case.name} | {cells} | {cell(fields)} |")
     cells = " | ".join(f"**{total.get(outcome, 0)}**" for outcome in _LABEL_TITLES)
     lines.append(f"| Total | {cells} | |")
     return lines
@@ -469,37 +466,32 @@ def _median(seconds: list[float]) -> str:
     return f"{statistics.median(seconds):.1f} s" if seconds else "-"
 
 
-TOKEN_KINDS = ("prompt", "cached", "written", "completion", "thinking")
-"""The tokens of a model call the log counts: the input, of it those read from the cache and
-those written to it; the output, of it those of thinking."""
-
-
-def document_tokens(calls: Sequence[JsonValue]) -> dict[str, int]:
+def document_tokens(calls: Sequence[JsonValue]) -> dict[TokenKind, int]:
     """The tokens of a document's model calls (`CaseResult.tokens`), summed by kind; a kind no
     call reports is missing."""
-    found: dict[str, int] = {}
+    found: dict[TokenKind, int] = {}
     for call in calls:
-        for kind in TOKEN_KINDS:
-            count = call.get(kind) if isinstance(call, dict) else None
+        for kind in TokenKind:
+            count = call.get(kind.value) if isinstance(call, dict) else None
             if isinstance(count, int) and not isinstance(count, bool):
                 found[kind] = found.get(kind, 0) + count
     return found
 
 
-def token_median(documents: Sequence[Mapping[str, int]]) -> str:
+def token_median(documents: Sequence[Mapping[TokenKind, int]]) -> str:
     """Per kind the median over the documents that report it: `2,400 in (2,000 read, 300
     written), 400 out (250 thinking)`; `-` without any input or output."""
 
-    def median(kind: str) -> str | None:
+    def median(kind: TokenKind) -> str | None:
         counts = [document[kind] for document in documents if kind in document]
         return f"{round(statistics.median(counts)):,}" if counts else None
 
-    prompt, cached, written, completion, thinking = (median(kind) for kind in TOKEN_KINDS)
+    prompt, completion = median(TokenKind.PROMPT), median(TokenKind.COMPLETION)
     if prompt is None and completion is None:
         return "-"
-    of_input = [
-        f"{count} {name}" for count, name in ((cached, "read"), (written, "written")) if count
-    ]
+    parts = ((TokenKind.CACHED, "read"), (TokenKind.WRITTEN, "written"))
+    of_input = [f"{count} {name}" for kind, name in parts if (count := median(kind))]
+    thinking = median(TokenKind.THINKING)
     text = f"{prompt or '-'} in" + (f" ({', '.join(of_input)})" if of_input else "")
     return f"{text}, {completion or '-'} out" + (f" ({thinking} thinking)" if thinking else "")
 
@@ -526,11 +518,3 @@ def _decimal(value: JsonValue) -> Decimal | None:
         return Decimal(str(value)) if value is not None else None
     except InvalidOperation:
         return None
-
-
-def _lane(lane: Lane | None) -> str:
-    return "none" if lane is None else lane.value
-
-
-def _cell(text: str) -> str:
-    return text.replace("|", "\\|").replace("\n", " ")[:300]

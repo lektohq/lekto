@@ -1,5 +1,5 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
-import userEvent from '@testing-library/user-event';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { iconLabel } from '#lib/icons/labels.ts';
 import type { Item } from '#lib/masterdata-api.ts';
@@ -9,10 +9,22 @@ import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 import WithDialogs from '#lib/testing/WithDialogs.svelte';
-import { fakeApi, json, masterData, noContent, problem, type Routes } from '#lib/testing/api.ts';
+import {
+	fakeApi,
+	json,
+	masterData,
+	noContent,
+	problem,
+	type Routes,
+	held,
+	inTurn,
+	calls,
+	sentTo
+} from '#lib/testing/api.ts';
 import { left } from '#lib/testing/layers.ts';
 import { fieldOf } from '#lib/testing/master-data.ts';
 import { optionsOf } from '#lib/testing/select.ts';
+import { previewRoutes } from '#lib/testing/templates.ts';
 import { elapse, fakeTime, settled } from '#lib/testing/time.ts';
 import { usageLabel } from '#lib/components/UsageCount.svelte';
 import { newPeriod } from '#lib/resubmission.ts';
@@ -100,17 +112,20 @@ function serve(more: Routes = {}) {
 		'PUT /api/v1/contacts/c1/logo': () => ({ ...CONTACT, logo: UPLOADED, logo_failure: null }),
 		'DELETE /api/v1/contacts/c1/logo': () => noContent(),
 		'POST /api/v1/contacts/c1/logo/fetch': () => new Response(null, { status: 202 }),
-		'GET /api/v1/documents': () => ({ items: [], next_cursor: null }),
-		'POST /api/v1/templates/preview': () => ({
-			used: [],
-			rendered: null,
-			missing: null,
-			error: null
-		}),
+		...previewRoutes(),
 		...more
 	});
 	vi.stubGlobal('fetch', fetchMock);
 }
+
+/** The changes asked of the API, without the previews of templates. */
+const changes = () =>
+	calls(fetchMock).filter(
+		(call) => !call.startsWith('GET ') && !call.endsWith('/templates/preview')
+	);
+/** The requests that read the list at `path`. */
+const asked = (path: string) =>
+	calls(fetchMock).filter((call) => call.split('?')[0] === `GET ${path}`);
 
 beforeEach(() => {
 	signIn('admin', { id: 'admin', username: 'admin' });
@@ -191,8 +206,7 @@ describe('MasterDataDialogHost', () => {
 		});
 		expect(await screen.findByDisplayValue('Lohnabrechnung')).toBeTruthy();
 		expect(await screen.findByRole('link', { name: m.master_title_rule() })).toBeTruthy();
-		const paths = fetchMock.mock.calls.map((call) => new URL(call[0].url).pathname);
-		expect(paths).not.toContain(`/api/v1/document-types/${PAYSLIP}`);
+		expect(calls(fetchMock)).not.toContain(`GET /api/v1/document-types/${PAYSLIP}`);
 	});
 
 	it('has no link back to the rule it was opened from', async () => {
@@ -200,8 +214,7 @@ describe('MasterDataDialogHost', () => {
 		masterDataDialogs.open('document-types', PAYSLIP, { fromRule: RULE });
 		expect(await screen.findByDisplayValue('Lohnabrechnung')).toBeTruthy();
 		expect(screen.queryByRole('link', { name: m.master_title_rule() })).toBeNull();
-		const paths = fetchMock.mock.calls.map((call) => new URL(call[0].url).pathname);
-		expect(paths).not.toContain('/api/v1/rules');
+		expect(asked('/api/v1/rules')).toEqual([]);
 	});
 
 	it('offers a tag the tags of its scope as parents, never itself or one below it', async () => {
@@ -219,10 +232,7 @@ describe('MasterDataDialogHost', () => {
 		);
 		expect(within(parent).getByRole('button', { name: m.field_tag_add() })).toBeTruthy();
 		await userEvent.click(screen.getByRole('button', { name: m.save() }));
-		const patch = fetchMock.mock.calls
-			.map((call) => call[0])
-			.find((request) => request.method === 'PATCH');
-		expect((await patch!.json()).parent_id).toBeNull();
+		expect((await sentTo(fetchMock, 'PATCH /api/v1/tags/t2')).parent_id).toBeNull();
 	});
 
 	it('asks a group neither how it is set nor for a document tag as parent', async () => {
@@ -309,7 +319,7 @@ describe('a new tag of a kind the user may create', () => {
 		['manage:contacts_create', [m.tag_kind_contact()]],
 		['manage:document_types_create', [m.tag_kind_type()]],
 		['manage:tags_create', [m.tag_kind_document(), m.tag_kind_topic()]],
-		['manage:contacts', []],
+		['manage:contacts', [m.tag_kind_contact()]],
 		['manage:fields_create', []]
 	] as const)('offers with %s the kinds %j', async (right, titles) => {
 		signIn('user', { roles: [right] });
@@ -342,14 +352,7 @@ describe('who maintains the types but not the fields', () => {
 		const list = within(dialog).getByRole('group', { name: m.master_type_fields() });
 		expect(list.closest('fieldset')?.disabled).toBe(true);
 		await user.click(within(dialog).getByRole('button', { name: m.save() }));
-		await waitFor(() =>
-			expect(fetchMock.mock.calls.some(([r]) => r.method === 'PATCH')).toBe(true)
-		);
-		const sent = fetchMock.mock.calls
-			.map(([request]) => request)
-			.filter((request) => request.method !== 'GET' && !request.url.endsWith('/templates/preview'))
-			.map((request) => `${request.method} ${new URL(request.url).pathname}`);
-		expect(sent).toEqual([`PATCH /api/v1/document-types/${PAYSLIP}`]);
+		await waitFor(() => expect(changes()).toEqual([`PATCH /api/v1/document-types/${PAYSLIP}`]));
 	});
 });
 
@@ -368,18 +371,8 @@ describe('saving', () => {
 		// A type others refer to by a number.
 		await user.click(screen.getByRole('checkbox', { name: m.master_relation_target() }));
 		await user.click(screen.getByRole('button', { name: m.create() }));
-		await waitFor(() => expect(fetchMock.mock.calls.some(([r]) => r.method === 'POST')).toBe(true));
-		const changing = fetchMock.mock.calls
-			.map(([request]) => request)
-			.filter((request) => request.method !== 'GET');
-		const sent = changing.map((request) => `${request.method} ${new URL(request.url).pathname}`);
-		expect(sent.filter((call) => !call.endsWith('/templates/preview'))).toEqual([
-			'POST /api/v1/document-types'
-		]);
-		const post = changing.find(
-			(request) => request.method === 'POST' && request.url.endsWith('/document-types')
-		)!;
-		expect(await post.clone().json()).toMatchObject({
+		await waitFor(() => expect(changes()).toEqual(['POST /api/v1/document-types']));
+		expect(await sentTo(fetchMock, 'POST /api/v1/document-types')).toMatchObject({
 			name: 'Rechnung',
 			fields: [],
 			relation_target: true
@@ -417,8 +410,7 @@ describe('tabs', () => {
 		await user.click(identifiers);
 		await user.click(screen.getByRole('button', { name: m.master_tab_general() }));
 		await user.click(identifiers);
-		const users = () =>
-			fetchMock.mock.calls.filter((call) => new URL(call[0].url).pathname === '/api/v1/users');
+		const users = () => asked('/api/v1/users');
 		await waitFor(() => expect(users()).toHaveLength(1));
 		await settled();
 		expect(users()).toHaveLength(1);
@@ -460,10 +452,7 @@ describe('tabs', () => {
 });
 
 describe('a contact changed meanwhile', () => {
-	const patched = async () => {
-		const patch = fetchMock.mock.calls.map((call) => call[0]).find((r) => r.method === 'PATCH');
-		return (await patch!.clone().json()) as { version?: number };
-	};
+	const patched = () => sentTo(fetchMock, 'PATCH /api/v1/contacts/c1');
 
 	it('is refused: the dialog stays open with what was typed and says why', async () => {
 		const user = userEvent.setup();
@@ -516,13 +505,7 @@ describe('a contact changed meanwhile', () => {
 				input,
 				new File([new Uint8Array([137, 80, 78, 71])], 'logo.png', { type: 'image/png' })
 			);
-			await waitFor(() =>
-				expect(
-					fetchMock.mock.calls.some(
-						(call) => call[0].method === 'GET' && call[0].url.endsWith('/contacts/c1')
-					)
-				).toBe(true)
-			);
+			await waitFor(() => expect(calls(fetchMock)).toContain('GET /api/v1/contacts/c1'));
 			await settled();
 			await user.click(screen.getByRole('button', { name: m.save() }));
 			await waitFor(async () => expect((await patched()).version).toBe(sent));
@@ -542,8 +525,9 @@ describe('a contact’s spellings', () => {
 		await user.click(within(spellings).getByRole('button', { name: m.alias_add() }));
 		await user.type(within(spellings).getByLabelText(m.alias_input()), 'Nord Muster KV{Enter}');
 		await user.click(screen.getByRole('button', { name: m.save() }));
-		const patch = fetchMock.mock.calls.map((call) => call[0]).find((r) => r.method === 'PATCH');
-		expect((await patch!.json()).aliases).toEqual(['Nord Muster KV']);
+		expect((await sentTo(fetchMock, 'PATCH /api/v1/contacts/c1')).aliases).toEqual([
+			'Nord Muster KV'
+		]);
 	});
 });
 
@@ -597,10 +581,7 @@ describe('a contact’s topics', () => {
 		await waitFor(() => expect(radios()).toEqual([]));
 		expect(within(topic()).getByText('Krankenversicherung')).toBeTruthy();
 		await userEvent.click(screen.getByRole('button', { name: m.save() }));
-		const patch = fetchMock.mock.calls
-			.map((call) => call[0])
-			.find((request) => request.method === 'PATCH');
-		const body = await patch?.json();
+		const body = await sentTo(fetchMock, 'PATCH /api/v1/contacts/c1');
 		expect(body.topic_ids).toEqual(['p1', 'p2']);
 		expect(body.identifiers).toEqual([{ kind: 'personnel_number', value: '4711', topic_id: 'p2' }]);
 	});
@@ -618,39 +599,70 @@ describe('looks', () => {
 		const preview = document.querySelector('[data-color="teal"]');
 		expect(preview?.textContent?.trim()).toBe('Health');
 		await user.click(screen.getByRole('button', { name: m.save() }));
-		const patch = fetchMock.mock.calls
-			.map((call) => call[0])
-			.find((request) => request.method === 'PATCH');
-		const body = await patch?.json();
+		const body = await sentTo(fetchMock, 'PATCH /api/v1/tags/t2');
 		expect([body.icon, body.color]).toEqual(['piggy-bank', 'teal']);
 	});
 
-	/** The body of the request `method` `path` sent last. */
-	async function sentBody(method: string, path: string): Promise<Record<string, unknown>> {
-		const request = fetchMock.mock.calls
-			.map((call) => call[0])
-			.filter((sent) => sent.method === method && new URL(sent.url).pathname === path)
-			.at(-1);
-		expect(request).toBeTruthy();
-		return request!.clone().json();
+	it('gives a document type an icon and no colour', async () => {
+		render(WithDialogs);
+		masterDataDialogs.open('document-types', PAYSLIP);
+		expect(await screen.findByDisplayValue('Lohnabrechnung')).toBeTruthy();
+		expect(screen.getByRole('button', { name: m.icon_choose() })).toBeTruthy();
+		expect(screen.queryByRole('radiogroup')).toBeNull();
+	});
+});
+
+describe('retention', () => {
+	const LOHNARTEN = tag('g2', ['Lohnarten'], null, 'document_type');
+
+	/** Chooses in the open dialog to keep the documents for a period, the one offered first. */
+	async function forPeriod(user: UserEvent) {
+		const modes = screen.getByRole('group', { name: m.retention_section() });
+		await user.click(within(modes).getByRole('button', { name: m.retention_mode_period() }));
 	}
 
-	it('keeps the documents of a type for a period, and says what it would mean today', async () => {
-		const outlook = vi.fn(() => ({ documents: 120, expired: 4 }));
+	it.each([
+		['a type', 'document-types', PAYSLIP, 'Lohnabrechnung', `document-types/${PAYSLIP}`],
+		['a group of types', 'type-groups', LOHNARTEN, 'Lohnarten', 'tags/g2'],
+		['a document tag', 'tags', TAGS[1], 'Health', 'tags/t2']
+	] as const)(
+		'keeps the documents of %s for a period, once asked what it would mean',
+		async (_, kind, item, name, path) => {
+			const outlook = vi.fn(() => ({ documents: 7, expired: 0 }));
+			serve({
+				[`POST /api/v1/${path}/retention-outlook`]: outlook,
+				[`PATCH /api/v1/${path}`]: () => ({}),
+				[`PUT /api/v1/${path}/fields`]: () => []
+			});
+			const user = userEvent.setup();
+			render(WithDialogs);
+			masterDataDialogs.open(kind, item as Item | string);
+			expect(await screen.findByDisplayValue(name)).toBeTruthy();
+			await forPeriod(user);
+			expect(
+				await screen.findByText(m.retention_outlook({ documents: usageLabel(7) }))
+			).toBeTruthy();
+			expect(outlook).toHaveBeenCalledTimes(1);
+			await user.click(screen.getByRole('button', { name: m.save() }));
+			expect((await sentTo(fetchMock, `PATCH /api/v1/${path}`)).retention).toEqual(
+				dateToApi(newPeriod())
+			);
+		}
+	);
+
+	it('says what a period is and how many documents are past it today', async () => {
 		serve({
-			[`POST /api/v1/document-types/${PAYSLIP}/retention-outlook`]: outlook,
-			[`PATCH /api/v1/document-types/${PAYSLIP}`]: () => ({}),
-			[`PUT /api/v1/document-types/${PAYSLIP}/fields`]: () => []
+			[`POST /api/v1/document-types/${PAYSLIP}/retention-outlook`]: () => ({
+				documents: 120,
+				expired: 4
+			})
 		});
 		const user = userEvent.setup();
 		render(WithDialogs);
 		masterDataDialogs.open('document-types', PAYSLIP);
 		expect(await screen.findByDisplayValue('Lohnabrechnung')).toBeTruthy();
-		const modes = screen.getByRole('group', { name: m.retention_section() });
-		expect(within(modes).getByRole('button', { name: m.retention_none() }).ariaPressed).toBe(
-			'true'
-		);
-		await user.click(within(modes).getByRole('button', { name: m.retention_mode_period() }));
+		expect(screen.getByRole('button', { name: m.retention_none() }).ariaPressed).toBe('true');
+		await forPeriod(user);
 		expect(
 			screen.getByText(m.retention_period_line({ when: describeDate(newPeriod(), null) }))
 		).toBeTruthy();
@@ -658,16 +670,9 @@ describe('looks', () => {
 			await screen.findByText(m.retention_outlook_expired({ documents: usageLabel(4) }))
 		).toBeTruthy();
 		expect(screen.getByText(m.retention_outlook({ documents: usageLabel(120) }))).toBeTruthy();
-		expect(outlook).toHaveBeenCalledTimes(1);
-		await user.click(screen.getByRole('button', { name: m.save() }));
-		await waitFor(async () =>
-			expect((await sentBody('PATCH', `/api/v1/document-types/${PAYSLIP}`)).retention).toEqual(
-				dateToApi(newPeriod())
-			)
-		);
 	});
 
-	it('sends no period that stays, and offers none at a topic', async () => {
+	it('sends no period that stays', async () => {
 		serve({
 			[`GET /api/v1/document-types/${PAYSLIP}`]: () => ({
 				id: PAYSLIP,
@@ -687,16 +692,9 @@ describe('looks', () => {
 		expect(never.ariaPressed).toBe('true');
 		expect(screen.getByText(m.retention_never_line())).toBeTruthy();
 		await user.click(screen.getByRole('button', { name: m.save() }));
-		await waitFor(async () =>
-			expect(await sentBody('PATCH', `/api/v1/document-types/${PAYSLIP}`)).not.toHaveProperty(
-				'retention'
-			)
+		expect(await sentTo(fetchMock, `PATCH /api/v1/document-types/${PAYSLIP}`)).not.toHaveProperty(
+			'retention'
 		);
-		masterDataDialogs.finishAll();
-		masterDataDialogs.close();
-		masterDataDialogs.open('topics', TAGS[4] as Item);
-		expect(await screen.findByDisplayValue('Arbeit')).toBeTruthy();
-		expect(screen.queryByRole('group', { name: m.retention_section() })).toBeNull();
 	});
 
 	it('keeps the documents of a tag for good, one without a period taking the one above', async () => {
@@ -706,49 +704,16 @@ describe('looks', () => {
 		expect(await screen.findByText(m.retention_inherit_line())).toBeTruthy();
 		await user.click(screen.getByRole('button', { name: m.retention_mode_never() }));
 		await user.click(screen.getByRole('button', { name: m.save() }));
-		await waitFor(async () =>
-			expect((await sentBody('PATCH', '/api/v1/tags/t2')).retention).toEqual({ never: true })
-		);
+		expect((await sentTo(fetchMock, 'PATCH /api/v1/tags/t2')).retention).toEqual({ never: true });
 	});
 
-	it('keeps the documents of a type group for a period, asked of the tags and sent to them', async () => {
-		const group = tag('g2', ['Lohnarten'], null, 'document_type');
-		const outlook = vi.fn(() => ({ documents: 7, expired: 0 }));
-		serve({
-			'POST /api/v1/tags/g2/retention-outlook': outlook,
-			'PATCH /api/v1/tags/g2': () => group
-		});
-		const user = userEvent.setup();
+	it.each([
+		['a group of contacts', 'contact-groups', TAGS[3]],
+		['a topic', 'topics', TAGS[4]]
+	] as const)('offers no period to %s', async (_, kind, item) => {
 		render(WithDialogs);
-		masterDataDialogs.open('type-groups', group as Item);
-		expect(await screen.findByDisplayValue('Lohnarten')).toBeTruthy();
-		const modes = screen.getByRole('group', { name: m.retention_section() });
-		await user.click(within(modes).getByRole('button', { name: m.retention_mode_period() }));
-		expect(await screen.findByText(m.retention_outlook({ documents: usageLabel(7) }))).toBeTruthy();
-		expect(outlook).toHaveBeenCalledTimes(1);
-		await user.click(screen.getByRole('button', { name: m.save() }));
-		await waitFor(async () =>
-			expect((await sentBody('PATCH', '/api/v1/tags/g2')).retention).toEqual(dateToApi(newPeriod()))
-		);
-	});
-
-	it('asks what a period of a document tag would mean of the tags, not of the types', async () => {
-		const outlook = vi.fn(() => ({ documents: 3, expired: 0 }));
-		serve({ 'POST /api/v1/tags/t2/retention-outlook': outlook });
-		const user = userEvent.setup();
-		render(WithDialogs);
-		masterDataDialogs.open('tags', TAGS[1] as Item);
-		await user.click(await screen.findByRole('button', { name: m.retention_mode_period() }));
-		expect(await screen.findByText(m.retention_outlook({ documents: usageLabel(3) }))).toBeTruthy();
-		expect(outlook).toHaveBeenCalledTimes(1);
-		const asked = fetchMock.mock.calls.map((call) => new URL(call[0].url).pathname);
-		expect(asked.some((path) => path.startsWith('/api/v1/document-types/'))).toBe(false);
-	});
-
-	it('offers no period to a group of contacts or a topic', async () => {
-		render(WithDialogs);
-		masterDataDialogs.open('contact-groups', TAGS[3] as Item);
-		expect(await screen.findByDisplayValue('Insurer')).toBeTruthy();
+		masterDataDialogs.open(kind, item as Item);
+		expect(await screen.findByDisplayValue(item.name)).toBeTruthy();
 		expect(screen.queryByRole('group', { name: m.retention_section() })).toBeNull();
 	});
 
@@ -764,8 +729,7 @@ describe('looks', () => {
 		render(WithDialogs);
 		masterDataDialogs.open('document-types', PAYSLIP);
 		await vi.waitFor(() => expect(screen.getByDisplayValue('Lohnabrechnung')).toBeTruthy());
-		const modes = screen.getByRole('group', { name: m.retention_section() });
-		await user.click(within(modes).getByRole('button', { name: m.retention_mode_period() }));
+		await forPeriod(user);
 		await elapse(300);
 		await vi.waitFor(() =>
 			expect(screen.getByText(m.retention_outlook({ documents: usageLabel(120) }))).toBeTruthy()
@@ -783,31 +747,37 @@ describe('looks', () => {
 	});
 
 	it('drops the late outlook of a period changed since', async () => {
-		let release: (answer: { documents: number; expired: number }) => void = () => {};
-		let asks = 0;
+		const late = held();
 		serve({
-			[`POST /api/v1/document-types/${PAYSLIP}/retention-outlook`]: () => {
-				asks++;
-				if (asks > 1) return { documents: 2, expired: 0 };
-				return new Promise((resolve) => (release = resolve));
-			}
+			[`POST /api/v1/document-types/${PAYSLIP}/retention-outlook`]: inTurn(late.route, () => ({
+				documents: 2,
+				expired: 0
+			}))
 		});
 		const user = userEvent.setup();
 		render(WithDialogs);
 		masterDataDialogs.open('document-types', PAYSLIP);
 		expect(await screen.findByDisplayValue('Lohnabrechnung')).toBeTruthy();
-		const modes = screen.getByRole('group', { name: m.retention_section() });
-		await user.click(within(modes).getByRole('button', { name: m.retention_mode_period() }));
-		await waitFor(() => expect(asks).toBe(1));
+		await forPeriod(user);
+		await waitFor(() => expect(late.asked).toBe(1));
 		await user.type(screen.getByLabelText(m.rule_date_count()), '5');
 		expect(await screen.findByText(m.retention_outlook({ documents: usageLabel(2) }))).toBeTruthy();
-		release({ documents: 1, expired: 0 });
+		late.answer({ documents: 1, expired: 0 });
 		await settled();
 		expect(screen.getByText(m.retention_outlook({ documents: usageLabel(2) }))).toBeTruthy();
 		expect(screen.queryByText(m.retention_outlook({ documents: usageLabel(1) }))).toBeNull();
 	});
+});
 
-	it('closes a document tag, which lets its assignment rest; a group has no such switch', async () => {
+describe('closing a tag', () => {
+	// "Insurance" closed, and "Health" below it closed with it.
+	const CLOSED_BRANCH = [
+		{ ...TAGS[0], closed_at: '2026-11-30T12:00:00Z', closed: true },
+		{ ...TAGS[1], closed_at: null, closed: true },
+		...TAGS.slice(2)
+	];
+
+	it('closes a document tag, which lets its assignment rest', async () => {
 		const user = userEvent.setup();
 		render(WithDialogs);
 		masterDataDialogs.open('tags', TAGS[1] as Item);
@@ -821,24 +791,15 @@ describe('looks', () => {
 		expect(screen.getByText(m.tag_closed_assignment())).toBeTruthy();
 		expect(screen.queryByText(m.tag_manual_line())).toBeNull();
 		await user.click(screen.getByRole('button', { name: m.save() }));
-		const patch = fetchMock.mock.calls
-			.map((call) => call[0])
-			.find((request) => request.method === 'PATCH');
-		expect(patch).toBeTruthy();
-		expect((await patch!.json()).closed).toBe(true);
-		masterDataDialogs.finishAll();
-		masterDataDialogs.close();
+		expect((await sentTo(fetchMock, 'PATCH /api/v1/tags/t2')).closed).toBe(true);
+	});
+
+	it('has no switch at a group', async () => {
+		render(WithDialogs);
 		masterDataDialogs.open('contact-groups', TAGS[3] as Item);
 		expect(await screen.findByDisplayValue('Insurer')).toBeTruthy();
 		expect(screen.queryByRole('switch', { name: m.tag_closed() })).toBeNull();
 	});
-
-	// "Insurance" closed, and "Health" below it closed with it.
-	const CLOSED_BRANCH = [
-		{ ...TAGS[0], closed_at: '2026-11-30T12:00:00Z', closed: true },
-		{ ...TAGS[1], closed_at: null, closed: true },
-		...TAGS.slice(2)
-	];
 
 	it('saves a tag closed with its parent without closing it itself', async () => {
 		const user = userEvent.setup();
@@ -851,10 +812,7 @@ describe('looks', () => {
 		// What the switch shows is the parent's closing: saved, the tag gets none of its own,
 		// so it opens again with the tag above it.
 		await user.click(screen.getByRole('button', { name: m.save() }));
-		const patch = fetchMock.mock.calls
-			.map((call) => call[0])
-			.find((request) => request.method === 'PATCH');
-		expect(await patch!.json()).toMatchObject({
+		expect(await sentTo(fetchMock, 'PATCH /api/v1/tags/t2')).toMatchObject({
 			name: 'Health care',
 			closed: false,
 			parent_id: 't1'
@@ -886,20 +844,14 @@ describe('looks', () => {
 		expect((manual as HTMLButtonElement).disabled).toBe(false);
 		// Saved there, it is open.
 		await user.click(screen.getByRole('button', { name: m.save() }));
-		const patch = fetchMock.mock.calls
-			.map((call) => call[0])
-			.find((request) => request.method === 'PATCH');
-		expect(await patch!.json()).toMatchObject({ closed: false, parent_id: null });
+		expect(await sentTo(fetchMock, 'PATCH /api/v1/tags/t2')).toMatchObject({
+			closed: false,
+			parent_id: null
+		});
 	});
+});
 
-	it('gives a document type an icon and no colour', async () => {
-		render(WithDialogs);
-		masterDataDialogs.open('document-types', PAYSLIP);
-		expect(await screen.findByDisplayValue('Lohnabrechnung')).toBeTruthy();
-		expect(screen.getByRole('button', { name: m.icon_choose() })).toBeTruthy();
-		expect(screen.queryByRole('radiogroup')).toBeNull();
-	});
-
+describe('a contact’s logo', () => {
 	it('shows where a contact’s logo came from, and uploads, removes and fetches one', async () => {
 		const user = userEvent.setup();
 		render(WithDialogs);
@@ -910,23 +862,21 @@ describe('looks', () => {
 		expect(image?.getAttribute('src')).toBe(FETCHED.url);
 
 		await user.click(await screen.findByRole('button', { name: m.logo_fetch() }));
-		const requests = () => fetchMock.mock.calls.map((call) => call[0]);
-		expect(requests().some((r) => r.method === 'POST' && r.url.endsWith('/logo/fetch'))).toBe(true);
+		expect(changes()).toEqual(['POST /api/v1/contacts/c1/logo/fetch']);
 
 		const input = document.querySelector('input[type="file"]') as HTMLInputElement;
 		await user.upload(
 			input,
 			new File([new Uint8Array([137, 80, 78, 71])], 'logo.png', { type: 'image/png' })
 		);
-		const put = requests().find((r) => r.method === 'PUT');
-		expect(put?.url).toContain('/api/v1/contacts/c1/logo');
+		expect(changes()).toContain('PUT /api/v1/contacts/c1/logo');
 		// Uploaded: never replaced by a fetched one, so no fetching is offered.
 		expect(await screen.findByRole('button', { name: m.logo_remove() })).toBeTruthy();
 		expect(screen.queryByRole('button', { name: m.logo_fetch() })).toBeNull();
 		expect(document.querySelector('img')?.getAttribute('src')).toBe(UPLOADED.url);
 
 		await user.click(screen.getByRole('button', { name: m.logo_remove() }));
-		expect(requests().some((r) => r.method === 'DELETE' && r.url.endsWith('/logo'))).toBe(true);
+		expect(changes()).toContain('DELETE /api/v1/contacts/c1/logo');
 		expect(await screen.findByText(m.logo_none())).toBeTruthy();
 		expect(document.querySelector('[data-initials]')?.textContent?.trim()).toBe('NV');
 	});
@@ -1024,9 +974,7 @@ describe('a new tag', () => {
 		]);
 		await pickRadio('Insurer');
 		await user.click(screen.getByRole('button', { name: m.create() }));
-		const post = fetchMock.mock.calls.map((call) => call[0]).find((r) => r.method === 'POST');
-		expect(new URL(post!.url).pathname).toBe('/api/v1/tags');
-		expect(await post!.json()).toEqual({
+		expect(await sentTo(fetchMock, 'POST /api/v1/tags')).toEqual({
 			name: 'Versicherungsmakler',
 			scope: 'contact',
 			parent_id: 'g1',
@@ -1081,16 +1029,17 @@ describe('creating from a picker', () => {
 		);
 		expect(within(nested).queryByRole('group', { name: m.tag_kind() })).toBeNull();
 		await user.click(within(nested).getByRole('button', { name: m.create() }));
-		const post = fetchMock.mock.calls.map((call) => call[0]).find((r) => r.method === 'POST');
-		expect(await post!.json()).toMatchObject({ name: 'Makler', scope: 'contact' });
+		expect(await sentTo(fetchMock, 'POST /api/v1/tags')).toMatchObject({
+			name: 'Makler',
+			scope: 'contact'
+		});
 		await waitFor(() =>
 			expect(
 				within(screen.getByRole('group', { name: m.master_groups() })).getByText('Makler')
 			).toBeTruthy()
 		);
 		await user.click(screen.getByRole('button', { name: m.save() }));
-		const patch = fetchMock.mock.calls.map((call) => call[0]).find((r) => r.method === 'PATCH');
-		expect((await patch!.json()).group_ids).toEqual(['g9']);
+		expect((await sentTo(fetchMock, 'PATCH /api/v1/contacts/c1')).group_ids).toEqual(['g9']);
 	});
 });
 
@@ -1108,8 +1057,10 @@ describe('creating from a search', () => {
 		);
 		await user.click(within(dialog).getByRole('button', { name: m.create() }));
 		expect(await made).toMatchObject({ id: 'c9', name: 'Bäckerei Muster' });
-		const post = fetchMock.mock.calls.map((call) => call[0]).find((r) => r.method === 'POST');
-		expect(await post!.json()).toMatchObject({ name: 'Bäckerei Muster', from_document_id: null });
+		expect(await sentTo(fetchMock, 'POST /api/v1/contacts')).toMatchObject({
+			name: 'Bäckerei Muster',
+			from_document_id: null
+		});
 		expect(masterDataDialogs.changed).toBe(changed + 1);
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 		expect(masterDataDialogs.nested).toEqual([]);
@@ -1124,8 +1075,10 @@ describe('creating from a search', () => {
 		const dialog = await screen.findByRole('dialog', { name: m.master_add_type() });
 		await user.click(within(dialog).getByRole('button', { name: m.create() }));
 		expect(await made).toMatchObject(TICKET);
-		const post = fetchMock.mock.calls.map((call) => call[0]).find((r) => r.method === 'POST');
-		expect(await post!.json()).toMatchObject({ name: 'Fahrkarte', from_document_id: 'doc-1' });
+		expect(await sentTo(fetchMock, 'POST /api/v1/document-types')).toMatchObject({
+			name: 'Fahrkarte',
+			from_document_id: 'doc-1'
+		});
 	});
 
 	it('hands back nothing when the dialog closes without', async () => {
@@ -1137,7 +1090,7 @@ describe('creating from a search', () => {
 		await user.keyboard('{Escape}');
 		expect(await made).toBeNull();
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-		expect(fetchMock.mock.calls.some((call) => call[0].method === 'POST')).toBe(false);
+		expect(changes()).toEqual([]);
 	});
 });
 
@@ -1183,8 +1136,7 @@ describe('stacked dialogs', () => {
 		expect(masterDataDialogs.nested).toEqual([]);
 		expect(masterDataDialogs.request).not.toBeNull();
 		expect(screen.getByDisplayValue('Nord Muster Versicherungsgruppe')).toBeTruthy();
-		const posted = fetchMock.mock.calls.some((call) => call[0].method === 'POST');
-		expect(posted).toBe(false);
+		expect(changes()).toEqual([]);
 	});
 });
 
@@ -1214,13 +1166,7 @@ describe('the editor', () => {
 		await user.click(within(confirm).getByRole('button', { name: m.delete_title() }));
 		await vi.waitFor(() => expect(masterDataDialogs.request).toBeNull());
 		expect(masterDataDialogs.changed).toBe(changed + 1);
-		const deleted = fetchMock.mock.calls
-			.map((call) => call[0])
-			.filter((r) => r.method === 'DELETE');
-		expect(deleted.map((r) => new URL(r.url).pathname)).toEqual([
-			'/api/v1/tags/t3',
-			'/api/v1/tags/t3'
-		]);
+		expect(changes()).toEqual(['DELETE /api/v1/tags/t3', 'DELETE /api/v1/tags/t3']);
 	});
 
 	it('offers no deleting for an item still to be created', async () => {
@@ -1244,8 +1190,7 @@ describe('the editor', () => {
 		await user.clear(screen.getByLabelText(m.field_name()));
 		await user.type(screen.getByLabelText(m.field_name()), 'Health care');
 		await user.click(screen.getByRole('button', { name: m.save() }));
-		const patch = fetchMock.mock.calls.map((call) => call[0]).find((r) => r.method === 'PATCH');
-		expect(await patch?.json()).toMatchObject({ name: 'Health care' });
+		expect(await sentTo(fetchMock, 'PATCH /api/v1/tags/t2')).toMatchObject({ name: 'Health care' });
 		await vi.waitFor(() => expect(masterDataDialogs.request).toBeNull());
 	});
 });

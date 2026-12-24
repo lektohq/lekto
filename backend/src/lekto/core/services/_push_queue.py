@@ -3,9 +3,9 @@ service sends it (`services.push`)."""
 
 from collections.abc import Iterable
 from datetime import datetime, timedelta
-from uuid import UUID
 
 from lekto.core.domain.ids import UserId
+from lekto.core.domain.jobs import payload_id
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.push import KIND_RIGHTS, PushKind
 from lekto.core.ports.unit_of_work import UnitOfWork
@@ -30,7 +30,7 @@ def payload_push(payload: JsonObject) -> tuple[UserId, PushKind, JsonObject]:
     params = payload.get("params") or {}
     if not isinstance(params, dict):
         raise ValueError(f"params {params!r}")
-    return UserId(UUID(str(payload["user_id"]))), PushKind(str(payload["kind"])), params
+    return UserId(payload_id(payload, "user_id")), PushKind(str(payload["kind"])), params
 
 
 async def queue_push(

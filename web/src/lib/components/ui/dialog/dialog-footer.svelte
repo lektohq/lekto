@@ -2,6 +2,7 @@
 	import { Dialog as DialogPrimitive } from 'bits-ui';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { DIALOG_FOOTER } from '#lib/components/ui/layer-look.ts';
 	import { cn, type WithElementRef } from '#lib/utils.ts';
 	import type { HTMLAttributes } from 'svelte/elements';
 
@@ -16,15 +17,7 @@
 	} = $props();
 </script>
 
-<div
-	bind:this={ref}
-	data-slot="dialog-footer"
-	class={cn(
-		'-mx-5 -mb-5 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 px-5 py-4 sm:flex-row sm:justify-end',
-		className
-	)}
-	{...restProps}
->
+<div bind:this={ref} data-slot="dialog-footer" class={cn(DIALOG_FOOTER, className)} {...restProps}>
 	{@render children?.()}
 	{#if showCloseButton}
 		<DialogPrimitive.Close>

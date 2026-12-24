@@ -11,7 +11,6 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from lekto.core.domain.classification import FieldCheck, field_key
-from lekto.core.domain.condition_tree import Group
 from lekto.core.domain.document_facts import DocumentFact, FactOrigin
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.events import LaneChanged
@@ -27,13 +26,12 @@ from lekto.core.domain.relations import EvidenceKind, Relation, RelationOrigin, 
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import (
     AskWebhook,
-    Condition,
     ConditionField,
     Operator,
     SetField,
     SetTitle,
-    Trigger,
 )
+from lekto.core.domain.templates import TemplatePurpose
 from lekto.core.domain.users import Role
 from lekto.core.domain.webhooks import BodyFormat
 from lekto.core.ports.repository import DocumentFilter
@@ -41,6 +39,7 @@ from lekto.core.services.classification.signals import FactsSignal
 from lekto.core.services.pipeline import MetadataResult
 from lekto.core.services.relating import queue_relate, recognise, relate
 from tests import builders
+from tests.conditions import IS_API, all_, cond, definition
 from tests.unit.services.classification_support import (
     FIELDS,
     INVOICE,
@@ -53,7 +52,7 @@ from tests.unit.services.classification_support import (
     proposal,
 )
 from tests.unit.services.classification_support import seed as seed_master_data
-from tests.unit.services.rules_support import Classifies, channel_api, definition, rule_world
+from tests.unit.services.rules_support import INGEST, Classifies, rule_world
 from tests.unit.services.support import StoredScene, World
 from tests.unit.services.test_model_calls import body, calls, ok
 
@@ -91,10 +90,9 @@ def arrival(request: pytest.FixtureRequest) -> Arrival:
 
 
 @pytest.fixture
-def world(arrival: Arrival, monkeypatch: pytest.MonkeyPatch) -> World:
+def world(arrival: Arrival) -> World:
     """The services in the zone of the arrival; the clock stands at it."""
-    monkeypatch.setattr(builders, "ZONE", arrival.zone)
-    world = World()
+    world = World(zone=arrival.zone)
     world.clock.set(arrival.at)
     return world
 
@@ -145,15 +143,15 @@ async def scene(world: World, arrival: Arrival) -> Scene:
 async def test_a_rule_writes_the_day_and_reads_a_year_by_it(world: World, arrival: Arrival) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    born = await world.master_data.create_field(Actor(r.admin.id), "Geboren", FieldType.DATE)
+    born = await r.field("Geboren", FieldType.DATE)
     await r.personal_rule(
         owner,
         definition(
             "Eingang",
-            channel_api(),
+            IS_API,
             SetTitle("Eingang {{ added }}"),
             SetField(born.id, f"{{{{ '{arrival.written}' }}}}"),
-            triggers=(Trigger.INGEST,),
+            triggers=INGEST,
         ),
     )
     document = await r.arrive(owner)
@@ -167,8 +165,7 @@ async def test_processing_computes_a_template_field_with_the_day(
     """As the rules see it, and as it is stored after them."""
     r = await rule_world(world)
     owner = await world.user()
-    field = await world.master_data.create_field(
-        Actor(r.admin.id),
+    field = await r.field(
         "Eingang",
         FieldType.TEXT,
         assignment=Assignment.TEMPLATE,
@@ -178,9 +175,9 @@ async def test_processing_computes_a_template_field_with_the_day(
         owner,
         definition(
             "Titel",
-            channel_api(),
+            IS_API,
             SetTitle("Eingang {{ field.eingang }}"),
-            triggers=(Trigger.INGEST,),
+            triggers=INGEST,
         ),
     )
     document = await r.arrive(owner)
@@ -211,8 +208,7 @@ async def test_a_template_field_computes_with_the_day(
         async with world.uow() as uow:
             return (await uow.documents.get(document.id)).fields
 
-    while await world.template_fields.run_next_job():
-        pass
+    await builders.drain(world.template_fields)
     assert await values() == wanted
     async with world.uow() as uow:
         stored = await uow.documents.get(document.id)
@@ -253,25 +249,27 @@ async def test_the_preview_shows_the_day(world: World, scene: Scene, arrival: Ar
         stored.document_type_id = kind
         await uow.documents.update(stored)
         await uow.document_relations.put(
-            Relation(
-                newer=newer.id,
-                older=older.id,
+            builders.relation(
+                newer,
+                older,
                 origin=RelationOrigin.PERSON,
                 state=RelationState.SET,
                 created_at=arrival.at,
             )
         )
         await uow.commit()
-    ask = world.rules.preview_template
+    ask = world.template_previews.preview
     shown = await ask(scene.actor, "{{ added }}", document=newer.id)
     assert (shown.rendered, (shown.values or {})["added"]) == (str(arrival.day), str(arrival.day))
-    sent = await ask(scene.actor, '{"added": "{{ added }}"}', document=newer.id, webhook=True)
+    sent = await ask(
+        scene.actor, '{"added": "{{ added }}"}', document=newer.id, purpose=TemplatePurpose.WEBHOOK
+    )
     assert json.loads(sent.rendered or "") == {"added": str(arrival.day)}
     related = await ask(
         scene.actor,
         "{{ related.rechnung.added }}",
         document=newer.id,
-        template_field=True,
+        purpose=TemplatePurpose.FIELD,
         data_type=FieldType.TEXT,
     )
     assert related.rendered == str(arrival.day)
@@ -325,9 +323,9 @@ async def test_a_rule_that_asks_a_webhook_tells_it_the_day(
         owner,
         definition(
             "Fragt",
-            channel_api(),
+            IS_API,
             AskWebhook("flow", created.webhook.id),
-            triggers=(Trigger.INGEST,),
+            triggers=INGEST,
         ),
     )
     await r.arrive(owner)
@@ -463,8 +461,8 @@ async def test_a_document_refers_to_the_older_by_the_day(
             for id in (newer.id, older.id)
         }
     assert judged == {newer.id: [RELATIONS], older.id: []}
-    refers = Condition(field=ConditionField.RELATION, op=Operator.PRESENT)
-    filter = DocumentFilter(conditions=Group(mode="all", items=(refers,)))
+    refers = cond(ConditionField.RELATION, Operator.PRESENT)
+    filter = DocumentFilter(conditions=all_(refers))
     views = await world.documents.query(scene.actor, filter)
     assert [view.document.id for view in views] == [newer.id]
     assert await world.documents.count(scene.actor, filter) == 1
@@ -479,11 +477,11 @@ async def test_a_document_refers_to_the_older_by_the_day(
         await uow.commit()
     for other in (arrived, letter):
         await world.relations.relate(scene.actor, cover.id, other.id)
-    shown = await world.rules.preview_template(
+    shown = await world.template_previews.preview(
         scene.actor,
         "{{ related.brief.title }}",
         document=cover.id,
-        template_field=True,
+        purpose=TemplatePurpose.FIELD,
         data_type=FieldType.TEXT,
     )
     assert shown.rendered == "newer"
@@ -557,13 +555,8 @@ async def test_a_relation_no_day_supports_any_more_goes(
 
 
 def _by_lekto(newer: Document, older: Document, kind: EvidenceKind, arrival: Arrival) -> Relation:
-    return Relation(
-        newer=newer.id,
-        older=older.id,
-        origin=RelationOrigin.LEKTO,
-        state=RelationState.SET,
-        evidence={"kind": kind.value},
-        created_at=arrival.at,
+    return builders.relation(
+        newer, older, state=RelationState.SET, evidence={"kind": kind.value}, created_at=arrival.at
     )
 
 
@@ -595,7 +588,7 @@ async def test_a_rule_sees_what_an_arriving_document_refers_to_by_the_day(
     owner = await world.user()
     scene = Scene(StoredScene(world, owner, await world.personal_space(owner)), arrival)
     shop = await r.contact("Versandhaus")
-    refers = Condition(field=ConditionField.RELATION, op=Operator.PRESENT)
+    refers = cond(ConditionField.RELATION, Operator.PRESENT)
     await r.personal_rule(owner, definition("Bezug", refers, SetTitle("Bezieht sich")))
     number = (IdentifierKind.INVOICE_NUMBER, "VB889911")
     letter = await scene.document(

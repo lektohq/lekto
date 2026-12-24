@@ -14,7 +14,7 @@
 	import { reportError } from '#lib/errors.ts';
 	import {
 		spaceLabel,
-		userChoice,
+		userChoices,
 		userLabel,
 		userName,
 		type Space,
@@ -60,9 +60,7 @@
 	const fixed = (member: Space['members'][number]) =>
 		member.user_id === space.personal_of || (member.role === 'edit' && editors === 1);
 	const candidates = $derived(
-		users.filter(
-			(user) => user.active !== false && !space.members.some((member) => member.user_id === user.id)
-		)
+		userChoices(users.filter((user) => !space.members.some((member) => member.user_id === user.id)))
 	);
 	const roles = $derived([
 		{ value: 'read', label: m.space_role_read() },
@@ -180,10 +178,7 @@
 					<Select
 						id="member-user"
 						bind:value={userId}
-						options={[
-							{ value: '', label: m.members_choose_user() },
-							...candidates.map((user) => ({ value: user.id, label: userChoice(user) }))
-						]}
+						options={[{ value: '', label: m.members_choose_user() }, ...candidates]}
 					/>
 				</Field.Field>
 				<Field.Field>

@@ -4,9 +4,10 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-pipeline.md`.
 """
 
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from enum import StrEnum
+from typing import Self
 from uuid import UUID
 
 from lekto.core.domain.errors import ValidationError
@@ -127,6 +128,11 @@ class Outcome(StrEnum):
     UNCERTAIN = "uncertain"  # a person has to confirm
     FAILED = "failed"  # after all retries; a person has to intervene
 
+    @property
+    def open(self) -> bool:
+        """Whether a person has something to do."""
+        return self is not Outcome.OK
+
 
 class Lane(StrEnum):
     GREEN = "green"
@@ -167,6 +173,11 @@ class NodeResult:
         """The reasons in English (`Reason.text`), joined by "; "."""
         return text_of(self.reasons)
 
+    def left_open(self, *reasons: Reason) -> Self:
+        """The same result left to a person for `reasons`: nothing in it is sure any more."""
+        confidence = None if self.confidence is None else 0.0
+        return replace(self, outcome=Outcome.UNCERTAIN, reasons=reasons, confidence=confidence)
+
 
 class NodeUnavailableError[R](Exception):
     """A service the node needs did not answer (the embedding model, the search index, the
@@ -199,6 +210,39 @@ class NodeRun:
             raise ValidationError("duration must not be negative")
         if self.run < 1:
             raise ValidationError("run starts at 1")
+
+    @classmethod
+    def beside(
+        cls,
+        document: DocumentId,
+        run: int,
+        *,
+        node: Node,
+        model_version: str,
+        input: JsonObject,
+        output: JsonObject,
+        version: str,
+        now: datetime,
+    ) -> Self:
+        """An entry a person or the rules write beside processing, in the document's current `run`:
+        at `now`, taking no time."""
+        return cls(
+            document_id=document,
+            node=node,
+            run=run,
+            result=NodeResult(
+                outcome=Outcome.OK, model_version=model_version, input=input, output=output
+            ),
+            pipeline_version=version,
+            started_at=now,
+            duration=timedelta(0),
+        )
+
+    @property
+    def of_processing(self) -> bool:
+        """Written by a run of the pipeline, a confirmation included, not beside it
+        (`OUTSIDE_PIPELINE`)."""
+        return self.result.model_version not in OUTSIDE_PIPELINE
 
 
 # Entries that people and rules write carry these as `model_version`, in place of a model.
@@ -306,7 +350,7 @@ class ProcessingHistory:
             result = entry.result
             if (
                 entry.node is node
-                and result.model_version not in OUTSIDE_PIPELINE
+                and entry.of_processing
                 and not (made and result.outcome is Outcome.FAILED)
                 and not (by_model and result.model_version == PERSON)
             ):

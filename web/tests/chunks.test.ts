@@ -12,7 +12,7 @@ describe('the chunks of the build', () => {
 		expect(icons?.test).toBe(ICON);
 	});
 
-	// The picker's 1,866 icons load when shown (`lib/icons/lucide.ts`).
+	// The picker's icons load when shown (`lib/icons/lucide.ts`).
 	it('leaves the icons loaded on demand out', () => {
 		const icons = codeSplitting().groups.find((group) => group.name === 'icons');
 		expect(icons?.tags).toEqual(['$initial']);

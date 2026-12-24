@@ -6,14 +6,14 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`.""
 import json
 import re
 from datetime import timedelta
-from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 from mcp_types import CallToolResult
 
-from lekto.adapters.inbound.mcp.registry import Visibility
+from lekto.adapters.inbound.mcp.registry import DOMAINS, VERBS, Visibility, split_name
 from lekto.adapters.inbound.mcp.server import build_server
+from tests.repository import ROOT
 from tests.unit.adapters.mcp.support import call, error, listed_tools
 from tests.unit.adapters.rest.support import Api, Scene
 
@@ -21,7 +21,7 @@ BUDGET = 20_000
 """Characters of all tool definitions as a client receives them (about 5,000 tokens). Write
 descriptions short and put what all tools share into the instructions before raising it."""
 
-PAGE = Path(__file__).parents[5] / "docs" / "connect" / "mcp.md"
+PAGE = ROOT / "docs" / "connect" / "mcp.md"
 _SECTION = re.compile(r"^## Tools\n(.*?)(?=^## )", re.MULTILINE | re.DOTALL)
 _ROW = re.compile(r"^\| `([a-z_]+)` \| ((?:read|write|delete)(?:, admins)?) \| ", re.MULTILINE)
 
@@ -38,14 +38,16 @@ async def test_the_definitions_stay_within_their_budget(api: Api, scene: Scene) 
 async def test_every_tool_of_the_server_has_its_spec() -> None:
     """The tools added to the server are exactly those `Visibility` knows: each passed its
     name and its rights through `ToolSpec`, and none is added past `Tools`."""
-    context = SimpleNamespace(
-        ui_url=None, text_max=1000, trash=SimpleNamespace(kept=timedelta(days=30))
-    )
+    services = SimpleNamespace(trash=SimpleNamespace(kept=timedelta(days=30)))
+    context = SimpleNamespace(ui_url=None, text_max=1000, services=services)
     server = build_server(context)  # type: ignore[arg-type]
     (visibility,) = [part for part in server.middleware if isinstance(part, Visibility)]
     added = {tool.name for tool in await server.list_tools()}
     assert len(added) > 20, sorted(added)
     assert added == set(visibility._specs)
+    named = [parts for name in added if (parts := split_name(name)) is not None]
+    assert {domain for domain, _ in named} == set(DOMAINS)
+    assert {verb for _, verb in named} == set(VERBS)
 
 
 async def test_a_call_of_a_tool_without_its_spec_is_unknown(api: Api, scene: Scene) -> None:

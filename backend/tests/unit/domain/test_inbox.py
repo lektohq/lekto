@@ -21,10 +21,10 @@ from lekto.core.domain.classification import (
     open_checks,
     open_fields,
 )
-from lekto.core.domain.documents import Document, DocumentChanges, RuleReview, metadata_digest
+from lekto.core.domain.documents import Document, DocumentChanges, metadata_digest
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.hiding import Hidden
-from lekto.core.domain.ids import ContactId, FieldId, RuleId, TagId, UserId, new_id
+from lekto.core.domain.ids import ContactId, FieldId, TagId, UserId, new_id
 from lekto.core.domain.inbox import (
     DONE_PERIOD,
     QUESTIONS,
@@ -406,16 +406,12 @@ def test_a_settled_question_goes() -> None:
     assert document.processing.nodes[Node.JUDGE].open_fields == ()
 
 
-def asked(text: str) -> RuleReview:
-    return RuleReview(written(text).by_rule("Audit"), RuleId(new_id()), 1, NOW)
-
-
 def test_a_review_of_rules_holds_a_green_document_under_review() -> None:
     """Seen or not, it stands under review in the group review, never new or done, until a
     person confirms it: then it is done for everyone."""
     owner = builders.user()
     document = green()
-    document.ask_review([asked("check")], LATER)
+    document.ask_review([builders.rule_review("check")], LATER)
     assert document.under_review
     assert questions(document) == (InboxGroup.REVIEW,)
     for seen in (None, LAST):
@@ -433,7 +429,7 @@ def test_a_review_of_rules_holds_a_green_document_under_review() -> None:
 def test_a_seen_document_under_review_has_not_left_the_inbox() -> None:
     owner = builders.user()
     document = green()
-    document.ask_review([asked("check")], LATER)
+    document.ask_review([builders.rule_review("check")], LATER)
 
     for seen in (None, LAST):
         left = departure(document, viewer=owner.id, seen_at=seen, confirmation=None, since=SINCE)
@@ -453,10 +449,10 @@ def test_a_seen_document_under_review_has_not_left_the_inbox() -> None:
 def test_a_yellow_document_under_a_review_of_rules_asks_it_too() -> None:
     owner = builders.user()
     document = builders.processed(owner, builders.space(owner), {Node.OCR: UNCERTAIN})
-    document.ask_review([asked("check")], LATER)
+    document.ask_review([builders.rule_review("check")], LATER)
     assert not document.under_review
     assert open_tab(document, None) is InboxTab.REVIEW
     assert questions(document) == (InboxGroup.REVIEW, InboxGroup.OTHER)
     red = builders.processed(owner, builders.space(owner), {Node.OCR: FAILED})
-    red.ask_review([asked("check")], LATER)
+    red.ask_review([builders.rule_review("check")], LATER)
     assert (open_tab(red, None), questions(red)) == (InboxTab.INTERVENE, ())

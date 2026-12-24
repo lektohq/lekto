@@ -8,17 +8,25 @@
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
 
+/** The media type of a mail. */
+export const MAIL_TYPE = 'message/rfc822';
+
 /** The media types the API takes, with the endings a file of each may have. */
 const ACCEPTED: Record<string, readonly string[]> = {
 	'application/pdf': ['pdf'],
 	'image/jpeg': ['jpg', 'jpeg'],
 	'image/png': ['png'],
 	'image/tiff': ['tif', 'tiff'],
-	'message/rfc822': ['eml']
+	[MAIL_TYPE]: ['eml']
 };
 
 /** For the `accept` of a file input: the types, and the mail's ending. */
 export const ACCEPT = [...Object.keys(ACCEPTED), '.eml'].join(',');
+
+/** The same for a version of a document, and for pages to add to one: every type but a mail. */
+export const VERSION_ACCEPT = Object.keys(ACCEPTED)
+	.filter((type) => type !== MAIL_TYPE)
+	.join(',');
 
 /** Why a file is not uploaded: another type, hidden, larger than the API takes (413), or the
  * browser could not read it (a folder without permission, a file gone meanwhile). */

@@ -37,11 +37,10 @@ from lekto.adapters.outbound.pdfium.chars import (
 from lekto.adapters.outbound.pdfium.child import DEFAULT_TIMEOUT, run_child
 from lekto.adapters.outbound.pdfium.fixed_pitch import page_lines
 from lekto.adapters.outbound.pdfium.glyphs import Reader, Tesseract, filled, reading
-from lekto.adapters.outbound.pdfium.library import LOCK, MODULE
-from lekto.core.domain.errors import UnprocessableDocumentError, ValidationError
+from lekto.adapters.outbound.pdfium.library import MODULE, opened
+from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.locations import Box, Location, line_boxes
-from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.ports.locator import TextLocator
 
 log = logging.getLogger(__name__)
@@ -110,22 +109,13 @@ def locate(pdf: Path, texts: list[str], reader: Reader | None = None) -> list[tu
     """The places of each of `texts` in `pdf`, in this process (blocking); `reader` reads glyphs
     without usable letters (None: they stand as `REPLACEMENT`)."""
     search = _Search(texts, [[] for _ in texts], {})
-    with LOCK:
-        try:
-            document = pypdfium2.PdfDocument(pdf)
-        except pypdfium2.PdfiumError as error:
-            raise UnprocessableDocumentError(
-                because(ReasonCode.PDF_UNREADABLE_DETAIL, detail=str(error))
-            ) from None
-        try:
-            for number in range(1, len(document) + 1):
-                _on_page(document, number, search.page)
-            if reader is not None:
-                for number in list(search.gapped):
-                    if search.missing(number):
-                        _on_page(document, number, functools.partial(search.gaps, reader))
-        finally:
-            document.close()
+    with opened(pdf) as document:
+        for number in range(1, len(document) + 1):
+            _on_page(document, number, search.page)
+        if reader is not None:
+            for number in list(search.gapped):
+                if search.missing(number):
+                    _on_page(document, number, functools.partial(search.gaps, reader))
     return [tuple(places) for places in search.found]
 
 

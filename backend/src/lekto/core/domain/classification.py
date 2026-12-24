@@ -95,6 +95,26 @@ RELATED = "relations"
 RELATED_DROPPED = "dropped"
 """The relations `relate` removed, as `RELATED`."""
 RELATED_DOCUMENT = "document_id"
+IDENTIFIERS = "identifiers"
+"""The identifiers of contacts the facts signal found, each as `IDENTIFIER_KIND` and
+`IDENTIFIER_VALUE` with the contact (`IDENTIFIER_CONTACT`)."""
+FOREIGN_IDENTIFIERS = "foreign_identifiers"
+"""Those of them that are a person's or a third party's here, as `IDENTIFIERS`."""
+UNKNOWN_IDENTIFIERS = "unknown_identifiers"
+"""Those of no contact, as `IDENTIFIERS` without one."""
+IDENTIFIER_CONTACT = "contact_id"
+IDENTIFIER_KIND = "kind"
+IDENTIFIER_VALUE = "value"
+IN_CODE = "in_code"  # whether a code on a page holds it
+NEIGHBOURS = "neighbours"
+"""The similar documents the neighbours signal found, each with its id (`NEIGHBOUR_DOCUMENT`)."""
+NEIGHBOUR_DOCUMENT = "document_id"
+KNOWN = "known"
+"""The values the confirmed documents of the uploader carry, in the output of the neighbours and
+the classifier signal."""
+SOURCE_SIGNAL = "signal"
+SOURCE_DOCUMENTS = "documents"
+"""Of a candidate's source (`CandidateSource`): the similar documents that carry it."""
 CONFIRMING = frozenset(
     {CHANGE_FIELDS[name] for name in (CONTACT, DOCUMENT_TYPE, TOPIC, TAGS, DOCUMENT_DATE)}
     | {CUSTOM_FIELDS}
@@ -148,7 +168,7 @@ class CandidateSource:
     recipient: bool = False
 
     def to_json(self) -> JsonObject:
-        data: JsonObject = {"signal": self.signal, "names": self.names}
+        data: JsonObject = {SOURCE_SIGNAL: self.signal, "names": self.names}
         for key, number in (
             ("score", self.score),
             ("threshold", self.threshold),
@@ -162,7 +182,7 @@ class CandidateSource:
         if self.identifiers:
             data["identifiers"] = list(self.identifiers)
         if self.documents:
-            data["documents"] = list(self.documents)
+            data[SOURCE_DOCUMENTS] = list(self.documents)
         if self.named_in_text:
             data["named_in_text"] = True
         if self.recipient:
@@ -171,10 +191,10 @@ class CandidateSource:
 
     @classmethod
     def from_json(cls, data: JsonValue) -> Self:
-        if not isinstance(data, dict) or not isinstance(data.get("signal"), str):
+        if not isinstance(data, dict) or not isinstance(data.get(SOURCE_SIGNAL), str):
             raise ValidationError(f"invalid candidate source {data!r}")
         return cls(
-            signal=str(data["signal"]),
+            signal=str(data[SOURCE_SIGNAL]),
             names=data.get("names") is True,
             score=as_number(data.get("score")),
             threshold=as_number(data.get("threshold")),
@@ -183,7 +203,7 @@ class CandidateSource:
             of=as_int(data.get("of")),
             quote=as_text(data.get("quote")),
             identifiers=as_texts(data.get("identifiers")),
-            documents=as_texts(data.get("documents")),
+            documents=as_texts(data.get(SOURCE_DOCUMENTS)),
             named_in_text=data.get("named_in_text") is True,
             recipient=data.get("recipient") is True,
         )

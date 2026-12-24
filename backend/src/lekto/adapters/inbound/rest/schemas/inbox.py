@@ -12,7 +12,7 @@ from pydantic.json_schema import SkipJsonSchema
 
 from lekto.adapters.inbound.limits import listed
 from lekto.adapters.inbound.rest.schemas.documents import DocumentDetails, DocumentPatch
-from lekto.adapters.inbound.schemas import ReasonOut, RequestBody
+from lekto.adapters.inbound.schemas import ReasonOut, RequestBody, maybe
 from lekto.core.domain.classification import Candidate, CandidateSource, FieldCheck
 from lekto.core.domain.documents import RESUMABLE_NODES
 from lekto.core.domain.ids import RuleId
@@ -336,7 +336,7 @@ class FieldCheckOut(BaseModel):
             quote_shows_value=check.quote_shows_value,
             locations=[LocationOut.of(location) for location in check.locations],
             candidates=[CandidateOut.of(candidate) for candidate in check.candidates],
-            label=None if check.label is None else LabelCheckOut.of(check.label),
+            label=maybe(LabelCheckOut.of, check.label),
             unseen_by=[UUID(user) for user in check.unseen_by],
         )
 
@@ -432,7 +432,7 @@ class InboxItemOut(BaseModel):
             tab=item.state.tab,
             group=item.group,
             open=[OpenNodeOut.of(node) for node in item.open],
-            done=None if done is None else InboxDoneOut.of(done),
+            done=maybe(InboxDoneOut.of, done),
         )
 
 

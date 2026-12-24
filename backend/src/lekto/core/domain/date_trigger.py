@@ -21,8 +21,10 @@ from zoneinfo import ZoneInfo
 from lekto.core.domain.dates import End, Shift, end_of
 from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import ValidationError
+from lekto.core.domain.fields import FieldDefinition
 from lekto.core.domain.ids import DocumentId, FieldId, RuleId
 from lekto.core.domain.periods import Period, local_day
+from lekto.core.domain.retention import KEPT_FOR_GOOD
 from lekto.core.domain.templates import TRIGGER_VALUES, TemplateValue
 
 
@@ -141,7 +143,7 @@ class DateTrigger:
     ) -> date | None:
         """The base date of a document with `document_date`, the values `fields`, added at
         `added`, with the resubmission day `resubmission` and the retention date `retention`
-        (`date.max` for good: never reached): the day in `zone` for the base `added`, `today`
+        (`KEPT_FOR_GOOD`: never reached): the day in `zone` for the base `added`, `today`
         for the base `run_day`; None where it has none."""
         match self.base:
             case DateBase.DOCUMENT_DATE:
@@ -151,7 +153,7 @@ class DateTrigger:
             case DateBase.RESUBMISSION:
                 return resubmission
             case DateBase.RETENTION:
-                return None if retention == date.max else retention
+                return None if retention == KEPT_FOR_GOOD else retention
             case DateBase.RUN_DAY:
                 return today
         value = fields.get(self.field_id) if self.field_id is not None else None
@@ -160,18 +162,43 @@ class DateTrigger:
         return value if isinstance(value, date) else None
 
     def base_of_document(
-        self, document: Document, zone: ZoneInfo, today: date | None = None
+        self,
+        document: Document,
+        zone: ZoneInfo,
+        today: date | None = None,
+        *,
+        fields: Mapping[FieldId, object] | None = None,
     ) -> date | None:
-        """The base date of `document` (`base_of`)."""
+        """The base date of `document` (`base_of`), with the values `fields` over its own."""
         return self.base_of(
             document.document_date,
-            document.fields,
+            {**document.fields, **(fields or {})},
             document.created_at,
             zone,
-            resubmission=None if document.resubmission is None else document.resubmission.day,
-            retention=None if document.retention is None else document.retention.until,
+            resubmission=document.resubmission_day,
+            retention=document.retain_until,
             today=today,
         )
+
+    def day_of(self, document: Document, zone: ZoneInfo) -> tuple[date, date] | None:
+        """The base date of `document` and the day it reaches; None where it has no such date, or
+        one that reaches beyond the calendar."""
+        base = self.base_of_document(document, zone)
+        reached = None if base is None else self.reached(base)
+        return None if base is None or reached is None else (base, reached)
+
+    def trigger_values(
+        self,
+        base: date,
+        reached: date,
+        definitions: Mapping[FieldId, FieldDefinition],
+        language: str,
+    ) -> dict[str, TemplateValue]:
+        """What the rule's templates see as `trigger` when its base date `base` reaches `reached`
+        (`values`); `language`: in which a base that is no field is named."""
+        field = None if self.field_id is None else definitions.get(self.field_id)
+        label = self.label(None if field is None else field.name, language)
+        return self.values(label, base, reached)
 
     def values(self, label: str, base: date, reached: date) -> dict[str, TemplateValue]:
         """What the rule's templates see as `trigger` when the day is reached: the base by

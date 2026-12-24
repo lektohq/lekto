@@ -11,7 +11,7 @@ import pytest
 from lekto.adapters.outbound.memory import MemoryEventBus
 from lekto.adapters.outbound.memory.database import SeenMark
 from lekto.core.domain.errors import AuthenticationError, ConcurrencyError
-from lekto.core.domain.identity import KNOWN_DEVICE_LIFETIME, hash_token
+from lekto.core.domain.identity import KNOWN_DEVICE_LIFETIME, account_key, hash_token
 from lekto.core.domain.ids import DocumentId, EventId, new_id
 from lekto.core.domain.inbox import DONE_PERIOD, Confirmation
 from lekto.core.domain.jobs import JobStatus
@@ -19,16 +19,17 @@ from lekto.core.domain.mail_intake import KEPT_RECORDS
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.webhooks import DeliveryOutcome, WebhookDelivery
 from lekto.core.services import maintenance
+from lekto.core.services._jobs import STOPPED
 from lekto.core.services.maintenance import CLEANUP_JOB
 from lekto.core.services.objects import REMOVE_FILES_JOB, derivative_keys, original_key
 from tests import builders
-from tests.builders import PASSWORD, RETENTION, incoming
+from tests.builders import DEFAULT_SETTINGS, PASSWORD, RETENTION, incoming
 from tests.contracts.mail_records import a_mailbox, a_record
 from tests.unit.services.support import MAINTENANCE_INTERVAL, World
 
 
 def cleanup_jobs(world: World) -> list[JobStatus]:
-    return [job.status for job in world.database.jobs.values() if job.kind == CLEANUP_JOB]
+    return [job.status for job in world.jobs_of(CLEANUP_JOB)]
 
 
 async def test_schedule_queues_one_cleanup(world: World) -> None:
@@ -41,21 +42,20 @@ async def test_schedule_queues_one_cleanup(world: World) -> None:
 async def test_cleanup_runs_and_schedules_the_next_one(world: World) -> None:
     service = world.maintenance()
     owner = await world.user()
-    await world.pipeline().receive(Actor(owner.id), incoming(b"%PDF-1"), filename="a.pdf")
-    await world.drain()
-    step_jobs = len(world.database.jobs)
+    await world.arrive(owner)
+    step_jobs = len(world.jobs_of())
 
     await service.schedule()
     world.clock.advance(RETENTION)  # the node jobs are not older than the retention yet
     assert await service.run_next_job()
-    assert len(world.database.jobs) == step_jobs + 2
+    assert len(world.jobs_of()) == step_jobs + 2
     assert sorted(cleanup_jobs(world)) == [JobStatus.DONE, JobStatus.QUEUED]
     assert not await service.run_next_job()  # the next one is due in an hour
 
     world.clock.advance(MAINTENANCE_INTERVAL)
     assert await service.run_next_job()
     assert sorted(cleanup_jobs(world)) == [JobStatus.DONE, JobStatus.QUEUED]  # old run removed
-    assert len(world.database.jobs) == 2
+    assert len(world.jobs_of()) == 2
 
 
 async def test_a_concurrent_change_while_the_cleanup_is_held_runs_it_again(
@@ -71,7 +71,7 @@ async def test_a_concurrent_change_while_the_cleanup_is_held_runs_it_again(
 
     monkeypatch.setattr(maintenance, "_forget_old_mails", deadlock)
     assert await service.run_next_job()
-    (job,) = [job for job in world.database.jobs.values() if job.kind == CLEANUP_JOB]
+    (job,) = world.jobs_of(CLEANUP_JOB)
     assert job.status is JobStatus.QUEUED and "deadlock" in (job.last_error or "")
 
 
@@ -101,11 +101,11 @@ async def test_a_failed_cleanup_is_tried_again_later(world: World) -> None:
     service = world.maintenance(BrokenBus(world.database, retry=builders.EVENT_RETRY))
     await service.schedule()
     assert await service.run_next_job()
-    (job,) = world.database.jobs.values()
+    (job,) = world.jobs_of()
     assert (job.status, job.run_at, job.last_error) == (
         JobStatus.QUEUED,
         world.clock.now() + MAINTENANCE_INTERVAL,
-        "OSError('disk full')",
+        "OSError: disk full",
     )
 
 
@@ -116,11 +116,12 @@ async def test_cleanup_removes_ended_sessions_and_old_failures(world: World) -> 
     with pytest.raises(AuthenticationError):
         await world.auth.login("alice", "wrong password!")
     await service.schedule()
-    world.clock.advance(timedelta(days=1, minutes=1))  # session idle, failure past its window
+    # The session idle, the failure past its window.
+    world.clock.advance(DEFAULT_SETTINGS.session_idle_timeout + timedelta(minutes=1))
     assert await service.run_next_job()
     async with world.uow() as uow:
         assert await uow.sessions.find_by_token(signed_in.session.token_hash) is None
-        assert await uow.login_failures.find("account:alice") is None
+        assert await uow.login_failures.find(account_key("alice")) is None
 
 
 async def test_cleanup_removes_devices_known_no_longer(world: World) -> None:
@@ -141,8 +142,7 @@ async def test_deleting_a_document_removes_its_files(world: World) -> None:
     alice, bob = await world.user(), await world.user()
     again_file, own_file = b"%PDF-1.7 same", b"%PDF-1.7 alice only"
     first = await world.pipeline().receive(Actor(alice.id), incoming(again_file), filename="a.pdf")
-    gone = await world.pipeline().receive(Actor(alice.id), incoming(own_file), filename="b.pdf")
-    await world.drain()
+    gone = await world.arrive(alice, own_file, filename="b.pdf")
     for document in (first, gone):
         for key in derivative_keys(document.id, 2):
             await world.object_store.put(key, b"x", content_type="x")
@@ -164,7 +164,7 @@ async def test_deleting_a_document_removes_its_files(world: World) -> None:
             assert not await world.object_store.exists(key)
     assert not await world.object_store.exists(original_key(gone.sha256))
     assert await world.object_store.exists(original_key(other.sha256))  # Bob's upload has it
-    assert [j.status for j in world.database.jobs.values() if j.kind == REMOVE_FILES_JOB] == [
+    assert [j.status for j in world.jobs_of(REMOVE_FILES_JOB)] == [
         JobStatus.DONE,
         JobStatus.DONE,
     ]
@@ -173,10 +173,7 @@ async def test_deleting_a_document_removes_its_files(world: World) -> None:
 async def test_removing_files_is_retried(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
     service = world.maintenance()
     owner = await world.user()
-    document = await world.pipeline().receive(
-        Actor(owner.id), incoming(b"%PDF-1.7 x"), filename="x.pdf"
-    )
-    await world.drain()
+    document = await world.arrive(owner, filename="x.pdf")
     await world.delete_for_good(Actor(owner.id), document.id)
 
     async def broken(key: str) -> None:
@@ -184,7 +181,7 @@ async def test_removing_files_is_retried(world: World, monkeypatch: pytest.Monke
 
     monkeypatch.setattr(world.object_store, "delete", broken)
     assert await service.run_next_job()
-    [job] = [j for j in world.database.jobs.values() if j.kind == REMOVE_FILES_JOB]
+    [job] = world.jobs_of(REMOVE_FILES_JOB)
     assert job.status is JobStatus.QUEUED and job.last_error is not None
     monkeypatch.undo()
     world.clock.advance(timedelta(minutes=1))
@@ -228,7 +225,7 @@ async def test_cleanup_removes_old_webhook_deliveries(world: World) -> None:
 async def test_cleanup_drops_previous_webhook_secrets_after_the_grace_period(world: World) -> None:
     service = world.maintenance()
     user = await world.user()
-    grace = timedelta(hours=24)
+    grace = builders.WEBHOOKS.secret_grace
     first = (
         await world.webhooks.create(
             Actor(user.id), name="a", url="http://x.lan/a", event_types=["*"]
@@ -295,11 +292,11 @@ async def test_a_cancelled_cleanup_gives_its_job_back_at_once(world: World) -> N
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
-    (job,) = world.database.jobs.values()
+    (job,) = world.jobs_of()
     assert (job.status, job.tries, job.last_error) == (
         JobStatus.QUEUED,
         0,
-        "interrupted: the worker stopped",
+        STOPPED,
     )
 
 

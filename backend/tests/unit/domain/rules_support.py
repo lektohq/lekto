@@ -12,8 +12,7 @@ from uuid import UUID
 from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.documents import Document
 from lekto.core.domain.fields import FieldDefinition, FieldType
-from lekto.core.domain.ids import ContactId, DocumentTypeId, FieldId, SpaceId, TagId, UserId
-from lekto.core.domain.json_value import JsonValue
+from lekto.core.domain.ids import ContactId, DocumentTypeId, SpaceId, TagId, UserId
 from lekto.core.domain.master_data import Tag, TagScope
 from lekto.core.domain.rule_conditions import Facts, Taxonomy, matches
 from lekto.core.domain.rule_planner import Mode, RulePlan, Situation, SpaceTarget, plan
@@ -24,12 +23,12 @@ from lekto.core.domain.rules import (
     Group,
     Operator,
     Rule,
-    RuleDefinition,
     RuleScope,
 )
 from lekto.core.domain.tag_tree import TagTree
 from tests import builders
 from tests.builders import NOW
+from tests.conditions import ALWAYS, all_, cond, definition
 
 
 def _fixed(number: int) -> UUID:
@@ -57,30 +56,6 @@ EXISTING = frozenset({ACME, BETA, INVOICE, LETTER, PAID, OPEN, URGENT})
 NAMES: dict[object, str] = {ACME: "ACME GmbH", BETA: "Beta AG", INVOICE: "Invoice"}
 
 
-def cond(
-    field: ConditionField,
-    op: Operator,
-    value: JsonValue = None,
-    *,
-    field_id: FieldId | None = None,
-    case_sensitive: bool = False,
-) -> Condition:
-    return Condition(
-        field=field, op=op, value=value, field_id=field_id, case_sensitive=case_sensitive
-    )
-
-
-def all_(*items: Condition | Group[Condition], negate: bool = False) -> Group[Condition]:
-    return Group(mode="all", items=items, negate=negate)
-
-
-def any_(*items: Condition | Group[Condition], negate: bool = False) -> Group[Condition]:
-    return Group(mode="any", items=items, negate=negate)
-
-
-IS_API = cond(ConditionField.CHANNEL, Operator.IS, "api")  # true for documents of `doc()`
-IS_WEB = cond(ConditionField.CHANNEL, Operator.IS, "web")  # false for them
-ALWAYS = all_(IS_API)
 FROM_ACME = all_(cond(ConditionField.CONTACT, Operator.IS, str(ACME)))
 
 _numbers = itertools.count(1)
@@ -101,9 +76,7 @@ def rule(
     return Rule.create(
         scope=scope,
         space_id=None if scope is RuleScope.GLOBAL else space,
-        definition=RuleDefinition(
-            name=name or f"rule {number}", conditions=when, actions=actions, priority=priority
-        ),
+        definition=definition(name or f"rule {number}", when, *actions, priority=priority),
         by=by,
         now=NOW + timedelta(minutes=number),
     )
@@ -156,9 +129,7 @@ def check_or_none(result: RulePlan, field: str) -> Any:
 
 
 def field(data_type: FieldType, *choices: str) -> FieldDefinition:
-    return FieldDefinition.create(
-        name=data_type.value, data_type=data_type, now=NOW, choices=choices
-    )
+    return builders.field(data_type.value, data_type, choices=choices)
 
 
 AMOUNT = field(FieldType.AMOUNT)
@@ -177,14 +148,12 @@ DEFINITIONS = {
 def tagged() -> tuple[dict[str, Tag], Taxonomy]:
     """Insurance with Health (with Dental); the contact group Insurer with Health insurer,
     whose member is ACME; the type group Bills, whose member is INVOICE."""
-    insurance = Tag.create(name="Insurance", now=NOW)
-    health = Tag.create(name="Health", now=NOW, parent_id=insurance.id)
-    dental = Tag.create(name="Dental", now=NOW, parent_id=health.id)
-    insurer = Tag.create(name="Insurer", now=NOW, scope=TagScope.CONTACT)
-    health_insurer = Tag.create(
-        name="Health insurer", now=NOW, scope=TagScope.CONTACT, parent_id=insurer.id
-    )
-    bills = Tag.create(name="Bills", now=NOW, scope=TagScope.DOCUMENT_TYPE)
+    insurance = builders.tag("Insurance")
+    health = builders.tag("Health", parent=insurance)
+    dental = builders.tag("Dental", parent=health)
+    insurer = builders.tag("Insurer", scope=TagScope.CONTACT)
+    health_insurer = builders.tag("Health insurer", scope=TagScope.CONTACT, parent=insurer)
+    bills = builders.tag("Bills", scope=TagScope.DOCUMENT_TYPE)
     tags = {
         "insurance": insurance,
         "health": health,
@@ -200,9 +169,9 @@ def tagged() -> tuple[dict[str, Tag], Taxonomy]:
 
 def topics() -> tuple[dict[str, Tag], Taxonomy]:
     """Health below Insurance, and Work; ACME enables Health and Work, BETA Work."""
-    insurance = Tag.create(name="Insurance", now=NOW, scope=TagScope.TOPIC)
-    health = Tag.create(name="Health", now=NOW, scope=TagScope.TOPIC, parent_id=insurance.id)
-    work = Tag.create(name="Work", now=NOW, scope=TagScope.TOPIC)
+    insurance = builders.tag("Insurance", scope=TagScope.TOPIC)
+    health = builders.tag("Health", scope=TagScope.TOPIC, parent=insurance)
+    work = builders.tag("Work", scope=TagScope.TOPIC)
     tags = {"insurance": insurance, "health": health, "work": work}
     topics: dict[UUID, frozenset[TagId]] = {
         ACME: frozenset({health.id, work.id}),

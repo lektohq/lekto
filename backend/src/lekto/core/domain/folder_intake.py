@@ -28,7 +28,7 @@ from lekto.core.domain.ids import (
     UserId,
 )
 from lekto.core.domain.reasons import Reason
-from lekto.core.domain.text_match import PathMatches
+from lekto.core.domain.text_match import PathMatches, TextOp, text_holds
 from lekto.core.domain.validation import require_utc
 
 STABLE_AFTER = timedelta(seconds=30)
@@ -115,14 +115,34 @@ class FolderSighting:
 
 
 @dataclass(frozen=True, kw_only=True)
-class FolderFacts:
-    """What the conditions of a folder rule look at in a file. `matches`: the patterns of the
-    rules on the subfolder and the name, computed beforehand (`PathMatches`, by field)."""
+class PathFacts:
+    """Where a file lay in an intake folder, as the conditions of both kinds of rule look at it
+    (`FolderFacts`, `rule_conditions.FolderOf`): the subfolder below it (empty: directly in it)
+    and the file's name. `matches`: the patterns of the rules on them, computed beforehand
+    (`PathMatches`, by `paths`)."""
 
     subfolder: str
     filename: str
-    file_type: FileType | None
     matches: PathMatches = field(default_factory=dict)
+
+    @property
+    def paths(self) -> dict[str, str]:
+        """What a condition compares or a pattern runs against, by its trait."""
+        return {"subfolder": self.subfolder, "filename": self.filename}
+
+    def holds(self, trait: str, op: str, wanted: str) -> bool:
+        """Whether a condition on one of `paths` holds; an empty one holds none."""
+        text = self.paths[trait]
+        if op == TextOp.MATCHES:
+            return bool(text) and self.matches.get((trait, wanted), False)
+        return bool(text) and text_holds(op, text, wanted)
+
+
+@dataclass(frozen=True, kw_only=True)
+class FolderFacts(PathFacts):
+    """What the conditions of a folder rule look at in a file."""
+
+    file_type: FileType | None
 
 
 @dataclass(frozen=True, kw_only=True)

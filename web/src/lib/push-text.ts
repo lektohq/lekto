@@ -1,5 +1,8 @@
 import { formatNumber } from '#lib/i18n.ts';
+import * as json from '#lib/json.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { baseLocale, isLocale } from '#lib/paraglide/runtime.js';
+import { PROPOSAL_KIND_LABELS } from '#lib/proposal-kinds.ts';
 
 /**
  * The words of a notification (web/DESIGN.md, "App"). The server sends data only (its kind and
@@ -26,7 +29,7 @@ export function pushPayload(data: { json(): unknown } | null, base: string): Pus
 	} catch {
 		// no JSON: the test notification below
 	}
-	return { kind: 'test', params: {}, url: `${base}/`, badge: null, tag: null, locale: 'en' };
+	return { kind: 'test', params: {}, url: `${base}/`, badge: null, tag: null, locale: baseLocale };
 }
 
 export interface PushText {
@@ -34,24 +37,17 @@ export interface PushText {
 	body: string;
 }
 
-type Locale = 'de' | 'en';
-
-function text(value: unknown): string {
-	return typeof value === 'string' ? value : '';
-}
-
-function count(value: unknown): number {
-	return typeof value === 'number' && Number.isFinite(value) ? value : 0;
-}
+/** A parameter as a word of a sentence. */
+const text = (value: unknown): string => json.text(value) ?? '';
 
 export function pushText(payload: PushPayload): PushText {
-	const options = { locale: (payload.locale === 'de' ? 'de' : 'en') as Locale };
+	const options = { locale: isLocale(payload.locale) ? payload.locale : baseLocale };
 	const params = payload.params ?? {};
 	switch (payload.kind) {
 		case 'waiting': {
-			const waiting = Math.max(1, count(params.count));
-			const fresh = count(params.new);
-			const titles = Array.isArray(params.titles) ? params.titles.map(text).filter(Boolean) : [];
+			const waiting = Math.max(1, json.count(params.count));
+			const fresh = json.count(params.new);
+			const titles = json.texts(params.titles);
 			const title =
 				waiting === 1
 					? m.push_waiting_one({}, options)
@@ -82,12 +78,12 @@ export function pushText(payload: PushPayload): PushText {
 			};
 		case 'rule': {
 			// One document: the title and text the rule wrote; several: counted, with titles.
-			const documents = Math.max(1, count(params.count));
+			const documents = Math.max(1, json.count(params.count));
 			const rule = text(params.rule);
 			if (documents === 1 && text(params.title))
 				return { title: text(params.title), body: text(params.text) };
 			if (documents === 1) return { title: m.push_rule_one({}, options), body: '' };
-			const titles = Array.isArray(params.titles) ? params.titles.map(text).filter(Boolean) : [];
+			const titles = json.texts(params.titles);
 			return {
 				title: rule
 					? m.push_rule_named({ rule, count: formatNumber(documents) }, options)
@@ -102,15 +98,11 @@ export function pushText(payload: PushPayload): PushText {
 			};
 		case 'proposals': {
 			// A new proposal: its kind and name, who proposed it, and for how many documents by now.
-			const KIND: Record<string, (inputs: object, options: { locale: Locale }) => string> = {
-				contact: m.proposal_kind_contact,
-				document_type: m.proposal_kind_document_type,
-				tag: m.proposal_kind_tag
-			};
-			const kind = Object.hasOwn(KIND, text(params.proposal_kind))
-				? KIND[text(params.proposal_kind)]({}, options)
+			const proposed = text(params.proposal_kind) as keyof typeof PROPOSAL_KIND_LABELS;
+			const kind = Object.hasOwn(PROPOSAL_KIND_LABELS, proposed)
+				? PROPOSAL_KIND_LABELS[proposed]({}, options)
 				: '';
-			const documents = Math.max(1, count(params.documents));
+			const documents = Math.max(1, json.count(params.documents));
 			const name = text(params.name);
 			const by = text(params.by);
 			// Without the documents' titles on a locked screen: neither the name nor who proposed it.

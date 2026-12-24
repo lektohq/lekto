@@ -11,6 +11,7 @@ import pytest
 
 from lekto.adapters.outbound.sklearn import SklearnClassifier
 from lekto.adapters.outbound.sklearn.classifier import FORMAT, _Model, analyze, fit, fitted
+from lekto.core.domain.classifier import ClassCounts
 from lekto.core.domain.errors import ClassifierError
 from lekto.core.ports.classifier import TrainingExample
 from tests.contracts.classifier import INSURER, INVOICE, ClassifierContract, corpus
@@ -46,7 +47,7 @@ def test_words_and_pairs() -> None:
 )
 def test_the_prediction_is_scikit_learns(text: str) -> None:
     examples = corpus()
-    (data, _), found = fit(examples), fitted(examples)
+    data, found = fit(examples).data, fitted(examples)
     prediction = _Model.load(data).predict(text)
     vector = found.vectorizer.transform([text])
     assert found.contact is not None and found.document_type is not None
@@ -70,22 +71,16 @@ def test_the_prediction_is_scikit_learns(text: str) -> None:
 
 
 def test_a_model_is_plain_arrays() -> None:
-    data, summary = fit(corpus())
-    with np.load(io.BytesIO(data), allow_pickle=False) as archive:
+    model = fit(corpus())
+    with np.load(io.BytesIO(model.data), allow_pickle=False) as archive:
         assert str(archive["format"]) == FORMAT
         # Two classes: one row, for the second one (as scikit-learn keeps it).
         assert archive["contact_coef"].shape == (1, len(archive["terms"]))
-    assert summary["classes"] == {
-        "contact": 2,
-        "document_type": 2,
-        "topic": 2,
-        "space": 0,
-        "tags": 2,
-    }
+    assert model.classes == ClassCounts(contact=2, document_type=2, topic=2, space=0, tags=2)
 
 
 def test_a_model_from_before_topics_knows_none() -> None:
-    data, _ = fit(corpus())
+    data = fit(corpus()).data
     with np.load(io.BytesIO(data), allow_pickle=False) as archive:
         arrays = {name: archive[name] for name in archive.files if not name.startswith("topic_")}
     buffer = io.BytesIO()
@@ -96,10 +91,9 @@ def test_a_model_from_before_topics_knows_none() -> None:
 
 def test_a_model_from_before_spaces_knows_none() -> None:
     examples = [replace(item, space=str(index % 2)) for index, item in enumerate(corpus())]
-    data, summary = fit(examples)
-    classes = summary["classes"]
-    assert isinstance(classes, dict) and classes["space"] == 2
-    with np.load(io.BytesIO(data), allow_pickle=False) as archive:
+    model = fit(examples)
+    assert model.classes.space == 2
+    with np.load(io.BytesIO(model.data), allow_pickle=False) as archive:
         arrays = {name: archive[name] for name in archive.files if not name.startswith("space_")}
     buffer = io.BytesIO()
     np.savez_compressed(buffer, **arrays)
@@ -132,7 +126,7 @@ def test_with_more_classes_too() -> None:
         for n in range(3)
     ]
     examples = [*corpus(), *insurer]
-    (data, _), found = fit(examples), fitted(examples)
+    data, found = fit(examples).data, fitted(examples)
     text = "Nord Versicherung Beitrag"
     prediction = _Model.load(data).predict(text)
     assert found.contact is not None and len(found.contact.classes_) == 3

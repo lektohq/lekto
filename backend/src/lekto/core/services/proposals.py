@@ -14,7 +14,6 @@ Why it is built so: `.knowledge/plans/roles-and-proposals.md`.
 
 import logging
 from dataclasses import dataclass
-from datetime import timedelta
 from uuid import UUID
 
 from lekto.core.domain.documents import MAX_TAGS, Document, DocumentChanges
@@ -28,12 +27,14 @@ from lekto.core.domain.errors import (
     ValidationError,
 )
 from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, ProposalId, TagId, UserId
-from lekto.core.domain.jobs import Job, RetryPolicy
+from lekto.core.domain.jobs import Job
 from lekto.core.domain.master_data import TagScope
-from lekto.core.domain.permissions import can_read_document
-from lekto.core.domain.pipeline import Node, Outcome, ProcessingStatus
+from lekto.core.domain.pipeline import Node, ProcessingStatus
 from lekto.core.domain.proposals import (
+    PROPOSAL_ID,
     PROPOSAL_KIND,
+    PROPOSED_BY,
+    PROPOSED_NAME,
     Proposal,
     ProposalKind,
     ProposalStatus,
@@ -43,27 +44,26 @@ from lekto.core.domain.proposals import (
 from lekto.core.domain.push import PushKind
 from lekto.core.domain.reasons import Action, ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight, holds
-from lekto.core.domain.spaces import Space
 from lekto.core.domain.users import User
 from lekto.core.domain.validation import one_line
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import (
+    ReadableDocuments,
     check_right,
     controllable_document,
     load_actor,
     readable_document,
 )
-from lekto.core.services._jobs import LEASE, STORE_ATTEMPTS, JobRunner, enqueue_nodes, retrying
+from lekto.core.services._intake import start_run
+from lekto.core.services._jobs import LEASE, RETRY, STORE_ATTEMPTS, JobRunner, retrying
 from lekto.core.services._proposals import SETTLE_JOB, changed, payload_settle
 from lekto.core.services._push_queue import queue_push
 from lekto.core.services.documents import DocumentService
 from lekto.core.services.master_data import MASTER_DATA_LOCK
-from lekto.core.services.tasks.settling import cancel_tasks
 
 log = logging.getLogger(__name__)
 
-_RETRY = RetryPolicy(max_attempts=5, delay=timedelta(minutes=1))
 _ATTEMPTS = 3
 """Times the job works out what to set in a document that changes meanwhile."""
 
@@ -144,9 +144,9 @@ class ProposalService:
                     PushKind.PROPOSALS,
                     {
                         PROPOSAL_KIND: kind.value,
-                        "proposal_id": str(proposal.id),
-                        "name": proposal.name,
-                        "by": user.label,
+                        PROPOSAL_ID: str(proposal.id),
+                        PROPOSED_NAME: proposal.name,
+                        PROPOSED_BY: user.label,
                     },
                     about=str(proposal.id),
                 )
@@ -240,7 +240,7 @@ class ProposalService:
             if proposal is not None and done and proposal.made_id == made:
                 set_in = await self._set_all(proposal, spared)
         except Exception as error:
-            await self._jobs.failed(job, error, _RETRY, "setting a proposal failed")
+            await self._jobs.failed(job, error, RETRY, "setting a proposal failed")
             return
         await self._jobs.end(job, result={"documents": set_in})
         log.info("proposal settled", extra={"proposal_id": str(id), "documents": set_in})
@@ -313,10 +313,7 @@ class ProposalService:
                     document.reprocess_from(Node.FIELDS, now)
                 except InvalidTransitionError:
                     return
-                await cancel_tasks(uow, document.id, now)
-                await uow.documents.update(document)
-                await enqueue_nodes(uow, document, document.processing.due(), now)
-                await uow.outbox.add(document.pull_events())
+                await start_run(uow, document, now)
                 await uow.commit()
             log.info("fields read again for a type set", extra={"document_id": str(id)})
 
@@ -330,7 +327,7 @@ def _waits(document: Document) -> bool:
     return (
         document.confirmed_at is None
         and processing.status in (ProcessingStatus.REVIEW, ProcessingStatus.FAILED)
-        and processing.outcome(Node.PARSE) in (Outcome.OK, Outcome.UNCERTAIN)
+        and processing.has_text
     )
 
 
@@ -412,21 +409,18 @@ async def _deciders(uow: UnitOfWork, kind: ProposalKind, *, but: UserId) -> list
 
 
 async def _view(uow: UnitOfWork, user: User, proposal: Proposal, names: _Names) -> ProposalView:
-    spaces: dict[object, Space] = {}
+    documents = ReadableDocuments(uow, user)
     shown: list[ShownDocument] = []
     hidden = 0
     reads = user.may(TokenRight.DOCUMENTS_READ)
     for item in proposal.documents:
-        document = await uow.documents.find(item.document_id)
-        if document is None:
+        if not await documents.exists(item.document_id):
             continue
-        space = spaces.get(document.space_id)
-        if space is None:
-            space = spaces[document.space_id] = await uow.spaces.get(document.space_id)
-        if reads and can_read_document(user, document, space):
-            shown.append(ShownDocument(document.id, document.title, item))
-        else:
+        ref = await documents.ref(item.document_id) if reads else None
+        if ref is None:
             hidden += 1
+        else:
+            shown.append(ShownDocument(ref.id, ref.title, item))
     told = proposal.documents if user.may(proposal.kind.right) else [i.proposed for i in shown]
     proposers = tuple(dict.fromkeys(item.user_id for item in told))
     exists = None

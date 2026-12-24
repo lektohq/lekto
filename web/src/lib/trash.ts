@@ -7,10 +7,11 @@
  */
 import { goto } from '$app/navigation';
 import { toast } from 'svelte-sonner';
+import { PAGES } from '#lib/addresses.ts';
 import { api } from '#lib/api/client.ts';
 import { unwrap } from '#lib/api/call.ts';
 import type { components } from '#lib/api/schema.ts';
-import { BASE } from '#lib/base.ts';
+import { DAY_MS, daysBetween } from '#lib/dates.ts';
 import { reportError } from '#lib/errors.ts';
 import { formatList, formatNumber, quoted } from '#lib/i18n.ts';
 import { userName, type UserName } from '#lib/masterdata.svelte.ts';
@@ -19,11 +20,7 @@ import { m } from '#lib/paraglide/messages.js';
 export type Trash = components['schemas']['TrashOut'];
 type Document = components['schemas']['DocumentDetails'];
 
-/** The trash page. */
-export const TRASH_PATH = `${BASE}/documents/trash`;
-
 const HOUR = 3_600_000;
-const DAY = 24 * HOUR;
 
 /** Restore a document from the trash; `replacing`: the upload of its file held red, which it
  * takes the place of. */
@@ -60,8 +57,8 @@ export function trashReason(trash: Trash, users: readonly UserName[]): string {
  * `LEKTO_TRASH_DAYS=0`). */
 export function keptFor(trash: Trash): string {
 	const span = Date.parse(trash.purge_at) - Date.parse(trash.trashed_at);
-	if (span >= DAY) {
-		const days = Math.round(span / DAY);
+	if (span >= DAY_MS) {
+		const days = daysBetween(0, span);
 		return days === 1 ? m.trash_kept_days_one() : m.trash_kept_days({ count: formatNumber(days) });
 	}
 	const hours = Math.max(1, Math.round(span / HOUR));
@@ -74,8 +71,8 @@ export function keptFor(trash: Trash): string {
  * Kürze" (within the hour, or due: the next cleanup takes it). */
 export function leftUntil(purgeAt: string, now: number = Date.now()): string {
 	const left = Date.parse(purgeAt) - now;
-	if (left >= DAY) {
-		const days = Math.floor(left / DAY);
+	if (left >= DAY_MS) {
+		const days = Math.floor(left / DAY_MS);
 		return days === 1 ? m.trash_left_days_one() : m.trash_left_days({ count: formatNumber(days) });
 	}
 	if (left >= HOUR) {
@@ -112,7 +109,7 @@ export function trashedToast({
 }): void {
 	toast.success(trashedText(title, count), {
 		...(description && { description }),
-		cancel: { label: m.trash_title(), onClick: () => void goto(TRASH_PATH) },
+		cancel: { label: m.trash_title(), onClick: () => void goto(PAGES.trash) },
 		...(undo && {
 			action: {
 				label: m.trash_undo(),
@@ -128,6 +125,16 @@ export function trashedToast({
 export async function undoTrash(id: string, title: string): Promise<void> {
 	await restoreDocument(id);
 	toast.success(m.trash_restored_one({ title: quoted(title) }));
+}
+
+/** Put a document into the trash without asking: the toast takes it back ("Rückgängig"), then
+ * `onrestored`. */
+export async function trashDocument(
+	{ id, title }: Pick<Document, 'id' | 'title'>,
+	onrestored?: () => void
+): Promise<void> {
+	await unwrap(api.DELETE('/api/v1/documents/{id}', { params: { path: { id } } }));
+	trashedToast({ title, undo: () => undoTrash(id, title).then(onrestored) });
 }
 
 type Reason = Pick<components['schemas']['ReasonOut'], 'code' | 'params'>;

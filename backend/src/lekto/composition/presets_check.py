@@ -10,9 +10,8 @@ title pattern writes is one of the type's. Placeholders
 """
 
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from pathlib import Path
-from uuid import uuid4
 
 from lekto.core.domain import preset_settings
 from lekto.core.domain.errors import DomainError, ValidationError
@@ -20,18 +19,18 @@ from lekto.core.domain.fields import template_key
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.presets import (
     MAX_PRESET_BYTES,
-    Key,
+    PRESET_LANGUAGES,
+    Needs,
     PresetKind,
+    PresetPath,
     PresetThing,
     Section,
-    key,
     read_preset,
 )
 from lekto.core.domain.validation import name_key
 from lekto.core.ports.templates import TemplateRenderer
 from lekto.core.ports.yaml_text import YamlText
 
-LANGUAGES = ("de", "en")
 _LINE = re.compile(r"^line \d+: ")
 
 
@@ -70,26 +69,26 @@ def _check(
     problems = [
         (int(str(note.reason.params.get("line", 1))), note.reason.text) for note in preset.notes
     ]
-    parts = name.split("/")
-    sections = {section.value.replace("_", "-") for section in Section}
-    if len(parts) != 3 or parts[0] not in sections or parts[1] not in LANGUAGES:
+    place = PresetPath.parse(name)
+    if not place.complete or place.section is None:
+        folders = sorted(section.folder for section in Section)
         problems.append(
             (
                 1,
-                f"expected <kind>/<language>/<name>.yaml: kind one of "
-                f"{', '.join(sorted(sections))}, language one of {', '.join(LANGUAGES)}",
+                f"expected <kind>/<language>/<name>.yaml: kind one of {', '.join(folders)}, "
+                f"language one of {', '.join(PRESET_LANGUAGES)}",
             )
         )
-    elif not any(thing.kind.section == parts[0].replace("-", "_") for thing in preset.things):
-        problems.append((1, f"the file holds nothing of '{parts[0]}'"))
+    elif not any(thing.kind.section == place.section for thing in preset.things):
+        problems.append((1, f"the file holds nothing of '{place.section.folder}'"))
     held = {thing.key for thing in preset.things}
     fields = {
         template_key(thing.name): thing for thing in preset.things if thing.kind is PresetKind.FIELD
     }
     for thing in preset.things:
-        named: dict[Key, tuple[PresetKind, str]] = {}
+        named = Needs()
         read = preset_settings.read(
-            thing.kind, thing.name, thing.settings, _recorder(named), thing.line, thing.lines
+            thing.kind, thing.name, thing.settings, named, thing.line, thing.lines
         )
         problems += [
             (int(str(skipped.reason.params["line"])), skipped.reason.text)
@@ -98,13 +97,13 @@ def _check(
         if read.refused is not None:
             problems.append((thing.line, read.refused.text))
         problems += _templates(thing, read.settings, templates, fields)
-        for named_key, (kind, named_name) in named.items():
-            if not kind.placeholder and named_key not in held and named_key != thing.key:
+        for need in named.found.values():
+            if not need.kind.placeholder and need.key not in held and need.key != thing.key:
                 problems.append(
                     (
                         thing.line,
-                        f"the {thing.kind.thing} '{thing.name}' names the {kind.thing} "
-                        f"'{named_name}', which the preset does not hold",
+                        f"the {thing.kind.thing} '{thing.name}' names the {need.kind.thing} "
+                        f"'{need.name}', which the preset does not hold",
                     )
                 )
     return sorted(problems, key=lambda problem: problem[0])
@@ -153,13 +152,3 @@ def _of_type(field: PresetThing, type_name: str) -> bool:
     return types is None or (
         isinstance(types, list) and name_key(type_name) in {name_key(str(n)) for n in types}
     )
-
-
-def _recorder(named: dict[Key, tuple[PresetKind, str]]) -> Callable[[PresetKind, str], str]:
-    """A stand-in for the ids of names, noting each name."""
-
-    def record(kind: PresetKind, name: str) -> str:
-        named.setdefault(key(kind, name), (kind, name))
-        return str(uuid4())
-
-    return record

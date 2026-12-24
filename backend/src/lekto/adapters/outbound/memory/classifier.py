@@ -7,9 +7,9 @@ from collections import Counter, defaultdict
 from collections.abc import Hashable, Iterable, Sequence
 from uuid import UUID
 
+from lekto.core.domain.classifier import MIN_CLASSES, MIN_EXAMPLES, ClassCounts
 from lekto.core.domain.errors import ClassifierError
 from lekto.core.domain.ids import ContactId, DocumentTypeId, TagId
-from lekto.core.domain.json_value import JsonObject
 from lekto.core.ports.classifier import Classifier, Prediction, TrainedModel, TrainingExample
 
 _WORD = re.compile(r"[^\W\d_]{3,}")
@@ -37,15 +37,14 @@ class FakeClassifier(Classifier):
             "space": spaces,
             "tags": tags,
         }
-        classes: JsonObject = {
-            "contact": len(contacts),
-            "document_type": len(types),
-            "topic": len(topics),
-            "space": len(spaces),
-            "tags": len(tags),
-        }
-        summary: JsonObject = {"classes": classes}
-        return TrainedModel(json.dumps(data).encode(), summary)
+        classes = ClassCounts(
+            contact=len(contacts),
+            document_type=len(types),
+            topic=len(topics),
+            space=len(spaces),
+            tags=len(tags),
+        )
+        return TrainedModel(json.dumps(data).encode(), classes)
 
     async def predict(self, model: bytes, text: str) -> Prediction:
         try:
@@ -74,23 +73,25 @@ def _words(text: str) -> set[str]:
 
 
 def _classes(labelled: Iterable[tuple[Hashable | None, str]]) -> dict[str, list[str]]:
-    """The words the examples of a class have in common, for classes of two or more examples;
-    nothing unless there are two such classes."""
+    """The words the examples of a class have in common, for classes of `MIN_EXAMPLES` or more;
+    nothing unless there are `MIN_CLASSES` such classes."""
     texts: dict[str, list[set[str]]] = defaultdict(list)
     for label, text in labelled:
         if label is not None:
             texts[str(label)].append(_words(text))
     classes = {
-        label: sorted(set.intersection(*sets)) for label, sets in texts.items() if len(sets) >= 2
+        label: sorted(set.intersection(*sets))
+        for label, sets in texts.items()
+        if len(sets) >= MIN_EXAMPLES
     }
-    return classes if len(classes) >= 2 else {}
+    return classes if len(classes) >= MIN_CLASSES else {}
 
 
 def _tag_words(examples: Sequence[TrainingExample]) -> dict[TagId, set[str]]:
     counts = Counter(tag for example in examples for tag in example.tags)
     learned = {}
     for tag, count in counts.items():
-        if count >= 2 and len(examples) - count >= 2:
+        if min(count, len(examples) - count) >= MIN_EXAMPLES:
             sets = [_words(example.text) for example in examples if tag in example.tags]
             learned[tag] = set.intersection(*sets)
     return learned

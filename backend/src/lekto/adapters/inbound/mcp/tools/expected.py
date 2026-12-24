@@ -7,12 +7,13 @@ from mcp.server.mcpserver import Context
 from pydantic import BaseModel, Field
 
 from lekto.adapters.inbound.context import ApiContext
-from lekto.adapters.inbound.limits import in_words, listed
+from lekto.adapters.inbound.limits import listed
 from lekto.adapters.inbound.mcp.output import compact
 from lekto.adapters.inbound.mcp.registry import Tools, principal_of
+from lekto.adapters.inbound.series import SERIES
 from lekto.core.domain.ids import short_id
 from lekto.core.domain.rights import TokenRight
-from lekto.core.domain.series import MIN_DOCUMENTS, SOON, SeriesState
+from lekto.core.domain.series import SOON, SeriesState
 
 
 class SeriesOut(BaseModel):
@@ -37,9 +38,8 @@ class ExpectedOut(BaseModel):
 def add_expected_tools(tools: Tools, context: ApiContext) -> None:
     @tools.read(
         "expected_list",
-        "The documents expected next: series of documents you may read (one contact and type, "
-        "and one contract or customer number where they show one, at least "
-        f"{in_words(MIN_DOCUMENTS)} at a steady interval) with the next date and state "
+        f"The documents expected next: series of documents you may read ({SERIES}) with the "
+        "next date and state "
         f"{listed(SeriesState)} (soon: within {SOON.days} days); the overdue first. Nothing is "
         "stored.",
         needs=TokenRight.DOCUMENTS_READ,
@@ -52,7 +52,7 @@ def add_expected_tools(tools: Tools, context: ApiContext) -> None:
     ) -> str:
         user = principal_of(ctx).actor
         series = []
-        for item in await context.expected.expected(user):
+        for item in await context.services.expected.expected(user):
             if item.state is SeriesState.ENDED and not include_ended:
                 continue
             key, last = item.series.key, item.last
@@ -69,11 +69,7 @@ def add_expected_tools(tools: Tools, context: ApiContext) -> None:
                     last_document=short_id(last.id),
                     last_date=last.document_date,
                     next_date=item.series.next_date,
-                    next_period=(
-                        None
-                        if item.series.next_period is None
-                        else item.series.next_period.notation
-                    ),
+                    next_period=item.series.next_notation,
                     state=item.state.value,
                 )
             )

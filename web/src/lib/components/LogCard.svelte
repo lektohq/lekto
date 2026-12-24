@@ -1,7 +1,6 @@
 <script lang="ts" generics="T extends { id: string }">
 	import type { Snippet } from 'svelte';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
-	import Loading from '#lib/components/Loading.svelte';
+	import PanelState from '#lib/components/PanelState.svelte';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
 	import Pagination from '#lib/components/Pagination.svelte';
 	import * as Card from '#lib/components/ui/card/index.ts';
@@ -56,14 +55,14 @@
 		</div>
 		{@render aside?.()}
 	</div>
-	{#if pager.error && !pager.loaded}
-		<div class="mt-3">
-			<LoadProblem problem={describeError(pager.error)} onretry={() => pager.reload()} />
-		</div>
-	{:else if pager.empty}
-		<p class="mt-3 text-muted-foreground">{filtered ? noneChosen : none}</p>
-	{:else if pager.items.length}
-		<div class="mt-3">
+	<div class="mt-3">
+		<PanelState
+			problem={pager.error && !pager.loaded ? describeError(pager.error) : null}
+			loading={!pager.loaded}
+			empty={!pager.empty ? null : filtered ? noneChosen : none}
+			size="line"
+			onretry={() => pager.reload()}
+		>
 			<Table.Root label={title} class={tableClass}>
 				<Table.Header>
 					<Table.Row class="text-xs text-muted-foreground">
@@ -76,18 +75,16 @@
 					{/each}
 				</Table.Body>
 			</Table.Root>
-		</div>
-		<div class="mt-4">
-			<Pagination
-				page={pager.page}
-				total={pager.total}
-				size={pager.size}
-				{table}
-				onchange={(next) => pager.go(next)}
-				onsize={(next) => pager.resize(next)}
-			/>
-		</div>
-	{:else}
-		<Loading class="mt-3" />
-	{/if}
+			<div class="mt-4">
+				<Pagination
+					page={pager.page}
+					total={pager.total}
+					size={pager.size}
+					{table}
+					onchange={(next) => pager.go(next)}
+					onsize={(next) => pager.resize(next)}
+				/>
+			</div>
+		</PanelState>
+	</div>
 </Card.Root>

@@ -11,20 +11,11 @@ import type { Lookup } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { labelled, outputReasonText, reasonsText } from '#lib/reasons.ts';
 import type { Node, NodeState } from '#lib/pipeline.ts';
-import {
-	count,
-	kind,
-	list,
-	named,
-	namedContacts,
-	object,
-	percent,
-	person,
-	SIGNAL_NODES,
-	text
-} from '#lib/signals.ts';
+import { count, list, object, text } from '#lib/json.ts';
+import { byPerson, isConfirmation, WRITTEN_BY } from '#lib/runs.ts';
+import { separationOf } from '#lib/separation.ts';
+import { kind, named, namedContacts, percent, person, SIGNAL_NODES } from '#lib/signals.ts';
 import { tokenOf, viaToken } from '#lib/via-token.ts';
-import { own } from '#lib/utils.ts';
 
 type LogEntry = components['schemas']['LogEntry'];
 type ProcessingStatus = components['schemas']['ProcessingStatus'];
@@ -32,20 +23,13 @@ type Json = Record<string, unknown>;
 
 const SEPARATOR = ' · ';
 
-/** Whether a person wrote the entry (`person`, `person:<id>`) or it came with the source
- * system's metadata (`imported`), not the step itself. */
-export function byPerson(entry: LogEntry): boolean {
-	const version = entry.model_version ?? '';
-	return version === 'imported' || version === 'person' || version.startsWith('person:');
-}
-
 /** A person's confirmation of a step that had not ended OK (the entry the inbox writes for a
  * step it overrules): who confirmed it, through which API token, and how the step had ended;
  * null for any other entry. */
 export function confirmationOf(
 	entry: LogEntry
 ): { by: unknown; via: string | null; before: 'uncertain' | 'failed' } | null {
-	if (entry.model_version !== 'person') return null;
+	if (!isConfirmation(entry)) return null;
 	const output = object(entry.output);
 	const before = output.outcome_before;
 	return before === 'uncertain' || before === 'failed'
@@ -93,7 +77,7 @@ export function stepSummary(
 	if (settled(state, entry)) return m.summary_overruled_settled();
 	if (entry.outcome === 'failed') return reasonsText(entry.reasons, entry.reason, labelled(lookup));
 	if (byPerson(entry)) {
-		return entry.model_version === 'imported' ? m.summary_imported() : m.summary_person();
+		return entry.model_version === WRITTEN_BY.imported ? m.summary_imported() : m.summary_person();
 	}
 	const output = object(entry.output);
 	const abstained = outputReasonText(output.abstained_reason, output.abstained, labelled(lookup));
@@ -136,29 +120,37 @@ export function stepSummary(
 	}
 }
 
-const NOT_LOOKED: Record<string, () => string> = {
-	off: m.summary_not_looked_off,
-	mail: m.summary_not_looked_mail,
-	migration: m.summary_not_looked_migration,
-	new_version: m.summary_not_looked_new_version,
-	part: m.summary_not_looked_part,
-	split: m.summary_not_looked_split
-};
-
 /** The separator sheets a stack was split at, and into how many parts; or why none were
  * looked for (a part of a stack, a new version, …); null where the entry does not say. */
 function separated(output: Json): string | null {
-	if (output.not_looked === 'too_long')
-		return m.summary_not_looked_too_long({ max: formatNumber(count(output.max)) });
-	if (typeof output.not_looked === 'string') return own(NOT_LOOKED, output.not_looked)?.() ?? null;
-	if (!Array.isArray(output.sheets)) return null;
-	if (output.sheets.length === 0) return m.summary_no_separator();
-	const found = summaryOfSheets(output.sheets.map(count));
-	const parts = count(output.parts);
-	if (parts === 0) return found;
-	const made =
-		parts === 1 ? m.summary_parts_one() : m.summary_parts({ count: formatNumber(parts) });
-	return m.summary_sheets_parts({ sheets: found, parts: made });
+	const separation = separationOf(output);
+	switch (separation?.kind) {
+		case undefined:
+			return null;
+		case 'off':
+			return m.summary_not_looked_off();
+		case 'mail':
+			return m.summary_not_looked_mail();
+		case 'migration':
+			return m.summary_not_looked_migration();
+		case 'new_version':
+			return m.summary_not_looked_new_version();
+		case 'part':
+			return m.summary_not_looked_part();
+		case 'split':
+			return m.summary_not_looked_split();
+		case 'too_long':
+			return m.summary_not_looked_too_long({ max: formatNumber(separation.max) });
+		case 'looked': {
+			const { sheets, parts } = separation;
+			if (sheets.length === 0) return m.summary_no_separator();
+			const found = summaryOfSheets(sheets);
+			if (parts === 0) return found;
+			const made =
+				parts === 1 ? m.summary_parts_one() : m.summary_parts({ count: formatNumber(parts) });
+			return m.summary_sheets_parts({ sheets: found, parts: made });
+		}
+	}
 }
 
 /** The separator sheets on `sheets` (pages): "2 Trennblätter (S. 4 und 8)". */

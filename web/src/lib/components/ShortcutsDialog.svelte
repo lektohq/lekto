@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
 	import { page } from '$app/state';
-	import { BASE } from '#lib/base.ts';
+	import { PAGES, settingsHref } from '#lib/addresses.ts';
 	import KeyHint from '#lib/components/KeyHint.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
@@ -39,9 +39,10 @@
 
 	/** The areas of the page that is shown, by its path, and the list it is. */
 	function pageAreas(path: string): { areas: ShortcutArea[]; list: ShortcutPage | null } {
-		if (path === `${BASE}/documents`) return { areas: ['lists'], list: 'documents' };
-		if (path === `${BASE}/inbox`) return { areas: ['lists'], list: 'inbox' };
-		if (path.startsWith(`${BASE}/documents/`)) return { areas: ['document', 'viewer'], list: null };
+		if (path === PAGES.documents) return { areas: ['lists'], list: 'documents' };
+		if (path === PAGES.inbox) return { areas: ['lists'], list: 'inbox' };
+		if (path.startsWith(`${PAGES.documents}/`))
+			return { areas: ['document', 'viewer'], list: null };
 		return { areas: [], list: null };
 	}
 
@@ -141,7 +142,7 @@
 			<p class="min-w-0 flex-1 text-meta text-muted-foreground">
 				{session.characterKeys ? m.shortcuts_character_keys_on() : m.shortcuts_character_keys_off()}
 				<a
-					href="{BASE}/settings?tab=profile#shortcuts"
+					href="{settingsHref('profile')}#shortcuts"
 					class="text-primary underline-offset-4 hover:underline"
 					onclick={() => (shortcutsDialog.open = false)}
 				>

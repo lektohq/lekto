@@ -5,7 +5,7 @@
 #   deps            the locked dependencies in /opt/lekto/venv, no dev group
 #   app             deps + the Lekto package
 #   pnpm            the version of pnpm web/package.json names
-#   s6              s6-overlay, unpacked (version and checksums pinned below)
+#   s6              s6-overlay, unpacked (the version right below, its checksums at the stage)
 #   web             the web UI (web/), built once on the build machine: static files only
 #   dev             devcontainer: base + uv, Node.js, pnpm, Git
 #   runtime         the production image: base + s6-overlay + app + web UI +
@@ -22,6 +22,9 @@
 # and the configuration file it names.
 #
 # Why it is built so: `.knowledge/architecture/lekto-reasons-image.md`.
+
+# renovate: datasource=github-releases depName=just-containers/s6-overlay versioning=loose
+ARG S6_OVERLAY_VERSION=v3.2.3.2
 
 FROM node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS node
 FROM ghcr.io/astral-sh/uv:0.11.33@sha256:77280f2f771df71f90786c314fe1bbc1e023feac652969bbf139c280babf2eb7 AS uv
@@ -85,20 +88,24 @@ COPY backend/src ./src
 RUN uv sync --frozen --no-dev --no-editable
 
 # --- s6-overlay: process supervision, PID 1 of the runtime image --------------------------------
-# Pinned version; each archive is checked against its SHA-256 (from the release's .sha256 files).
+# The version stands at the top; each archive is checked against its SHA-256 (from the release's
+# .sha256 files), so a new version needs new sums.
 FROM scratch AS s6-noarch
+ARG S6_OVERLAY_VERSION
 ADD --checksum=sha256:5379750ed30a84bbd2e2dd74847ba6b5bd29cd0b2e3ea2ec58049b57eb2eda12 \
-    https://github.com/just-containers/s6-overlay/releases/download/v3.2.3.2/s6-overlay-noarch.tar.xz \
+    https://github.com/just-containers/s6-overlay/releases/download/${S6_OVERLAY_VERSION}/s6-overlay-noarch.tar.xz \
     /s6-overlay-noarch.tar.xz
 
 FROM scratch AS s6-amd64
+ARG S6_OVERLAY_VERSION
 ADD --checksum=sha256:e6befcc96a437a3831386ecfc51808c5d3e939dc5fe3c02ae9284599e8aa2408 \
-    https://github.com/just-containers/s6-overlay/releases/download/v3.2.3.2/s6-overlay-x86_64.tar.xz \
+    https://github.com/just-containers/s6-overlay/releases/download/${S6_OVERLAY_VERSION}/s6-overlay-x86_64.tar.xz \
     /s6-overlay-arch.tar.xz
 
 FROM scratch AS s6-arm64
+ARG S6_OVERLAY_VERSION
 ADD --checksum=sha256:b17f17a82e7a515c682a91edaf2ffdabb73f891981b6c1fd712115693a2f8b4c \
-    https://github.com/just-containers/s6-overlay/releases/download/v3.2.3.2/s6-overlay-aarch64.tar.xz \
+    https://github.com/just-containers/s6-overlay/releases/download/${S6_OVERLAY_VERSION}/s6-overlay-aarch64.tar.xz \
     /s6-overlay-arch.tar.xz
 
 # BuildKit sets TARGETARCH for every FROM line, without an ARG.

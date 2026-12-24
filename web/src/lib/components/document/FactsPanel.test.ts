@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { session } from '#lib/session.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
-import { calls, fakeApi } from '#lib/testing/api.ts';
+import { calls, fakeApi, sentTo } from '#lib/testing/api.ts';
 import { contactOf, lookupOf, tagOf } from '#lib/testing/master-data.ts';
 import type { Facts } from '#lib/facts.ts';
 import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
@@ -302,10 +302,8 @@ describe('FactsPanel', () => {
 		).toBe('document');
 		await user.click(within(form).getByRole('button', { name: m.facts_attach() }));
 		await waitFor(() => expect(onchanged).toHaveBeenCalled());
-		const [request] = fetchMock.mock.calls[0];
-		expect(calls(fetchMock)[0]).toBe(`POST /api/v1/contacts/${UTILITY}/identifiers`);
 		// The document it is attached from is spared from judging again: its reviewer decides it.
-		expect(await request.json()).toEqual({
+		expect(await sentTo(fetchMock, `POST /api/v1/contacts/${UTILITY}/identifiers`)).toEqual({
 			kind: 'customer_number',
 			value: '12345678',
 			from_document_id: 'doc-1'
@@ -351,8 +349,7 @@ describe('FactsPanel', () => {
 		await user.click(radios().find((radio) => radio.ariaLabel === 'Kranken')!);
 		await waitFor(() => expect(offered()).toEqual([]));
 		await user.click(screen.getByRole('button', { name: m.facts_attach() }));
-		const [request] = fetchMock.mock.calls[0];
-		expect(await request.json()).toEqual({
+		expect(await sentTo(fetchMock, `POST /api/v1/contacts/${UTILITY}/identifiers`)).toEqual({
 			kind: 'customer_number',
 			value: '12345678',
 			topic_id: 'p2',
@@ -376,7 +373,7 @@ describe('FactsPanel', () => {
 			props({ onchanged, facts: { ...FACTS, editable: true, numbers: [number, rejected] } })
 		);
 		const user = userEvent.setup();
-		const body = async (index: number) => fetchMock.mock.calls[index][0].json();
+		const sent = () => sentTo(fetchMock, 'POST /api/v1/documents/doc-1/facts/decisions');
 
 		// Its value corrected.
 		await user.click(
@@ -387,7 +384,7 @@ describe('FactsPanel', () => {
 		await user.type(value, '4712');
 		await user.click(screen.getByRole('button', { name: m.facts_decide_save() }));
 		await waitFor(() => expect(onchanged).toHaveBeenCalledTimes(1));
-		expect(await body(0)).toEqual({
+		expect(await sent()).toEqual({
 			at_contact: false,
 			action: 'correct',
 			kind: 'invoice_number',
@@ -403,14 +400,14 @@ describe('FactsPanel', () => {
 		expect(screen.queryByRole('button', { name: m.facts_decide_save() })).toBeNull();
 		await user.click(screen.getByRole('button', { name: m.facts_decide_restore() }));
 		await waitFor(() => expect(onchanged).toHaveBeenCalledTimes(2));
-		expect((await body(1)).action).toBe('withdraw');
+		expect((await sent()).action).toBe('withdraw');
 
 		// Added.
 		await user.click(screen.getByRole('button', { name: m.facts_add() }));
 		await user.type(screen.getByRole('textbox', { name: m.facts_decide_value() }), 'R-1001');
 		await user.click(screen.getByRole('button', { name: m.facts_add_save() }));
 		await waitFor(() => expect(onchanged).toHaveBeenCalledTimes(3));
-		expect(await body(2)).toEqual({
+		expect(await sent()).toEqual({
 			at_contact: false,
 			action: 'add',
 			kind: 'invoice_number',

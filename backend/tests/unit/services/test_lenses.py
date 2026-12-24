@@ -22,7 +22,7 @@ from lekto.core.domain.periods import Period
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role
-from lekto.core.services.lenses import MAX_LENSES, LensService
+from lekto.core.services.lenses import MAX_LENSES
 from tests.unit.services.support import World
 
 
@@ -92,8 +92,8 @@ async def test_a_relative_period_starts_from_the_day_in_the_zone_of_tz(world: Wo
     lens = await world.lenses.create(Actor(user.id), "This year", changes)
     world.clock.set(datetime(2026, 12, 31, 23, 30, tzinfo=UTC))
     for zone, year in ((UTC_ZONE, 2026), (ZoneInfo("Europe/Berlin"), 2027)):
-        service = LensService(world.uow, world.clock, zone=zone)
-        assert service.documents_of(lens).document_dates == Period.year(year)
+        lenses = world.wired(settings={"zone": zone}).lenses
+        assert lenses.documents_of(lens).document_dates == Period.year(year)
 
 
 async def test_what_is_gone_is_left_out(world: World) -> None:

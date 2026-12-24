@@ -4,7 +4,7 @@ directions, and what a person decided stays.
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services-judging.md`."""
 
 from dataclasses import replace
-from datetime import date, timedelta
+from datetime import date
 from typing import Any
 
 import pytest
@@ -19,27 +19,25 @@ from lekto.core.domain.document_facts import (
 )
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import ConcurrencyError
-from lekto.core.domain.events import DocumentUpdated
 from lekto.core.domain.fields import FieldDefinition, FieldType
-from lekto.core.domain.first_runs import RELATIONS
 from lekto.core.domain.identifiers import IdentifierKind
-from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId
+from lekto.core.domain.ids import ContactId, DocumentTypeId
 from lekto.core.domain.jobs import JobStatus
 from lekto.core.domain.periods import Period
-from lekto.core.domain.pipeline import Node, NodeResult, NodeRun, Outcome
+from lekto.core.domain.pipeline import Node, NodeResult, Outcome
 from lekto.core.domain.relations import Relation, RelationOrigin, RelationState
 from lekto.core.domain.rights import Actor
-from lekto.core.domain.rules import AddTags, Condition, ConditionField, Operator
-from lekto.core.services import pipeline as pipeline_module
-from lekto.core.services import relating
+from lekto.core.domain.rules import AddTags, ConditionField, Operator
+from lekto.core.services import _aside, relating
 from lekto.core.services import relation_sources as relating_sources
 from lekto.core.services._jobs import document_payload
 from lekto.core.services.classification.signals import FactsSignal
-from lekto.core.services.relating import RELATE, RELATE_JOB, queue_relate, relate
+from lekto.core.services.relating import RELATE, RELATE_JOB, Relating, queue_relate, relate
 from lekto.core.services.relation_sources import base as relation_base
-from lekto.core.services.relations import RELATIONS_LOCK, RelationService, find_pair
+from lekto.core.services.relations import RELATIONS_LOCK, find_pair
 from tests import builders
-from tests.unit.services.rules_support import Classifies, definition, rule_world
+from tests.conditions import cond, definition
+from tests.unit.services.rules_support import Classifies, rule_world
 from tests.unit.services.support import StoredScene, World
 
 K = IdentifierKind
@@ -90,16 +88,29 @@ class Scene(StoredScene):
             await uow.document_facts.replace_found(document.id, [_fact(*item) for item in facts])
             await uow.commit()
 
-    async def relate(self, document: Document) -> list[Relation]:
+    async def change(self, document: Document, **changes: Any) -> None:
+        """Change the document as a person would, without what follows from it."""
+        document.apply_changes(DocumentChanges(**changes), {}, NOW)
+        async with self.world.uow() as uow:
+            await uow.documents.update(document)
+            await uow.commit()
+
+    async def relating(self, document: Document) -> Relating:
+        """Look for the document's relations; everything that changed."""
         async with self.world.uow() as uow:
             await uow.lock(RELATIONS_LOCK)
             related = await relate(uow, document, NOW, zone=self.world.zone)
             await uow.commit()
-        return list(related.made)
+        return related
 
-    async def relations(self, document: Document) -> list[Relation]:
-        async with self.world.uow() as uow:
-            return await uow.document_relations.of_document(document.id)
+    async def relate(self, document: Document) -> list[Relation]:
+        """Look for the document's relations; those that are new."""
+        return list((await self.relating(document)).made)
+
+    async def period(self) -> FieldDefinition:
+        field = builders.field("Bezugszeitraum", FieldType.PERIOD)
+        await self.world.add(field)
+        return field
 
 
 THIRD = Holder(HolderKind.THIRD_PARTY, HolderSource.RULE)
@@ -201,7 +212,9 @@ async def test_a_debt_collector_s_reminder_suggests_the_invoice_of_another_conta
     assert pairs(await s.relate(invoice)) == {(reminder.id, invoice.id, RelationState.SUGGESTED)}
     # Both ends looked: it stays a suggestion.
     assert await s.relate(reminder) == []
-    assert pairs(await s.relations(invoice)) == {(reminder.id, invoice.id, RelationState.SUGGESTED)}
+    assert pairs(await world.relations_of(invoice)) == {
+        (reminder.id, invoice.id, RelationState.SUGGESTED)
+    }
 
 
 @pytest.mark.parametrize("short", [True, False], ids=["short number", "two owners"])
@@ -268,10 +281,7 @@ async def test_an_older_letter_starts_the_matter_anew(world: World) -> None:
         await uow.document_relations.put(replace(known, decided_by=s.owner.id, decided_at=NOW))
         await uow.commit()
     first = await s.document(contact=insurer, dated=date(2026, 3, 2), facts=claim)
-    async with world.uow() as uow:
-        await uow.lock(RELATIONS_LOCK)
-        related = await relate(uow, first, NOW, zone=world.zone)
-        await uow.commit()
+    related = await s.relating(first)
     assert pairs(list(related.made)) == {
         (second.id, first.id, RelationState.SET),
         (third.id, first.id, RelationState.SET),
@@ -279,8 +289,8 @@ async def test_an_older_letter_starts_the_matter_anew(world: World) -> None:
     }
     assert pairs(list(related.taken_over)) == {(third.id, second.id, RelationState.SET)}
     assert related.dropped == ()
-    assert pairs(await s.relations(third)) == {(third.id, first.id, RelationState.SET)}
-    assert (fourth.id, second.id, RelationState.SET) in pairs(await s.relations(fourth))
+    assert pairs(await world.relations_of(third)) == {(third.id, first.id, RelationState.SET)}
+    assert (fourth.id, second.id, RelationState.SET) in pairs(await world.relations_of(fourth))
 
 
 async def test_a_first_letter_dated_later_hands_the_matter_on(world: World) -> None:
@@ -294,14 +304,10 @@ async def test_a_first_letter_dated_later_hands_the_matter_on(world: World) -> N
     third = await s.document(contact=insurer, dated=date(2026, 5, 4), facts=claim)
     await s.relate(second)
     await s.relate(third)
-    first.apply_changes(DocumentChanges(document_date=date(2026, 7, 1)), {}, NOW)
-    async with world.uow() as uow:
-        await uow.documents.update(first)
-        await uow.lock(RELATIONS_LOCK)
-        related = await relate(uow, first, NOW, zone=world.zone)
-        await uow.commit()
+    await s.change(first, document_date=date(2026, 7, 1))
+    related = await s.relating(first)
     assert pairs(list(related.dropped)) == {(third.id, first.id, RelationState.SET)}
-    queued = [job.payload for job in world.database.jobs.values() if job.kind == RELATE_JOB]
+    queued = [job.payload for job in world.jobs_of(RELATE_JOB)]
     assert queued == [document_payload(third.id)]
     assert pairs(await s.relate(third)) == {(third.id, second.id, RelationState.SET)}
 
@@ -356,8 +362,8 @@ async def test_starting_a_matter_anew_keeps_what_another_source_finds(world: Wor
     async with world.uow() as uow:
         result = await relating.RelateResult(world.zone).apply(uow, first, NOW)
         await uow.commit()
-    assert pairs(await s.relations(third)) == {(third.id, first.id, RelationState.SET)}
-    assert (fourth.id, second.id, RelationState.SET) in pairs(await s.relations(fourth))
+    assert pairs(await world.relations_of(third)) == {(third.id, first.id, RelationState.SET)}
+    assert (fourth.id, second.id, RelationState.SET) in pairs(await world.relations_of(fourth))
     assert RELATED_DROPPED not in (result.output or {})
 
 
@@ -421,10 +427,7 @@ async def test_a_pay_slip_refers_to_the_contract_in_force_on_its_date(world: Wor
     amendment = await s.document(
         contact=employer, kind=contract_type, dated=date(2027, 2, 1), facts=mine
     )
-    async with world.uow() as uow:
-        await uow.lock(RELATIONS_LOCK)
-        related = await relate(uow, amendment, NOW, zone=world.zone)
-        await uow.commit()
+    related = await s.relating(amendment)
     assert pairs(list(related.made)) == {
         (slips[1].id, amendment.id, RelationState.SET),
         (slips[2].id, amendment.id, RelationState.SET),
@@ -434,8 +437,12 @@ async def test_a_pay_slip_refers_to_the_contract_in_force_on_its_date(world: Wor
         (slips[1].id, contract.id, RelationState.SET),
         (slips[2].id, contract.id, RelationState.SET),
     }
-    assert pairs(await s.relations(slips[0])) == {(slips[0].id, contract.id, RelationState.SET)}
-    assert pairs(await s.relations(slips[2])) == {(slips[2].id, amendment.id, RelationState.SET)}
+    assert pairs(await world.relations_of(slips[0])) == {
+        (slips[0].id, contract.id, RelationState.SET)
+    }
+    assert pairs(await world.relations_of(slips[2])) == {
+        (slips[2].id, amendment.id, RelationState.SET)
+    }
 
 
 async def test_without_a_shared_number_the_only_target_is_set_and_one_of_several_suggested(
@@ -507,10 +514,7 @@ async def test_a_document_of_another_type_and_the_same_period_is_a_companion(
     employer = await s.contact("Arbeitgeber")
     payslip = await s.document_type("Lohnabrechnung")
     sheet = await s.document_type("Zeitnachweis")
-    period = FieldDefinition.create(name="Zeitraum", data_type=FieldType.PERIOD, now=NOW)
-    async with world.uow() as uow:
-        await uow.fields.add(period)
-        await uow.commit()
+    period = await s.period()
     march = Period(date(2027, 3, 1), date(2027, 3, 31))
     times = await s.document(
         contact=employer, kind=sheet, dated=date(2027, 4, 2), fields=((period, march),)
@@ -540,10 +544,7 @@ async def test_a_correction_refers_to_the_original_of_the_same_period(world: Wor
     s = await Scene.of(world)
     employer = await s.contact("Arbeitgeber")
     payslip = await s.document_type("Lohnabrechnung")
-    period = FieldDefinition.create(name="Bezugszeitraum", data_type=FieldType.PERIOD, now=NOW)
-    async with world.uow() as uow:
-        await uow.fields.add(period)
-        await uow.commit()
+    period = await s.period()
     september = Period(date(2026, 9, 1), date(2026, 9, 30))
     original = await s.document(
         contact=employer, kind=payslip, dated=date(2026, 9, 30), fields=((period, september),)
@@ -587,10 +588,7 @@ async def test_a_third_party_s_numbers_keep_no_documents_apart(world: World) -> 
     s = await Scene.of(world)
     bank = await s.contact("Musterbank")
     statement = await s.document_type("Kontoauszug")
-    period = FieldDefinition.create(name="Zeitraum", data_type=FieldType.PERIOD, now=NOW)
-    async with world.uow() as uow:
-        await uow.fields.add(period)
-        await uow.commit()
+    period = await s.period()
     march = Period(date(2027, 3, 1), date(2027, 3, 31))
     original = await s.document(
         contact=bank,
@@ -632,11 +630,9 @@ async def test_what_a_person_decided_stays(world: World) -> None:
         contact=shop, dated=date(2026, 6, 10), facts=((K.INVOICE_NUMBER, "R1001"),)
     )
     await s.relate(reminder)
-    await RelationService(world.uow, world.clock, zone=world.zone).unrelate(
-        Actor(s.owner.id), reminder.id, invoice.id
-    )
+    await world.relations.unrelate(Actor(s.owner.id), reminder.id, invoice.id)
     assert await s.relate(reminder) == []
-    (kept,) = await s.relations(invoice)
+    (kept,) = await world.relations_of(invoice)
     assert kept.state is RelationState.REJECTED
 
 
@@ -654,14 +650,10 @@ async def test_what_a_person_decided_stays_without_its_decider(world: World) -> 
     async with world.uow() as uow:
         await uow.document_relations.put(accepted)
         await uow.commit()
-    reminder.apply_changes(DocumentChanges(contact_id=other), {}, NOW)
-    async with world.uow() as uow:
-        await uow.documents.update(reminder)
-        await uow.lock(RELATIONS_LOCK)
-        related = await relate(uow, reminder, NOW, zone=world.zone)
-        await uow.commit()
+    await s.change(reminder, contact_id=other)
+    related = await s.relating(reminder)
     assert related.dropped == ()
-    assert await s.relations(reminder) == [accepted]
+    assert await world.relations_of(reminder) == [accepted]
 
 
 async def test_the_node_relates_a_reminder_on_arrival(world: World) -> None:
@@ -671,8 +663,7 @@ async def test_the_node_relates_a_reminder_on_arrival(world: World) -> None:
     facts = FactsSignal(world.uow, world.object_store)
     invoice = await r.arrive(owner, text="Rechnungsnummer: VB-889911", facts=facts)
     reminder = await r.arrive(owner, text="Ihre Rechnung Nr. VB-889911 ist offen.", facts=facts)
-    async with world.uow() as uow:
-        (relation,) = await uow.document_relations.of_document(invoice.id)
+    (relation,) = await world.relations_of(invoice)
     # Neither has a contact: only a suggestion.
     assert (relation.newer, relation.older) == (reminder.id, invoice.id)
     assert relation.state is RelationState.SUGGESTED
@@ -687,7 +678,7 @@ async def test_the_node_relates_a_reminder_on_arrival(world: World) -> None:
         }
     ]
     # The node tells both documents.
-    assert told(world) == {(reminder.id, invoice.id), (invoice.id, reminder.id)}
+    assert world.relations_told() == {(reminder.id, invoice.id), (invoice.id, reminder.id)}
     pipeline = r.pipeline(facts=facts)
     assert await pipeline.request_relations() == 2
     assert await world.drain(pipeline) == 2
@@ -711,29 +702,18 @@ async def test_the_run_over_the_stock_tells_nobody(world: World) -> None:
     before = await forget()
     assert await pipeline.request_relations() == 2
     await world.drain(pipeline)
-    assert len(await stored_relations(world, reminder)) == 1
-    assert told(world, since=before) == set()
+    assert len(await world.relations_of(reminder)) == 1
+    assert world.relations_told(since=before) == set()
 
     before = await forget()
     async with world.uow() as uow:
         await queue_relate(uow, reminder.id, NOW)
         await uow.commit()
     await world.drain(pipeline)
-    assert told(world, since=before) == {(reminder.id, invoice.id), (invoice.id, reminder.id)}
-
-
-def told(world: World, since: int = 0) -> set[tuple[DocumentId, DocumentId | None]]:
-    """The documents told of a relation since the `since`-th event, each with the other."""
-    return {
-        (event.document_id, event.related)
-        for event in world.events()[since:]
-        if isinstance(event, DocumentUpdated) and event.fields == (RELATIONS,)
+    assert world.relations_told(since=before) == {
+        (reminder.id, invoice.id),
+        (invoice.id, reminder.id),
     }
-
-
-async def stored_relations(world: World, document: Document) -> list[Relation]:
-    async with world.uow() as uow:
-        return list(await uow.document_relations.of_document(document.id))
 
 
 async def test_the_rules_of_the_run_see_the_relation(world: World) -> None:
@@ -743,7 +723,7 @@ async def test_the_rules_of_the_run_see_the_relation(world: World) -> None:
     shop = await r.contact("Versandhaus")
     invoice_type = await world.master_data.create_document_type(Actor(r.admin.id), "Rechnung")
     reminder_tag = await r.tag("Mahnung")
-    refers = Condition(field=ConditionField.RELATION, op=Operator.IS, value=str(invoice_type.id))
+    refers = cond(ConditionField.RELATION, Operator.IS, str(invoice_type.id))
     await r.personal_rule(
         owner, definition("Mahnungen", refers, AddTags(frozenset({reminder_tag.id})))
     )
@@ -773,14 +753,10 @@ async def test_a_relation_lekto_made_goes_when_no_source_finds_it_any_more(world
         contact=shop, dated=date(2026, 6, 10), facts=((K.INVOICE_NUMBER, "R1001"),)
     )
     assert len(await s.relate(reminder)) == 1
-    reminder.apply_changes(DocumentChanges(contact_id=other), {}, NOW)
-    async with world.uow() as uow:
-        await uow.documents.update(reminder)
-        await uow.lock(RELATIONS_LOCK)
-        related = await relate(uow, reminder, NOW, zone=world.zone)
-        await uow.commit()
+    await s.change(reminder, contact_id=other)
+    related = await s.relating(reminder)
     assert (related.made, len(related.dropped)) == ((), 1)
-    assert await s.relations(reminder) == []
+    assert await world.relations_of(reminder) == []
 
 
 async def test_a_relation_with_a_document_in_the_trash_stays(world: World) -> None:
@@ -798,15 +774,15 @@ async def test_a_relation_with_a_document_in_the_trash_stays(world: World) -> No
         (reminder.id, invoice.id, RelationState.SET),
         (last.id, invoice.id, RelationState.SET),
     }
-    assert pairs(await s.relations(invoice)) == expected
+    assert pairs(await world.relations_of(invoice)) == expected
 
     await world.documents.delete(Actor(s.owner.id), invoice.id)
     await s.relate(reminder)  # the first of the matter now: it takes the last one over
     await s.relate(last)
-    assert pairs(await s.relations(invoice)) == expected  # shown dimmed, "in the trash"
+    assert pairs(await world.relations_of(invoice)) == expected  # shown dimmed, "in the trash"
     await world.trash.restore(Actor(s.owner.id), invoice.id)
 
-    assert pairs(await s.relations(invoice)) == expected
+    assert pairs(await world.relations_of(invoice)) == expected
 
 
 async def test_a_suggestion_without_a_contact_stays_when_the_other_end_looks_again(
@@ -822,12 +798,9 @@ async def test_a_suggestion_without_a_contact_stays_when_the_other_end_looks_aga
     reminder = await s.document(dated=date(2026, 6, 10), facts=((K.INVOICE_NUMBER, "R1001"),))
     suggested = {(reminder.id, invoice.id, RelationState.SUGGESTED)}
     assert pairs(await s.relate(reminder)) == suggested
-    async with world.uow() as uow:
-        await uow.lock(RELATIONS_LOCK)
-        related = await relate(uow, invoice, NOW, zone=world.zone)
-        await uow.commit()
+    related = await s.relating(invoice)
     assert (related.made, related.dropped) == ((), ())
-    assert pairs(await s.relations(invoice)) == suggested
+    assert pairs(await world.relations_of(invoice)) == suggested
 
 
 async def test_two_relation_targets_are_not_related_by_a_customer_number(world: World) -> None:
@@ -872,10 +845,7 @@ async def test_two_people_s_payslips_by_their_tax_ids(world: World) -> None:
     s = await Scene.of(world)
     employer = await s.contact("Arbeitgeber")
     payslip = await s.document_type("Lohnabrechnung")
-    period = FieldDefinition.create(name="Bezugszeitraum", data_type=FieldType.PERIOD, now=NOW)
-    async with world.uow() as uow:
-        await uow.fields.add(period)
-        await uow.commit()
+    period = await s.period()
     may = Period(date(2026, 5, 1), date(2026, 5, 31))
     await s.document(
         contact=employer,
@@ -900,7 +870,7 @@ async def test_a_rule_sees_only_relations_its_author_may_read(world: World) -> N
     owner, other = await world.user(), await world.user()
     invoice_type = await world.master_data.create_document_type(Actor(r.admin.id), "Rechnung")
     tag = await r.tag("Mahnung")
-    refers = Condition(field=ConditionField.RELATION, op=Operator.IS, value=str(invoice_type.id))
+    refers = cond(ConditionField.RELATION, Operator.IS, str(invoice_type.id))
     await r.personal_rule(owner, definition("Mahnungen", refers, AddTags(frozenset({tag.id}))))
     shop = await r.contact("Versandhaus")
     facts = FactsSignal(world.uow, world.object_store)
@@ -942,17 +912,13 @@ async def test_the_log_names_no_removed_relation_to_a_document_the_reader_does_n
         for document in (reminder, visible, hidden):
             await uow.documents.add(document)
         await uow.processing_log.append(
-            NodeRun(
-                document_id=reminder.id,
-                node=Node.RELATE,
-                run=1,
-                result=NodeResult(
+            builders.node_run(
+                reminder,
+                Node.RELATE,
+                NodeResult(
                     outcome=Outcome.OK,
                     output={"relations": [], "dropped": [removed(visible), removed(hidden)]},
                 ),
-                pipeline_version="1",
-                started_at=NOW,
-                duration=timedelta(seconds=1),
             )
         )
         await uow.commit()
@@ -983,9 +949,9 @@ async def test_a_conflict_while_relating_aside_is_tried_again(
             raise conflicts.pop()
         return await relate(*args, **named)
 
-    monkeypatch.setattr(pipeline_module, "relate", relating)
+    monkeypatch.setattr(_aside, "relate", relating)
     await world.drain(pipeline)
     assert not conflicts
-    assert len(await stored_relations(world, reminder)) == 1
-    relate_jobs = [job for job in world.database.jobs.values() if job.kind == RELATE_JOB]
+    assert len(await world.relations_of(reminder)) == 1
+    relate_jobs = world.jobs_of(RELATE_JOB)
     assert relate_jobs and all(job.status is JobStatus.DONE for job in relate_jobs)

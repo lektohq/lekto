@@ -1,13 +1,11 @@
-import { render, screen, waitFor, within } from '@testing-library/svelte';
+import { screen, waitFor, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
-import { NO_FILTERS, yearPeriod, type Filters } from '#lib/filters.ts';
+import { describe, expect, it } from 'vitest';
+import { NO_FILTERS, yearPeriod } from '#lib/filters.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { fakeApi } from '#lib/testing/api.ts';
-import { lookupOf } from '#lib/testing/master-data.ts';
+import { fieldOf, lookupOf } from '#lib/testing/master-data.ts';
 import { coarsePointer } from '#lib/touch.svelte.ts';
-import { dialog, facets, lookup, panel } from '#lib/testing/filter-bar.ts';
-import FilterPanel from './FilterPanel.svelte';
+import { dialog, panel, sealing, withCounter } from '#lib/testing/filter-bar.ts';
 
 describe('FilterSearch', () => {
 	const field = () => screen.getByRole('combobox', { name: m.filter_search() });
@@ -34,7 +32,7 @@ describe('FilterSearch', () => {
 
 	it('takes the marked match with Enter, the arrows moving the mark', async () => {
 		const user = userEvent.setup();
-		const onchange = panel();
+		const { onchange } = panel();
 		await user.type(field(), 'o');
 		const options = screen.getAllByRole('option');
 		expect(options[0].getAttribute('aria-selected')).toBe('true');
@@ -47,7 +45,7 @@ describe('FilterSearch', () => {
 
 	it('chooses a group, a year or lets a chosen value go', async () => {
 		const user = userEvent.setup();
-		const onchange = panel({ ...NO_FILTERS, contacts: ['nord'] });
+		const { onchange } = panel({ ...NO_FILTERS, contacts: ['nord'] });
 		await user.type(field(), 'versor{Enter}');
 		expect(onchange).toHaveBeenLastCalledWith({
 			...NO_FILTERS,
@@ -72,31 +70,11 @@ describe('FilterSearch', () => {
 
 	it('takes a field as a condition, and lets the field of an older address go', async () => {
 		const user = userEvent.setup();
-		const sealed: unknown[] = [];
-		vi.stubGlobal(
-			'fetch',
-			fakeApi({
-				'POST /api/v1/documents/conditions': async (request) => {
-					const { conditions } = (await request.json()) as { conditions: unknown };
-					sealed.push(conditions);
-					return { ref: `r${sealed.length}`, conditions };
-				}
-			})
-		);
-		const fields = lookupOf({
-			fields: [
-				{ id: 'f1', name: 'Bezugszeitraum', data_type: 'period' },
-				{ id: 'f2', name: 'Zähler', data_type: 'text' }
-			]
-		}).fields;
-		const onchange = vi.fn<(filters: Filters) => void>();
+		const sealed = sealing();
+		const period = fieldOf({ id: 'f1', name: 'Bezugszeitraum', data_type: 'period' });
 		const filters = { ...NO_FILTERS, field: 'f1', fieldFrom: '2026-07-01', fieldTo: '2026-09-30' };
-		render(FilterPanel, {
-			filters,
-			lookup: { ...lookup, fields },
-			facets,
-			showCounts: true,
-			onchange
+		const { onchange } = panel(filters, true, {
+			lookup: { ...withCounter, fields: [period, ...withCounter.fields] }
 		});
 		// A field found: the documents with a value for it, by the reference of the conditions.
 		await user.type(field(), 'zähler{Enter}');
@@ -113,17 +91,13 @@ describe('FilterSearch', () => {
 
 	it('finds every word in any order, and marks each as it is written', async () => {
 		const user = userEvent.setup();
-		render(FilterPanel, {
-			filters: NO_FILTERS,
+		panel(NO_FILTERS, true, {
 			lookup: lookupOf({
 				contacts: [
 					{ id: 'c1', name: 'Muster Bäckerei', group_ids: [] },
 					{ id: 'c2', name: 'İstanbul Muster', group_ids: [] }
 				]
-			}),
-			facets,
-			showCounts: true,
-			onchange: vi.fn()
+			})
 		});
 		// As every other search of the browser, the dialog of the same bar too.
 		await user.type(field(), 'bäckerei muster');
@@ -139,27 +113,20 @@ describe('FilterSearch', () => {
 
 	it('shows two values of one name, each to choose', async () => {
 		const user = userEvent.setup();
-		const onchange = vi.fn<(filters: Filters) => void>();
 		const twins = lookupOf({
 			contacts: [
 				{ id: 'c1', name: 'Muster Bank', group_ids: [] },
 				{ id: 'c2', name: 'Muster Bank', group_ids: [] }
 			]
 		});
-		const shown = render(FilterPanel, {
-			filters: NO_FILTERS,
-			lookup: twins,
-			facets,
-			showCounts: false,
-			onchange
-		});
+		const { onchange, rerender } = panel(NO_FILTERS, false, { lookup: twins });
 		await user.type(field(), 'bank');
 		const options = screen.getAllByRole('option', { name: /Muster Bank/ });
 		expect(options).toHaveLength(2);
 		await user.click(options[1]);
 		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, contacts: ['c2'] });
 		// Both stand as chips of their row, each to let go of on its own.
-		await shown.rerender({ filters: { ...NO_FILTERS, contacts: ['c1', 'c2'] } });
+		await rerender({ filters: { ...NO_FILTERS, contacts: ['c1', 'c2'] } });
 		const remove = within(screen.getByRole('group', { name: m.facet_contact() })).getAllByRole(
 			'button',
 			{ name: m.filter_remove({ name: 'Muster Bank' }) }

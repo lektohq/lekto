@@ -10,12 +10,12 @@ from pydantic import BaseModel, Field
 from lekto.adapters.inbound.limits import in_words
 from lekto.adapters.inbound.rest.auth import (
     ANY,
+    MASTER_DATA_AREA,
     PROTECTED,
     READS,
     Authenticated,
     CurrentUser,
     MarkedRoute,
-    area,
     right,
 )
 from lekto.adapters.inbound.rest.context import ApiContext, Context
@@ -40,11 +40,10 @@ from lekto.core.domain.identifiers import (
     normalise_identifier,
 )
 from lekto.core.domain.open_identifiers import OpenSource
-from lekto.core.domain.rights import Actor, TokenRight
+from lekto.core.domain.rights import Actor
 from lekto.core.ports.repository import PAGE_LIMIT, PAGE_SIZE
 from lekto.core.services.places import PLACES
 
-MASTER_DATA_AREA = area(TokenRight.MASTER_DATA_READ, TokenRight.MASTER_DATA_WRITE)
 router = APIRouter(
     route_class=MASTER_DATA_AREA,
     prefix="/identifiers/open",
@@ -81,7 +80,7 @@ class _Listing:
         self.offset, self.limit = offset, limit
 
     async def page(self, user: Actor, context: ApiContext, words: str | None) -> OpenPageOut:
-        page = await context.open_identifiers.page(
+        page = await context.services.open_identifiers.page(
             user,
             source=self.source,
             kind=self.kind,
@@ -133,7 +132,7 @@ async def search_open_identifiers(
     responses=problem_responses(401, 403),
 )
 async def open_summary(user: CurrentUser, context: Context) -> OpenCountsOut:
-    return OpenCountsOut.of(await context.open_identifiers.summary(user))
+    return OpenCountsOut.of(await context.services.open_identifiers.summary(user))
 
 
 @router.get(
@@ -155,7 +154,9 @@ async def open_detail(
     ref: Annotated[str, Path(max_length=MAX_REF)],
 ) -> OpenDetailOut:
     value = opened(context.refs, kind, ref)
-    return OpenDetailOut.of(await context.open_identifiers.detail(user, kind, value), context.refs)
+    return OpenDetailOut.of(
+        await context.services.open_identifiers.detail(user, kind, value), context.refs
+    )
 
 
 @router.post(
@@ -177,7 +178,7 @@ async def open_detail(
 async def decide_open(
     body: OpenDecisionsIn, principal: Authenticated, context: Context
 ) -> list[OutcomeOut]:
-    outcomes = await context.open_identifiers.decide(
+    outcomes = await context.services.open_identifiers.decide(
         principal.actor,
         [item.decision() for item in body.decisions],
     )
@@ -197,7 +198,7 @@ async def decide_open(
     responses=problem_responses(401, 403),
 )
 async def confirm_recommended(principal: Authenticated, context: Context) -> list[OutcomeOut]:
-    outcomes = await context.open_identifiers.confirm_recommended(principal.actor)
+    outcomes = await context.services.open_identifiers.confirm_recommended(principal.actor)
     return [OutcomeOut.of(outcome) for outcome in outcomes]
 
 
@@ -225,7 +226,7 @@ refs_router = APIRouter(
     responses=problem_responses(401, 403, 422),
 )
 async def make_ref(body: RefIn, user: CurrentUser, context: Context) -> RefOut:
-    await context.documents.check_referable(user, body.kind)
+    await context.services.documents.check_referable(user, body.kind)
     value = normalise_identifier(body.kind, body.value)
     return RefOut(kind=body.kind, value=value, ref=seal(context.refs, body.kind, value))
 
@@ -250,7 +251,9 @@ async def read_ref(
     user: CurrentUser,
     context: Context,
 ) -> RefOut:
-    value = await context.documents.check_known(user, kind, lambda: opened(context.refs, kind, ref))
+    value = await context.services.documents.check_known(
+        user, kind, lambda: opened(context.refs, kind, ref)
+    )
     return RefOut(kind=kind, value=value, ref=ref)
 
 
@@ -283,7 +286,7 @@ async def identifier_places(
     context: Context,
 ) -> PlacesOut:
     value = opened(context.refs, kind, ref)
-    places = await context.documents.identifier_places(user, kind, value)
+    places = await context.services.documents.identifier_places(user, kind, value)
     return PlacesOut(places=[PlaceOut.of(place) for place in places])
 
 

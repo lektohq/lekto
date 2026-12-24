@@ -3,26 +3,25 @@ server (`.knowledge/decisions/2026-11-01-mcp.md`, decisions 1 and 7)."""
 
 from dataclasses import replace
 from datetime import date
-from typing import Annotated, Literal, get_args
+from typing import Annotated
 
 from mcp.server.mcpserver import Context
 from pydantic import BaseModel, Field
 
 from lekto.adapters.inbound.context import ApiContext
 from lekto.adapters.inbound.lanes import LANES, LaneFilter
-from lekto.adapters.inbound.mcp.names import Names, find
+from lekto.adapters.inbound.mcp.names import FiledDocument, Names, find
 from lekto.adapters.inbound.mcp.output import compact
 from lekto.adapters.inbound.mcp.registry import Tools, principal_of
 from lekto.adapters.inbound.schemas import MAX_POSITION, FieldJson, field_json
-from lekto.adapters.inbound.states import HiddenFilter
 from lekto.core.domain.aggregates import Aggregate, FieldSum, GroupBy, GroupKey
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.fields import SUMMED_TYPES, decimal_text
-from lekto.core.domain.ids import FieldId, LensId, short_id
-from lekto.core.domain.lenses import MAX_FILTER_VALUES, MAX_QUERY_LENGTH
+from lekto.core.domain.ids import FieldId, LensId
+from lekto.core.domain.lenses import MAX_FILTER_VALUES, MAX_QUERY_LENGTH, HiddenFilter
 from lekto.core.domain.periods import Period
 from lekto.core.domain.rights import Actor, TokenRight
-from lekto.core.ports.repository import DocumentFilter, DocumentOrder, SortKey, each_tag
+from lekto.core.ports.repository import DocumentFilter, DocumentOrder, SortKey
 
 MAX_SHOWN_FIELDS = 10
 """Fields a listing shows at most (`fields`)."""
@@ -30,25 +29,11 @@ LIST_SIZE = 20
 """Documents one list returns unless the client asks for more."""
 LIST_MAX = 50
 
-type LaneName = Literal["green", "yellow", "red", "processing"]
-type GroupName = Literal["year", "month", "contact", "document_type", "topic", "tag"]
-
-if set(get_args(LaneName.__value__)) != {lane.value for lane in LaneFilter}:
-    raise RuntimeError("LaneName must name every LaneFilter")  # one lane more reaches both
-
 
 _CREATED = DocumentOrder(SortKey.CREATED)
 
 
-class ListItem(BaseModel):
-    id: str
-    title: str
-    lane: str | None
-    contact: str | None
-    document_type: str | None
-    topic: str | None
-    tags: list[str]
-    document_date: date | None
+class ListItem(FiledDocument):
     hidden: bool | None  # only true
     fields: dict[str, FieldJson]
 
@@ -93,7 +78,7 @@ def add_listing_tools(tools: Tools, context: ApiContext) -> None:
         document_type: str | None = None,
         tags: Annotated[list[str] | None, Field(max_length=MAX_FILTER_VALUES)] = None,
         topics: Annotated[list[str] | None, Field(max_length=MAX_FILTER_VALUES)] = None,
-        lane: LaneName | None = None,
+        lane: LaneFilter | None = None,
         document_date_from: date | None = None,
         document_date_to: date | None = None,
         query: Annotated[str | None, Field(min_length=1, max_length=MAX_QUERY_LENGTH)] = None,
@@ -101,7 +86,7 @@ def add_listing_tools(tools: Tools, context: ApiContext) -> None:
         hidden: HiddenFilter | None = None,
         expired: bool | None = None,
         resubmission: bool | None = None,
-        group_by: GroupName | None = None,
+        group_by: GroupBy | None = None,
         sum: str | None = None,
         fields: Annotated[list[str] | None, Field(max_length=MAX_SHOWN_FIELDS)] = None,
         limit: Annotated[int, Field(ge=1, le=LIST_MAX)] = LIST_SIZE,
@@ -110,17 +95,11 @@ def add_listing_tools(tools: Tools, context: ApiContext) -> None:
         user = principal_of(ctx).actor
         names = await Names.load(context, user)
         filter, words = await _lens(context, user, lens)
-        if contact is not None:
-            filter = replace(filter, contacts=frozenset({names.find_contact(contact)}))
-        if document_type is not None:
-            chosen = frozenset({names.find_document_type(document_type)})
-            filter = replace(filter, document_types=chosen)
-        if tags:
-            filter = replace(filter, tags=each_tag(names.find_tag(t) for t in tags))
-        if topics:
-            filter = replace(filter, topics=frozenset(names.find_topic(t) for t in topics))
+        filter = names.narrowed(
+            filter, contact=contact, document_type=document_type, tags=tags, topics=topics
+        )
         if lane is not None:
-            filter = replace(filter, lanes=frozenset({LANES[LaneFilter(lane)]}))
+            filter = replace(filter, lanes=frozenset({LANES[lane]}))
         if document_date_from is not None or document_date_to is not None:
             period = Period.between(document_date_from, document_date_to)
             filter = replace(filter, document_dates=period)
@@ -136,10 +115,10 @@ def add_listing_tools(tools: Tools, context: ApiContext) -> None:
             among = (
                 None if words is None else await context.require_search().hits(user, words, filter)
             )
-            counted = await context.documents.aggregate(
+            counted = await context.services.documents.aggregate(
                 user,
                 filter,
-                by=None if group_by is None else GroupBy(group_by),
+                by=group_by,
                 field=summed,
                 among=among,
             )
@@ -153,7 +132,7 @@ def add_listing_tools(tools: Tools, context: ApiContext) -> None:
             following = page.next_offset
         else:
             # In REST's order without `sort`: newest first by when they came in.
-            listed = await context.documents.query(
+            listed = await context.services.documents.query(
                 user, filter, order=_CREATED, offset=offset, limit=limit + 1
             )
             documents = [item.document for item in listed[:limit]]
@@ -161,15 +140,9 @@ def add_listing_tools(tools: Tools, context: ApiContext) -> None:
         return compact(
             ListOut(
                 items=[
-                    ListItem(
-                        id=short_id(document.id),
-                        title=document.title,
-                        lane=None if document.lane is None else document.lane.value,
-                        contact=names.contact(document.contact_id),
-                        document_type=names.document_type(document.document_type_id),
-                        topic=names.topic(document.topic_id),
-                        tags=names.tag_names(document.tag_ids),
-                        document_date=document.document_date,
+                    ListItem.of(
+                        document,
+                        names,
                         hidden=document.hidden is not None or None,
                         fields={
                             names.field_name(id): field_json(document.fields[id])
@@ -191,9 +164,9 @@ async def _lens(
     the hidden documents left out."""
     if name is None:
         return DocumentFilter(hidden=False), None
-    lenses = {lens.id: lens for lens in await context.lenses.list_lenses(user)}
+    lenses = {lens.id: lens for lens in await context.services.lenses.list_lenses(user)}
     lens = lenses[LensId(find("lens", name, {id: lens.name for id, lens in lenses.items()}))]
-    return context.lenses.documents_of(lens), lens.query
+    return context.services.lenses.documents_of(lens), lens.query
 
 
 def _summed(names: Names, name: str) -> FieldId:
@@ -212,16 +185,16 @@ def _sum(sums: tuple[FieldSum, ...]) -> SumOut:
     } or None
 
 
-def _counted(counted: Aggregate, by: GroupName | None, names: Names, words: bool) -> CountOut:
+def _counted(counted: Aggregate, by: GroupBy | None, names: Names, words: bool) -> CountOut:
     def key(value: GroupKey) -> str | None:
         if value is None or isinstance(value, str):
             return value
         match by:
-            case "contact":
+            case GroupBy.CONTACT:
                 return names.contact(value)
-            case "document_type":
+            case GroupBy.DOCUMENT_TYPE:
                 return names.document_type(value)
-            case "topic":
+            case GroupBy.TOPIC:
                 return names.topic(value)
         return next(iter(names.tag_names([value])), None)
 

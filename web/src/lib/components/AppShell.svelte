@@ -1,8 +1,10 @@
 <script lang="ts">
+	import { PAGES, originOf } from '#lib/addresses.ts';
+	import { TONE_FILL } from '#lib/tones.ts';
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
 	import ShortcutKeys from '#lib/components/ShortcutKeys.svelte';
 	import SteadyText from '#lib/components/SteadyText.svelte';
-	import type { Snippet } from 'svelte';
+	import type { Snippet, Component } from 'svelte';
 	import BookOpen from '@lucide/svelte/icons/book-open';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import Keyboard from '@lucide/svelte/icons/keyboard';
@@ -18,7 +20,7 @@
 	import { online } from 'svelte/reactivity/window';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { API_DOCS, BASE } from '#lib/base.ts';
+	import { API_DOCS } from '#lib/base.ts';
 	import OnDemand from '#lib/components/OnDemand.svelte';
 	import HeaderSearch from '#lib/components/HeaderSearch.svelte';
 	import Logo from '#lib/components/Logo.svelte';
@@ -47,7 +49,7 @@
 	import { session } from '#lib/session.svelte.ts';
 	import { keyshortcuts } from '#lib/shortcut-hints.svelte.ts';
 	import { shortcutsDialog } from '#lib/shortcuts-dialog.svelte.ts';
-	import { SHORTCUTS } from '#lib/shortcuts.ts';
+	import { SHORTCUTS, type Shortcut } from '#lib/shortcuts.ts';
 	import { cn } from '#lib/utils.ts';
 	import { onChange } from '#lib/watch.svelte.ts';
 	import { Separator } from '#lib/components/ui/separator/index.ts';
@@ -62,6 +64,7 @@
 	const sections = $derived(visibleSections());
 	const workSections = $derived(sections.filter((section) => section.group === 'work'));
 	const setupSections = $derived(sections.filter((section) => section.group === 'setup'));
+	const places = $derived(searchPlaces(sections.length));
 	const username = $derived(session.user ? userLabel(session.user) : '');
 	const accountName = $derived(
 		scope.allUsers ? m.account_menu_all_users({ username }) : m.account_menu({ username })
@@ -69,7 +72,7 @@
 	let menuOpen = $state(false);
 	// A document opened from the inbox belongs to the inbox.
 	const currentPath = $derived(
-		page.url.searchParams.get('from') === 'inbox' ? `${home()}inbox` : page.url.pathname
+		originOf(page.url.searchParams) === 'inbox' ? PAGES.inbox : page.url.pathname
 	);
 
 	async function signOut() {
@@ -118,7 +121,56 @@
 		menuOpen = false;
 		await goto(href(section));
 	}
+
+	/** What the account holds, in its menu and, on a phone, at the end of the sheet. */
+	interface AccountEntry {
+		icon: Component;
+		label: () => string;
+		run?: () => void;
+		/** A page of its own, in a new tab. */
+		href?: string;
+		/** Its key: only where there is a keyboard, so not in the sheet. */
+		shortcut?: Shortcut;
+	}
+	const accountEntries: AccountEntry[] = [
+		{ icon: SETTINGS.icon, label: SETTINGS.label, run: () => void open(SETTINGS) },
+		{
+			icon: Keyboard,
+			label: m.shortcuts_title,
+			run: () => (shortcutsDialog.open = true),
+			shortcut: SHORTCUTS.help
+		},
+		// The API's own documentation (Swagger UI).
+		{ icon: BookOpen, label: m.api_docs, href: API_DOCS },
+		{ icon: LogOut, label: m.sign_out, run: () => void signOut() }
+	];
+	const SHEET_ENTRY =
+		'flex h-11 items-center gap-2.5 rounded-xl px-4 text-sm transition-colors hover:bg-muted [&>svg]:size-4 [&>svg]:text-muted-foreground';
 </script>
+
+{#snippet accountHead(nameClass: string)}
+	<span class={nameClass}>{username}</span>
+	<span class="text-xs font-normal text-muted-foreground">
+		{session.isAdmin ? m.role_admin() : m.role_user()}
+	</span>
+{/snippet}
+
+{#snippet allUsersText()}
+	<span class="flex flex-1 flex-col gap-0.5">
+		{m.all_users()}
+		<span class="text-xs text-muted-foreground">{m.all_users_hint()}</span>
+	</span>
+{/snippet}
+
+{#snippet entryText(entry: AccountEntry)}
+	<entry.icon aria-hidden="true" />
+	{entry.label()}
+	{#if entry.shortcut}<ShortcutKeys shortcut={entry.shortcut} class="ml-auto" />{/if}
+	{#if entry.href}
+		<span class="sr-only">({m.opens_in_new_tab()})</span>
+		<ExternalLink aria-hidden="true" class="ml-auto text-muted-foreground" />
+	{/if}
+{/snippet}
 
 {#snippet pill(section: Section, vertical: boolean)}
 	{@const current = isCurrent(section, currentPath)}
@@ -154,7 +206,10 @@
 {#snippet allUsersMark()}
 	<!-- An admin who sees all users is told so at a glance. -->
 	<span
-		class="absolute -top-0.5 -right-0.5 grid size-4 place-items-center rounded-full border-2 border-card bg-lane-yellow text-lane-yellow-foreground"
+		class={cn(
+			'absolute -top-0.5 -right-0.5 grid size-4 place-items-center rounded-full border-2 border-card',
+			TONE_FILL.yellow
+		)}
 		aria-hidden="true"
 	>
 		<Users class="size-2.5" />
@@ -234,10 +289,10 @@
 				<!-- The field where there is room, else a magnifier to the documents page's own
 				     field (`header-search.ts`); on that page it shows the field rather than opening
 				     the page anew (`page-search.ts`). -->
-				<HeaderSearch class={searchPlaces(session.isAdmin).field} />
+				<HeaderSearch class={places.field} />
 				<IconButton
-					href="{BASE}/documents#search"
-					class={searchPlaces(session.isAdmin).icon}
+					href="{PAGES.documents}#search"
+					class={places.icon}
 					label={m.header_search_label()}
 					side="bottom"
 					onclick={(event: MouseEvent) => {
@@ -275,10 +330,7 @@
 						</DropdownMenu.Trigger>
 						<DropdownMenu.Content align="end" class="w-64">
 							<DropdownMenu.Label class="flex flex-col gap-0.5">
-								<span class="font-semibold">{username}</span>
-								<span class="text-xs font-normal text-muted-foreground">
-									{session.isAdmin ? m.role_admin() : m.role_user()}
-								</span>
+								{@render accountHead('font-semibold')}
 							</DropdownMenu.Label>
 							<DropdownMenu.Separator />
 							{#if canListAllUsers(session.user)}
@@ -288,10 +340,7 @@
 									class="items-start"
 								>
 									<Users aria-hidden="true" class="mt-0.5" />
-									<span class="flex flex-col gap-0.5">
-										{m.all_users()}
-										<span class="text-xs text-muted-foreground">{m.all_users_hint()}</span>
-									</span>
+									{@render allUsersText()}
 								</DropdownMenu.CheckboxItem>
 								<DropdownMenu.Separator />
 							{/if}
@@ -299,33 +348,24 @@
 							<DropdownMenu.Separator />
 							<ThemeChoices />
 							<DropdownMenu.Separator />
-							<DropdownMenu.Item onSelect={() => goto(href(SETTINGS))}>
-								<SETTINGS.icon aria-hidden="true" />
-								{SETTINGS.label()}
-							</DropdownMenu.Item>
-							<DropdownMenu.Item
-								onSelect={() => (shortcutsDialog.open = true)}
-								aria-keyshortcuts={keyshortcuts(SHORTCUTS.help)}
-							>
-								<Keyboard aria-hidden="true" />
-								{m.shortcuts_title()}
-								<ShortcutKeys shortcut={SHORTCUTS.help} class="ml-auto" />
-							</DropdownMenu.Item>
-							<!-- The API's own documentation (Swagger UI), in a new tab. -->
-							<DropdownMenu.Item>
-								{#snippet child({ props })}
-									<a {...props} href={API_DOCS} target="_blank" rel="noopener noreferrer">
-										<BookOpen aria-hidden="true" />
-										{m.api_docs()}
-										<span class="sr-only">({m.opens_in_new_tab()})</span>
-										<ExternalLink aria-hidden="true" class="ml-auto text-muted-foreground" />
-									</a>
-								{/snippet}
-							</DropdownMenu.Item>
-							<DropdownMenu.Item onSelect={signOut}>
-								<LogOut aria-hidden="true" />
-								{m.sign_out()}
-							</DropdownMenu.Item>
+							{#each accountEntries as entry (entry.label)}
+								{#if entry.href}
+									<DropdownMenu.Item>
+										{#snippet child({ props })}
+											<a {...props} href={entry.href} target="_blank" rel="noopener noreferrer">
+												{@render entryText(entry)}
+											</a>
+										{/snippet}
+									</DropdownMenu.Item>
+								{:else}
+									<DropdownMenu.Item
+										onSelect={entry.run}
+										aria-keyshortcuts={entry.shortcut && keyshortcuts(entry.shortcut)}
+									>
+										{@render entryText(entry)}
+									</DropdownMenu.Item>
+								{/if}
+							{/each}
 							<!-- The version that runs, small at the end. -->
 							{#if session.version}
 								<DropdownMenu.Separator />
@@ -365,17 +405,11 @@
 						</Sheet.Header>
 						{#if phone.current}
 							<div class="flex flex-col gap-0.5 px-4">
-								<span class="text-base font-semibold">{username}</span>
-								<span class="text-xs text-muted-foreground">
-									{session.isAdmin ? m.role_admin() : m.role_user()}
-								</span>
+								{@render accountHead('text-base font-semibold')}
 							</div>
 							{#if canListAllUsers(session.user)}
 								<label class="flex items-start gap-3 px-4 pt-3 pb-1">
-									<span class="flex flex-1 flex-col gap-0.5">
-										{m.all_users()}
-										<span class="text-xs text-muted-foreground">{m.all_users_hint()}</span>
-									</span>
+									{@render allUsersText()}
 									<Switch
 										checked={scope.allUsers}
 										onCheckedChange={(checked) => scope.set(checked)}
@@ -431,33 +465,22 @@
 									/>
 								</div>
 								<Separator class="mx-4 my-2 w-auto" />
-								<button
-									type="button"
-									onclick={() => open(SETTINGS)}
-									class="flex h-11 items-center gap-2.5 rounded-xl px-4 text-sm transition-colors hover:bg-muted"
-								>
-									<SETTINGS.icon class="size-4 text-muted-foreground" aria-hidden="true" />
-									{SETTINGS.label()}
-								</button>
-								<a
-									href={API_DOCS}
-									target="_blank"
-									rel="noopener noreferrer"
-									class="flex h-11 items-center gap-2.5 rounded-xl px-4 text-sm transition-colors hover:bg-muted"
-								>
-									<BookOpen class="size-4 text-muted-foreground" aria-hidden="true" />
-									{m.api_docs()}
-									<span class="sr-only">({m.opens_in_new_tab()})</span>
-									<ExternalLink class="ml-auto size-4 text-muted-foreground" aria-hidden="true" />
-								</a>
-								<button
-									type="button"
-									onclick={signOut}
-									class="flex h-11 items-center gap-2.5 rounded-xl px-4 text-sm transition-colors hover:bg-muted"
-								>
-									<LogOut class="size-4 text-muted-foreground" aria-hidden="true" />
-									{m.sign_out()}
-								</button>
+								{#each accountEntries.filter((entry) => !entry.shortcut) as entry (entry.label)}
+									{#if entry.href}
+										<a
+											href={entry.href}
+											target="_blank"
+											rel="noopener noreferrer"
+											class={SHEET_ENTRY}
+										>
+											{@render entryText(entry)}
+										</a>
+									{:else}
+										<button type="button" onclick={entry.run} class={SHEET_ENTRY}>
+											{@render entryText(entry)}
+										</button>
+									{/if}
+								{/each}
 								{#if session.version}
 									<Separator class="mx-4 my-2 w-auto" />
 									<p class="px-4 text-xs text-muted-foreground">

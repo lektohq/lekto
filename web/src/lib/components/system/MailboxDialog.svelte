@@ -30,7 +30,8 @@
 		type FetchStart,
 		type Mailbox,
 		type MailboxForm,
-		type MailSecurity
+		type MailSecurity,
+		PORT_DIGITS
 	} from '#lib/mailboxes.ts';
 	import type { DocumentType, UserName } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -208,7 +209,7 @@
 					bind:value={dialog.form.port}
 					oninput={dialog.forgetTest}
 					inputmode="numeric"
-					maxlength={5}
+					maxlength={PORT_DIGITS}
 				/>
 			</Field.Field>
 			<Field.Field>

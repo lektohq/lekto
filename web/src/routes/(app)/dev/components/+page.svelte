@@ -1,6 +1,5 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
-	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import InboxIcon from '@lucide/svelte/icons/inbox';
 	import LayoutGrid from '@lucide/svelte/icons/layout-grid';
 	import List from '@lucide/svelte/icons/list';
@@ -21,6 +20,7 @@
 	import DocumentRowMenu from '#lib/components/DocumentRowMenu.svelte';
 	import DocumentStateMarks from '#lib/components/DocumentStateMarks.svelte';
 	import EditButton from '#lib/components/EditButton.svelte';
+	import ListRow from '#lib/components/ListRow.svelte';
 	import InfoHint from '#lib/components/InfoHint.svelte';
 	import Lenses from '#lib/components/Lenses.svelte';
 	import OrderList from '#lib/components/OrderList.svelte';
@@ -36,6 +36,7 @@
 	import DryRunGroup from '#lib/components/rules/DryRunGroup.svelte';
 	import RuleSwitch from '#lib/components/rules/RuleSwitch.svelte';
 	import { Progress } from '#lib/components/ui/progress/index.ts';
+	import { DAY_MS } from '#lib/dates.ts';
 	import type { Lens } from '#lib/lenses.ts';
 	import StatTile from '#lib/components/StatTile.svelte';
 	import AlertDot from '#lib/components/AlertDot.svelte';
@@ -124,6 +125,7 @@
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
 	import Stepper from '#lib/components/Stepper.svelte';
+	import Meter from '#lib/components/Meter.svelte';
 	import VolumeMeter from '#lib/components/VolumeMeter.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
@@ -598,7 +600,7 @@
 	].map((field) => ({ ...field, choices: [] })) as unknown as FieldDefinition[];
 	const amount = (value: string) => ({ amount: value, currency: 'EUR' });
 	const SAMPLE_VALUES = {
-		since: new Date(Date.now() - 90 * 86_400_000).toISOString(),
+		since: new Date(Date.now() - 90 * DAY_MS).toISOString(),
 		counts: { taken: 7, accepted: 1, corrected: 2, added: 1 },
 		latest: [
 			['d1', 'Kassenbon Baumarkt', 'taken', amount('38.50'), amount('38.50'), 'SUMME EUR 38,50'],
@@ -662,7 +664,7 @@
 
 <svelte:head><title>{m.dev_components_title()} · {m.app_name()}</title></svelte:head>
 
-{#snippet chip(tag: SampleTag)}<TagChip {tag} group size="sm" />{/snippet}
+{#snippet chip(tag: SampleTag)}<TagChip {tag} look="group" size="sm" />{/snippet}
 
 <div class="flex flex-col gap-6">
 	<PageHeader title={m.dev_components_title()} subtitle={m.dev_components_hint()} />
@@ -770,7 +772,7 @@
 		</div>
 		<!-- A state in its tone: with its icon, or a plain fact without one. -->
 		<div class="flex flex-wrap items-center gap-2">
-			<StatusBadge tone="green" label={m.jobs_state_done()} icon={CircleCheck} />
+			<StatusBadge tone="green" label={m.jobs_state_done()} />
 			<StatusBadge tone="muted" label={m.jobs_state_due()} />
 		</div>
 		<!-- A recommendation goes without an icon. -->
@@ -782,6 +784,7 @@
 			{#each [1, 2, 3] as const as level (level)}
 				<span class="flex items-center gap-2">{level} <VolumeMeter {level} /></span>
 			{/each}
+			<Meter value={0.7} label={m.dev_sample_heading()} class="w-40" />
 		</div>
 	</section>
 
@@ -821,7 +824,7 @@
 			<TagChip
 				tag={TAGS[2]}
 				size="sm"
-				topic
+				look="topic"
 				onremove={() => {}}
 				removeLabel={m.dev_sample_remove()}
 			/>
@@ -1282,11 +1285,7 @@
 		<Card.Root class="max-w-2xl p-5">
 			<FieldValuesTab field={SAMPLE_FIELDS[0]} values={SAMPLE_VALUES} />
 		</Card.Root>
-		<VerdictBar
-			verdicts={{ taken: 7, accepted: 1, corrected: 2, added: 1 }}
-			label={m.dev_sample_text()}
-			class="h-3 max-w-md"
-		/>
+		<VerdictBar verdicts={{ taken: 7, accepted: 1, corrected: 2, added: 1 }} class="h-3 max-w-md" />
 		<div class="max-w-3xl">
 			<IdentifiersEditor
 				bind:rows={sampleNumbers}
@@ -1294,6 +1293,25 @@
 				contacts={SAMPLE_CONTACTS}
 			/>
 		</div>
+	</section>
+
+	<section class="flex flex-col gap-3" aria-labelledby="dev-rows">
+		<SectionTitle id="dev-rows">{m.dev_section_rows()}</SectionTitle>
+		<ul class="flex flex-col gap-2">
+			<ListRow name={m.dev_sample_button()} onclick={() => {}}>
+				{#snippet lead()}
+					<Tag class="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+				{/snippet}
+				{#snippet badges()}<Badge variant="note">{m.dev_sample_secondary()}</Badge>{/snippet}
+				{#snippet lines()}
+					<span class="text-sm text-muted-foreground">{m.dev_sample_dialog_text()}</span>
+				{/snippet}
+				{#snippet controls()}
+					<Switch bind:checked={on} aria-label={m.dev_sample_option()} />
+					<EditButton label={m.dev_sample_button()} onclick={() => {}} />
+				{/snippet}
+			</ListRow>
+		</ul>
 	</section>
 
 	<section class="flex flex-col gap-3" aria-labelledby="dev-selection">

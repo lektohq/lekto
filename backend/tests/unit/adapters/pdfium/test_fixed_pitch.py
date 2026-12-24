@@ -45,10 +45,7 @@ def _page_chars(document: pypdfium2.PdfDocument, number: int) -> list[Char]:
 
 def write(tmp_path: Path, content: str, page: str = "") -> Path:
     path = tmp_path / "printout.pdf"
-    data = pdf(content, fonts=FONTS)
-    if page:
-        data = data.replace(b"/MediaBox [0 0 595 842]", f"/MediaBox [0 0 595 842] {page}".encode())
-    path.write_bytes(data)
+    path.write_bytes(pdf(content, fonts=FONTS, page=page))
     return path
 
 

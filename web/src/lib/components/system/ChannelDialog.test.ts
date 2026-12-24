@@ -14,7 +14,8 @@ import {
 	problem,
 	recording,
 	type Routes,
-	type Sent
+	type Sent,
+	held
 } from '#lib/testing/api.ts';
 import { optionsOf } from '#lib/testing/select.ts';
 import { signIn } from '#lib/testing/session.ts';
@@ -272,15 +273,15 @@ describe.each(CHANNELS)('the dialog of a $name', (channel) => {
 
 	it('drops the answer of a test the form left behind', async () => {
 		const user = userEvent.setup();
-		let answer: (value: unknown) => void = () => {};
+		const test = held();
 		serve(channel, {
-			[`POST ${channel.testPath}`]: () => new Promise((resolve) => (answer = resolve))
+			[`POST ${channel.testPath}`]: test.route
 		});
 		channel.show(noHandlers());
 		const asking = await screen.findByLabelText(channel.askingField());
 		await user.click(testButton());
 		await user.type(asking, 'x'); // what it asks with changes while the test runs
-		answer(channel.found);
+		test.answer(channel.found);
 		await settled();
 		expect(screen.queryByText(channel.foundText())).toBeNull();
 		expect(screen.queryByText(channel.busyText())).toBeNull();

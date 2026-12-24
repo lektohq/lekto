@@ -20,6 +20,8 @@ from lekto.core.domain.ids import (
 )
 from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.pipeline import Lane, Node, Outcome
+from lekto.core.domain.proposals import ProposalKind
+from lekto.core.domain.trash import TrashReason
 
 
 def _lane_out(lane: Lane | None) -> JsonValue:
@@ -65,12 +67,12 @@ _FIELDS: dict[str, tuple[Callable[[Any], JsonValue], Callable[[Any], object]]] =
     "folder_id": (str, lambda value: IntakeFolderId(UUID(value))),
     "files": (int, int),
     "proposal_id": (str, lambda value: ProposalId(UUID(value))),
-    "proposal_kind": (str, str),
+    "proposal_kind": (str, ProposalKind),
     "proposers": (
         lambda proposers: [str(proposer) for proposer in proposers],
         lambda value: tuple(UserId(UUID(proposer)) for proposer in value),
     ),
-    "reason": (str, str),
+    "reason": (str, TrashReason),
     "date": (str, str),
     "day": (lambda day: day.isoformat(), date.fromisoformat),
 }

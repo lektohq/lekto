@@ -13,7 +13,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from lekto.adapters.inbound.rest.schemas.common import following_offset
-from lekto.adapters.inbound.schemas import ReasonOut, RequestBody
+from lekto.adapters.inbound.schemas import ReasonOut, RequestBody, maybe
 from lekto.core.domain.changes import UNSET, Unset
 from lekto.core.domain.ids import UserId
 from lekto.core.domain.intake import (
@@ -79,11 +79,7 @@ class ChannelSettings(RequestBody):
                 UNSET if self.interval_minutes is None else timedelta(minutes=self.interval_minutes)
             ),
             fallback=UNSET if self.fallback is None else self.fallback,
-            fallback_user_id=(
-                (None if self.fallback_user_id is None else UserId(self.fallback_user_id))
-                if "fallback_user_id" in self.model_fields_set
-                else UNSET
-            ),
+            fallback_user_id=self.given("fallback_user_id", self.fallback_user_id, UserId),
             enabled=UNSET if self.enabled is None else self.enabled,
         )
 
@@ -123,7 +119,7 @@ def status_head(status: ChannelStatus) -> StatusHead:
     return StatusHead(
         last_attempt_at=status.last_attempt_at,
         last_success_at=status.last_success_at,
-        error=None if status.error is None else ReasonOut.of(status.error),
+        error=maybe(ReasonOut.of, status.error),
     )
 
 

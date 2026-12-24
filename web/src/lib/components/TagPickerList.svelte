@@ -6,7 +6,7 @@
 	import type { Tag, TagScope } from '#lib/masterdata.svelte.ts';
 	import { formatList } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { SCOPE_RULES } from '#lib/tag-scopes.ts';
+	import { lookOf } from '#lib/tag-scopes.ts';
 	import { toggled } from '#lib/picking.ts';
 	import { matchesQuery, ofScope, pathLabel } from '#lib/tags.ts';
 	import { ChoiceBox } from '#lib/components/ui/choice/index.ts';
@@ -70,7 +70,6 @@
 	);
 	// Nothing found: all of them, to choose from anyway.
 	const listed = $derived(searching && matches.length === 0 ? own : matches);
-	const isGroup = $derived(SCOPE_RULES[scope].group);
 
 	function toggle(id: string, on: boolean) {
 		// The topic chosen already tells nothing new: a click chose it before the change of its
@@ -113,11 +112,7 @@
 						style="--depth: {nested ? tag.path.length - 1 : 0}"
 					>
 						<span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
-							<TagChip
-								tag={{ ...tag, path: [tag.name] }}
-								group={isGroup}
-								topic={scope === 'topic'}
-							/>
+							<TagChip tag={{ ...tag, path: [tag.name] }} look={lookOf(scope)} />
 							{#if !single && !nested && tag.path.length > 1}
 								<span class="text-xs text-muted-foreground">{pathLabel(tag)}</span>
 							{/if}

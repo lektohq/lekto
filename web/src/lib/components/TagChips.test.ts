@@ -5,21 +5,16 @@ import type { Tag } from '#lib/masterdata.svelte.ts';
 import { SEPARATOR } from '#lib/tags.ts';
 import NamesLine from './NamesLine.svelte';
 import TagChips from './TagChips.svelte';
-import { lookupOf } from '#lib/testing/master-data.ts';
+import { lookupOf, tagAt } from '#lib/testing/master-data.ts';
 import { tooltipOf } from '#lib/testing/tooltip.ts';
 
-function tag(id: string, path: string[], parent: string | null, scope: string, shown: boolean) {
-	return {
-		id,
-		name: path[path.length - 1],
-		path,
-		parent_id: parent,
-		scope,
-		assignment: scope === 'document' ? 'auto' : 'manual',
-		shown,
-		created_at: '2026-10-16T12:00:00Z'
-	} as Tag;
-}
+const tag = (
+	id: string,
+	path: string[],
+	parent: string | null,
+	scope: Tag['scope'],
+	shown: boolean
+) => tagAt(id, path, parent, { scope, shown });
 
 const lookup = lookupOf({
 	contacts: [{ id: 'c1', name: 'Nord', group_ids: ['g2'] }],

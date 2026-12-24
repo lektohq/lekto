@@ -10,13 +10,12 @@
 <script lang="ts">
 	import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
 	import { untrack } from 'svelte';
-	import { api } from '#lib/api/client.ts';
-	import { unwrap } from '#lib/api/call.ts';
 	import PickerShell from '#lib/components/PickerShell.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Command from '#lib/components/ui/command/index.ts';
 	import { searchTyped } from '#lib/document-search.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { newestReferences } from '#lib/templates/preview.ts';
 
 	// The document a template is shown with. At first the newest of the type (a title pattern's)
 	// or of the types (a template field's), else the newest the user may read; typing searches
@@ -57,21 +56,12 @@
 	});
 
 	$effect(() => {
-		const kinds = documentTypes?.length ? [...documentTypes] : documentType ? [documentType] : null;
 		if (!preselect && !open) return;
+		const asked = newestReferences(documentTypes, documentType);
 		let current = true;
-		const newest = async (types: string[] | null) =>
-			(
-				await unwrap(
-					api.GET('/api/v1/documents', {
-						params: { query: { limit: 50, document_type_id: types ?? undefined } }
-					})
-				)
-			).items.map(short);
 		void (async () => {
 			try {
-				let items = kinds ? await newest(kinds) : [];
-				if (items.length === 0) items = await newest(null);
+				const items = (await asked).map(short);
 				if (!current) return;
 				recent = items;
 				if (preselect && untrack(() => value) === null) value = items[0] ?? null;

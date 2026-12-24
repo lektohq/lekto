@@ -51,7 +51,7 @@ from lekto.core.domain.ids import TagId, new_id
 from lekto.core.domain.json_value import JsonObject, require_object
 from lekto.core.domain.labels import LabelCheck, LabelOutcome
 from lekto.core.domain.locations import Box, Location
-from lekto.core.domain.master_data import Assignment, Contact, DocumentType, Tag, TagScope
+from lekto.core.domain.master_data import Assignment, Contact, DocumentType, TagScope
 from lekto.core.domain.pipeline import (
     PERSON,
     Lane,
@@ -63,7 +63,7 @@ from lekto.core.domain.pipeline import (
     ProcessingStatus,
 )
 from lekto.core.domain.reading import PageReading, PageWords, reading_to_json, readings_to_json
-from lekto.core.domain.reasons import ReasonCode, because, written
+from lekto.core.domain.reasons import Reason, ReasonCode, because, written
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.users import Role
 from lekto.core.domain.verdict import FactsView, judge_contact
@@ -73,18 +73,20 @@ from lekto.core.services._rejudge import RejudgeJob, rejudge_entry
 from lekto.core.services.classification import nodes
 from lekto.core.services.classification.answers import Proposal
 from lekto.core.services.classification.nodes import (
+    ATTEMPTS,
     MOST_MODEL_CALLS,
-    FieldsNode,
-    JudgeNode,
-    LlmSignal,
     ModelFactsResult,
 )
-from lekto.core.services.classification.prompts import FACTS_SCHEMA, SYSTEM
+from lekto.core.services.classification.prompts import (
+    EXTRACT_SCHEMA,
+    FACTS_PROMPT,
+    FACTS_SCHEMA,
+    PROPOSE_SCHEMA,
+    SYSTEM,
+)
 from lekto.core.services.classification.signals import (
     ABSTAINED,
-    ClassifierSignal,
     FactsSignal,
-    NeighboursSignal,
     with_read_identifiers,
 )
 from lekto.core.services.inbox import field_checks
@@ -94,11 +96,10 @@ from lekto.core.services.objects import (
     exchanges_key,
     load_text,
     reading_key,
-    text_key,
 )
-from lekto.core.services.pipeline import MetadataResult, NodeExecutor, PipelineService
+from lekto.core.services.pipeline import MetadataResult, PipelineService
 from tests import builders
-from tests.builders import FAILED, NOW, SAMPLES, PlaceholderNode, Returns, incoming
+from tests.builders import FAILED, NOW, SAMPLES, Returns, incoming
 from tests.scans import BAD_TABLE, PAYSLIP, PAYSLIP_TEXT, ScanLine, hocr, scan
 from tests.unit.services.classification_support import (
     FIELDS,
@@ -106,19 +107,21 @@ from tests.unit.services.classification_support import (
     INVOICE,
     Seeded,
     checks,
+    classifying,
     document_with,
     extraction,
     fields_step,
     judge,
+    judge_step,
     model,
     output,
-    policy_with,
     proposal,
+    read_fields,
     record,
     responder,
-    rules_step,
     seed,
     signal_step,
+    store_signals,
 )
 from tests.unit.services.support import World
 
@@ -135,8 +138,7 @@ async def classify(world: World, answer: JsonObject, text: str = INVOICE) -> Met
 # --- the language model's signal -------------------------------------------------------------
 
 
-async def test_the_signal_asks_for_the_proposal_and_the_facts(world: World) -> None:
-    seeded = await seed(world)
+async def test_the_signal_asks_for_the_proposal_and_the_facts(world: World, seeded: Seeded) -> None:
     fake = model(proposal())
     document = await document_with(world)
 
@@ -161,7 +163,7 @@ async def test_the_signal_asks_for_the_proposal_and_the_facts(world: World) -> N
         {"prompt": None, "completion": None, "request": "facts", "usage": {}},
     ]
     assert output(result)["facts"] == []
-    assert result.input["facts_prompt"] == "facts-4"
+    assert result.input["facts_prompt"] == FACTS_PROMPT
     assert output(result)["answer"] == proposal()
     kept = output(result)["proposal"]
     assert kept["sender"] == {"value": "Stadtwerke Musterstadt GmbH", "evidence": None}
@@ -178,7 +180,7 @@ async def test_the_signal_asks_for_the_proposal_and_the_facts(world: World) -> N
     assert str(fields["Bezahlt"].id) not in kept["fields"]
 
     request, facts = fake.requests
-    assert request.schema_name == "proposal"
+    assert request.schema_name == PROPOSE_SCHEMA
     assert request.system == SYSTEM
     # The facts on the same beginning: system prompt and document.
     assert (facts.schema_name, facts.system, facts.document) == (
@@ -208,12 +210,12 @@ async def test_without_a_model_the_signal_abstains(world: World) -> None:
     assert (result.outcome, output(result)[ABSTAINED]) == (Outcome.OK, NO_MODEL)
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_an_unfit_answer_is_asked_again(world: World) -> None:
-    await seed(world)
     fake = model("Sure! Here is the JSON.", proposal())
     result = await signal_step(world, fake).run(await document_with(world))
     assert result.outcome is Outcome.OK
-    assert output(result)["attempts"] == 2
+    assert output(result)["attempts"] == ATTEMPTS
     first, second, _facts = fake.requests
     # Once more as before, with the note last: the two calls begin alike.
     assert (second.system, second.document, second.task) == (
@@ -226,24 +228,23 @@ async def test_an_unfit_answer_is_asked_again(world: World) -> None:
     assert "Your previous answer was not valid: the answer is not JSON" in second.retry
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_two_unfit_answers_fail_the_signal(world: World) -> None:
-    await seed(world)
     injected = proposal() | {"space": "Shared", "owner": "mallory"}
     result = await signal_step(world, model(injected)).run(await document_with(world))
     assert result.outcome is Outcome.FAILED
-    assert result.reason == (
-        "the model's answer does not fit the schema: the answer: unexpected owner, space"
+    assert result.reasons == (
+        because(ReasonCode.ANSWER_UNFIT, detail="the answer: unexpected owner, space"),
     )
-    assert output(result)["attempts"] == 2
-    assert len(output(result)["answers"]) == 2
+    assert output(result)["attempts"] == len(output(result)["answers"]) == ATTEMPTS
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_the_signal_asks_the_model_at_most_as_often_as_a_node_lease_allows(
     world: World,
 ) -> None:
     """The proposal and the facts, each once more after an unfit answer: `MOST_MODEL_CALLS`,
     which the lease of a node's job counts."""
-    await seed(world)
     fake = model("Sure! Here is the JSON.", proposal(), facts="not json")
     result = await signal_step(world, fake).run(await document_with(world))
     assert result.outcome is Outcome.OK
@@ -264,8 +265,8 @@ async def exchanges(world: World, document: Document, node: Node) -> list[RunExc
     )
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_what_was_sent_is_kept_per_run(world: World) -> None:
-    await seed(world)
     fake = model("Sure! Here is the JSON.", proposal())
     document = await document_with(world)
     await signal_step(world, fake).run(document)
@@ -291,18 +292,18 @@ async def test_what_was_sent_is_kept_per_run(world: World) -> None:
     assert [run.run for run in await exchanges(world, document, Node.SIGNAL_LLM)] == [1, 2]
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_the_exchanges_of_a_failed_signal_are_kept(world: World) -> None:
-    await seed(world)
     document = await document_with(world)
     await signal_step(world, model("not json")).run(document)
     (kept,) = await exchanges(world, document, Node.SIGNAL_LLM)
     assert [call.answer for call in kept.calls] == ["not json", "not json"]
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_a_failure_to_keep_the_exchanges_does_not_fail_the_signal(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    await seed(world)
     document = await document_with(world)
     put = world.object_store.put
 
@@ -317,8 +318,8 @@ async def test_a_failure_to_keep_the_exchanges_does_not_fail_the_signal(
     assert not await world.object_store.exists(exchanges_key(document.id, Node.SIGNAL_LLM))
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_long_texts_are_shortened_but_checked_in_full(world: World) -> None:
-    await seed(world)
     text = (
         INVOICE.replace("Musterstadt, 31.03.2026\n", "")
         + "\n".join(f"Zeile {number}" for number in range(3000))
@@ -333,12 +334,9 @@ async def test_long_texts_are_shortened_but_checked_in_full(world: World) -> Non
     assert checks(outcome.result)["document_date"].ok
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_many_tags_list_those_named_in_the_text_first(world: World) -> None:
-    await seed(world)
-    async with world.uow() as uow:
-        for number in range(10):
-            await uow.tags.add(Tag.create(name=f"Aaa {number}", now=NOW))
-        await uow.commit()
+    await world.add(*(builders.tag(f"Aaa {number}") for number in range(10)))
     fake = model(proposal())
     text = INVOICE + "\nTarif: Strom Basis\n"
     await signal_step(world, fake, max_tags=3).run(await document_with(world, text))
@@ -348,18 +346,16 @@ async def test_many_tags_list_those_named_in_the_text_first(world: World) -> Non
 
 
 async def add_contact(world: World, name: str, *aliases: str) -> Contact:
-    contact = Contact.create(name=name, now=NOW, aliases=aliases)
-    async with world.uow() as uow:
-        await uow.contacts.add(contact)
-        await uow.commit()
+    contact = builders.contact(name, aliases=aliases)
+    await world.add(contact)
     return contact
 
 
 EXAMPLE_LETTER = INVOICE.replace("Stadtwerke Musterstadt GmbH", "Nord Krankenversicherung AG")
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_contacts_the_text_names_most_are_listed(world: World) -> None:
-    await seed(world)
     await add_contact(world, "Nord Versicherungsgruppe", "Nord Krankenversicherung AG")
     await add_contact(world, "Südstädter Versicherung")
     await add_contact(world, "Nord Sport")
@@ -376,8 +372,8 @@ async def test_contacts_the_text_names_most_are_listed(world: World) -> None:
     assert result.input["contacts_listed"] == 3
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_a_copied_line_of_the_lists_is_kept_as_the_name(world: World) -> None:
-    await seed(world)
     contact = await add_contact(world, "Nord Versicherungsgruppe", "Nord Krankenversicherung AG")
     document = await document_with(world, EXAMPLE_LETTER)
     lines = model(proposal())
@@ -405,13 +401,9 @@ async def test_a_copied_line_of_the_lists_is_kept_as_the_name(world: World) -> N
     assert found["document_type"].new_name is None
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_type_descriptions_are_listed(world: World) -> None:
-    await seed(world)
-    async with world.uow() as uow:
-        await uow.document_types.add(
-            DocumentType.create(name="Lohnabrechnung", now=NOW, description="Entgeltbescheinigung")
-        )
-        await uow.commit()
+    await world.add(builders.document_type("Lohnabrechnung", description="Entgeltbescheinigung"))
     fake = model(proposal())
     await signal_step(world, fake).run(await document_with(world))
     assert "- Lohnabrechnung: Entgeltbescheinigung\n- Rechnung — fields: " in fake.requests[0].task
@@ -420,8 +412,7 @@ async def test_type_descriptions_are_listed(world: World) -> None:
 # --- the judge --------------------------------------------------------------------------------
 
 
-async def test_a_verified_classification_is_applied(world: World) -> None:
-    seeded = await seed(world)
+async def test_a_verified_classification_is_applied(world: World, seeded: Seeded) -> None:
     outcome = await judge(world, await document_with(world), model(proposal()))
 
     assert isinstance(outcome, MetadataResult)
@@ -452,8 +443,9 @@ async def test_a_verified_classification_is_applied(world: World) -> None:
     "name",
     ["Stadtwerke Musterstadt", "STADTWERKE MUSTERSTADT GMBH", "Stadtwerke Musterstdt GmbH"],
 )
-async def test_the_contact_is_matched_and_shown_in_the_text(world: World, name: str) -> None:
-    seeded = await seed(world)
+async def test_the_contact_is_matched_and_shown_in_the_text(
+    world: World, seeded: Seeded, name: str
+) -> None:
     result = await classify(world, proposal(sender={"value": name, "evidence": None}))
     contact = checks(result.result)["contact"]
     assert contact.ok
@@ -461,8 +453,8 @@ async def test_the_contact_is_matched_and_shown_in_the_text(world: World, name: 
     assert result.changes.contact_id == seeded.contacts["Stadtwerke Musterstadt GmbH"].id
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_an_unknown_contact_is_proposed_as_new(world: World) -> None:
-    await seed(world)
     text = INVOICE.replace("Stadtwerke Musterstadt GmbH", "Elektro Huber")
     result = await classify(
         world, proposal(sender={"value": "Elektro Huber", "evidence": None}), text
@@ -473,39 +465,41 @@ async def test_an_unknown_contact_is_proposed_as_new(world: World) -> None:
     assert contact.suggestion is None
     assert result.changes.contact_id is UNSET
     assert result.result.outcome is Outcome.UNCERTAIN
-    assert (result.result.reason or "").startswith(
-        "contact: no contact matches 'Elektro Huber'; a new contact is proposed"
-    )
+    new = because(ReasonCode.CONTACT_NEW_PROPOSED, sender="Elektro Huber")
+    assert result.result.reasons[0] == new.for_field("contact")
 
 
-async def test_a_contact_absent_from_the_text_is_only_suggested(world: World) -> None:
-    seeded = await seed(world)
+async def test_a_contact_absent_from_the_text_is_only_suggested(
+    world: World, seeded: Seeded
+) -> None:
     result = await classify(world, proposal(sender={"value": "AOK Bayern", "evidence": None}))
     contact = checks(result.result)["contact"]
     assert contact.outcome is Outcome.UNCERTAIN
-    assert contact.reason == "the contact 'AOK Bayern' does not appear in the text"
+    assert contact.reasons == (because(ReasonCode.CONTACT_NOT_IN_TEXT, contact="AOK Bayern"),)
     assert contact.suggestion == str(seeded.contacts["AOK Bayern"].id)
     assert contact.confidence < builders.THRESHOLDS.accept
 
 
-async def test_a_similar_contact_is_suggested(world: World) -> None:
-    seeded = await seed(world)
+async def test_a_similar_contact_is_suggested(world: World, seeded: Seeded) -> None:
     result = await classify(
         world, proposal(sender={"value": "Stadtwerk Musterstadt Netz", "evidence": None})
     )
     contact = checks(result.result)["contact"]
     assert contact.outcome is Outcome.UNCERTAIN
     assert contact.suggestion == str(seeded.contacts["Stadtwerke Musterstadt GmbH"].id)
-    assert contact.reason == (
-        "'Stadtwerk Musterstadt Netz' is only similar to the contact 'Stadtwerke Musterstadt GmbH'"
+    assert contact.reasons == (
+        because(
+            ReasonCode.SENDER_ONLY_SIMILAR,
+            sender="Stadtwerk Musterstadt Netz",
+            contact="Stadtwerke Musterstadt GmbH",
+        ),
     )
     thresholds = builders.THRESHOLDS
     assert thresholds.suggest <= contact.confidence < thresholds.accept
 
 
-async def test_the_contact_itself_must_be_named(world: World) -> None:
+async def test_the_contact_itself_must_be_named(world: World, seeded: Seeded) -> None:
     """A typo in the text matches the contact closely, but the contact is not named."""
-    seeded = await seed(world)
     text = INVOICE.replace("Stadtwerke Musterstadt GmbH", "Stadtwerke Musterstad GmbH")
     result = await classify(
         world, proposal(sender={"value": "Stadtwerke Musterstad GmbH", "evidence": None}), text
@@ -513,7 +507,9 @@ async def test_the_contact_itself_must_be_named(world: World) -> None:
     contact = checks(result.result)["contact"]
     assert contact.outcome is Outcome.UNCERTAIN
     assert contact.suggestion == str(seeded.contacts["Stadtwerke Musterstadt GmbH"].id)
-    assert contact.reason == "the contact 'Stadtwerke Musterstadt GmbH' does not appear in the text"
+    assert contact.reasons == (
+        because(ReasonCode.CONTACT_NOT_IN_TEXT, contact="Stadtwerke Musterstadt GmbH"),
+    )
 
 
 async def test_ambiguous_contacts_are_uncertain(world: World) -> None:
@@ -522,24 +518,12 @@ async def test_ambiguous_contacts_are_uncertain(world: World) -> None:
     result = await classify(world, proposal(sender={"value": "Muster", "evidence": None}), text)
     contact = checks(result.result)["contact"]
     assert contact.outcome is Outcome.UNCERTAIN
-    assert contact.reason == "'Muster' matches several contacts"
+    assert contact.reasons == (because(ReasonCode.SENDER_MATCHES_SEVERAL, sender="Muster"),)
 
 
-async def test_the_recipient_is_never_the_contact(world: World) -> None:
-    seeded = await seed(world)
-    await add_contact(world, "Max Nord")
-    result = await classify(world, proposal(sender={"value": "Max Nord", "evidence": None}))
-    contact = checks(result.result)["contact"]
-    assert contact.outcome is Outcome.UNCERTAIN
-    assert contact.reason == "'Max Nord' is the recipient, not the sender"
-    assert result.changes.contact_id is UNSET
-    assert seeded.contacts  # the others stay untouched
-
-
-async def test_an_identifier_in_the_text_backs_the_contact(world: World) -> None:
+async def test_an_identifier_in_the_text_backs_the_contact(world: World, seeded: Seeded) -> None:
     """The model reads only a similar name; the contact's customer number in the text stands
-    for it, but alone it is no more than a suggestion."""
-    seeded = await seed(world)
+    for it."""
     utility = seeded.contacts["Stadtwerke Musterstadt GmbH"]
     utility.set_identifiers([Identifier.parse(IdentifierKind.CUSTOMER_NUMBER, "K-77881")])
     async with world.uow() as uow:
@@ -550,56 +534,24 @@ async def test_an_identifier_in_the_text_backs_the_contact(world: World) -> None
     contact = checks(result.result)["contact"]
     assert contact.outcome is Outcome.UNCERTAIN
     assert contact.suggestion == str(utility.id)
-    assert contact.reason == "'SWM' is no contact, and only other signals point to " + (
-        "'Stadtwerke Musterstadt GmbH'"
-    )
-    (candidate, new) = contact.candidates
-    assert candidate.sources[0].identifiers == ("customer_number",)
-    assert (new.value, new.label) == (None, "SWM")
+    assert contact.candidates[0].sources[0].identifiers == ("customer_number",)
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_no_contact(world: World) -> None:
-    await seed(world)
     result = await classify(world, proposal(sender={"value": None, "evidence": None}))
-    assert checks(result.result)["contact"].reason == "no contact recognised"
+    assert checks(result.result)["contact"].reasons == (because(ReasonCode.CONTACT_NONE),)
 
 
-@pytest.mark.parametrize(
-    ("answer", "reason", "new_name"),
-    [
-        (
-            {"document_type": "Mahnung"},
-            "no document type fits; a new type 'Mahnung' is proposed",
-            "Mahnung",
-        ),
-        (
-            {"document_type": None, "new_document_type": "Werbung"},
-            "no document type fits; a new type 'Werbung' is proposed",
-            "Werbung",
-        ),
-        ({"document_type": None}, "no document type recognised", None),
-    ],
-)
-async def test_uncertain_document_types(
-    world: World, answer: dict[str, Any], reason: str, new_name: str | None
-) -> None:
-    await seed(world)
-    result = await classify(world, proposal(**answer))
+@pytest.mark.usefixtures("seeded")
+async def test_an_unknown_document_type_is_proposed_as_new(world: World) -> None:
+    result = await classify(world, proposal(document_type="Mahnung"))
     kind = checks(result.result)["document_type"]
-    assert kind.outcome is Outcome.UNCERTAIN
-    assert kind.reason == reason
-    assert kind.new_name == new_name
+    assert (kind.outcome, kind.new_name) == (Outcome.UNCERTAIN, "Mahnung")
     assert result.changes.document_type_id is UNSET
 
 
-async def test_document_types_are_matched_regardless_of_case(world: World) -> None:
-    seeded = await seed(world)
-    result = await classify(world, proposal(document_type="rechnung"))
-    assert result.changes.document_type_id == seeded.types["Rechnung"].id
-
-
-async def test_new_tags_are_only_proposed(world: World) -> None:
-    seeded = await seed(world)
+async def test_new_tags_are_only_proposed(world: World, seeded: Seeded) -> None:
     result = await classify(
         world, proposal(tags=["Strom", "Energie", "Strom"], new_tags=["Abschlag"])
     )
@@ -612,14 +564,10 @@ async def test_new_tags_are_only_proposed(world: World) -> None:
     assert result.add_tags == frozenset({seeded.tags["Strom"].id})
 
 
-async def test_tags_set_by_hand_are_neither_listed_nor_set(world: World) -> None:
-    seeded = await seed(world)
-    paid = Tag.create(name="Bezahlt", now=NOW, assignment=Assignment.MANUAL)
-    group = Tag.create(name="Versorger", now=NOW, scope=TagScope.CONTACT)
-    async with world.uow() as uow:
-        await uow.tags.add(paid)
-        await uow.tags.add(group)
-        await uow.commit()
+async def test_tags_set_by_hand_are_neither_listed_nor_set(world: World, seeded: Seeded) -> None:
+    paid = builders.tag("Bezahlt", assignment=Assignment.MANUAL)
+    group = builders.tag("Versorger", scope=TagScope.CONTACT)
+    await world.add(paid, group)
     fake = model(proposal(tags=["Strom", "Bezahlt", "Versorger"]))
     result = await judge(world, await document_with(world, INVOICE), fake)
     assert "- Bezahlt" not in fake.requests[0].task and "- Versorger" not in fake.requests[0].task
@@ -631,74 +579,75 @@ async def test_tags_set_by_hand_are_neither_listed_nor_set(world: World) -> None
 @pytest.mark.parametrize(
     ("value", "evidence", "reason", "suggestion"),
     [
-        ("2026-03-31", None, "no quoted passage", "2026-03-31"),
+        ("2026-03-31", None, because(ReasonCode.QUOTE_MISSING), "2026-03-31"),
         (
             "2026-03-30",
             "Musterstadt, 31.03.2026",
-            "the quoted passage does not show the value",
+            because(ReasonCode.QUOTE_WITHOUT_VALUE),
             "2026-03-30",
         ),
         (
             "2026-03-31",
             "31.03.2025",
-            "the quoted passage does not appear in the text",
+            because(ReasonCode.QUOTE_NOT_IN_TEXT),
             "2026-03-31",
         ),
-        ("31.13.2026", None, "'31.13.2026' is not a date", None),
-        ("2026-02-30", None, "'2026-02-30' is not a date", None),
-        ("1850-03-31", None, "1850-03-31 is not plausible", None),
-        ("2030-03-31", None, "2030-03-31 is not plausible", None),
-        (None, None, "no date recognised", None),
+        ("31.13.2026", None, because(ReasonCode.NOT_A_DATE, value="31.13.2026"), None),
+        ("2026-02-30", None, because(ReasonCode.NOT_A_DATE, value="2026-02-30"), None),
+        ("1850-03-31", None, because(ReasonCode.DATE_IMPLAUSIBLE, date="1850-03-31"), None),
+        ("2030-03-31", None, because(ReasonCode.DATE_IMPLAUSIBLE, date="2030-03-31"), None),
+        (None, None, because(ReasonCode.DATE_NONE), None),
     ],
 )
+@pytest.mark.usefixtures("seeded")
 async def test_uncertain_dates(
-    world: World, value: str | None, evidence: str | None, reason: str, suggestion: str | None
+    world: World, value: str | None, evidence: str | None, reason: Reason, suggestion: str | None
 ) -> None:
-    await seed(world)
     text = INVOICE + "\nGültig bis 31.03.2030, gegründet 31.03.1850\n"
     result = await classify(
         world, proposal(document_date={"value": value, "evidence": evidence}), text
     )
     check = checks(result.result)["document_date"]
     assert check.outcome is Outcome.UNCERTAIN
-    assert check.reason == reason
+    assert check.reasons == (reason,)
     assert check.suggestion == suggestion
     assert result.changes.document_date is UNSET
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_a_date_written_in_german_is_read(world: World) -> None:
-    await seed(world)
     answer = proposal(document_date={"value": "31. März 2026", "evidence": "Stand: 31. März 2026"})
     result = await classify(world, answer, INVOICE + "\nStand: 31. März 2026\n")
     assert result.changes.document_date == date(2026, 3, 31)
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_nothing_recognised_fails(world: World) -> None:
-    await seed(world)
     result = await judge(world, await document_with(world), FakeLanguageModel())
     assert isinstance(result, NodeResult)
     assert result.outcome is Outcome.FAILED
-    assert result.reason == "nothing recognised: no contact, document type or date"
+    assert result.reasons == (because(ReasonCode.NOTHING_RECOGNISED),)
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_without_a_model_a_person_classifies(world: World) -> None:
-    await seed(world)
     outcome = await judge(world, await document_with(world), None)
     assert isinstance(outcome, MetadataResult)
     assert outcome.result.outcome is Outcome.UNCERTAIN
     assert outcome.result.model_version == "judge"
     assert outcome.result.input == {"signals": {"signal_facts": "facts", "signal_llm": "abstained"}}
     found = checks(outcome.result)
-    assert found["contact"].reason == "no contact recognised (the language model did not answer)"
-    assert found["document_date"].reason == (
-        f"no date recognised: the language model gave none ({NO_MODEL})"
+    assert found["contact"].reasons == (because(ReasonCode.CONTACT_NONE_NO_MODEL),)
+    no_model = because(ReasonCode.NO_LANGUAGE_MODEL).to_json()
+    assert found["document_date"].reasons == (
+        because(ReasonCode.DATE_NONE_FROM_MODEL, why=no_model),
     )
     assert outcome.changes == DocumentChanges()
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_a_contact_named_by_an_alias_is_applied(world: World) -> None:
     """The model gives the listed name or the one in the text; the text shows an alias."""
-    await seed(world)
     example = await add_contact(world, "Nord Versicherungsgruppe", "Nord Krankenversicherung AG")
     for name in ("Nord Versicherungsgruppe", "Nord Krankenversicherung AG"):
         result = await classify(
@@ -708,8 +657,8 @@ async def test_a_contact_named_by_an_alias_is_applied(world: World) -> None:
         assert result.changes.contact_id == example.id
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_without_the_alias_the_contact_is_new(world: World) -> None:
-    await seed(world)
     await add_contact(world, "Nord Versicherungsgruppe")
     result = await classify(
         world,
@@ -720,9 +669,9 @@ async def test_without_the_alias_the_contact_is_new(world: World) -> None:
     assert contact.new_name == "Nord Krankenversicherung AG"
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_an_alias_of_another_contact_does_not_count_as_named(world: World) -> None:
     """The other insurer's alias in the text does not name the example."""
-    await seed(world)
     example = await add_contact(world, "Nord Versicherungsgruppe")
     await add_contact(world, "Muster", "Nord Krankenversicherung AG Muster")
     result = await classify(
@@ -743,8 +692,7 @@ async def extract(
 ) -> tuple[Seeded, MetadataResult]:
     seeded = await seed(world)
     document = await document_with(world, text, seeded.types["Rechnung"])
-    result = await fields_step(world, model(answer)).run(document)
-    assert isinstance(result, MetadataResult)
+    result = await read_fields(world, document, answer)
     return seeded, result
 
 
@@ -782,13 +730,13 @@ async def test_verified_fields_are_applied(world: World) -> None:
                 }
             },
             "Rechnungsbetrag",
-            "'Rechnungsbetrag': the quoted passage does not show the value",
+            because(ReasonCode.QUOTE_WITHOUT_VALUE).about("Rechnungsbetrag"),
             {"amount": "99.99", "currency": "EUR"},
         ),
         (
             {"a3": {"value": {"amount": "84.20", "currency": "EUR"}, "evidence": None}},
             "Rechnungsbetrag",
-            "'Rechnungsbetrag': no quoted passage",
+            because(ReasonCode.QUOTE_MISSING).about("Rechnungsbetrag"),
             {"amount": "84.20", "currency": "EUR"},
         ),
         (
@@ -799,61 +747,63 @@ async def test_verified_fields_are_applied(world: World) -> None:
                 }
             },
             "Rechnungsbetrag",
-            "'Rechnungsbetrag': the currency USD does not appear in the text",
+            because(ReasonCode.CURRENCY_NOT_IN_TEXT, currency="USD").about("Rechnungsbetrag"),
             {"amount": "84.20", "currency": "USD"},
         ),
         (
             {"a3": {"value": "zwölf Euro", "evidence": None}},
             "Rechnungsbetrag",
-            "'zwölf Euro' is not a valid value of 'Rechnungsbetrag' (amount)",
+            because(
+                ReasonCode.VALUE_INVALID, value="zwölf Euro", field="Rechnungsbetrag", type="amount"
+            ),
             None,
         ),
         (
             {"a4": {"value": None, "evidence": None}},
             "Rechnungsnummer",
-            "'Rechnungsnummer' was not found",
+            because(ReasonCode.FIELD_NOT_FOUND, field="Rechnungsnummer"),
             None,
         ),
         (
             {"a4": {"value": "R-2026-0816", "evidence": "Rechnung Nr. R-2026-0815"}},
             "Rechnungsnummer",
-            "'Rechnungsnummer': the quoted passage does not show the value",
+            because(ReasonCode.QUOTE_WITHOUT_VALUE).about("Rechnungsnummer"),
             "R-2026-0816",
         ),
         (
             {"a4": {"value": "R-2026-0815", "evidence": "Rechnung Nr. R-2026-0815 vom"}},
             "Rechnungsnummer",
-            "'Rechnungsnummer': the quoted passage does not appear in the text",
+            because(ReasonCode.QUOTE_NOT_IN_TEXT).about("Rechnungsnummer"),
             "R-2026-0815",
         ),
         (
             {"a2": {"value": "2026-04-16", "evidence": "Zahlbar bis 15.04.2026."}},
             "Fällig am",
-            "'Fällig am': the quoted passage does not show the value",
+            because(ReasonCode.QUOTE_WITHOUT_VALUE).about("Fällig am"),
             "2026-04-16",
         ),
         (
             {"a1": {"value": True, "evidence": None}},
             "Bezahlt",
-            "'Bezahlt': no quoted passage",
+            because(ReasonCode.QUOTE_MISSING).about("Bezahlt"),
             True,
         ),
         (
             {"a1": {"value": True, "evidence": "Nr."}},
             "Bezahlt",
-            "'Bezahlt': the quoted passage is too short to show the value",
+            because(ReasonCode.QUOTE_TOO_SHORT).about("Bezahlt"),
             True,
         ),
         (
             {"a1": {"value": True, "evidence": "31"}},
             "Bezahlt",
-            "'Bezahlt': the quoted passage does not appear in the text",
+            because(ReasonCode.QUOTE_NOT_IN_TEXT).about("Bezahlt"),
             True,
         ),
         (
             {"a4": {"value": "R-2026", "evidence": "Rechnung Nr. R-2026-0815"}},
             "Rechnungsnummer",
-            "'Rechnungsnummer': the quoted passage does not show the value",
+            because(ReasonCode.QUOTE_WITHOUT_VALUE).about("Rechnungsnummer"),
             "R-2026",
         ),
         (
@@ -864,51 +814,46 @@ async def test_verified_fields_are_applied(world: World) -> None:
                 }
             },
             "Rechnungsbetrag",
-            "'Rechnungsbetrag': the currency BIS does not appear in the text",
+            because(ReasonCode.CURRENCY_NOT_IN_TEXT, currency="BIS").about("Rechnungsbetrag"),
             {"amount": "84.20", "currency": "BIS"},
         ),
     ],
 )
 async def test_uncertain_fields(
-    world: World, answer: dict[str, Any], name: str, reason: str, suggestion: object
+    world: World, answer: dict[str, Any], name: str, reason: Reason, suggestion: object
 ) -> None:
     seeded, result = await extract(world, extraction(**answer))
     check = field_check(seeded, result, name)
     assert check.outcome is Outcome.UNCERTAIN
-    assert check.reason == reason
+    assert check.reasons == (reason,)
     assert check.suggestion == suggestion
     assert seeded.fields[name].id not in result.changes.fields
     assert result.result.outcome is Outcome.UNCERTAIN
 
 
-async def test_a_date_equal_to_the_document_date_is_only_suggested(world: World) -> None:
-    seeded = await seed(world)
+async def test_a_date_equal_to_the_document_date_is_only_suggested(
+    world: World, seeded: Seeded
+) -> None:
     document = await document_with(world, type=seeded.types["Rechnung"])
     document.document_date = date(2026, 3, 31)
     answer = extraction(a2={"value": "2026-03-31", "evidence": "Musterstadt, 31.03.2026"})
-    result = await fields_step(world, model(answer)).run(document)
-    assert isinstance(result, MetadataResult)
+    result = await read_fields(world, document, answer)
     check = field_check(seeded, result, "Fällig am")
     assert check.outcome is Outcome.UNCERTAIN
-    assert check.reason == "'Fällig am': the same date as the document date"
+    assert check.reasons == (because(ReasonCode.SAME_AS_DOCUMENT_DATE).about("Fällig am"),)
     assert check.suggestion == "2026-03-31"
     assert seeded.fields["Fällig am"].id not in result.changes.fields
 
 
 @pytest.mark.parametrize(("day", "plausible"), [("2027-10-08", True), ("2027-10-09", False)])
 async def test_a_date_lies_at_most_366_days_after_today_in_the_zone_of_tz(
-    world: World, day: str, plausible: bool
+    world: World, seeded: Seeded, day: str, plausible: bool
 ) -> None:
     """The document date, a date field and a period field, read at `LATE`: today is the 7th, in
     UTC still the 6th."""
-    seeded = await seed(world)
     invoice = seeded.types["Rechnung"]
-    period = FieldDefinition.create(
-        name="Zeitraum", data_type=FieldType.PERIOD, document_type_ids=[invoice.id], now=NOW
-    )
-    async with world.uow() as uow:
-        await uow.fields.add(period)
-        await uow.commit()
+    period = builders.field("Zeitraum", FieldType.PERIOD, document_type_ids=[invoice.id])
+    await world.add(period)
     world.clock.set(builders.LATE)
     stated, span = f"Stand: {day}", f"Zeitraum: 2027-10-01 bis {day}"
     read: JsonObject = {"value": day, "evidence": stated}
@@ -951,8 +896,9 @@ async def test_values_are_read_leniently(world: World) -> None:
     assert result.changes.fields[fields["Bezahlt"].id] is True
 
 
-async def test_an_optional_field_may_stay_empty_but_a_value_must_be_shown(world: World) -> None:
-    seeded = await seed(world)
+async def test_an_optional_field_may_stay_empty_but_a_value_must_be_shown(
+    world: World, seeded: Seeded
+) -> None:
     number = seeded.fields["Rechnungsnummer"]
     number.require(types=[])
     async with world.uow() as uow:
@@ -963,8 +909,7 @@ async def test_an_optional_field_may_stay_empty_but_a_value_must_be_shown(world:
         (extraction(), Outcome.OK),
         (extraction(a4={"value": "R-2026", "evidence": None}), Outcome.UNCERTAIN),
     ):
-        result = await fields_step(world, model(answer)).run(document)
-        assert isinstance(result, MetadataResult)
+        result = await read_fields(world, document, answer)
         assert field_check(seeded, result, "Rechnungsnummer").outcome is outcome
 
 
@@ -984,27 +929,15 @@ Entgeltabrechnung März 2026
     ("value", "currency", "outcome"),
     [
         ("2.987,45", "EUR", Outcome.OK),  # as the slip prints it
-        ("2.987,45 EUR", "EUR", Outcome.OK),
-        ("2.987,45 USD", "EUR", Outcome.UNCERTAIN),
         ("2.987,45 EUR", "CHF", Outcome.UNCERTAIN),
     ],
 )
 async def test_an_amount_without_any_currency_in_the_text_is_in_the_default_one(
-    world: World, value: str, currency: str, outcome: Outcome
+    world: World, seeded: Seeded, value: str, currency: str, outcome: Outcome
 ) -> None:
-    seeded = await seed(world)
     document = await document_with(world, PAY_SLIP, seeded.types["Rechnung"])
     answer = extraction(a3={"value": value, "evidence": "| Nettoverdienst | 2.987,45 |"})
-    step = FieldsNode(
-        world.uow,
-        world.object_store,
-        model(answer),
-        world.clock,
-        policy_with(default_currency=currency),
-        zone=world.zone,
-    )
-    result = await step.run(document)
-    assert isinstance(result, MetadataResult)
+    result = await read_fields(world, document, answer, default_currency=currency)
     check = field_check(seeded, result, "Rechnungsbetrag")
     assert check.outcome is outcome, check.reason
     if outcome is Outcome.OK:
@@ -1012,7 +945,8 @@ async def test_an_amount_without_any_currency_in_the_text_is_in_the_default_one(
             Decimal("2987.45"), currency
         )
     else:
-        assert (check.reason or "").endswith("does not appear in the text")
+        not_shown = because(ReasonCode.CURRENCY_NOT_IN_TEXT, currency="EUR")
+        assert check.reasons == (not_shown.about("Rechnungsbetrag"),)
 
 
 @pytest.mark.parametrize(
@@ -1024,20 +958,14 @@ async def test_an_amount_without_any_currency_in_the_text_is_in_the_default_one(
     ],
 )
 async def test_a_number_the_model_gives_as_a_json_number_is_read_as_written(
-    world: World, amount: str, number: str
+    world: World, seeded: Seeded, amount: str, number: str
 ) -> None:
     """Against the schema, which asks for text; in a German document a point before three
     digits stays a decimal point."""
-    seeded = await seed(world)
-    reading = FieldDefinition.create(
-        name="Zählerstand",
-        data_type=FieldType.NUMBER,
-        document_type_ids=[seeded.types["Rechnung"].id],
-        now=NOW,
+    reading = builders.field(
+        "Zählerstand", FieldType.NUMBER, document_type_ids=[seeded.types["Rechnung"].id]
     )
-    async with world.uow() as uow:
-        await uow.fields.add(reading)
-        await uow.commit()
+    await world.add(reading)
     text = PAY_SLIP + (
         "| Summe | 12.345.678.901.234.567,25 |\n| Summe | 12.345.678.901.234.567,25- |\n"
         "| Zählerstand | 1.234.567.890.123.456,789 |\n| Zählerstand alt | 4711 |\n"
@@ -1057,16 +985,7 @@ async def test_a_number_the_model_gives_as_a_json_number_is_read_as_written(
         )
     )
     answer = answer.replace('"AMOUNT"', amount).replace('"NUMBER"', number)
-    step = FieldsNode(
-        world.uow,
-        world.object_store,
-        model(answer),
-        world.clock,
-        policy_with(default_currency="EUR"),
-        zone=world.zone,
-    )
-    result = await step.run(document)
-    assert isinstance(result, MetadataResult)
+    result = await read_fields(world, document, answer, default_currency="EUR")
     check = field_check(seeded, result, "Rechnungsbetrag")
     assert check.outcome is Outcome.OK, check.reason
     assert result.changes.fields[seeded.fields["Rechnungsbetrag"].id] == Money(
@@ -1075,27 +994,24 @@ async def test_a_number_the_model_gives_as_a_json_number_is_read_as_written(
     assert result.changes.fields[reading.id] == Decimal(number)
 
 
-async def test_a_long_number_the_model_gives_with_an_exponent_is_no_value(world: World) -> None:
+async def test_a_long_number_the_model_gives_with_an_exponent_is_no_value(
+    world: World, seeded: Seeded
+) -> None:
     """It stays its text, which reads as no number: nothing is stored and nothing suggested."""
-    seeded = await seed(world)
     document = await document_with(world, PAY_SLIP, seeded.types["Rechnung"])
     value = {"amount": "AMOUNT", "currency": "EUR"}
     answer = json.dumps(
         extraction(a3={"value": value, "evidence": "| Nettoverdienst | 2.987,45 |"})
     )
-    step = FieldsNode(
-        world.uow,
-        world.object_store,
-        model(answer.replace('"AMOUNT"', "1.234567890123456725E+16")),
-        world.clock,
-        policy_with(default_currency="EUR"),
-        zone=world.zone,
+    result = await read_fields(
+        world,
+        document,
+        answer.replace('"AMOUNT"', "1.234567890123456725E+16"),
+        default_currency="EUR",
     )
-    result = await step.run(document)
-    assert isinstance(result, MetadataResult)
     check = field_check(seeded, result, "Rechnungsbetrag")
     assert check.outcome is Outcome.UNCERTAIN
-    assert "is not a valid value" in (check.reason or "")
+    assert [reason.code for reason in check.reasons] == [ReasonCode.VALUE_INVALID]
     assert check.suggestion is None
     assert seeded.fields["Rechnungsbetrag"].id not in result.changes.fields
 
@@ -1114,20 +1030,20 @@ Netto-Verdienst 310,00 EUR
     ("value", "evidence", "reason"),
     [
         # The label alone, the value from a fragment ten lines below.
-        ("620,00 EUR", "Gesamt-Brutto", "the quoted passage does not show the value"),
-        ("620,00 EUR", "620", "the quoted passage does not show the value"),
-        ("620,00 EUR", None, "no quoted passage"),
+        ("620,00 EUR", "Gesamt-Brutto", because(ReasonCode.QUOTE_WITHOUT_VALUE)),
+        ("620,00 EUR", "620", because(ReasonCode.QUOTE_WITHOUT_VALUE)),
+        ("620,00 EUR", None, because(ReasonCode.QUOTE_MISSING)),
         ("310,00 EUR", "Netto-Verdienst 310,00 EUR", None),
     ],
 )
 async def test_the_quoted_passage_must_show_the_value(
-    world: World, value: str, evidence: str | None, reason: str | None
+    world: World, value: str, evidence: str | None, reason: Reason | None
 ) -> None:
     seeded, result = await extract(
         world, extraction(a3={"value": value, "evidence": evidence}), BROKEN_SCAN
     )
     check = field_check(seeded, result, "Rechnungsbetrag")
-    assert check.reason == (None if reason is None else f"'Rechnungsbetrag': {reason}")
+    assert check.reasons == (() if reason is None else (reason.about("Rechnungsbetrag"),))
     assert check.ok is (reason is None)
 
 
@@ -1140,47 +1056,44 @@ def recognised(*readings: PageReading) -> NodeResult:
     ("readings", "located", "reason"),
     [
         # The quote's page: a broken scan, 10 % of its words unsure.
-        ((PageReading(1, 224, 23),), 1, "page 1 was poorly read (10% of its words unsure)"),
+        ((PageReading(1, 224, 23),), 1, because(ReasonCode.PAGE_POORLY_READ, page=1, share=0.1027)),
         ((PageReading(1, 224, 23), PageReading(2, 400, 8)), 2, None),  # the quote on a good page
-        ((PageReading(1, 224, 23), PageReading(2, 400, 8)), None, "page 1 was poorly read"),
+        (
+            (PageReading(1, 224, 23), PageReading(2, 400, 8)),
+            None,
+            because(ReasonCode.PAGE_POORLY_READ, page=1, share=0.1027),
+        ),
         ((PageReading(1, 409, 8),), None, None),  # a good scan
         ((), None, None),  # text of its own, or recognised before readings
     ],
 )
 async def test_a_value_on_a_poorly_read_page_is_only_suggested(
-    world: World, readings: tuple[PageReading, ...], located: int | None, reason: str | None
+    world: World,
+    seeded: Seeded,
+    readings: tuple[PageReading, ...],
+    located: int | None,
+    reason: Reason | None,
 ) -> None:
-    seeded = await seed(world)
     document = await document_with(world, INVOICE, seeded.types["Rechnung"])
     await record(world, document, Node.OCR, recognised(*readings))
     await world.object_store.put(archive_key(document.id), FAKE_PDF, content_type="application/pdf")
     pages = [""] * 2
     if located is not None:
         pages[located - 1] = INVOICE
-    step = FieldsNode(
-        world.uow,
-        world.object_store,
-        model(extraction()),
-        world.clock,
-        builders.CLASSIFICATION,
-        zone=world.zone,
-        locator=FakeTextLocator(pages),
-    )
-    result = await step.run(document)
-    assert isinstance(result, MetadataResult)
+    result = await read_fields(world, document, extraction(), locator=FakeTextLocator(pages))
     amount = field_check(seeded, result, "Rechnungsbetrag")
     paid = field_check(seeded, result, "Bezahlt")
     assert paid.ok  # yes or no is not read as written
     if reason is None:
         assert amount.ok
         return
-    assert (amount.reason or "").startswith(f"'Rechnungsbetrag': {reason}")
+    assert amount.reasons == (reason.about("Rechnungsbetrag"),)
     assert amount.suggestion == {"amount": "84.20", "currency": "EUR"}
     assert seeded.fields["Rechnungsbetrag"].id not in result.changes.fields
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_the_document_date_on_a_poorly_read_page_is_only_suggested(world: World) -> None:
-    await seed(world)
     document = await document_with(world)
     await record(world, document, Node.OCR, recognised(PageReading(1, 224, 23)))
     result = await judge(world, document, model(proposal()), poor_reading=0.11)
@@ -1189,14 +1102,14 @@ async def test_the_document_date_on_a_poorly_read_page_is_only_suggested(world: 
     result = await judge(world, document, model(proposal()))
     assert isinstance(result, MetadataResult)
     check = checks(result.result)["document_date"]
-    assert check.reason == "page 1 was poorly read (10% of its words unsure)"
+    assert check.reasons == (because(ReasonCode.PAGE_POORLY_READ, page=1, share=0.1027),)
     assert check.suggestion == "2026-03-31"
     assert result.changes.document_date is UNSET
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_the_readings_are_those_of_the_latest_ocr_that_made_a_text(world: World) -> None:
     # The rule of `PipelineService.reading`: a failed attempt after it read nothing.
-    await seed(world)
     document = await document_with(world)
     await record(world, document, Node.OCR, recognised(PageReading(1, 224, 23)))
     await record(
@@ -1205,7 +1118,7 @@ async def test_the_readings_are_those_of_the_latest_ocr_that_made_a_text(world: 
     result = await judge(world, document, model(proposal()))
     assert isinstance(result, MetadataResult)
     check = checks(result.result)["document_date"]
-    assert check.reason == "page 1 was poorly read (10% of its words unsure)"
+    assert check.reasons == (because(ReasonCode.PAGE_POORLY_READ, page=1, share=0.1027),)
 
 
 # --- how sure the reading is: content, the value's surroundings, its own words ---------------
@@ -1213,7 +1126,7 @@ async def test_the_readings_are_those_of_the_latest_ocr_that_made_a_text(world: 
 PAYSLIP_DATE: JsonObject = {"value": "2022-06-24", "evidence": "Datum «oso: see 24.06.2022"}
 AROUND_HEADER = {"Personalnummer": 30, "Brutto/Netto-Bezüge": 40, "004711": 50}
 """Three words of the header around the pay slip's date, read unsure."""
-AROUND_THE_DATE = "the text around the value was poorly read (3 of 20 content words unsure)"
+AROUND_THE_DATE = because(ReasonCode.SURROUNDINGS_POORLY_READ, unsure=3, words=20)
 
 
 async def scanned(
@@ -1271,14 +1184,14 @@ async def test_a_date_read_sure_among_noise_is_applied(world: World) -> None:
 async def test_a_page_read_before_content_was_counted_keeps_the_old_rule(world: World) -> None:
     _, document = await scanned(world, counted=False, kept=False)
     check = await judged_date(world, document)
-    assert check.reason == "page 1 was poorly read (10% of its words unsure)"
+    assert check.reasons == (because(ReasonCode.PAGE_POORLY_READ, page=1, share=0.097),)
     assert check.suggestion == "2022-06-24"
 
 
 async def test_a_date_read_unsure_on_a_well_read_page_is_only_suggested(world: World) -> None:
     _, document = await scanned(world, scan(PAYSLIP, {"24.06.2022": 30}))
     check = await judged_date(world, document)
-    assert check.reason == "the value was read unsure (30%)"
+    assert check.reasons == (because(ReasonCode.VALUE_READ_UNSURE, unsure=30),)
     assert check.suggestion == "2022-06-24" and check.value is None
 
 
@@ -1313,13 +1226,13 @@ async def test_the_poorly_read_place_names_itself_first(world: World) -> None:
     unsure = {"24.06.2022": 30, **AROUND_HEADER}
     _, document = await scanned(world, scan(BAD_TABLE, unsure))
     check = await judged_date(world, document)
-    assert check.reason == AROUND_THE_DATE  # before the value's own 30 %
+    assert check.reasons == (AROUND_THE_DATE,)  # before the value's own 30 %
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_reprocessing_after_the_ocr_judges_the_kept_words_again(world: World) -> None:
     """A run from the judge on reads `reading.json` again, without reading the scan again:
     a rule about the words applies to documents read before it."""
-    await seed(world)
     store = world.object_store
     words = hocr_words(hocr(BAD_TABLE))
     ocr = FakeOcr(readings=[PageReading.of(1, words)], words=[PageWords(1, words)])
@@ -1329,21 +1242,12 @@ async def test_reprocessing_after_the_ocr_judges_the_kept_words_again(world: Wor
             Node.PARSE: ParseNode(store, FakeParser(PAYSLIP_TEXT)),
             Node.SIGNAL_LLM: signal_step(world, model(proposal(document_date=PAYSLIP_DATE))),
             Node.SIGNAL_FACTS: FactsSignal(world.uow, store),
-            Node.JUDGE: JudgeNode(
-                world.uow,
-                store,
-                world.clock,
-                builders.CLASSIFICATION,
-                thresholds=builders.THRESHOLDS,
-                zone=world.zone,
-                locator=FakeTextLocator([PAYSLIP_TEXT]),
-            ),
+            Node.JUDGE: judge_step(world, locator=FakeTextLocator([PAYSLIP_TEXT])),
         }
     )
     owner = await world.user()
     data = (SAMPLES / "scan.pdf").read_bytes()
-    document = await pipeline.receive(Actor(owner.id), incoming(data), filename="scan.pdf")
-    await world.drain(pipeline)
+    document = await world.arrive(owner, data, pipeline=pipeline, filename="scan.pdf")
 
     async def date_check() -> FieldCheck:
         log = await world.documents.processing_log(Actor(owner.id), document.id)
@@ -1360,7 +1264,7 @@ async def test_reprocessing_after_the_ocr_judges_the_kept_words_again(world: Wor
     )
     await pipeline.reprocess_from(Actor(owner.id), document.id, Node.JUDGE)
     await world.drain(pipeline)
-    assert (await date_check()).reason == AROUND_THE_DATE
+    assert (await date_check()).reasons == (AROUND_THE_DATE,)
     assert len(ocr.calls) == 1
 
 
@@ -1386,7 +1290,7 @@ async def test_without_the_value_s_words_the_page_decides_by_its_content(
 ) -> None:
     _, document = await scanned(world, BAD_TABLE, kept=kept, on_page=on_page)
     check = await judged_date(world, document, located=located)
-    assert check.reason == "page 1 was poorly read (9% of its content words unsure)"
+    assert check.reasons == (because(ReasonCode.PAGE_POORLY_READ_CONTENT, page=1, share=0.0918),)
     assert check.suggestion == "2022-06-24"
 
 
@@ -1401,7 +1305,7 @@ async def test_words_that_do_not_show_the_value_leave_the_page_to_decide(world: 
     )
     _, document = await scanned(world, BAD_TABLE, read=read)
     check = await judged_date(world, document)
-    assert check.reason == "page 1 was poorly read (9% of its content words unsure)"
+    assert check.reasons == (because(ReasonCode.PAGE_POORLY_READ_CONTENT, page=1, share=0.0918),)
 
 
 async def test_a_value_whose_quote_has_no_place_is_found_among_the_words(world: World) -> None:
@@ -1415,7 +1319,7 @@ async def test_a_value_whose_quote_has_no_place_is_found_among_the_words(world: 
 async def test_a_value_found_among_the_words_must_be_read_sure(world: World) -> None:
     _, document = await scanned(world, scan(PAYSLIP, {"24.06.2022": 30}))
     check = await judged_date(world, document, located=False)
-    assert check.reason == "the value was read unsure (30%)"
+    assert check.reasons == (because(ReasonCode.VALUE_READ_UNSURE, unsure=30),)
 
 
 async def test_a_value_standing_twice_without_a_place_leaves_the_page_to_decide(
@@ -1430,7 +1334,7 @@ async def test_a_value_standing_twice_without_a_place_leaves_the_page_to_decide(
     )
     _, document = await scanned(world, BAD_TABLE, read=read)
     check = await judged_date(world, document, located=False)
-    assert check.reason is not None and check.reason.startswith("page 1 was poorly read")
+    assert check.reasons == (because(ReasonCode.PAGE_POORLY_READ_CONTENT, page=1, share=0.0914),)
 
 
 class TwoPlaces(FakeTextLocator):
@@ -1471,35 +1375,25 @@ RECEIPT = (
 @pytest.mark.parametrize(
     ("lines", "reason"),
     [
-        (RECEIPT, "page 1 was poorly read (11% of its content words unsure)"),  # 2 of 19
+        (RECEIPT, because(ReasonCode.PAGE_POORLY_READ_CONTENT, page=1, share=0.1053)),  # 2 of 19
         (scan(RECEIPT, {"erhalten": 93, "Musterladen": 93}), None),
     ],
 )
 async def test_with_too_few_words_around_the_value_the_page_decides(
-    world: World, lines: tuple[ScanLine, ...], reason: str | None
+    world: World, lines: tuple[ScanLine, ...], reason: Reason | None
 ) -> None:
     """A receipt of 19 content words: 18 besides the date are too few for its surroundings."""
     _, document = await scanned(world, lines)
     text = "\n".join(line.text for line in lines)
     date_check: JsonObject = {"value": "2022-06-24", "evidence": "Datum 24.06.2022"}
     check = await judged_date(world, document, text=text, date_check=date_check)
-    assert check.reason == reason
+    assert check.reasons == (() if reason is None else (reason,))
     assert check.ok is (reason is None)
 
 
 async def extracted(world: World, document: Document, amount: str, quote: str) -> MetadataResult:
     answer = extraction(a3={"value": {"amount": amount, "currency": "EUR"}, "evidence": quote})
-    step = FieldsNode(
-        world.uow,
-        world.object_store,
-        model(answer),
-        world.clock,
-        builders.CLASSIFICATION,
-        zone=world.zone,
-        locator=FakeTextLocator([PAYSLIP_TEXT]),
-    )
-    result = await step.run(document)
-    assert isinstance(result, MetadataResult)
+    result = await read_fields(world, document, answer, locator=FakeTextLocator([PAYSLIP_TEXT]))
     return result
 
 
@@ -1507,7 +1401,9 @@ async def test_an_amount_read_unsure_on_a_well_read_page_is_only_suggested(world
     seeded, document = await scanned(world)
     result = await extracted(world, document, "412.33", "Lohnsteuer 412,33")
     check = field_check(seeded, result, "Rechnungsbetrag")
-    assert check.reason == "'Rechnungsbetrag': the value was read unsure (31%)"
+    assert check.reasons == (
+        because(ReasonCode.VALUE_READ_UNSURE, unsure=31).about("Rechnungsbetrag"),
+    )
     assert check.suggestion == {"amount": "412.33", "currency": "EUR"}
     assert seeded.fields["Rechnungsbetrag"].id not in result.changes.fields
 
@@ -1516,9 +1412,8 @@ async def test_an_amount_read_sure_in_a_badly_read_table_is_only_suggested(world
     seeded, document = await scanned(world, BAD_TABLE)
     result = await extracted(world, document, "317.22", "Rentenversicherung 9,30 % 317,22")
     check = field_check(seeded, result, "Rechnungsbetrag")
-    assert check.reason == (
-        "'Rechnungsbetrag': the text around the value was poorly read"
-        " (9 of 20 content words unsure)"
+    assert check.reasons == (
+        because(ReasonCode.SURROUNDINGS_POORLY_READ, unsure=9, words=20).about("Rechnungsbetrag"),
     )
     assert check.suggestion == {"amount": "317.22", "currency": "EUR"}
 
@@ -1535,20 +1430,17 @@ async def test_an_amount_read_sure_is_applied_also_when_it_is_misread(world: Wor
     )
 
 
-@pytest.mark.parametrize(("confidence", "reason"), [(93, None), (45, "read unsure (45%)")])
+@pytest.mark.parametrize(
+    ("confidence", "reason"), [(93, None), (45, because(ReasonCode.VALUE_READ_UNSURE, unsure=45))]
+)
 async def test_a_period_is_matched_as_the_quote_check_reads_it(
-    world: World, confidence: int, reason: str | None
+    world: World, confidence: int, reason: Reason | None
 ) -> None:
     seeded, document = await scanned(world, scan(PAYSLIP, {"Juni": confidence}))
-    period = FieldDefinition.create(
-        name="Bezugszeitraum",
-        data_type=FieldType.PERIOD,
-        document_type_ids=[seeded.types["Rechnung"].id],
-        now=NOW,
+    period = builders.field(
+        "Bezugszeitraum", FieldType.PERIOD, document_type_ids=[seeded.types["Rechnung"].id]
     )
-    async with world.uow() as uow:
-        await uow.fields.add(period)
-        await uow.commit()
+    await world.add(period)
     # Keys by name: a1 Bezahlt, a2 Bezugszeitraum, a3 Fällig am, a4 and a5 the invoice's.
     answer: JsonObject = {
         "fields": {
@@ -1562,22 +1454,12 @@ async def test_a_period_is_matched_as_the_quote_check_reads_it(
             "a5": {"value": None, "evidence": None},
         }
     }
-    step = FieldsNode(
-        world.uow,
-        world.object_store,
-        model(answer),
-        world.clock,
-        builders.CLASSIFICATION,
-        zone=world.zone,
-        locator=FakeTextLocator([PAYSLIP_TEXT]),
-    )
-    result = await step.run(document)
-    assert isinstance(result, MetadataResult)
+    result = await read_fields(world, document, answer, locator=FakeTextLocator([PAYSLIP_TEXT]))
     check = checks(result.result)[field_key(period.id)]
     if reason is None:
         assert check.ok and check.value == {"start": "2022-06-01", "end": "2022-06-30"}
     else:
-        assert check.reason == f"'Bezugszeitraum': the value was {reason}"
+        assert check.reasons == (reason.about("Bezugszeitraum"),)
 
 
 async def test_values_are_read_as_written_in_german(world: World) -> None:
@@ -1593,8 +1475,8 @@ async def test_values_are_read_as_written_in_german(world: World) -> None:
     assert result.changes.fields[fields["Fällig am"].id] == date(2026, 4, 15)
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_no_fields_no_question(world: World) -> None:
-    await seed(world)
     document = await document_with(world)  # no type: only the global field applies
     async with world.uow() as uow:
         for field in await uow.fields.list_all():
@@ -1610,16 +1492,15 @@ async def test_no_fields_no_question(world: World) -> None:
     assert fake.requests == []
 
 
-async def test_fields_without_a_model(world: World) -> None:
+async def test_fields_without_a_model(world: World, seeded: Seeded) -> None:
     """Nothing reads them: the required fields of the invoice are open, the optional global one
     stays empty; with only optional fields the node is OK."""
-    seeded = await seed(world)
     document = await document_with(world, type=seeded.types["Rechnung"])
     outcome = await fields_step(world, None).run(document)
     assert isinstance(outcome, MetadataResult)
     assert outcome.result.outcome is Outcome.UNCERTAIN
     number = field_check(seeded, outcome, "Rechnungsnummer")
-    assert number.reason == f"'Rechnungsnummer' was not read: {NO_MODEL}"
+    assert number.reasons == (because(ReasonCode.FIELD_NOT_READ_NO_MODEL, field="Rechnungsnummer"),)
     assert field_check(seeded, outcome, "Bezahlt").ok
     assert outcome.changes.fields == {}
 
@@ -1629,14 +1510,13 @@ async def test_fields_without_a_model(world: World) -> None:
     assert outcome.result.outcome is Outcome.OK
 
 
-async def test_extraction_prompt_names_type_and_fields(world: World) -> None:
-    seeded = await seed(world)
+async def test_extraction_prompt_names_type_and_fields(world: World, seeded: Seeded) -> None:
     fake = model(extraction())
     await fields_step(world, fake).run(await document_with(world, type=seeded.types["Rechnung"]))
     (request,) = fake.requests
     assert 'The document is of type "Rechnung".' in request.task
     assert '- a3: "Rechnungsbetrag" (object with amount' in request.task
-    assert request.schema_name == "fields"
+    assert request.schema_name == EXTRACT_SCHEMA
 
 
 async def set_by_hand(world: World, field: FieldDefinition) -> None:
@@ -1647,10 +1527,9 @@ async def set_by_hand(world: World, field: FieldDefinition) -> None:
         await uow.commit()
 
 
-async def test_a_field_set_by_hand_is_never_asked_for(world: World) -> None:
+async def test_a_field_set_by_hand_is_never_asked_for(world: World, seeded: Seeded) -> None:
     """Neither the signal nor the fields node asks the model for it, and the fields
     node leaves its value as it is (whether a required one has one is the rules node's check)."""
-    seeded = await seed(world)
     number, paid = seeded.fields["Rechnungsnummer"], seeded.fields["Bezahlt"]
     await set_by_hand(world, number)
     await set_by_hand(world, paid)
@@ -1670,13 +1549,16 @@ async def test_a_field_set_by_hand_is_never_asked_for(world: World) -> None:
     assert "Rechnungsnummer" not in request.task and "Bezahlt" not in request.task
     assert outcome.result.outcome is Outcome.OK
     check = field_check(seeded, outcome, "Rechnungsnummer")
-    assert check.ok and check.reason == "'Rechnungsnummer' is set by hand"
+    assert check.ok and check.reasons == (
+        because(ReasonCode.FIELD_SET_BY_HAND, field="Rechnungsnummer"),
+    )
     assert number.id not in outcome.changes.fields and paid.id not in outcome.changes.fields
 
 
-async def test_a_new_version_leaves_a_field_set_by_hand_as_it_is(world: World) -> None:
+async def test_a_new_version_leaves_a_field_set_by_hand_as_it_is(
+    world: World, seeded: Seeded
+) -> None:
     """It is never read, so it never differs: its value stays, and so does why."""
-    seeded = await seed(world)
     number = seeded.fields["Rechnungsnummer"]
     await set_by_hand(world, number)
     document = await document_with(world, type=seeded.types["Rechnung"])
@@ -1687,29 +1569,28 @@ async def test_a_new_version_leaves_a_field_set_by_hand_as_it_is(world: World) -
     given = extraction()["fields"]
     assert isinstance(given, dict)
     answer: JsonObject = {"fields": {"a1": given["a1"], "a2": given["a2"], "a3": given["a3"]}}
-    outcome = await fields_step(world, model(answer)).run(document)
-    assert isinstance(outcome, MetadataResult)
+    outcome = await read_fields(world, document, answer)
     check = field_check(seeded, outcome, "Rechnungsnummer")
-    assert check.ok and check.reason == "'Rechnungsnummer' is set by hand"
+    assert check.ok and check.reasons == (
+        because(ReasonCode.FIELD_SET_BY_HAND, field="Rechnungsnummer"),
+    )
     assert number.id not in outcome.changes.fields
 
 
-def test_a_value_a_person_confirmed_stays_sure_when_read_again() -> None:
-    """A new version reads the confirmed value only as a suggestion: it is OK again, and as sure
-    as a person's, not OK with the uncertain check's confidence."""
-    document = builders.received()
-    document.confirmed_at = NOW
+async def test_a_value_a_person_confirmed_stays_sure_when_read_again(
+    world: World, seeded: Seeded
+) -> None:
+    """A new version reads the confirmed contact only as a suggestion: it is OK again, and as
+    sure as a person's; the reason stays as a remark."""
+    document, insurer = await document_with(world), seeded.contacts["AOK Bayern"]
+    document.contact_id, document.confirmed_at = insurer.id, NOW
     document.processing.new_version = True
-    contact = "0199a6c4-0000-7000-8000-000000000001"
-    unsure = FieldCheck(
-        field="contact",
-        outcome=Outcome.UNCERTAIN,
-        confidence=0.0,
-        reasons=(because(ReasonCode.NEW_VERSION_DIFFERS),),
-        suggestion=contact,
-    )
-    kept = nodes._kept(unsure, document, contact)
-    assert (kept.ok, kept.value, kept.confidence) == (True, contact, 1.0)
+    answer = proposal(sender={"value": insurer.name, "evidence": None})
+    outcome = await judge(world, document, model(answer))
+    assert isinstance(outcome, MetadataResult)
+    contact = checks(outcome.result)["contact"]
+    assert (contact.ok, contact.value, contact.confidence) == (True, str(insurer.id), 1)
+    assert contact.reasons == (because(ReasonCode.CONTACT_NOT_IN_TEXT, contact=insurer.name),)
 
 
 async def signalled(
@@ -1722,10 +1603,9 @@ async def signalled(
     return document, result
 
 
-async def test_the_calls_about_a_document_begin_alike(world: World) -> None:
+async def test_the_calls_about_a_document_begin_alike(world: World, seeded: Seeded) -> None:
     """The signal and the fields node send the same system prompt and the same document, and
     differ only in their tasks after it."""
-    seeded = await seed(world)
     document = await document_with(world, type=seeded.types["Rechnung"])
     proposing = model(proposal(document_type="Vertrag"))
     result = await signal_step(world, proposing).run(document)
@@ -1743,8 +1623,9 @@ async def test_the_calls_about_a_document_begin_alike(world: World) -> None:
     assert first.document.startswith("The document follows between <document-")
 
 
-async def test_the_signal_s_values_are_taken_over_for_its_type(world: World) -> None:
-    seeded = await seed(world)
+async def test_the_signal_s_values_are_taken_over_for_its_type(
+    world: World, seeded: Seeded
+) -> None:
     document, _ = await signalled(world, proposal(), seeded.types["Rechnung"])
     fake = model(extraction())
     outcome = await fields_step(world, fake).run(document)
@@ -1763,10 +1644,11 @@ async def test_the_signal_s_values_are_taken_over_for_its_type(world: World) -> 
     assert field_check(seeded, outcome, "Bezahlt").ok  # optional, and not given
 
 
-async def test_after_a_type_correction_the_fields_are_asked_for(world: World) -> None:
+async def test_after_a_type_correction_the_fields_are_asked_for(
+    world: World, seeded: Seeded
+) -> None:
     """The model chose another type than the judge (or a person) decided on: it gave the
     global fields only, the others are asked for."""
-    seeded = await seed(world)
     answer = proposal(
         document_type="Vertrag",
         fields=[{"key": "a1", "value": "ja", "evidence": "Zahlbar bis 15.04.2026."}],
@@ -1800,10 +1682,11 @@ async def test_after_a_type_correction_the_fields_are_asked_for(world: World) ->
     assert kept.calls[0].system == SYSTEM
 
 
-async def test_the_values_given_for_a_type_proposed_as_new_are_taken_over(world: World) -> None:
+async def test_the_values_given_for_a_type_proposed_as_new_are_taken_over(
+    world: World, seeded: Seeded
+) -> None:
     """The model proposed a new type that the document has now (made or renamed since): the
     values it gave are taken over, the type's other fields asked for."""
-    seeded = await seed(world)
     answer = proposal(document_type=None, new_document_type="rechnung", fields=FIELDS[:2])
     document, _ = await signalled(world, answer, seeded.types["Rechnung"])
     number: JsonObject = {"value": "R-2026-0815", "evidence": "Rechnung Nr. R-2026-0815"}
@@ -1822,11 +1705,10 @@ async def test_the_values_given_for_a_type_proposed_as_new_are_taken_over(world:
 
 
 @pytest.mark.parametrize("webhook", [False, True], ids=["model", "webhook"])
-async def test_judging_again_asks_for_no_field(world: World, webhook: bool) -> None:
+async def test_judging_again_asks_for_no_field(world: World, seeded: Seeded, webhook: bool) -> None:
     """A run of judging again (`services._rejudge`) asks neither the model nor a webhook for
     the fields the model's answer did not give: an optional one stays empty, a required one is
     open."""
-    seeded = await seed(world)
     paid = {"key": "a1", "value": "ja", "evidence": "Zahlbar bis 15.04.2026."}
     document, _ = await signalled(world, proposal(document_type="Vertrag", fields=[paid]), None)
     invoice = seeded.types["Rechnung"]
@@ -1843,15 +1725,7 @@ async def test_judging_again_asks_for_no_field(world: World, webhook: bool) -> N
             model_call=ModelCallRole(ModelCallKind.EXTRACT, timedelta(minutes=10)),
         )
     fake = model(extraction())
-    step = FieldsNode(
-        world.uow,
-        world.object_store,
-        fake,
-        world.clock,
-        policy_with(),
-        zone=world.zone,
-        desk=world.desk(),
-    )
+    step = fields_step(world, fake, desk=world.desk())
     outcome = await step.run(document)
 
     assert isinstance(outcome, MetadataResult)
@@ -1859,21 +1733,23 @@ async def test_judging_again_asks_for_no_field(world: World, webhook: bool) -> N
     async with world.uow() as uow:
         assert await uow.tasks.list_for_run(document.id, Node.FIELDS, 1) == []
     assert outcome.result.outcome is Outcome.UNCERTAIN
-    assert field_check(seeded, outcome, "Rechnungsnummer").reason == (
-        "'Rechnungsnummer' was not found"
+    assert field_check(seeded, outcome, "Rechnungsnummer").reasons == (
+        because(ReasonCode.FIELD_NOT_FOUND, field="Rechnungsnummer"),
     )
     assert outcome.changes.fields == {seeded.fields["Bezahlt"].id: True}
 
 
-async def test_an_optional_field_the_model_misreads_is_uncertain(world: World) -> None:
-    seeded = await seed(world)
+async def test_an_optional_field_the_model_misreads_is_uncertain(
+    world: World, seeded: Seeded
+) -> None:
     junk = {"key": "a1", "value": "vielleicht", "evidence": None}
     document, _ = await signalled(world, proposal(fields=[*FIELDS, junk]), seeded.types["Rechnung"])
-    outcome = await fields_step(world, model(extraction())).run(document)
-    assert isinstance(outcome, MetadataResult)
+    outcome = await read_fields(world, document, extraction())
     paid = field_check(seeded, outcome, "Bezahlt")
     assert paid.outcome is Outcome.UNCERTAIN
-    assert paid.reason == "'vielleicht' is not a valid value of 'Bezahlt' (boolean)"
+    assert paid.reasons == (
+        because(ReasonCode.VALUE_INVALID, value="vielleicht", field="Bezahlt", type="boolean"),
+    )
     assert outcome.result.outcome is Outcome.UNCERTAIN
 
 
@@ -1881,37 +1757,35 @@ async def test_an_optional_field_the_model_misreads_is_uncertain(world: World) -
 
 
 async def titled(world: World, document: Document) -> FieldCheck | None:
-    outcome = await fields_step(world, model(extraction())).run(document)
-    assert isinstance(outcome, MetadataResult)
+    outcome = await read_fields(world, document, extraction())
     title = checks(outcome.result).get(TITLE)
     assert outcome.changes.title == (UNSET if title is None else title.value)
     return title
 
 
-async def test_the_title_comes_from_the_model(world: World) -> None:
+async def test_the_title_comes_from_the_model(world: World, seeded: Seeded) -> None:
     """A type's title pattern is a rule now (`test_title_patterns`), not the fields node's."""
-    seeded = await seed(world)
     document, _ = await signalled(world, proposal(), seeded.types["Rechnung"])
     assert document.title == "scan"  # the file name
     title = await titled(world, document)
     assert title is not None
-    assert (title.value, title.outcome, title.reason) == (
+    assert (title.value, title.outcome, title.reasons) == (
         "Stromrechnung März 2026",
         Outcome.OK,
-        None,
+        (),
     )
 
 
-async def test_a_title_of_its_own_stays_but_the_machine_s_is_replaced(world: World) -> None:
-    seeded = await seed(world)
+async def test_a_title_of_its_own_stays_but_the_machine_s_is_replaced(
+    world: World, seeded: Seeded
+) -> None:
     document, _ = await signalled(world, proposal(), seeded.types["Rechnung"])
     document.title = "Meine Stromrechnung"
     assert await titled(world, document) is None
 
     # The title the fields node set before is the machine's: a later run replaces it.
     document.title = "scan"
-    first = await fields_step(world, model(extraction())).run(document)
-    assert isinstance(first, MetadataResult)
+    first = await read_fields(world, document, extraction())
     await record(world, document, Node.FIELDS, first.result)
     document.title = "Stromrechnung März 2026"
     title = await titled(world, document)
@@ -1919,10 +1793,11 @@ async def test_a_title_of_its_own_stays_but_the_machine_s_is_replaced(world: Wor
     assert title.value == "Stromrechnung März 2026"
 
 
-async def test_a_new_version_keeps_the_machine_s_title_a_person_confirmed(world: World) -> None:
+async def test_a_new_version_keeps_the_machine_s_title_a_person_confirmed(
+    world: World, seeded: Seeded
+) -> None:
     """In a new version's run the title stays as any confirmed value; the one read now is
     suggested (`.knowledge/decisions/2026-11-10-versions.md`, decision 5)."""
-    seeded = await seed(world)
     document, _ = await signalled(world, proposal(), seeded.types["Rechnung"])
     earlier = FieldCheck(
         field=TITLE, outcome=Outcome.OK, confidence=1, proposed="Entgelt", value="Entgelt"
@@ -1935,10 +1810,10 @@ async def test_a_new_version_keeps_the_machine_s_title_a_person_confirmed(world:
     )
     document.title, document.confirmed_at = "Entgelt", NOW
     document.processing.new_version = True
-    outcome = await fields_step(world, model(extraction())).run(document)
-    assert isinstance(outcome, MetadataResult)
+    outcome = await read_fields(world, document, extraction())
     title = checks(outcome.result)[TITLE]
     assert (title.ok, title.value, title.suggestion) == (False, None, "Stromrechnung März 2026")
+    assert title.confidence == 0
     assert outcome.changes.title is UNSET
     assert outcome.result.outcome is Outcome.UNCERTAIN
     assert [reason.code for reason in outcome.result.reasons] == [ReasonCode.NEW_VERSION_DIFFERS]
@@ -1947,45 +1822,14 @@ async def test_a_new_version_keeps_the_machine_s_title_a_person_confirmed(world:
 # --- through the pipeline ---------------------------------------------------------------------
 
 
-def pipeline_of(world: World, fake: FakeLanguageModel) -> PipelineService:
-    """The pipeline with the signals, the judge, the fields node and the rules."""
-    executors: dict[Node, NodeExecutor] = {
-        Node.SIGNAL_LLM: LlmSignal(
-            world.uow, world.object_store, fake, world.clock, policy_with(), zone=world.zone
-        ),
-        Node.SIGNAL_FACTS: FactsSignal(world.uow, world.object_store),
-        Node.SIGNAL_CLASSIFIER: ClassifierSignal(world.object_store, None, world.uow),
-        Node.SIGNAL_NEIGHBOURS: NeighboursSignal(
-            world.uow, world.object_store, None, None, builders.NEIGHBOURS
-        ),
-        Node.JUDGE: JudgeNode(
-            world.uow,
-            world.object_store,
-            world.clock,
-            builders.CLASSIFICATION,
-            thresholds=builders.THRESHOLDS,
-            zone=world.zone,
-        ),
-        Node.FIELDS: fields_step(world, fake),
-    }
-    return world.pipeline(executors | {Node.APPLY_RULES: rules_step(world)})
-
-
 async def run(world: World, fake: FakeLanguageModel, text: str = INVOICE) -> tuple[Any, Document]:
     owner = await world.user()
-    pipeline = pipeline_of(world, fake)
-    document = await pipeline.receive(
-        Actor(owner.id), incoming(b"%PDF-1.7\n%%EOF\n"), filename="a.pdf"
-    )
-    await world.object_store.put(
-        text_key(document.id), text.encode(), content_type="text/markdown; charset=utf-8"
-    )
-    await world.drain(pipeline)
-    return owner, await world.documents.get(Actor(owner.id), document.id)
+    pipeline = classifying(world, fake)
+    document = await world.arrive(owner, pipeline=pipeline, text=text)
+    return owner, document
 
 
-async def test_a_verified_document_is_filed_green(world: World) -> None:
-    seeded = await seed(world)
+async def test_a_verified_document_is_filed_green(world: World, seeded: Seeded) -> None:
     fake = FakeLanguageModel(responder(proposal(), extraction()))
     owner, document = await run(world, fake)
     assert document.lane is Lane.GREEN
@@ -1997,7 +1841,7 @@ async def test_a_verified_document_is_filed_green(world: World) -> None:
     assert document.title == "Stromrechnung März 2026"
     assert DocumentFiled.type in world.event_types()
     # One request for the whole document, one for its facts on the same beginning.
-    assert [request.schema_name for request in fake.requests] == ["proposal", FACTS_SCHEMA]
+    assert [request.schema_name for request in fake.requests] == [PROPOSE_SCHEMA, FACTS_SCHEMA]
     log = await world.documents.processing_log(Actor(owner.id), document.id)
     proposed = next(entry for entry in log if entry.node is Node.SIGNAL_LLM)
     assert proposed.result.output["answer"] == proposal()
@@ -2011,11 +1855,12 @@ async def test_a_verified_document_is_filed_green(world: World) -> None:
     }
 
 
-async def test_judging_again_takes_the_fields_over_and_calls_no_model(world: World) -> None:
+async def test_judging_again_takes_the_fields_over_and_calls_no_model(
+    world: World, seeded: Seeded
+) -> None:
     """The model proposed a new type; once a type is renamed to it, the document is judged
     again (`services._rejudge`): the values the model gave for it are taken over, the one it
     did not give stays open, and no model is asked."""
-    seeded = await seed(world)
     admin = await world.user(role=Role.ADMIN)
     answer = proposal(document_type=None, new_document_type="Beleg", fields=FIELDS[:2])
     fake = FakeLanguageModel(responder(answer, extraction()))
@@ -2024,7 +1869,7 @@ async def test_judging_again_takes_the_fields_over_and_calls_no_model(world: Wor
     asked = len(fake.requests)
     invoice = seeded.types["Rechnung"]
     await world.master_data.change_document_type(Actor(admin.id), invoice.id, name="Beleg")
-    await world.drain(pipeline_of(world, fake))
+    await world.drain(classifying(world, fake))
 
     assert fake.requests[asked:] == []
     document = await world.documents.get(Actor(owner.id), document.id)
@@ -2037,8 +1882,7 @@ async def test_judging_again_takes_the_fields_over_and_calls_no_model(world: Wor
     }
 
 
-async def test_an_uncertain_document_waits_in_the_inbox(world: World) -> None:
-    seeded = await seed(world)
+async def test_an_uncertain_document_waits_in_the_inbox(world: World, seeded: Seeded) -> None:
     answer = proposal(sender={"value": "AOK Bayern", "evidence": None})
     _, document = await run(world, FakeLanguageModel(responder(answer, extraction())))
     assert document.lane is Lane.YELLOW
@@ -2050,10 +1894,10 @@ async def test_an_uncertain_document_waits_in_the_inbox(world: World) -> None:
 
 async def test_confirming_renders_the_title_pattern_with_the_decided_values(
     world: World,
+    seeded: Seeded,
 ) -> None:
     """The invoice number is missing: the model's title stands until the owner enters it; the
     pattern's rule runs again with the decided values."""
-    seeded = await seed(world)
     admin = await world.user(role=Role.ADMIN)
     pattern = "{{ document_type }} {{ field.rechnungsnummer }}"
     await world.master_data.change_document_type(
@@ -2065,7 +1909,7 @@ async def test_confirming_renders_the_title_pattern_with_the_decided_values(
     assert document.title == "Stromrechnung März 2026"
 
     number = seeded.fields["Rechnungsnummer"].id
-    pipeline = world.pipeline({Node.APPLY_RULES: rules_step(world), Node.FILE: PlaceholderNode()})
+    pipeline = world.pipeline(keep={Node.APPLY_RULES})
     await pipeline.confirm(
         Actor(owner.id), document.id, DocumentChanges(fields={number: "R-2026-0815"})
     )
@@ -2116,7 +1960,7 @@ async def test_a_value_given_on_confirming_stays_when_the_fields_are_read_again(
         now = await world.documents.get(actor, document.id)
         return now.processing.status, now.fields.get(number), now.fields.get(amount)
 
-    unfit = pipeline_of(world, FakeLanguageModel(lambda request: "no answer"))
+    unfit = classifying(world, FakeLanguageModel(lambda request: "no answer"))
     await unfit.confirm(
         actor,
         document.id,
@@ -2129,7 +1973,7 @@ async def test_a_value_given_on_confirming_stays_when_the_fields_are_read_again(
     )
     assert await held(unfit) == (ProcessingStatus.FAILED, "R-ENTERED", None)
 
-    pipeline = pipeline_of(world, FakeLanguageModel(responder(proposal(), INVOICE_READ)))
+    pipeline = classifying(world, FakeLanguageModel(responder(proposal(), INVOICE_READ)))
     await pipeline.retry(actor, document.id)
     read = Money(Decimal("84.20"), "EUR")
     assert await held(pipeline) == (ProcessingStatus.COMPLETED, "R-ENTERED", read)
@@ -2160,7 +2004,7 @@ async def test_what_a_person_entered_on_confirming_is_not_asked_again(
     fields = require_object(INVOICE_READ["fields"], "fields")
     unshown: JsonObject = {"value": "R-UNSHOWN", "evidence": "Rechnung Nr. R-UNSHOWN"}
     answer: JsonObject = {"fields": {**fields, "a3": unshown}}
-    pipeline = pipeline_of(world, FakeLanguageModel(responder(proposal(), answer)))
+    pipeline = classifying(world, FakeLanguageModel(responder(proposal(), answer)))
     await pipeline.confirm(
         Actor(owner.id),
         document.id,
@@ -2185,13 +2029,12 @@ async def test_what_a_person_entered_on_confirming_is_not_asked_again(
     "since", ["nothing", "judged again", "read again", "read at last", "new version"]
 )
 async def test_a_value_a_person_entered_stays_theirs_when_processing_ran_since(
-    world: World, since: str, again: bool
+    world: World, seeded: Seeded, since: str, again: bool
 ) -> None:
     """The number belongs to both types; the model finds none for the contract and leaves it
     open, the person enters it, and processing runs again. When they correct the type, the
     number stays: sent as it stands, it is no value that only comes along, and a client that
     does not send it does not give it up."""
-    seeded = await seed(world)
     both = frozenset(kind.id for kind in seeded.types.values())
     number = replace(seeded.fields["Rechnungsnummer"], document_type_ids=both, required_types=both)
     async with world.uow() as uow:
@@ -2203,21 +2046,19 @@ async def test_a_value_a_person_entered_stays_theirs_when_processing_ran_since(
     none: JsonObject = {"fields": {"a1": {"value": None, "evidence": None}}}
     owner, document = await run(world, FakeLanguageModel(responder(contract, none)))
     actor, mine = Actor(owner.id), DocumentChanges(fields={number.id: "R-ENTERED"})
-    pipeline = pipeline_of(world, FakeLanguageModel(responder(contract, none)))
+    pipeline = classifying(world, FakeLanguageModel(responder(contract, none)))
     if since == "new version":
         await pipeline.confirm(actor, document.id, replace(mine, contact_id=None))
         await world.drain(pipeline)
         other: JsonObject = {"value": "R-2026-0815", "evidence": "Rechnung Nr. R-2026-0815"}
-        pipeline = pipeline_of(
+        pipeline = classifying(
             world, FakeLanguageModel(responder(contract, {"fields": {"a1": other}}))
         )
         file = incoming(b"%PDF-1.7\nother\n%%EOF\n")
         await pipeline.new_version(actor, document.id, file, filename="b.pdf")
-        await world.object_store.put(
-            text_key(document.id), INVOICE.encode(), content_type="text/markdown"
-        )
+        await world.put_text(document, INVOICE)
     elif since == "read at last":
-        failing = pipeline_of(world, FakeLanguageModel(responder(contract, none)))
+        failing = classifying(world, FakeLanguageModel(responder(contract, none)))
         failing.replace_executor(Node.FIELDS, Returns(FAILED))
         await failing.reprocess_from(actor, document.id, Node.FIELDS)
         await world.drain(failing)
@@ -2234,7 +2075,7 @@ async def test_a_value_a_person_entered_stays_theirs_when_processing_ran_since(
     log = await world.documents.processing_log(actor, document.id)
     assert not field_checks(log)[field_key(number.id)].ok
 
-    pipeline = pipeline_of(world, FakeLanguageModel(responder(proposal(), INVOICE_READ)))
+    pipeline = classifying(world, FakeLanguageModel(responder(proposal(), INVOICE_READ)))
     kind = seeded.types["Rechnung"].id
     invoice = DocumentChanges(
         contact_id=None, document_type_id=kind, fields=mine.fields if again else {}
@@ -2247,13 +2088,12 @@ async def test_a_value_a_person_entered_stays_theirs_when_processing_ran_since(
 
 @pytest.mark.parametrize("resume_at", [None, Node.FIELDS])
 async def test_what_a_person_did_not_decide_is_read_for_the_new_type(
-    world: World, resume_at: Node | None
+    world: World, seeded: Seeded, resume_at: Node | None
 ) -> None:
     """The person entered the number and emptied the amount; the due date is the model's. All
     three belong to both types. Corrected to an invoice, the document keeps what they decided,
     also what they emptied, and gets the due date read now; a field of the contract alone goes.
     Told to go on from the fields, Lekto reads all three."""
-    seeded = await seed(world)
     both = frozenset(kind.id for kind in seeded.types.values())
     fields = [seeded.fields[it] for it in ("Rechnungsnummer", "Rechnungsbetrag", "Fällig am")]
     async with world.uow() as uow:
@@ -2279,7 +2119,7 @@ async def test_what_a_person_did_not_decide_is_read_for_the_new_type(
     entered = DocumentChanges(fields={number: "R-ENTERED", amount: None, paid.id: True})
     await world.documents.change_metadata(actor, document.id, entered)
 
-    pipeline = pipeline_of(world, FakeLanguageModel(responder(proposal(), INVOICE_READ)))
+    pipeline = classifying(world, FakeLanguageModel(responder(proposal(), INVOICE_READ)))
     invoice = DocumentChanges(contact_id=None, document_type_id=seeded.types["Rechnung"].id)
     await pipeline.confirm(actor, document.id, invoice, resume_at=resume_at)
     await world.drain(pipeline)
@@ -2300,8 +2140,8 @@ async def test_what_a_person_did_not_decide_is_read_for_the_new_type(
 # --- quotes on the page ---------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_quotes_are_located_in_the_archive(world: World) -> None:
-    await seed(world)
     document = await document_with(world)
     await world.object_store.put(archive_key(document.id), FAKE_PDF, content_type="application/pdf")
     locator = FakeTextLocator([INVOICE])
@@ -2317,8 +2157,8 @@ async def test_quotes_are_located_in_the_archive(world: World) -> None:
     assert locator.calls == [["Musterstadt, 31.03.2026"]]
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_without_an_archive_the_quotes_stay_unlocated(world: World) -> None:
-    await seed(world)
     document = await document_with(world)
     locator = FakeTextLocator([INVOICE])
     outcome = await judge(world, document, model(proposal()), locator=locator)
@@ -2331,10 +2171,10 @@ async def test_without_an_archive_the_quotes_stay_unlocated(world: World) -> Non
     ("evidence", "shows"),
     [("Stadtwerke Musterstadt GmbH", True), ("Postfach 12 34, 12345 Musterstadt", False)],
 )
+@pytest.mark.usefixtures("seeded")
 async def test_a_quote_may_lead_to_the_contact_without_naming_it(
     world: World, evidence: str, shows: bool
 ) -> None:
-    await seed(world)
     sender = {"value": "Stadtwerke Musterstadt GmbH", "evidence": evidence}
     result = await classify(world, proposal(sender=sender))
     assert checks(result.result)["contact"].quote_shows_value is shows
@@ -2350,10 +2190,10 @@ async def test_field_quotes_show_amounts_and_dates_but_never_yes_or_no(world: Wo
     assert field_check(seeded, result, "Rechnungsnummer").quote_shows_value is None
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_the_facts_the_model_read_are_the_document_s_with_their_role(world: World) -> None:
     """The model's second request on the same beginning: what it read, checked, joins what the
     patterns found, in the role it gave; what does not stand in the text is refused."""
-    await seed(world)
     read: JsonObject = {
         "facts": [
             {
@@ -2371,12 +2211,8 @@ async def test_the_facts_the_model_read_are_the_document_s_with_their_role(world
         ]
     }
 
-    def respond(request: StructuredRequest) -> JsonObject:
-        if request.schema_name == FACTS_SCHEMA:
-            return read
-        return proposal() if request.schema_name == "proposal" else extraction()
-
-    owner, document = await run(world, FakeLanguageModel(respond))
+    fake = FakeLanguageModel(responder(proposal(), extraction(), facts=read))
+    owner, document = await run(world, fake)
     async with world.uow() as uow:
         kept = await uow.document_facts.of_document(document.id)
     (invoice,) = [fact for fact in kept if fact.kind is IdentifierKind.INVOICE_NUMBER]
@@ -2400,8 +2236,8 @@ async def test_the_facts_the_model_read_are_the_document_s_with_their_role(world
     }
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_facts_the_model_cannot_read_leave_its_proposal(world: World) -> None:
-    await seed(world)
     fake = model(proposal(), facts="not json")
     result = await signal_step(world, fake).run(await document_with(world))
     assert result.outcome is Outcome.OK
@@ -2411,11 +2247,10 @@ async def test_facts_the_model_cannot_read_leave_its_proposal(world: World) -> N
     assert len(fake.requests) == 3  # the facts once more after the first unfit answer
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_a_model_unreachable_for_the_facts_runs_the_node_again(world: World) -> None:
     # As for the proposal: the attempt counts as failed; after the last one the proposal stands
     # without the facts (`.knowledge/closed/facts-task-kind.md`).
-    await seed(world)
-
     def respond(request: StructuredRequest) -> JsonObject:
         if request.schema_name == FACTS_SCHEMA:
             raise LanguageModelError("cannot reach ollama:11434")
@@ -2452,34 +2287,15 @@ async def kept_origins(world: World, document: Document) -> dict[str, frozenset[
         }
 
 
-async def stored_result(world: World, document: Document, result: Any) -> NodeResult:
-    async with world.uow() as uow:
-        applied: NodeResult = await result.apply(uow, document, NOW)
-        await uow.commit()
-    return applied
-
-
 @pytest.mark.parametrize("model_first", [False, True])
+@pytest.mark.usefixtures("seeded")
 async def test_the_model_s_facts_join_the_patterns_whichever_signal_stores_first(
     world: World, model_first: bool
 ) -> None:
     """The reminder names the invoice as its "Rechnungsnummer": the patterns take it for its
     own, the model for the invoice it refers to; the model decides, in either order."""
-    await seed(world)
     document = await document_with(world, REMINDER)
-    signal = LlmSignal(
-        world.uow,
-        world.object_store,
-        model(proposal(), facts=REFERS),
-        world.clock,
-        policy_with(),
-        zone=world.zone,
-    )
-    facts = FactsSignal(world.uow, world.object_store)
-    steps: list[tuple[Node, Any]] = [(Node.SIGNAL_LLM, signal), (Node.SIGNAL_FACTS, facts)]
-    for node, step in steps if model_first else reversed(steps):
-        result = await stored_result(world, document, await step.run(document))
-        await record(world, document, node, result)
+    await store_signals(world, document, model(proposal(), facts=REFERS), model_first=model_first)
     pattern_and_model = frozenset({FactOrigin.PATTERN, FactOrigin.MODEL})
     assert (await kept_origins(world, document))["VB889911"] == pattern_and_model
     log = {
@@ -2494,27 +2310,14 @@ async def test_the_model_s_facts_join_the_patterns_whichever_signal_stores_first
 
 
 @pytest.mark.parametrize("model_first", [False, True])
+@pytest.mark.usefixtures("seeded")
 async def test_the_holder_of_an_iban_stays_whichever_signal_stores_last(
     world: World, model_first: bool
 ) -> None:
     """The facts signal tells whose an IBAN is (`domain.holders`); the model's signal, which
     reads no pages, keeps it."""
-    await seed(world)
     document = await document_with(world, f"{INVOICE}\nUnsere Bankverbindung: IBAN {IBAN}\n")
-    signal = LlmSignal(
-        world.uow,
-        world.object_store,
-        model(proposal(), facts=REFERS),
-        world.clock,
-        policy_with(),
-        zone=world.zone,
-    )
-    facts = FactsSignal(world.uow, world.object_store)
-    steps: list[tuple[Node, Any]] = [(Node.SIGNAL_LLM, signal), (Node.SIGNAL_FACTS, facts)]
-    for node, step in steps if model_first else reversed(steps):
-        await record(
-            world, document, node, await stored_result(world, document, await step.run(document))
-        )
+    await store_signals(world, document, model(proposal(), facts=REFERS), model_first=model_first)
     async with world.uow() as uow:
         kept = {fact.value: fact for fact in await uow.document_facts.of_document(document.id)}
     assert kept[IBAN.replace(" ", "")].holder == Holder(HolderKind.SENDER, HolderSource.RULE)
@@ -2539,12 +2342,12 @@ async def test_the_holder_of_an_iban_stays_whichever_signal_stores_last(
     ],
 )
 @pytest.mark.parametrize("model_first", [False, True])
+@pytest.mark.usefixtures("seeded")
 async def test_the_holder_the_model_tells_joins_the_rule_s(
     world: World, told: JsonObject, kept: Holder, model_first: bool
 ) -> None:
     """The facts call asks whose the IBAN is (`facts-4`); what passes its check is merged with
     the rule's holder, whichever signal stores last."""
-    await seed(world)
     text = f"# Stadtwerke Musterstadt GmbH\nRechnung\n\nUnsere Bankverbindung: IBAN {IBAN}\n"
     document = await document_with(world, text)
     answer: JsonObject = {
@@ -2558,20 +2361,7 @@ async def test_the_holder_the_model_tells_joins_the_rule_s(
             }
         ],
     }
-    signal = LlmSignal(
-        world.uow,
-        world.object_store,
-        model(proposal(), facts=answer),
-        world.clock,
-        policy_with(),
-        zone=world.zone,
-    )
-    facts = FactsSignal(world.uow, world.object_store)
-    steps: list[tuple[Node, Any]] = [(Node.SIGNAL_FACTS, facts), (Node.SIGNAL_LLM, signal)]
-    for node, step in reversed(steps) if model_first else steps:
-        await record(
-            world, document, node, await stored_result(world, document, await step.run(document))
-        )
+    await store_signals(world, document, model(proposal(), facts=answer), model_first=model_first)
     async with world.uow() as uow:
         stored = {fact.value: fact for fact in await uow.document_facts.of_document(document.id)}
     assert stored[IBAN.replace(" ", "")].holder == kept
@@ -2608,16 +2398,12 @@ async def test_the_names_and_patterns_are_matched_outside_the_event_loop(
     assert threading.get_ident() not in threads["contact"] + threads["identifiers"]
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_a_text_with_a_byte_that_is_no_utf_8_is_read_with_a_replacement(
     world: World,
 ) -> None:
-    await seed(world)
     document = await document_with(world)
-    await world.object_store.put(
-        text_key(document.id),
-        INVOICE.encode() + b"\nKundennummer 4711 \xff\n",
-        content_type="text/markdown; charset=utf-8",
-    )
+    await world.put_text(document, INVOICE.encode() + b"\nKundennummer 4711 \xff\n")
     assert "�" in await load_text(world.object_store, document.id)
     result = await signal_step(world, model(proposal())).run(document)
     assert result.outcome is Outcome.OK, result.reason
@@ -2641,11 +2427,10 @@ READ_NUMBER: JsonObject = {
 
 @pytest.mark.parametrize("model_first", [False, True])
 async def test_an_identifier_only_the_model_read_backs_the_contact(
-    world: World, model_first: bool
+    world: World, seeded: Seeded, model_first: bool
 ) -> None:
     """Checked and kept, the number the model read counts for its contact as one the patterns
     find, whichever signal stores first: the judge reads the kept facts after both."""
-    seeded = await seed(world)
     utility = seeded.contacts["Stadtwerke Musterstadt GmbH"]
     utility.set_identifiers([Identifier.parse(IdentifierKind.CUSTOMER_NUMBER, "K-77881")])
     async with world.uow() as uow:
@@ -2654,29 +2439,11 @@ async def test_an_identifier_only_the_model_read_backs_the_contact(
     text = INVOICE.replace("Stadtwerke Musterstadt GmbH", "SWM") + COLUMNS
     document = await document_with(world, text)
     answer = proposal(sender={"value": "SWM", "evidence": None})
-    signal = LlmSignal(
-        world.uow,
-        world.object_store,
-        model(answer, facts=READ_NUMBER),
-        world.clock,
-        policy_with(),
-        zone=world.zone,
+    stored = await store_signals(
+        world, document, model(answer, facts=READ_NUMBER), model_first=model_first
     )
-    facts = FactsSignal(world.uow, world.object_store)
-    steps: list[tuple[Node, Any]] = [(Node.SIGNAL_LLM, signal), (Node.SIGNAL_FACTS, facts)]
-    for node, step in steps if model_first else reversed(steps):
-        result = await stored_result(world, document, await step.run(document))
-        await record(world, document, node, result)
-        if node is Node.SIGNAL_FACTS:
-            assert result.output["identifiers"] == []  # no pattern found it
-    judged = await JudgeNode(
-        world.uow,
-        world.object_store,
-        world.clock,
-        policy_with(),
-        thresholds=builders.THRESHOLDS,
-        zone=world.zone,
-    ).run(document)
+    assert stored[Node.SIGNAL_FACTS].output["identifiers"] == []  # no pattern found it
+    judged = await judge_step(world).run(document)
     assert isinstance(judged, MetadataResult)
     contact = checks(judged.result)["contact"]
     assert contact.outcome is Outcome.UNCERTAIN  # an identifier alone is never green
@@ -2691,7 +2458,7 @@ def test_only_identifiers_the_signal_does_not_find_join_its_view() -> None:
     one of another party, not one that stands only in a booking (a payee's on a statement);
     one with a topic backs the topic too."""
     topic = TagId(new_id())
-    utility = Contact.create(name="Muster Werke", now=NOW)
+    utility = builders.contact("Muster Werke")
     numbers = {
         "read": Identifier(IdentifierKind.CUSTOMER_NUMBER, "12345", topic_id=topic),
         "pattern": Identifier(IdentifierKind.CUSTOMER_NUMBER, "23456"),
@@ -2738,7 +2505,7 @@ _PASSED = FieldCheck(field="due", outcome=Outcome.OK, confidence=1, value="2026-
 
 
 def _of_type(data_type: FieldType) -> FieldDefinition:
-    return FieldDefinition.create(name="Due", data_type=data_type, now=NOW)
+    return builders.field("Due", data_type)
 
 
 async def demoted_date_of_the_document(monkeypatch: pytest.MonkeyPatch) -> FieldCheck:

@@ -8,26 +8,21 @@
 import type { components } from '#lib/api/schema.ts';
 import { PAGE_BREAK } from '#lib/facts.ts';
 import { formatNumber } from '#lib/i18n.ts';
+import { count, list, object, text, type Json } from '#lib/json.ts';
 import type { Lookup } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { Node } from '#lib/pipeline.ts';
 import {
-	count,
 	identifierText,
-	list,
 	named,
 	namedContacts,
-	object,
 	percent,
 	personWithStrength,
-	rankedPairs,
-	text
+	rankedPairs
 } from '#lib/signals.ts';
-export { neighbourList, pageBars, type Neighbour, type PageBar } from '#lib/signals.ts';
 import { own } from '#lib/utils.ts';
 
 type LogEntry = components['schemas']['LogEntry'];
-type Json = Record<string, unknown>;
 
 /** The steps whose details are drawn here rather than as rows. */
 const DRAWN: readonly Node[] = [

@@ -9,7 +9,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, tzinfo
 
-from lekto.core.domain.document_facts import DocumentFact, FactState, HolderKind
+from lekto.core.domain.document_facts import DocumentFact, HolderKind
 from lekto.core.domain.documents import Document
 from lekto.core.domain.identifiers import TARGET_KINDS, IdentifierKind, type_of
 from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, UserId
@@ -205,7 +205,7 @@ def number(facts: Sequence[DocumentFact]) -> tuple[IdentifierKind, str] | None:
         fact
         for fact in facts
         if fact.kind in TARGET_KINDS
-        and fact.state is not FactState.REJECTED
+        and fact.counts
         and (fact.holder is None or fact.holder.kind is not HolderKind.THIRD_PARTY)
     ]
     found = next((fact for fact in kept if not type_of(fact.kind).spans_targets), None)

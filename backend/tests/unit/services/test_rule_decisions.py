@@ -4,13 +4,12 @@ a confirmed review) is not undone by rules later in the processing run; whose va
 
 from collections.abc import Sequence
 from dataclasses import replace
-from datetime import timedelta
 
 import pytest
 
-from lekto.core.domain.classification import FieldCheck, checks_to_json, field_key
-from lekto.core.domain.documents import Document, DocumentChanges
-from lekto.core.domain.fields import FieldDefinition, FieldType
+from lekto.core.domain.classification import CONTACT, field_key
+from lekto.core.domain.documents import DocumentChanges
+from lekto.core.domain.fields import FieldType
 from lekto.core.domain.ids import DocumentId, SpaceId, new_id
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.pipeline import (
@@ -24,42 +23,17 @@ from lekto.core.domain.pipeline import (
     NodeRun,
     Outcome,
 )
-from lekto.core.domain.reasons import ReasonCode, because, written
+from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rule_planner import Note, NoteKind
-from lekto.core.domain.rules import ForceReview, RemoveTags, SetSpace, Trigger
+from lekto.core.domain.rules import ForceReview, RemoveTags, SetSpace
 from lekto.core.domain.spaces import SpaceRole
-from lekto.core.services.pipeline import MetadataResult
 from lekto.core.services.rules.running import values_of_person
-from tests.builders import FAILED, NOW, document
-from tests.unit.services.rules_support import (
-    channel_api,
-    contact_is,
-    definition,
-    incoming_pdf,
-    notes,
-    rule_world,
-)
+from tests import builders
+from tests.builders import FAILED, Returns, checked, document, sure, unsure
+from tests.conditions import IS_API, contact_is, definition
+from tests.unit.services.rules_support import CHANGE, INGEST, notes, reported, rule_world
 from tests.unit.services.support import World
-
-CHANGE = (Trigger.CHANGE,)
-INGEST = (Trigger.INGEST,)
-
-
-class UnsureOfTheContact:
-    """Classification that leaves the contact open: the document waits in the inbox."""
-
-    async def run(self, document: Document) -> MetadataResult:
-        check = FieldCheck(
-            field="contact", outcome=Outcome.UNCERTAIN, confidence=0.2, reasons=(written("unsure"),)
-        )
-        result = NodeResult(
-            outcome=Outcome.UNCERTAIN,
-            reasons=(written("contact: unsure"),),
-            model_version="fake-llm 1",
-            output={"fields": checks_to_json([check])},
-        )
-        return MetadataResult(result, DocumentChanges())
 
 
 async def test_a_space_chosen_on_upload_stays(world: World) -> None:
@@ -68,7 +42,7 @@ async def test_a_space_chosen_on_upload_stays(world: World) -> None:
     chosen = await world.spaces.create(Actor(owner.id), "Chosen")
     other = await world.spaces.create(Actor(owner.id), "Other")
     await r.space_rule(
-        owner, chosen.id, definition("Other", channel_api(), SetSpace(other.id), triggers=INGEST)
+        owner, chosen.id, definition("Other", IS_API, SetSpace(other.id), triggers=INGEST)
     )
 
     document = await r.arrive(owner, space=chosen.id)
@@ -96,15 +70,12 @@ async def test_a_change_rule_leaves_the_space_the_owner_moved_the_document_into(
     document = await r.arrive(owner)
     await r.documents.move(Actor(owner.id), document.id, mine.id)
 
-    change = await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(contact_id=acme.id)
-    )
+    change = await r.change(owner, document, contact_id=acme.id)
 
-    assert change.rules is not None
-    assert [note for report in change.rules.plan.reports for note in report.notes] == [
+    assert reported(change) == [
         Note("space", NoteKind.OVERRULED, because(ReasonCode.PERSON_DECIDED_FIELD))
     ]
-    assert (await r.stored(document)).space_id == mine.id
+    assert (await r.world.reload(document)).space_id == mine.id
 
 
 async def test_a_change_rule_keeps_a_tag_the_person_added_earlier(world: World) -> None:
@@ -117,18 +88,13 @@ async def test_a_change_rule_keeps_a_tag_the_person_added_earlier(world: World) 
         definition("ACME", contact_is(acme.id), RemoveTags(frozenset({keep.id})), triggers=CHANGE),
     )
     document = await r.arrive(owner)
-    await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(tag_ids=frozenset({keep.id}))
-    )
+    await r.change(owner, document, tag_ids=frozenset({keep.id}))
 
-    change = await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(contact_id=acme.id)
-    )
+    change = await r.change(owner, document, contact_id=acme.id)
 
-    assert change.rules is not None
-    kinds = [(n.field, n.kind) for report in change.rules.plan.reports for n in report.notes]
+    kinds = [(note.field, note.kind) for note in reported(change)]
     assert kinds == [("tags", "overruled")]
-    assert (await r.stored(document)).tag_ids == {keep.id}
+    assert (await r.world.reload(document)).tag_ids == {keep.id}
 
 
 async def test_a_review_the_confirmation_sets_off_still_holds_the_document(
@@ -140,15 +106,14 @@ async def test_a_review_the_confirmation_sets_off_still_holds_the_document(
     owner = await world.user()
     acme = await r.contact("ACME")
     await r.personal_rule(owner, definition("ACME", contact_is(acme.id), ForceReview("check")))
-    pipeline = r.pipeline(UnsureOfTheContact())
-    received = await pipeline.receive(Actor(owner.id), incoming_pdf(), filename="a.pdf")
-    await world.drain(pipeline)
-    assert (await r.stored(received)).lane is Lane.YELLOW
+    pipeline = r.pipeline(Returns(checked(unsure(CONTACT))))
+    received = await world.arrive(owner, pipeline=pipeline)
+    assert (await r.world.reload(received)).lane is Lane.YELLOW
 
     await pipeline.confirm(Actor(owner.id), received.id, DocumentChanges(contact_id=acme.id))
     await world.drain(pipeline)
 
-    document = await r.stored(received)
+    document = await r.world.reload(received)
     assert document.lane is Lane.YELLOW
     assert notes((await r.rule_entries(document, RULES))[-1].result.output) == [
         ("review", "review")
@@ -156,7 +121,7 @@ async def test_a_review_the_confirmation_sets_off_still_holds_the_document(
 
     await pipeline.confirm(Actor(owner.id), document.id, DocumentChanges())
     await world.drain(pipeline)
-    document = await r.stored(document)
+    document = await r.world.reload(document)
     assert document.lane is Lane.GREEN
     assert notes((await r.rule_entries(document, RULES))[-1].result.output) == [
         ("review", "overruled")
@@ -177,20 +142,17 @@ async def test_a_change_rule_into_a_space_no_longer_shared_is_only_reported(
     await world.spaces.set_member(Actor(colleague.id), office.id, owner.id, SpaceRole.READ)
     document = await r.arrive(owner)
 
-    change = await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(contact_id=acme.id)
-    )
+    change = await r.change(owner, document, contact_id=acme.id)
 
-    assert change.rules is not None
-    kinds = [(n.field, n.kind) for report in change.rules.plan.reports for n in report.notes]
+    kinds = [(note.field, note.kind) for note in reported(change)]
     assert kinds == [("space", "refused")]
-    stored = await r.stored(document)
+    stored = await r.world.reload(document)
     assert (stored.lane, stored.space_id) == (Lane.GREEN, document.space_id)
 
 
 # --- whose value a field has ------------------------------------------------------------------
 
-NUMBER = FieldDefinition.create(name="Number", data_type=FieldType.TEXT, now=NOW)
+NUMBER = builders.field("Number", FieldType.TEXT)
 KEY = field_key(NUMBER.id)
 
 
@@ -200,15 +162,8 @@ def person(version: str = RULES_CHANGE, *, run: int = 1, rule: str | None = None
 
 
 def model(value: str, *, ok: bool = True, run: int = 2, failed: bool = False) -> NodeRun:
-    check = FieldCheck(
-        field=KEY,
-        outcome=Outcome.OK if ok else Outcome.UNCERTAIN,
-        confidence=1.0,
-        value=value if ok else None,
-        suggestion=None if ok else value,
-        reasons=() if ok else (written("unsure"),),
-    )
-    made = entry(Node.FIELDS, "fake-llm 1", run, {"fields": checks_to_json([check])})
+    check = sure(KEY, value) if ok else unsure(KEY, value)
+    made = builders.node_run(DocumentId(new_id()), Node.FIELDS, checked(check), run=run)
     return replace(made, result=FAILED) if failed else made
 
 
@@ -223,15 +178,7 @@ def rules_set(value: str | None) -> JsonObject:
 
 def entry(node: Node, version: str, run: int, output: JsonObject) -> NodeRun:
     result = NodeResult(outcome=Outcome.OK, model_version=version, output=output)
-    return NodeRun(
-        document_id=DocumentId(new_id()),
-        node=node,
-        run=run,
-        result=result,
-        pipeline_version="1",
-        started_at=NOW,
-        duration=timedelta(0),
-    )
+    return builders.node_run(DocumentId(new_id()), node, result, run=run)
 
 
 @pytest.mark.parametrize(

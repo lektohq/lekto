@@ -45,6 +45,7 @@ from lekto.core.services.fact_decisions import FactAction, FactDecision
 from lekto.core.services.indexing import (
     _RETRIES,
     INDEX_JOB,
+    RATE_WINDOW,
     RECONCILE_JOB,
     REFRESH_JOB,
     IndexingService,
@@ -59,7 +60,6 @@ from tests.unit.services.search_support import (
     RacingIndex,
     Setup,
     index_jobs,
-    run_due,
 )
 from tests.unit.services.support import World
 
@@ -76,7 +76,7 @@ async def test_a_document_in_processing_is_indexed_in_its_space(setup: Setup) ->
     received = await setup.world.pipeline().receive(
         Actor(owner.id), incoming(b"%PDF-1 a"), filename="a.pdf"
     )
-    await setup.put_text(received.id, "Stromrechnung")
+    await setup.world.put_text(received.id, "Stromrechnung")
     await setup.settle(pipeline=False)
     entry = setup.entry(received.id)
     assert entry.lane_value == "processing"
@@ -111,7 +111,7 @@ async def test_the_index_jobs_of_a_document_coalesce_while_queued(setup: Setup) 
     for id in (document, document, other, document):
         await setup.indexing.on_event(judged(id))
     assert len(index_jobs(setup.world)) == 2  # one per document
-    assert await run_due(setup.indexing) == 2
+    assert await builders.drain(setup.indexing) == 2
     await setup.indexing.on_event(judged(document))  # after the job: a job of its own
     assert [job.status for job in index_jobs(setup.world)].count(JobStatus.QUEUED) == 1
 
@@ -128,10 +128,10 @@ async def test_the_lane_follows_the_pipeline(setup: Setup) -> None:
 
 async def test_metadata_reaches_the_index_with_names_and_ids(setup: Setup) -> None:
     admin, owner = await setup.world.user(role=Role.ADMIN), await setup.world.user()
-    contact = await setup.master_data.create_contact(Actor(admin.id), "Stadtwerke")
-    kind = await setup.master_data.create_document_type(Actor(admin.id), "Rechnung")
-    tag = await setup.master_data.create_tag(Actor(admin.id), "Energie")
-    meter = await setup.master_data.create_field(Actor(admin.id), "Zähler", FieldType.TEXT)
+    contact = await setup.world.master_data.create_contact(Actor(admin.id), "Stadtwerke")
+    kind = await setup.world.master_data.create_document_type(Actor(admin.id), "Rechnung")
+    tag = await setup.world.master_data.create_tag(Actor(admin.id), "Energie")
+    meter = await setup.world.master_data.create_field(Actor(admin.id), "Zähler", FieldType.TEXT)
     document = await setup.document(owner)
     await setup.world.documents.change_metadata(
         Actor(owner.id),
@@ -222,7 +222,7 @@ def test_every_field_of_an_entry_is_asserted_by_a_test_of_the_entry() -> None:
 
 async def test_a_period_is_found_as_it_is_written(setup: Setup) -> None:
     admin, owner = await setup.world.user(role=Role.ADMIN), await setup.world.user()
-    period = await setup.master_data.create_field(
+    period = await setup.world.master_data.create_field(
         Actor(admin.id), "Bezugszeitraum", FieldType.PERIOD
     )
     document = await setup.document(owner)
@@ -246,9 +246,9 @@ async def test_the_values_of_date_fields_reach_the_index(setup: Setup) -> None:
     """A date as its day, a period as it is; other fields have no date to filter by."""
     admin, owner = await setup.world.user(role=Role.ADMIN), await setup.world.user()
     actor = Actor(admin.id)
-    period = await setup.master_data.create_field(actor, "Bezugszeitraum", FieldType.PERIOD)
-    due = await setup.master_data.create_field(actor, "Fällig", FieldType.DATE)
-    meter = await setup.master_data.create_field(actor, "Zähler", FieldType.TEXT)
+    period = await setup.world.master_data.create_field(actor, "Bezugszeitraum", FieldType.PERIOD)
+    due = await setup.world.master_data.create_field(actor, "Fällig", FieldType.DATE)
+    meter = await setup.world.master_data.create_field(actor, "Zähler", FieldType.TEXT)
     document = await setup.document(owner)
     await setup.world.documents.change_metadata(
         Actor(owner.id),
@@ -283,8 +283,8 @@ async def test_a_move_changes_the_space(setup: Setup) -> None:
 
 async def test_renaming_master_data_updates_the_documents_that_carry_it(setup: Setup) -> None:
     admin, owner = await setup.world.user(role=Role.ADMIN), await setup.world.user()
-    contact = await setup.master_data.create_contact(Actor(admin.id), "Stadtwerke")
-    tag = await setup.master_data.create_tag(Actor(admin.id), "Energie")
+    contact = await setup.world.master_data.create_contact(Actor(admin.id), "Stadtwerke")
+    tag = await setup.world.master_data.create_tag(Actor(admin.id), "Energie")
     with_contact = await setup.document(owner, "a")
     with_tag = await setup.document(owner, "b")
     neither = await setup.document(owner, "c")
@@ -295,12 +295,12 @@ async def test_renaming_master_data_updates_the_documents_that_carry_it(setup: S
         await setup.world.documents.change_metadata(Actor(owner.id), id, changes)
     await setup.settle()
 
-    await setup.master_data.change_contact(Actor(admin.id), contact.id, name="Energie AG")
-    await setup.master_data.change_tag(Actor(admin.id), tag.id, name="Strom")
+    await setup.world.master_data.change_contact(Actor(admin.id), contact.id, name="Energie AG")
+    await setup.world.master_data.change_tag(Actor(admin.id), tag.id, name="Strom")
     # Beside judging again what proposed the new name (`services._rejudge`).
     assert sorted(
         job.kind
-        for job in setup.world.database.jobs.values()
+        for job in setup.world.jobs_of()
         if job.status.is_active and job.kind != REJUDGE_JOB
     ) == [
         REFRESH_JOB,
@@ -314,7 +314,7 @@ async def test_renaming_master_data_updates_the_documents_that_carry_it(setup: S
 
 async def test_an_entry_holds_tags_with_ancestors_and_the_groups(setup: Setup) -> None:
     admin, owner = await setup.world.user(role=Role.ADMIN), await setup.world.user()
-    master = setup.master_data
+    master = setup.world.master_data
     insurance = await master.create_tag(Actor(admin.id), "Insurance")
     health = await master.create_tag(Actor(admin.id), "Health", parent_id=insurance.id)
     insurer = await master.create_tag(Actor(admin.id), "Insurer", scope=TagScope.CONTACT)
@@ -346,7 +346,7 @@ async def test_nesting_a_tag_or_changing_groups_refreshes_the_documents_concerne
     setup: Setup,
 ) -> None:
     admin, owner = await setup.world.user(role=Role.ADMIN), await setup.world.user()
-    master = setup.master_data
+    master = setup.world.master_data
     insurance = await master.create_tag(Actor(admin.id), "Insurance")
     health = await master.create_tag(Actor(admin.id), "Health", parent_id=insurance.id)
     car = await master.create_tag(Actor(admin.id), "Car")
@@ -391,12 +391,12 @@ async def test_nesting_a_tag_or_changing_groups_refreshes_the_documents_concerne
     # Nothing the index holds changed: nothing is refreshed.
     await master.change_contact(Actor(admin.id), contact.id, group_ids=[insurer.id])
     await master.change_tag(Actor(admin.id), insurance.id, shown=False)
-    assert not [job for job in setup.world.database.jobs.values() if job.status.is_active]
+    assert not [job for job in setup.world.jobs_of() if job.status.is_active]
 
 
 async def test_an_entry_holds_the_topic_with_those_above_it(setup: Setup) -> None:
     admin, owner = await setup.world.user(role=Role.ADMIN), await setup.world.user()
-    master = setup.master_data
+    master = setup.world.master_data
     insurance = await master.create_tag(Actor(admin.id), "Insurance", scope=TagScope.TOPIC)
     health = await master.create_tag(
         Actor(admin.id), "Health", scope=TagScope.TOPIC, parent_id=insurance.id
@@ -437,7 +437,7 @@ async def test_renaming_queues_nothing_without_a_search_index(world: World) -> N
     contact = await master.create_contact(Actor(admin.id), "Stadtwerke")
     await master.change_contact(Actor(admin.id), contact.id, name="Energie AG")
     # Only judging again what proposed the names (`services._rejudge`).
-    assert {job.kind for job in world.database.jobs.values()} == {REJUDGE_JOB}
+    assert {job.kind for job in world.jobs_of()} == {REJUDGE_JOB}
 
 
 async def test_a_change_without_new_text_keeps_the_vectors(setup: Setup) -> None:
@@ -503,7 +503,7 @@ async def test_a_changed_text_embeds_only_its_changed_sections(setup: Setup) -> 
     assert before is not None
     calls = len(setup.embeddings.calls)
 
-    await setup.put_text(document.id, LONG_TEXT.replace("drei ", "vier "))
+    await setup.world.put_text(document.id, LONG_TEXT.replace("drei ", "vier "))
     await setup.indexing.index_document(document.id)
     after = setup.entry(document.id).vectors
     assert after is not None
@@ -511,7 +511,7 @@ async def test_a_changed_text_embeds_only_its_changed_sections(setup: Setup) -> 
     assert [len(call) for call in setup.embeddings.calls[calls:]] == [1]
 
     # Fewer sections need no embedding at all.
-    await setup.put_text(document.id, LONG_TEXT.rsplit("\n\n", 1)[0])
+    await setup.world.put_text(document.id, LONG_TEXT.rsplit("\n\n", 1)[0])
     await setup.indexing.index_document(document.id)
     assert setup.entry(document.id).vectors == before[:2]
     assert len(setup.embeddings.calls) == calls + 1
@@ -584,10 +584,12 @@ async def test_a_failing_embedding_service_is_waited_for(world: World) -> None:
     received = await world.pipeline().receive(
         Actor(owner.id), incoming(b"%PDF-1 c"), filename="c.pdf"
     )
-    await setup.put_text(received.id, "Text")
+    await setup.world.put_text(received.id, "Text")
     await setup.bus.dispatch()
     indexing = setup.indexing
-    assert await run_due(indexing) == 1  # the events `received` and `node_completed`, coalesced
+    assert (
+        await builders.drain(indexing) == 1
+    )  # the events `received` and `node_completed`, coalesced
     assert setup.entry(received.id).vectors == ()  # found by its words, the vectors follow
     jobs = index_jobs(world)
     assert [job.status for job in jobs] == [JobStatus.QUEUED]
@@ -598,7 +600,7 @@ async def test_a_failing_embedding_service_is_waited_for(world: World) -> None:
     assert isinstance(setup.embeddings, BrokenEmbeddings)
     setup.embeddings.up = True
     world.clock.advance(HOUR)
-    assert await run_due(indexing) == 1
+    assert await builders.drain(indexing) == 1
     assert len(setup.entry(received.id).vectors or ()) == 1
 
 
@@ -611,12 +613,12 @@ async def test_the_last_attempt_writes_without_vectors_and_the_reconciliation_ad
     received = await world.pipeline().receive(
         Actor(owner.id), incoming(b"%PDF-1 d"), filename="d.pdf"
     )
-    await setup.put_text(received.id, "Text")
+    await setup.world.put_text(received.id, "Text")
     await setup.bus.dispatch()
     indexing = setup.indexing
-    for _ in range(10):
+    for _ in range(_RETRIES[INDEX_JOB].max_attempts):
         world.clock.advance(HOUR)
-        assert await run_due(indexing) == 1
+        assert await builders.drain(indexing) == 1
     entry = setup.entry(received.id)
     assert (entry.vectors, entry.embedding) == ((), None)
     assert {job.status for job in index_jobs(world)} == {JobStatus.DONE}
@@ -661,7 +663,7 @@ async def test_vectors_of_another_length_are_refused(world: World) -> None:
     received = await world.pipeline().receive(
         Actor(owner.id), incoming(b"%PDF-1 f"), filename="f.pdf"
     )
-    await setup.put_text(received.id, "Text")
+    await setup.world.put_text(received.id, "Text")
     with pytest.raises(EmbeddingsError, match="do not have the 3 dimensions configured"):
         await setup.indexing.index_document(received.id)
     assert setup.entry(received.id).vectors == ()  # still found by its words
@@ -679,9 +681,9 @@ async def test_a_job_that_keeps_failing_is_given_up(world: World) -> None:
     await world.pipeline().receive(Actor(owner.id), incoming(b"%PDF-1 e"), filename="e.pdf")
     await setup.bus.dispatch()
     indexing = setup.indexing
-    for _ in range(10):
+    for _ in range(_RETRIES[INDEX_JOB].max_attempts):
         world.clock.advance(HOUR * 2)
-        await run_due(indexing)
+        await builders.drain(indexing)
     jobs = index_jobs(world)
     assert {job.status for job in jobs} == {JobStatus.FAILED}
     assert all("rejected" in (job.last_error or "") for job in jobs)
@@ -694,7 +696,7 @@ async def test_a_job_with_a_broken_payload_fails(setup: Setup) -> None:
         )
         await uow.commit()
     assert await setup.indexing.run_next_job()
-    (job,) = setup.world.database.jobs.values()
+    (job,) = setup.world.jobs_of()
     assert job.status is JobStatus.FAILED
     assert "invalid payload" in (job.last_error or "")
 
@@ -781,13 +783,13 @@ async def test_the_reconciliation_writes_entries_of_an_older_layout_anew(setup: 
 async def test_the_reconciliation_repeats_itself(setup: Setup) -> None:
     await setup.indexing.schedule()
     await setup.indexing.schedule()
-    jobs = setup.world.database.jobs.values()
+    jobs = setup.world.jobs_of()
     # One that recurs, and one that runs once: a start of a worker while one waits adds none,
     # however often a worker starts again.
     assert sorted(j.payload.get("once") is True for j in jobs) == [False, True]
     assert all(j.kind == RECONCILE_JOB for j in jobs)
     await builders.drain(setup.indexing)
-    queued = [j for j in setup.world.database.jobs.values() if j.status is JobStatus.QUEUED]
+    queued = setup.world.jobs_of(status=JobStatus.QUEUED)
     assert [j.kind for j in queued] == [RECONCILE_JOB]
     assert queued[0].run_at == setup.world.clock.now() + setup.policy.reconcile_interval
 
@@ -830,7 +832,7 @@ async def test_a_rebuild_notices_a_rename_made_while_it_ran(world: World) -> Non
     setup = Setup(world, index=index, policy=replace(builders.INDEXING, batch_size=1))
     owner, admin = await world.user(), await world.user(role=Role.ADMIN)
     first, second = await setup.document(owner, "one"), await setup.document(owner, "two")
-    contact = await setup.master_data.create_contact(Actor(admin.id), "Stadtwerke")
+    contact = await setup.world.master_data.create_contact(Actor(admin.id), "Stadtwerke")
     for document in (first, second):
         changes = DocumentChanges(contact_id=contact.id)
         await world.documents.change_metadata(Actor(owner.id), document.id, changes)
@@ -838,7 +840,7 @@ async def test_a_rebuild_notices_a_rename_made_while_it_ran(world: World) -> Non
 
     async def rename() -> None:
         # The refresh and index jobs run now and write to the index that is about to be replaced.
-        await setup.master_data.change_contact(Actor(admin.id), contact.id, name="Energie AG")
+        await setup.world.master_data.change_contact(Actor(admin.id), contact.id, name="Energie AG")
         await setup.settle(pipeline=False)
 
     index.after_first_batch = rename
@@ -877,7 +879,7 @@ async def test_a_job_whose_embedding_failed_measures_no_duration(world: World) -
     received = await world.pipeline().receive(
         Actor(owner.id), incoming(b"%PDF-1 f"), filename="f.pdf"
     )
-    await setup.put_text(received.id, "Text")
+    await setup.world.put_text(received.id, "Text")
     indexed = await setup.indexing.index_document(received.id, tolerate_embedding_failure=True)
     assert (indexed.sections, indexed.embedding_failed) == (0, True)
     assert indexed.to_json() == {"sections": 0, "embedding_failed": True}
@@ -938,7 +940,7 @@ async def test_the_status_of_the_index(setup: Setup) -> None:
     assert (status.documents, status.stats.documents, status.stats.embedded) == (2, 2, 2)
     assert (status.running, status.queued) == (0, 3)
     done = [job for job in index_jobs(setup.world) if job.status is JobStatus.DONE]
-    assert status.remaining == timedelta(minutes=10) * 3 / len(done)
+    assert status.remaining == RATE_WINDOW * 3 / len(done)
     assert status.embedded is not None and status.embedded.count >= 2
     assert status.per_section == timedelta(0)  # the test clock stands still
     assert status.model == "fake-embeddings 1"
@@ -1011,11 +1013,7 @@ async def test_the_facts_read_outside_processing_reach_the_index(setup: Setup) -
         archive_key(document.id), FAKE_PDF, content_type="application/pdf"
     )
     pipeline = setup.world.pipeline(codes=FakeCodeReader([FAKE_GIRO_CODE]))
-    async with setup.world.uow() as uow:
-        current = await uow.documents.get(document.id)
-        current.mark_confirmed(NOW)
-        await uow.documents.update(current)
-        await uow.commit()
+    await setup.world.mark_confirmed(document)
     assert await pipeline.request_facts() == 1
     await setup.settle(pipeline_service=pipeline)
     assert any(token.startswith("iban|") for token in setup.entry(document.id).facts)

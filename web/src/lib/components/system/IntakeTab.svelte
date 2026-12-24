@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
+	import { intakeFolderHref, mailboxHref } from '#lib/addresses.ts';
 	import { focusAfterDelete } from '#lib/after-delete.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
-	import { BASE } from '#lib/base.ts';
 	import { ChannelList } from '#lib/channel-list.svelte.ts';
 	import ChannelSection from '#lib/components/system/ChannelSection.svelte';
 	import FolderDialog from '#lib/components/system/FolderDialog.svelte';
@@ -51,7 +51,7 @@
 
 	function mailRow(mailbox: mailboxes.Mailbox) {
 		return {
-			href: `${BASE}/system/mailboxes/${mailbox.id}`,
+			href: mailboxHref(mailbox.id),
 			openLabel: m.mailbox_open({ name: mailbox.name }),
 			status: mailboxes.statusOf(mailbox),
 			summary: mailboxes.summaryOf(mailbox),
@@ -66,7 +66,7 @@
 
 	function folderRow(item: folders.IntakeFolder) {
 		return {
-			href: `${BASE}/system/folders/${item.id}`,
+			href: intakeFolderHref(item.id),
 			openLabel: m.folder_open({ name: item.name }),
 			status: folders.statusOf(item),
 			summary: folders.summaryOf(item),

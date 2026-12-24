@@ -8,7 +8,6 @@ from types import SimpleNamespace
 import pytest
 
 from lekto.core.domain import evidence, rule_conditions
-from lekto.core.domain.documents import DocumentChanges
 from lekto.core.domain.errors import (
     ConcurrencyError,
     NotFoundError,
@@ -24,7 +23,6 @@ from lekto.core.domain.push import PushKind
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import (
-    Condition,
     ConditionField,
     ForceReview,
     Operator,
@@ -34,24 +32,19 @@ from lekto.core.domain.rules import (
 )
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import User
-from lekto.core.services._push_queue import PUSH_JOB
-from lekto.core.services._templates import webhook_values
+from lekto.core.services._progress import BATCH
+from lekto.core.services._templates import Names, webhook_values
 from lekto.core.services.rules import retroactive, running
-from lekto.core.services.rules.retroactive import BATCH
 from lekto.core.services.rules.running import Prepared, prepare
 from tests import builders
+from tests.builders import incoming_pdf
+from tests.conditions import IS_API, all_, cond, contact_is, definition, text_matches
 from tests.unit.services.rules_support import (
     MAX_DOCUMENTS,
     Classifies,
     RuleWorld,
     add_tags,
-    all_of,
-    channel_api,
-    contact_is,
-    definition,
-    incoming_pdf,
     rule_world,
-    text_matches,
 )
 from tests.unit.services.support import World
 
@@ -72,16 +65,14 @@ async def test_the_preview_lists_changes_and_the_job_applies_the_pinned_version(
     second = await r.arrive(owner, filename="Second.pdf")
     third = await r.arrive(owner, filename="Third.pdf")
     for document, title in ((first, "Mine 1"), (second, "Mine 2")):
-        await r.documents.change_metadata(
-            Actor(owner.id), document.id, DocumentChanges(title=title)
-        )
+        await r.change(owner, document, title=title)
     await r.arrive(other)
     await r.pipeline().receive(Actor(owner.id), incoming_pdf(), filename="Busy.pdf")  # processing
     rule = await r.personal_rule(
         owner,
         definition(
             "Tax",
-            channel_api(),
+            IS_API,
             add_tags(tax.id),
             SetTitle("Tax {{ filename }}"),
             ForceReview("check"),
@@ -110,7 +101,7 @@ async def test_the_preview_lists_changes_and_the_job_applies_the_pinned_version(
     )
     # A new version meanwhile does not change what the application does.
     await r.rules.change(
-        Actor(owner.id), rule.id, definition("Tax v2", channel_api(), SetTitle("V2 {{ filename }}"))
+        Actor(owner.id), rule.id, definition("Tax v2", IS_API, SetTitle("V2 {{ filename }}"))
     )
     assert await run_jobs(r) == 1
 
@@ -121,10 +112,10 @@ async def test_the_preview_lists_changes_and_the_job_applies_the_pinned_version(
         0,
         [],
     )
-    titles = [(await r.stored(document)).title for document in (first, second, third)]
+    titles = [(await r.world.reload(document)).title for document in (first, second, third)]
     assert titles == ["Tax First", "Mine 2", "Tax Third"]  # the conflict only where accepted
     for document in (first, second, third):
-        stored = await r.stored(document)
+        stored = await r.world.reload(document)
         assert (stored.tag_ids, stored.lane) == ({tax.id}, Lane.GREEN)  # a review without yellow
         assert [(review.rule_id, review.version) for review in stored.reviews] == [(rule.id, 1)]
     (entry,) = await r.rule_entries(first, RULES_APPLY)
@@ -152,13 +143,11 @@ async def test_the_dry_run_looks_only_at_documents_the_conditions_leave(
     ):
         document = await r.arrive(owner, text=text, filename=f"{name}.pdf")
         contact_id = None if contact is None else contact.id
-        await r.documents.change_metadata(
-            Actor(owner.id), document.id, DocumentChanges(contact_id=contact_id)
-        )
+        await r.change(owner, document, contact_id=contact_id)
         arrived[name] = document.id
-    securities = Condition(field=ConditionField.TEXT, op=Operator.CONTAINS, value="Securities")
+    securities = cond(ConditionField.TEXT, Operator.CONTAINS, "Securities")
     rule = await r.personal_rule(
-        owner, definition("Depot", all_of(contact_is(acme.id), securities), add_tags(depot.id))
+        owner, definition("Depot", all_(contact_is(acme.id), securities), add_tags(depot.id))
     )
 
     preview = await r.applications.preview(Actor(owner.id), rule.id)
@@ -183,7 +172,7 @@ async def test_a_dry_run_counts_only_the_documents_the_caller_may_edit(world: Wo
     for _ in range(3):
         await r.arrive(owner, space=shared.id)
     mine = await r.arrive(reader)
-    rule = await r.global_rule(definition("Tax", channel_api(), add_tags(tax.id)))
+    rule = await r.global_rule(definition("Tax", IS_API, add_tags(tax.id)))
 
     preview = await r.applications.preview(Actor(reader.id), rule.id)
 
@@ -199,7 +188,7 @@ async def test_a_dry_run_whose_conditions_no_document_meets_looks_at_none(world:
     await r.arrive(owner)
     rule = await r.personal_rule(
         owner,
-        definition("Both", all_of(contact_is(acme.id), contact_is(bank.id)), add_tags(seen.id)),
+        definition("Both", all_(contact_is(acme.id), contact_is(bank.id)), add_tags(seen.id)),
     )
     preview = await r.applications.preview(Actor(owner.id), rule.id)
     assert (preview.items, preview.next_cursor, preview.looked_at, preview.total) == (
@@ -224,9 +213,7 @@ async def test_the_job_checks_the_rights_again_and_a_global_rule_moves_nothing(
     await r.arrive(owner, space=readable.id)
     private = await r.arrive(owner)
     own = await r.arrive(editor)
-    rule = await r.global_rule(
-        definition("Audit", channel_api(), add_tags(seen.id), ForceReview("audit"))
-    )
+    rule = await r.global_rule(definition("Audit", IS_API, add_tags(seen.id), ForceReview("audit")))
 
     # A global rule: by anyone, on the documents they may write to.
     preview = await r.applications.preview(Actor(editor.id), rule.id)
@@ -241,9 +228,9 @@ async def test_the_job_checks_the_rights_again_and_a_global_rule_moves_nothing(
     done = await r.applications.get(Actor(editor.id), application.id)
     assert (done.status, done.applied) == (ProgressStatus.DONE, 1)
     assert done.skipped == [(in_shared.id, NOT_AVAILABLE), (private.id, NOT_AVAILABLE)]
-    assert (await r.stored(in_shared)).tag_ids == set()
-    assert (await r.stored(private)).tag_ids == set()
-    changed = await r.stored(own)
+    assert (await r.world.reload(in_shared)).tag_ids == set()
+    assert (await r.world.reload(private)).tag_ids == set()
+    changed = await r.world.reload(own)
     assert (changed.tag_ids, changed.lane, changed.space_id) == (
         {seen.id},
         Lane.GREEN,
@@ -259,7 +246,7 @@ async def test_a_user_rule_is_applied_by_its_owner_to_their_own_documents(world:
     await world.spaces.set_member(Actor(colleague.id), office.id, owner.id, SpaceRole.EDIT)
     theirs = await r.arrive(colleague, space=office.id)
     mine = await r.arrive(owner)
-    rule = await r.personal_rule(owner, definition("Tax", channel_api(), add_tags(tax.id)))
+    rule = await r.personal_rule(owner, definition("Tax", IS_API, add_tags(tax.id)))
 
     preview = await r.applications.preview(Actor(owner.id), rule.id)
     assert [item.document.id for item in preview.items] == [mine.id]
@@ -270,7 +257,7 @@ async def test_a_user_rule_is_applied_by_its_owner_to_their_own_documents(world:
 
     done = await r.applications.get(Actor(owner.id), application.id)
     assert (done.applied, done.skipped) == (1, [(theirs.id, NOT_AVAILABLE)])
-    assert (await r.stored(theirs)).tag_ids == set()
+    assert (await r.world.reload(theirs)).tag_ids == set()
 
     # Nobody else applies it or reads the application, but admins do:
     # on the documents of the rule's owner only.
@@ -308,13 +295,9 @@ async def test_the_version_applied_is_the_one_checked(world: World) -> None:
     owner = await world.user()
     mine = await r.arrive(owner)
     tax = await r.tag("tax")
-    on_tax_id = Condition(
-        field=ConditionField.FACT, op=Operator.PRESENT, fact_kind=IdentifierKind.TAX_ID
-    )
+    on_tax_id = cond(ConditionField.FACT, Operator.PRESENT, fact_kind=IdentifierKind.TAX_ID)
     rule = await r.global_rule(definition("Steuer", on_tax_id, add_tags(tax.id)))
-    await r.rules.change(
-        Actor(r.admin.id), rule.id, definition("Steuer", channel_api(), add_tags(tax.id))
-    )
+    await r.rules.change(Actor(r.admin.id), rule.id, definition("Steuer", IS_API, add_tags(tax.id)))
     await r.applications.start(Actor(owner.id), rule.id, version=2, documents=[mine.id])
     with pytest.raises(PermissionDeniedError):
         await r.applications.start(Actor(owner.id), rule.id, version=1, documents=[mine.id])
@@ -325,7 +308,7 @@ async def test_a_long_application_continues_in_a_new_job(world: World) -> None:
     owner = await world.user()
     tax = await r.tag("tax")
     documents = [await r.arrive(owner) for _ in range(BATCH + 1)]
-    rule = await r.personal_rule(owner, definition("Tax", channel_api(), add_tags(tax.id)))
+    rule = await r.personal_rule(owner, definition("Tax", IS_API, add_tags(tax.id)))
     application = await r.applications.start(
         Actor(owner.id), rule.id, version=1, documents=[document.id for document in documents]
     )
@@ -342,7 +325,7 @@ async def test_a_long_application_continues_in_a_new_job(world: World) -> None:
     done = await r.applications.get(Actor(owner.id), application.id)
     assert (done.status, done.applied) == (ProgressStatus.DONE, BATCH + 1)
     for document in documents:
-        assert (await r.stored(document)).tag_ids == {tax.id}
+        assert (await r.world.reload(document)).tag_ids == {tax.id}
 
 
 async def test_an_application_ends_when_its_rule_is_deleted(world: World) -> None:
@@ -350,7 +333,7 @@ async def test_an_application_ends_when_its_rule_is_deleted(world: World) -> Non
     owner = await world.user()
     tax = await r.tag("tax")
     document = await r.arrive(owner)
-    rule = await r.personal_rule(owner, definition("Tax", channel_api(), add_tags(tax.id)))
+    rule = await r.personal_rule(owner, definition("Tax", IS_API, add_tags(tax.id)))
     application = await r.applications.start(
         Actor(owner.id), rule.id, version=1, documents=[document.id]
     )
@@ -363,7 +346,7 @@ async def test_an_application_ends_when_its_rule_is_deleted(world: World) -> Non
         ProgressStatus.FAILED,
         "the rule is deleted or its user is not active",
     )
-    assert (await r.stored(document)).tag_ids == set()
+    assert (await r.world.reload(document)).tag_ids == set()
     with pytest.raises(NotFoundError):
         await r.applications.preview(Actor(owner.id), rule.id)
 
@@ -388,13 +371,13 @@ async def test_filing_on_an_unconfirmed_contact_is_a_conflict_until_accepted(
 
     await r.applications.start(Actor(owner.id), rule.id, version=1, documents=[document.id])
     await run_jobs(r)
-    assert (await r.stored(document)).space_id == document.space_id
+    assert (await r.world.reload(document)).space_id == document.space_id
 
     await r.applications.start(
         Actor(owner.id), rule.id, version=1, documents=[document.id], accept_conflicts=[document.id]
     )
     await run_jobs(r)
-    assert (await r.stored(document)).space_id == shared.id
+    assert (await r.world.reload(document)).space_id == shared.id
 
 
 async def test_a_worker_overtaken_applies_what_it_prepared_to_no_other_document(
@@ -418,16 +401,16 @@ async def test_a_worker_overtaken_applies_what_it_prepared_to_no_other_document(
         calls += 1
         prepared = await real(*args, **kwargs)  # type: ignore[arg-type]
         if calls == 1:
-            await r.applications._next_document(application.id)  # the other worker
+            await r.applications._work.next_document(application.id)  # the other worker
         return prepared
 
     monkeypatch.setattr(retroactive, "prepare", overtaken)
-    await r.applications._next_document(application.id)
+    await r.applications._work.next_document(application.id)
     await run_jobs(r)
 
-    assert (await r.stored(invoice)).tag_ids == {tax.id}
+    assert (await r.world.reload(invoice)).tag_ids == {tax.id}
     for item in others:
-        assert (await r.stored(item)).tag_ids == set()
+        assert (await r.world.reload(item)).tag_ids == set()
     done = await r.applications.get(Actor(owner.id), application.id)
     assert (done.status, done.applied) == (ProgressStatus.DONE, 1)
 
@@ -457,10 +440,10 @@ async def test_the_text_is_read_for_the_rules_outside_the_event_loop(
     tax = await r.tag("tax")
     await r.arrive(owner, text="# Gebuehr\n" + "Zeile mit Inhalt\n" * 20)
     contains = [
-        Condition(field=ConditionField.TEXT, op=Operator.CONTAINS, value=value)
+        cond(ConditionField.TEXT, Operator.CONTAINS, value)
         for value in ("Gebühr", "Prüfung", "Übersicht")
     ]
-    rule = await r.personal_rule(owner, definition("Fee", all_of(*contains), add_tags(tax.id)))
+    rule = await r.personal_rule(owner, definition("Fee", all_(*contains), add_tags(tax.id)))
     folds.clear()
     cuts.clear()
 
@@ -508,7 +491,7 @@ async def test_the_first_document_of_a_page_has_the_time_of_one(
     documents = [await r.arrive(owner, text="# Strom Rechnung") for _ in range(3)]
     rule = await r.personal_rule(
         owner,
-        definition("Tax", all_of(text_matches("Strom"), text_matches("Rech")), add_tags(tax.id)),
+        definition("Tax", all_(text_matches("Strom"), text_matches("Rech")), add_tags(tax.id)),
     )
     slow_patterns(r, monkeypatch, page=0.05)
     assert await pages(r, owner, rule) == [[item.id] for item in reversed(documents)]
@@ -525,7 +508,7 @@ async def test_a_document_the_page_s_time_cuts_short_comes_first_on_the_next(
     await r.arrive(owner)  # no text: no patterns, no time
     rule = await r.personal_rule(
         owner,
-        definition("Tax", all_of(text_matches("Strom"), text_matches("Rech")), add_tags(tax.id)),
+        definition("Tax", all_(text_matches("Strom"), text_matches("Rech")), add_tags(tax.id)),
     )
     slow_patterns(r, monkeypatch, page=0.05)
     assert await pages(r, owner, rule) == [[], [invoice.id]]
@@ -550,7 +533,7 @@ async def test_an_unexpected_error_ends_the_application(world: World) -> None:
     assert not await r.applications.run_next_job()
     done = await r.applications.get(Actor(owner.id), application.id)
     assert (done.status, done.error) == (ProgressStatus.FAILED, "stopped by an internal error")
-    assert (await r.stored(document)).tag_ids == set()
+    assert (await r.world.reload(document)).tag_ids == set()
     # Given up as every job is: the admins hear of it.
     assert failed_jobs_told(world) == [{"kind": retroactive.APPLY_JOB}]
 
@@ -569,7 +552,7 @@ async def test_a_concurrent_change_while_the_job_is_held_runs_it_again_at_once(
     application = await applications.start(
         Actor(owner.id), rule.id, version=1, documents=[document.id]
     )
-    next_document = applications._next_document
+    next_document = applications._work.next_document
     conflicts = [ConcurrencyError("deadlock")]
 
     async def once(id: RuleApplicationId) -> bool:
@@ -577,24 +560,20 @@ async def test_a_concurrent_change_while_the_job_is_held_runs_it_again_at_once(
             raise conflicts.pop()
         return await next_document(id)
 
-    monkeypatch.setattr(applications, "_next_document", once)
+    monkeypatch.setattr(applications._work, "next_document", once)
     assert await applications.run_next_job()
-    (job,) = [job for job in world.database.jobs.values() if job.kind == retroactive.APPLY_JOB]
+    (job,) = world.jobs_of(retroactive.APPLY_JOB)
     assert (job.status, job.run_at) == (JobStatus.QUEUED, world.clock.now())
     assert await applications.run_next_job()
     done = await applications.get(Actor(owner.id), application.id)
     assert (done.status, done.error) == (ProgressStatus.DONE, None)
-    assert (await r.stored(document)).tag_ids == {tax.id}
+    assert (await r.world.reload(document)).tag_ids == {tax.id}
     assert failed_jobs_told(world) == []
 
 
 def failed_jobs_told(world: World) -> list[object]:
     """What the admins are told of jobs given up."""
-    return [
-        job.payload.get("params")
-        for job in world.database.jobs.values()
-        if job.kind == PUSH_JOB and job.payload.get("kind") == PushKind.JOB_FAILED.value
-    ]
+    return [job.payload["params"] for job in world.pushes(PushKind.JOB_FAILED)]
 
 
 async def test_applying_a_rule_moves_nothing_where_the_person_could_not_move_it(
@@ -611,9 +590,9 @@ async def test_applying_a_rule_moves_nothing_where_the_person_could_not_move_it(
     await world.spaces.set_member(Actor(r.admin.id), elsewhere.id, outsider.id, SpaceRole.READ)
     document = await r.arrive(editor)
     rules = [
-        await r.global_rule(definition("Global", channel_api(), SetSpace(elsewhere.id))),
+        await r.global_rule(definition("Global", IS_API, SetSpace(elsewhere.id))),
         await r.space_rule(
-            colleague, home.id, definition("Colleague", channel_api(), SetSpace(closed.id))
+            colleague, home.id, definition("Colleague", IS_API, SetSpace(closed.id))
         ),
     ]
     for rule in rules:
@@ -626,13 +605,13 @@ async def test_applying_a_rule_moves_nothing_where_the_person_could_not_move_it(
             accept_conflicts=[document.id],
         )
         await run_jobs(r)
-        assert (await r.stored(document)).space_id == home.id
+        assert (await r.world.reload(document)).space_id == home.id
     # The colleague, who edits both, applies their own rule.
     (item,) = (await r.applications.preview(Actor(colleague.id), rules[1].id)).items
     assert [effect.field for effect in item.effects] == ["space"]
     await r.applications.start(Actor(colleague.id), rules[1].id, version=1, documents=[document.id])
     await run_jobs(r)
-    assert (await r.stored(document)).space_id == closed.id
+    assert (await r.world.reload(document)).space_id == closed.id
 
 
 async def test_templates_name_a_deleted_uploader_without_more(world: World) -> None:
@@ -647,15 +626,15 @@ async def test_templates_name_a_deleted_uploader_without_more(world: World) -> N
     rule = await r.space_rule(
         editor,
         household.id,
-        definition("By", channel_api(), SetTitle("Scan of {{ uploaded_by }}")),
+        definition("By", IS_API, SetTitle("Scan of {{ uploaded_by }}")),
     )
 
     await r.applications.start(Actor(editor.id), rule.id, version=1, documents=[document.id])
     assert await run_jobs(r) == 1
 
-    stored = await r.stored(document)
+    stored = await r.world.reload(document)
     assert stored.title == "Scan of alice"
     async with world.uow() as uow:
-        assert (await webhook_values(uow, stored, None, zone=world.zone, editor=True))[
-            "uploaded_by"
-        ] == "alice"
+        assert (
+            await webhook_values(await Names.load(uow), stored, None, zone=world.zone, editor=True)
+        )["uploaded_by"] == "alice"

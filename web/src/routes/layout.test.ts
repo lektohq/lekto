@@ -6,7 +6,7 @@ import { goto } from '$app/navigation';
 import { refValue } from '#lib/fact-refs.svelte.ts';
 import { home, loginHref } from '#lib/navigation.ts';
 import { recheckSession, session } from '#lib/session.svelte.ts';
-import { fakeApi, problem } from '#lib/testing/api.ts';
+import { fakeApi, problem, noAnswer } from '#lib/testing/api.ts';
 import { knowRef } from '#lib/testing/refs.ts';
 import { meOf, signIn } from '#lib/testing/session.ts';
 import './+layout.ts';
@@ -28,10 +28,7 @@ afterEach(() => session.clear());
 
 /** The server says who is signed in; the values of the filters are asked for and stay open. */
 function answers(me: () => unknown) {
-	vi.stubGlobal(
-		'fetch',
-		fakeApi({ 'GET /api/v1/auth/me': me }, () => new Promise<Response>(() => {}))
-	);
+	vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/auth/me': me }, noAnswer));
 }
 
 it('forgets what the filters name and asks to sign in when the session has expired', async () => {

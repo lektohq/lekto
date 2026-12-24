@@ -59,7 +59,6 @@ import logging
 import re
 import shutil
 import sys
-import uuid
 from collections.abc import Sequence
 from dataclasses import replace
 from datetime import timedelta
@@ -88,6 +87,7 @@ from lekto.adapters.outbound.ocrmypdf.vision import (
 )
 from lekto.adapters.outbound.pdfium import PDF_TIMEOUT, count_pages, text_layer
 from lekto.adapters.outbound.system import Completed, run_process
+from lekto.adapters.outbound.system.files import beside
 from lekto.adapters.outbound.system.process import last_line
 from lekto.core.domain import media_types
 from lekto.core.domain.errors import LanguageModelError, UnprocessableDocumentError
@@ -183,10 +183,10 @@ class OcrmypdfEngine(Ocr):
         model = vision is not VisionPages.NONE
         if model and self._vision is None:
             raise ValueError("no vision language model is configured")
-        temporary = target.with_name(f".{target.name}.{uuid.uuid4().hex}.tmp.pdf")
-        prepared = target.with_name(f".{target.name}.{uuid.uuid4().hex}.tmp.tiff")
-        work = target.with_name(f".{target.name}.{uuid.uuid4().hex}.work")
-        records = target.with_name(f".{target.name}.{uuid.uuid4().hex}.vision")
+        temporary = beside(target, ".tmp.pdf")
+        prepared = beside(target, ".tmp.tiff")
+        work = beside(target, ".work")
+        records = beside(target, ".vision")
         try:
             extra: list[str] = []
             env: dict[str, str] = {}

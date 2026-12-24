@@ -34,9 +34,10 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`.
 from collections.abc import Iterator
 from typing import Any
 
+from tests.api_shape import TEXTS, shape
+
 SCHEMAS = "#/components/schemas/"
-_TEXTS = frozenset({"description", "summary", "example", "examples", "title"})
-_ASIDE = _TEXTS | {
+_ASIDE = TEXTS | {
     "enum",
     "default",
     "minimum",
@@ -81,33 +82,12 @@ def _operations(old: dict[str, Any], new: dict[str, Any]) -> Iterator[str]:
         if now is None:
             yield f"operation removed: {name}"
             continue
-        was = {_param(item): item for item in operation.get("parameters", [])}
-        is_ = {_param(item): item for item in now.get("parameters", [])}
-        for key, item in was.items():
-            if key not in is_:
-                yield f"parameter removed: {name} {key}"
-                continue
-            schema, schema_now = item.get("schema", {}), is_[key].get("schema", {})
-            yield from _compare(
-                "parameter", f"{name} {key}", schema, schema_now, sent=True, read=False
-            )
-        for key, item in is_.items():
-            if item.get("required") and not was.get(key, {}).get("required"):
-                yield f"parameter required: {name} {key}"
-        if _body_required(now) and not _body_required(operation):
-            yield f"body required: {name}"
-        taken = _content(now.get("requestBody", {}))
-        for media, schema in _content(operation.get("requestBody", {})).items():
-            if media not in taken:
-                yield f"body removed: {name} {media}"
-                continue
-            yield from _compare(
-                "body", f"{name} {media}", schema, taken[media], sent=True, read=False
-            )
+        yield from _parameters("parameter", name, operation, now, sent=True)
+        yield from _body("body", name, operation, now, sent=True)
         answers = _success(now)
-        for status, (shape, headers) in _success(operation).items():
+        for status, (body, headers) in _success(operation).items():
             answer = answers.get(status)
-            if answer is None or answer[0] != shape:
+            if answer is None or answer[0] != body:
                 yield f"response changed: {name} {status}"
                 continue
             for header, outline in headers.items():
@@ -117,12 +97,61 @@ def _operations(old: dict[str, Any], new: dict[str, Any]) -> Iterator[str]:
                     yield f"response header changed: {name} {status} {header}"
 
 
-def _param(item: dict[str, Any]) -> str:
-    return f"{item.get('in')}:{item.get('name')}"
+def _parameters(
+    kind: str, name: str, old: dict[str, Any], new: dict[str, Any], *, sent: bool
+) -> Iterator[str]:
+    """The breaks of the parameters of the operation or webhook `name`: what a client sends
+    (`sent`) or a consumer reads."""
+    was, now = _params(name, old), _params(name, new)
+    for key, item in was.items():
+        if key not in now:
+            yield f"{kind} removed: {key}"
+            continue
+        yield from _compare(
+            kind, key, item.get("schema", {}), now[key].get("schema", {}), sent=sent, read=not sent
+        )
+    required = {key for key, item in was.items() if item.get("required") and key in now}
+    required_now = {key for key, item in now.items() if item.get("required")}
+    yield from _demands(kind, required, required_now, sent=sent)
 
 
-def _body_required(operation: dict[str, Any]) -> bool:
-    return bool(operation.get("requestBody", {}).get("required"))
+def _params(name: str, operation: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """The parameters of the operation or webhook `name` by how a break names them."""
+    return {
+        f"{name} {item.get('in')}:{item.get('name')}": item
+        for item in operation.get("parameters", [])
+    }
+
+
+def _body(
+    kind: str, name: str, old: dict[str, Any], new: dict[str, Any], *, sent: bool
+) -> Iterator[str]:
+    """The breaks of the body of the operation or webhook `name`, as `_parameters`."""
+    was, now = old.get("requestBody", {}), new.get("requestBody", {})
+    required, required_now = ({name} if body.get("required") else set() for body in (was, now))
+    yield from _demands(kind, required, required_now, sent=sent)
+    yield from _media(kind, name, was, now, sent=sent)
+
+
+def _media(
+    kind: str, name: str, old: dict[str, Any], new: dict[str, Any], *, sent: bool
+) -> Iterator[str]:
+    """The breaks of a body or an answer by its media types."""
+    now = _content(new)
+    for media, schema in _content(old).items():
+        where = f"{name} {media}"
+        if media not in now:
+            yield f"{kind} removed: {where}"
+            continue
+        yield from _compare(kind, where, schema, now[media], sent=sent, read=not sent)
+
+
+def _demands(kind: str, required: set[str], required_now: set[str], *, sent: bool) -> Iterator[str]:
+    """What is sent needs more (`required`), what is read gives less (`optional`)."""
+    if sent:
+        yield from (f"{kind} required: {name}" for name in required_now - required)
+    else:
+        yield from (f"{kind} optional: {name}" for name in required - required_now)
 
 
 def _content(message: dict[str, Any]) -> dict[str, Any]:
@@ -159,42 +188,16 @@ def _webhooks(old: dict[str, Any], new: dict[str, Any]) -> Iterator[str]:
         if now is None:
             yield f"webhook removed: {name}"
             continue
-        was = {_param(item): item for item in hook.get("parameters", [])}
-        is_ = {_param(item): item for item in now.get("parameters", [])}
-        for key, item in was.items():
-            if key not in is_:
-                yield f"webhook parameter removed: {name} {key}"
-                continue
-            if item.get("required") and not is_[key].get("required"):
-                yield f"webhook parameter optional: {name} {key}"
-            schema, schema_now = item.get("schema", {}), is_[key].get("schema", {})
-            yield from _compare(
-                "webhook parameter", f"{name} {key}", schema, schema_now, sent=False, read=True
-            )
-        if _body_required(hook) and not _body_required(now):
-            yield f"webhook body optional: {name}"
-        sends = _content(now.get("requestBody", {}))
-        for media, schema in _content(hook.get("requestBody", {})).items():
-            if media not in sends:
-                yield f"webhook body removed: {name} {media}"
-                continue
-            yield from _compare(
-                "webhook body", f"{name} {media}", schema, sends[media], sent=False, read=True
-            )
+        yield from _parameters("webhook parameter", name, hook, now, sent=False)
+        yield from _body("webhook body", name, hook, now, sent=False)
         answers = now.get("responses", {})
         for status, answer in hook.get("responses", {}).items():
             if status not in answers:
                 yield f"webhook answer removed: {name} {status}"
                 continue
-            taken = _content(answers[status])
-            for media, schema in _content(answer).items():
-                where = f"{name} {status} {media}"
-                if media not in taken:
-                    yield f"webhook answer removed: {where}"
-                    continue
-                yield from _compare(
-                    "webhook answer", where, schema, taken[media], sent=True, read=False
-                )
+            yield from _media(
+                "webhook answer", f"{name} {status}", answer, answers[status], sent=True
+            )
 
 
 # --- components ---------------------------------------------------------------------------------
@@ -222,18 +225,18 @@ def _compare(kind: str, name: str, old: Any, new: Any, *, sent: bool, read: bool
     if sent:
         yield from (f"value removed: {name}{lost}" for lost in _lost_values(old, new))
     fields, fields_now = old.get("properties", {}), new.get("properties", {})
-    required, required_now = set(old.get("required", [])), set(new.get("required", []))
     for field, item in fields.items():
         if field not in fields_now:
             yield f"field removed: {name}.{field}"
-            continue
-        if _outline(item) != _outline(fields_now[field]):
+        elif _outline(item) != _outline(fields_now[field]):
             yield f"field changed: {name}.{field}"
-        if read and field in required and field not in required_now:
-            yield f"field optional: {name}.{field}"
+    required = {f"{name}.{field}" for field in old.get("required", [])}
+    required_now = {f"{name}.{field}" for field in new.get("required", [])}
     if sent:
-        for field in required_now - required:
-            yield f"field required: {name}.{field}"
+        yield from _demands("field", required, required_now, sent=True)
+    if read:
+        gone = {f"{name}.{field}" for field in fields.keys() - fields_now.keys()}
+        yield from _demands("field", required - gone, required_now, sent=False)
 
 
 def _bare(schema: dict[str, Any]) -> dict[str, Any]:
@@ -282,18 +285,10 @@ def _closure(names: set[str], schemas: dict[str, Any]) -> set[str]:
     return found
 
 
-def _outline(value: Any, *, names: bool = False) -> Any:
+def _outline(value: Any) -> Any:
     """`value` as far as its type goes: without texts, examples, defaults, enumerations and
-    bounds; the keys of `properties` are names of fields, kept all."""
-    if isinstance(value, dict):
-        return {
-            key: _outline(item, names=key == "properties" and not names)
-            for key, item in value.items()
-            if names or key not in _ASIDE
-        }
-    if isinstance(value, list):
-        return [_outline(item) for item in value]
-    return value
+    bounds."""
+    return shape(value, _ASIDE)
 
 
 def _lost_values(old: Any, new: Any) -> list[str]:

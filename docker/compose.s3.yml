@@ -5,7 +5,7 @@
 #   .env: GARAGE_RPC_SECRET, GARAGE_ADMIN_TOKEN, LEKTO_STORAGE_S3_ACCESS_KEY_ID, LEKTO_STORAGE_S3_SECRET_ACCESS_KEY
 #   docker compose -f compose.postgres.yml -f compose.s3.yml up -d
 #
-# Needs Docker Compose 2.23 or newer (configs with content).
+# Needs the folder garage/ beside this file.
 x-s3: &s3
   LEKTO_STORAGE_TYPE: s3
   LEKTO_STORAGE_S3_ENDPOINT_URL: http://garage:3900
@@ -63,61 +63,9 @@ services:
 
 configs:
   garage:
-    content: |
-      metadata_dir = "/var/lib/garage/meta"
-      data_dir = "/var/lib/garage/data"
-      db_engine = "sqlite"
-      replication_factor = 1
-      rpc_bind_addr = "0.0.0.0:3901"
-      rpc_public_addr = "127.0.0.1:3901"
-
-      [s3_api]
-      s3_region = "garage"
-      api_bind_addr = "0.0.0.0:3900"
-
-      [admin]
-      api_bind_addr = "0.0.0.0:3903"
-
-  # A shell script inside a Compose file: every $ of the script is written $$.
+    file: garage/garage.toml
   garage-init:
-    content: |
-      set -eu
-      api() {
-        if [ -n "$${3:-}" ]; then
-          curl -fsS -X "$$1" -H "Authorization: Bearer $$GARAGE_ADMIN_TOKEN" \
-            -H "Content-Type: application/json" -d "$$3" "$$GARAGE_ADMIN_URL$$2"
-        else
-          curl -fsS -X "$$1" -H "Authorization: Bearer $$GARAGE_ADMIN_TOKEN" "$$GARAGE_ADMIN_URL$$2"
-        fi
-      }
-      exists() {
-        [ "$$(curl -sS -o /dev/null -w '%{http_code}' \
-          -H "Authorization: Bearer $$GARAGE_ADMIN_TOKEN" "$$GARAGE_ADMIN_URL$$1")" = 200 ]
-      }
-      tries=0
-      until api GET /v2/GetClusterStatus >/dev/null 2>&1; do
-        tries=$$((tries + 1)); [ "$$tries" -lt 60 ] || { echo "Garage is not ready" >&2; exit 1; }
-        sleep 1
-      done
-      layout=$$(api GET /v2/GetClusterLayout)
-      if [ "$$(echo "$$layout" | jq '.roles | length')" -eq 0 ]; then
-        node=$$(api GET /v2/GetClusterStatus | jq -r '.nodes[0].id')
-        version=$$(echo "$$layout" | jq '.version + 1')
-        api POST /v2/UpdateClusterLayout \
-          "{\"roles\": [{\"id\": \"$$node\", \"zone\": \"lekto\", \"capacity\": 1000000000000, \"tags\": []}]}" >/dev/null
-        api POST /v2/ApplyClusterLayout "{\"version\": $$version}" >/dev/null
-      fi
-      if ! exists "/v2/GetKeyInfo?id=$$LEKTO_STORAGE_S3_ACCESS_KEY_ID"; then
-        api POST /v2/ImportKey \
-          "{\"name\": \"lekto\", \"accessKeyId\": \"$$LEKTO_STORAGE_S3_ACCESS_KEY_ID\", \"secretAccessKey\": \"$$LEKTO_STORAGE_S3_SECRET_ACCESS_KEY\"}" >/dev/null
-      fi
-      if ! exists "/v2/GetBucketInfo?globalAlias=$$LEKTO_STORAGE_S3_BUCKET"; then
-        api POST /v2/CreateBucket "{\"globalAlias\": \"$$LEKTO_STORAGE_S3_BUCKET\"}" >/dev/null
-      fi
-      bucket=$$(api GET "/v2/GetBucketInfo?globalAlias=$$LEKTO_STORAGE_S3_BUCKET" | jq -r '.id')
-      api POST /v2/AllowBucketKey \
-        "{\"bucketId\": \"$$bucket\", \"accessKeyId\": \"$$LEKTO_STORAGE_S3_ACCESS_KEY_ID\", \"permissions\": {\"read\": true, \"write\": true, \"owner\": true}}" >/dev/null
-      echo "Garage is ready: bucket $$LEKTO_STORAGE_S3_BUCKET"
+    file: garage/init.sh
 
 volumes:
   garage-meta:

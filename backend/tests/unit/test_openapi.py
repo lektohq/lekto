@@ -10,8 +10,9 @@ from lekto.core.domain.inbox import DONE_PERIOD
 from lekto.core.domain.rights import ADMIN_RIGHTS, ROLE_RIGHTS, TokenRight
 from lekto.core.services.places import PLACES
 from lekto.core.services.stream import LIMIT as STREAM_LIMIT
+from tests.repository import ROOT
 
-CHECKED_IN = Path(__file__).resolve().parents[3] / "web" / "openapi.json"
+CHECKED_IN = ROOT / "web" / "openapi.json"
 SECRET_NAMED = re.compile(r"token|secret|password|otpauth")
 # Named like a secret, yet none a client must hide: the caller's own session token, how a
 # document came in, the path of a file, a time.

@@ -50,6 +50,8 @@ from lekto.core.ports.patterns import PatternMatcher
 from lekto.core.ports.templates import TemplateRenderer
 from lekto.core.ports.unit_of_work import UnitOfWork
 from lekto.core.services.rules.running import (
+    CHECKED,
+    RUN_SPACE,
     ArrivalStep,
     Chain,
     Prepared,
@@ -57,7 +59,6 @@ from lekto.core.services.rules.running import (
     active_rules,
     checked_rules,
     corrected_fields,
-    entry_beside,
     field_patterns,
     following_rules,
     looped,
@@ -69,6 +70,7 @@ from lekto.core.services.rules.running import (
     space_choice,
     space_rules,
 )
+from lekto.core.services.rules.situation import RunInput
 from lekto.core.services.rules.steps import run_rules
 
 
@@ -99,19 +101,22 @@ class ChangeRules:
             return []
         return await active_rules(uow, document.space_id, Trigger.CHANGE)
 
-    async def followers(self, uow: UnitOfWork, rules: Sequence[Rule]) -> list[Rule]:
-        """The rules of the spaces `rules` may file a document into, and of the spaces those
-        file it into (trigger `ingest`, `after_arrival`): prepared together with them."""
-        return await following_rules(uow, rules)
+    async def candidates(self, uow: UnitOfWork, document: Document) -> list[Rule]:
+        """`rules`, and those of the spaces they may file `document` into, and of the spaces those
+        file it into (trigger `ingest`, `after_arrival`): what is prepared for a change."""
+        rules = await self.rules(uow, document)
+        return [*rules, *await following_rules(uow, rules)]
 
     async def prepare(self, rules: Sequence[Rule], document: Document) -> Prepared:
         """Outside a transaction: the text and its patterns, if a rule needs them."""
         return await prepare(self._store, self._matcher, rules, document, max_text=self._max_text)
 
-    async def arrival_rules(self, uow: UnitOfWork, document: Document, space: Space) -> list[Rule]:
+    async def arrival_rules(
+        self, uow: UnitOfWork, document: Document, space: Space | None
+    ) -> list[Rule]:
         """The rules `document` may meet when it enters `space` (see `after_arrival`): none
-        while its processing is not complete."""
-        if document.processing.status is not ProcessingStatus.COMPLETED:
+        while its processing is not complete, and none of a space that is gone."""
+        if space is None or document.processing.status is not ProcessingStatus.COMPLETED:
             return []
         return await reachable_rules(uow, space.id, Trigger.INGEST, include_global=False)
 
@@ -157,16 +162,18 @@ class ChangeRules:
                 uow,
                 self._matcher,
                 self._templates,
-                mode=Mode.CHANGE,
-                document=document,
-                rules=rules,
-                prepared=prepared,
-                origin=origin,
-                definitions=definitions,
-                locked=locked,
-                applier=None if applier is None else applier.id,
-                now=now,
-                zone=self._zone,
+                RunInput(
+                    mode=Mode.CHANGE,
+                    document=document,
+                    rules=rules,
+                    prepared=prepared,
+                    origin=origin,
+                    definitions=definitions,
+                    locked=locked,
+                    applier=None if applier is None else applier.id,
+                    now=now,
+                    zone=self._zone,
+                ),
             )
             target = run.plan.space
             looping = target is not None and target != here and target in visited
@@ -179,8 +186,8 @@ class ChangeRules:
                 version=self._version,
                 input={
                     TRIGGER: Trigger.INGEST.value,
-                    "space_id": str(here),
-                    "rules": checked_rules(rules),
+                    RUN_SPACE: str(here),
+                    CHECKED: checked_rules(rules),
                     **({} if applier is None else {ACTOR: str(applier.id), **via_entry(via)}),
                 },
                 loop=await looped(uow, visited, target) if looping and target else None,
@@ -255,8 +262,9 @@ class ChangeRules:
         if not rules:
             if log:
                 await uow.processing_log.append(
-                    entry_beside(
-                        document,
+                    NodeRun.beside(
+                        document.id,
+                        document.processing.run,
                         node=Node.APPLY_RULES,
                         model_version=RULES_CHANGE,
                         input=input,
@@ -287,17 +295,19 @@ class ChangeRules:
             uow,
             self._matcher,
             self._templates,
-            mode=Mode.CHANGE,
-            document=document,
-            rules=rules,
-            prepared=prepared,
-            origin=origin,
-            definitions=definitions,
-            before=(before, before_patterns),
-            kept_before=kept_before,
-            locked=origin.person,
-            now=now,
-            zone=self._zone,
+            RunInput(
+                mode=Mode.CHANGE,
+                document=document,
+                rules=rules,
+                prepared=prepared,
+                origin=origin,
+                definitions=definitions,
+                before=(before, before_patterns),
+                kept_before=kept_before,
+                locked=origin.person,
+                now=now,
+                zone=self._zone,
+            ),
         )
         await settle(
             uow,
@@ -306,7 +316,7 @@ class ChangeRules:
             definitions=definitions,
             now=now,
             version=self._version,
-            input=input | {"rules": checked_rules(rules)} if log else None,
+            input=input | {CHECKED: checked_rules(rules)} if log else None,
             arrival=self,
             prepared=prepared,
         )

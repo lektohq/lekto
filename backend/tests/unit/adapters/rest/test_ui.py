@@ -8,8 +8,10 @@ from pathlib import Path
 import httpx2
 import pytest
 
+from lekto.adapters.inbound.problems import PROBLEM_JSON
 from lekto.adapters.inbound.rest import PREFIX
-from lekto.adapters.inbound.rest.ui import IMMUTABLE, REVALIDATE, SECURITY_HEADERS
+from lekto.adapters.inbound.rest.headers import UI_HEADERS
+from lekto.adapters.inbound.rest.ui import IMMUTABLE, REVALIDATE
 from tests.unit.adapters.rest.support import api_with
 
 INDEX = "<!doctype html><title>lekto</title>"
@@ -40,7 +42,7 @@ async def client(build: Path) -> AsyncIterator[httpx2.AsyncClient]:
 
 
 def assert_secured(response: httpx2.Response) -> None:
-    for name, value in SECURITY_HEADERS.items():
+    for name, value in UI_HEADERS.items():
         assert response.headers[name] == value
 
 
@@ -130,7 +132,7 @@ async def test_missing_and_forbidden_files_are_not_found(
 ) -> None:
     response = await client.get(path)
     assert response.status_code == 404
-    assert response.headers["content-type"] == "application/problem+json"
+    assert response.headers["content-type"] == PROBLEM_JSON
     assert "outside" not in response.text
     assert "SECRET" not in response.text
 
@@ -154,7 +156,7 @@ async def test_head_has_no_body(client: httpx2.AsyncClient) -> None:
 async def test_only_reading_is_allowed(client: httpx2.AsyncClient, path: str) -> None:
     response = await client.post(path)
     assert response.status_code == 405
-    assert response.headers["content-type"] == "application/problem+json"
+    assert response.headers["content-type"] == PROBLEM_JSON
     assert response.json()["title"] == "Method Not Allowed"
 
 
@@ -180,7 +182,7 @@ async def test_the_api_keeps_its_paths(client: httpx2.AsyncClient) -> None:
     assert health.headers["content-type"] == "application/json"
     unknown = await client.get(f"{PREFIX}/does-not-exist")
     assert unknown.status_code == 404
-    assert unknown.headers["content-type"] == "application/problem+json"
+    assert unknown.headers["content-type"] == PROBLEM_JSON
     assert "Content-Security-Policy" not in unknown.headers
 
 
@@ -189,4 +191,4 @@ async def test_without_a_build_there_is_no_ui() -> None:
         for path in ("/", "/ui", "/ui/", "/ui/documents"):
             response = await api.client.get(path)
             assert response.status_code == 404, path
-            assert response.headers["content-type"] == "application/problem+json"
+            assert response.headers["content-type"] == PROBLEM_JSON

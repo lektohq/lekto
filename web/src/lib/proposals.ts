@@ -13,7 +13,7 @@ import { formatList } from '#lib/i18n.ts';
 import type { Right } from '#lib/token-rights.ts';
 import { userName, type UserName } from '#lib/masterdata.svelte.ts';
 import { nameKey } from '#lib/name-key.ts';
-import { m } from '#lib/paraglide/messages.js';
+import { PROPOSAL_KIND_LABELS } from '#lib/proposal-kinds.ts';
 
 export type Proposal = components['schemas']['ProposalOut'];
 export type ProposalKind = components['schemas']['ProposalKind'];
@@ -49,11 +49,7 @@ export function kindOfField(key: string): ProposalKind | null {
 }
 
 /** The kind's name ("Kontakt"). */
-export function kindLabel(kind: ProposalKind): string {
-	if (kind === 'contact') return m.proposal_kind_contact();
-	if (kind === 'document_type') return m.proposal_kind_document_type();
-	return m.proposal_kind_tag();
-}
+export const kindLabel = (kind: ProposalKind): string => PROPOSAL_KIND_LABELS[kind]();
 
 /** The proposals of the kinds the caller may create (none if they may create none), the
  * latest first; open ones unless `status` says. */

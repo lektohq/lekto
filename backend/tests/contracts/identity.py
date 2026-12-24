@@ -14,6 +14,7 @@ from lekto.core.domain.encoding import pkce_challenge, query_parameters
 from lekto.core.domain.errors import AuthenticationError, ConcurrencyError, ConflictError
 from lekto.core.domain.identity import (
     ACCOUNT_THROTTLE,
+    KNOWN_DEVICE_LIFETIME,
     ApiToken,
     Credential,
     ExternalIdentity,
@@ -243,7 +244,7 @@ class IdentityRepositoriesContract:
         first, _ = KnownDevice.issue(user_id=user.id, now=NOW)
         second, _ = KnownDevice.issue(user_id=user.id, now=NOW)
         kept, _ = KnownDevice.issue(user_id=other.id, now=NOW)
-        expired, _ = KnownDevice.issue(user_id=other.id, now=NOW - 400 * 24 * HOUR)
+        expired, _ = KnownDevice.issue(user_id=other.id, now=NOW - KNOWN_DEVICE_LIFETIME - HOUR)
         async with uow_factory() as uow:
             for device in (first, second, kept, expired):
                 await uow.known_devices.add(device)

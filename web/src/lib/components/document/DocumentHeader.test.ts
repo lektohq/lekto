@@ -1,36 +1,36 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { calls, fakeApi, json, noContent } from '#lib/testing/api.ts';
-import { documentOf } from '#lib/testing/documents.ts';
+import { calls, fakeApi, json, noContent, ruleDates, sentTo } from '#lib/testing/api.ts';
+import { documentOf, filesOf, OWNER, processingOf } from '#lib/testing/documents.ts';
+import { openMenu, takeFromMenu } from '#lib/testing/layers.ts';
+import { graphOf, nodeState } from '#lib/testing/pipeline.ts';
 import { signIn } from '#lib/testing/session.ts';
 import type { components } from '#lib/api/schema.ts';
 import { formatDate, quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
-import type { GraphNode } from '#lib/pipeline.ts';
 import { session } from '#lib/session.svelte.ts';
 import type { Lookup } from '#lib/masterdata.svelte.ts';
 import { choose, optionsOf } from '#lib/testing/select.ts';
 import type { Reading } from '#lib/vision.ts';
 import { goto } from '$app/navigation';
 import DocumentHeader from './DocumentHeader.svelte';
-import { lookupOf } from '#lib/testing/master-data.ts';
+import { householdOf, spaceOf, ERIKAS, ERIKA, memberOf, JOHNS } from '#lib/testing/master-data.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 
 type Document = components['schemas']['DocumentDetails'];
 
-const OWNER = 'user-1';
 const VISION = { model: 'claude-sonnet', endpoint: 'chat.example', read: 'request' as const };
 let fetchMock: ReturnType<typeof fakeApi>;
 
-const graph: GraphNode[] = [
-	{ node: 'receive', requires: [], waits_for: [] },
-	{ node: 'ocr', requires: ['receive'], waits_for: [] },
-	{ node: 'pages', requires: ['receive'], waits_for: [] },
-	{ node: 'parse', requires: ['ocr'], waits_for: [] },
-	{ node: 'file', requires: ['parse', 'pages'], waits_for: [] }
-];
+const graph = graphOf({
+	receive: [],
+	ocr: ['receive'],
+	pages: ['receive'],
+	parse: ['ocr'],
+	file: ['parse', 'pages']
+});
 
 function document(outcome: 'ok' | 'failed' = 'ok'): Document {
 	return documentOf({
@@ -38,18 +38,14 @@ function document(outcome: 'ok' | 'failed' = 'ok'): Document {
 		uploaded_by: OWNER,
 		lane: outcome === 'failed' ? 'red' : 'yellow',
 		created_at: '2026-10-15T08:00:00Z',
-		processing: {
+		processing: processingOf({
 			status: outcome === 'failed' ? 'failed' : 'review',
-			run: 1,
-			vision: false,
-			nodes: graph.map(({ node }) => ({
-				node,
-				status: node === 'file' ? 'waiting' : 'done',
-				outcome: node === 'file' ? null : node === 'parse' ? outcome : 'ok',
-				started_at: null,
-				finished_at: null
-			}))
-		}
+			nodes: graph.map(({ node }) =>
+				node === 'file'
+					? nodeState(node, null, 'waiting')
+					: nodeState(node, node === 'parse' ? outcome : 'ok')
+			)
+		})
 	});
 }
 
@@ -91,19 +87,13 @@ afterEach(() => {
 	session.clear();
 });
 
-/** The menu of further actions; bits-ui opens it on a pointer press. */
-async function openMenu() {
-	await fireEvent.pointerDown(screen.getByRole('button', { name: m.doc_more() }), {
-		button: 0,
-		pointerType: 'mouse'
-	});
-	return userEvent.setup();
-}
+/** What opens the menu of further actions. */
+const more = () => screen.getByRole('button', { name: m.doc_more() });
 
 describe('DocumentHeader', () => {
 	it('offers reading with the model, marked when advised', async () => {
 		render(DocumentHeader, props());
-		await openMenu();
+		await openMenu(more());
 		const item = await screen.findByRole('menuitem', { name: new RegExp(m.vision_read()) });
 		expect(within(item).getByText(m.vision_recommended())).toBeTruthy();
 	});
@@ -111,8 +101,8 @@ describe('DocumentHeader', () => {
 	it('asks before the pages go out, naming where, and then sends the request', async () => {
 		const onchanged = vi.fn();
 		render(DocumentHeader, props({ onchanged }));
-		const user = await openMenu();
-		await user.click(await screen.findByRole('menuitem', { name: new RegExp(m.vision_read()) }));
+		const user = userEvent.setup();
+		await takeFromMenu(more(), new RegExp(m.vision_read()));
 		const dialog = await screen.findByRole('alertdialog');
 		expect(dialog.textContent).toContain(m.vision_advice_no_text());
 		expect(dialog.textContent).toContain(
@@ -121,32 +111,27 @@ describe('DocumentHeader', () => {
 		expect(fetchMock).not.toHaveBeenCalled();
 		await user.click(within(dialog).getByRole('button', { name: m.vision_read() }));
 		await waitFor(() => expect(onchanged).toHaveBeenCalled());
-		const [request] = fetchMock.mock.calls[0];
-		expect(request.method).toBe('POST');
-		expect(new URL(request.url).pathname).toBe('/api/v1/documents/doc-1/vision');
+		expect(calls(fetchMock)).toContain('POST /api/v1/documents/doc-1/vision');
 	});
 
 	it('runs the failed step again from the menu', async () => {
 		const onchanged = vi.fn();
 		render(DocumentHeader, props({ onchanged }));
-		const user = await openMenu();
-		await user.click(await screen.findByRole('menuitem', { name: m.retry_node() }));
+		await takeFromMenu(more(), m.retry_node());
 		await waitFor(() => expect(onchanged).toHaveBeenCalled());
-		const [request] = fetchMock.mock.calls[0];
-		expect(request.method).toBe('POST');
-		expect(new URL(request.url).pathname).toBe('/api/v1/documents/doc-1/retry');
+		expect(calls(fetchMock)).toContain('POST /api/v1/documents/doc-1/retry');
 	});
 
 	it('offers nothing without a model', async () => {
 		render(DocumentHeader, props({ vision: null }));
-		await openMenu();
+		await openMenu(more());
 		await screen.findByRole('menuitem', { name: m.trash_move() });
 		expect(screen.queryByRole('menuitem', { name: new RegExp(m.vision_read()) })).toBeNull();
 	});
 
 	it('is not marked without advice', async () => {
 		render(DocumentHeader, props({ document: document(), reading: { ...NO_TEXT, advice: null } }));
-		await openMenu();
+		await openMenu(more());
 		const item = await screen.findByRole('menuitem', { name: m.vision_read() });
 		expect(within(item).queryByText(m.vision_recommended())).toBeNull();
 	});
@@ -159,8 +144,8 @@ describe('DocumentHeader', () => {
 
 		async function openReprocess(overrides: Record<string, unknown> = {}) {
 			render(DocumentHeader, props({ document: document(), reading: read, ...overrides }));
-			const user = await openMenu();
-			await user.click(await screen.findByRole('menuitem', { name: m.reprocess_title() }));
+			const user = userEvent.setup();
+			await takeFromMenu(more(), m.reprocess_title());
 			return { user, dialog: await screen.findByRole('dialog') };
 		}
 
@@ -173,8 +158,7 @@ describe('DocumentHeader', () => {
 			);
 			await user.click(within(dialog).getByRole('button', { name: m.reprocess_with_vision() }));
 			await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-			const [request] = fetchMock.mock.calls[0];
-			expect(new URL(request.url).pathname).toBe('/api/v1/documents/doc-1/vision');
+			expect(calls(fetchMock)).toContain('POST /api/v1/documents/doc-1/vision');
 		});
 
 		it('reads with Tesseract when the person says no, and warns', async () => {
@@ -183,9 +167,9 @@ describe('DocumentHeader', () => {
 			expect(within(dialog).getByText(m.reprocess_vision_lost())).toBeTruthy();
 			await user.click(within(dialog).getByRole('button', { name: m.reprocess_title() }));
 			await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-			const [request] = fetchMock.mock.calls[0];
-			expect(new URL(request.url).pathname).toBe('/api/v1/documents/doc-1/reprocess');
-			expect(await request.json()).toEqual({ from_node: 'ocr' });
+			expect(await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/reprocess')).toEqual({
+				from_node: 'ocr'
+			});
 		});
 
 		it('only warns without a model', async () => {
@@ -218,9 +202,9 @@ describe('DocumentHeader', () => {
 			expect(within(dialog).getByText(setting)).toBeTruthy();
 			await user.click(within(dialog).getByRole('button', { name: m.reprocess_title() }));
 			await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-			const [request] = fetchMock.mock.calls[0];
-			expect(new URL(request.url).pathname).toBe('/api/v1/documents/doc-1/reprocess');
-			expect(await request.json()).toEqual({ from_node: 'ocr' });
+			expect(await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/reprocess')).toEqual({
+				from_node: 'ocr'
+			});
 		});
 
 		it('asks where the model read by itself and no longer does', async () => {
@@ -242,51 +226,30 @@ describe('DocumentHeader', () => {
 	});
 
 	describe('space', () => {
-		const lookup = lookupOf({
-			users: [
-				{ id: OWNER, username: 'john', role: 'user', personal_space_id: 'space-2' },
-				{ id: 'user-2', username: 'erika', role: 'user', personal_space_id: 'space-3' }
-			],
-			spaces: [
-				{
-					id: 'space-1',
-					name: 'Haushalt',
-					personal_of: null,
-					role: 'edit',
-					members: [
-						{ user_id: OWNER, role: 'edit', username: 'john', active: true },
-						{ user_id: 'user-2', role: 'read', username: 'erika', active: true }
-					]
-				},
-				{
-					id: 'space-2',
-					name: 'Personal',
-					personal_of: OWNER,
-					role: 'edit',
-					members: [{ user_id: OWNER, role: 'edit', username: 'john', active: true }]
-				},
-				{
-					id: 'space-3',
-					name: 'Personal',
-					personal_of: 'user-2',
-					role: 'read',
-					members: [
-						{ user_id: 'user-2', role: 'edit', username: 'erika', active: true },
-						{ user_id: OWNER, role: 'read', username: 'john', active: true }
-					]
-				}
-			]
-		});
+		// Erika lets John read her personal space.
+		const lookup = householdOf();
+		lookup.spaces.push(
+			spaceOf({
+				id: ERIKAS,
+				name: 'Personal',
+				personal_of: ERIKA,
+				role: 'read',
+				members: [
+					memberOf(ERIKA, { username: 'erika', display_name: 'Jane Doe' }),
+					memberOf(OWNER, { username: 'john', role: 'read' })
+				]
+			})
+		);
 
 		it('names the space and who else sees the document: readers once it is green', () => {
 			const green = { ...document(), lane: 'green' } as Document;
 			const { unmount } = render(DocumentHeader, props({ lookup, document: green }));
-			expect(screen.getByText(new RegExp(m.visible_to({ names: 'erika' })))).toBeTruthy();
+			expect(screen.getByText(new RegExp(m.visible_to({ names: 'Jane Doe' })))).toBeTruthy();
 			unmount();
 			render(DocumentHeader, props({ lookup }));
 			expect(screen.getByText(new RegExp(m.visible_to_you()))).toBeTruthy();
 			expect(
-				screen.getByText(new RegExp(m.visible_to_readers_later({ names: 'erika' })))
+				screen.getByText(new RegExp(m.visible_to_readers_later({ names: 'Jane Doe' })))
 			).toBeTruthy();
 		});
 
@@ -302,14 +265,14 @@ describe('DocumentHeader', () => {
 			const dialog = await screen.findByRole('dialog');
 			const field = within(dialog).getByLabelText(m.field_space());
 			expect(await optionsOf(field)).toEqual([
-				{ value: 'space-2', label: m.space_personal() },
-				{ value: 'space-3', label: m.move_hand_over({ name: 'erika' }) }
+				{ value: JOHNS, label: m.space_personal() },
+				{ value: ERIKAS, label: m.move_hand_over({ name: 'Jane Doe (erika)' }) }
 			]);
 			await user.click(within(dialog).getByRole('button', { name: m.move_title() }));
 			await waitFor(() => expect(onchanged).toHaveBeenCalled());
-			const [request] = fetchMock.mock.calls[0];
-			expect(new URL(request.url).pathname).toBe('/api/v1/documents/doc-1/move');
-			expect(await request.json()).toEqual({ space_id: 'space-2' });
+			expect(await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/move')).toEqual({
+				space_id: JOHNS
+			});
 		});
 
 		/** Hands the document over into Erika's personal space; the view goes back to the list. */
@@ -319,7 +282,7 @@ describe('DocumentHeader', () => {
 			const user = userEvent.setup();
 			await user.click(screen.getByRole('button', { name: m.move_title() }));
 			const dialog = await screen.findByRole('dialog');
-			await choose(user, within(dialog).getByLabelText(m.field_space()), 'space-3');
+			await choose(user, within(dialog).getByLabelText(m.field_space()), ERIKAS);
 			await user.click(within(dialog).getByRole('button', { name: m.move_title() }));
 			await waitFor(() =>
 				expect(goto).toHaveBeenCalledWith('/ui/documents', {
@@ -327,7 +290,9 @@ describe('DocumentHeader', () => {
 					persistState: true
 				})
 			);
-			expect(await fetchMock.mock.calls[0][0].json()).toEqual({ space_id: 'space-3' });
+			expect(await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/move')).toEqual({
+				space_id: ERIKAS
+			});
 			expect(onchanged).not.toHaveBeenCalled();
 		}
 
@@ -338,7 +303,7 @@ describe('DocumentHeader', () => {
 		it('hands over to a user whose personal space the caller is no member of', async () => {
 			await handOver({
 				...lookup,
-				spaces: lookup.spaces.filter((space) => space.id !== 'space-3')
+				spaces: lookup.spaces.filter((space) => space.id !== ERIKAS)
 			});
 		});
 
@@ -358,7 +323,7 @@ describe('the keys of the document (`lib/shortcuts.ts`)', () => {
 		// The pages' editor shows the pages as it opens.
 		fetchMock = fakeApi({
 			'POST /api/v1/documents/doc-1/edit/pages': () => ({ pages: ['data:image/webp;base64,AA=='] }),
-			'GET /api/v1/documents/doc-1/files': () => ({ versions: [{}] })
+			'GET /api/v1/documents/doc-1/files': () => filesOf()
 		});
 		vi.stubGlobal('fetch', fetchMock);
 	});
@@ -413,7 +378,7 @@ describe('resubmission and hidden', () => {
 				resubmission: null,
 				rules: [{ id: 'resubmit', name: 'Wiedervorlage' }]
 			}),
-			'GET /api/v1/rules/dates': () => ({ time: '06:00', time_zone: 'Europe/Berlin' }),
+			...ruleDates(),
 			'PUT /api/v1/documents/doc-1/hidden': () => noContent(),
 			'DELETE /api/v1/documents/doc-1/hidden': () => noContent()
 		});
@@ -434,8 +399,7 @@ describe('resubmission and hidden', () => {
 	it('hides a shown document from its menu', async () => {
 		const onchanged = vi.fn();
 		render(DocumentHeader, props({ document: document('ok'), onchanged }));
-		const user = await openMenu();
-		await user.click(await screen.findByRole('menuitem', { name: m.document_hide() }));
+		await takeFromMenu(more(), m.document_hide());
 		await waitFor(() => expect(onchanged).toHaveBeenCalled());
 		expect(sent()).toEqual(['PUT /api/v1/documents/doc-1/hidden']);
 	});
@@ -447,8 +411,7 @@ describe('resubmission and hidden', () => {
 		expect(banner).toBeTruthy();
 		await userEvent.click(screen.getByRole('button', { name: m.document_unhide() }));
 		await waitFor(() => expect(onchanged).toHaveBeenCalledTimes(1));
-		const user = await openMenu();
-		await user.click(await screen.findByRole('menuitem', { name: m.document_unhide() }));
+		await takeFromMenu(more(), m.document_unhide());
 		await waitFor(() => expect(onchanged).toHaveBeenCalledTimes(2));
 		expect(sent()).toEqual([
 			'DELETE /api/v1/documents/doc-1/hidden',
@@ -505,8 +468,7 @@ describe('a document in the trash', () => {
 
 		await userEvent.click(within(banner).getByRole('button', { name: m.trash_restore() }));
 		await waitFor(() => expect(onchanged).toHaveBeenCalled());
-		const [request] = fetchMock.mock.calls[0];
-		expect(new URL(request.url).pathname).toBe('/api/v1/documents/doc-1/restore');
+		expect(calls(fetchMock)).toContain('POST /api/v1/documents/doc-1/restore');
 	});
 
 	it('is deleted for good by an admin, after asking', async () => {
@@ -519,8 +481,6 @@ describe('a document in the trash', () => {
 		expect(fetchMock).not.toHaveBeenCalled();
 		await user.click(within(dialog).getByRole('button', { name: m.trash_purge() }));
 		await waitFor(() => expect(onleave).toHaveBeenCalled());
-		const [request] = fetchMock.mock.calls[0];
-		expect(request.method).toBe('DELETE');
-		expect(new URL(request.url).pathname).toBe('/api/v1/documents/trash/doc-1');
+		expect(calls(fetchMock)).toContain('DELETE /api/v1/documents/trash/doc-1');
 	});
 });

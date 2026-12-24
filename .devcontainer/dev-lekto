@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# dev-lekto COMMAND [ARGUMENT...]: `lekto` with the settings of the development instance,
+# .devcontainer/dev.local.yaml. The empty env file clears the container's LEKTO_ variables (the
+# tests'), which would win over the file.
+set -euo pipefail
+cd "$(dirname "$0")/../backend"
+exec uv run lekto --env-file /dev/null --config ../.devcontainer/dev.local.yaml "$@"

@@ -1,5 +1,6 @@
 """The Markdown report of a search evaluation."""
 
+from lekto.adapters.inbound.evaluation.markdown import cell
 from lekto.adapters.inbound.evaluation.search import (
     CUTOFF,
     FLOORS,
@@ -127,10 +128,10 @@ def render_search(run: SearchRun, queries: QuerySet, info: SearchRunInfo) -> str
         for outcome in missed:
             rank = "-" if outcome.rank is None else str(outcome.rank)
             lines.append(
-                f"| {_cell(outcome.case.query)} | {outcome.case.kind} "
-                f"| {_cell(', '.join(sorted(outcome.case.expected)))} "
+                f"| {cell(outcome.case.query)} | {outcome.case.kind} "
+                f"| {cell(', '.join(sorted(outcome.case.expected)))} "
                 f"| {rank}{'*' if outcome.tied else ''} "
-                f"| {_cell(', '.join(outcome.got[:3]) or 'none')} |"
+                f"| {cell(', '.join(outcome.got[:3]) or 'none')} |"
             )
         lines.append("")
     return "\n".join(lines).rstrip("\n") + "\n"
@@ -153,7 +154,3 @@ def _kind(queries: QuerySet, kind: str) -> str:
 
 def _nearest(ratios: list[RatioResult], wanted: float) -> RatioResult | None:
     return min(ratios, key=lambda ratio: abs(ratio.ratio - wanted), default=None)
-
-
-def _cell(text: str) -> str:
-    return text.replace("|", "\\|").replace("\n", " ")[:200]

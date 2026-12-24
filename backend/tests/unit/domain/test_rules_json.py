@@ -6,7 +6,7 @@ import json
 import pytest
 
 from lekto.core.domain.date_trigger import Bound, DateBase, DateTrigger
-from lekto.core.domain.dates import End, Shift
+from lekto.core.domain.dates import End, Shift, Unit
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.ids import (
     ContactId,
@@ -20,12 +20,14 @@ from lekto.core.domain.ids import (
 )
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.rules import (
+    DEFAULT_PRIORITY,
     DEFAULT_TRIGGERS,
+    MAX_RECIPIENTS,
     AddTags,
-    Condition,
     ConditionField,
     ForceReview,
-    Group,
+    Hide,
+    MoveToTrash,
     Notify,
     Operator,
     Recipients,
@@ -35,11 +37,18 @@ from lekto.core.domain.rules import (
     SetContact,
     SetDocumentType,
     SetField,
+    SetResubmission,
     SetSpace,
     SetTitle,
     Trigger,
 )
-from lekto.core.domain.rules_json import definition_from_json, definition_to_json
+from lekto.core.domain.rules_json import (
+    action_from_json,
+    action_to_json,
+    definition_from_json,
+    definition_to_json,
+)
+from tests.conditions import all_, any_, cond
 
 CONTACT = ContactId(new_id())
 TYPE = DocumentTypeId(new_id())
@@ -56,44 +65,26 @@ def full_definition() -> RuleDefinition:
         name="Everything",
         priority=250,
         triggers=frozenset({Trigger.INGEST}),
-        conditions=Group(
-            mode="all",
-            items=(
-                Condition(field=ConditionField.CONTACT, op=Operator.IS, value=str(CONTACT)),
-                Condition(field=ConditionField.DOCUMENT_TYPE, op=Operator.IN, value=[str(TYPE)]),
-                Condition(field=ConditionField.TAGS, op=Operator.CONTAINS, value=str(TAG)),
-                Condition(field=ConditionField.TAGS, op=Operator.MISSING),
-                Condition(field=ConditionField.CHANNEL, op=Operator.IN, value=["web", "api"]),
-                Condition(field=ConditionField.DOCUMENT_DATE, op=Operator.GT, value="2026-01-01"),
-                Condition(
-                    field=ConditionField.TEXT,
-                    op=Operator.MATCHES,
-                    value=r"Rechnung\s+Nr",
-                    case_sensitive=True,
-                ),
-                Group(
-                    mode="any",
-                    negate=True,
-                    items=(
-                        Condition(field=ConditionField.TEXT, op=Operator.CONTAINS, value="Mahnung"),
-                        Group(
-                            mode="all",
-                            items=(
-                                Condition(
-                                    field=ConditionField.FIELD,
-                                    op=Operator.GT,
-                                    value={"amount": "100.00", "currency": "EUR"},
-                                    field_id=FIELD,
-                                ),
-                                Condition(
-                                    field=ConditionField.FIELD,
-                                    op=Operator.PRESENT,
-                                    field_id=FIELD,
-                                ),
-                            ),
-                        ),
+        conditions=all_(
+            cond(ConditionField.CONTACT, Operator.IS, str(CONTACT)),
+            cond(ConditionField.DOCUMENT_TYPE, Operator.IN, [str(TYPE)]),
+            cond(ConditionField.TAGS, Operator.CONTAINS, str(TAG)),
+            cond(ConditionField.TAGS, Operator.MISSING),
+            cond(ConditionField.CHANNEL, Operator.IN, ["web", "api"]),
+            cond(ConditionField.DOCUMENT_DATE, Operator.GT, "2026-01-01"),
+            cond(ConditionField.TEXT, Operator.MATCHES, r"Rechnung\s+Nr", case_sensitive=True),
+            any_(
+                cond(ConditionField.TEXT, Operator.CONTAINS, "Mahnung"),
+                all_(
+                    cond(
+                        ConditionField.FIELD,
+                        Operator.GT,
+                        {"amount": "100.00", "currency": "EUR"},
+                        field_id=FIELD,
                     ),
+                    cond(ConditionField.FIELD, Operator.PRESENT, field_id=FIELD),
                 ),
+                negate=True,
             ),
         ),
         actions=(
@@ -131,9 +122,7 @@ def test_the_trigger_date_round_trips() -> None:
             shift=Shift.parse("-3 months"),
             end_of=End.MONTH,
         ),
-        conditions=Group(
-            mode="all", items=(Condition(field=ConditionField.TAGS, op=Operator.PRESENT),)
-        ),
+        conditions=all_(cond(ConditionField.TAGS, Operator.PRESENT)),
         actions=(ForceReview("cancel"),),
     )
     data = json.loads(json.dumps(definition_to_json(original)))
@@ -203,14 +192,11 @@ def test_definition_json_defaults() -> None:
         }
     )
 
-    assert parsed.priority == 100
+    assert parsed.priority == DEFAULT_PRIORITY
     assert parsed.triggers == DEFAULT_TRIGGERS == {Trigger.INGEST, Trigger.CHANGE}
     assert parsed.date is None
     assert "date" not in definition_to_json(parsed)
-    assert parsed.conditions == Group(
-        mode="any",
-        items=(Condition(field=ConditionField.CHANNEL, op=Operator.IS, value="web"),),
-    )
+    assert parsed.conditions == any_(cond(ConditionField.CHANNEL, Operator.IS, "web"))
 
 
 CHANNEL_JSON: JsonObject = {"field": "channel", "op": "is", "value": "web"}
@@ -229,7 +215,7 @@ VALID_RULE: JsonObject = {
         ({"priority": "high"}, "priority: expected a whole number"),
         ({"priority": 1.5}, "priority: expected a whole number"),
         ({"triggers": "ingest"}, "triggers: expected a list"),
-        ({"triggers": ["upload"]}, "triggers: unknown value 'upload'"),
+        ({"triggers": ["upload"]}, "triggers: one of .*, not 'upload'"),
         ({"actions": {"type": "force_review"}}, "actions: expected a list"),
         ({"actions": [{"type": "delete"}]}, r"actions\[0\].type: unknown action 'delete'"),
         (
@@ -244,12 +230,20 @@ VALID_RULE: JsonObject = {
             {"actions": [{"type": "set_title", "template": "x", "extra": 1}]},
             r"actions\[0\]: unknown key 'extra'",
         ),
+        (
+            {"conditions": {"all": [{"field": "contact", "op": "is", "field_id": 1}]}},
+            r"conditions.all\[0\].field_id: 1 is no id",
+        ),
+        (
+            {"conditions": {"all": [{"field": "contact", "op": "has", "value": "x"}]}},
+            r"conditions.all\[0\].op: one of .*, not 'has'",
+        ),
         ({"triggers": ["date"]}, "date is given exactly with the trigger 'date'"),
         (
             {"triggers": ["date"], "date": {"base": "added", "when": "now"}},
             "date: unknown key 'when'",
         ),
-        ({"triggers": ["date"], "date": {"base": "due"}}, "date.base: unknown value 'due'"),
+        ({"triggers": ["date"], "date": {"base": "due"}}, "date.base: one of .*, not 'due'"),
         ({"triggers": ["date"], "date": {"base": "field"}}, "date: field_id is given exactly"),
         (
             {"triggers": ["date"], "date": {"base": "added", "shift": {"count": 1.5}}},
@@ -257,11 +251,11 @@ VALID_RULE: JsonObject = {
         ),
         (
             {"triggers": ["date"], "date": {"base": "added", "shift": {"count": 1, "unit": "h"}}},
-            "date.shift.unit: unknown value 'h'",
+            "date.shift.unit: one of .*, not 'h'",
         ),
         (
             {"triggers": ["date"], "date": {"base": "added", "end_of": "week"}},
-            "date.end_of: unknown value 'week'",
+            "date.end_of: one of .*, not 'week'",
         ),
         ({"conditions": []}, "conditions: expected an object"),
         (
@@ -281,7 +275,8 @@ VALID_RULE: JsonObject = {
     ],
 )
 def test_definition_json_errors_name_the_place(change: JsonObject, message: str) -> None:
-    with pytest.raises(ValidationError, match=message):
+    """Once, whatever check finds the error."""
+    with pytest.raises(ValidationError, match=f"^{message}"):
         definition_from_json({**VALID_RULE, **change})
 
 
@@ -312,11 +307,25 @@ def test_a_notification_names_its_recipients() -> None:
         Notify(title="Paid", recipients=Recipients.USERS)
     with pytest.raises(ValidationError, match="exactly with the recipients"):
         Notify(title="Paid", user_ids=frozenset({PERSON}))
-    with pytest.raises(ValidationError, match="at most 20 persons"):
+    with pytest.raises(ValidationError, match=f"at most {MAX_RECIPIENTS} persons"):
         Notify(
             title="Paid",
             recipients=Recipients.USERS,
-            user_ids=frozenset(UserId(new_id()) for _ in range(21)),
+            user_ids=frozenset(UserId(new_id()) for _ in range(MAX_RECIPIENTS + 1)),
         )
     with pytest.raises(ValidationError, match="needs a title"):
         Notify(title=" ")
+
+
+def test_the_actions_on_the_document_itself_go_to_json_and_back() -> None:
+    for action in (
+        SetResubmission(
+            DateTrigger(base=DateBase.RUN_DAY, shift=Shift(14, Unit.DAYS)), "Zahlung prüfen"
+        ),
+        SetResubmission(DateTrigger(base=DateBase.RETENTION, shift=Shift(-3, Unit.DAYS))),
+        Hide(),
+        MoveToTrash(),
+    ):
+        assert action_from_json(action_to_json(action)) == action
+    with pytest.raises(ValidationError, match="unknown key 'reason'"):
+        action_from_json({"type": "trash", "reason": "x"})

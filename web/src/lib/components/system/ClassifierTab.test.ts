@@ -9,7 +9,15 @@ import { formatPercent } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import Page from './ClassifierTab.svelte';
-import { fakeApi, problem, type Route, type Routes } from '#lib/testing/api.ts';
+import {
+	fakeApi,
+	problem,
+	type Route,
+	type Routes,
+	held,
+	inTurn,
+	calls
+} from '#lib/testing/api.ts';
 import { streamEvents } from '#lib/testing/events.ts';
 import { settled } from '#lib/testing/time.ts';
 
@@ -95,24 +103,20 @@ describe('the classifier tab', () => {
 		expect(screen.getByText(contact)).toBeTruthy();
 		expect(screen.getByText(space)).toBeTruthy();
 		await userEvent.click(screen.getByRole('button', { name: m.classifier_train() }));
-		const post = fetchMock.mock.calls.map((call) => call[0]).find((call) => call.method === 'POST');
-		expect(new URL(post!.url).pathname).toBe('/api/v1/classifier/train');
+		expect(calls(fetchMock)).toContain('POST /api/v1/classifier/train');
 	});
 
 	it('asks the hit rates again, alone, for the decisions made over a token', async () => {
 		render(Page);
 		await screen.findByRole('heading', { name: m.classifier_model_title({ number: 2 }) });
-		const asked = () =>
-			fetchMock.mock.calls
-				.map((call) => new URL(call[0].url))
-				.filter((url) => url.pathname === '/api/v1/automation/signals');
-		expect(asked()).toHaveLength(1);
-		expect(asked()[0].searchParams.has('via')).toBe(false);
-		const before = fetchMock.mock.calls.length;
+		const [rates, ...more] = calls(fetchMock).filter((call) => call.includes('/signals'));
+		expect(rates).not.toContain('via=');
+		expect(more).toEqual([]);
+		fetchMock.mockClear();
 		await userEvent.click(screen.getByRole('button', { name: m.decided_by_token() }));
-		await waitFor(() => expect(asked()).toHaveLength(2));
-		expect(asked()[1].searchParams.get('via')).toBe('token');
-		expect(fetchMock.mock.calls.length).toBe(before + 1); // the classifier is not asked again
+		// The classifier is not asked again.
+		await waitFor(() => expect(calls(fetchMock)).toHaveLength(1));
+		expect(calls(fetchMock)[0]).toMatch(/^GET \/api\/v1\/automation\/signals\?.*via=token/);
 	});
 
 	it('shows a user the model without the training', async () => {
@@ -142,12 +146,13 @@ describe('the classifier tab', () => {
 
 	it('keeps the newest answer when an earlier one comes last', async () => {
 		const emit = streamEvents();
-		let first: (() => void) | null = null;
+		const newest = () => ({ ...trained, model: { ...trained.model, number: 3 } });
+		const late = held();
 		let asked = 0;
-		serve(async () => {
-			const mine = ++asked;
-			if (mine === 2) await new Promise<void>((resolve) => (first = resolve));
-			return mine === 2 ? trained : { ...trained, model: { ...trained.model, number: 3 } };
+		const turns = inTurn(newest, late.route, newest);
+		serve((request, url) => {
+			asked += 1;
+			return turns(request, url);
 		});
 		render(Page);
 		await screen.findByRole('heading', { name: m.classifier_model_title({ number: 3 }) });
@@ -155,7 +160,7 @@ describe('the classifier tab', () => {
 		await waitFor(() => expect(asked).toBe(2));
 		emit('classifier.trained', { number: 3 }); // and again: this one comes first
 		await waitFor(() => expect(asked).toBe(3));
-		first!();
+		late.answer(trained);
 		await settled();
 		expect(
 			screen.getByRole('heading', { name: m.classifier_model_title({ number: 3 }) })
@@ -266,23 +271,19 @@ describe('the choice of decisions', () => {
 
 	it('shows the rates of the choice, not those of a reload asked before it', async () => {
 		const emit = streamEvents();
-		let release: (() => void) | null = null;
-		let all = 0;
+		const reload = held();
+		const all = inTurn(() => rates(400), reload.route);
 		serve(undefined, {
-			'GET /api/v1/automation/signals': async (_request, url) => {
-				if (url.searchParams.get('via') === 'token') return rates(7);
-				all += 1;
-				if (all === 2) await new Promise<void>((resolve) => (release = resolve));
-				return rates(400);
-			}
+			'GET /api/v1/automation/signals': (request, url) =>
+				url.searchParams.get('via') === 'token' ? rates(7) : all(request, url)
 		});
 		render(Page);
 		await screen.findByText(counted(400));
 		emit('classifier.trained', { number: 2 }); // the tab loads again; its answer waits
-		await waitFor(() => expect(release).not.toBeNull());
+		await waitFor(() => expect(reload.asked).toBe(1));
 		await userEvent.click(screen.getByRole('button', { name: m.decided_by_token() }));
 		await screen.findByText(counted(7));
-		release!(); // the reload's answer, for all decisions, comes last
+		reload.answer(rates(400)); // the reload's answer, for all decisions, comes last
 		await settled();
 		expect(pressed(m.decided_by_token())).toBe('true');
 		expect(screen.getByText(counted(7))).toBeTruthy();

@@ -9,7 +9,8 @@ from typing import Any
 
 import pytest
 
-from lekto.composition.container import Services, build_services
+from lekto.adapters.inbound.services import Services
+from lekto.composition.container import build_services
 from lekto.core.services._jobs import JobRunner
 from tests.builders import released_container
 

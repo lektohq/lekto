@@ -9,20 +9,21 @@ import re
 import unittest
 from pathlib import Path
 
-WORKFLOWS = Path(__file__).resolve().parents[1] / "workflows"
+GITHUB = Path(__file__).resolve().parents[1]
 USES = re.compile(r"^\s*(?:-\s+)?uses:\s*(\S+)(.*)$")
 PINNED = re.compile(r"[^@\s]+@[0-9a-f]{40}")
 VERSION = re.compile(r"\s+#\s*v\d+(?:\.\d+){0,2}\s*")
 
 
 def uses() -> list[tuple[str, str, str]]:
-    """Every `uses:` of the workflows: where it stands, what it names, what follows."""
+    """Every `uses:` of the workflows and of this repository's actions: where it stands, what it
+    names, what follows."""
     found = []
-    for workflow in sorted(WORKFLOWS.glob("*.y*ml")):
+    for workflow in sorted([*GITHUB.glob("workflows/*.y*ml"), *GITHUB.glob("actions/*/*.y*ml")]):
         for number, line in enumerate(workflow.read_text(encoding="utf-8").splitlines(), 1):
             match = USES.match(line)
             if match is not None:
-                found.append((f"{workflow.name}:{number}", match.group(1), match.group(2)))
+                found.append((f"{workflow.relative_to(GITHUB)}:{number}", match.group(1), match.group(2)))
     return found
 
 

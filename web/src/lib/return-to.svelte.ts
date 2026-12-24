@@ -5,7 +5,7 @@
  * (`lib/list-place.svelte.ts`); the inbox at its place too, the focus on the document one comes
  * back from. Kept in memory for this tab; after a reload the way back is the bare list.
  */
-import { BASE } from '#lib/base.ts';
+import { PAGES } from '#lib/addresses.ts';
 import { gotoWithState } from '#lib/held-state.ts';
 import type { Place } from '#lib/list-place.svelte.ts';
 import { wordsState } from '#lib/words.ts';
@@ -30,7 +30,7 @@ let left: LeftDocument | null = null;
 export const returnTo = {
 	/** The document list as it was left, or the bare list. */
 	get documents(): string {
-		return documents ?? `${BASE}/documents`;
+		return documents ?? PAGES.documents;
 	},
 	/** The list as it was left, with its words; null before the list was shown in this tab
 	 * (after a reload): then a document knows no neighbours there (`lib/list-places.ts`). */
@@ -74,10 +74,10 @@ export const returnTo = {
 	},
 	/** Back to the list as it was left. */
 	goDocuments(): Promise<void> {
-		return gotoWithState(documents ?? `${BASE}/documents`, this.state);
+		return gotoWithState(documents ?? PAGES.documents, this.state);
 	},
 	/** Back to the inbox as it was left. */
 	goInbox(): Promise<void> {
-		return gotoWithState(`${BASE}/inbox`, this.inboxState);
+		return gotoWithState(PAGES.inbox, this.inboxState);
 	}
 };

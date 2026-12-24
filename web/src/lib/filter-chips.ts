@@ -41,7 +41,8 @@ export interface FilterChip {
 	name: string;
 	/** What its ✕ says: "Filter „…“ entfernen". */
 	label: string;
-	shape: 'round' | 'square' | 'outline';
+	/** Drawn outlined where it is no tag: a condition, a group that is not known. */
+	outlined?: boolean;
 	/** Chosen (`on`), left out (`not`: "nicht …"), or the documents that lack a kind (`none`:
 	 * "ohne Kontakt"). */
 	state: 'on' | 'not' | 'none';
@@ -110,7 +111,6 @@ export function filterChips(
 			kind: 'period',
 			name: period,
 			label: m.filter_remove({ name: period }),
-			shape: 'round',
 			state: 'on',
 			without: cleared(filters, 'period')
 		});
@@ -121,26 +121,24 @@ export function filterChips(
 		{
 			named: (id: string) => string | undefined;
 			remove: (inputs: { name: string }) => string;
-			shape: FilterChip['shape'];
+			outlined?: boolean;
 		}
 	> = {
-		contactGroups: { named: (id) => tags.get(id), remove: m.filter_group_remove, shape: 'outline' },
+		contactGroups: { named: (id) => tags.get(id), remove: m.filter_group_remove, outlined: true },
 		contacts: {
 			named: (id) => contacts.get(id)?.name,
-			remove: m.filter_remove,
-			shape: 'round'
+			remove: m.filter_remove
 		},
-		typeGroups: { named: (id) => tags.get(id), remove: m.filter_group_remove, shape: 'outline' },
-		types: { named: (id) => types.get(id)?.name, remove: m.filter_remove, shape: 'round' },
-		topics: { named: (id) => tags.get(id), remove: m.filter_topic_remove, shape: 'square' },
-		tags: { named: (id) => tags.get(id), remove: m.filter_tag_remove, shape: 'round' },
+		typeGroups: { named: (id) => tags.get(id), remove: m.filter_group_remove, outlined: true },
+		types: { named: (id) => types.get(id)?.name, remove: m.filter_remove },
+		topics: { named: (id) => tags.get(id), remove: m.filter_topic_remove },
+		tags: { named: (id) => tags.get(id), remove: m.filter_tag_remove },
 		spaces: {
 			named: (id) => {
 				const space = lookup.spaces.find((entry) => entry.id === id);
 				return space ? spaceLabel(space, lookup.users, session.user?.id) : undefined;
 			},
-			remove: m.filter_remove,
-			shape: 'round'
+			remove: m.filter_remove
 		}
 	};
 	for (const key of ID_LISTS) {
@@ -154,7 +152,7 @@ export function filterChips(
 				kind: FILTER_KINDS[key].row,
 				name,
 				label: left ? m.filter_not_remove({ name }) : list.remove({ name }),
-				shape: list.shape,
+				outlined: list.outlined,
 				state: left ? 'not' : 'on',
 				without: { [key]: filters[key].filter((entry) => entry !== id) },
 				tag:
@@ -173,7 +171,6 @@ export function filterChips(
 			kind: WITHOUT_ROWS[kind],
 			name,
 			label: m.filter_remove({ name }),
-			shape: 'round',
 			state: 'none',
 			without: { without: withWithout(filters, kind, false).without }
 		});
@@ -187,7 +184,6 @@ export function filterChips(
 			kind: 'status',
 			name,
 			label: value ? m.filter_remove({ name }) : m.filter_not_remove({ name }),
-			shape: 'round',
 			state: value ? 'on' : 'not',
 			without: { [status]: null }
 		});
@@ -200,7 +196,6 @@ export function filterChips(
 			kind: 'status',
 			name,
 			label: m.filter_remove({ name }),
-			shape: 'round',
 			state: 'on',
 			without: { hidden: 'false' }
 		});
@@ -218,7 +213,6 @@ export function filterChips(
 			kind: 'conditions',
 			name,
 			label: m.filter_remove({ name }),
-			shape: 'round',
 			state: 'on',
 			without: withField(filters, null)
 		});
@@ -230,7 +224,6 @@ export function filterChips(
 			kind: 'conditions',
 			name,
 			label: m.filter_remove({ name }),
-			shape: 'round',
 			state: 'on',
 			without: { facts: filters.facts.filter((entry) => entry !== fact) }
 		});
@@ -252,7 +245,7 @@ function conditionChips(ref: string, lookup: Lookup, lenses: readonly LensName[]
 				kind: 'conditions',
 				name,
 				label: m.filter_remove({ name }),
-				shape: 'outline',
+				outlined: true,
 				state: 'on',
 				without: { conditions: null },
 				symbol: ListTree
@@ -266,7 +259,7 @@ function conditionChips(ref: string, lookup: Lookup, lenses: readonly LensName[]
 		kind: 'conditions',
 		name: part.name,
 		label: m.filter_remove({ name: part.name }),
-		shape: 'outline',
+		outlined: true,
 		state: 'on',
 		without: { conditions: null },
 		rest: part.rest,

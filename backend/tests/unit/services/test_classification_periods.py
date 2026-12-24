@@ -12,14 +12,19 @@ from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.master_data import DocumentType
 from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import Outcome
+from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.services.classification.answers import extract_schema, field_keys
 from lekto.core.services.classification.prompts import (
     extract_task,
     propose_task,
 )
 from lekto.core.services.pipeline import MetadataResult
-from tests.builders import NOW
-from tests.unit.services.classification_support import checks, document_with, fields_step, model
+from tests import builders
+from tests.unit.services.classification_support import (
+    checks,
+    document_with,
+    read_fields,
+)
 from tests.unit.services.support import World
 
 TIMESHEET = """\
@@ -33,18 +38,14 @@ SEPTEMBER = {"start": "2026-09-01", "end": "2026-09-30"}
 
 
 async def seeded(world: World, *, required: bool = True) -> tuple[DocumentType, FieldDefinition]:
-    kind = DocumentType.create(name="Zeitnachweis", now=NOW)
-    period = FieldDefinition.create(
-        name="Bezugszeitraum",
-        data_type=FieldType.PERIOD,
+    kind = builders.document_type("Zeitnachweis")
+    period = builders.field(
+        "Bezugszeitraum",
+        FieldType.PERIOD,
         document_type_ids=[kind.id],
         required_types=[kind.id] if required else [],
-        now=NOW,
     )
-    async with world.uow() as uow:
-        await uow.document_types.add(kind)
-        await uow.fields.add(period)
-        await uow.commit()
+    await world.add(kind, period)
     return kind, period
 
 
@@ -55,8 +56,7 @@ async def read(
     document = await document_with(world, text, kind)
     document.document_date = date(2026, 10, 5)
     answer: JsonObject = {"fields": {"a1": {"value": value, "evidence": evidence}}}
-    result = await fields_step(world, model(answer)).run(document)
-    assert isinstance(result, MetadataResult)
+    result = await read_fields(world, document, answer)
     return checks(result.result)[field_key(period.id)], result, period
 
 
@@ -71,19 +71,19 @@ async def test_a_period_shown_by_its_quote_is_applied(world: World) -> None:
     ("value", "evidence", "reason", "suggested"),
     [
         # The quote shows another day of the text, not the month.
-        (SEPTEMBER, "Erstellt am 05.10.2026", "the quoted passage does not show the value", True),
+        (SEPTEMBER, "Erstellt am 05.10.2026", because(ReasonCode.QUOTE_WITHOUT_VALUE), True),
         # A week the text shows from Monday to Sunday is a span of its two dates.
         (
             {"start": "2026-09-14", "end": "2026-09-21"},
             "Woche 38: 14.09.2026 bis 20.09.2026, 38,5 Stunden",
-            "the quoted passage does not show the value",
+            because(ReasonCode.QUOTE_WITHOUT_VALUE),
             True,
         ),
         # The model's stand-in for a period the text does not give.
         (
             {"start": "2026-10-05", "end": "2026-10-05"},
             "Erstellt am 05.10.2026",
-            "the same day as the document date",
+            because(ReasonCode.SAME_DAY_AS_DOCUMENT_DATE),
             True,
         ),
         ({"start": "1850-01-01", "end": "1850-12-31"}, "1850", None, False),
@@ -92,12 +92,12 @@ async def test_a_period_shown_by_its_quote_is_applied(world: World) -> None:
     ],
 )
 async def test_uncertain_periods(
-    world: World, value: Any, evidence: str, reason: str | None, suggested: bool
+    world: World, value: Any, evidence: str, reason: Reason | None, suggested: bool
 ) -> None:
     check, result, period = await read(world, value, evidence)
     assert check.outcome is Outcome.UNCERTAIN
     if reason is not None:
-        assert check.reason == f"'Bezugszeitraum': {reason}"
+        assert check.reasons == (reason.about("Bezugszeitraum"),)
     assert (check.suggestion is not None) is suggested
     assert period.id not in result.changes.fields
     assert result.result.outcome is Outcome.UNCERTAIN
@@ -113,9 +113,7 @@ async def test_a_month_without_its_year_takes_that_of_the_document_date(world: W
     text = TIMESHEET.replace("September 2026", "September")
     check, result, period = await read(world, SEPTEMBER, "Abrechnungsmonat: September", text)
     assert check.outcome is Outcome.UNCERTAIN
-    assert check.reason == (
-        "'Bezugszeitraum': no year given; the year of the document date is assumed"
-    )
+    assert check.reasons == ((because(ReasonCode.PERIOD_NO_YEAR).about("Bezugszeitraum"),))
     assert check.suggestion == SEPTEMBER
     assert period.id not in result.changes.fields
 
@@ -137,7 +135,7 @@ async def test_a_period_as_written(world: World, written: str, expected: Any) ->
 
 
 def test_the_prompts_ask_for_a_period_in_its_form() -> None:
-    period = FieldDefinition.create(name="Bezugszeitraum", data_type=FieldType.PERIOD, now=NOW)
+    period = builders.field("Bezugszeitraum", FieldType.PERIOD)
     keys = field_keys([period])
     schema: Any = extract_schema(keys)
     value = schema["properties"]["fields"]["properties"]["a1"]["properties"]["value"]

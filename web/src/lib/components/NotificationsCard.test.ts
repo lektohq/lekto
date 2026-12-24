@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { PROPOSAL_RIGHTS } from '#lib/proposals.ts';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi, holdReads, noContent } from '#lib/testing/api.ts';
+import { fakeApi, holdReads, noContent, held } from '#lib/testing/api.ts';
 import { signIn } from '#lib/testing/session.ts';
 import type { Right } from '#lib/token-rights.ts';
 import NotificationsCard from './NotificationsCard.svelte';
@@ -12,10 +12,14 @@ import { settled } from '#lib/testing/time.ts';
 
 afterEach(() => session.clear());
 
+/** The words that name a switch, by the label its row gives it. */
+const labelOf = (item: Element) =>
+	document.getElementById(item.getAttribute('aria-labelledby') ?? '')?.textContent ?? '';
+
 describe('NotificationsCard', () => {
 	it('keeps the latest switch when an earlier answer comes last', async () => {
 		const user = userEvent.setup();
-		let first: (() => void) | null = null;
+		const first = held();
 		const sent: unknown[] = [];
 		vi.stubGlobal(
 			'fetch',
@@ -26,7 +30,7 @@ describe('NotificationsCard', () => {
 				'PUT /api/v1/push/preferences': async (request) => {
 					const body = (await request.json()) as { kinds: string[]; titles: boolean };
 					sent.push(body);
-					if (sent.length === 1) await new Promise<void>((resolve) => (first = resolve));
+					if (sent.length === 1) await first.route();
 					return body;
 				}
 			})
@@ -40,7 +44,7 @@ describe('NotificationsCard', () => {
 		await waitFor(() => expect(sent).toHaveLength(1));
 		await user.click(disabled);
 		await waitFor(() => expect(sent).toHaveLength(2));
-		first!();
+		first.answer();
 		await settled();
 		expect(disabled.getAttribute('aria-checked')).toBe('true');
 		expect(waiting.getAttribute('aria-checked')).toBe('true');
@@ -88,16 +92,16 @@ describe('NotificationsCard', () => {
 		});
 
 		it('stays gone when the answer of an earlier read comes last', async () => {
-			const reads: ((found: unknown) => void)[] = [];
-			start(() => new Promise((resolve) => reads.push(resolve)));
+			const reads = held();
+			start(reads.route);
 			const user = userEvent.setup();
-			await waitFor(() => expect(reads).toHaveLength(1));
-			reads[0](both);
+			await waitFor(() => expect(reads.asked).toBe(1));
+			reads.answer(both);
 			await remove(user, 'Tablet');
 			await remove(user, 'Laptop');
-			await waitFor(() => expect(reads).toHaveLength(3));
-			reads[2]([]);
-			reads[1]([both[1]]); // read before the second was removed
+			await waitFor(() => expect(reads.asked).toBe(3));
+			reads.answer([], 2);
+			reads.answer([both[1]], 1); // read before the second was removed
 			await settled();
 			expect(screen.queryByText('Laptop')).toBeNull();
 		});
@@ -124,9 +128,7 @@ describe('NotificationsCard', () => {
 			serve();
 			const view = render(NotificationsCard);
 			await screen.findByRole('switch', { name: m.notifications_kind_waiting() });
-			const names = screen
-				.getAllByRole('switch')
-				.map((item) => item.getAttribute('aria-label') ?? item.textContent ?? '');
+			const names = screen.getAllByRole('switch').map((item) => labelOf(item));
 			view.unmount();
 			return names;
 		}

@@ -3,9 +3,10 @@ import type { components } from '#lib/api/schema.ts';
 import { formatList } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { Node, NodeState } from '#lib/pipeline.ts';
-import { actorOf, byPerson, confirmationOf, stepSummary } from './step-summary.ts';
+import { byPerson } from './runs.ts';
+import { actorOf, confirmationOf, stepSummary } from './step-summary.ts';
 import { lookupOf } from '#lib/testing/master-data.ts';
-import { logEntry, nodeState } from '#lib/testing/pipeline.ts';
+import { logEntry, nodeState, confirmedEntry } from '#lib/testing/pipeline.ts';
 
 type LogEntry = components['schemas']['LogEntry'];
 
@@ -26,8 +27,6 @@ const lookup = lookupOf({
 	users: [{ id: ERIKA, username: 'erika', display_name: 'Jane Doe', personal_space_id: null }]
 });
 
-const done = (node: Node): NodeState => nodeState(node);
-
 function entry(
 	node: Node,
 	output: Record<string, unknown>,
@@ -37,7 +36,7 @@ function entry(
 }
 
 const summary = (node: Node, output: Record<string, unknown>, extra: Partial<LogEntry> = {}) =>
-	stepSummary(node, done(node), entry(node, output, extra), 'completed', lookup);
+	stepSummary(node, nodeState(node), entry(node, output, extra), 'completed', lookup);
 
 describe('stepSummary', () => {
 	it('tells what the reading found', () => {
@@ -126,7 +125,7 @@ describe('stepSummary', () => {
 			{ field: 'contact', outcome: 'ok', value: BAKERY },
 			{ field: 'space', outcome: 'uncertain', unseen_by: [ERIKA] }
 		];
-		const unsure: NodeState = { ...done('judge'), outcome: 'uncertain' };
+		const unsure: NodeState = { ...nodeState('judge'), outcome: 'uncertain' };
 		const judged = entry('judge', { fields }, { outcome: 'uncertain' });
 		const unseen = m.summary_unseen_one({ name: 'Jane Doe' });
 		expect(stepSummary('judge', unsure, judged, 'review', lookup)).toBe(
@@ -156,11 +155,13 @@ describe('stepSummary', () => {
 	});
 
 	it('tells who settled what a step left uncertain or failed', () => {
-		const confirmed = (before: string) =>
-			summary(
+		const confirmed = (before: LogEntry['outcome'], more = {}) =>
+			stepSummary(
 				'judge',
-				{ confirmed_by: ERIKA, outcome_before: before },
-				{ model_version: 'person' }
+				nodeState('judge'),
+				confirmedEntry('judge', 1, before, ERIKA, more),
+				'completed',
+				lookup
 			);
 		expect(confirmed('uncertain')).toBe(m.summary_overruled_confirmed({ name: 'Jane Doe' }));
 		expect(confirmed('failed')).toBe(m.summary_overruled_decided({ name: 'Jane Doe' }));
@@ -172,24 +173,14 @@ describe('stepSummary', () => {
 		expect(
 			confirmationOf(entry('judge', { confirmed_by: ERIKA, outcome_before: 'ok' }, {}))
 		).toBeNull();
-		expect(
-			confirmationOf(
-				entry(
-					'judge',
-					{ confirmed_by: ERIKA, outcome_before: 'failed' },
-					{ model_version: 'person' }
-				)
-			)
-		).toEqual({ by: ERIKA, via: null, before: 'failed' });
+		expect(confirmationOf(confirmedEntry('judge', 1, 'failed', ERIKA))).toEqual({
+			by: ERIKA,
+			via: null,
+			before: 'failed'
+		});
 		// Through an API token: the token stands after the name.
 		const token = { id: 't', name: 'Claude' };
-		expect(
-			summary(
-				'judge',
-				{ confirmed_by: ERIKA, via_token: token, outcome_before: 'uncertain' },
-				{ model_version: 'person' }
-			)
-		).toBe(
+		expect(confirmed('uncertain', { via_token: token })).toBe(
 			m.summary_overruled_confirmed({
 				name: m.by_token({ name: 'Jane Doe', token: 'Claude' })
 			})
@@ -261,12 +252,12 @@ describe('stepSummary', () => {
 	});
 
 	it('says nothing while a step has nothing to tell, but a waiting filing why', () => {
-		const waiting: NodeState = { ...done('file'), status: 'waiting', outcome: null };
+		const waiting: NodeState = { ...nodeState('file'), status: 'waiting', outcome: null };
 		expect(stepSummary('file', waiting, undefined, 'review', lookup)).toBe(m.summary_file_waits());
 		expect(stepSummary('file', waiting, undefined, 'processing', lookup)).toBeNull();
 		expect(stepSummary('ocr', null, undefined, 'completed', lookup)).toBeNull();
 		const failed = entry('parse', {}, { outcome: 'failed', reason: 'no text recognised' });
-		expect(stepSummary('parse', done('parse'), failed, 'failed', lookup)).toBe(
+		expect(stepSummary('parse', nodeState('parse'), failed, 'failed', lookup)).toBe(
 			'no text recognised'
 		);
 	});

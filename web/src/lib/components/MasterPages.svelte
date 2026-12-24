@@ -3,9 +3,8 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import Pagination from '#lib/components/Pagination.svelte';
-	import { pageHref, pageOf } from '#lib/master-pages.ts';
 	import { rememberedPageSize, type PagedTable } from '#lib/page-size.ts';
-	import { pageCount } from '#lib/pagination.ts';
+	import { pageCount, pageHref, pageOf } from '#lib/pagination.ts';
 
 	// One page of a master data list at a time: `items` are all the search and
 	// the filter leave, in their order; `children` draws the page of them, `Pagination` below

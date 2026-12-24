@@ -34,24 +34,42 @@ from lekto.composition.container import (
     webhook_policy_of,
 )
 from lekto.composition.settings import Settings
-from lekto.core.domain.documents import Document, Sha256
+from lekto.core.domain.classification import CHECKS, FieldCheck, checks_to_json, node_reasons
+from lekto.core.domain.documents import Document, RuleReview, Sha256
+from lekto.core.domain.fields import FieldDefinition, FieldType
+from lekto.core.domain.folder_intake import FolderOrigin
 from lekto.core.domain.identity import Credential, ViaToken, check_new_password
-from lekto.core.domain.ids import ApiTokenId, DocumentId, SpaceId, UserId, new_id
+from lekto.core.domain.ids import (
+    ApiTokenId,
+    DocumentId,
+    FolderRecordId,
+    IntakeFolderId,
+    MailboxId,
+    MailRecordId,
+    RuleId,
+    SpaceId,
+    UserId,
+    WebhookId,
+    new_id,
+)
 from lekto.core.domain.jobs import Job, JobState
-from lekto.core.domain.pipeline import Lane, Node, NodeResult, Outcome
+from lekto.core.domain.json_value import JsonValue
+from lekto.core.domain.mail_intake import MailOrigin, OriginRole
+from lekto.core.domain.master_data import Contact, DocumentType, Tag
+from lekto.core.domain.pipeline import Lane, Node, NodeResult, NodeRun, Outcome
 from lekto.core.domain.reasons import written
+from lekto.core.domain.relations import Relation, RelationOrigin, RelationState
 from lekto.core.domain.search import IndexDocument, Visibility
 from lekto.core.domain.spaces import Space, SpaceRole
+from lekto.core.domain.tasks import Task, TaskKind, TaskStep
 from lekto.core.domain.text_match import path_regex, path_subject
 from lekto.core.domain.users import Role, User
+from lekto.core.domain.versions import DocumentVersion, VersionKind
 from lekto.core.ports.identity import PasswordHasher
 from lekto.core.ports.search_index import SearchQuery
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
-from lekto.core.services.pipeline import (
-    DeferredResult,
-    IncomingFile,
-    PipelineService,
-)
+from lekto.core.services._executors import DeferredResult
+from lekto.core.services.pipeline import IncomingFile, PipelineService
 
 RELEASE = "1.0.0"
 """A version of a release, for the composition to run as."""
@@ -114,10 +132,10 @@ ZONE = ZoneInfo("Europe/Berlin")
 """The zone of `TZ` in the service tests."""
 
 
-def service_settings(**values: Any) -> Settings:
-    """The shipped defaults with `values` (`settings_of`), the days counted in `ZONE`."""
+def service_settings(*, zone: ZoneInfo = ZONE, **values: Any) -> Settings:
+    """The shipped defaults with `values` (`settings_of`), the days counted in `zone`."""
     settings = settings_of(**values)
-    settings._time_zone = ZONE.key
+    settings._time_zone = zone.key
     return settings
 
 
@@ -236,6 +254,27 @@ def personal_space(user: User) -> Space:
     return Space.create_personal(user=user.id, now=NOW)
 
 
+def contact(name: str, **fields: Any) -> Contact:
+    """`fields` as `Contact.create` takes them, at `NOW` unless they say when."""
+    return Contact.create(**{"name": name, "now": NOW, **fields})
+
+
+def document_type(name: str, **fields: Any) -> DocumentType:
+    """`fields` as `DocumentType.create` takes them, at `NOW` unless they say when."""
+    return DocumentType.create(**{"name": name, "now": NOW, **fields})
+
+
+def tag(name: str, *, parent: Tag | None = None, **fields: Any) -> Tag:
+    """`fields` as `Tag.create` takes them, at `NOW` unless they say when; below `parent`."""
+    above = {} if parent is None else {"parent_id": parent.id}
+    return Tag.create(**{"name": name, "now": NOW, **above, **fields})
+
+
+def field(name: str, data_type: FieldType, **fields: Any) -> FieldDefinition:
+    """`fields` as `FieldDefinition.create` takes them, at `NOW` unless they say when."""
+    return FieldDefinition.create(**{"name": name, "data_type": data_type, "now": NOW, **fields})
+
+
 def path_results(
     wanted: Iterable[tuple[str, str]], paths: Mapping[str, str]
 ) -> dict[tuple[str, str], bool]:
@@ -316,6 +355,145 @@ def processed(
     return result
 
 
+def sure(field: str, value: JsonValue, **fields: Any) -> FieldCheck:
+    """A check that found `value` for `field`."""
+    values: dict[str, Any] = {"outcome": Outcome.OK, "confidence": 1.0, "value": value}
+    return FieldCheck(field=field, **{**values, **fields})
+
+
+def unsure(field: str, suggestion: JsonValue = None, **fields: Any) -> FieldCheck:
+    """A check that leaves `field` to a person."""
+    values: dict[str, Any] = {
+        "outcome": Outcome.UNCERTAIN,
+        "confidence": 0.5,
+        "reasons": (written("unsure"),),
+        "suggestion": suggestion,
+    }
+    return FieldCheck(field=field, **{**values, **fields})
+
+
+def checked(*checks: FieldCheck, **fields: Any) -> NodeResult:
+    """What a node gives with `checks`: uncertain by the reasons of those that are open."""
+    uncertain = [check for check in checks if not check.ok]
+    values: dict[str, Any] = {
+        "outcome": Outcome.UNCERTAIN if uncertain else Outcome.OK,
+        "reasons": node_reasons(uncertain),
+        "model_version": "fake-llm 1",
+        "output": {CHECKS: checks_to_json(list(checks))},
+    }
+    return NodeResult(**{**values, **fields})
+
+
+def _id_of(document: Document | DocumentId) -> DocumentId:
+    return document.id if isinstance(document, Document) else document
+
+
+def node_run(
+    document: Document | DocumentId,
+    node: Node = Node.RECEIVE,
+    result: NodeResult = OK,
+    **fields: Any,
+) -> NodeRun:
+    """The entry of a node in the processing log, of the first run unless `fields` say
+    otherwise."""
+    values: dict[str, Any] = {
+        "run": 1,
+        "pipeline_version": "0.1.0",
+        "started_at": NOW,
+        "duration": timedelta(0),
+    }
+    return NodeRun(document_id=_id_of(document), node=node, result=result, **{**values, **fields})
+
+
+def version(document: Document, **fields: Any) -> DocumentVersion:
+    """The version `document` came in with: its file, by who uploaded it; `fields` override any
+    of its fields."""
+    values: dict[str, Any] = {
+        "number": 1,
+        "sha256": document.sha256,
+        "original_filename": "scan.pdf",
+        "media_type": "application/pdf",
+        "kind": VersionKind.RECEIVED,
+        "created_at": NOW,
+        "created_by": document.uploaded_by,
+    }
+    return DocumentVersion(document_id=document.id, **{**values, **fields})
+
+
+def relation(newer: Document | DocumentId, older: Document | DocumentId, **fields: Any) -> Relation:
+    """A relation Lekto suggests, from the newer to the older document; `fields` override any
+    of its fields."""
+    values: dict[str, Any] = {
+        "origin": RelationOrigin.LEKTO,
+        "state": RelationState.SUGGESTED,
+        "created_at": NOW,
+    }
+    return Relation(newer=_id_of(newer), older=_id_of(older), **{**values, **fields})
+
+
+def mail_origin(document: Document | DocumentId, **fields: Any) -> MailOrigin:
+    """A document that came as the letter of a mail, in a mailbox and record of its own unless
+    `fields` give them; they override any of its fields."""
+    values: dict[str, Any] = {
+        "record_id": MailRecordId(new_id()),
+        "mailbox_id": MailboxId(new_id()),
+        "mailbox": "Household",
+        "rule": None,
+        "role": OriginRole.COVER,
+        "letter": 0,
+        "message_id": None,
+        "sender": (),
+        "to": (),
+        "cc": (),
+        "subject": "Rechnung",
+        "sent_at": None,
+        "arrived_at": NOW,
+    }
+    return MailOrigin(document_id=_id_of(document), **{**values, **fields})
+
+
+def folder_origin(document: Document | DocumentId, **fields: Any) -> FolderOrigin:
+    """A document that came as a file of an intake folder, a folder and record of its own
+    unless `fields` give them; they override any of its fields."""
+    values: dict[str, Any] = {
+        "record_id": FolderRecordId(new_id()),
+        "folder_id": IntakeFolderId(new_id()),
+        "folder": "Scanner",
+        "rule": None,
+        "path": "post/brief.pdf",
+        "read_at": NOW,
+    }
+    return FolderOrigin(document_id=_id_of(document), **{**values, **fields})
+
+
+def rule_review(
+    text: str,
+    rule: RuleId | None = None,
+    since: datetime = NOW,
+    *,
+    by: str = "Audit",
+    version: int = 1,
+) -> RuleReview:
+    """A review the rule named `by` asks with `text`."""
+    return RuleReview(written(text).by_rule(by), rule or RuleId(new_id()), version, since)
+
+
+def task(**fields: Any) -> Task:
+    """A task of a rule's step, not sent yet; `fields` override what it is created with."""
+    values: dict[str, Any] = {
+        "kind": TaskKind.ASK,
+        "document_id": DocumentId(new_id()),
+        "node": Node.APPLY_RULES,
+        "run": 1,
+        "webhook_id": WebhookId(new_id()),
+        "owner_id": UserId(new_id()),
+        "step": TaskStep(RuleId(new_id()), 2, "Invoices", "ask", SpaceId(new_id())),
+        "timeout": timedelta(minutes=5),
+        "now": NOW,
+    }
+    return Task.create(**{**values, **fields})
+
+
 # Received files of the tests; the directory is removed when the test process ends.
 _INCOMING = tempfile.TemporaryDirectory(prefix="lekto-tests-")
 
@@ -325,6 +503,11 @@ def incoming(data: bytes) -> IncomingFile:
     path = Path(_INCOMING.name) / uuid.uuid4().hex
     path.write_bytes(data)
     return IncomingFile.of(path)
+
+
+def incoming_pdf() -> IncomingFile:
+    """A PDF file with unique content."""
+    return incoming(b"%PDF-1.7\n" + new_id().hex.encode())
 
 
 def skip_classification(pipeline: PipelineService) -> PipelineService:

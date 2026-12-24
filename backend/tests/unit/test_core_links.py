@@ -6,9 +6,10 @@ import re
 from pathlib import Path
 
 from lekto.core.domain import links
+from tests.repository import ROOT
 from tests.source_files import CORE, CORE_FILES, python_files
 
-WEB_SRC = Path(__file__).resolve().parents[3] / "web" / "src"
+WEB_SRC = ROOT / "web" / "src"
 ROUTES = WEB_SRC / "routes" / "(app)"
 LIB_IMPORT = re.compile(r"""import\s[^;]*?from\s+'#lib/([\w-]+)\.ts'""")
 TAB_LIST = re.compile(r"export const (\w+_TABS) = \[(.*?)\] as const", re.S)

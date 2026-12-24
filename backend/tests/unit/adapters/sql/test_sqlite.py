@@ -22,10 +22,9 @@ from lekto.adapters.outbound.sql import repositories as sql_repositories
 from lekto.adapters.outbound.sql import tables as t
 from lekto.core.domain.documents import DocumentChanges
 from lekto.core.domain.errors import ConcurrencyError
-from lekto.core.domain.fields import FieldDefinition, FieldType, Money
+from lekto.core.domain.fields import FieldType, Money
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import DocumentId, RuleId, TagId, new_id
-from lekto.core.domain.master_data import Contact
 from lekto.core.ports.repository import DateEventMark, DateSource
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from tests import builders
@@ -180,7 +179,7 @@ async def test_decimals_and_timestamps_are_stored_as_exact_text(
     """SQLite has no decimal or timezone types: decimals are their exact text, timestamps UTC
     text of fixed width (so text order is time order)."""
     owner, space = await owner_with_space(uow_factory)
-    amount = FieldDefinition.create(name="a", data_type=FieldType.AMOUNT, now=NOW)
+    amount = builders.field("a", FieldType.AMOUNT)
     document = builders.document(owner, space)
     document.apply_changes(
         DocumentChanges(fields={amount.id: Money(Decimal("-12.30"), "CHF")}),
@@ -395,7 +394,7 @@ async def test_every_chunked_query_runs_a_round_for_each_key(database: Database,
 
 async def test_the_child_rows_of_more_parents_than_a_statement_takes(database: Database) -> None:
     """SQLite takes 32,766 parameters in one statement."""
-    one, two = (Contact.create(name=name, now=NOW, aliases=[name[0]]) for name in ("Nord", "Sud"))
+    one, two = (builders.contact(name, aliases=[name[0]]) for name in ("Nord", "Sud"))
     async with SqlUnitOfWork(database) as uow:
         await uow.contacts.add(one)
         await uow.contacts.add(two)

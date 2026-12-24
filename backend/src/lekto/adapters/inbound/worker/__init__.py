@@ -1,5 +1,5 @@
 """Inbound adapter: the worker service (jobs, event delivery, cleanup)."""
 
-from lekto.adapters.inbound.worker.worker import Worker
+from lekto.adapters.inbound.worker.worker import RunsJobs, Worker
 
-__all__ = ["Worker"]
+__all__ = ["RunsJobs", "Worker"]

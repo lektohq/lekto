@@ -24,12 +24,12 @@ from lekto.adapters.inbound.rest import (
     create_app,
 )
 from lekto.adapters.inbound.rest.ui import UI_PREFIX
+from lekto.adapters.inbound.services import Services
 from lekto.composition.bootstrap import ensure_first_admin
 from lekto.composition.container import (
     Container,
-    Services,
-    build_container,
     build_services,
+    opened,
     public_base,
 )
 from lekto.composition.settings import Settings
@@ -74,51 +74,9 @@ def api_context(container: Container, settings: Settings, services: Services) ->
     """What the REST and MCP adapters work with: the services, the container's event bus and
     health checks, and the tuning of the API from `settings`."""
     return ApiContext(
-        auth=services.auth,
-        users=services.users,
-        roles=services.roles,
-        proposals=services.proposals,
-        profiles=services.profiles,
-        spaces=services.spaces,
-        master_data=services.master_data,
-        open_identifiers=services.open_identifiers,
-        logos=services.logos,
-        oidc=services.oidc,
-        search=services.search,
-        indexing=services.indexing,
-        classifier=services.classifier,
+        services=services,
         cookie_secure=settings.session_cookie_secure,
         shortcut_url=settings.ui_shortcut_url,
-        pipeline=services.pipeline,
-        editing=services.editing,
-        documents=services.documents,
-        inbox=services.inbox,
-        rules=services.rules,
-        rule_applications=services.rule_applications,
-        dates=services.dates,
-        bulk=services.bulk,
-        trash=services.trash,
-        webhooks=services.webhooks,
-        webhook_delivery=services.webhook_delivery,
-        tasks=services.tasks,
-        lenses=services.lenses,
-        push=services.push,
-        mailboxes=services.mailboxes,
-        mail_intake=services.mail_intake,
-        mail_rules=services.mail_rules,
-        intake_folders=services.intake_folders,
-        folder_intake=services.folder_intake,
-        folder_rules=services.folder_rules,
-        relations=services.relations,
-        expected=services.expected,
-        stream=services.stream,
-        jobs=services.jobs,
-        updates=services.updates,
-        presets=services.presets,
-        configuration=services.configuration,
-        automation=services.automation,
-        template_fields=services.template_fields,
-        retention=services.retention,
         event_bus=container.event_bus,
         wakeup=container.wakeup,
         refs=container.refs,
@@ -173,9 +131,7 @@ class _Server(uvicorn.Server):
 async def run_api(settings: Settings) -> None:
     """Serve the API until SIGTERM or SIGINT, then close the database engine and the object
     store."""
-    container = build_container(settings)
-    try:
-        services = build_services(container, settings)
+    async with opened(settings) as (container, services):
         await ensure_first_admin(services.users, settings)
         app = build_app(container, settings, services)
         config = uvicorn.Config(
@@ -190,5 +146,3 @@ async def run_api(settings: Settings) -> None:
             forwarded_allow_ips=settings.api_forwarded_allow_ips,
         )
         await _Server(config, app).serve()
-    finally:
-        await container.aclose()

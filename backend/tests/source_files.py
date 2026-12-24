@@ -3,10 +3,13 @@ has read at least as many as it says."""
 
 from pathlib import Path
 
+import lekto.composition
 import lekto.core
 
 CORE = Path(lekto.core.__file__).parent
 """The package `lekto.core`, wherever the tests stand."""
+
+COMPOSITION = Path(lekto.composition.__file__).parent
 
 CORE_FILES = 200
 """Fewer Python files than this under `CORE`, and a guard reads the wrong folder."""

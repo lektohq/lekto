@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query
 
-from lekto.adapters.inbound.rest.auth import PROTECTED, CurrentUser, Via, area
+from lekto.adapters.inbound.rest.auth import PROTECTED, WEBHOOKS_AREA, CurrentUser, Via
 from lekto.adapters.inbound.rest.context import Context
 from lekto.adapters.inbound.rest.presets import EXPORT, export
 from lekto.adapters.inbound.rest.problems import problem_responses
@@ -19,17 +19,15 @@ from lekto.adapters.inbound.rest.schemas.webhooks import (
     WebhookOut,
     WebhookPatch,
 )
-from lekto.adapters.inbound.schemas import MAX_POSITION
+from lekto.adapters.inbound.schemas import MAX_POSITION, maybe
 from lekto.core.domain.ids import UserId, WebhookId
 from lekto.core.domain.presets import PresetKind
-from lekto.core.domain.rights import TokenRight
 from lekto.core.domain.webhooks import DeliveryOutcome
 from lekto.core.ports.repository import PAGE_LIMIT, PAGE_SIZE
 from lekto.core.services.webhooks.policy import TEST_REQUESTS, TEST_WINDOW
 
 MAX_EVENT_TYPE = 100
 """Characters of an event type to filter by (`event_type`, as `document.created`)."""
-WEBHOOKS_AREA = area(TokenRight.WEBHOOKS_READ, TokenRight.WEBHOOKS_WRITE)
 router = APIRouter(
     route_class=WEBHOOKS_AREA, prefix="/webhooks", tags=["webhooks"], dependencies=PROTECTED
 )
@@ -55,9 +53,7 @@ async def list_webhooks(
     context: Context,
     owner: Annotated[UUID | None, Query(description="Only this user's (admins).")] = None,
 ) -> list[WebhookOut]:
-    found = await context.webhooks.list_webhooks(
-        user, owner=None if owner is None else UserId(owner)
-    )
+    found = await context.services.webhooks.list_webhooks(user, owner=maybe(UserId, owner))
     return [WebhookOut.of(webhook) for webhook in found]
 
 
@@ -80,7 +76,7 @@ async def list_webhooks(
 async def create_webhook(
     body: WebhookCreate, user: CurrentUser, via: Via, context: Context
 ) -> WebhookCreated:
-    created = await context.webhooks.create(
+    created = await context.services.webhooks.create(
         user,
         name=body.name,
         url=body.url,
@@ -105,7 +101,7 @@ async def create_webhook(
     responses=problem_responses(401, 404, 422),
 )
 async def get_webhook(id: UUID, user: CurrentUser, context: Context) -> WebhookOut:
-    return WebhookOut.of(await context.webhooks.get(user, WebhookId(id)))
+    return WebhookOut.of(await context.services.webhooks.get(user, WebhookId(id)))
 
 
 @router.patch(
@@ -118,7 +114,7 @@ async def get_webhook(id: UUID, user: CurrentUser, context: Context) -> WebhookO
 async def update_webhook(
     id: UUID, body: WebhookPatch, user: CurrentUser, context: Context
 ) -> WebhookOut:
-    webhook = await context.webhooks.update(
+    webhook = await context.services.webhooks.update(
         user,
         WebhookId(id),
         name=body.name,
@@ -144,7 +140,7 @@ async def update_webhook(
     responses=problem_responses(401, 403, 404, 422),
 )
 async def delete_webhook(id: UUID, user: CurrentUser, context: Context) -> None:
-    await context.webhooks.delete(user, WebhookId(id))
+    await context.services.webhooks.delete(user, WebhookId(id))
 
 
 @router.post(
@@ -159,7 +155,7 @@ async def delete_webhook(id: UUID, user: CurrentUser, context: Context) -> None:
     responses=problem_responses(401, 403, 404, 422),
 )
 async def renew_secret(id: UUID, user: CurrentUser, context: Context) -> WebhookCreated:
-    return WebhookCreated.created(await context.webhooks.renew_secret(user, WebhookId(id)))
+    return WebhookCreated.created(await context.services.webhooks.renew_secret(user, WebhookId(id)))
 
 
 @router.delete(
@@ -173,7 +169,7 @@ async def renew_secret(id: UUID, user: CurrentUser, context: Context) -> Webhook
     responses=problem_responses(401, 403, 404, 422),
 )
 async def remove_secret(id: UUID, user: CurrentUser, context: Context) -> WebhookOut:
-    return WebhookOut.of(await context.webhooks.remove_secret(user, WebhookId(id)))
+    return WebhookOut.of(await context.services.webhooks.remove_secret(user, WebhookId(id)))
 
 
 @router.get(
@@ -199,7 +195,7 @@ async def list_deliveries(
     offset: Annotated[int, Query(ge=0, le=MAX_POSITION)] = 0,
     limit: Annotated[int, Query(ge=1, le=PAGE_LIMIT)] = PAGE_SIZE,
 ) -> DeliveryPageOut:
-    page = await context.webhooks.deliveries(
+    page = await context.services.webhooks.deliveries(
         user,
         WebhookId(id),
         outcomes=frozenset(outcome) if outcome else None,
@@ -227,7 +223,7 @@ async def delivery_summary(
     event_type: Annotated[str | None, Query(max_length=MAX_EVENT_TYPE)] = None,
 ) -> DeliverySummaryOut:
     return DeliverySummaryOut.of(
-        await context.webhooks.delivery_summary(user, WebhookId(id), event_type=event_type)
+        await context.services.webhooks.delivery_summary(user, WebhookId(id), event_type=event_type)
     )
 
 
@@ -245,7 +241,7 @@ async def delivery_summary(
     responses=problem_responses(401, 403, 404, 422, 429),
 )
 async def test_webhook(id: UUID, user: CurrentUser, context: Context) -> DeliveryOut:
-    return DeliveryOut.of(await context.webhook_delivery.send_test(user, WebhookId(id)))
+    return DeliveryOut.of(await context.services.webhook_delivery.send_test(user, WebhookId(id)))
 
 
 @router.get(

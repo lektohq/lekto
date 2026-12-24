@@ -1,25 +1,29 @@
 """Shared by the tests of the indexing and the search service: a world with a search index that
 the event bus and the jobs keep up to date."""
 
-from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from typing import Any
 
-from lekto.adapters.outbound.memory import FakeEmbeddings, MemoryEventBus, MemorySearchIndex
+from lekto.adapters.outbound.memory import (
+    BagOfWordsEmbeddings,
+    FakeEmbeddings,
+    MemoryEventBus,
+    MemorySearchIndex,
+)
 from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import EmbeddingsError
 from lekto.core.domain.ids import DocumentId
 from lekto.core.domain.jobs import Job
-from lekto.core.domain.rights import Actor
-from lekto.core.domain.search import IndexDocument
+from lekto.core.domain.search import EmbeddingStamp, IndexDocument
 from lekto.core.domain.users import User
 from lekto.core.ports.embeddings import EmbeddingResult
 from lekto.core.ports.search_index import IndexBuild
+from lekto.core.services.classification.signals import NeighboursSignal
 from lekto.core.services.indexing import INDEX_JOB, SUBSCRIBER, IndexingPolicy, IndexingService
-from lekto.core.services.master_data import MasterDataService
-from lekto.core.services.objects import text_key
 from lekto.core.services.pipeline import PipelineService
+from lekto.core.services.search import SearchService
 from tests import builders
-from tests.builders import incoming
 from tests.unit.services.support import World
 
 
@@ -102,11 +106,15 @@ class Setup:
             embeddings=self.embeddings,
         )
 
-    @property
-    def master_data(self) -> MasterDataService:
-        return MasterDataService(
-            self.world.uow, self.world.clock, builders.TEMPLATES, index_renames=True
-        )
+    def search(
+        self, *, settings: Mapping[str, Any] | None = None, **adapters: Any
+    ) -> SearchService:
+        """The search on this index with these embeddings; `adapters` and `settings` in place of
+        them (`World.wired`)."""
+        own = {"search_index": self.index, "embeddings": self.embeddings}
+        search = self.world.wired(settings=settings, **own | adapters).search
+        assert search is not None
+        return search
 
     async def settle(
         self, *, pipeline: bool = True, pipeline_service: PipelineService | None = None
@@ -123,23 +131,49 @@ class Setup:
 
     async def document(self, owner: User, text: str = "Stromrechnung September") -> Document:
         """A document that went through the pipeline (green), with `text` as its parsed text."""
-        received = await self.world.pipeline().receive(
-            Actor(owner.id), incoming(b"%PDF-1.7 " + text.encode()), filename="strom.pdf"
-        )
-        await self.put_text(received.id, text)
+        document = await self.world.arrive(owner, text=text, filename="strom.pdf")
         await self.settle()
-        return await self.world.documents.get(Actor(owner.id), received.id)
-
-    async def put_text(self, id: DocumentId, text: str) -> None:
-        await self.world.object_store.put(text_key(id), text.encode(), content_type="text/plain")
+        return document
 
     def entry(self, id: DocumentId) -> IndexDocument:
         return self.index.documents[id]
 
 
-async def run_due(indexing: IndexingService) -> int:
-    return await builders.drain(indexing)
+class Meanings:
+    """Documents indexed by the words of their texts, and the signal that looks for the
+    neighbours of one among them."""
+
+    DIMENSIONS = 256
+
+    def __init__(self, world: World) -> None:
+        self.world = world
+        self.embeddings = BagOfWordsEmbeddings(dimensions=self.DIMENSIONS)
+        self.index = MemorySearchIndex(dimensions=self.DIMENSIONS)
+
+    async def add(self, document: Document, text: str) -> None:
+        """Index `document` as it is, confirmed or not."""
+        (vector,) = (await self.embeddings.embed([text])).vectors
+        entry = builders.index_document(
+            id=document.id,
+            space_id=document.space_id,
+            lane=document.lane,
+            title=document.title,
+            contact_id=document.contact_id,
+            confirmed=document.confirmed_at is not None,
+            vectors=(tuple(vector),),
+            embedding=EmbeddingStamp(self.embeddings.model, "x"),
+        )
+        await self.index.upsert([entry])
+
+    def signal(self, **policy: Any) -> NeighboursSignal:
+        return NeighboursSignal(
+            self.world.uow,
+            self.world.object_store,
+            self.index,
+            self.embeddings,
+            replace(builders.NEIGHBOURS, **{"dimensions": self.DIMENSIONS, **policy}),
+        )
 
 
 def index_jobs(world: World) -> list[Job]:
-    return [job for job in world.database.jobs.values() if job.kind == INDEX_JOB]
+    return world.jobs_of(INDEX_JOB)

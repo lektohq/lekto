@@ -6,7 +6,7 @@ import { toast } from 'svelte-sonner';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { m } from '#lib/paraglide/messages.js';
-import { calls, fakeApi, noContent, notFound, type Routes } from '#lib/testing/api.ts';
+import { calls, fakeApi, noContent, notFound, type Routes, sentTo } from '#lib/testing/api.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { folderOf, mailboxOf } from '#lib/testing/system.ts';
 import FolderApply from './folder/[id]/apply/+page.svelte';
@@ -231,8 +231,7 @@ describe.each(CHANNELS)('the dry run of a $name rule', (channel) => {
 			screen.getByRole('switch', { name: m.rule_switch_on({ name: 'Strom' }) })
 		);
 		await waitFor(() => expect(said).toHaveBeenCalledWith(channel.takesOne()));
-		const sent = api.mock.calls.find(([request]) => request.method === 'PATCH')![0];
-		expect(await sent.json()).toEqual({ enabled: true });
+		expect(await sentTo(api, `PATCH /api/v1/${channel.api}/r1`)).toEqual({ enabled: true });
 	});
 
 	it('says what switching on takes: only the items that wait, none, one or more', async () => {
@@ -261,7 +260,7 @@ describe.each(CHANNELS)('the dry run of a $name rule', (channel) => {
 				await screen.findByRole('switch', { name: m.rule_switch_on({ name: 'Strom' }) })
 			);
 			await waitFor(() => expect(said).toHaveBeenCalledWith(text));
-			expect(api.mock.calls.some(([request]) => request.method === 'PATCH')).toBe(true);
+			expect(calls(api).some((call) => call.startsWith('PATCH '))).toBe(true);
 			cleanup();
 		}
 	});

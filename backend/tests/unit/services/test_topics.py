@@ -10,7 +10,7 @@ from lekto.core.domain.master_data import Contact, Tag, TagScope
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.users import Role, User
 from lekto.core.ports.repository import CountBy, DocumentFilter
-from tests.builders import incoming
+from tests import builders
 from tests.unit.services.support import World
 
 TOPIC = TagScope.TOPIC
@@ -28,10 +28,7 @@ async def _topics(world: World, admin: User) -> tuple[Tag, Tag, Tag]:
 
 
 async def _document(world: World, owner: User, name: str = "x") -> Document:
-    document = await world.pipeline().receive(
-        Actor(owner.id), incoming(f"%PDF-1.7 {name}".encode()), filename=f"{name}.pdf"
-    )
-    await world.drain()
+    document = await world.arrive(owner, f"%PDF-1.7 {name}".encode(), filename=f"{name}.pdf")
     return document
 
 
@@ -55,7 +52,7 @@ async def test_a_contact_enables_topics_and_its_identifiers_point_to_them(world:
         await service.change_contact(Actor(admin.id), contact.id, topic_ids=[tag.id])
     with pytest.raises(NotFoundError):
         await service.change_contact(Actor(admin.id), contact.id, topic_ids=[TagId(new_id())])
-    other = Tag.create(name="Other", now=world.clock.now(), scope=TOPIC)
+    other = builders.tag("Other", now=world.clock.now(), scope=TOPIC)
     with pytest.raises(ValidationError, match="topic"):
         await service.create_contact(
             Actor(admin.id),

@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 
 import pytest
+import yaml
 
 from lekto.composition import settings as settings_module
 from lekto.composition.config_file import read_config_file
@@ -20,9 +21,11 @@ from lekto.composition.settings import (
     load_settings,
     read_settings_file,
 )
+from tests.repository import ROOT
+from tests.unit.settings_support import error_message
 
-EXAMPLE = Path(__file__).parents[3] / "docker" / "lekto.example.yaml"
-DEV_EXAMPLE = Path(__file__).parents[3] / ".devcontainer" / "dev.local.example.yaml"
+EXAMPLE = ROOT / "docker" / "lekto.example.yaml"
+DEV_EXAMPLE = ROOT / ".devcontainer" / "dev.local.example.yaml"
 
 # The same settings in each format.
 SAME = {
@@ -46,10 +49,7 @@ def with_file(monkeypatch: pytest.MonkeyPatch, path: Path) -> Settings:
 
 
 def refused(monkeypatch: pytest.MonkeyPatch, path: Path) -> str:
-    monkeypatch.setenv(CONFIG_FILE_VARIABLE, str(path))
-    with pytest.raises(ConfigurationError) as info:
-        load_settings()
-    return str(info.value)
+    return error_message(monkeypatch, {CONFIG_FILE_VARIABLE: str(path)})
 
 
 @pytest.mark.parametrize("suffix", sorted(SAME))
@@ -449,10 +449,7 @@ def test_without_a_file_a_contradiction_names_the_variable_alone(
 ) -> None:
     monkeypatch.delenv("LEKTO_API_FORWARDED_ALLOW_IPS")
     monkeypatch.delenv("LEKTO_SECRET_KEY")
-    monkeypatch.setenv("LEKTO_VISION_READ", "fallback")
-    with pytest.raises(ConfigurationError) as info:
-        load_settings()
-    message = str(info.value)
+    message = error_message(monkeypatch, {"LEKTO_VISION_READ": "fallback"})
     assert "LEKTO_API_FORWARDED_ALLOW_IPS is required with LEKTO_SESSION_COOKIE_SECURE=true: " in (
         message
     )
@@ -545,3 +542,23 @@ def test_the_example_of_the_development_instance_is_valid(
         settings.storage_s3_bucket,
         settings.meilisearch_index,
     ) == ("lekto_dev", "lekto-dev", "lekto-dev-documents")
+
+
+def test_the_example_of_the_development_instance_reaches_the_services_as_the_tests_do() -> None:
+    """The addresses and credentials in .devcontainer/dev.local.example.yaml are those of
+    `x-test-environment` in .devcontainer/compose.yml; its database, bucket and index are its
+    own."""
+    compose = yaml.safe_load((DEV_EXAMPLE.parent / "compose.yml").read_text(encoding="utf-8"))
+    services = re.compile(r"db_|storage_|meilisearch_")
+    tests = {
+        name.removeprefix("LEKTO_").lower(): str(value)
+        for name, value in compose["x-test-environment"].items()
+    }
+    instance = read_config_file(DEV_EXAMPLE)
+    of_the_tests = {name: value for name, value in tests.items() if services.match(name)}
+    of_the_instance = {name: value for name, value in instance.items() if services.match(name)}
+    own = {"db_name", "storage_s3_bucket", "meilisearch_index"}
+    assert {name: of_the_instance[name] for name in of_the_tests if name not in own} == {
+        name: value for name, value in of_the_tests.items() if name not in own
+    }
+    assert len(of_the_tests) >= 13

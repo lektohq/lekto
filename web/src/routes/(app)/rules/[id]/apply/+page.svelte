@@ -1,6 +1,9 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
+	import { PAGES, ruleHref, justSaved } from '#lib/addresses.ts';
+	import { Chosen } from '#lib/chosen.svelte.ts';
 	import RuleSwitch from '#lib/components/rules/RuleSwitch.svelte';
+	import { dayOf } from '#lib/dates.ts';
 	import { switchRule } from '#lib/rules/switch.ts';
 	import { onDestroy, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
@@ -10,7 +13,6 @@
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
-	import { BASE } from '#lib/base.ts';
 	import BulkSkipped from '#lib/components/BulkSkipped.svelte';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
@@ -63,7 +65,7 @@
 
 	const id = $derived(page.params.id ?? '');
 	/** Right after saving: saved switched off, to switch on here or leave off. */
-	const saved = $derived(page.url.searchParams.get('saved') === '1');
+	const saved = $derived(justSaved(page.url.searchParams));
 
 	let rule = $state<Rule | null>(null);
 	const loader = new RuleLoader();
@@ -82,8 +84,8 @@
 	let loading = $state(false);
 	let loadingAll = $state(false);
 	let previewError = $state<string | null>(null);
-	const chosen = new SvelteSet<string>();
-	const accepted = new SvelteSet<string>();
+	const chosen = new Chosen();
+	const accepted = new Chosen();
 	/** Documents one application takes at most (`max_documents` of the preview); null before
 	 * the first page. Beyond it nothing is chosen by itself: the rest goes in a further run. */
 	let limit = $state<number | null>(null);
@@ -189,7 +191,7 @@
 			items = [...items, ...preview.items];
 			limit = preview.max_documents;
 			const room = limit === null ? Infinity : limit - count;
-			for (const documentId of preselected(preview.items, room)) chosen.add(documentId);
+			chosen.addAll(preselected(preview.items, room));
 			cursor = preview.next_cursor;
 			complete = cursor === null;
 		} catch (error) {
@@ -301,17 +303,12 @@
 	}
 
 	function choose(item: PreviewItem, on: boolean) {
-		const set = hasConflict(item) ? accepted : chosen;
-		if (on) set.add(item.document_id);
-		else set.delete(item.document_id);
+		(hasConflict(item) ? accepted : chosen).turn(item.document_id, on);
 	}
 
 	/** Every document of a group without a conflict, or none of them. */
 	function chooseGroup(members: readonly PreviewItem[], on: boolean) {
-		for (const item of members) {
-			if (on) chosen.add(item.document_id);
-			else chosen.delete(item.document_id);
-		}
+		for (const item of members) chosen.turn(item.document_id, on);
 	}
 
 	function fold(key: string) {
@@ -379,7 +376,7 @@
 	<PageHeader
 		title={rule ? m.rule_apply_title({ name: rule.name }) : m.rule_apply_generic()}
 		back={{
-			href: rule ? `${BASE}/rules/${id}` : `${BASE}/rules`,
+			href: rule ? ruleHref(id) : PAGES.rules,
 			label: rule?.name ?? m.nav_rules()
 		}}
 		actions={changeable ? switcher : undefined}
@@ -478,7 +475,7 @@
 											{ name: contact?.name, groupIds: contact?.group_ids, avatar: contact },
 											{ name: kind?.name, groupIds: kind?.group_ids, icon: kind?.icon }
 										]}
-										date={formatDate(item.document_date ?? item.created_at)}
+										date={formatDate(dayOf(item))}
 										tags={lookup?.tags ?? []}
 										class="text-muted-foreground"
 									/>

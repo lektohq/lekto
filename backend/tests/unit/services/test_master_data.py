@@ -22,9 +22,7 @@ from lekto.core.domain.master_data import Assignment, TagScope
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import (
     AddTags,
-    Condition,
     ConditionField,
-    Group,
     Operator,
     Rule,
     RuleDefinition,
@@ -34,7 +32,7 @@ from lekto.core.domain.users import Role, User
 from lekto.core.services import master_data
 from lekto.core.services.master_data import learn_alias, replace_learned_identifiers
 from tests import builders
-from tests.builders import incoming
+from tests.conditions import all_, cond
 from tests.unit.services.support import World
 
 SUGGEST = builders.DEFAULT_SETTINGS.master_data_contact_suggest_threshold
@@ -424,10 +422,7 @@ async def test_only_unused_master_data_is_deleted_by_admins(world: World) -> Non
         Actor(admin.id), "Amount", FieldType.AMOUNT, document_type_ids=[invoice.id]
     )
     unused = await world.master_data.create_tag(Actor(admin.id), "unused")
-    document = await world.pipeline().receive(
-        Actor(owner.id), incoming(b"%PDF-1.7 x"), filename="x.pdf"
-    )
-    await world.drain()
+    document = await world.arrive(owner, filename="x.pdf")
     await world.documents.change_metadata(
         Actor(owner.id),
         document.id,
@@ -457,10 +452,7 @@ async def test_field_definitions_change_without_breaking_values(world: World) ->
     kind = await world.master_data.create_field(
         Actor(admin.id), "Kind", FieldType.CHOICE, choices=["a", "b"]
     )
-    document = await world.pipeline().receive(
-        Actor(owner.id), incoming(b"%PDF-1.7 x"), filename="x.pdf"
-    )
-    await world.drain()
+    document = await world.arrive(owner, filename="x.pdf")
     await world.documents.change_metadata(
         Actor(owner.id),
         document.id,
@@ -563,13 +555,13 @@ async def test_a_tag_is_deleted_only_without_tags_below_it_and_unused(world: Wor
     used = await service.create_tag(Actor(admin.id), "Used")
     contact = await service.create_contact(Actor(admin.id), "Nord", group_ids=[insurer.id])
     kind = await service.create_document_type(Actor(admin.id), "Invoice", group_ids=[bills.id])
-    condition = Condition(field=ConditionField.TAGS, op=Operator.CONTAINS, value=str(ruled.id))
+    condition = cond(ConditionField.TAGS, Operator.CONTAINS, str(ruled.id))
     rule = Rule.create(
         scope=RuleScope.GLOBAL,
         space_id=None,
         definition=RuleDefinition(
             name="Tag it",
-            conditions=Group(mode="all", items=(condition,)),
+            conditions=all_(condition),
             actions=(AddTags(frozenset({health.id})),),
         ),
         by=admin.id,
@@ -578,10 +570,7 @@ async def test_a_tag_is_deleted_only_without_tags_below_it_and_unused(world: Wor
     async with world.uow() as uow:
         await uow.rules.add(rule)
         await uow.commit()
-    document = await world.pipeline().receive(
-        Actor(owner.id), incoming(b"%PDF-1.7 x"), filename="x.pdf"
-    )
-    await world.drain()
+    document = await world.arrive(owner, filename="x.pdf")
     await world.documents.change_metadata(
         Actor(owner.id), document.id, DocumentChanges(tag_ids=frozenset({used.id}))
     )
@@ -619,10 +608,7 @@ async def test_documents_carry_document_tags_normalised(world: World) -> None:
     health = await service.create_tag(Actor(admin.id), "Health", parent_id=insurance.id)
     paid = await service.create_tag(Actor(admin.id), "Paid", assignment=Assignment.MANUAL)
     group = await service.create_tag(Actor(admin.id), "Insurer", scope=TagScope.CONTACT)
-    document = await world.pipeline().receive(
-        Actor(owner.id), incoming(b"%PDF-1.7 x"), filename="x.pdf"
-    )
-    await world.drain()
+    document = await world.arrive(owner, filename="x.pdf")
     with pytest.raises(ValidationError, match="not a document tag"):
         await world.documents.change_metadata(
             Actor(owner.id), document.id, DocumentChanges(tag_ids=frozenset({group.id}))
@@ -683,11 +669,7 @@ async def test_only_a_new_parent_of_a_tag_or_group_normalises(world: World) -> N
         )
         await uow.commit()
     assert await service.run_next_job()
-    assert not [
-        job
-        for job in world.database.jobs.values()
-        if job.kind == master_data.NORMALISE_JOB and job.status.is_active
-    ]
+    assert not [job for job in world.jobs_of(master_data.NORMALISE_JOB) if job.status.is_active]
 
 
 async def test_each_step_of_the_normalising_sees_the_tree_as_it_is(

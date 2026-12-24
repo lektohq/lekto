@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HIDDEN_GRACE_MS, whileVisible } from './visible.ts';
+import { HIDDEN_GRACE_MS, pollWhileVisible, whileVisible } from './visible.ts';
 
 let state: DocumentVisibilityState = 'visible';
 const show = (next: DocumentVisibilityState) => {
@@ -57,5 +57,27 @@ describe('what a tab holds only while it is looked at', () => {
 		expect(open).not.toHaveBeenCalled();
 		show('visible');
 		expect(open).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('what a tab asks again and again', () => {
+	it('asks now and every so often, not while hidden, and at once when shown again', () => {
+		const run = vi.fn();
+		const end = pollWhileVisible(run, 1000);
+		expect(run).toHaveBeenCalledTimes(1);
+		vi.advanceTimersByTime(2000);
+		expect(run).toHaveBeenCalledTimes(3);
+
+		show('hidden');
+		vi.advanceTimersByTime(5000);
+		expect(run).toHaveBeenCalledTimes(3);
+		show('visible');
+		expect(run).toHaveBeenCalledTimes(4);
+		vi.advanceTimersByTime(1000);
+		expect(run).toHaveBeenCalledTimes(5);
+
+		end();
+		vi.advanceTimersByTime(5000);
+		expect(run).toHaveBeenCalledTimes(5);
 	});
 });

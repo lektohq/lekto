@@ -4,15 +4,16 @@
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
 	import { fieldText } from '#lib/card-fields.ts';
+	import { coalesced } from '#lib/coalesce.ts';
 	import CodeEditor from '#lib/components/templates/CodeEditor.svelte';
+	import PreviewLine from '#lib/components/templates/PreviewLine.svelte';
 	import TemplateEditor from '#lib/components/templates/TemplateEditor.svelte';
 	import { latest } from '#lib/latest.ts';
 	import { fieldTypeLabel } from '#lib/fields.ts';
 	import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { dateBaseLabel } from '#lib/rules/describe.ts';
 	import { dateToApi, type DateNode, type DateSample } from '#lib/rules/model.ts';
-	import { previewError, targetParams } from '#lib/templates/preview.ts';
+	import { previewError, askPreview, newestReferences } from '#lib/templates/preview.ts';
 	import {
 		otherNames,
 		usableFields,
@@ -134,24 +135,15 @@
 			reference = { id: sample.document_id, title: sample.title };
 			return;
 		}
-		const kinds = documentTypes?.length ? [...documentTypes] : documentType ? [documentType] : [];
 		let current = true;
-		const newest = async (types: string[]) =>
-			(
-				await unwrap(
-					api.GET('/api/v1/documents', {
-						params: { query: { limit: 1, document_type_id: types.length ? types : undefined } }
-					})
-				)
-			).items[0];
-		void (async () => {
-			try {
-				const found = (kinds.length ? await newest(kinds) : undefined) ?? (await newest([]));
+		newestReferences(documentTypes, documentType, 1).then(
+			([found]) => {
 				if (current) reference = found ? { id: found.id, title: found.title } : null;
-			} catch {
+			},
+			() => {
 				if (current) reference = null;
 			}
-		})();
+		);
 		return () => {
 			current = false;
 		};
@@ -162,29 +154,24 @@
 	const checked = latest();
 	$effect(() => {
 		const template = value.trim();
-		const kind = documentType ?? null;
 		const field = target;
 		const document = example ? (reference?.id ?? null) : null;
-		const trigger = date ? dateToApi(date) : null;
+		const question = {
+			template,
+			purpose,
+			documentType,
+			target: field,
+			date: date ? dateToApi(date) : null,
+			document
+		};
 		const current = checked();
 		if (!template) {
 			error = null;
 			shown = null;
 			return;
 		}
-		const timer = setTimeout(() => {
-			void unwrap(
-				api.POST('/api/v1/templates/preview', {
-					body: {
-						template,
-						document_type_id: kind,
-						purpose,
-						...targetParams(field),
-						...(document ? { document_id: document } : {}),
-						...(trigger ? { date: trigger } : {})
-					}
-				})
-			).then(
+		const ask = coalesced(() => {
+			askPreview(question).then(
 				(found) => {
 					if (!current()) return;
 					shown = document ? found : null;
@@ -201,8 +188,9 @@
 					shown = null;
 				}
 			);
-		}, 400);
-		return () => clearTimeout(timer);
+		});
+		ask();
+		return ask.cancel;
 	});
 </script>
 
@@ -238,19 +226,16 @@
 	</p>
 	{#if example && reference && shown && !error}
 		<!-- What it gives with the newest document of the types: as the field reads it. -->
-		<p class="text-sm break-words text-muted-foreground">
-			{#if shown.undated && date}
-				{m.template_undated({ title: reference.title, base: dateBaseLabel(date, { fields }) })}
-			{:else if shown.missing}
-				{m.template_missing({ title: reference.title, value: shown.missing })}
-			{:else if shown.rendered !== null && shown.rendered !== undefined}
-				{m.template_preview({ title: reference.title })}
-				<span class="font-medium text-foreground">
-					{target && shown.read !== null && shown.read !== undefined
-						? fieldText(shown.read, target)
-						: shown.rendered}
-				</span>
-			{/if}
+		<p class="text-sm break-words">
+			<PreviewLine preview={shown} title={reference.title} {date} {fields}>
+				{#snippet children(rendered)}
+					<span class="font-medium">
+						{target && shown?.read !== null && shown?.read !== undefined
+							? fieldText(shown.read, target)
+							: rendered}
+					</span>
+				{/snippet}
+			</PreviewLine>
 		</p>
 	{/if}
 </div>

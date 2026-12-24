@@ -9,17 +9,27 @@ from uuid import UUID
 
 import pytest
 
+from lekto.adapters.inbound.problems import PROBLEM_JSON
 from lekto.adapters.inbound.rest import PREFIX
 from lekto.core.domain.errors import SearchUnavailableError
 from lekto.core.domain.ids import DocumentId
 from lekto.core.domain.labels import grid_layout
+from lekto.core.domain.lenses import MAX_QUERY_LENGTH
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import SpaceRole
+from lekto.core.ports.search_index import MAX_HITS, MAX_LIMIT
 from lekto.core.services.objects import structure_key, text_key
-from tests import builders
 from tests.api import auth
-from tests.unit.adapters.rest.support import DENIED, Api, Scene, indexed_scene, upload
+from tests.unit.adapters.rest.support import (
+    DENIED,
+    Api,
+    Scene,
+    ids_of,
+    indexed_scene,
+    reindex,
+    upload,
+)
 
 SEARCH = f"{PREFIX}/documents/search"
 
@@ -34,10 +44,8 @@ async def found(scene: Scene, actor: str, **params: Any) -> set[str]:
             params={"limit": 1, **params, "offset": offset},
             headers=scene.headers[actor],
         )
-        assert response.status_code == 200, response.text
-        page = response.json()
-        ids |= {item["document"]["id"] for item in page["items"]}
-        offset = page["next_offset"]
+        ids |= set(ids_of(response))
+        offset = response.json()["next_offset"]
     return ids
 
 
@@ -146,11 +154,11 @@ async def test_a_hit_has_the_document_a_snippet_and_a_score(api: Api) -> None:
         {},
         {"q": ""},
         {"q": "   "},
-        {"q": "x" * 501},
+        {"q": "x" * (MAX_QUERY_LENGTH + 1)},
         {"q": "x", "limit": 0},
-        {"q": "x", "limit": 101},
+        {"q": "x", "limit": MAX_LIMIT + 1},
         {"q": "x", "offset": -1},
-        {"q": "x", "offset": 1001},
+        {"q": "x", "offset": MAX_HITS + 1},
         {"q": "x", "semantic_ratio": 1.1},
         {"q": "x", "lane": "blue"},
         {"q": "x", "contact_id": "nonsense"},
@@ -161,7 +169,7 @@ async def test_bad_parameters_are_unprocessable(api: Api, params: dict[str, Any]
     body = {"q": params.pop("q")} if "q" in params else {}
     response = await api.client.post(SEARCH, json=body, params=params, headers=auth(user))
     assert response.status_code == 422
-    assert response.headers["content-type"] == "application/problem+json"
+    assert response.headers["content-type"] == PROBLEM_JSON
 
 
 async def test_search_is_not_a_document_id(api: Api) -> None:
@@ -173,7 +181,9 @@ async def test_search_is_not_a_document_id(api: Api) -> None:
 
 async def test_without_a_search_index_the_endpoints_answer_503(api: Api) -> None:
     admin = await api.admin()
-    api.app.state.context = replace(api.app.state.context, search=None, indexing=None)
+    context = api.app.state.context
+    without = replace(context.services, search=None, indexing=None)
+    api.app.state.context = replace(context, services=without)
     found = await api.client.post(SEARCH, json={"q": "x"}, headers=auth(admin))
     # Without the service, the query is not looked at.
     unchecked = await api.client.post(SEARCH, json={}, headers=auth(admin))
@@ -273,10 +283,7 @@ async def test_the_places_of_the_words_of_a_hit(api: Api) -> None:
     await store.put(text_key(id), text.encode(), content_type="text/plain")
     layout = json.dumps(grid_layout(text)).encode()
     await store.put(structure_key(id), layout, content_type="application/json")
-    indexing = api.services.indexing
-    assert indexing is not None
-    await indexing.reconcile()
-    await builders.drain(indexing)
+    await reindex(api)
 
     url = f"{PREFIX}/documents/{document}/search-places"
     response = await api.client.post(url, json={"q": "Strom Rechnung"}, headers=o)

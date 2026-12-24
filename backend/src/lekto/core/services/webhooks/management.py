@@ -296,10 +296,7 @@ class WebhookService:
         (an answer is still taken)."""
         async with self._uow() as uow:
             webhook = await manageable_webhook(uow, await load_actor(uow, actor), id)
-            now = self._clock.now()
-            await disable_sending_rules(uow, [webhook], now)
-            await drop_queued(uow, webhook, now)
-            await uow.webhooks.remove(webhook.id)
+            await remove_webhooks(uow, [webhook], self._clock.now())
             await uow.commit()
 
     async def renew_secret(self, actor: Actor, id: WebhookId) -> CreatedWebhook:
@@ -420,10 +417,9 @@ class WebhookService:
         return header_values(resolved)
 
 
-async def disable_sending_rules(
-    uow: UnitOfWork, webhooks: Iterable[Webhook], now: datetime
-) -> None:
-    """Disable the rules that send through `webhooks`, which are about to go."""
+async def remove_webhooks(uow: UnitOfWork, webhooks: Iterable[Webhook], now: datetime) -> None:
+    """Delete `webhooks`, in `uow`: the rules that send through one are disabled, with the reason,
+    and its tasks that wait to be sent fail."""
     for webhook in webhooks:
         await disable_rules(
             uow,
@@ -431,6 +427,8 @@ async def disable_sending_rules(
             because(ReasonCode.RULE_DISABLED_DELETED, kind="webhook", name=webhook.name),
             refers_to(lambda references: references.webhooks, webhook.id),
         )
+        await drop_queued(uow, webhook, now)
+        await uow.webhooks.remove(webhook.id)
 
 
 async def remove_made_through(
@@ -438,22 +436,9 @@ async def remove_made_through(
 ) -> None:
     """What `tokens` made, in `uow`, before they are revoked: their webhooks and their push
     devices."""
-    await remove_webhooks_of(uow, tokens, now)
-    await uow.push_devices.remove_for_tokens(tokens)
-
-
-async def remove_webhooks_of(
-    uow: UnitOfWork, tokens: Collection[ApiTokenId], now: datetime
-) -> None:
-    """Delete the webhooks created through `tokens`, in `uow`, as `WebhookService.delete` does:
-    the rules that send through one are disabled, its queued tasks fail."""
     webhooks = [webhook for token in tokens for webhook in await uow.webhooks.list_for_token(token)]
-    if not webhooks:
-        return
-    await disable_sending_rules(uow, webhooks, now)
-    for webhook in webhooks:
-        await drop_queued(uow, webhook, now)
-        await uow.webhooks.remove(webhook.id)
+    await remove_webhooks(uow, webhooks, now)
+    await uow.push_devices.remove_for_tokens(tokens)
 
 
 async def serving_model_call(uow: UnitOfWork, kind: ModelCallKind) -> Webhook | None:

@@ -134,8 +134,8 @@ async def test_a_number_beyond_what_the_database_holds_is_a_422(api: Api) -> Non
 
 
 async def test_a_nul_in_a_text_of_a_body_is_a_422(api: Api) -> None:
-    """Postgres takes no NUL: it is refused where it comes in, in a name, in a document's title,
-    deep in a rule."""
+    """Postgres takes no NUL: it is refused where it comes in, in a name, a list, a document's
+    title, deep in a rule."""
     admin = await api.admin()
     id = await upload(api, auth(admin))
     rule = {
@@ -145,6 +145,8 @@ async def test_a_nul_in_a_text_of_a_body_is_a_422(api: Api) -> None:
     }
     for method, path, body in (
         ("POST", "/tags", {"name": "a\x00b"}),
+        ("POST", "/spaces", {"name": "a\x00b"}),
+        ("POST", "/fields", {"name": "Plan", "data_type": "choice", "choices": ["a\x00b"]}),
         ("PATCH", f"/documents/{id}", {"title": "a\x00b"}),
         ("POST", "/rules", rule),
     ):

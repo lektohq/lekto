@@ -7,7 +7,7 @@ left corner.
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-domain.md`.
 """
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 from lekto.core.domain.errors import ValidationError
@@ -46,6 +46,11 @@ class Box:
         width = round(min(right - left, 1 - x), _DIGITS)
         height = round(min(bottom - top, 1 - y), _DIGITS)
         return cls(x, y, width, height)
+
+    @property
+    def middle(self) -> float:
+        """The height its middle stands at."""
+        return self.y + self.height / 2
 
     def to_json(self) -> JsonObject:
         return {"x": self.x, "y": self.y, "width": self.width, "height": self.height}
@@ -98,22 +103,30 @@ def locations_from_json(data: JsonValue) -> tuple[Location, ...]:
     return tuple(Location.from_json(item) for item in data)
 
 
-def line_boxes(boxes: Sequence[Box]) -> tuple[Box, ...]:
-    """One box per line of `boxes` (of words or characters): boxes whose middles lie within
-    `SAME_LINE` of a height of each other form a line (top to bottom); in a line, boxes that
-    stand close are joined (left to right), a wide gap (another column) keeps them apart."""
-    rows: list[list[Box]] = []
-    for box in sorted(boxes, key=_middle):
-        row = rows[-1] if rows else None
-        if (
-            row is not None
-            and abs(_middle(box) - _middle(row[-1])) <= max(box.height, row[-1].height) * SAME_LINE
-        ):
-            row.append(box)
+def same_line(first: Box, second: Box, height: float | None = None) -> bool:
+    """Whether two boxes stand in one line: their middles lie within `SAME_LINE` of `height`
+    (the higher one's, if not given) of each other."""
+    reach = max(first.height, second.height) if height is None else height
+    return abs(first.middle - second.middle) <= reach * SAME_LINE
+
+
+def rows(boxes: Iterable[Box]) -> list[list[Box]]:
+    """The lines of `boxes`, top to bottom: a box that stands in one line with the last one of a
+    line belongs to it, so that a line may run at a slant."""
+    found: list[list[Box]] = []
+    for box in sorted(boxes, key=lambda box: box.middle):
+        if found and same_line(found[-1][-1], box):
+            found[-1].append(box)
         else:
-            rows.append([box])
+            found.append([box])
+    return found
+
+
+def line_boxes(boxes: Sequence[Box]) -> tuple[Box, ...]:
+    """One box per line of `boxes` (`rows`, of words or characters): in a line, boxes that
+    stand close are joined (left to right), a wide gap (another column) keeps them apart."""
     joined: list[Box] = []
-    for row in rows:
+    for row in rows(boxes):
         pieces: list[Box] = []
         for box in sorted(row, key=lambda box: box.x):
             last = pieces[-1] if pieces else None
@@ -129,10 +142,6 @@ def line_boxes(boxes: Sequence[Box]) -> tuple[Box, ...]:
                 pieces.append(box)
         joined.extend(pieces)
     return tuple(joined)
-
-
-def _middle(box: Box) -> float:
-    return box.y + box.height / 2
 
 
 def _clamp(value: float) -> float:

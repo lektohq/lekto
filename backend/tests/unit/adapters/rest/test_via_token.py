@@ -8,44 +8,22 @@ from typing import Any
 from uuid import UUID
 
 from lekto.adapters.inbound.rest import PREFIX
-from lekto.core.domain.classification import FieldCheck, checks_to_json
 from lekto.core.domain.ids import DocumentId
-from lekto.core.domain.master_data import Contact
 from lekto.core.domain.pipeline import (
     PERSON,
     PERSON_SPACE,
     RULES_APPLY,
     RULES_CHANGE,
     VIA_TOKEN,
-    Node,
-    NodeResult,
-    Outcome,
 )
-from lekto.core.domain.reasons import written
 from lekto.core.domain.relations import RelationOrigin, RelationState
 from lekto.core.domain.rights import Actor
 from tests import builders
 from tests.api import auth
-from tests.builders import NOW, Returns
-from tests.unit.adapters.rest.support import DOCUMENTS, Api, post, unique_pdf, upload
+from tests.unit.adapters.rest.support import DOCUMENTS, Api, post, unique_pdf, upload, yellow
 
 TOKEN = "tests"
 """The name of the token `auth` sends."""
-
-
-def uncertain_contact(contact: Contact) -> NodeResult:
-    check = FieldCheck(
-        field="contact",
-        outcome=Outcome.UNCERTAIN,
-        confidence=0.6,
-        reasons=(written("two contacts are alike"),),
-        suggestion=str(contact.id),
-    )
-    return NodeResult(
-        outcome=Outcome.UNCERTAIN,
-        reasons=(written("contact"),),
-        output={"fields": checks_to_json([check])},
-    )
 
 
 async def log_of(api: Api, id: str, headers: dict[str, str]) -> list[dict[str, Any]]:
@@ -64,15 +42,11 @@ async def verdict_tokens(api: Api, id: str) -> set[str | None]:
 
 async def test_a_confirmation_through_a_token_carries_it(api: Api) -> None:
     owner = await api.user()
-    contact = Contact.create(name="Stadtwerke", now=NOW)
-    async with api.container.unit_of_work() as uow:
-        await uow.contacts.add(contact)
-        await uow.commit()
-    api.services.pipeline.replace_executor(Node.JUDGE, Returns(uncertain_contact(contact)))
-    id = await upload(api, auth(owner), content=unique_pdf("yellow"))
+    id, _ = await yellow(api, owner)
 
+    decided = {"changes": {"document_date": "2026-03-31"}, "accept_suggestions": True}
     confirmed = await api.client.post(
-        f"{DOCUMENTS}/{id}/confirm", json={"accept_suggestions": True}, headers=auth(owner)
+        f"{DOCUMENTS}/{id}/confirm", json=decided, headers=auth(owner)
     )
     assert confirmed.status_code == 202, confirmed.text
     await api.drain()

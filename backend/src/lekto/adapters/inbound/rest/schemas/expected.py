@@ -46,24 +46,19 @@ class ExpectedOut(BaseModel):
     def of(cls, item: Expected) -> ExpectedOut:
         series = item.series
         key = series.key
-        number = (
-            None
-            if key.number is None
-            else IdentifierKeyOut(kind=key.number[0], value=key.number[1])
-        )
         last = item.last
         assert last.document_date is not None
         return cls(
             contact=NamedOut(id=key.contact_id, name=item.contact),
             document_type=NamedOut(id=key.document_type_id, name=item.document_type),
-            number=number,
+            number=IdentifierKeyOut.of(key.number),
             cadence=series.cadence,
             interval_days=series.interval,
             spread_days=series.spread,
             documents=len(series.documents),
             last=LastDocumentOut(id=last.id, title=last.title, document_date=last.document_date),
             next_date=series.next_date,
-            next_period=None if series.next_period is None else series.next_period.notation,
+            next_period=series.next_notation,
             state=item.state,
         )
 
@@ -106,19 +101,14 @@ class SeriesPlaceOut(BaseModel):
     @classmethod
     def of(cls, place: Place) -> SeriesPlaceOut:
         series = place.series
-        key = series.key
         newest = place.next is None
         return cls(
-            number=None
-            if key.number is None
-            else IdentifierKeyOut(kind=key.number[0], value=key.number[1]),
+            number=IdentifierKeyOut.of(series.key.number),
             cadence=series.cadence,
             documents=len(series.documents),
             previous=_document(place.previous),
             next=_document(place.next),
             next_date=series.next_date if newest else None,
-            next_period=None
-            if not newest or series.next_period is None
-            else series.next_period.notation,
+            next_period=series.next_notation if newest else None,
             state=place.state,
         )

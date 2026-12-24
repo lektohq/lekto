@@ -5,23 +5,64 @@ off and merges documents, `services.separating` splits a stack at its sheets).
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-pipeline.md`.
 """
 
-from collections.abc import Sequence
-from dataclasses import replace
+import asyncio
+from collections.abc import AsyncIterator, Sequence
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field, replace
 from datetime import datetime
+from pathlib import Path
 
 from lekto.core.domain import media_types
 from lekto.core.domain.documents import Document, Sha256
 from lekto.core.domain.identity import ViaToken
-from lekto.core.domain.ids import UserId
+from lekto.core.domain.ids import DocumentId, UserId
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.pipeline import TRIGGER_UPLOAD, Node, NodeResult, NodeRun, Outcome
 from lekto.core.domain.versions import DocumentVersion, VersionKind
 from lekto.core.ports.object_store import ObjectStore
-from lekto.core.ports.unit_of_work import UnitOfWork
+from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._jobs import enqueue_nodes
-from lekto.core.services.objects import derivative_keys
+from lekto.core.services.objects import derivative_keys, original_key, remove_unnamed
 from lekto.core.services.rules.running import space_choice
 from lekto.core.services.tasks.settling import cancel_tasks
+
+
+@dataclass(frozen=True)
+class Originals:
+    """The originals `storing_originals` puts into the store."""
+
+    store: ObjectStore
+    stored: list[Sha256] = field(default_factory=list)
+
+    async def put(self, sha256: Sha256, path: Path, media_type: str) -> None:
+        self.stored.append(sha256)
+        await self.store.upload(original_key(sha256), path, content_type=media_type)
+
+
+@asynccontextmanager
+async def storing_originals(uow: UnitOfWorkFactory, store: ObjectStore) -> AsyncIterator[Originals]:
+    """Where a file's bytes go to the store before a document names them: should the block break
+    off, those it put go again, but one that a document names after all (a commit cancelled while
+    the database answered it). Around the unit of work that stores the document: the removal
+    takes the lock of the key, which an upload may hold there."""
+    originals = Originals(store)
+    try:
+        yield originals
+    except BaseException:
+        await asyncio.shield(remove_unnamed(uow, store, originals.stored))
+        raise
+
+
+async def media_type_of(path: Path, accepted: tuple[str, ...] = media_types.SUPPORTED) -> str:
+    """The media type of a received file by how it starts (`media_types.of_upload`, with its
+    errors)."""
+
+    def head() -> bytes:
+        with path.open("rb") as file:
+            return file.read(media_types.SNIFF_SIZE)
+
+    return media_types.of_upload(await asyncio.to_thread(head), accepted)
+
 
 SPLIT_FROM = "split_from"
 """Key of the document a part was split off, in the output of its receive node."""
@@ -46,16 +87,15 @@ async def store_received(
     first run and its events."""
     await uow.documents.add(document)
     await uow.document_versions.add(version)
-    await uow.processing_log.append(
-        NodeRun(
-            document_id=document.id,
-            node=Node.RECEIVE,
-            run=1,
-            result=result,
-            pipeline_version=pipeline_version,
-            started_at=started,
-            duration=now - started,
-        )
+    await log_run(
+        uow,
+        document.id,
+        Node.RECEIVE,
+        1,
+        result,
+        version=pipeline_version,
+        started=started,
+        now=now,
     )
     if chooser is not None:
         await uow.processing_log.append(
@@ -180,11 +220,42 @@ async def store_new_version(
             detail=detail,
         )
     )
+    await start_run(uow, document, now)
+    return derivative_keys(document.id, pages)
+
+
+async def start_run(uow: UnitOfWork, document: Document, now: datetime) -> None:
+    """Store the document with its new run: the tasks of the runs before end (a late answer is
+    refused), the nodes due are queued."""
     await cancel_tasks(uow, document.id, now)
     await uow.documents.update(document)
     await enqueue_nodes(uow, document, document.processing.due(), now)
     await uow.outbox.add(document.pull_events())
-    return derivative_keys(document.id, pages)
+
+
+async def log_run(
+    uow: UnitOfWork,
+    document: DocumentId,
+    node: Node,
+    run: int,
+    result: NodeResult,
+    *,
+    version: str,
+    started: datetime,
+    now: datetime,
+) -> None:
+    """Append what `node` did from `started` to `now` to the document's processing log."""
+    await uow.processing_log.append(
+        NodeRun(
+            document_id=document,
+            node=node,
+            run=run,
+            result=result,
+            pipeline_version=version,
+            started_at=started,
+            duration=now - started,
+        )
+    )
 
 
 async def delete_derivatives(store: ObjectStore, keys: Sequence[str]) -> None:

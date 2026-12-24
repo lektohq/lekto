@@ -1,6 +1,8 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
 	import { toast } from 'svelte-sonner';
+	import { PAGES, documentHref, originOf } from '#lib/addresses.ts';
+	import { latest } from '#lib/latest.ts';
 	import { TEXT_HINT, type TextHint } from '#lib/viewer/text-hint.ts';
 	import { leaveDocument } from '#lib/way-back.ts';
 	import PageTitle from '#lib/components/page/PageTitle.svelte';
@@ -16,7 +18,6 @@
 	import { unwrap } from '#lib/api/call.ts';
 	import { ApiError } from '#lib/api/problem.ts';
 	import type { components } from '#lib/api/schema.ts';
-	import { BASE } from '#lib/base.ts';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import DocumentFacts from '#lib/components/document/DocumentFacts.svelte';
 	import DocumentFiles from '#lib/components/document/DocumentFiles.svelte';
@@ -29,11 +30,9 @@
 	import Segmented from '#lib/components/Segmented.svelte';
 	import TabBar from '#lib/components/TabBar.svelte';
 	import ToTop from '#lib/components/ToTop.svelte';
-	import { documentHref } from '#lib/candidates.ts';
 	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import {
-		inboxDocument,
 		INBOX_PAGE_MAX,
 		INBOX_PLACES_MAX,
 		dropPlace,
@@ -58,7 +57,8 @@
 		type View,
 		hasArchive,
 		viewHref,
-		viewOf
+		viewOf,
+		marksAt
 	} from '#lib/document-view.ts';
 	import { describeLoad, reportError } from '#lib/errors.ts';
 	import { coalesced } from '#lib/coalesce.ts';
@@ -100,9 +100,9 @@
 	const id = $derived(page.params.id ?? '');
 	const tab = $derived(tabOf(page.url));
 	const view = $derived(viewOf(page.url));
-	const fromInbox = $derived(page.url.searchParams.get('from') === 'inbox');
-	// Opened from the document list: previous/next among its documents (`lib/list-places.ts`).
-	const fromList = $derived(page.url.searchParams.get('from') === 'list');
+	// Where it was opened from: previous/next among the documents that wait in the inbox, or
+	// among those of the document list (`lib/list-places.ts`).
+	const origin = $derived(originOf(page.url.searchParams));
 	/** Leaving the document (deleted, handed over): the event of its deletion changes nothing.
 	 * Another document opened is not left. */
 	let leaving = false;
@@ -157,7 +157,7 @@
 	const logReader = $derived(document !== null && canEdit(document, user));
 	const archive = $derived(document ? hasArchive(document) : false);
 	const inbox = $derived(
-		fromInbox && inboxPlaces
+		origin === 'inbox' && inboxPlaces
 			? neighbours(
 					inboxPlaces.map((place) => place.id),
 					id
@@ -165,7 +165,7 @@
 			: null
 	);
 	const listed = $derived(
-		fromList && listPlaces
+		origin === 'list' && listPlaces
 			? neighbours(
 					listPlaces.map((place) => place.id),
 					id
@@ -174,21 +174,22 @@
 	);
 	// After confirming, the next document that waits for a decision; not a new one, nor one in
 	// processing.
-	const nextUp = $derived(fromInbox && inboxPlaces ? nextDecision(inboxPlaces, id) : null);
+	const nextUp = $derived(origin === 'inbox' && inboxPlaces ? nextDecision(inboxPlaces, id) : null);
 	// Back in the list (its way back, Esc, the back button) the focus stands on this document,
 	// or, where it left the list, on the nearest of the list after it (`ListPlace`).
 	$effect(() => {
 		if (!id) return;
-		const places = fromInbox ? inboxPlaces : fromList ? listPlaces : null;
+		const places = origin === 'inbox' ? inboxPlaces : origin === 'list' ? listPlaces : null;
 		returnTo.rememberDocument(id, places?.map((place) => place.id) ?? []);
 	});
 
 	// An answer for a document the page has left behind, or one overtaken by a later request
 	// (several events arrive at once), must not replace the current state.
-	let latest = 0;
+	const nextLoad = latest();
 	async function load() {
 		const wanted = id;
-		const request = ++latest;
+		const newest = nextLoad();
+		const current = () => wanted === id && newest();
 		try {
 			const short = shortIdOf(wanted);
 			if (short !== null) {
@@ -198,8 +199,8 @@
 					api.GET('/api/v1/documents', { params: { query: { ids: [short], limit: 2 } } })
 				);
 				if (found.items.length !== 1) throw new ApiError(404, null, null);
-				if (wanted === id && request === latest) {
-					const whole = `${BASE}/documents/${found.items[0].id}${page.url.search}`;
+				if (current()) {
+					const whole = `${documentHref(found.items[0].id)}${page.url.search}`;
 					void goto(whole, { replace: true, reset: false });
 				}
 				return;
@@ -218,7 +219,7 @@
 				// Not asked for before there is a text (in processing, or failed before it was read).
 				hasText(loaded.processing) ? loadFacts(wanted) : null
 			]);
-			if (wanted === id && request === latest) {
+			if (current()) {
 				document = loaded;
 				review = reviewed;
 				reading = read;
@@ -227,7 +228,7 @@
 				reportSeen(loaded);
 			}
 		} catch (error) {
-			if (wanted === id && request === latest) {
+			if (current()) {
 				// A document on the screen that was only read anew (an event, a reconnect of the
 				// stream) stays after a failed attempt, with what is typed into its form; the
 				// failure is said, and the next event reads it again. Gone or out of reach, the
@@ -265,14 +266,13 @@
 
 	/** Show a code where it stands: the details on `place`, every place of the code marked. */
 	async function showCode(code: CodeFacts, place: CodePlace) {
-		codeMarks = code.places.map((each) => ({
-			key: `code:${each.page}`,
-			label: code.format,
-			page: each.page,
-			boxes: each.boxes,
-			derived: false,
-			pinned: each.page === place.page
-		}));
+		codeMarks = code.places.flatMap((each) =>
+			marksAt([each], {
+				key: `code:${each.page}`,
+				label: code.format,
+				pinned: each.page === place.page
+			})
+		);
 		side = 'left';
 		await show({ ...view, left: 'pages' });
 		// The viewer lays its pages out after it is shown.
@@ -371,8 +371,8 @@
 		void id;
 		void events.generation;
 		void scope.allUsers;
-		if (fromInbox) untrack(() => (inboxReady = loadInbox()));
-		if (fromList) untrack(() => void loadList());
+		if (origin === 'inbox') untrack(() => (inboxReady = loadInbox()));
+		if (origin === 'list') untrack(() => void loadList());
 	});
 
 	// Again after a master data dialog saved here (a contact opened from its facts): the names
@@ -413,13 +413,13 @@
 				if (leaving) return;
 				leaving = true;
 				toast.info(m.beam_gone());
-				void leaveDocument(fromInbox);
+				void leaveDocument(origin === 'inbox');
 				return;
 			}
 			reload();
-			if (fromInbox && !NODE_EVENTS.has(event.type)) reloadInbox();
+			if (origin === 'inbox' && !NODE_EVENTS.has(event.type)) reloadInbox();
 			// Saved here, it may have left the list's filter: it keeps its place there.
-			if (fromList && !NODE_EVENTS.has(event.type)) reloadList();
+			if (origin === 'list' && !NODE_EVENTS.has(event.type)) reloadList();
 		});
 		/** Another document of the inbox or the list: a deleted one leaves both at once, also one
 		 * put in the trash; one of the inbox that changed may have left it, which the inbox read
@@ -429,7 +429,7 @@
 				inboxPlaces = dropPlace(inboxPlaces, event.document_id);
 				listPlaces = dropPlace(listPlaces, event.document_id);
 			} else if (
-				fromInbox &&
+				origin === 'inbox' &&
 				!NODE_EVENTS.has(event.type) &&
 				inboxPlaces?.some((place) => place.id === event.document_id)
 			) {
@@ -535,7 +535,7 @@
 		// It leaves the inbox's places at once, whatever the next list says.
 		const left = id;
 		inboxPlaces = dropPlace(inboxPlaces, left);
-		await goto(next ? inboxDocument(next) : `${BASE}/inbox`);
+		await goto(next ? documentHref(next, 'inbox') : PAGES.inbox);
 	}
 
 	const tabs: { tab: Tab; label: () => string }[] = [
@@ -770,7 +770,7 @@
 										onmove={() => header?.startMove()}
 										onleave={() => {
 											leaving = true;
-											void leaveDocument(fromInbox);
+											void leaveDocument(origin === 'inbox');
 										}}
 										onreplaced={replaced}
 										onreveal={reveal}

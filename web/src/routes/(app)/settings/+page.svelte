@@ -3,11 +3,11 @@
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { page } from '$app/state';
+	import { settingsHref, tabLink } from '#lib/addresses.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
-	import { BASE } from '#lib/base.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import PasswordCard from '#lib/components/PasswordCard.svelte';
 	import PasswordDialog from '#lib/components/PasswordDialog.svelte';
@@ -92,7 +92,7 @@
 	async function link(password: string) {
 		const { authorization_url } = await unwrap(
 			api.POST('/api/v1/auth/oidc/link', {
-				params: { query: { next: `${BASE}/settings?tab=sign-in` } },
+				params: { query: { next: settingsHref('sign-in') } },
 				body: { password }
 			})
 		);
@@ -148,7 +148,7 @@
 			label={m.settings_tabs()}
 			tabs={SETTINGS_TABS.map((value) => ({
 				key: value,
-				href: `?tab=${value}`,
+				href: tabLink(value),
 				label: LABELS[value](),
 				count: value === 'identifiers' ? profile?.profile.numbers.length : undefined
 			}))}

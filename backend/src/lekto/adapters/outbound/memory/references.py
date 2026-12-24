@@ -226,6 +226,6 @@ REFERENCES: tuple[Reference, ...] = (
     Reference(FOLDER_RECORDS, INTAKE_FOLDERS, _one(lambda record: record.folder_id), _CASCADE),
     Reference(FOLDER_RULES, INTAKE_FOLDERS, _one(lambda rule: rule.folder_id), _CASCADE),
     Reference(FOLDER_SIGHTINGS, INTAKE_FOLDERS, _one(lambda row: row.folder_id), _CASCADE),
-    Reference(WEBHOOK_DELIVERIES, WEBHOOKS, _one(lambda row: row.item.webhook_id), _CASCADE),
+    Reference(WEBHOOK_DELIVERIES, WEBHOOKS, _one(lambda row: row.webhook_id), _CASCADE),
 )
 """Every foreign key of the SQL schema between rows the memory keeps as tables (`tables.py`)."""

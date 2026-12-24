@@ -4,14 +4,15 @@
  * document rules and a document's origin say them in the same words.
  */
 import type { components } from '#lib/api/schema.ts';
+import { everyOf } from '#lib/every-of.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { own } from '#lib/utils.ts';
 
 export type Importance = components['schemas']['Importance'];
 export type FlagColor = components['schemas']['FlagColor'];
 
-export const IMPORTANCES: readonly Importance[] = ['high', 'normal', 'low'];
-export const FLAG_COLORS: readonly FlagColor[] = [
+export const IMPORTANCES = everyOf<Importance>()(['high', 'normal', 'low']);
+export const FLAG_COLORS = everyOf<FlagColor>()([
 	'red',
 	'orange',
 	'yellow',
@@ -19,7 +20,7 @@ export const FLAG_COLORS: readonly FlagColor[] = [
 	'blue',
 	'purple',
 	'gray'
-];
+]);
 
 const IMPORTANCE_LABELS: Record<Importance, () => string> = {
 	high: m.mail_importance_high,
@@ -68,17 +69,9 @@ export function keywordOptions(keywords: readonly string[], value = '') {
 export type MailField = components['schemas']['MailField'];
 export type MailOperator = components['schemas']['MailOperator'];
 
+const TEXT: readonly MailOperator[] = ['ends_with', 'contains', 'is', 'starts_with'];
 /** The comparisons of a mail's fields (DESIGN.md "A mail's fields"), the same in a mail rule
  * and as "Mail: …" in a document rule; a new condition starts with the first. */
-/** The fields with a text to compare: an address field, or the subject. */
-export const MAIL_TEXT_FIELDS: readonly MailField[] = [
-	'sender',
-	'recipient',
-	'to',
-	'cc',
-	'subject'
-];
-const TEXT: readonly MailOperator[] = ['ends_with', 'contains', 'is', 'starts_with'];
 export const MAIL_FIELD_OPERATORS: Record<MailField, readonly MailOperator[]> = {
 	sender: TEXT,
 	recipient: TEXT,

@@ -4,7 +4,7 @@ from uuid import UUID
 
 from fastapi import APIRouter
 
-from lekto.adapters.inbound.rest.auth import PROTECTED, READS, CurrentUser, area
+from lekto.adapters.inbound.rest.auth import PROTECTED, READS, SYSTEM_AREA, CurrentUser
 from lekto.adapters.inbound.rest.context import Context
 from lekto.adapters.inbound.rest.params import needs
 from lekto.adapters.inbound.rest.problems import problem_responses
@@ -15,11 +15,11 @@ from lekto.adapters.inbound.rest.schemas.mail_rules import (
     MailRuleOut,
     MailRulePatch,
 )
+from lekto.adapters.inbound.schemas import maybe
 from lekto.core.domain.ids import MailboxId, MailRuleId
 from lekto.core.domain.rights import TokenRight
 from lekto.core.services.mail_rules import DRY_RUN_MAILS
 
-SYSTEM_AREA = area(TokenRight.SYSTEM_READ, TokenRight.SYSTEM_WRITE)
 router = APIRouter(
     route_class=SYSTEM_AREA, prefix="/mail-rules", tags=["mail rules"], dependencies=PROTECTED
 )
@@ -44,7 +44,7 @@ CHECKS = (
     responses=problem_responses(401, 403),
 )
 async def list_mail_rules(user: CurrentUser, context: Context) -> list[MailRuleOut]:
-    return [MailRuleOut.of(rule) for rule in await context.mail_rules.list_rules(user)]
+    return [MailRuleOut.of(rule) for rule in await context.services.mail_rules.list_rules(user)]
 
 
 @router.post(
@@ -58,7 +58,7 @@ async def list_mail_rules(user: CurrentUser, context: Context) -> list[MailRuleO
 async def create_mail_rule(
     body: MailRuleCreate, user: CurrentUser, context: Context
 ) -> MailRuleOut:
-    rule = await context.mail_rules.create(
+    rule = await context.services.mail_rules.create(
         user, MailboxId(body.mailbox_id), body.changes(body.name)
     )
     return MailRuleOut.of(rule)
@@ -82,11 +82,11 @@ async def create_mail_rule(
 async def dry_run_mail_rule(
     body: MailRuleDryRun, user: CurrentUser, context: Context
 ) -> list[DryRunMailOut]:
-    found = await context.mail_rules.dry_run(
+    found = await context.services.mail_rules.dry_run(
         user,
         MailboxId(body.mailbox_id),
         body.changes(body.name),
-        rule=None if body.rule_id is None else MailRuleId(body.rule_id),
+        rule=maybe(MailRuleId, body.rule_id),
     )
     return [DryRunMailOut.of(item) for item in found]
 
@@ -99,7 +99,7 @@ async def dry_run_mail_rule(
     responses=problem_responses(401, 403, 404, 422),
 )
 async def get_mail_rule(id: UUID, user: CurrentUser, context: Context) -> MailRuleOut:
-    return MailRuleOut.of(await context.mail_rules.get(user, MailRuleId(id)))
+    return MailRuleOut.of(await context.services.mail_rules.get(user, MailRuleId(id)))
 
 
 @router.patch(
@@ -115,7 +115,7 @@ async def get_mail_rule(id: UUID, user: CurrentUser, context: Context) -> MailRu
 async def update_mail_rule(
     id: UUID, body: MailRulePatch, user: CurrentUser, context: Context
 ) -> MailRuleOut:
-    rule = await context.mail_rules.change(user, MailRuleId(id), body.changes(body.name))
+    rule = await context.services.mail_rules.change(user, MailRuleId(id), body.changes(body.name))
     return MailRuleOut.of(rule)
 
 
@@ -127,4 +127,4 @@ async def update_mail_rule(
     responses=problem_responses(401, 403, 404, 422),
 )
 async def delete_mail_rule(id: UUID, user: CurrentUser, context: Context) -> None:
-    await context.mail_rules.delete(user, MailRuleId(id))
+    await context.services.mail_rules.delete(user, MailRuleId(id))

@@ -5,7 +5,6 @@
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
 import type { components } from '#lib/api/schema.ts';
-import { BASE } from '#lib/base.ts';
 import { formatNumber, formatPercent } from '#lib/i18n.ts';
 import { kindLabel } from '#lib/identifiers.ts';
 import { nameKey } from '#lib/name-key.ts';
@@ -131,8 +130,4 @@ export function resolveNew(candidates: readonly Candidate[], known: readonly Kno
  */
 export function disputed(candidate: Candidate): boolean {
 	return candidate.contradicted && (candidate.sources ?? []).some((source) => source.names);
-}
-
-export function documentHref(id: string): string {
-	return `${BASE}/documents/${encodeURIComponent(id)}`;
 }

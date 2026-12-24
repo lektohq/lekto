@@ -35,8 +35,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-rules.md`.
 
 import math
 import re
-from collections.abc import Callable, Iterable, Iterator, Mapping
-from contextlib import contextmanager
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from enum import StrEnum
@@ -48,7 +47,7 @@ from lekto.core.domain.condition_tree import MAX_CONDITIONS as MAX_CONDITIONS
 from lekto.core.domain.condition_tree import MAX_DEPTH as MAX_DEPTH
 from lekto.core.domain.condition_tree import Group as Group
 from lekto.core.domain.condition_tree import GroupMode as GroupMode
-from lekto.core.domain.condition_tree import check_limits
+from lekto.core.domain.condition_tree import check_limits, condition_places
 from lekto.core.domain.date_trigger import DateBase, DateTrigger
 from lekto.core.domain.documents import Channel
 from lekto.core.domain.errors import ValidationError
@@ -77,7 +76,7 @@ from lekto.core.domain.ids import (
     WebhookId,
     new_id,
 )
-from lekto.core.domain.json_value import JsonValue, require_date, require_uuid
+from lekto.core.domain.json_value import JsonValue, at_place, require_date, require_uuid
 from lekto.core.domain.mail_traits import MAIL_OPERATORS, check_mail_value
 from lekto.core.domain.master_data import DocumentType, TagScope
 from lekto.core.domain.progress import Progress
@@ -107,9 +106,19 @@ MAIL_PREFIX = "mail_"
 the mail's trait (`mail_traits.MAIL_OPERATORS`), `mail_subject`."""
 
 
+FOLDER_PREFIX = "folder_"
+"""The same of a condition on the intake folder it came from: `folder_subfolder`."""
+
+
 def mail_trait(field: ConditionField) -> str:
     """The mail's trait a condition field looks at: `subject` of `mail_subject`."""
     return field.value.removeprefix(MAIL_PREFIX)
+
+
+def folder_trait(field: ConditionField) -> str:
+    """What of the file in the intake folder a condition field looks at (`PathFacts.paths`):
+    `subfolder` of `folder_subfolder`."""
+    return field.value.removeprefix(FOLDER_PREFIX)
 
 
 TEXT_TARGET = "text"
@@ -614,7 +623,7 @@ class AskWebhook(_Step):
         if not isinstance(self.name, str) or not STEP_NAME.fullmatch(self.name):
             raise ValidationError(
                 f"name {self.name!r}: small letters, digits and _, beginning with a letter, "
-                "at most 50"
+                f"at most {MAX_STEP_NAME}"
             )
         if isinstance(self.timeout_seconds, bool) or not isinstance(self.timeout_seconds, int):
             raise ValidationError("timeout_seconds: a whole number")
@@ -951,10 +960,10 @@ class RuleDefinition:
         }
 
     def path_patterns(self) -> set[tuple[str, str]]:
-        """The patterns of paths of the conditions (`text_match.PathMatches`): field id and
-        pattern."""
+        """The patterns of paths of the conditions (`text_match.PathMatches`): what they look at
+        (`folder_trait`) and the pattern."""
         return {
-            (condition.field.value, str(condition.value))
+            (folder_trait(condition.field), str(condition.value))
             for condition in self.all_conditions()
             if condition.op is Operator.MATCHES and condition.field in PATH_FIELDS
         }
@@ -1020,34 +1029,22 @@ def check_fields(
     for place, condition in places:
         if condition.field is not ConditionField.FIELD:
             continue
-        assert condition.field_id is not None
-        with _at(place):
-            field = _field(definitions, condition.field_id)
-            if condition.op not in FIELD_TYPE_OPERATORS[field.data_type]:
-                raise ValidationError(
-                    f"operator '{condition.op}' does not apply to field '{field.name}' "
-                    f"({field.data_type})"
-                )
-            if condition.op in (Operator.CONTAINS, Operator.MATCHES):
-                continue
-            for value in condition.values:
-                compared = condition_value(field, condition.op, value)
-                if saved:
-                    require_known_currency(field, compared, value)
+        with at_place(place):
+            check_field_condition(condition, definitions, saved=saved)
     if definition.date is not None and definition.date.base is DateBase.FIELD:
         assert definition.date.field_id is not None
-        with _at("date"):
+        with at_place("date"):
             check_date_field(definition.date, _field(definitions, definition.date.field_id))
     for index, action in enumerate(definition.actions):
         if isinstance(action, SetResubmission) and action.date.field_id is not None:
-            with _at(f"actions[{index}].date"):
+            with at_place(f"actions[{index}].date"):
                 check_date_field(action.date, _field(definitions, action.date.field_id))
         if isinstance(action, SetField):
             computed = definitions.get(action.field_id)
             if computed is not None and computed.is_computed:
-                # Kept with its code (`_at` writes the place into the text only).
+                # Kept with its code (`at_place` writes the place into the text only).
                 raise ValidationError(because(ReasonCode.FIELD_IS_TEMPLATE, name=computed.name))
-            with _at(f"actions[{index}]"):
+            with at_place(f"actions[{index}]"):
                 field = _field(definitions, action.field_id)
                 if not is_template(field, action.value):
                     (field_from_input if saved else field_from_json)(field, action.value)
@@ -1058,6 +1055,26 @@ def check_fields(
                     and read_written(field, str(action.value), writing) is None
                 ):
                     raise field.refusal(action.value)
+
+
+def check_field_condition(
+    condition: Condition, definitions: Mapping[FieldId, FieldDefinition], *, saved: bool = True
+) -> None:
+    """A condition on a field fits its type: the operator (`FIELD_TYPE_OPERATORS`) and the
+    values; `saved` now, an amount is in a known currency. ValidationError otherwise, for a
+    missing field too."""
+    assert condition.field_id is not None
+    field = _field(definitions, condition.field_id)
+    if condition.op not in FIELD_TYPE_OPERATORS[field.data_type]:
+        raise ValidationError(
+            f"operator '{condition.op}' does not apply to field '{field.name}' ({field.data_type})"
+        )
+    if condition.op in (Operator.CONTAINS, Operator.MATCHES):
+        return
+    for value in condition.values:
+        compared = condition_value(field, condition.op, value)
+        if saved:
+            require_known_currency(field, compared, value)
 
 
 def check_date_field(trigger: DateTrigger, field: FieldDefinition) -> None:
@@ -1101,27 +1118,6 @@ def check_conditions_kept(definition: RuleDefinition) -> None:
     ValidationError."""
     if definition.conditions_dropped:
         raise ValidationError(because(ReasonCode.RULE_CONDITIONS_DROPPED, rule=definition.name))
-
-
-def condition_places(
-    group: Group[Condition], where: str = "conditions"
-) -> Iterator[tuple[str, Condition]]:
-    """The conditions of the tree with their place in the JSON form, depth first."""
-    for index, item in enumerate(group.items):
-        place = f"{where}.{group.mode}[{index}]"
-        if isinstance(item, Group):
-            yield from condition_places(item, place)
-        else:
-            yield place, item
-
-
-@contextmanager
-def _at(place: str) -> Iterator[None]:
-    """Prefix the message of a ValidationError with `place`."""
-    try:
-        yield
-    except ValidationError as error:
-        raise ValidationError(f"{place}: {error}") from None
 
 
 def _field(definitions: Mapping[FieldId, FieldDefinition], id: FieldId) -> FieldDefinition:

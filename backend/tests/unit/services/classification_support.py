@@ -2,26 +2,22 @@
 without a model share: a seeded world, a fake model and its answers, the steps, documents and
 contacts stored directly."""
 
-import itertools
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from datetime import timedelta
 from typing import Any
 
-from lekto.adapters.outbound.memory import FakeLanguageModel, FakeTextLocator
-from lekto.adapters.outbound.regex import RegexPatternMatcher
+from lekto.adapters.outbound.memory import FakeLanguageModel, FakePageRenderer, FakeTextLocator
 from lekto.core.domain.classification import FieldCheck, checks_from_json
-from lekto.core.domain.documents import Document, DocumentChanges
+from lekto.core.domain.documents import Document
 from lekto.core.domain.fields import FieldDefinition, FieldType
 from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.master_data import Contact, DocumentType, Tag
 from lekto.core.domain.pipeline import (
     Node,
     NodeResult,
-    NodeRun,
     Outcome,
 )
-from lekto.core.domain.users import User
+from lekto.core.ports.codes import CodeReader
 from lekto.core.ports.llm import StructuredRequest
 from lekto.core.services.classification.nodes import (
     ClassificationPolicy,
@@ -30,18 +26,14 @@ from lekto.core.services.classification.nodes import (
     LlmSignal,
     ModelFactsResult,
 )
-from lekto.core.services.classification.prompts import FACTS_SCHEMA
+from lekto.core.services.classification.prompts import FACTS_SCHEMA, PROPOSE_SCHEMA
 from lekto.core.services.classification.signals import (
     FactsResult,
     FactsSignal,
 )
-from lekto.core.services.objects import (
-    text_key,
-)
-from lekto.core.services.pipeline import MetadataResult
-from lekto.core.services.rules.nodes import ApplyRulesNode
+from lekto.core.services.pipeline import MetadataResult, PipelineService
+from lekto.core.services.tasks.desk import TaskDesk
 from tests import builders
-from tests.builders import NOW
 from tests.unit.services.support import World
 
 INVOICE = """\
@@ -63,6 +55,10 @@ Stromverbrauch vom 01.01.2026 bis 31.03.2026
 
 Zahlbar bis 15.04.2026.
 """
+REMINDER = (
+    "Mahnung\nRechnungsnummer: M-77\nIhre Rechnung Nr. 4711 ist offen.\nKundennummer 12345678\n"
+)
+"""Names its own number and that of the invoice it refers to."""
 IBAN = "DE89 3704 0044 0532 0130 00"
 
 
@@ -77,9 +73,9 @@ class Seeded:
 async def seed(world: World, contacts: tuple[str, ...] = ()) -> Seeded:
     names = contacts or ("Stadtwerke Musterstadt GmbH", "Stadtwerke Beispielstadt", "AOK Bayern")
     seeded = Seeded(
-        contacts={name: Contact.create(name=name, now=NOW) for name in names},
-        types={name: DocumentType.create(name=name, now=NOW) for name in ("Rechnung", "Vertrag")},
-        tags={name: Tag.create(name=name, now=NOW) for name in ("Strom", "Versicherung")},
+        contacts={name: builders.contact(name) for name in names},
+        types={name: builders.document_type(name) for name in ("Rechnung", "Vertrag")},
+        tags={name: builders.tag(name) for name in ("Strom", "Versicherung")},
         fields={},
     )
     invoice = seeded.types["Rechnung"].id
@@ -90,23 +86,15 @@ async def seed(world: World, contacts: tuple[str, ...] = ()) -> Seeded:
         ("Bezahlt", FieldType.BOOLEAN, None),
     ]:
         # Bound to the invoice, the fields are required for it; the global one is optional.
-        seeded.fields[name] = FieldDefinition.create(
-            name=name,
-            data_type=data_type,
-            document_type_ids=scope,
-            required_types=scope or (),
-            now=NOW,
+        seeded.fields[name] = builders.field(
+            name, data_type, document_type_ids=scope, required_types=scope or ()
         )
-    async with world.uow() as uow:
-        for contact in seeded.contacts.values():
-            await uow.contacts.add(contact)
-        for kind in seeded.types.values():
-            await uow.document_types.add(kind)
-        for tag in seeded.tags.values():
-            await uow.tags.add(tag)
-        for field in seeded.fields.values():
-            await uow.fields.add(field)
-        await uow.commit()
+    await world.add(
+        *seeded.contacts.values(),
+        *seeded.types.values(),
+        *seeded.tags.values(),
+        *seeded.fields.values(),
+    )
     return seeded
 
 
@@ -151,9 +139,11 @@ def extraction(**values: Any) -> JsonObject:
     return {"fields": defaults | values}
 
 
-def model(*answers: JsonObject | str, facts: JsonObject | str | None = None) -> FakeLanguageModel:
+def model(
+    *answers: JsonObject | str, facts: JsonObject | str | None = None, takes_images: bool = True
+) -> FakeLanguageModel:
     """Answers in turn; the last one again and again. The request for the facts (`facts-4`)
-    it answers with `facts`, by default with none."""
+    it answers with `facts`, by default with none. Refuses images unless it `takes_images`."""
     remaining = list(answers)
 
     def respond(request: StructuredRequest) -> JsonObject | str:
@@ -161,7 +151,7 @@ def model(*answers: JsonObject | str, facts: JsonObject | str | None = None) -> 
             return {"facts": []} if facts is None else facts
         return remaining.pop(0) if len(remaining) > 1 else remaining[0]
 
-    return FakeLanguageModel(respond)
+    return FakeLanguageModel(respond, takes_images=takes_images)
 
 
 async def document_with(
@@ -170,25 +160,9 @@ async def document_with(
     owner = await world.user()
     document = builders.document(owner, await world.personal_space(owner))
     document.document_type_id = None if type is None else type.id
-    async with world.uow() as uow:
-        await uow.documents.add(document)
-        await uow.commit()
-    await world.object_store.put(
-        text_key(document.id), text.encode(), content_type="text/markdown; charset=utf-8"
-    )
+    await world.add(document)
+    await world.put_text(document, text)
     return document
-
-
-def rules_step(world: World) -> ApplyRulesNode:
-    return ApplyRulesNode(
-        world.uow,
-        world.object_store,
-        RegexPatternMatcher(0.2),
-        builders.TEMPLATES,
-        max_text=200_000,
-        pipeline_version="test",
-        zone=world.zone,
-    )
 
 
 def policy_with(**overrides: Any) -> ClassificationPolicy:
@@ -207,30 +181,95 @@ class ModelSignal(LlmSignal):
         return result
 
 
-def signal_step(world: World, fake: FakeLanguageModel | None, **policy: Any) -> ModelSignal:
+def signal_step(
+    world: World,
+    fake: FakeLanguageModel | None,
+    *,
+    pages: FakePageRenderer | None = None,
+    **policy: Any,
+) -> ModelSignal:
     return ModelSignal(
-        world.uow, world.object_store, fake, world.clock, policy_with(**policy), zone=world.zone
+        world.uow,
+        world.object_store,
+        fake,
+        world.clock,
+        policy_with(**policy),
+        zone=world.zone,
+        pages=pages,
     )
 
 
-def fields_step(world: World, fake: FakeLanguageModel | None) -> FieldsNode:
+def llm_signal(
+    world: World, fake: FakeLanguageModel | None, *, desk: TaskDesk | None = None, **policy: Any
+) -> LlmSignal:
+    """The language model's signal as it is: what it hands on is stored by the pipeline."""
+    return LlmSignal(
+        world.uow,
+        world.object_store,
+        fake,
+        world.clock,
+        policy_with(**policy),
+        zone=world.zone,
+        desk=desk,
+    )
+
+
+def fields_step(
+    world: World,
+    fake: FakeLanguageModel | None,
+    *,
+    locator: FakeTextLocator | None = None,
+    desk: TaskDesk | None = None,
+    pages: FakePageRenderer | None = None,
+    **policy: Any,
+) -> FieldsNode:
     return FieldsNode(
-        world.uow, world.object_store, fake, world.clock, builders.CLASSIFICATION, zone=world.zone
+        world.uow,
+        world.object_store,
+        fake,
+        world.clock,
+        policy_with(**policy),
+        zone=world.zone,
+        locator=locator,
+        desk=desk,
+        pages=pages,
+    )
+
+
+async def read_fields(
+    world: World, document: Document, *answers: JsonObject | str, **options: Any
+) -> MetadataResult:
+    """What the fields node reads when the model answers so; `options` as `fields_step` takes
+    them."""
+    result = await fields_step(world, model(*answers), **options).run(document)
+    assert isinstance(result, MetadataResult)
+    return result
+
+
+def judge_step(world: World, *, locator: FakeTextLocator | None = None, **policy: Any) -> JudgeNode:
+    return JudgeNode(
+        world.uow,
+        world.object_store,
+        world.clock,
+        policy_with(**policy),
+        thresholds=builders.THRESHOLDS,
+        zone=world.zone,
+        locator=locator,
+    )
+
+
+def classifying(world: World, fake: FakeLanguageModel) -> PipelineService:
+    """The pipeline with the container's signals, judge, fields node and rules."""
+    return world.pipeline(
+        keep={*Node.JUDGE.waits_for, Node.JUDGE, Node.FIELDS, Node.APPLY_RULES},
+        language_model=fake,
     )
 
 
 async def record(world: World, document: Document, node: Node, result: NodeResult) -> None:
     async with world.uow() as uow:
         await uow.processing_log.append(
-            NodeRun(
-                document_id=document.id,
-                node=node,
-                run=document.processing.run,
-                result=result,
-                pipeline_version="test",
-                started_at=NOW,
-                duration=timedelta(0),
-            )
+            builders.node_run(document, node, result, run=document.processing.run)
         )
         await uow.commit()
 
@@ -255,17 +294,49 @@ async def judge(
         if result.outcome is Outcome.FAILED:
             return result
         await record(world, document, node, result)
-    chosen = policy_with(**policy)
-    step = JudgeNode(
-        world.uow,
-        world.object_store,
-        world.clock,
-        chosen,
-        thresholds=builders.THRESHOLDS,
-        zone=world.zone,
-        locator=locator,
-    )
-    return await step.run(document)
+    return await judge_step(world, locator=locator, **policy).run(document)
+
+
+async def read_facts(
+    world: World, document: Document, reader: CodeReader | None = None
+) -> FactsResult:
+    """What the facts signal reads in the text and, with `reader`, in the codes."""
+    result = await FactsSignal(world.uow, world.object_store, reader).run(document)
+    assert isinstance(result, FactsResult)
+    return result
+
+
+async def apply_facts(
+    world: World, document: Document, reader: CodeReader | None = None
+) -> NodeResult:
+    """Read the facts and keep them, as the pipeline does; what its log shows."""
+    result = await read_facts(world, document, reader)
+    async with world.uow() as uow:
+        applied = await result.apply(uow, await uow.documents.get(document.id), builders.NOW)
+        await uow.commit()
+    return applied
+
+
+async def store_signals(
+    world: World, document: Document, fake: FakeLanguageModel, *, model_first: bool
+) -> dict[Node, NodeResult]:
+    """Run the model's signal and the facts one after the other, each stored and logged as the
+    pipeline does; what they gave."""
+    steps: list[tuple[Node, LlmSignal | FactsSignal]] = [
+        (Node.SIGNAL_LLM, llm_signal(world, fake)),
+        (Node.SIGNAL_FACTS, FactsSignal(world.uow, world.object_store)),
+    ]
+    results = {}
+    for node, step in steps if model_first else reversed(steps):
+        result = await step.run(document)
+        if not isinstance(result, NodeResult):
+            assert isinstance(result, ModelFactsResult | FactsResult)
+            async with world.uow() as uow:
+                result = await result.apply(uow, document, builders.NOW)
+                await uow.commit()
+        await record(world, document, node, result)
+        results[node] = result
+    return results
 
 
 def checks(result: NodeResult) -> dict[str, FieldCheck]:
@@ -273,37 +344,17 @@ def checks(result: NodeResult) -> dict[str, FieldCheck]:
 
 
 def responder(
-    propose: JsonObject, extract: JsonObject
+    propose: JsonObject, extract: JsonObject, *, facts: JsonObject | None = None
 ) -> Callable[[StructuredRequest], JsonObject]:
+    """Answers each request by what it asks; without `facts`, it read none."""
+
     def respond(request: StructuredRequest) -> JsonObject:
         if request.schema_name == FACTS_SCHEMA:
-            return {"facts": []}
-        return propose if request.schema_name == "proposal" else extract
+            return {"facts": []} if facts is None else facts
+        return propose if request.schema_name == PROPOSE_SCHEMA else extract
 
     return respond
 
 
-_numbers = itertools.count()
-
-
 def output(result: NodeResult | FactsResult) -> Any:
     return (result.result if isinstance(result, FactsResult) else result).output
-
-
-async def stored(world: World, owner: User, text: str, contact: Contact | None = None) -> Document:
-    space = await world.personal_space(owner)
-    document = builders.processed(owner, space, content=f"{text} {next(_numbers)}")
-    if contact is not None:
-        document.apply_changes(DocumentChanges(contact_id=contact.id), {}, builders.NOW)
-    async with world.uow() as uow:
-        await uow.documents.add(document)
-        await uow.commit()
-    await world.object_store.put(text_key(document.id), text.encode(), content_type="text/md")
-    return document
-
-
-async def contacts(world: World, *items: Contact) -> None:
-    async with world.uow() as uow:
-        for item in items:
-            await uow.contacts.add(item)
-        await uow.commit()

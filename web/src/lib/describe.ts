@@ -2,9 +2,15 @@
 import { isIsoDay } from '#lib/dates.ts';
 import { isMoney, isPeriod } from '#lib/fields.ts';
 import { formatDate, formatMoney } from '#lib/i18n.ts';
-import { spaceNameFor, userLabel, type Lookup } from '#lib/masterdata.svelte.ts';
+import {
+	spaceNameFor,
+	userLabel,
+	type Lookup,
+	type FieldDefinition
+} from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { writePeriod } from '#lib/periods.ts';
+import { fieldId } from '#lib/review.ts';
 import { session } from '#lib/session.svelte.ts';
 import { own } from '#lib/utils.ts';
 
@@ -23,11 +29,12 @@ const FIELD_LABELS: Record<string, () => string> = {
 };
 
 /** The name of a field in a change: `field:<id>` shows the field's name. */
-export function fieldLabel(field: string, lookup: Lookup | null): string {
-	if (field.startsWith('field:')) {
-		const id = field.slice('field:'.length);
-		return lookup?.fields.find((entry) => entry.id === id)?.name ?? field;
-	}
+export function fieldLabel(
+	field: string,
+	lookup: { fields: readonly Pick<FieldDefinition, 'id' | 'name'>[] } | null
+): string {
+	const id = fieldId(field);
+	if (id !== null) return lookup?.fields.find((entry) => entry.id === id)?.name ?? field;
 	return own(FIELD_LABELS, field)?.() ?? field;
 }
 

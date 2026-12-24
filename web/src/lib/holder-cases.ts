@@ -8,6 +8,9 @@ import { m } from '#lib/paraglide/messages.js';
 
 export type HolderOutcome = components['schemas']['HolderOutcome'];
 
+/** The most cases the API names at once (`HolderCasesOut.cases`). */
+export const HOLDER_CASES_MAX = 100;
+
 export interface HolderCases {
 	measure: IdentifierKind | 'recommendation';
 	outcome: HolderOutcome;

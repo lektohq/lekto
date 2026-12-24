@@ -26,3 +26,8 @@ export function formatDuration(seconds: number): string {
 		minutes: formatNumber(minutes % 60)
 	});
 }
+
+/** Milliseconds, as the API gives them, as a duration; "–" for none. */
+export function formatMs(ms: number | null | undefined): string {
+	return ms == null ? '–' : formatDuration(ms / 1000);
+}

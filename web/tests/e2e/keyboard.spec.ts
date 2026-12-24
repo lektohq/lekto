@@ -3,70 +3,18 @@
 // switch that turns the shortcuts of a single key off (web/DESIGN.md, "Keyboard shortcuts").
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
+import { expect, type Page } from '@playwright/test';
+import { signIn, test } from './fixtures.ts';
 import { watch } from './watch.ts';
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
-const ADMIN = process.env.LEKTO_ADMIN_USERNAME ?? 'admin';
-const ADMIN_PASSWORD = process.env.LEKTO_ADMIN_PASSWORD ?? '';
 const NAME = `e2e-keys-${Date.now()}`;
 
-/** A PDF of one empty page; `mark` makes each one a file of its own. */
-const pdf = (mark: string) => `%PDF-1.4
-1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
-3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]>>endobj
-trailer<</Root 1 0 R>>
-%%EOF
-% ${mark}`;
+let documents: string[] = [];
 
-let api: APIRequestContext;
-let csrf = '';
-const documents: string[] = [];
-
-async function call(method: 'post' | 'put' | 'delete', path: string, data?: object) {
-	const response = await api[method](`/api/v1${path}`, { headers: { 'X-CSRF-Token': csrf }, data });
-	expect(response.ok(), `${method} ${path}: ${await response.text()}`).toBe(true);
-	return response.status() === 204 ? null : await response.json();
-}
-
-async function signIn(page: Page) {
-	await page.goto('/ui/login');
-	await page.getByLabel('Username').fill(ADMIN);
-	await page.getByLabel('Password').fill(ADMIN_PASSWORD);
-	await page.getByRole('button', { name: 'Sign in' }).click();
-	await page.waitForURL('**/ui/');
-}
-
-test.beforeAll(async ({ playwright, baseURL }) => {
-	test.setTimeout(240_000);
-	api = await playwright.request.newContext({ baseURL });
-	const login = await api.post('/api/v1/auth/login', {
-		data: { username: ADMIN, password: ADMIN_PASSWORD }
-	});
-	expect(login.status(), await login.text()).toBe(200);
-	csrf = ((await login.json()) as { csrf_token: string }).csrf_token;
-	await call('put', '/auth/me/preferences', { character_keys: true });
-	// Two documents to step through, out of processing.
-	for (const mark of ['one', 'two']) {
-		const upload = await api.post('/api/v1/documents', {
-			headers: { 'X-CSRF-Token': csrf },
-			multipart: {
-				file: {
-					name: `${NAME}-${mark}.pdf`,
-					mimeType: 'application/pdf',
-					buffer: Buffer.from(pdf(`${NAME}-${mark}`))
-				}
-			}
-		});
-		expect(upload.status(), await upload.text()).toBe(202);
-		documents.push((await upload.json()).id);
-	}
-	for (const id of documents) {
-		await expect
-			.poll(async () => (await (await api.get(`/api/v1/documents/${id}`)).json()).lane, {
-				timeout: 200_000
-			})
-			.not.toBeNull();
-	}
+test.beforeAll(async ({ admin }) => {
+	await admin.call('put', '/auth/me/preferences', { character_keys: true });
+	// Two documents to step through.
+	documents = await admin.uploadProcessed(`${NAME}-one`, `${NAME}-two`);
 });
 
 /** The documents `shown` as the browser sees them once they have an archive: the OCR node done,
@@ -96,12 +44,10 @@ async function seenArchived(page: Page, shown: (string | null)[]) {
 	);
 }
 
-test.afterAll(async () => {
-	if (!api) return;
+test.afterAll(async ({ admin }) => {
 	// The admin keeps the shortcuts on, whatever the spec left.
-	await call('put', '/auth/me/preferences', { character_keys: true }).catch(() => {});
-	for (const id of documents) await call('delete', `/documents/${id}`).catch(() => {});
-	await api.dispose();
+	await admin.call('put', '/auth/me/preferences', { character_keys: true });
+	await admin.discardDocuments(...documents);
 });
 
 test('the shortcuts lead through the areas, the documents and the dialogs', async ({ page }) => {

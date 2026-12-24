@@ -124,6 +124,13 @@ class Mode(StrEnum):
 # --- planning the change ----------------------------------------------------------------------
 
 
+REPORTS = "rules"
+"""Key of what each rule did (`RuleReport`), in the output of a log entry of the rules."""
+REVIEWS = "reviews"
+"""Key of the reviews the rules asked for, or a person confirmed outside processing
+(`Document.reviews`), there: their reasons' texts."""
+
+
 @dataclass(frozen=True)
 class SpaceTarget:
     """What the rules need to know about a space they file into. `filers`: who may file into
@@ -436,15 +443,15 @@ class RulePlan:
 
     def to_json(self) -> JsonObject:
         return {
-            "rules": [report.to_json() for report in self.reports],
+            REPORTS: [report.to_json() for report in self.reports],
             CHECKS: [check.to_json() for check in self.checks],
-            "reviews": [review.text for review in self.reviews],
+            REVIEWS: [review.text for review in self.reviews],
         }
 
 
 def applied_values(output: JsonValue) -> list[tuple[str, JsonValue]]:
     """The fields the rules set and their values, in what `RulePlan.to_json` wrote."""
-    rules = [as_object(rule) or {} for rule in as_list((as_object(output) or {}).get("rules"))]
+    rules = [as_object(rule) or {} for rule in as_list((as_object(output) or {}).get(REPORTS))]
     applied = [as_object(item) or {} for rule in rules for item in as_list(rule.get("applied"))]
     return [(str(effect.get("field")), effect.get("new")) for effect in applied]
 
@@ -452,7 +459,7 @@ def applied_values(output: JsonValue) -> list[tuple[str, JsonValue]]:
 def reviewing_rules(output: JsonValue) -> set[RuleId]:
     """The rules that forced a review, in what `RulePlan.to_json` wrote."""
     found: set[RuleId] = set()
-    for value in as_list((as_object(output) or {}).get("rules")):
+    for value in as_list((as_object(output) or {}).get(REPORTS)):
         report = as_object(value) or {}
         rule = as_uuid(report.get("rule_id"))
         notes = (as_object(note) or {} for note in as_list(report.get("notes")))
@@ -1030,15 +1037,7 @@ class _Planner:
             return None
         found: list[tuple[RuleReport, date, str]] = []
         for report, action in self._resubmitting:
-            base = action.date.base_of(
-                document.document_date,
-                {**document.fields, **fields},
-                document.created_at,
-                s.zone,
-                resubmission=None if current is None else current.day,
-                retention=None if document.retention is None else document.retention.until,
-                today=s.today,
-            )
+            base = action.date.base_of_document(document, s.zone, s.today, fields=fields)
             day = None if base is None else action.date.reached(base)
             if day is None:
                 missing = because(ReasonCode.RESUBMISSION_WITHOUT_BASE)

@@ -13,6 +13,14 @@ export const LONG_MS = 500;
 // How far a finger may move and still press long (else it scrolls).
 const SLOP = 10;
 
+/** Whether a click is one for the app: the browser does nothing else with it (a new tab, a new
+ * window, a download) and no one has taken it yet. */
+export function isPlainClick(event: MouseEvent): boolean {
+	const own =
+		event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+	return !own && !event.defaultPrevented;
+}
+
 export function viewOrOpen(view: () => void, open: () => void): Attachment<HTMLElement> {
 	return (element) => {
 		let waiting: ReturnType<typeof setTimeout> | undefined;
@@ -30,9 +38,7 @@ export function viewOrOpen(view: () => void, open: () => void): Attachment<HTMLE
 		};
 
 		function click(event: MouseEvent) {
-			const own =
-				event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
-			if (event.defaultPrevented || own) return;
+			if (!isPlainClick(event)) return;
 			event.preventDefault();
 			if (pressed) {
 				pressed = false;

@@ -4,6 +4,7 @@
  * as "Ordner: …" of the file a document came as; both in the same words and comparisons.
  */
 import type { components } from '#lib/api/schema.ts';
+import { everyOf } from '#lib/every-of.ts';
 import { m } from '#lib/paraglide/messages.js';
 
 export type FolderField = components['schemas']['FolderField'];
@@ -28,7 +29,7 @@ export const FOLDER_FIELD_LABELS: Record<FolderField, () => string> = {
 	file_type: m.folder_rule_field_file_type
 };
 
-export const FILE_TYPES: readonly FileType[] = ['pdf', 'image', 'mail'];
+export const FILE_TYPES = everyOf<FileType>()(['pdf', 'image', 'mail']);
 
 const FILE_TYPE_LABELS: Record<FileType, () => string> = {
 	pdf: m.folder_file_type_pdf,

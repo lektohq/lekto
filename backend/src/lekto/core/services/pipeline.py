@@ -11,7 +11,6 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Protocol, runtime_checkable
 from zoneinfo import ZoneInfo
 
 from lekto.core.domain import media_types
@@ -19,7 +18,6 @@ from lekto.core.domain.classification import (
     CLASSIFIER_LABELS,
     CONTACT,
     SPACE,
-    FieldCheck,
     field_key,
     nothing_recognised,
 )
@@ -42,11 +40,9 @@ from lekto.core.domain.errors import (
     UnsupportedMediaTypeError,
     ValidationError,
 )
-from lekto.core.domain.events import DocumentUpdated
-from lekto.core.domain.first_runs import FACTS, Decision
-from lekto.core.domain.identifiers import Identifier
+from lekto.core.domain.first_runs import Decision
 from lekto.core.domain.identity import ViaToken
-from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, SpaceId, TagId, UserId
+from lekto.core.domain.ids import DocumentId, SpaceId, TagId, UserId
 from lekto.core.domain.imports import IMPORTED, ImportedMetadata, imported_with
 from lekto.core.domain.inbox import Confirmation
 from lekto.core.domain.jobs import Job, RetryPolicy
@@ -88,7 +84,6 @@ from lekto.core.domain.versions import VersionKind
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.object_store import ObjectStore
 from lekto.core.ports.ocr import VisionModel
-from lekto.core.ports.repository import DocumentFilter
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import (
     access_to,
@@ -102,8 +97,19 @@ from lekto.core.services._access import (
     trash_twin,
     visible_space,
 )
+from lekto.core.services._aside import FACTS_JOB, QUIET, REPARSE_JOB, AsideJobs, reparsable
+from lekto.core.services._executors import DeferredResult, Discardable, NodeExecutor, failed
 from lekto.core.services._first_runs import keep_first_run, keep_verdicts
-from lekto.core.services._intake import delete_derivatives, store_new_version, store_received
+from lekto.core.services._intake import (
+    Originals,
+    delete_derivatives,
+    log_run,
+    media_type_of,
+    start_run,
+    store_new_version,
+    store_received,
+    storing_originals,
+)
 from lekto.core.services._jobs import (
     LEASE,
     NODE_JOB,
@@ -112,18 +118,12 @@ from lekto.core.services._jobs import (
     NodeJob,
     document_payload,
     enqueue_nodes,
-    payload_document,
     retrying,
 )
 from lekto.core.services._moves import move_target
 from lekto.core.services._pages import document_pages
 from lekto.core.services._rejudge import (
-    REJUDGE_JOB,
-    RejudgeJob,
-    names_it,
     queue_rejudge,
-    rejudge_entry,
-    shows,
 )
 from lekto.core.services.documents import DocumentView
 from lekto.core.services.inbox import (
@@ -140,57 +140,24 @@ from lekto.core.services.inbox import (
 )
 from lekto.core.services.master_data import learn_alias
 from lekto.core.services.nodes import has_text
-from lekto.core.services.objects import load_text, original_key, remove_unnamed
-from lekto.core.services.relating import RELATE_JOB, queue_relate, relate
-from lekto.core.services.relations import RELATIONS_LOCK, relation_events
+from lekto.core.services.objects import load_text, original_key
+from lekto.core.services.relating import RELATE_JOB, queue_relate
 from lekto.core.services.rules.running import (
     corrected_fields,
     given_before_reading,
     person_record,
     values_of_person,
 )
-from lekto.core.services.tasks.settling import Delegation, cancel_tasks
+from lekto.core.services.tasks.settling import Delegation
 
 log = logging.getLogger(__name__)
 
 type AlsoReceived = Callable[[UnitOfWork, Document], Awaitable[None]]
 """What a caller of `receive` adds to the transaction that creates the document."""
 
-QUIET = "quiet"
-"""Key of a relate job's payload: what it finds raises no events (the run over the stock)."""
 CATCH_UP_JOB = "pipeline.catch_up"
 """Job kind of a node skipped in the document's current run that is run afterwards, outside
 processing (`PipelineService.catch_up`); payload: `NodeJob`."""
-REPARSE_JOB = "pipeline.reparse"
-"""Job kind of reading a document's text again (`PipelineService.reparse`); payload: `NodeJob`
-of the node `parse`."""
-FACTS_JOB = "pipeline.facts"
-"""Job kind of reading a document's facts outside processing (`read-facts`): the codes on its
-pages and the identifiers it shows; payload: document id. Processing and log stay as they are."""
-WAITING = DocumentFilter(lanes=frozenset({Lane.YELLOW, Lane.RED}), confirmed=False)
-"""The documents that may wait for a person to decide what the judge proposed (`_rejudge`):
-yellow or red, their metadata nobody's yet."""
-
-
-class DeferredResult(Protocol):
-    """A node result that is completed in the transaction that stores it, on the state that is
-    stored (applying metadata, running rules). A `Delegation` instead of a result: the node
-    handed work to tasks and waits for their answers ("running externally"); it runs anew
-    when one of them ends (`services.tasks`)."""
-
-    async def apply(
-        self, uow: UnitOfWork, document: Document, now: datetime
-    ) -> NodeResult | Delegation: ...
-
-
-@runtime_checkable
-class Discardable(Protocol):
-    """A deferred result that stored files before it is stored itself (the parts of a stack,
-    `services.separating`): if it is never stored (the document was deleted, its run is over,
-    or storing failed), they go, unless a document names them after all (`remove_unnamed`: a
-    commit cancelled while the database answered it; `PipelineService._record`)."""
-
-    async def discard(self) -> None: ...
 
 
 VERSION_MEDIA_TYPES: tuple[str, ...] = tuple(
@@ -238,7 +205,7 @@ class MetadataResult:
             changed = document.apply_changes(changes, definitions, now)
         except (NotFoundError, ValidationError) as error:
             meanwhile = because(ReasonCode.MASTER_DATA_CHANGED, detail=str(error))
-            return replace(self.result, outcome=Outcome.UNCERTAIN, reasons=(meanwhile,))
+            return self.result.left_open(meanwhile)
         if self.confirms:
             document.mark_confirmed(now)
             document.confirm_space(now)
@@ -247,9 +214,7 @@ class MetadataResult:
         if self.space is not None and self.space != document.space_id:
             stays = await _judged_move(uow, document, self.space, now)
             if stays is not None:
-                return replace(
-                    self.result, outcome=Outcome.UNCERTAIN, reasons=(*self.result.reasons, stays)
-                )
+                return self.result.left_open(*self.result.reasons, stays)
         return self.result
 
 
@@ -270,18 +235,6 @@ async def _judged_move(
         return because(ReasonCode.SPACE_CHANGED_MEANWHILE)
     document.move_to(target, now)
     return None
-
-
-class NodeExecutor(Protocol):
-    """Does the work of one pipeline node (OCR, parsing, classification, ...).
-
-    Runs outside any transaction and may take long. Returns what the node decided, or a result
-    to complete when it is stored; raising an exception counts as a failed attempt and is
-    retried, except UnprocessableDocumentError, which fails the node at once, and
-    NodeUnavailableError, whose fallback ends the node after the last attempt.
-    """
-
-    async def run(self, document: Document) -> NodeResult | DeferredResult: ...
 
 
 @dataclass(frozen=True)
@@ -305,14 +258,32 @@ class IncomingFile:
         return cls(path=path, sha256=Sha256(digest.hexdigest()), size=size)
 
 
+@dataclass(frozen=True, kw_only=True)
+class _Receipt:
+    """A file that comes in as a document (`PipelineService.receive`). `space`: where it goes,
+    `chosen` by the person (through the API token `via`; rules leave it then) or not; `received`:
+    when it came in, if not now (taken over from the source system)."""
+
+    actor: Actor
+    uploader: UserId
+    space: SpaceId
+    chosen: bool
+    file: IncomingFile
+    filename: str
+    media_type: str
+    channel: Channel
+    result: NodeResult
+    started: datetime
+    received: datetime | None
+    via: ViaToken | None
+    also: AlsoReceived | None
+
+
 class PipelineService:
     job_kinds = (
         NODE_JOB,
         CATCH_UP_JOB,
-        REPARSE_JOB,
-        FACTS_JOB,
-        RELATE_JOB,
-        REJUDGE_JOB,
+        *AsideJobs.job_kinds,
     )
     """The kinds of jobs `run_next_job` runs."""
 
@@ -366,6 +337,22 @@ class PipelineService:
         self._poor_reading = poor_reading
         self._facts = facts
         self._zone = zone
+        self._aside = AsideJobs(
+            uow,
+            clock,
+            self._jobs,
+            retry,
+            self._executors,
+            facts=facts,
+            suggest_contact=suggest_contact,
+            pipeline_version=pipeline_version,
+            zone=zone,
+        )
+        self._handlers = {
+            NODE_JOB: self._run_node,
+            CATCH_UP_JOB: self._run_node,
+            **self._aside.handlers,
+        }
 
     @property
     def vision(self) -> VisionModel | None:
@@ -418,7 +405,7 @@ class PipelineService:
         """
         started = self._clock.now()
         sha256 = file.sha256
-        media_type = media_types.of_upload(await asyncio.to_thread(_head, file.path))
+        media_type = await media_type_of(file.path)
         async with self._uow() as uow:
             uploader = await self._uploader(uow, actor, uploaded_by, channel, imported)
             target = await self._target_space(uow, actor, uploader, space, sha256)
@@ -426,35 +413,32 @@ class PipelineService:
                 await _check_imported(uow, imported)
                 if imported.created_at is not None:
                     received_at(imported.created_at, started)  # before anything is stored
-        key = original_key(sha256)
-        stored = not await self._store.exists(key)
-        if stored:
-            await self._store.upload(key, file.path, content_type=media_type)
-
         output: JsonObject = {"sha256": sha256.hex, "size": file.size, "media_type": media_type}
         if uploader != actor.id:
             output["uploaded_by"] = str(actor.id)
         if imported is not None:
             output[IMPORTED] = imported.to_json()
         result = NodeResult(outcome=Outcome.OK, output=output)
-        try:
+        receipt = _Receipt(
+            actor=actor,
+            uploader=uploader,
+            space=target,
+            chosen=space is not None,
+            file=file,
+            filename=filename,
+            media_type=media_type,
+            channel=channel,
+            result=result,
+            started=started,
+            received=None if imported is None else imported.created_at,
+            via=via,
+            also=also,
+        )
+        async with storing_originals(self._uow, self._store) as originals:
+            if not await self._store.exists(original_key(sha256)):
+                await originals.put(sha256, file.path, media_type)
             try:
-                return await self._create(
-                    actor,
-                    uploader,
-                    target,
-                    sha256,
-                    file.path,
-                    filename,
-                    media_type,
-                    channel,
-                    result,
-                    started,
-                    chosen=space is not None,
-                    received=None if imported is None else imported.created_at,
-                    via=via,
-                    also=also,
-                )
+                return await self._create(receipt, originals)
             except ConflictError:
                 # The same file arrived twice at the same moment; the other upload won.
                 async with self._uow() as uow:
@@ -462,59 +446,35 @@ class PipelineService:
                 if error is None:
                     raise
                 raise error from None
-        except BaseException:
-            # As a new version's: the original stored for this upload goes if no document names
-            # it; out of the unit of work, whose lock of the key the removal takes.
-            if stored:
-                await asyncio.shield(remove_unnamed(self._uow, self._store, [sha256]))
-            raise
 
-    async def _create(
-        self,
-        actor: Actor,
-        uploader: UserId,
-        target: SpaceId,
-        sha256: Sha256,
-        path: Path,
-        filename: str,
-        media_type: str,
-        channel: Channel,
-        result: NodeResult,
-        started: datetime,
-        *,
-        chosen: bool,
-        received: datetime | None = None,
-        via: ViaToken | None = None,
-        also: AlsoReceived | None = None,
-    ) -> Document:
-        """`chosen`: the person chose the space (through the API token `via`); rules leave it.
-        `received`: when it came in, if not now (taken over from the source system). `also`: as
-        in `receive`."""
+    async def _create(self, receipt: _Receipt, originals: Originals) -> Document:
+        """The document of `receipt`, stored."""
         now = self._clock.now()
+        actor, sha256, result = receipt.actor, receipt.file.sha256, receipt.result
         key = original_key(sha256)
         async with self._uow() as uow:
             # The removal of a deleted document's files may have taken the original meanwhile;
             # under the lock of its key, store it again if so.
             await uow.lock(key)
             if not await self._store.exists(key):
-                await self._store.upload(key, path, content_type=media_type)
+                await originals.put(sha256, receipt.file.path, receipt.media_type)
             # Rights and duplicates are checked again, after the file was stored.
-            await self._target_space(uow, actor, uploader, target, sha256)
+            await self._target_space(uow, actor, receipt.uploader, receipt.space, sha256)
             # A file in the trash comes in red, held before any model reads it (`trash.holds`).
             held = await trash_twin(uow, await load_actor(uow, actor), sha256)
             if held is not None:
                 result = NodeResult(outcome=Outcome.FAILED, output=result.output, reasons=(held,))
             document = Document.receive(
-                uploaded_by=uploader,
-                space_id=target,
+                uploaded_by=receipt.uploader,
+                space_id=receipt.space,
                 sha256=sha256,
-                original_filename=filename,
-                media_type=media_type,
+                original_filename=receipt.filename,
+                media_type=receipt.media_type,
                 result=result,
                 now=now,
-                channel=channel,
-                received=received,
-                space_chosen=chosen,
+                channel=receipt.channel,
+                received=receipt.received,
+                space_chosen=receipt.chosen,
             )
             await store_received(
                 uow,
@@ -522,13 +482,13 @@ class PipelineService:
                 first_version(document, now),
                 result,
                 pipeline_version=self._version,
-                started=started,
+                started=receipt.started,
                 now=now,
-                chooser=actor.id if chosen else None,
-                via=via,
+                chooser=actor.id if receipt.chosen else None,
+                via=receipt.via,
             )
-            if also is not None:
-                await also(uow, document)
+            if receipt.also is not None:
+                await receipt.also(uow, document)
             await uow.commit()
         return document
 
@@ -612,19 +572,15 @@ class PipelineService:
             held = ProcessingHistory(await uow.processing_log.list_for(id)).latest(Node.RECEIVE)
             document.take_in(now)
             await uow.processing_log.append(
-                NodeRun(
-                    document_id=document.id,
+                NodeRun.beside(
+                    document.id,
+                    document.processing.run,
                     node=Node.RECEIVE,
-                    run=document.processing.run,
-                    result=NodeResult(
-                        outcome=Outcome.OK,
-                        model_version=PERSON,
-                        input={ACTOR: str(user.id)},
-                        output={} if held is None else held.result.output,
-                    ),
-                    pipeline_version=self._version,
-                    started_at=now,
-                    duration=timedelta(0),
+                    model_version=PERSON,
+                    input={ACTOR: str(user.id)},
+                    output={} if held is None else held.result.output,
+                    version=self._version,
+                    now=now,
                 )
             )
             await self._restart(uow, document)
@@ -654,8 +610,7 @@ class PipelineService:
         document), InvalidTransitionError while it is processed."""
         sha256 = file.sha256
         # A mail is no version of a document's original (`VERSION_MEDIA_TYPES`).
-        head = await asyncio.to_thread(_head, file.path)
-        media_type = media_types.of_upload(head, VERSION_MEDIA_TYPES)
+        media_type = await media_type_of(file.path, VERSION_MEDIA_TYPES)
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             document, _ = await controllable_document(uow, user, id, Action.CONTROL_PROCESSING)
@@ -666,40 +621,31 @@ class PipelineService:
                 raise error
         key = original_key(sha256)
         now = self._clock.now()
-        stored = False
-        try:
-            async with self._uow() as uow:
-                await uow.lock(key)
-                # A file there already may be another's (a deleted document's, its files not
-                # removed yet); one this call stores goes again if no version names it.
-                stored = not await self._store.exists(key)
-                if stored:
-                    await self._store.upload(key, file.path, content_type=media_type)
-                # Rights, duplicates and its processing are checked again.
-                user = await load_actor(uow, actor)
-                document, _ = await controllable_document(uow, user, id, Action.CONTROL_PROCESSING)
-                access = await access_to(uow, user, document)
-                if (error := await duplicate_of(uow, user, sha256)) is not None:
-                    raise error
-                stale = await store_new_version(
-                    uow,
-                    document,
-                    sha256,
-                    filename=filename,
-                    media_type=media_type,
-                    kind=VersionKind.REPLACED,
-                    created_by=actor.id,
-                    detail={},
-                    now=now,
-                )
-                await delete_derivatives(self._store, stale)
-                await uow.commit()
-        except BaseException:
-            # Perhaps committed after all (cancelled while the database answered); out of the
-            # unit of work, whose lock of the key the removal takes.
-            if stored:
-                await asyncio.shield(remove_unnamed(self._uow, self._store, [sha256]))
-            raise
+        async with storing_originals(self._uow, self._store) as originals, self._uow() as uow:
+            await uow.lock(key)
+            # A file there already may be another's (a deleted document's, its files not
+            # removed yet).
+            if not await self._store.exists(key):
+                await originals.put(sha256, file.path, media_type)
+            # Rights, duplicates and its processing are checked again.
+            user = await load_actor(uow, actor)
+            document, _ = await controllable_document(uow, user, id, Action.CONTROL_PROCESSING)
+            access = await access_to(uow, user, document)
+            if (error := await duplicate_of(uow, user, sha256)) is not None:
+                raise error
+            stale = await store_new_version(
+                uow,
+                document,
+                sha256,
+                filename=filename,
+                media_type=media_type,
+                kind=VersionKind.REPLACED,
+                created_by=actor.id,
+                detail={},
+                now=now,
+            )
+            await delete_derivatives(self._store, stale)
+            await uow.commit()
         return DocumentView(document, access)
 
     async def read_with_vision(self, actor: Actor, id: DocumentId) -> DocumentView:
@@ -975,12 +921,8 @@ class PipelineService:
         return True
 
     async def _restart(self, uow: UnitOfWork, document: Document) -> None:
-        """Store the document's new run: the tasks of the runs before end (a late answer is
-        refused)."""
-        await cancel_tasks(uow, document.id, self._clock.now())
-        await uow.documents.update(document)
-        await enqueue_nodes(uow, document, document.processing.due(), self._clock.now())
-        await uow.outbox.add(document.pull_events())
+        """Store the document with its new run (`_intake.start_run`)."""
+        await start_run(uow, document, self._clock.now())
         await uow.commit()
 
     async def catch_up(self, node: Node) -> int:
@@ -1035,7 +977,7 @@ class PipelineService:
 
         def reparse(document: Document) -> tuple[JsonObject, str] | None:
             run = document.processing.run
-            if not _reparsable(document, run):
+            if not reparsable(document, run):
                 return None
             return NodeJob(document.id, Node.PARSE, run).to_json(), f"{document.id}:{run}:reparse"
 
@@ -1051,9 +993,7 @@ class PipelineService:
 
         def facts(document: Document) -> tuple[JsonObject, str] | None:
             processing = document.processing
-            if processing.status is ProcessingStatus.PROCESSING:
-                return None
-            if processing.outcome(Node.PARSE) not in (Outcome.OK, Outcome.UNCERTAIN):
+            if processing.status is ProcessingStatus.PROCESSING or not processing.has_text:
                 return None
             return document_payload(document.id), f"{document.id}:facts"
 
@@ -1114,24 +1054,15 @@ class PipelineService:
         return await self._jobs.run_next(self.job_kinds, self._lease, self._run_claimed)
 
     async def _run_claimed(self, job: Job) -> None:
-        if job.kind == FACTS_JOB:
-            await self._read_facts(job)
-            return
-        if job.kind == RELATE_JOB:
-            await self._relate_aside(job)
-            return
-        if job.kind == REJUDGE_JOB:
-            await self._rejudge(job)
-            return
+        await self._handlers[job.kind](job)
+
+    async def _run_node(self, job: Job) -> None:
         try:
             target = NodeJob.from_json(job.payload)
         except (KeyError, TypeError, ValueError) as error:
             await self._jobs.invalid(job, error)
             return
         document_id, node, run = target.document_id, target.node, target.run
-        if job.kind == REPARSE_JOB:
-            await self._reparse(job, document_id, run)
-            return
         started = self._clock.now()
         if job.kind == CATCH_UP_JOB:
             document = await self._skipped(document_id, node, run)
@@ -1144,12 +1075,12 @@ class PipelineService:
             exhausted = because(
                 ReasonCode.NODE_ATTEMPTS_EXHAUSTED, attempts=self._retry.max_attempts
             )
-            await self._record(job, document_id, node, run, _failed(exhausted), started)
+            await self._record(job, document_id, node, run, failed(exhausted), started)
             return
         try:
             outcome: NodeResult | DeferredResult = await self._executors[node].run(document)
         except UnprocessableDocumentError as error:
-            outcome = _failed(error.reason)
+            outcome = failed(error.reason)
         except NodeUnavailableError as error:
             retry_at = self._retry.next_run(job.tries, self._clock.now())
             log.warning(
@@ -1172,7 +1103,7 @@ class PipelineService:
                 exc_info=True,
             )
             if retry_at is None:
-                await self._record(job, document_id, node, run, _failed(crashed), started)
+                await self._record(job, document_id, node, run, failed(crashed), started)
                 return
             await self._defer(job, document_id, node, run, retry_at, reason)
             return
@@ -1208,175 +1139,6 @@ class PipelineService:
 
         await self._jobs.storing(job, defer)
 
-    async def _read_facts(self, job: Job) -> None:
-        """Read a document's facts outside processing and keep what they apply (the
-        identifiers it shows); the result itself is not recorded. An attempt that raises runs
-        again later, like a node."""
-        try:
-            document_id = payload_document(job.payload)
-        except (KeyError, ValueError) as error:
-            await self._jobs.invalid(job, error)
-            return
-        async with self._uow() as uow:
-            document = await uow.documents.find(document_id)
-        if document is None or self._facts is None:
-            await self._jobs.end(job)
-            return
-        try:
-            outcome = await self._facts.run(document)
-        except Exception as error:
-            await self._failed_aside(job, "reading the facts failed", document_id, error)
-            return
-        if isinstance(outcome, NodeResult):
-            await self._jobs.end(job)
-            return
-
-        async def apply(uow: UnitOfWork) -> None:
-            current = await uow.documents.find(document_id)
-            if current is not None:
-                now = self._clock.now()
-                await outcome.apply(uow, current, now)
-                # Its facts changed outside processing: the search index takes them in.
-                updated = DocumentUpdated(document_id=document_id, occurred_at=now, fields=(FACTS,))
-                await uow.outbox.add([updated])
-
-        await self._jobs.end(job, also=apply)
-
-    async def _relate_aside(self, job: Job) -> None:
-        """Find a document's relations outside processing (`relating.RELATE_JOB`); nothing is
-        recorded in its log. An attempt that raises runs again later, like a node."""
-        try:
-            document_id = payload_document(job.payload)
-        except (KeyError, ValueError) as error:
-            await self._jobs.invalid(job, error)
-            return
-
-        async def store() -> None:
-            async with self._uow() as uow:
-                await uow.lock(RELATIONS_LOCK)
-                document = await uow.documents.find(document_id)
-                now = self._clock.now()
-                related = (
-                    None if document is None else await relate(uow, document, now, zone=self._zone)
-                )
-                # The run over the stock (`relate`, `QUIET`) raises no events.
-                if related is not None and job.payload.get(QUIET) is not True:
-                    await uow.outbox.add(relation_events(related.changed, now))
-                result: JsonObject = (
-                    {}
-                    if related is None
-                    else {"relations": len(related.made), "dropped": len(related.dropped)}
-                )
-                await uow.jobs.complete(job, now=now, result=result)
-                await uow.commit()
-
-        # A conflict is a lost claim only if another worker owns the job now; else (a deadlock,
-        # a row changed meanwhile) it is tried again.
-        try:
-            await self._jobs.storing(job, store)
-        except Exception as error:
-            await self._failed_aside(job, "finding the relations failed", document_id, error)
-
-    async def _rejudge(self, job: Job) -> None:
-        """Judge again the documents waiting for a person whose open check proposed one of the
-        job's names that its contact or type still carries, or whose open check of the contact
-        stands beside a fact that is one of the job's identifiers the contact still has
-        (`_rejudge.REJUDGE_JOB`), each in a transaction of its own; the job reports how many.
-        One that is gone has nothing to judge again. An attempt that raises runs again later,
-        like a node; what it judged again meanwhile is not waiting any more."""
-        try:
-            target = RejudgeJob.from_json(job.payload)
-        except (KeyError, TypeError, ValueError) as error:
-            await self._jobs.invalid(job, error)
-            return
-        again = 0
-        try:
-            names, held = await self._carried(target)
-            if names or held:
-                async for page in document_pages(self._uow, WAITING):
-                    showing = await self._showing(page, held)
-                    for document in page:
-                        if document.id == target.spared:
-                            continue
-                        shown = document.id in showing
-
-                        def wanted(check: FieldCheck, shown: bool = shown) -> bool:
-                            return check.field == target.field and (
-                                shown
-                                or names_it(check, names, suggest_contact=self._suggest_contact)
-                            )
-
-                        if await self._judge_again(document.id, target, wanted):
-                            again += 1
-        except Exception as error:
-            await self._jobs.failed(
-                job, error, self._retry, "judging again failed", id=str(target.id)
-            )
-            return
-        await self._jobs.end(job, result={"judged_again": again})
-
-    async def _carried(self, target: RejudgeJob) -> tuple[list[str], list[Identifier]]:
-        """The job's names the contact or type of `target` still carries, and the job's
-        identifiers the contact still has and that count; none if it is gone."""
-        async with self._uow() as uow:
-            if target.field == CONTACT:
-                contact = await uow.contacts.find(ContactId(target.id))
-                if contact is None:
-                    return [], []
-                return target.still(contact.names()), target.held(contact.identifiers)
-            kind = await uow.document_types.find(DocumentTypeId(target.id))
-            return ([] if kind is None else target.still([kind.name])), []
-
-    async def _showing(
-        self, page: Sequence[Document], held: Sequence[Identifier]
-    ) -> set[DocumentId]:
-        """The documents of `page` whose facts hold one of `held` (`_rejudge.shows`); all
-        facts of the page at once."""
-        if not held:
-            return set()
-        async with self._uow() as uow:
-            facts = await uow.document_facts.of_documents([item.id for item in page])
-        return {id for id, kept in facts.items() if shows(kept, held)}
-
-    async def _judge_again(
-        self, id: DocumentId, target: RejudgeJob, wanted: Callable[[FieldCheck], bool]
-    ) -> bool:
-        """Process the document again from the judge if it still waits for a person (its
-        metadata nobody's, not being processed) and an open check of the judge is `wanted`
-        (one that proposed a name now known, or that an identifier now known may decide);
-        whether it was. The run begins with an entry that names `target`: it carries on the
-        run before it (`_rejudge.rejudged`)."""
-
-        async def attempt() -> bool:
-            async with self._uow() as uow:
-                document = await uow.documents.find(id)
-                if document is None or document.confirmed_at is not None:
-                    return False
-                if document.processing.status not in (
-                    ProcessingStatus.REVIEW,
-                    ProcessingStatus.FAILED,
-                ):
-                    return False
-                log = await uow.processing_log.list_for(id)
-                if not any(
-                    wanted(check)
-                    for item in open_nodes(document, log)
-                    if item.node is Node.JUDGE
-                    for check in item.fields
-                ):
-                    return False
-                now = self._clock.now()
-                try:
-                    document.reprocess_from(Node.JUDGE, now)
-                except InvalidTransitionError:
-                    return False
-                run = document.processing.run
-                await self._log(uow, id, Node.JUDGE, run, rejudge_entry(target), now, now)
-                await self._restart(uow, document)
-                return True
-
-        return await retrying(attempt, attempts=STORE_ATTEMPTS, backoff=True)
-
     async def request_relations(self) -> int:
         """Queue finding the relations of every document that is not being processed (the
         command `relate`): for documents from before the node `relate`, and after a relation
@@ -1389,50 +1151,6 @@ class PipelineService:
             return document_payload(document.id) | {QUIET: True}, f"{document.id}:relate"
 
         return await self._queue_each(RELATE_JOB, relations)
-
-    async def _reparse(self, job: Job, document_id: DocumentId, run: int) -> None:
-        """Read a document's text again (`reparse`) and record the reading beside processing.
-        An attempt that raises runs again later, like a node; the reading of a document that
-        was changed meanwhile is recorded again."""
-        async with self._uow() as uow:
-            document = await uow.documents.find(document_id)
-        if document is None or not _reparsable(document, run):
-            await self._jobs.end(job)
-            return
-        started = self._clock.now()
-        try:
-            outcome = await self._executors[Node.PARSE].run(document)
-        except UnprocessableDocumentError as error:
-            outcome = _failed(error.reason)
-        except Exception as error:
-            await self._failed_aside(job, "reading the text again failed", document_id, error)
-            return
-        assert isinstance(outcome, NodeResult), "parsing applies nothing"
-        result = replace(outcome, input={**outcome.input, "reparse": True})
-
-        async def record() -> None:
-            now = self._clock.now()
-            async with self._uow() as uow:
-                document = await uow.documents.find(document_id)
-                if document is not None and _reparsable(document, run):
-                    document.text_read_again(run, result.outcome, now)
-                    await uow.documents.update(document)
-                    await self._log(uow, document.id, Node.PARSE, run, result, started, now)
-                    await uow.outbox.add(document.pull_events())
-                if result.outcome is Outcome.FAILED:
-                    await uow.jobs.fail(job, now=now, error=result.reason or "failed")
-                else:
-                    await uow.jobs.complete(job, now=now)
-                await uow.commit()
-
-        await self._jobs.storing(job, record)
-
-    async def _failed_aside(
-        self, job: Job, message: str, document_id: DocumentId, error: Exception
-    ) -> None:
-        """An attempt of a job beside processing (facts, reading again) raised: it runs again
-        later, like a node, and is given up after as many attempts."""
-        await self._jobs.failed(job, error, self._retry, message, document_id=str(document_id))
 
     async def _skipped(self, document_id: DocumentId, node: Node, run: int) -> Document | None:
         """The document, if its `node` is still to catch up on; None if the job is stale."""
@@ -1567,16 +1285,8 @@ class PipelineService:
         started: datetime,
         now: datetime,
     ) -> None:
-        await uow.processing_log.append(
-            NodeRun(
-                document_id=document,
-                node=node,
-                run=run,
-                result=result,
-                pipeline_version=self._version,
-                started_at=started,
-                duration=now - started,
-            )
+        await log_run(
+            uow, document, node, run, result, version=self._version, started=started, now=now
         )
 
 
@@ -1593,23 +1303,3 @@ async def _check_imported(uow: UnitOfWork, imported: ImportedMetadata) -> None:
         checked_fields(changes, await field_definitions(uow), imported.document_type_id)
     except NotFoundError as error:
         raise ValidationError(f"metadata: {error}") from None
-
-
-def _failed(reason: Reason) -> NodeResult:
-    return NodeResult(outcome=Outcome.FAILED, reasons=(reason,))
-
-
-def _head(path: Path) -> bytes:
-    with path.open("rb") as file:
-        return file.read(media_types.SNIFF_SIZE)
-
-
-def _reparsable(document: Document, run: int) -> bool:
-    """Whether the document's text can be read again in `run`: it is its current run, the text
-    was read in it, and the document is not being processed."""
-    processing = document.processing
-    return (
-        processing.run == run
-        and processing.status is not ProcessingStatus.PROCESSING
-        and processing.nodes[Node.PARSE].status is NodeStatus.DONE
-    )

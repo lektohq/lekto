@@ -14,6 +14,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from enum import StrEnum
 from urllib.parse import urlsplit
+from uuid import UUID
 
 from lekto.core.domain.encoding import from_base64url
 from lekto.core.domain.errors import ValidationError
@@ -37,6 +38,8 @@ MAX_DEVICES = 20
 
 LOCALES = ("de", "en")
 """The languages of the web UI, and so of its notifications."""
+DEFAULT_LOCALE = "en"
+"""The language of a device that asks for none of them."""
 
 MAX_ENDPOINT = 2000
 MAX_DEVICE_NAME = 100
@@ -80,7 +83,7 @@ class PushDevice:
     auth: str
     name: str
     created_at: datetime
-    locale: str = "en"
+    locale: str = DEFAULT_LOCALE
     last_success_at: datetime | None = None
     failures: int = 0
     api_token_id: ApiTokenId | None = None
@@ -90,7 +93,7 @@ class PushDevice:
         self.name = require_name(self.name, "device name", max_length=MAX_DEVICE_NAME)
         self.created_at = require_utc(self.created_at, "created_at")
         if self.locale not in LOCALES:
-            self.locale = "en"
+            self.locale = DEFAULT_LOCALE
         if len(self.endpoint) > MAX_ENDPOINT or push_service_of(self.endpoint) is None:
             raise ValidationError(because(ReasonCode.PUSH_ENDPOINT_REFUSED))
         public = _key(self.p256dh, 65)
@@ -122,6 +125,38 @@ class PushKind(StrEnum):
     JOB_FAILED = "job_failed"
     RULE = "rule"  # a rule notifies the person (`rules.Notify`), in its own words
     PROPOSALS = "proposals"  # a name was proposed that the person may create
+
+
+class PushParam(StrEnum):
+    """What a notification says besides its kind, by the names the service worker reads
+    (`web/src/lib/push-text.ts`); a proposal's: `proposals.PROPOSAL_KIND` and those beside it."""
+
+    COUNT = "count"  # the documents it is about
+    NEW = "new"  # those of them that came since the last one
+    DOCUMENTS = "documents"  # those a proposal holds
+    TITLES = "titles"
+    RULE = "rule"  # the rule's name
+    TITLE = "title"  # as the rule wrote it, as `TEXT`
+    TEXT = "text"
+    NAME = "name"  # of the mailbox, the intake folder or the webhook
+    FILE = "file"  # the file that could not be read
+
+
+SUBJECT_KEYS: Mapping[PushKind, str] = {
+    PushKind.MAILBOX_FAILED: "mailbox_id",
+    PushKind.FOLDER_FAILED: "folder_id",
+    PushKind.WEBHOOK_DISABLED: "webhook_id",
+}
+"""Key of the id in the params of a notification about one thing."""
+
+WAITING_TAG = "lekto-waiting"
+"""Tag of the notification that says what waits; the app closes it by this one
+(`web/src/lib/push-device.ts`)."""
+
+
+def subject_params(kind: PushKind, id: UUID, name: str) -> JsonObject:
+    """The params of a notification of `kind` about one thing: its id and its name."""
+    return {SUBJECT_KEYS[kind]: str(id), PushParam.NAME: name}
 
 
 @dataclass(frozen=True, kw_only=True)

@@ -7,7 +7,7 @@
 	import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
 	import { readNumber, shownNumber } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { isMoney, isPeriod } from '#lib/fields.ts';
+	import { DEFAULT_CURRENCY, isMoney, isPeriod } from '#lib/fields.ts';
 	import PeriodInput from '#lib/components/PeriodInput.svelte';
 	import { LIMITS, type DateNode, type DateSample, type Value } from '#lib/rules/model.ts';
 	import DateInput from '#lib/components/DateInput.svelte';
@@ -70,7 +70,7 @@
 	const dateField = $derived(
 		(type === 'date' || type === 'period') && (text === '' || /^\d{4}-\d{2}-\d{2}$/.test(text))
 	);
-	const money = $derived(isMoney(value) ? value : { amount: '', currency: 'EUR' });
+	const money = $derived(isMoney(value) ? value : { amount: '', currency: DEFAULT_CURRENCY });
 	const choices = $derived([
 		{ value: '', label: m.rule_choose() },
 		...(field?.choices ?? []).map((choice) => ({ value: choice, label: choice })),

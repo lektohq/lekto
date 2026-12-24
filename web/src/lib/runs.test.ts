@@ -13,7 +13,8 @@ import {
 	startedAgain,
 	stateOf
 } from './runs.ts';
-import { graphOf, logEntry } from '#lib/testing/pipeline.ts';
+import { processingOf } from '#lib/testing/documents.ts';
+import { graphOf, logEntry, nodeState } from '#lib/testing/pipeline.ts';
 
 type LogEntry = components['schemas']['LogEntry'];
 
@@ -170,27 +171,23 @@ describe('runTokens', () => {
 });
 
 describe('glance', () => {
-	const processing = (status: Processing['status'], run: number): Processing => ({
-		status,
-		run,
-		vision: false,
-		nodes: [
-			{
-				node: 'receive',
-				status: 'done',
-				outcome: 'ok',
-				started_at: '2026-10-14T08:49:01Z',
-				finished_at: '2026-10-14T08:49:02Z'
-			},
-			{
-				node: 'ocr',
-				status: status === 'processing' ? 'running' : 'done',
-				outcome: status === 'processing' ? null : 'ok',
-				started_at: '2026-10-14T08:49:02Z',
-				finished_at: status === 'processing' ? null : '2026-10-14T08:49:30Z'
-			}
-		]
-	});
+	const processing = (status: Processing['status'], run: number): Processing =>
+		processingOf({
+			status,
+			run,
+			nodes: [
+				nodeState('receive', 'ok', 'done', {
+					started_at: '2026-10-14T08:49:01Z',
+					finished_at: '2026-10-14T08:49:02Z'
+				}),
+				status === 'processing'
+					? nodeState('ocr', null, 'running', { started_at: '2026-10-14T08:49:02Z' })
+					: nodeState('ocr', 'ok', 'done', {
+							started_at: '2026-10-14T08:49:02Z',
+							finished_at: '2026-10-14T08:49:30Z'
+						})
+			]
+		});
 
 	it('reads a past run from the log and the current one from its state', () => {
 		const past = glance(LOG, GRAPH, processing('review', 2), 1);

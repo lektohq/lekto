@@ -5,6 +5,7 @@
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
+import { STORED, store, stored } from '#lib/stored.ts';
 
 /** The tables that offer a choice of page size. */
 export type PagedTable =
@@ -43,28 +44,13 @@ export const DEFAULT_PAGE_SIZES: Record<PagedTable, number> = {
 	fields: 25
 };
 
-function key(table: PagedTable): string {
-	return `lekto.page-size.${table}`;
-}
-
 /** The size this browser last chose for `table`, else the default. */
 export function rememberedPageSize(table: PagedTable): number {
-	let found: string | null = null;
-	try {
-		found = globalThis.localStorage?.getItem(key(table)) ?? null;
-	} catch {
-		// Not readable: the default holds.
-	}
-	const size = Number(found);
+	const size = Number(stored(STORED.pageSize(table)));
 	return PAGE_SIZES[table].includes(size) ? size : DEFAULT_PAGE_SIZES[table];
 }
 
 /** Remember `size` for `table`; the default is forgotten rather than stored. */
 export function rememberPageSize(table: PagedTable, size: number): void {
-	try {
-		if (size === DEFAULT_PAGE_SIZES[table]) globalThis.localStorage?.removeItem(key(table));
-		else globalThis.localStorage?.setItem(key(table), String(size));
-	} catch {
-		// Not remembered: the default holds next time.
-	}
+	store(STORED.pageSize(table), size === DEFAULT_PAGE_SIZES[table] ? null : String(size));
 }

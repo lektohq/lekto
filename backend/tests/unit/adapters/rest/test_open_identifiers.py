@@ -7,7 +7,7 @@ import json
 import pytest
 
 from lekto.adapters.inbound.rest import PREFIX
-from lekto.adapters.outbound.memory.unit_of_work import MemoryContactRepository
+from lekto.adapters.outbound.memory.master_data import MemoryContactRepository
 from lekto.core.domain.document_facts import DocumentFact, FactOrigin
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource
 from lekto.core.domain.labels import grid_layout
@@ -29,7 +29,7 @@ TEXT = "Kundennummer 12345678, service@stadtwerke-nord.example"
 
 async def seeded(api: Api, owner: User | None = None) -> Contact:
     owner = owner or await api.user()
-    contact = Contact.create(name="Stadtwerke", now=builders.NOW)
+    contact = builders.contact("Stadtwerke")
     contact.set_learned([Identifier(*CUSTOMER, IdentifierSource.LEARNED)])
     async with api.container.unit_of_work() as uow:
         await uow.contacts.add(contact)
@@ -182,9 +182,7 @@ async def test_a_reference_opens_only_for_a_value_found_elsewhere(api: Api) -> N
     site = Identifier(IdentifierKind.EMAIL_DOMAIN, "muster-werke.example")
     iban = Identifier.parse(IdentifierKind.IBAN, "DE21123456780000012345")
     async with api.container.unit_of_work() as uow:
-        await uow.contacts.add(
-            Contact.create(name="Muster Werke", now=builders.NOW, identifiers=[site])
-        )
+        await uow.contacts.add(builders.contact("Muster Werke", identifiers=[site]))
         await uow.profiles.add(Profile(id=john.id, identifiers=[iban]))
         await uow.commit()
     refs = f"{PREFIX}/identifiers/refs"
@@ -218,9 +216,7 @@ async def test_a_reference_is_checked_once_without_reading_every_contact(
     user = await api.user()
     number = Identifier(IdentifierKind.CUSTOMER_NUMBER, "12345")
     async with api.container.unit_of_work() as uow:
-        await uow.contacts.add(
-            Contact.create(name="Muster Werke", now=builders.NOW, identifiers=[number])
-        )
+        await uow.contacts.add(builders.contact("Muster Werke", identifiers=[number]))
         await uow.commit()
 
     async def every_contact(self: object) -> list[Contact]:
@@ -383,9 +379,7 @@ async def test_a_value_a_document_lacks_is_named_only_to_who_finds_it_elsewhere(
     assert value not in refused.text
     number = Identifier(IdentifierKind.CUSTOMER_NUMBER, value)
     async with api.container.unit_of_work() as uow:
-        await uow.contacts.add(
-            Contact.create(name="Muster Werke", now=builders.NOW, identifiers=[number])
-        )
+        await uow.contacts.add(builders.contact("Muster Werke", identifiers=[number]))
         await uow.commit()
     missing = await api.client.get(url, headers=auth(owner))
     assert (missing.status_code, missing.json()["reason"]["code"]) == (404, "fact_not_found")

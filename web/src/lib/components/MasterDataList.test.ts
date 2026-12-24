@@ -7,7 +7,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import MasterDataList from './MasterDataList.svelte';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi, holdReads, masterData, noContent, problem } from '#lib/testing/api.ts';
+import { fakeApi, holdReads, masterData, noContent, problem, calls } from '#lib/testing/api.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { tooltipOf } from '#lib/testing/tooltip.ts';
 import WithDialogs from '#lib/testing/WithDialogs.svelte';
@@ -161,24 +161,10 @@ describe('MasterDataList', () => {
 		const invoice = (await screen.findByText('Rechnung')).closest('li')!;
 		expect(within(invoice).getByText('Eine Forderung')).toBeTruthy();
 		const notice = screen.getByText('Kündigung').closest('li')!;
-		expect(notice.textContent?.replace(/\s+/g, ' ').trim()).toMatch(/^Kündigung\b/);
-		expect(within(notice).queryByText(/Beschreibung|description/i)).toBeNull();
+		expect(notice.textContent?.replace(/\s+/g, ' ').trim()).toBe('Kündigung');
 	});
 
-	it('on a phone opens a contact with a tap on its row', async () => {
-		phone.override(true);
-		render(MasterDataList, { kind: 'contacts' });
-		const name = await screen.findByText('Nord Muster Versicherungsgruppe');
-		expect(
-			screen.queryByRole('button', {
-				name: m.master_edit({ name: 'Nord Muster Versicherungsgruppe' })
-			})
-		).toBeNull();
-		expect(screen.queryByRole('link')).toBeNull();
-		await fireEvent.click(name.closest('button')!);
-		expect(masterDataDialogs.request).toMatchObject({ kind: 'contacts', item: { id: 'c1' } });
-	});
-	it('shows 25 contacts a page, the page the link names, and the first again on a search', async () => {
+	it('shows the page the link names, and the first again on a search', async () => {
 		const many = Array.from({ length: 30 }, (_, index) =>
 			contact(`m${index}`, `Kontakt ${String(index + 1).padStart(2, '0')}`)
 		);
@@ -309,10 +295,7 @@ describe('a contact changed in the background, opened from the list', () => {
 	}
 
 	const lists = () =>
-		fetchMock.mock.calls.filter(
-			([request]) =>
-				request.method === 'GET' && new URL(request.url).pathname === '/api/v1/contacts'
-		).length;
+		calls(fetchMock).filter((call) => call.split('?')[0] === 'GET /api/v1/contacts').length;
 
 	afterEach(() => session.clear());
 

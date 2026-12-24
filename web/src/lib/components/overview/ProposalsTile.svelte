@@ -2,12 +2,10 @@
 	// Why it is built so: `.knowledge/plans/roles-and-proposals.md`.
 	import MessageSquarePlus from '@lucide/svelte/icons/message-square-plus';
 	import { onMount } from 'svelte';
-	import { BASE } from '#lib/base.ts';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
+	import { masterDataHref } from '#lib/addresses.ts';
 	import Figure from '#lib/components/overview/Figure.svelte';
 	import Tile from '#lib/components/overview/Tile.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
-	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
 	import { describeError } from '#lib/errors.ts';
 	import { events } from '#lib/events.svelte.ts';
 	import { formatNumber } from '#lib/i18n.ts';
@@ -59,14 +57,13 @@
 <Tile
 	title={m.master_proposals()}
 	icon={MessageSquarePlus}
-	href={`${BASE}/admin/master-data?tab=proposals`}
+	href={masterDataHref('proposals')}
 	go={m.overview_proposals_go()}
+	{problem}
+	loading={!counts}
+	onretry={load}
 >
-	{#if problem}
-		<div class="relative z-10"><LoadProblem {problem} onretry={load} /></div>
-	{:else if !counts}
-		<Skeleton class="h-9 w-24" />
-	{:else}
+	{#if counts}
 		<Figure count={total} label={m.overview_proposals_open()} />
 		{#if total > 0}
 			<span class="flex flex-wrap gap-1.5">

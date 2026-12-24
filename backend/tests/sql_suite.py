@@ -8,8 +8,9 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`.
 
 import asyncio
 import logging
+import re
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from itertools import batched
@@ -36,12 +37,11 @@ from lekto.adapters.outbound.sql.migrations.versions import v0095_fewer_fact_kin
 from lekto.adapters.outbound.sql.types import UtcDateTime, json_type
 from lekto.core.domain.bulk import BulkAction, BulkKind, BulkOperation
 from lekto.core.domain.classification import CHECKS, FieldCheck, field_key
-from lekto.core.domain.condition_tree import Group
 from lekto.core.domain.configuration import ConfigurationView
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import ConflictError, ValidationError
 from lekto.core.domain.events import DomainEvent
-from lekto.core.domain.fields import FieldDefinition, FieldType, Money, field_to_json
+from lekto.core.domain.fields import FieldType, Money, field_to_json
 from lekto.core.domain.identifiers import Identifier, IdentifierKind
 from lekto.core.domain.identity import (
     ApiToken,
@@ -63,27 +63,26 @@ from lekto.core.domain.mail_rules import (
     MailRule,
     MailRuleChanges,
 )
-from lekto.core.domain.master_data import Contact
 from lekto.core.domain.periods import Period, local_day
-from lekto.core.domain.pipeline import NODES, Node, NodeResult, NodeRun, Outcome
+from lekto.core.domain.pipeline import NODES, Node, NodeResult, Outcome
 from lekto.core.domain.profiles import Profile
 from lekto.core.domain.proposals import Proposal, ProposalKind, ProposalStatus
 from lekto.core.domain.push import PushPreferences
 from lekto.core.domain.reasons import ReasonCode, because, written
-from lekto.core.domain.relations import Relation, RelationOrigin, RelationState
+from lekto.core.domain.relations import RelationOrigin, RelationState
 from lekto.core.domain.rights import ADMIN_RIGHTS, ROLE_RIGHTS, Actor, TokenRight
 from lekto.core.domain.roles import CustomRole
 from lekto.core.domain.rules import ForceReview, RuleScope
 from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.templates import WEBHOOK_NAMES, TemplateValue, unknown_values
 from lekto.core.domain.users import Role
-from lekto.core.domain.versions import DocumentVersion, VersionKind
 from lekto.core.ports.event_bus import EventBus
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from lekto.core.services.rules.running import provenance
 from lekto.core.services.users import UserService
 from tests import builders
 from tests.builders import HOUR, NOW
+from tests.conditions import all_
 from tests.contracts.event_bus import EventBusFactory, Recorder, publish, received
 from tests.contracts.intake_folders import a_folder
 from tests.contracts.lenses import a_lens
@@ -182,8 +181,8 @@ class SqlAdapterSuite(ServicesOverPersistence):
         self, uow_factory: UnitOfWorkFactory
     ) -> None:
         owner, space = await owner_with_space(uow_factory)
-        number = FieldDefinition.create(name="n", data_type=FieldType.NUMBER, now=NOW)
-        amount = FieldDefinition.create(name="a", data_type=FieldType.AMOUNT, now=NOW)
+        number = builders.field("n", FieldType.NUMBER)
+        amount = builders.field("a", FieldType.AMOUNT)
         precise = Decimal("12345678901234567890.123456789012345678")
         money = Money(Decimal("0.10"), "EUR")
         document = builders.document(owner, space)
@@ -226,7 +225,7 @@ class SqlAdapterSuite(ServicesOverPersistence):
         """Postgres gives `jsonb` back with its keys sorted (`end` before `start`): the rules
         still see the period as the model's value and do not overwrite it."""
         owner, space = await owner_with_space(uow_factory)
-        when = FieldDefinition.create(name="Zeitraum", data_type=FieldType.PERIOD, now=NOW)
+        when = builders.field("Zeitraum", FieldType.PERIOD)
         period = Period.month(2026, 1)
         document = builders.document(owner, space)
         document.apply_changes(DocumentChanges(fields={when.id: period}), {when.id: when}, NOW)
@@ -236,16 +235,12 @@ class SqlAdapterSuite(ServicesOverPersistence):
             confidence=0.9,
             value=field_to_json(period),
         )
-        entry = NodeRun(
-            document_id=document.id,
-            node=Node.FIELDS,
-            run=1,
-            result=NodeResult(
+        entry = builders.node_run(
+            document,
+            Node.FIELDS,
+            NodeResult(
                 outcome=Outcome.OK, model_version="model-1", output={CHECKS: [check.to_json()]}
             ),
-            pipeline_version="0.1.0",
-            started_at=NOW,
-            duration=timedelta(0),
         )
         async with uow_factory() as uow:
             await uow.fields.add(when)
@@ -310,7 +305,7 @@ class SqlAdapterSuite(ServicesOverPersistence):
                     name=name,
                     priority=priority,
                     user_id=person,
-                    conditions=Group(mode="all", items=(condition,)),
+                    conditions=all_(condition),
                     after=(MailStep(MailAction.READ),),
                 ),
                 now=NOW,
@@ -476,8 +471,7 @@ class SqlAdapterSuite(ServicesOverPersistence):
             async with uow_factory() as uow:
                 return await uow.instance.worker_configuration()
 
-        for other in others:
-            assert await kept(other) is None, other
+        assert [other for other in others if await kept(other) is not None] == []
         assert await kept({**view, "time_zone": 1}) is None
         more = await kept({**view, "pid": 7, "settings": [{**setting, "note": "new"}]})
         assert more is not None
@@ -680,22 +674,12 @@ class SqlAdapterSuite(ServicesOverPersistence):
         shared = builders.space(admin, readers=[erika])
         document = builders.processed(admin, shared)
         history = builders.processed(erika, shared)  # uploaded by her
-        version = DocumentVersion(
-            document_id=history.id,
-            number=1,
-            sha256=history.sha256,
-            original_filename="scan.pdf",
-            media_type="application/pdf",
-            kind=VersionKind.RECEIVED,
-            created_at=NOW,
-            created_by=erika.id,
-        )
-        relation = Relation(
-            newer=history.id,
-            older=document.id,
+        version = builders.version(history)
+        relation = builders.relation(
+            history,
+            document,
             origin=RelationOrigin.PERSON,
             state=RelationState.SET,
-            created_at=NOW,
             decided_by=erika.id,
             decided_at=NOW,
         )
@@ -724,7 +708,7 @@ class SqlAdapterSuite(ServicesOverPersistence):
             await uow.proposals.add(proposal)
             await uow.rules.add(rule)
             await uow.rule_applications.add(application(rule, erika))
-            await uow.contacts.add(Contact.create(name="Employer", now=NOW, identifiers=[number]))
+            await uow.contacts.add(builders.contact("Employer", identifiers=[number]))
             await uow.profiles.add(
                 Profile(
                     id=erika.id,
@@ -923,8 +907,8 @@ class MigrationSuite:
         check = {"field": f"attribute:{field}", "outcome": "ok", "reason": "attribute"}
         condition = {"field": "attribute", "op": "is", "value": "x", "attribute_id": field}
         text = {"field": "text", "op": "contains", "value": "attribute"}
-        rows: list[tuple[sa.TableClause | sa.Table, dict[str, Any]]] = [
-            (t.users, {"id": ids["user"], "username": "a", "username_key": "a", "role": "admin"}),
+        rows: list[tuple[sa.TableClause | sa.Table, Mapping[str, Any]]] = [
+            (t.users, _user(ids["user"])),
             (_OLD["drawers"], {"id": ids["space"], "owner_id": ids["user"], "name_key": "d"}),
             (t.document_types, {"id": ids["type"], "name": "Invoice", "name_key": "invoice"}),
             (_OLD["definitions"], {"id": ids["field"], "name": "Due", "name_key": "due"}),
@@ -949,12 +933,9 @@ class MigrationSuite:
                     "output": {"answer": {"attributes": {"a1": "attributes"}}, "fields": [check]},
                 },
             ),
-            (t.rules, {"id": ids["rule"], "scope": "global", "current_version": 1}),
-            (
-                t.rule_versions,
+            *_rule_rows(
+                ids["rule"],
                 {
-                    "rule_id": ids["rule"],
-                    "number": 1,
                     "conditions": {"all": [condition, text], "negate": False},
                     "actions": [
                         {"type": "set_attribute", "attribute_id": field, "value": "x"},
@@ -1025,7 +1006,7 @@ class MigrationSuite:
         ids = {name: new_id() for name in ("user", "space", "document", "webhook")}
         document = str(ids["document"])
         rows: list[tuple[sa.TableClause | sa.Table, dict[str, Any]]] = [
-            (t.users, {"id": ids["user"], "username": "a", "username_key": "a", "role": "admin"}),
+            (t.users, _user(ids["user"])),
             (_OLD["drawers"], {"id": ids["space"], "owner_id": ids["user"], "name_key": "d"}),
             (
                 _before("0009", t.documents),
@@ -1060,15 +1041,12 @@ class MigrationSuite:
             ),
             (
                 t.webhooks,
-                {
-                    "id": ids["webhook"],
-                    "owner_id": ids["user"],
-                    "url": "https://example.org/hook",
-                    "event_types": ["document.step_completed", "document.filed"],
-                    "secret": b"s",
-                    "active": True,
-                    "failed_streak": 0,
-                },
+                _webhook(
+                    ids["webhook"],
+                    ids["user"],
+                    event_types=["document.step_completed", "document.filed"],
+                    secret=b"s",
+                ),
             ),
             (
                 t.webhook_deliveries,
@@ -1120,7 +1098,7 @@ class MigrationSuite:
             "d": ("completed", None, {**rules_ok, "file": "ok"}),
         }
         rows: list[tuple[sa.TableClause | sa.Table, dict[str, Any]]] = [
-            (t.users, {"id": ids["user"], "username": "a", "username_key": "a", "role": "admin"}),
+            (t.users, _user(ids["user"])),
             (_OLD["drawers"], {"id": ids["space"], "owner_id": ids["user"], "name_key": "d"}),
         ]
         for name, (status, current, outcomes) in documents.items():
@@ -1241,7 +1219,7 @@ class MigrationSuite:
         later = NOW + timedelta(minutes=5)
         documents = _before("0014", t.documents)
         rows: list[tuple[sa.TableClause | sa.Table, dict[str, Any]]] = [
-            (t.users, {"id": ids["user"], "username": "a", "username_key": "a", "role": "admin"}),
+            (t.users, _user(ids["user"])),
             (_OLD["drawers"], {"id": ids["space"], "owner_id": ids["user"], "name_key": "d"}),
         ]
         for number, name in enumerate(("inbox", "change", "title", "model")):
@@ -1338,23 +1316,20 @@ class MigrationSuite:
         await migrate(empty_database, "0015")
         ids = {name: new_id() for name in ("user", "space", "done", "parsed", "early")}
 
-        def state(status: str, outcome: str | None = None) -> dict[str, Any]:
-            return {"status": status, "outcome": outcome, "started_at": None, "finished_at": None}
-
-        ok = state("done", "ok")
+        ok = _node("done", "ok")
         before = ("receive", "ocr", "pages", "parse")
         after = ("classify", "extract_fields", "apply_rules", "file")
         graphs = {
             "done": {**dict.fromkeys(before, ok), **dict.fromkeys(after, ok)},
-            "parsed": {**dict.fromkeys(before, ok), **dict.fromkeys(after, state("waiting"))},
+            "parsed": {**dict.fromkeys(before, ok), **dict.fromkeys(after, _node("waiting"))},
             "early": {
                 "receive": ok,
                 "pages": ok,
-                **dict.fromkeys(("ocr", "parse", *after), state("waiting")),
+                **dict.fromkeys(("ocr", "parse", *after), _node("waiting")),
             },
         }
         rows: list[tuple[sa.TableClause | sa.Table, dict[str, Any]]] = [
-            (t.users, {"id": ids["user"], "username": "a", "username_key": "a", "role": "admin"}),
+            (t.users, _user(ids["user"])),
             (_OLD["drawers"], {"id": ids["space"], "owner_id": ids["user"], "name_key": "d"}),
         ]
         for number, (name, graph) in enumerate(graphs.items()):
@@ -1448,7 +1423,7 @@ class MigrationSuite:
             {"type": "add_tags", "tag_ids": []},
         ]
         rows: list[tuple[sa.TableClause | sa.Table, dict[str, Any]]] = [
-            (t.users, {"id": user, "username": "a", "username_key": "a", "role": "admin"}),
+            (t.users, _user(user)),
             (
                 t.field_definitions,
                 {"id": text, "name": "Nr", "name_key": "nr", "data_type": "text"},
@@ -1570,7 +1545,7 @@ class MigrationSuite:
         ids = {name: new_id() for name in ("user", "space", "letter", "invoice")}
         documents = _before("0023", t.documents)
         rows: list[tuple[sa.TableClause | sa.Table, dict[str, Any]]] = [
-            (t.users, {"id": ids["user"], "username": "a", "username_key": "a", "role": "admin"}),
+            (t.users, _user(ids["user"])),
             (_OLD["drawers"], {"id": ids["space"], "owner_id": ids["user"], "name_key": "d"}),
         ]
         for number, (name, title) in enumerate(
@@ -1600,9 +1575,7 @@ class MigrationSuite:
     async def test_drawers_become_spaces_and_back(self, empty_database: Database) -> None:
         """Revision 0024 renames the tables and the names Lekto stores; the rows that refer to
         a document stay, and so does text a person wrote. The downgrade restores all of it."""
-        await migrate(empty_database, "0023")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0023")
         ids = {
             name: new_id()
             for name in ("user", "other", "default", "shared", "document", "type", "rule")
@@ -1657,8 +1630,8 @@ class MigrationSuite:
             ),
         }
         rows: list[tuple[sa.TableClause | sa.Table, dict[str, Any]]] = [
-            (t.users, {"id": ids["user"], "username": "a", "username_key": "a", "role": "admin"}),
-            (t.users, {"id": ids["other"], "username": "b", "username_key": "b", "role": "user"}),
+            (t.users, _user(ids["user"])),
+            (t.users, _user(ids["other"], "b")),
             (_OLD["drawers"], {"id": ids["default"], "owner_id": ids["user"], "name_key": "d"}),
             (
                 _OLD["drawers"],
@@ -1808,10 +1781,8 @@ class MigrationSuite:
             ),
         }
 
-        await downgrade(empty_database, "0023")
+        await start.back()
         assert await stored(old=True) == before
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
 
     async def test_a_template_that_uses_space_stops_revision_0024(
         self, empty_database: Database
@@ -1827,13 +1798,11 @@ class MigrationSuite:
         """Revision 0026 keeps every tag (a document tag, proposed, shown, at the top) and every
         row that refers to one; the downgrade drops the groups and the nesting, and the schema
         is that of 0025 again."""
-        await migrate(empty_database, "0025")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0025")
         ids = {name: new_id() for name in ("user", "space", "first", "second", "tax", "paid")}
         ids |= {name: new_id() for name in ("contact", "type", "group", "type_group", "child")}
         rows: list[tuple[sa.TableClause | sa.Table, dict[str, Any]]] = [
-            (t.users, {"id": ids["user"], "username": "a", "username_key": "a", "role": "admin"}),
+            (t.users, _user(ids["user"])),
             (
                 _before("0026", t.spaces),
                 {"id": ids["space"], "owner_id": ids["user"], "name_key": "d"},
@@ -1891,26 +1860,22 @@ class MigrationSuite:
         with pytest.raises(sa.exc.IntegrityError):
             await _insert(empty_database, [(t.tags, same)])
 
-        await downgrade(empty_database, "0025")
+        await start.back()
         child = (ids["child"], "C", "c", NOW, 1)
         assert await stored(flat) == {
             "tags": sorted([*before["tags"], child]),
             "document_tags": sorted([*before["document_tags"], (ids["second"], ids["child"])]),
         }
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
 
     async def test_topics_come_and_go_with_revision_0027(self, empty_database: Database) -> None:
         """Revision 0027 keeps every document, identifier and the rows that refer to them,
         without a topic; the downgrade drops the topics and the columns again, and the schema is
         that of 0026."""
-        await migrate(empty_database, "0026")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0026")
         ids = {name: new_id() for name in ("user", "space", "first", "second", "tax", "contact")}
         ids |= {name: new_id() for name in ("insurance", "health", "type")}
         rows: list[tuple[sa.TableClause | sa.Table, dict[str, Any]]] = [
-            (t.users, {"id": ids["user"], "username": "a", "username_key": "a", "role": "admin"}),
+            (t.users, _user(ids["user"])),
             (
                 _before("0027", t.spaces),
                 {"id": ids["space"], "owner_id": ids["user"], "name_key": "d"},
@@ -1998,19 +1963,15 @@ class MigrationSuite:
                     .values(topic_id=new_id())
                 )
 
-        await downgrade(empty_database, "0026")
+        await start.back()
         assert await stored() == before
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
 
     async def test_icons_colours_and_logos_come_and_go_with_revision_0028(
         self, empty_database: Database
     ) -> None:
         """Revision 0028 keeps every tag, document type and contact as it is, without icon,
         colour or logo; the downgrade drops them again, and the schema is that of 0027."""
-        await migrate(empty_database, "0027")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0027")
         ids = {name: new_id() for name in ("tag", "topic", "type", "contact", "other")}
         rows: list[tuple[sa.Table, dict[str, Any]]] = [
             (t.tags, {"id": ids["tag"], "name": "Tax", "name_key": "tax"}),
@@ -2073,36 +2034,70 @@ class MigrationSuite:
                 .values(logo_failed_domains="sued.example a.example", logo_failed_at=NOW)
             )
 
-        await downgrade(empty_database, "0027")
+        await start.back()
         assert await stored() == before
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
 
-    async def test_the_indexes_of_revision_0029_come_and_go(self, empty_database: Database) -> None:
-        await migrate(empty_database, "0028")
+    @pytest.mark.parametrize(
+        ("before", "table", "names"),
+        [
+            pytest.param(
+                "0028",
+                "documents",
+                {"ix_documents_lane", "ix_documents_contact_id"},
+                id="0029: the indexes of the lanes and of the contact",
+            ),
+            pytest.param(
+                "0037",
+                "processing_log",
+                {"reasons"},
+                id="0038: the reasons of a log entry with their codes",
+            ),
+            pytest.param(
+                "0038",
+                "rules",
+                {"disabled_reasons"},
+                id="0039: why a rule was disabled automatically",
+            ),
+            pytest.param(
+                "0075",
+                "webhook_deliveries",
+                {"reason"},
+                id="0076: why Lekto did not send a delivery",
+            ),
+            pytest.param(
+                "0081",
+                "webhooks",
+                {"api_token_id"},
+                id="0082: the API token a webhook was created through",
+            ),
+            pytest.param("0087", "tags", {"closed_at"}, id="0088: when a tag was closed"),
+        ],
+    )
+    async def test_what_a_revision_adds_to_a_table_comes_and_goes(
+        self, empty_database: Database, before: str, table: str, names: set[str]
+    ) -> None:
+        def added(sync: Connection) -> set[str | None]:
+            inspector = inspect(sync)
+            items = [*inspector.get_columns(table), *inspector.get_indexes(table)]
+            return {item["name"] for item in items}
+
+        start = await _at(empty_database, before)
         async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+            assert not names & await connection.run_sync(added)
         await migrate(empty_database)
         async with empty_database.reading() as connection:
-            indexes = await connection.run_sync(
-                lambda sync: {item["name"] for item in sa.inspect(sync).get_indexes("documents")}
-            )
-        assert {"ix_documents_lane", "ix_documents_contact_id"} <= indexes
-        await downgrade(empty_database, "0028")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
+            assert names <= await connection.run_sync(added)
+        await start.back()
 
     async def test_nothing_is_new_after_revision_0030_and_back(
         self, empty_database: Database
     ) -> None:
         """Revision 0030 leaves every document as it is and new for no one; the downgrade
         drops what the inbox keeps, and the schema is that of 0029."""
-        await migrate(empty_database, "0029")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0029")
         ids = {name: new_id() for name in ("user", "space", "green", "yellow")}
         rows: list[tuple[sa.TableClause, dict[str, Any]]] = [
-            (t.users, {"id": ids["user"], "username": "u", "username_key": "u", "role": "user"}),
+            (t.users, _user(ids["user"], "u")),
             (
                 _before("0030", t.spaces),
                 {"id": ids["space"], "owner_id": ids["user"], "name_key": "n"},
@@ -2157,19 +2152,15 @@ class MigrationSuite:
                 )
             )
 
-        await downgrade(empty_database, "0029")
+        await start.back()
         assert await stored() == before
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
 
     async def test_spaces_get_members_and_back(self, empty_database: Database) -> None:
         """Revision 0033: default spaces become personal ones (a user without one gets one),
         owners and shares become members, names collide no more, the owner of a document is
         who uploaded it, user rules belong to their owner's personal space, and `owner` in templates
         is `uploaded_by`. The downgrade restores owners, shares and names."""
-        await migrate(empty_database, "0032")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0032")
         names = ("alice", "bob", "carol", "alice_home", "bob_home", "taxes", "bobs_taxes")
         ids = {name: new_id() for name in names}
         ids |= {name: new_id() for name in ("kept", "rule", "global", "type")}
@@ -2177,13 +2168,11 @@ class MigrationSuite:
         spaces = _before("0033", t.spaces)
         documents = _before("0033", t.documents)
         rules = _before("0033", t.rules)
-        user = {"role": "user"}
         rows: list[tuple[sa.TableClause | sa.Table, dict[str, Any]]] = [
             *(
                 (
                     t.users,
-                    {"id": ids[name], "username": name, "username_key": name, "created_at": at}
-                    | user,
+                    _user(ids[name], name) | {"created_at": at},
                 )
                 for name, at in (
                     ("alice", NOW),
@@ -2330,9 +2319,8 @@ class MigrationSuite:
             (output,) = (await connection.execute(select(t.processing_log.c.output))).scalars()
         assert output["rules"][0]["scope"] == "space"
 
-        await downgrade(empty_database, "0032")
+        await start.back()
         async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
             owned = {
                 row.id: (row.owner_id, row.name, row.is_default)
                 for row in await connection.execute(select(spaces))
@@ -2411,15 +2399,13 @@ class MigrationSuite:
         ids |= {name: new_id() for name in ("new", "old", "read_only", "foreign")}
         spaces = _before("0033", t.spaces)
         documents = _before("0033", t.documents)
-        user = {"role": "user"}
         later = {"is_default": False, "created_at": NOW + timedelta(hours=1)}
         latest = {"is_default": False, "created_at": NOW + timedelta(hours=2)}
         rows: list[tuple[sa.TableClause | sa.Table, dict[str, Any]]] = [
             *(
                 (
                     t.users,
-                    {"id": ids[name], "username": name, "username_key": name, "created_at": at}
-                    | user,
+                    _user(ids[name], name) | {"created_at": at},
                 )
                 for name, at in (
                     ("alice", NOW),
@@ -2529,12 +2515,9 @@ class MigrationSuite:
         await _insert(
             empty_database,
             [
-                (t.rules, {"id": rule, "scope": "global", "current_version": 1}),
-                (
-                    t.rule_versions,
+                *_rule_rows(
+                    rule,
                     {
-                        "rule_id": rule,
-                        "number": 1,
                         "name": "Away",
                         "conditions": {"all": [{"field": "channel", "op": "is", "value": "api"}]},
                         "actions": [{"type": "set_space", "space_id": str(home.id)}],
@@ -2556,9 +2539,7 @@ class MigrationSuite:
         space, at the latest decision; a metadata confirmation alone decides nothing, and
         rules that filed the document after the decision make it undecided again. Spaces get
         a description. The downgrade drops both columns."""
-        await migrate(empty_database, "0033")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0033")
         names = ("user", "home", "confirmed", "inbox", "moved", "migrated", "refiled", "kept")
         ids = {name: new_id() for name in (*names, "plain")}
         documents = _before("0034", t.documents)
@@ -2567,10 +2548,7 @@ class MigrationSuite:
         await _insert(
             empty_database,
             [
-                (
-                    t.users,
-                    {"id": ids["user"], "username": "u", "username_key": "u", "role": "user"},
-                ),
+                (t.users, _user(ids["user"], "u")),
                 (
                     _before("0034", t.spaces),
                     {
@@ -2654,27 +2632,17 @@ class MigrationSuite:
         }
         assert described == [None]
 
-        await downgrade(empty_database, "0033")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
+        await start.back()
 
     async def test_users_get_profiles_and_back(self, empty_database: Database) -> None:
         """Revision 0035: users get display names and profiles, a contact's identifier may name
         a user; the identifiers of contacts stay. The downgrade drops all of it."""
-        await migrate(empty_database, "0034")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0034")
         ids = {name: new_id() for name in ("erika", "bob", "contact", "topic")}
         await _insert(
             empty_database,
             [
-                *(
-                    (
-                        _before("0035", t.users),
-                        {"id": ids[name], "username": name, "username_key": name, "role": "user"},
-                    )
-                    for name in ("erika", "bob")
-                ),
+                *((_before("0035", t.users), _user(ids[name], name)) for name in ("erika", "bob")),
                 (t.contacts, {"id": ids["contact"], "name": "Insurer", "name_key": "insurer"}),
                 (
                     t.tags,
@@ -2739,9 +2707,8 @@ class MigrationSuite:
             )
         assert identifiers == [("K4711", ids["topic"], ids["erika"])]
 
-        await downgrade(empty_database, "0034")
+        await start.back()
         async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
             before = _before("0035", t.contact_identifiers)
             kept = await _read_all(connection, select(before.c.value, before.c.topic_id))
         assert kept == [("K4711", ids["topic"])]
@@ -2754,9 +2721,7 @@ class MigrationSuite:
         before all else, then failed, uncertain), without what a person or a change set off and
         without a text read again; where it tells nothing, the first lane stays unknown. The
         downgrade drops it."""
-        await migrate(empty_database, "0035")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0035")
         states = {
             "running": (1, "processing", None),
             "green": (1, "completed", "green"),
@@ -2798,10 +2763,7 @@ class MigrationSuite:
         await _insert(
             empty_database,
             [
-                (
-                    t.users,
-                    {"id": ids["user"], "username": "u", "username_key": "u", "role": "user"},
-                ),
+                (t.users, _user(ids["user"], "u")),
                 (
                     t.spaces,
                     {
@@ -2863,18 +2825,14 @@ class MigrationSuite:
             ids["unknown"]: None,
         }
 
-        await downgrade(empty_database, "0035")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
+        await start.back()
 
     async def test_the_coalesce_key_of_revision_0037_comes_and_goes(
         self, empty_database: Database
     ) -> None:
         """Revision 0037: jobs get a coalesce key; those queued before have none. The
         downgrade drops it and keeps the jobs."""
-        await migrate(empty_database, "0036")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0036")
         job = new_id()
         await _insert(
             empty_database,
@@ -2884,47 +2842,11 @@ class MigrationSuite:
         async with empty_database.reading() as connection:
             keys = (await connection.execute(select(t.jobs.c.id, t.jobs.c.coalesce_key))).all()
         assert [tuple(row) for row in keys] == [(job, None)]
-        await downgrade(empty_database, "0036")
+        await start.back()
         async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
             assert (
                 await connection.execute(select(_before("0037", t.jobs).c.id))
             ).scalars().all() == [job]
-
-    async def test_the_reasons_of_revision_0038_come_and_go(self, empty_database: Database) -> None:
-        """Revision 0038: log entries get their reasons with codes; the downgrade drops them."""
-        await migrate(empty_database, "0037")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
-        await migrate(empty_database)
-        async with empty_database.reading() as connection:
-            columns = await connection.run_sync(
-                lambda sync: {
-                    item["name"] for item in sa.inspect(sync).get_columns("processing_log")
-                }
-            )
-        assert {"reason", "reasons"} <= columns
-        await downgrade(empty_database, "0037")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
-
-    async def test_the_reasons_of_disabled_rules_of_revision_0039_come_and_go(
-        self, empty_database: Database
-    ) -> None:
-        """Revision 0039: a rule disabled automatically keeps why with its code; the downgrade
-        drops it."""
-        await migrate(empty_database, "0038")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
-        await migrate(empty_database)
-        async with empty_database.reading() as connection:
-            columns = await connection.run_sync(
-                lambda sync: {item["name"] for item in sa.inspect(sync).get_columns("rules")}
-            )
-        assert {"disabled_reason", "disabled_reasons"} <= columns
-        await downgrade(empty_database, "0038")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
 
     async def test_private_identifiers_of_revision_0040_come_and_go(
         self, empty_database: Database
@@ -2932,22 +2854,14 @@ class MigrationSuite:
         """Revision 0040: identifiers keep their rows, a learned one without the spaces it was
         learned in until the next training; a user's numbers go with them. The downgrade drops
         the spaces and lets a deleted user's numbers name nobody again."""
-        await migrate(empty_database, "0039")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0039")
         ids = {name: new_id() for name in ("erika", "bob", "contact")}
         before = _before("0040", t.contact_identifiers)
         number = {"contact_id": ids["contact"], "kind": "customer_number", "source": "manual"}
         await _insert(
             empty_database,
             [
-                *(
-                    (
-                        t.users,
-                        {"id": ids[name], "username": name, "username_key": name, "role": "user"},
-                    )
-                    for name in ("erika", "bob")
-                ),
+                *((t.users, _user(ids[name], name)) for name in ("erika", "bob")),
                 (t.contacts, {"id": ids["contact"], "name": "Insurer", "name_key": "insurer"}),
                 (before, number | {"value": "K4711", "user_id": ids["erika"]}),
                 (before, number | {"value": "K0815", "user_id": ids["bob"]}),
@@ -2972,9 +2886,7 @@ class MigrationSuite:
             kept = await _read_all(connection, select(identifiers.c.value))
         assert sorted(kept) == [("K0815",), ("K1",)]
 
-        await downgrade(empty_database, "0039")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
+        await start.back()
         async with empty_database.writing() as connection:
             await connection.execute(sa.delete(t.users).where(t.users.c.id == ids["bob"]))
         async with empty_database.reading() as connection:
@@ -2986,9 +2898,7 @@ class MigrationSuite:
     ) -> None:
         """Revision 0041: jobs keep when they started and finished and what they did; those
         from before have none. The downgrade drops the three and keeps the jobs."""
-        await migrate(empty_database, "0040")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0040")
         job = new_id()
         await _insert(
             empty_database,
@@ -3014,9 +2924,8 @@ class MigrationSuite:
                 select(jobs.c.id, jobs.c.started_at, jobs.c.finished_at, jobs.c.result),
             )
         assert rows == [(job, None, None, None)]
-        await downgrade(empty_database, "0040")
+        await start.back()
         async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
             assert (
                 await connection.execute(select(_before("0041", t.jobs).c.id))
             ).scalars().all() == [job]
@@ -3027,9 +2936,7 @@ class MigrationSuite:
         """Revision 0042: the first run of each document whose first lane is known, from the
         log of its run 1 up to its stop; the verdicts of people on documents of the web and the
         API, by the log and the values the documents hold now. The downgrade drops both."""
-        await migrate(empty_database, "0041")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0041")
         names: tuple[str, ...] = ("green", "yellow", "red", "unknown", "unreceived")
         names += ("confirmed", "reprocessed", "moved", "uploaded", "early", "migrated", "tagged")
         names += ("kept", "stays", "topical", "ruled", "asked", "stale", "catching", "running")
@@ -3380,10 +3287,7 @@ class MigrationSuite:
         await _insert(
             empty_database,
             [
-                (
-                    t.users,
-                    {"id": ids["user"], "username": "u", "username_key": "u", "role": "user"},
-                ),
+                (t.users, _user(ids["user"], "u")),
                 (
                     t.spaces,
                     {
@@ -3553,9 +3457,7 @@ class MigrationSuite:
             (ids["running"], "document_date"): ("early", "change", None, None),
         }
 
-        await downgrade(empty_database, "0041")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
+        await start.back()
 
     async def test_webhook_headers_of_revision_0043_come_and_go(
         self, empty_database: Database
@@ -3563,34 +3465,13 @@ class MigrationSuite:
         """Revision 0043: webhooks keep their secret and get no headers; a webhook may go
         unsigned. The downgrade drops the headers and the unsigned webhooks with their
         deliveries."""
-        await migrate(empty_database, "0042")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0042")
         ids = {name: new_id() for name in ("user", "signed", "unsigned")}
-        webhook = {
-            "owner_id": ids["user"],
-            "name": "n8n",
-            "url": "https://example.org/hook",
-            "event_types": ["*"],
-            "active": True,
-            "failed_streak": 0,
-            "created_at": NOW,
-            "updated_at": NOW,
-            "version": 1,
-        }
         await _insert(
             empty_database,
             [
-                (
-                    t.users,
-                    {
-                        "id": ids["user"],
-                        "username": "erika",
-                        "username_key": "erika",
-                        "role": "user",
-                    },
-                ),
-                (_before("0043", t.webhooks), webhook | {"id": ids["signed"], "secret": b"s"}),
+                (t.users, _user(ids["user"], "erika")),
+                (_before("0043", t.webhooks), _webhook(ids["signed"], ids["user"], secret=b"s")),
             ],
         )
 
@@ -3617,22 +3498,17 @@ class MigrationSuite:
             [
                 (
                     webhooks,
-                    webhook
-                    | {
-                        "id": ids["unsigned"],
-                        "secret": None,
-                        "header_names": ["X"],
-                        "headers": b"h",
-                    },
+                    _webhook(
+                        ids["unsigned"], ids["user"], secret=None, header_names=["X"], headers=b"h"
+                    ),
                 ),
                 (t.webhook_deliveries, delivery | {"id": new_id(), "webhook_id": ids["signed"]}),
                 (t.webhook_deliveries, delivery | {"id": new_id(), "webhook_id": ids["unsigned"]}),
             ],
         )
 
-        await downgrade(empty_database, "0042")
+        await start.back()
         async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
             kept = await _read_all(connection, select(_before("0043", webhooks).c.id))
             delivered = await _read_all(connection, select(t.webhook_deliveries.c.webhook_id))
         assert kept == [(ids["signed"],)]
@@ -3642,37 +3518,15 @@ class MigrationSuite:
         self, empty_database: Database
     ) -> None:
         """Revision 0044: webhooks stay thin; the downgrade drops the body and its template."""
-        await migrate(empty_database, "0043")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0043")
         ids = {name: new_id() for name in ("user", "webhook")}
         await _insert(
             empty_database,
             [
-                (
-                    t.users,
-                    {
-                        "id": ids["user"],
-                        "username": "erika",
-                        "username_key": "erika",
-                        "role": "user",
-                    },
-                ),
+                (t.users, _user(ids["user"], "erika")),
                 (
                     _before("0044", t.webhooks),
-                    {
-                        "id": ids["webhook"],
-                        "owner_id": ids["user"],
-                        "name": "n8n",
-                        "url": "https://example.org/hook",
-                        "event_types": ["*"],
-                        "header_names": [],
-                        "active": True,
-                        "failed_streak": 0,
-                        "created_at": NOW,
-                        "updated_at": NOW,
-                        "version": 1,
-                    },
+                    _webhook(ids["webhook"], ids["user"], event_types=["*"], header_names=[]),
                 ),
             ],
         )
@@ -3683,45 +3537,22 @@ class MigrationSuite:
                 connection, select(webhooks.c.id, webhooks.c.body, webhooks.c.body_template)
             )
         assert rows == [(ids["webhook"], "thin", None)]
-        await downgrade(empty_database, "0043")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
+        await start.back()
 
     async def test_tasks_of_revision_0045_come_and_go(self, empty_database: Database) -> None:
         """Revision 0045: existing webhooks take 4 tasks at a time; the tasks have a table of
         their own; the downgrade drops both."""
-        await migrate(empty_database, "0044")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0044")
         ids = {name: new_id() for name in ("user", "webhook")}
         await _insert(
             empty_database,
             [
-                (
-                    t.users,
-                    {
-                        "id": ids["user"],
-                        "username": "erika",
-                        "username_key": "erika",
-                        "role": "user",
-                    },
-                ),
+                (t.users, _user(ids["user"], "erika")),
                 (
                     _before("0045", t.webhooks),
-                    {
-                        "id": ids["webhook"],
-                        "owner_id": ids["user"],
-                        "name": "n8n",
-                        "url": "https://example.org/hook",
-                        "event_types": ["*"],
-                        "header_names": [],
-                        "body": "thin",
-                        "active": True,
-                        "failed_streak": 0,
-                        "created_at": NOW,
-                        "updated_at": NOW,
-                        "version": 1,
-                    },
+                    _webhook(
+                        ids["webhook"], ids["user"], event_types=["*"], header_names=[], body="thin"
+                    ),
                 ),
             ],
         )
@@ -3730,46 +3561,22 @@ class MigrationSuite:
             rows = await _read_all(connection, select(t.webhooks.c.id, t.webhooks.c.max_open_tasks))
             tasks = await _read_all(connection, select(t.tasks.c.id))
         assert (rows, tasks) == ([(ids["webhook"], 4)], [])
-        await downgrade(empty_database, "0044")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
+        await start.back()
 
     async def test_model_calls_of_revision_0046_come_and_go(self, empty_database: Database) -> None:
         """Revision 0046: existing webhooks serve as no model call; existing tasks keep an empty
         context; the downgrade drops the columns."""
-        await migrate(empty_database, "0045")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0045")
         ids = {name: new_id() for name in ("user", "webhook", "task")}
         await _insert(
             empty_database,
             [
-                (
-                    t.users,
-                    {
-                        "id": ids["user"],
-                        "username": "erika",
-                        "username_key": "erika",
-                        "role": "user",
-                    },
-                ),
+                (t.users, _user(ids["user"], "erika")),
                 (
                     _before("0046", t.webhooks),
-                    {
-                        "id": ids["webhook"],
-                        "owner_id": ids["user"],
-                        "name": "n8n",
-                        "url": "https://example.org/hook",
-                        "event_types": [],
-                        "header_names": [],
-                        "body": "thin",
-                        "max_open_tasks": 4,
-                        "active": True,
-                        "failed_streak": 0,
-                        "created_at": NOW,
-                        "updated_at": NOW,
-                        "version": 1,
-                    },
+                    _webhook(
+                        ids["webhook"], ids["user"], header_names=[], body="thin", max_open_tasks=4
+                    ),
                 ),
                 (
                     _before("0046", t.tasks),
@@ -3798,9 +3605,7 @@ class MigrationSuite:
             )
             contexts = await _read_all(connection, select(tasks.c.context))
         assert (rows, contexts) == ([(None, None)], [({},)])
-        await downgrade(empty_database, "0045")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
+        await start.back()
 
     async def test_document_identifiers_become_facts_with_revision_0047_and_back(
         self, empty_database: Database
@@ -3808,22 +3613,12 @@ class MigrationSuite:
         """Revision 0047: each identifier a document showed becomes its fact, with the role of
         its kind, as found by the patterns of the text; the downgrade keeps kind and value of
         every fact but those a person rejected."""
-        await migrate(empty_database, "0046")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0046")
         ids = {name: new_id() for name in ("user", "space", "document")}
         await _insert(
             empty_database,
             [
-                (
-                    t.users,
-                    {
-                        "id": ids["user"],
-                        "username": "erika",
-                        "username_key": "erika",
-                        "role": "user",
-                    },
-                ),
+                (t.users, _user(ids["user"], "erika")),
                 (
                     t.spaces,
                     {
@@ -3872,9 +3667,8 @@ class MigrationSuite:
             await connection.execute(
                 sa.update(facts).where(facts.c.kind == "tax_id").values(state="rejected")
             )
-        await downgrade(empty_database, "0046")
+        await start.back()
         async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
             kept = await _read_all(
                 connection, select(_DOCUMENT_IDENTIFIERS.c.kind, _DOCUMENT_IDENTIFIERS.c.value)
             )
@@ -3889,22 +3683,19 @@ class MigrationSuite:
         await migrate(empty_database, "0049")
         ids = {name: new_id() for name in ("user", "space", "done", "waiting")}
 
-        def state(status: str, outcome: str | None = None) -> dict[str, Any]:
-            return {"status": status, "outcome": outcome, "started_at": None, "finished_at": None}
-
-        ok = state("done", "ok")
+        ok = _node("done", "ok")
         before = ("receive", "ocr", "pages", "parse", *_SIGNALS, "judge", "fields")
         graphs = {
             "done": {**dict.fromkeys(before, ok), "apply_rules": ok, "file": ok},
             "waiting": {
                 **dict.fromkeys(before, ok),
-                "apply_rules": state("waiting"),
-                "file": state("waiting"),
+                "apply_rules": _node("waiting"),
+                "file": _node("waiting"),
             },
         }
         waiting = str(ids["waiting"])
         rows: list[tuple[sa.TableClause | sa.Table, dict[str, Any]]] = [
-            (t.users, {"id": ids["user"], "username": "a", "username_key": "a", "role": "user"}),
+            (t.users, _user(ids["user"])),
             (
                 t.spaces,
                 {
@@ -3982,10 +3773,7 @@ class MigrationSuite:
         await _insert(
             empty_database,
             [
-                (
-                    t.users,
-                    {"id": ids["erika"], "username": "a", "username_key": "a", "role": "user"},
-                ),
+                (t.users, _user(ids["erika"])),
                 (t.contacts, {"id": ids["contact"], "name": "Insurer", "name_key": "insurer"}),
                 (
                     t.contact_identifiers,
@@ -4056,10 +3844,7 @@ class MigrationSuite:
         await _insert(
             empty_database,
             [
-                (
-                    t.users,
-                    {"id": ids["erika"], "username": "a", "username_key": "a", "role": "user"},
-                ),
+                (t.users, _user(ids["erika"])),
                 (
                     t.spaces,
                     {
@@ -4108,12 +3893,9 @@ class MigrationSuite:
                     _FACTS_UNTIL_0096,
                     fact | {"kind": "contract_number", "value": "444444", "state": "found"},
                 ),
-                (t.rules, {"id": ids["rule"], "scope": "global", "current_version": 1}),
-                (
-                    t.rule_versions,
+                *_rule_rows(
+                    ids["rule"],
                     {
-                        "rule_id": ids["rule"],
-                        "number": 1,
                         "triggers": [],
                         "conditions": {"all": [condition], "negate": False},
                         "actions": [],
@@ -4121,17 +3903,11 @@ class MigrationSuite:
                 ),
                 (
                     t.lenses,
-                    {
-                        "id": ids["lens"],
-                        "owner_id": ids["erika"],
-                        "name": "L",
-                        "name_key": "l",
-                        "position": 0,
-                        "filter": {"facts": [{"kind": "membership_number", "value": "333333"}]},
-                        "grouping": "none",
-                        "layout": "list",
-                        "card_field_ids": [],
-                    },
+                    _lens(
+                        ids["lens"],
+                        ids["erika"],
+                        {"facts": [{"kind": "membership_number", "value": "333333"}]},
+                    ),
                 ),
             ],
         )
@@ -4181,10 +3957,7 @@ class MigrationSuite:
         await _insert(
             empty_database,
             [
-                (
-                    t.users,
-                    {"id": ids["erika"], "username": "a", "username_key": "a", "role": "user"},
-                ),
+                (t.users, _user(ids["erika"])),
                 (
                     t.spaces,
                     {
@@ -4249,9 +4022,8 @@ class MigrationSuite:
         def condition(kind: str) -> dict[str, Any]:
             return {"field": "fact", "op": "exists", "fact_kind": kind}
 
-        def version(rule: str, *kinds: str) -> dict[str, Any]:
-            conditions = {"all": [condition(kind) for kind in kinds]}
-            return {"rule_id": ids[rule], "number": 1, "conditions": conditions, "actions": []}
+        def version(*kinds: str) -> dict[str, Any]:
+            return {"conditions": {"all": [condition(kind) for kind in kinds]}, "actions": []}
 
         def relation(newer: str, older: str, kind: str) -> dict[str, Any]:
             return {
@@ -4284,28 +4056,20 @@ class MigrationSuite:
                 (_FACTS_UNTIL_0096, fact | {"kind": "claim_number", "value": "S99"}),
                 (_FACTS_UNTIL_0096, fact | {"kind": "credit_note_number", "value": "G1"}),
                 (_FACTS_UNTIL_0096, fact | {"kind": "invoice_number", "value": "R1"}),
-                (t.rules, {"id": ids["kept"], "scope": "global", "current_version": 1}),
-                (t.rules, {"id": ids["emptied"], "scope": "global", "current_version": 1}),
-                (t.rule_versions, version("kept", "vat_id", "ticket_number")),
-                (t.rule_versions, version("emptied", "mandate_reference")),
+                *_rule_rows(ids["kept"], version("vat_id", "ticket_number")),
+                *_rule_rows(ids["emptied"], version("mandate_reference")),
                 (
                     t.lenses,
-                    {
-                        "id": ids["lens"],
-                        "owner_id": ids["erika"],
-                        "name": "L",
-                        "name_key": "l",
-                        "position": 0,
-                        "filter": {
+                    _lens(
+                        ids["lens"],
+                        ids["erika"],
+                        {
                             "facts": [
                                 {"kind": "tax_number", "value": "123"},
                                 {"kind": "ticket_number", "value": "T1"},
                             ]
                         },
-                        "grouping": "none",
-                        "layout": "list",
-                        "card_field_ids": [],
-                    },
+                    ),
                 ),
                 (t.document_relations, relation("a", "b", "mandate_reference")),
                 (t.document_relations, relation("c", "b", "claim_number")),
@@ -4372,27 +4136,17 @@ class MigrationSuite:
         for a number the document refers to is disabled; templates write `facts.<kind>`; a
         lens's criterion with only a role goes; `thread` evidence becomes `fact`. The downgrade
         gives the column back."""
-        await migrate(empty_database, "0095")
-        async with empty_database.reading() as connection:
-            before = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0095")
         await migrate(empty_database, "0096")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
-        await downgrade(empty_database, "0095")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == before
+        schema = await _schema_of(empty_database)
+        await start.back()
         names = ("erika", "space", "a", "b", "referring", "owning", "lens")
         ids = {name: new_id() for name in names}
 
-        def version(rule: str, role: str) -> dict[str, Any]:
+        def version(role: str) -> dict[str, Any]:
             condition = {"field": "fact", "op": "present", "fact_kind": "invoice_number"}
             title = {"type": "set_title", "template": "{{ facts.refers.invoice_number }}"}
-            return {
-                "rule_id": ids[rule],
-                "number": 1,
-                "conditions": {"all": [condition | {"fact_role": role}]},
-                "actions": [title],
-            }
+            return {"conditions": {"all": [condition | {"fact_role": role}]}, "actions": [title]}
 
         await _insert(
             empty_database,
@@ -4417,29 +4171,21 @@ class MigrationSuite:
                         "state": "found",
                     },
                 ),
-                (t.rules, {"id": ids["referring"], "scope": "global", "current_version": 1}),
-                (t.rules, {"id": ids["owning"], "scope": "global", "current_version": 1}),
-                (t.rule_versions, version("referring", "refers")),
-                (t.rule_versions, version("owning", "own")),
+                *_rule_rows(ids["referring"], version("refers")),
+                *_rule_rows(ids["owning"], version("own")),
                 (
                     t.lenses,
-                    {
-                        "id": ids["lens"],
-                        "owner_id": ids["erika"],
-                        "name": "L",
-                        "name_key": "l",
-                        "position": 0,
-                        "filter": {
+                    _lens(
+                        ids["lens"],
+                        ids["erika"],
+                        {
                             "facts": [
                                 {"kind": None, "value": None, "role": "person"},
                                 {"kind": "invoice_number", "value": "R1", "role": "refers"},
                                 {"kind": "invoice_number", "value": "R1", "role": "own"},
                             ]
                         },
-                        "grouping": "none",
-                        "layout": "list",
-                        "card_field_ids": [],
-                    },
+                    ),
                 ),
                 (
                     t.document_relations,
@@ -4455,7 +4201,6 @@ class MigrationSuite:
         )
         await migrate(empty_database, "0096")
         async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
             facts = await _read_all(
                 connection, select(t.document_facts.c.kind, t.document_facts.c.value)
             )
@@ -4475,6 +4220,7 @@ class MigrationSuite:
             ).one()
             (lens,) = (await connection.execute(select(t.lenses.c.filter))).one()
             (evidence,) = (await connection.execute(select(t.document_relations.c.evidence))).one()
+        assert await _schema_of(empty_database) == schema
         assert facts == [("invoice_number", "R1")]
         assert rules == {ids["referring"]: False, ids["owning"]: True}
         condition = {"field": "fact", "op": "present", "fact_kind": "invoice_number"}
@@ -4482,7 +4228,7 @@ class MigrationSuite:
         assert actions == [{"type": "set_title", "template": "{{ facts.invoice_number }}"}]
         assert lens["facts"] == [{"kind": "invoice_number", "value": "R1"}]
         assert evidence == {"kind": "fact", "fact_kind": "file_reference"}
-        await downgrade(empty_database, "0095")
+        await start.back()
         async with empty_database.reading() as connection:
             roles = await _read_all(connection, select(_FACTS_UNTIL_0096.c.role))
         assert roles == [("own",)]
@@ -4505,16 +4251,8 @@ class MigrationSuite:
         def title(template: str) -> dict[str, Any]:
             return {"type": "set_title", "template": template}
 
-        def version(rule: str, number: int, *actions: dict[str, Any]) -> dict[str, Any]:
-            return {
-                "rule_id": ids[rule],
-                "number": number,
-                "conditions": condition,
-                "actions": list(actions),
-            }
-
-        def rule(name: str, current: int = 1, **values: Any) -> dict[str, Any]:
-            return {"id": ids[name], "scope": "global", "current_version": current} | values
+        def version(*actions: dict[str, Any]) -> dict[str, Any]:
+            return {"conditions": condition, "actions": list(actions)}
 
         notice = "Mahnung zu {{ facts.refers.invoice_number }} ({{ facts.credit_note_number }})"
         kept = "{% raw %}{{ facts.claim_number }}{% endraw %} {{ 'facts.claim_number' }}"
@@ -4522,13 +4260,10 @@ class MigrationSuite:
             empty_database,
             [
                 (t.users, _user(ids["erika"])),
-                (t.rules, rule("merged", 2)),
-                (t.rule_versions, version("merged", 1, title("G {{ facts.credit_note_number }}"))),
-                (
-                    t.rule_versions,
+                *_rule_rows(
+                    ids["merged"],
+                    version(title("G {{ facts.credit_note_number }}")),
                     version(
-                        "merged",
-                        2,
                         title("{{ facts['claim_number'] | upcase }} " + kept),
                         {"type": "force_review", "reason": "{{ facts.refers.ticket_number }}"},
                         {"type": "set_field", "field_id": str(ids["field"]), "value": "x"},
@@ -4539,40 +4274,30 @@ class MigrationSuite:
                         },
                     ),
                 ),
-                (t.rules, rule("gone")),
-                (t.rule_versions, version("gone", 1, title("{{ facts.refers.vat_id }}"))),
-                (t.rules, rule("earlier", 2)),
-                (t.rule_versions, version("earlier", 1, title("{{ facts.tax_number }}"))),
-                (t.rule_versions, version("earlier", 2, title("{{ facts.iban }}"))),
-                (t.rules, rule("off", enabled=False)),
-                (t.rule_versions, version("off", 1, title("{{ facts.vat_id }}"))),
-                (
-                    t.rules,
-                    rule(
-                        "deleted",
-                        enabled=False,
-                        deleted_at=deleted,
-                        disabled_reason="contact 'X' was deleted",
-                        disabled_reasons=reason,
-                    ),
+                *_rule_rows(ids["gone"], version(title("{{ facts.refers.vat_id }}"))),
+                *_rule_rows(
+                    ids["earlier"],
+                    version(title("{{ facts.tax_number }}")),
+                    version(title("{{ facts.iban }}")),
                 ),
-                (t.rule_versions, version("deleted", 1, title("{{ facts.vat_id }}"))),
+                *_rule_rows(ids["off"], version(title("{{ facts.vat_id }}")), enabled=False),
+                *_rule_rows(
+                    ids["deleted"],
+                    version(title("{{ facts.vat_id }}")),
+                    enabled=False,
+                    deleted_at=deleted,
+                    disabled_reason="contact 'X' was deleted",
+                    disabled_reasons=reason,
+                ),
                 (
                     t.webhooks,
-                    {
-                        "id": ids["hook"],
-                        "owner_id": ids["erika"],
-                        "name": "W",
-                        "url": "https://hooks.example.org/x",
-                        "event_types": [],
-                        "body": "template",
-                        "active": True,
-                        "failed_streak": 0,
-                        "body_template": (
-                            '{"az": "{{ facts.claim_number }}", '
-                            '"r": "{{ facts.refers.invoice_number }}", "g": "{{ facts.vat_id }}"}'
-                        ),
-                    },
+                    _webhook(
+                        ids["hook"],
+                        ids["erika"],
+                        body="template",
+                        body_template='{"az": "{{ facts.claim_number }}", '
+                        '"r": "{{ facts.refers.invoice_number }}", "g": "{{ facts.vat_id }}"}',
+                    ),
                 ),
                 *(
                     row
@@ -4590,8 +4315,7 @@ class MigrationSuite:
                                 "title_pattern": pattern,
                             },
                         ),
-                        (t.rules, rule(rule_)),
-                        (t.rule_versions, version(rule_, 1, title(pattern))),
+                        *_rule_rows(ids[rule_], version(title(pattern))),
                         (
                             t.title_pattern_rules,
                             {"document_type_id": ids[type_], "rule_id": ids[rule_]},
@@ -4686,44 +4410,29 @@ class MigrationSuite:
         def step(*items: dict[str, Any]) -> dict[str, Any]:
             return {"type": "condition", "conditions": {"all": list(items)}}
 
-        def version(rule: str, number: int, *actions: dict[str, Any]) -> dict[str, Any]:
-            return {
-                "rule_id": ids[rule],
-                "number": number,
-                "conditions": head,
-                "actions": [*actions, title],
-            }
-
-        def rule(name: str, current: int = 1, **values: Any) -> dict[str, Any]:
-            return {"id": ids[name], "scope": "global", "current_version": current} | values
+        def version(*actions: dict[str, Any]) -> dict[str, Any]:
+            return {"conditions": head, "actions": [*actions, title]}
 
         await _insert(
             empty_database,
             [
-                (t.rules, rule("merged")),
-                (
-                    t.rule_versions,
+                *_rule_rows(
+                    ids["merged"],
                     version(
-                        "merged",
-                        1,
                         step(
                             fact("claim_number", fact_role="thread"),
                             {"any": [fact("credit_note_number"), fact("iban")]},
-                        ),
+                        )
                     ),
                 ),
-                (t.rules, rule("gone")),
-                (t.rule_versions, version("gone", 1, step(fact("vat_id")))),
-                (t.rules, rule("refers")),
-                (
-                    t.rule_versions,
-                    version("refers", 1, step(fact("invoice_number", fact_role="refers"))),
+                *_rule_rows(ids["gone"], version(step(fact("vat_id")))),
+                *_rule_rows(
+                    ids["refers"], version(step(fact("invoice_number", fact_role="refers")))
                 ),
-                (t.rules, rule("earlier", 2)),
-                (t.rule_versions, version("earlier", 1, step(fact("iban"), fact("tax_number")))),
-                (t.rule_versions, version("earlier", 2)),
-                (t.rules, rule("off", enabled=False)),
-                (t.rule_versions, version("off", 1, step(fact("vat_id")))),
+                *_rule_rows(
+                    ids["earlier"], version(step(fact("iban"), fact("tax_number"))), version()
+                ),
+                *_rule_rows(ids["off"], version(step(fact("vat_id"))), enabled=False),
             ],
         )
         await migrate(empty_database, "0099")
@@ -4787,19 +4496,15 @@ class MigrationSuite:
         title = {"type": "set_title", "template": "T"}
         review = {"type": "force_review", "reason": "R"}
 
-        def version(number: int, *actions: dict[str, Any]) -> dict[str, Any]:
-            return {"rule_id": rule, "number": number, "conditions": head, "actions": list(actions)}
+        def version(*actions: dict[str, Any]) -> dict[str, Any]:
+            return {"conditions": head, "actions": list(actions)}
 
         def step(conditions: dict[str, Any] | None) -> dict[str, Any]:
             return {"type": "condition", "conditions": conditions}
 
         await _insert(
             empty_database,
-            [
-                (t.rules, {"id": rule, "scope": "global", "current_version": 2}),
-                (t.rule_versions, version(1, step(gone), review)),
-                (t.rule_versions, version(2, title, step(gone), review)),
-            ],
+            _rule_rows(rule, version(step(gone), review), version(title, step(gone), review)),
         )
         await migrate(empty_database, "0099")
 
@@ -4847,18 +4552,14 @@ class MigrationSuite:
         gone = {"all": [{"field": "fact", "op": "present", "fact_kind": "vat_id"}]}
         kept = {"all": [{"field": "fact", "op": "present", "fact_kind": "iban"}]}
 
-        def version(rule: UUID, number: int, conditions: dict[str, Any]) -> dict[str, Any]:
-            actions = [{"type": "set_title", "template": "T"}]
-            return {"rule_id": rule, "number": number, "conditions": conditions, "actions": actions}
+        def version(conditions: dict[str, Any]) -> dict[str, Any]:
+            return {"conditions": conditions, "actions": [{"type": "set_title", "template": "T"}]}
 
         await _insert(
             empty_database,
             [
-                (t.rules, {"id": earlier, "scope": "global", "current_version": 2}),
-                (t.rule_versions, version(earlier, 1, gone)),
-                (t.rule_versions, version(earlier, 2, kept)),
-                (t.rules, {"id": deleted, "scope": "global", "current_version": 1}),
-                (t.rule_versions, version(deleted, 1, gone)),
+                *_rule_rows(earlier, version(gone), version(kept)),
+                *_rule_rows(deleted, version(gone)),
             ],
         )
         await migrate(empty_database, "0099")
@@ -4910,17 +4611,8 @@ class MigrationSuite:
         failing = {"code": "webhook_failing", "params": {}}
 
         def hook(name: str, body: str | None, **values: Any) -> dict[str, Any]:
-            return {
-                "id": ids[name],
-                "owner_id": owner,
-                "name": name,
-                "url": "https://hooks.example.org/x",
-                "event_types": [],
-                "body": "thin" if body is None else "template",
-                "body_template": body,
-                "active": True,
-                "failed_streak": 0,
-            } | values
+            kind = "thin" if body is None else "template"
+            return _webhook(ids[name], owner, name=name, body=kind, body_template=body, **values)
 
         await _insert(
             empty_database,
@@ -4998,44 +4690,22 @@ class MigrationSuite:
             title = [{"type": "set_title", "template": template}]
             condition = {"all": [{"field": "title", "op": "contains", "value": "x"}]}
             rows += [
-                (t.rules, {"id": rules[path], "scope": "global", "current_version": 1}),
-                (
-                    t.rule_versions,
-                    {
-                        "rule_id": rules[path],
-                        "number": 1,
-                        "conditions": condition,
-                        "actions": steps,
-                    },
-                ),
+                *_rule_rows(rules[path], {"conditions": condition, "actions": steps}),
                 (
                     t.webhooks,
-                    {
-                        "id": new_id(),
-                        "owner_id": owner,
-                        "name": path,
-                        "url": "https://hooks.example.org/x",
-                        "event_types": [],
-                        "body": "template",
-                        "active": True,
-                        "failed_streak": 0,
-                        "body_template": f'{{"value": "{template}"}}',
-                    },
+                    _webhook(
+                        new_id(),
+                        owner,
+                        name=path,
+                        body="template",
+                        body_template=f'{{"value": "{template}"}}',
+                    ),
                 ),
                 (
                     t.document_types,
                     {"id": type_id, "name": path, "name_key": path, "title_pattern": template},
                 ),
-                (t.rules, {"id": type_rule, "scope": "global", "current_version": 1}),
-                (
-                    t.rule_versions,
-                    {
-                        "rule_id": type_rule,
-                        "number": 1,
-                        "conditions": condition,
-                        "actions": title,
-                    },
-                ),
+                *_rule_rows(type_rule, {"conditions": condition, "actions": title}),
                 (t.title_pattern_rules, {"document_type_id": type_id, "rule_id": type_rule}),
             ]
         await _insert(empty_database, rows)
@@ -5077,9 +4747,7 @@ class MigrationSuite:
     async def test_users_stay_deleted_from_revision_0100(self, empty_database: Database) -> None:
         """Revision 0100: `users.deleted_at`, null for every user there is; the downgrade drops
         it and keeps a deleted user as a deactivated one, with an empty personal space."""
-        await migrate(empty_database, "0099")
-        async with empty_database.reading() as connection:
-            before = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0099")
         erika, inactive = new_id(), new_id()
         await _insert(
             empty_database,
@@ -5087,7 +4755,7 @@ class MigrationSuite:
                 (t.users, _user(erika)),
                 (
                     t.users,
-                    {**_user(inactive), "username": "b", "username_key": "b", "active": False},
+                    _user(inactive, "b") | {"active": False},
                 ),
             ],
         )
@@ -5102,9 +4770,8 @@ class MigrationSuite:
             await connection.execute(
                 sa.update(t.users).where(t.users.c.id == erika).values(active=False, deleted_at=NOW)
             )
-        await downgrade(empty_database, "0099")
+        await start.back()
         async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == before
             users = _before("0100", t.users)
             assert await _read_all(
                 connection, select(users.c.id, users.c.active).order_by(users.c.username)
@@ -5125,9 +4792,7 @@ class MigrationSuite:
     async def test_template_fields_from_revision_0101(self, empty_database: Database) -> None:
         """Revision 0101: `field_definitions.template`, null for every field there is; the
         downgrade drops it and keeps a template field as one set by hand."""
-        await migrate(empty_database, "0100")
-        async with empty_database.reading() as connection:
-            before = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0100")
         read, computed = new_id(), new_id()
         await _insert(
             empty_database,
@@ -5151,9 +4816,8 @@ class MigrationSuite:
                 .where(fields.c.id == computed)
                 .values(assignment="template", template="{{ field.brutto }}")
             )
-        await downgrade(empty_database, "0100")
+        await start.back()
         async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == before
             old = _before("0101", t.field_definitions)
             assert await _read_all(
                 connection, select(old.c.name, old.c.assignment).order_by(old.c.name)
@@ -5166,16 +4830,14 @@ class MigrationSuite:
         dates, the marks, the reviews of documents and the notices of people; none for what
         there is (`notices` empty). The kind `rule` is on for whoever saved preferences with a kind
         on. The downgrade drops them, and the kind."""
-        await migrate(empty_database, "0101")
-        async with empty_database.reading() as connection:
-            before = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0101")
         user, silent = new_id(), new_id()
         old = _before("0102", t.push_preferences)
         await _insert(
             empty_database,
             [
                 (t.users, _user(user)),
-                (t.users, {**_user(silent), "username": "b", "username_key": "b"}),
+                (t.users, _user(silent, "b")),
                 (old, {"user_id": user, "kinds": ["waiting"], "titles": True, "pending": []}),
                 (old, {"user_id": silent, "kinds": [], "titles": True, "pending": []}),
             ],
@@ -5225,9 +4887,8 @@ class MigrationSuite:
                 },
             ),
         )
-        await downgrade(empty_database, "0101")
+        await start.back()
         async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == before
             rows = await _read_all(connection, select(old.c.user_id, old.c.kinds))
             kept = await _read_all(
                 connection,
@@ -5244,24 +4905,19 @@ class MigrationSuite:
         """Revision 0103: the marks of deleted rules go, the others stay; no index on their day.
         The marks of `document.date_reached`, none yet. The downgrade drops them and puts the
         index back."""
-        await migrate(empty_database, "0102")
-        async with empty_database.reading() as connection:
-            before = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0102")
         names = ("user", "space", "document", "deleted", "kept")
         ids = {name: new_id() for name in names}
         day = date(2026, 10, 7)
+        nothing: dict[str, Any] = {"conditions": {"all": []}, "actions": []}
         await _insert(
             empty_database,
             [
                 (t.users, _user(ids["user"])),
                 (t.spaces, {"id": ids["space"], "name": "A", "name_key": "a"}),
                 (t.documents, {"id": ids["document"], "space_id": ids["space"]}),
-                (
-                    t.rules,
-                    {"id": ids["deleted"], "scope": "global", "current_version": 1}
-                    | {"enabled": False, "deleted_at": NOW},
-                ),
-                (t.rules, {"id": ids["kept"], "scope": "global", "current_version": 1}),
+                *_rule_rows(ids["deleted"], nothing, deleted=True),
+                *_rule_rows(ids["kept"], nothing),
                 *(
                     (
                         t.rule_date_marks,
@@ -5298,9 +4954,7 @@ class MigrationSuite:
             empty_database,
             [(events, {"document_id": ids["document"], "source": "document_date", "day": day})],
         )
-        await downgrade(empty_database, "0102")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == before
+        await start.back()
 
     async def test_the_index_of_the_trash_covers_only_the_trash_from_revision_0104(
         self, empty_database: Database
@@ -5308,15 +4962,14 @@ class MigrationSuite:
         """Revision 0104: `ix_documents_trashed_at` is partial, so a search among the documents
         in use goes by the index of what it searches for, and the trash still by its own. The
         downgrade puts the index over all documents back."""
-        await migrate(empty_database, "0103")
+        start = await _at(empty_database, "0103")
         async with empty_database.reading() as connection:
-            before = await connection.run_sync(_schema)
             assert "NOT NULL" not in await _index_definition(connection, empty_database)
         await migrate(empty_database, "0104")
         async with empty_database.reading() as connection:
             definition = await _index_definition(connection, empty_database)
             assert "trashed_at IS NOT NULL" in definition
-            if empty_database.is_sqlite:
+            if empty_database.is_sqlite:  # Postgres plans tables this empty by their size
                 in_use = "SELECT id FROM documents WHERE trashed_at IS NULL AND "
                 plans = {
                     name: await _plan(connection, statement)
@@ -5329,32 +4982,22 @@ class MigrationSuite:
                 assert "ix_documents_document_date_id" in plans["dated"]
                 assert "ix_documents_created_at_id" in plans["added"]
                 assert "ix_documents_trashed_at" in plans["trash"]
-        await downgrade(empty_database, "0103")
+        await start.back()
         async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == before
             assert "NOT NULL" not in await _index_definition(connection, empty_database)
 
-    async def test_resubmission_retention_and_hidden_from_revision_0105(
+    async def test_documents_get_two_days_and_the_state_hidden_from_revision_0105(
         self, empty_database: Database
     ) -> None:
-        """Revision 0105: the resubmission, retention date and state hidden of a document, the
-        retention period of a type and a tag, all null. The downgrade refuses while a rule
-        counts from one of the dates or hides, has a version with one of the new conditions,
-        steps, bases or the trash; then the documents a rule put into the trash are deleted
-        ones, the marks of the two dates, the states of the lenses and the two events of the
-        webhooks and the outbox, the jobs of the retention dates and the subscription that
-        follows the documents to them are gone."""
-        await migrate(empty_database, "0104")
-        async with empty_database.reading() as connection:
-            before = await connection.run_sync(_schema)
-        names = ("user", "space", "document", "rule", "lens", "hook")
-        ids = {name: new_id() for name in names}
+        """Revision 0105: the resubmission, the retention date and the state hidden of a
+        document, all null, each with its index; the downgrade drops them."""
+        start = await _at(empty_database, "0104")
+        space = new_id()
         await _insert(
             empty_database,
             [
-                (t.users, _user(ids["user"])),
-                (t.spaces, {"id": ids["space"], "name": "A", "name_key": "a"}),
-                (_before("0105", t.documents), {"id": ids["document"], "space_id": ids["space"]}),
+                (t.spaces, {"id": space, "name": "A", "name_key": "a"}),
+                (_before("0105", t.documents), {"id": new_id(), "space_id": space}),
             ],
         )
         await migrate(empty_database, "0105")
@@ -5375,52 +5018,82 @@ class MigrationSuite:
             "ix_documents_retain_until",
             "ix_documents_hidden_at",
         } <= indexes
+        await start.back()
+
+    async def test_the_downgrade_of_revision_0105_refuses_while_a_rule_uses_what_is_new(
+        self, empty_database: Database
+    ) -> None:
+        """A rule that counts from one of the new dates, hides, puts into the trash or asks for
+        the state hidden, in its conditions or in a step, stops the downgrade until it is
+        deleted."""
+        await migrate(empty_database, "0105")
+        hidden = {"field": "hidden", "op": "is", "value": True}
+        refused = {}
+        for name, version in (
+            ("condition", {"conditions": {"all": [hidden]}}),
+            ("nested-condition", {"conditions": {"all": [{"any": [hidden]}]}}),
+            ("step", {"actions": [{"type": "condition", "conditions": {"all": [hidden]}}]}),
+            ("hide", {"actions": [{"type": "hide"}]}),
+            ("trash", {"actions": [{"type": "trash"}]}),
+            ("resubmission", {"date": {"base": "resubmission"}}),
+            ("retention", {"date": {"base": "retention"}}),
+        ):
+            # Each has one new thing and nothing else.
+            rule = new_id()
+            old = {"name": name, "actions": [], "conditions": {"all": []}}
+            await _insert(empty_database, _rule_rows(rule, old | version))
+            refused[name] = await _refusal(empty_database, "0104", "0105")
+            async with empty_database.writing() as connection:
+                await connection.execute(
+                    t.rules.update().where(t.rules.c.id == rule).values(deleted_at=NOW)
+                )
+        assert [
+            name
+            for name, reason in refused.items()
+            if not (reason or "").endswith(f"delete them first: {name}")
+        ] == []
+
+    async def test_the_downgrade_of_revision_0105_leaves_nothing_of_what_is_new(
+        self, empty_database: Database
+    ) -> None:
+        """The documents a rule put into the trash are deleted ones; the marks of the two dates,
+        the states of the lenses, the two events of the webhooks and the outbox, the jobs of the
+        retention dates and the subscription that follows the documents to them are gone."""
+        start = await _at(empty_database, "0104")
+        await migrate(empty_database, "0105")
+        ids = {name: new_id() for name in ("user", "space", "document", "lens", "hook")}
+        documents = t.documents
         await _insert(
             empty_database,
             [
-                (t.rules, {"id": ids["rule"], "scope": "global", "current_version": 1}),
+                (t.users, _user(ids["user"])),
+                (t.spaces, {"id": ids["space"], "name": "A", "name_key": "a"}),
                 (
-                    t.rule_versions,
-                    {
-                        "rule_id": ids["rule"],
-                        "number": 1,
-                        "name": "Abgelaufen",
-                        "conditions": {"all": []},
-                        "actions": [{"type": "hide"}],
-                        "date": {"base": "retention"},
-                    },
+                    documents,
+                    {"id": ids["document"], "space_id": ids["space"], "hidden_at": NOW}
+                    | {"trashed_at": NOW, "trash_reason": "rule"},
                 ),
                 (
                     t.lenses,
-                    {
-                        "id": ids["lens"],
-                        "owner_id": ids["user"],
-                        "name": "L",
-                        "name_key": "l",
-                        "position": 0,
-                        "filter": {
+                    _lens(
+                        ids["lens"],
+                        ids["user"],
+                        {
                             "in_inbox": None,
                             "hidden": None,
                             "expired": True,
                             "resubmitted": False,
                         },
-                        "grouping": "none",
-                        "layout": "list",
-                        "card_field_ids": [],
-                    },
+                    ),
                 ),
                 (
                     t.webhooks,
-                    {
-                        "id": ids["hook"],
-                        "owner_id": ids["user"],
-                        "name": "W",
-                        "url": "https://hooks.example.org/x",
-                        "event_types": ["document.created", "document.hidden"],
-                        "body": "event",
-                        "active": True,
-                        "failed_streak": 0,
-                    },
+                    _webhook(
+                        ids["hook"],
+                        ids["user"],
+                        event_types=["document.created", "document.hidden"],
+                        body="event",
+                    ),
                 ),
                 *(
                     (
@@ -5472,40 +5145,8 @@ class MigrationSuite:
                 for name in ("retention", "index")
             ],
         )
-        async with empty_database.writing() as connection:
-            await connection.execute(
-                documents.update()
-                .where(documents.c.id == ids["document"])
-                .values(trashed_at=NOW, trash_reason="rule", hidden_at=NOW)
-            )
-        with pytest.raises(RuntimeError, match="delete them first: Abgelaufen"):
-            await downgrade(empty_database, "0104")
-        async with empty_database.writing() as connection:
-            await connection.execute(
-                t.rules.update().where(t.rules.c.id == ids["rule"]).values(deleted_at=NOW)
-            )
-        # Each of these has one new thing and nothing else: the downgrade refuses every one.
-        trash = {"type": "trash"}
-        hidden = {"field": "hidden", "op": "is", "value": True}
-        for name, version in (
-            ("conditions", {"conditions": {"all": [{"any": [hidden]}]}}),
-            ("step", {"actions": [{"type": "condition", "conditions": {"all": [hidden]}}]}),
-            ("trash", {"actions": [trash]}),
-            ("base", {"date": {"base": "resubmission"}}),
-            ("hidden-condition", {"conditions": {"all": [hidden]}}),
-        ):
-            rule = new_id()
-            old = {"name": name, "actions": [], "conditions": {"all": []}}
-            await _insert(empty_database, _rule_rows(rule, old | version))
-            with pytest.raises(RuntimeError, match=f"delete them first: {name}$"):
-                await downgrade(empty_database, "0104")
-            async with empty_database.writing() as connection:
-                await connection.execute(
-                    t.rules.update().where(t.rules.c.id == rule).values(deleted_at=NOW)
-                )
-        await downgrade(empty_database, "0104")
+        await start.back()
         async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == before
             (lens,) = (await connection.execute(select(t.lenses.c.filter))).one()
             (kinds,) = (await connection.execute(select(t.webhooks.c.event_types))).one()
             (reason,) = (await connection.execute(select(documents.c.trash_reason))).one()
@@ -5526,28 +5167,15 @@ class MigrationSuite:
     async def test_the_downgrade_of_revision_0105_takes_the_new_conditions_out_of_the_lenses(
         self, empty_database: Database
     ) -> None:
-        """A lens' conditions on the resubmission, the retention date and the state hidden go, so
-        that it finds more, never less: from an `all` group alone, an `any` group and a negated
-        group with one go whole, a group left empty with them, and none left is none; the others
-        stay."""
+        """A lens' conditions on the resubmission, the retention date and the state hidden go, and
+        none left is none; the others stay (which groups go with them: `test_migration_0105.py`)."""
         await migrate(empty_database, "0105")
         user, mixed, only_new, old = new_id(), new_id(), new_id(), new_id()
         kept = {"field": "document_date", "op": "present"}
         tags = {"field": "tags", "op": "is", "value": ["invoice"]}
 
         def lens(id: UUID, name: str, conditions: Any) -> tuple[sa.TableClause, dict[str, Any]]:
-            filter = {"in_inbox": None, "conditions": conditions}
-            return t.lenses, {
-                "id": id,
-                "owner_id": user,
-                "name": name,
-                "name_key": name,
-                "position": 0,
-                "filter": filter,
-                "grouping": "none",
-                "layout": "list",
-                "card_field_ids": [],
-            }
+            return t.lenses, _lens(id, user, {"in_inbox": None, "conditions": conditions}, name)
 
         await _insert(
             empty_database,
@@ -5559,20 +5187,9 @@ class MigrationSuite:
                     {
                         "all": [
                             {"field": "retention", "op": "present"},
+                            {"field": "resubmission", "op": "missing"},
+                            {"field": "hidden", "op": "is", "value": True},
                             kept,
-                            {"any": [tags, {"field": "hidden", "op": "is", "value": True}]},
-                            {"any": [tags, {"all": [{"field": "resubmission", "op": "present"}]}]},
-                            {"all": [{"field": "resubmission", "op": "missing"}], "not": True},
-                            {
-                                "all": [{"field": "resubmission", "op": "present"}, tags],
-                                "not": True,
-                            },
-                            {
-                                "all": [{"any": [tags, {"field": "hidden", "op": "is"}]}],
-                                "not": True,
-                            },
-                            {"all": [{"field": "resubmission", "op": "present"}, tags]},
-                            {"all": [tags, kept], "not": True},
                             {"any": [tags, kept]},
                         ]
                     },
@@ -5588,14 +5205,7 @@ class MigrationSuite:
         await downgrade(empty_database, "0104")
         async with empty_database.reading() as connection:
             filters = dict(await _read_all(connection, select(t.lenses.c.id, t.lenses.c.filter)))
-        assert filters[mixed]["conditions"] == {
-            "all": [
-                kept,
-                {"all": [tags]},
-                {"all": [tags, kept], "not": True},
-                {"any": [tags, kept]},
-            ]
-        }
+        assert filters[mixed]["conditions"] == {"all": [kept, {"any": [tags, kept]}]}
         assert filters[only_new]["conditions"] is None
         assert filters[old]["conditions"] == {"all": [kept]}
 
@@ -5686,14 +5296,19 @@ class MigrationSuite:
 
         kept = [await add("confirm", "queued"), await add("hide", "done")]
         gone = [await add("resubmit", "failed"), await add("unhide", "done")]
+        refused = {}
         for status in ("queued", "running"):
             running = await add("hide", status)
-            with pytest.raises(RuntimeError, match=r"1 bulk actions .* wait for them to finish"):
-                await downgrade(empty_database, "0104")
+            refused[status] = await _refusal(empty_database, "0104", "0105")
             async with empty_database.writing() as connection:
                 await connection.execute(
                     t.bulk_operations.delete().where(t.bulk_operations.c.id == running)
                 )
+        assert [
+            status
+            for status, reason in refused.items()
+            if not re.search(r"1 bulk actions .* wait for them to finish", reason or "")
+        ] == []
         async with empty_database.writing() as connection:
             await connection.execute(
                 t.bulk_operations.update()
@@ -5741,36 +5356,26 @@ class MigrationSuite:
                 ),
                 (
                     t.lenses,
-                    {
-                        "id": ids["lens"],
-                        "owner_id": ids["user"],
-                        "name": "L",
-                        "name_key": "l",
-                        "position": 0,
-                        "filter": {
+                    _lens(
+                        ids["lens"],
+                        ids["user"],
+                        {
                             "in_inbox": None,
                             "hidden": False,
                             "expired": True,
                             "resubmitted": False,
                             "conditions": {"all": [{"any": new_conditions}]},
                         },
-                        "grouping": "none",
-                        "layout": "list",
-                        "card_field_ids": [],
-                    },
+                    ),
                 ),
                 (
                     t.webhooks,
-                    {
-                        "id": ids["hook"],
-                        "owner_id": ids["user"],
-                        "name": "W",
-                        "url": "https://hooks.example.org/x",
-                        "event_types": ["document.hidden", "document.unhidden"],
-                        "body": "event",
-                        "active": True,
-                        "failed_streak": 0,
-                    },
+                    _webhook(
+                        ids["hook"],
+                        ids["user"],
+                        event_types=["document.hidden", "document.unhidden"],
+                        body="event",
+                    ),
                 ),
                 *(
                     (
@@ -5935,9 +5540,7 @@ class MigrationSuite:
         with `admin:manage` gets every right of a role but `manage:private_webhooks`; none
         (every right) stays none. The downgrade takes the rights of roles out again and drops
         the tables."""
-        await migrate(empty_database, "0106")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0106")
         user = new_id()
         stored = {
             new_id(): ["documents:read", "admin:mailboxes"],
@@ -6002,7 +5605,7 @@ class MigrationSuite:
         async with SqlUnitOfWorkFactory(empty_database)() as uow:
             assert await uow.roles.list_all() == []
             assert (await uow.users.get(UserId(user))).roles == frozenset()
-        await downgrade(empty_database, "0106")
+        await start.back()
         tokens, bulk, applied = await rights()
         assert applied == [(["admin:mailboxes", "documents:read"],)]
         assert tokens == {
@@ -6011,8 +5614,6 @@ class MigrationSuite:
             ids[2]: ["admin:mailboxes", "admin:manage", "master_data:write"],
             ids[3]: ["documents:upload"],
         }
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
 
     async def test_revision_0108_keeps_proposals_and_tells_of_them_and_back(
         self, empty_database: Database
@@ -6020,16 +5621,14 @@ class MigrationSuite:
         """Revision 0108: tables for proposals and their documents, none made; the kind
         `proposals` is on for whoever saved preferences with a kind on. The downgrade drops the
         tables, and the kind."""
-        await migrate(empty_database, "0107")
-        async with empty_database.reading() as connection:
-            before = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0107")
         user, silent = new_id(), new_id()
         preferences = t.push_preferences
         await _insert(
             empty_database,
             [
                 (t.users, _user(user)),
-                (t.users, {**_user(silent), "username": "b", "username_key": "b"}),
+                (t.users, _user(silent, "b")),
                 *(
                     (
                         preferences,
@@ -6052,10 +5651,8 @@ class MigrationSuite:
         assert await kinds() == {user: ["proposals", "rule", "waiting"], silent: []}
         async with SqlUnitOfWorkFactory(empty_database)() as uow:
             assert await uow.proposals.list_by_status(ProposalStatus.OPEN) == []
-        await downgrade(empty_database, "0107")
+        await start.back()
         assert await kinds() == {user: ["rule", "waiting"], silent: []}
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == before
 
     async def test_mail_rules_get_the_tree_with_revision_0062_and_back(
         self, empty_database: Database
@@ -6186,7 +5783,7 @@ class MigrationSuite:
             ("read", "read", None),
             ("trash", "trash", None),
         ]
-        if empty_database.sqlite_path is None:  # SQLite keeps the default the fill needed
+        if not empty_database.is_sqlite:  # it keeps the default the fill needed
             async with empty_database.reading() as connection:
                 columns = await connection.run_sync(
                     lambda sync: {
@@ -6202,24 +5799,15 @@ class MigrationSuite:
         """Revision 0075: the word `failing` of a webhook Lekto switched off becomes a reason
         with its code; one switched by a person keeps none. The downgrade
         writes the word back and restores the schema."""
-        await migrate(empty_database, "0074")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0074")
         user, failing, active = new_id(), new_id(), new_id()
         old = _before("0075", t.webhooks)
-        hook = {
-            "owner_id": user,
-            "name": "Hook",
-            "url": "https://example.org/hook",
-            "event_types": [],
-            "failed_streak": 0,
-        }
         await _insert(
             empty_database,
             [
-                (t.users, {"id": user, "username": "a", "username_key": "a", "role": "admin"}),
-                (old, hook | {"id": failing, "active": False, "disabled_reason": "failing"}),
-                (old, hook | {"id": active, "active": True, "disabled_reason": None}),
+                (t.users, _user(user)),
+                (old, _webhook(failing, user, active=False, disabled_reason="failing")),
+                (old, _webhook(active, user, disabled_reason=None)),
             ],
         )
         await migrate(empty_database)
@@ -6227,32 +5815,11 @@ class MigrationSuite:
             rows = await connection.execute(select(t.webhooks.c.id, t.webhooks.c.disabled_reason))
             found = {id: reason for id, reason in rows.all()}
         assert found == {failing: {"code": "webhook_failing", "params": {}}, active: None}
-        await downgrade(empty_database, "0074")
+        await start.back()
         async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
             rows = await connection.execute(select(old.c.id, old.c.disabled_reason))
             back = {id: reason for id, reason in rows.all()}
         assert back == {failing: "failing", active: None}
-
-    async def test_the_reasons_of_deliveries_of_revision_0076_come_and_go(
-        self, empty_database: Database
-    ) -> None:
-        """Revision 0076: a delivery Lekto did not send keeps why with its code; the downgrade
-        drops it."""
-        await migrate(empty_database, "0075")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
-        await migrate(empty_database)
-        async with empty_database.reading() as connection:
-            columns = await connection.run_sync(
-                lambda sync: {
-                    item["name"] for item in sa.inspect(sync).get_columns("webhook_deliveries")
-                }
-            )
-        assert "reason" in columns
-        await downgrade(empty_database, "0075")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
 
     async def test_revision_0077_gives_every_document_its_first_version_and_back(
         self, empty_database: Database
@@ -6348,10 +5915,7 @@ class MigrationSuite:
         await migrate(empty_database, "0077")
         ids = {name: new_id() for name in ("user", "space", "before", "stack", "queued", "event")}
 
-        def state(status: str, outcome: str | None = None) -> dict[str, Any]:
-            return {"status": status, "outcome": outcome, "started_at": None, "finished_at": None}
-
-        ok, waiting = state("done", "ok"), state("waiting")
+        ok, waiting = _node("done", "ok"), _node("waiting")
         later = ("ocr", "pages", "parse", *_SIGNALS, "judge", "fields", "relate", "apply_rules")
         done = {"receive": ok, **dict.fromkeys(later, ok), "file": ok}
         await _insert(
@@ -6382,7 +5946,7 @@ class MigrationSuite:
                 return {id: graph for id, graph in rows.all()}
 
         await migrate(empty_database, "0078")
-        assert await nodes() == {ids["before"]: {**done, "separate": state("skipped")}}
+        assert await nodes() == {ids["before"]: {**done, "separate": _node("skipped")}}
 
         # Two stacks whose `separate` waits, one of them with its OCR queued already; what the
         # node left in the log, the jobs and the events; the versions of a split stack.
@@ -6469,9 +6033,7 @@ class MigrationSuite:
         """Revision 0079: sessions, API tokens, known devices, external identities and failed
         sign-ins lose their `version`, keeping their rows; the downgrade gives it back at 1, on
         SQLite by copying the table, as the earlier revisions made it."""
-        await migrate(empty_database, "0078")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0078")
         async with empty_database.writing() as connection:
             await connection.exec_driver_sql(
                 "INSERT INTO login_failures (key, failures, first_failure_at, version) "
@@ -6488,9 +6050,8 @@ class MigrationSuite:
             kept = await _read_all(connection, sa.text("SELECT key, failures FROM login_failures"))
         assert "version" not in columns["sessions"] | columns["login_failures"]
         assert kept == [("account:jane", 2)]
-        await downgrade(empty_database, "0078")
+        await start.back()
         async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
             back = await _read_all(
                 connection, sa.text("SELECT key, failures, version FROM login_failures")
             )
@@ -6503,9 +6064,7 @@ class MigrationSuite:
         now (an admin's with the admin rights, but for uploading); bulk operations and rule
         applications get room for the rights they start with. The downgrade gives each token the
         scope whose rights it holds."""
-        await migrate(empty_database, "0080")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0080")
         tokens = _before("0081", t.api_tokens)
         admin, user = new_id(), new_id()
         scopes = {(admin, scope): new_id() for scope in TokenScope} | {
@@ -6515,7 +6074,7 @@ class MigrationSuite:
             empty_database,
             [
                 (t.users, _user(user)),
-                (t.users, {"id": admin, "username": "b", "username_key": "b", "role": "admin"}),
+                (t.users, _user(admin, "b") | {"role": "admin"}),
                 *(
                     (
                         tokens,
@@ -6542,61 +6101,38 @@ class MigrationSuite:
                     for table in ("api_tokens", "bulk_operations", "rule_applications")
                 }
             )
-        for (owner, scope), id in scopes.items():
-            held = ADMIN_RIGHTS | ROLE_RIGHTS if owner == admin else frozenset()
-            assert frozenset(TokenRight(item) for item in rights[id]) == scope.rights(held=held), (
-                scope
+        assert {key: {TokenRight(item) for item in rights[id]} for key, id in scopes.items()} == {
+            (owner, scope): scope.rights(
+                held=ADMIN_RIGHTS | ROLE_RIGHTS if owner == admin else frozenset()
             )
+            for owner, scope in scopes
+        }
         assert "scope" not in columns["api_tokens"]
         assert "rights" in columns["bulk_operations"] & columns["rule_applications"]
-        await downgrade(empty_database, "0080")
+        await start.back()
         async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
             back = dict(await _read_all(connection, sa.select(tokens.c.id, tokens.c.scope)))
         assert back == {id: scope.value for (_, scope), id in scopes.items()}
-
-    async def test_revision_0082_gives_webhooks_their_token_and_back(
-        self, empty_database: Database
-    ) -> None:
-        """Revision 0082: a webhook gets the API token it was created through (none for those
-        before); the downgrade drops it."""
-        await migrate(empty_database, "0081")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
-        await migrate(empty_database)
-        async with empty_database.reading() as connection:
-            columns = await connection.run_sync(
-                lambda sync: {item["name"] for item in sa.inspect(sync).get_columns("webhooks")}
-            )
-        assert "api_token_id" in columns
-        await downgrade(empty_database, "0081")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
 
     async def test_revision_0083_makes_the_instance_id_and_back(
         self, empty_database: Database
     ) -> None:
         """Revision 0083: the instance gets one random id; the downgrade drops it."""
-        await migrate(empty_database, "0082")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0082")
         await migrate(empty_database)
         async with empty_database.reading() as connection:
             rows = await _read_all(connection, sa.select(t.instance.c.key, t.instance.c.id))
         assert len(rows) == 1 and rows[0][0] == 1
         assert UUID(str(rows[0][1])).version == 4
-        await downgrade(empty_database, "0082")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
+        await start.back()
 
     async def test_revision_0084_keeps_the_last_update_check_and_back(
         self, empty_database: Database
     ) -> None:
         """Revision 0084: the instance's row gets room for the last look at the releases; the
         id stays; the downgrade drops the room."""
-        await migrate(empty_database, "0083")
+        start = await _at(empty_database, "0083")
         async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
             before = await _read_all(connection, sa.text("SELECT id FROM instance"))
         await migrate(empty_database)
         async with empty_database.reading() as connection:
@@ -6613,9 +6149,7 @@ class MigrationSuite:
         assert [str(row[0]).replace("-", "") for row in after] == [
             str(row[0]).replace("-", "") for row in before
         ]
-        await downgrade(empty_database, "0083")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
+        await start.back()
 
     async def test_revision_0087_keeps_the_questions_of_yellow_documents_and_back(
         self, empty_database: Database
@@ -6626,14 +6160,11 @@ class MigrationSuite:
         processing (a person changed the document afterwards) is not the node's latest. A
         document that is not yellow gets none. The downgrade drops the table and the open
         fields."""
-        await migrate(empty_database, "0086")
+        start = await _at(empty_database, "0086")
         names = ("user", "space", "yellow", "bare", "ruled", "green")
         ids = {name: new_id() for name in names}
 
-        def state(outcome: str) -> dict[str, Any]:
-            return {"status": "done", "outcome": outcome, "started_at": None, "finished_at": None}
-
-        ok, uncertain = state("ok"), state("uncertain")
+        ok, uncertain = _node("done", "ok"), _node("done", "uncertain")
         nodes = ("receive", "separate", "ocr", "pages", "parse", *_SIGNALS, "judge", "fields")
         graphs = {
             "yellow": {**dict.fromkeys(nodes, ok), "judge": uncertain, "fields": uncertain},
@@ -6734,8 +6265,6 @@ class MigrationSuite:
                 ),
             ],
         )
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
 
         async def stored() -> dict[Any, Any]:
             async with empty_database.reading() as connection:
@@ -6766,53 +6295,29 @@ class MigrationSuite:
         assert after[ids["ruled"]]["apply_rules"]["open_fields"] == ["review"]
         assert after[ids["green"]] == graphs["green"]
 
-        await downgrade(empty_database, "0086")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
+        await start.back()
         assert await stored() == {ids[name]: graph for name, graph in graphs.items()}
-
-    async def test_revision_0088_keeps_when_a_tag_was_closed_and_back(
-        self, empty_database: Database
-    ) -> None:
-        """Revision 0088: tags get room for when they were closed, every tag open; the
-        downgrade drops it."""
-        await migrate(empty_database, "0087")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
-        await migrate(empty_database)
-        async with empty_database.reading() as connection:
-            columns = await connection.run_sync(
-                lambda sync: {item["name"] for item in sa.inspect(sync).get_columns("tags")}
-            )
-        assert "closed_at" in columns
-        await downgrade(empty_database, "0087")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
 
     async def test_revision_0090_turns_the_shortcuts_of_one_key_on_for_every_user_and_back(
         self, empty_database: Database
     ) -> None:
         """Revision 0090: every user has the web UI's shortcuts of a single character key on;
         the downgrade drops the choice."""
-        await migrate(empty_database, "0089")
+        start = await _at(empty_database, "0089")
         user = new_id()
         await _insert(empty_database, [(_before("0090", t.users), _user(user))])
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
         await migrate(empty_database)
         async with empty_database.reading() as connection:
             rows = await connection.execute(select(t.users.c.id, t.users.c.character_keys))
             assert rows.all() == [(user, True)]
-        await downgrade(empty_database, "0089")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
+        await start.back()
 
     async def test_revision_0089_lets_every_run_but_a_migration_s_read_by_setting_and_back(
         self, empty_database: Database
     ) -> None:
         """Revision 0089: the run of every document may have the vision model read as the
         setting says, but that of a migrated one; the downgrade drops it."""
-        await migrate(empty_database, "0088")
+        start = await _at(empty_database, "0088")
         names = ("user", "space", "web", "migration")
         ids = {name: new_id() for name in names}
         await _insert(
@@ -6837,8 +6342,6 @@ class MigrationSuite:
                 ),
             ],
         )
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
         await migrate(empty_database)
         async with empty_database.reading() as connection:
             rows = await connection.execute(
@@ -6846,9 +6349,7 @@ class MigrationSuite:
             )
             by_setting = {id: value for id, value in rows.all()}
         assert by_setting == {ids["web"]: True, ids["migration"]: False}
-        await downgrade(empty_database, "0088")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
+        await start.back()
 
     async def test_revision_0067_turns_the_json_null_into_null(
         self, empty_database: Database
@@ -7063,6 +6564,42 @@ _DEFAULTS: dict[str, Any] = {
 }
 
 
+@dataclass(frozen=True)
+class _Start:
+    """A database at the revision an upgrade starts from, with the schema it has there."""
+
+    database: Database
+    revision: str
+    schema: set[tuple[Any, ...]]
+
+    async def back(self) -> None:
+        """Downgrade to the revision; the schema is the one the upgrade started from."""
+        await downgrade(self.database, self.revision)
+        assert await _schema_of(self.database) == self.schema
+
+
+async def _at(database: Database, revision: str) -> _Start:
+    """Migrate `database` to `revision`."""
+    await migrate(database, revision)
+    return _Start(database, revision, await _schema_of(database))
+
+
+async def _refusal(database: Database, before: str, after: str) -> str | None:
+    """Why the downgrade from `after` to `before` refuses; None if it went through (then the
+    database is at `after` again, for the next case)."""
+    try:
+        await downgrade(database, before)
+    except RuntimeError as error:
+        return str(error)
+    await migrate(database, after)
+    return None
+
+
+async def _schema_of(database: Database) -> set[tuple[Any, ...]]:
+    async with database.reading() as connection:
+        return await connection.run_sync(_schema)
+
+
 def _json_null_before_0067(table: sa.Table) -> sa.TableClause:
     """`table` with its JSON columns as the type wrote them before revision 0067: a `None` as
     the JSON `null`."""
@@ -7076,24 +6613,51 @@ def _json_null_before_0067(table: sa.Table) -> sa.TableClause:
     )
 
 
-def _user(id: UUID) -> dict[str, Any]:
-    """The row of a user `a`."""
-    return {"id": id, "username": "a", "username_key": "a", "role": "user"}
+def _user(id: UUID, name: str = "a") -> dict[str, Any]:
+    """The row of a user `name`."""
+    return {"id": id, "username": name, "username_key": name, "role": "user"}
 
 
 def _rule_rows(
-    id: UUID, *versions: Mapping[str, Any], deleted: bool = False
+    id: UUID, *versions: Mapping[str, Any], deleted: bool = False, **values: Any
 ) -> list[tuple[sa.TableClause, Mapping[str, Any]]]:
-    """The rows of a rule, deleted or not, with `versions` numbered from 1 (each with at least a
-    name and its actions)."""
+    """The rows of a rule, deleted or not, with `versions` numbered from 1 (each with at least its
+    conditions and its actions)."""
     rule = {"id": id, "scope": "global", "current_version": len(versions)}
+    gone = {"enabled": False, "deleted_at": NOW} if deleted else {}
     return [
-        (t.rules, rule | ({"enabled": False, "deleted_at": NOW} if deleted else {})),
+        (t.rules, rule | gone | values),
         *(
             (t.rule_versions, {"rule_id": id, "number": number} | dict(version))
             for number, version in enumerate(versions, 1)
         ),
     ]
+
+
+def _lens(id: UUID, owner: UUID, filter: Mapping[str, Any], name: str = "L") -> dict[str, Any]:
+    """The row of a lens."""
+    return {
+        "id": id,
+        "owner_id": owner,
+        "name": name,
+        "name_key": name.lower(),
+        "position": 0,
+        "filter": filter,
+        "grouping": "none",
+        "layout": "list",
+        "card_field_ids": [],
+    }
+
+
+def _webhook(id: UUID, owner: UUID, **values: Any) -> dict[str, Any]:
+    """The row of a webhook that is on, with the columns it has always had."""
+    row = {"id": id, "owner_id": owner, "url": "https://example.org/hook", "event_types": []}
+    return row | {"active": True, "failed_streak": 0} | values
+
+
+def _node(status: str, outcome: str | None = None) -> dict[str, Any]:
+    """The state of a node in a run."""
+    return {"status": status, "outcome": outcome, "started_at": None, "finished_at": None}
 
 
 def _strings(connection: Connection) -> set[str]:

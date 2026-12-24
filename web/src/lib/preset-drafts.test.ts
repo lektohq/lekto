@@ -11,30 +11,12 @@ import {
 	itemSettings,
 	templateKey
 } from '#lib/preset-drafts.ts';
-import { Decisions, type PresetPreview, type PresetThing } from '#lib/presets.ts';
+import { Decisions } from '#lib/presets.ts';
 import cases from '#lib/template-key-cases.json';
 import { lookupOf } from '#lib/testing/master-data.ts';
+import { presetThingOf, presetPreviewOf, presetReferenceOf } from '#lib/testing/presets.ts';
 
-function thingOf(given: Partial<PresetThing> & Pick<PresetThing, 'kind' | 'name'>): PresetThing {
-	return {
-		line: 1,
-		file: null,
-		target: 'create',
-		status: 'new',
-		existing_id: null,
-		differences: [],
-		settings: {},
-		here: null,
-		skipped: [],
-		needs: [],
-		refused: null,
-		overwrite: false,
-		in_preset: true,
-		...given
-	};
-}
-
-const TYPE = thingOf({
+const TYPE = presetThingOf({
 	kind: 'document_type',
 	name: 'Kontoauszug',
 	settings: {
@@ -44,26 +26,25 @@ const TYPE = thingOf({
 		retention: { base: 'field', field: 'Fällig am', shift: { years: 10 } }
 	}
 });
-const GROUP = thingOf({ kind: 'document_type_group', name: 'Finanzen', settings: {} });
-const FIELD = thingOf({
+const GROUP = presetThingOf({ kind: 'document_type_group', name: 'Finanzen' });
+const FIELD = presetThingOf({
 	kind: 'field',
 	name: 'Fällig am',
 	settings: { data_type: 'date', document_types: ['Kontoauszug', 'Rechnung'] }
 });
-const PREVIEW: PresetPreview = {
-	things: [TYPE, GROUP, FIELD],
-	references: [
-		{
+const PREVIEW = presetPreviewOf(
+	[TYPE, GROUP, FIELD],
+	[
+		presetReferenceOf({
 			kind: 'document_type',
 			name: 'Rechnung',
 			placeholder: false,
 			existing_id: 'type-here',
 			target: 'existing',
 			id: 'type-here'
-		}
-	],
-	notes: []
-};
+		})
+	]
+);
 const LOOKUP = lookupOf({
 	documentTypes: [{ id: 'type-here', name: 'Rechnung' }],
 	tags: [{ id: 'haus', name: 'Haus', scope: 'document_type' }]

@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
@@ -8,7 +7,7 @@
 	import FormDialog from '#lib/components/FormDialog.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import Loading from '#lib/components/Loading.svelte';
-	import ResubmitDialog from '#lib/components/document/ResubmitDialog.svelte';
+	import DocumentResubmitDialog from '#lib/components/document/DocumentResubmitDialog.svelte';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
 	import Segmented from '#lib/components/Segmented.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
@@ -17,7 +16,7 @@
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { isIsoDay } from '#lib/dates.ts';
 	import { describeError, reportError } from '#lib/errors.ts';
-	import { quoted } from '#lib/i18n.ts';
+	import {} from '#lib/i18n.ts';
 	import { latest } from '#lib/latest.ts';
 	import type { Lookup } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -111,17 +110,6 @@
 	async function changed() {
 		await load();
 		onchanged();
-	}
-
-	async function resubmit(day: string, note: string) {
-		resubmission = await unwrap(
-			api.PUT('/api/v1/documents/{id}/resubmission', {
-				params: { path: { id: document.id } },
-				body: { day, note }
-			})
-		);
-		toast.success(m.resubmitted_one({ title: quoted(document.title), day: weekdayDate(day) }));
-		void changed();
 	}
 
 	// "Entfernen" and "Zurücksetzen" go with what they remove: the focus goes to the card.
@@ -309,14 +297,13 @@
 </Card.Root>
 
 {#if editable}
-	<ResubmitDialog
+	<DocumentResubmitDialog
 		bind:open={resubmitting}
-		title={m.document_resubmit()}
-		submitLabel={m.document_resubmit()}
-		note={current?.note ?? ''}
-		rules={resubmission?.rules ?? null}
-		{ruleHref}
-		action={resubmit}
+		{document}
+		onchanged={(set) => {
+			resubmission = set;
+			void changed();
+		}}
 	/>
 
 	<FormDialog

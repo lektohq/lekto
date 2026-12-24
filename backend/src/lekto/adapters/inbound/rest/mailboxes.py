@@ -6,7 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, Query
 from pydantic import SecretStr
 
-from lekto.adapters.inbound.rest.auth import PROTECTED, CurrentUser, area
+from lekto.adapters.inbound.rest.auth import PROTECTED, SYSTEM_AREA, CurrentUser
 from lekto.adapters.inbound.rest.context import Context
 from lekto.adapters.inbound.rest.params import LogLimit, LogOffset, needs
 from lekto.adapters.inbound.rest.problems import problem_responses
@@ -19,12 +19,12 @@ from lekto.adapters.inbound.rest.schemas.mailboxes import (
     MailPageOut,
     MailSummaryOut,
 )
+from lekto.adapters.inbound.schemas import maybe
 from lekto.core.domain.ids import MailboxId, MailRuleId
 from lekto.core.domain.mail_intake import MailOutcome
 from lekto.core.domain.rights import TokenRight
 from lekto.core.ports.repository import PAGE_SIZE
 
-SYSTEM_AREA = area(TokenRight.SYSTEM_READ, TokenRight.SYSTEM_WRITE)
 router = APIRouter(
     route_class=SYSTEM_AREA, prefix="/mailboxes", tags=["mailboxes"], dependencies=PROTECTED
 )
@@ -45,7 +45,7 @@ CHECKS = (
     responses=problem_responses(401, 403),
 )
 async def list_mailboxes(user: CurrentUser, context: Context) -> list[MailboxOut]:
-    return [MailboxOut.of(item) for item in await context.mailboxes.list_mailboxes(user)]
+    return [MailboxOut.of(item) for item in await context.services.mailboxes.list_mailboxes(user)]
 
 
 @router.post(
@@ -57,7 +57,7 @@ async def list_mailboxes(user: CurrentUser, context: Context) -> list[MailboxOut
     responses=problem_responses(401, 403, 409, 422),
 )
 async def create_mailbox(body: MailboxCreate, user: CurrentUser, context: Context) -> MailboxOut:
-    mailbox = await context.mailboxes.create(
+    mailbox = await context.services.mailboxes.create(
         user,
         name=body.name,
         host=body.host,
@@ -85,14 +85,14 @@ async def create_mailbox(body: MailboxCreate, user: CurrentUser, context: Contex
 async def test_connection(
     body: ConnectionTestBody, user: CurrentUser, context: Context
 ) -> ConnectionTestOut:
-    test = await context.mailboxes.test_connection(
+    test = await context.services.mailboxes.test_connection(
         user,
         host=body.host,
         port=body.port,
         security=body.security,
         username=body.username,
         password=_plain(body.password),
-        mailbox_id=None if body.mailbox_id is None else MailboxId(body.mailbox_id),
+        mailbox_id=maybe(MailboxId, body.mailbox_id),
     )
     return ConnectionTestOut.of(test)
 
@@ -108,7 +108,7 @@ async def test_connection(
     responses=problem_responses(401, 403, 404, 422),
 )
 async def fetch_mailbox(id: UUID, user: CurrentUser, context: Context) -> None:
-    await context.mail_intake.fetch_now(user, MailboxId(id))
+    await context.services.mail_intake.fetch_now(user, MailboxId(id))
 
 
 @router.get(
@@ -133,11 +133,11 @@ async def list_mails(
     offset: LogOffset = 0,
     limit: LogLimit = PAGE_SIZE,
 ) -> MailPageOut:
-    page = await context.mailboxes.mails(
+    page = await context.services.mailboxes.mails(
         user,
         MailboxId(id),
         outcomes=frozenset(outcome) if outcome else None,
-        rule=None if rule_id is None else MailRuleId(rule_id),
+        rule=maybe(MailRuleId, rule_id),
         offset=offset,
         limit=limit,
     )
@@ -160,8 +160,8 @@ async def mail_summary(
     context: Context,
     rule_id: Annotated[UUID | None, Query(description="Only the mails this rule took.")] = None,
 ) -> MailSummaryOut:
-    summary = await context.mailboxes.mail_summary(
-        user, MailboxId(id), rule=None if rule_id is None else MailRuleId(rule_id)
+    summary = await context.services.mailboxes.mail_summary(
+        user, MailboxId(id), rule=maybe(MailRuleId, rule_id)
     )
     return MailSummaryOut.of(summary)
 
@@ -174,7 +174,7 @@ async def mail_summary(
     responses=problem_responses(401, 403, 404, 422),
 )
 async def get_mailbox(id: UUID, user: CurrentUser, context: Context) -> MailboxOut:
-    return MailboxOut.of(await context.mailboxes.get(user, MailboxId(id)))
+    return MailboxOut.of(await context.services.mailboxes.get(user, MailboxId(id)))
 
 
 @router.patch(
@@ -187,7 +187,7 @@ async def get_mailbox(id: UUID, user: CurrentUser, context: Context) -> MailboxO
 async def update_mailbox(
     id: UUID, body: MailboxPatch, user: CurrentUser, context: Context
 ) -> MailboxOut:
-    mailbox = await context.mailboxes.change(
+    mailbox = await context.services.mailboxes.change(
         user, MailboxId(id), body.changes(), password=_plain(body.password)
     )
     return MailboxOut.of(mailbox)
@@ -201,7 +201,7 @@ async def update_mailbox(
     responses=problem_responses(401, 403, 404, 422),
 )
 async def delete_mailbox(id: UUID, user: CurrentUser, context: Context) -> None:
-    await context.mailboxes.delete(user, MailboxId(id))
+    await context.services.mailboxes.delete(user, MailboxId(id))
 
 
 def _plain(password: SecretStr | None) -> str | None:

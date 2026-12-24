@@ -7,24 +7,21 @@
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
-import { isIsoDay, isoDayUtc, pad2, utcDay } from '#lib/dates.ts';
+import { isIsoDay, isoDayUtc, pad2, utcDay, DAY_MS } from '#lib/dates.ts';
 import type { Period } from '#lib/fields.ts';
 
 /** What a period is, by its ends (as the API's `PeriodKind`). */
 export type PeriodKind = 'day' | 'week' | 'month' | 'quarter' | 'year' | 'span';
 
-const DAY = 86_400_000;
-
-function lastOfMonth(year: number, month: number): number {
-	return Date.UTC(year, month + 1, 0);
-}
+/** The last day of a month (`month` 0 to 11, as `Date` counts; beyond 11 the next year's). */
+const lastOfMonth = (year: number, month: number): number => Date.UTC(year, month + 1, 0);
 
 export function periodKind(start: string, end: string): PeriodKind {
 	const first = utcDay(start);
 	const last = utcDay(end).getTime();
 	const [year, month] = [first.getUTCFullYear(), first.getUTCMonth()];
 	if (last === first.getTime()) return 'day';
-	if (first.getUTCDay() === 1 && last === first.getTime() + 6 * DAY) return 'week';
+	if (first.getUTCDay() === 1 && last === first.getTime() + 6 * DAY_MS) return 'week';
 	if (first.getUTCDate() === 1) {
 		if (last === lastOfMonth(year, month)) return 'month';
 		if (month % 3 === 0 && last === lastOfMonth(year, month + 2)) return 'quarter';
@@ -35,9 +32,9 @@ export function periodKind(start: string, end: string): PeriodKind {
 
 /** ISO 8601 week and its year: the week with the year's first Thursday is week 1. */
 function isoWeek(day: Date): [number, number] {
-	const thursday = new Date(day.getTime() + (3 - ((day.getUTCDay() + 6) % 7)) * DAY);
+	const thursday = new Date(day.getTime() + (3 - ((day.getUTCDay() + 6) % 7)) * DAY_MS);
 	const year = thursday.getUTCFullYear();
-	return [Math.floor((thursday.getTime() - Date.UTC(year, 0, 1)) / DAY / 7) + 1, year];
+	return [Math.floor((thursday.getTime() - Date.UTC(year, 0, 1)) / DAY_MS / 7) + 1, year];
 }
 
 /** A period in ISO 8601 (`2026-W17`, `2026-Q2`, …); empty while an end is missing. */
@@ -71,10 +68,11 @@ function day(year: number, month: number, date: number): Period | null {
 
 function week(year: number, number: number): Period | null {
 	const fourth = Date.UTC(year, 0, 4); // always in week 1
-	const monday = fourth - ((new Date(fourth).getUTCDay() + 6) % 7) * DAY + (number - 1) * 7 * DAY;
+	const monday =
+		fourth - ((new Date(fourth).getUTCDay() + 6) % 7) * DAY_MS + (number - 1) * 7 * DAY_MS;
 	const [found] = isoWeek(new Date(monday));
 	if (number < 1 || found !== number) return null; // week 53 of a year with 52
-	return { start: isoDayUtc(monday), end: isoDayUtc(monday + 6 * DAY) };
+	return { start: isoDayUtc(monday), end: isoDayUtc(monday + 6 * DAY_MS) };
 }
 
 function month(year: number, number: number): Period | null {

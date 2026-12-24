@@ -1,15 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { neighbourList, pageBars } from '#lib/signals.ts';
 import {
 	classifierRanks,
 	classifierThresholds,
 	drawsDetails,
 	drawsFacts,
 	factsOf,
-	neighbourList,
 	ocrNotes,
-	pageBars,
 	pageCharacters
 } from '#lib/step-details.ts';
 import { lookupOf } from '#lib/testing/master-data.ts';

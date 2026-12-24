@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ApiError } from '#lib/api/problem.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { calls, fakeApi, masterData, problem, problemOf } from '#lib/testing/api.ts';
+import { calls, fakeApi, masterData, problem, refusal } from '#lib/testing/api.ts';
 import { RuleLoader } from './page.svelte.ts';
 
 const lookups = (api: ReturnType<typeof fakeApi>) =>
@@ -70,7 +69,7 @@ describe('the loader of a rule page', () => {
 
 	it('offers no retry for a rule that is not there, in the words of its kind', async () => {
 		vi.stubGlobal('fetch', fakeApi(masterData()));
-		const gone = () => Promise.reject(new ApiError(404, problemOf(404), null));
+		const gone = () => Promise.reject(refusal(404));
 		const loader = new RuleLoader();
 		await loader.load(gone, vi.fn());
 		expect(loader.problem).toBe(m.rule_not_found());

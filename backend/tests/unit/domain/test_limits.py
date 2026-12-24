@@ -19,7 +19,7 @@ from lekto.core.domain.imports import ImportedMetadata
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.rules import MAX_STEP_NAME, STEP_NAME
 from lekto.core.domain.webhooks import MAX_HEADER_NAME, validate_header_names
-from tests.builders import NOW
+from tests import builders
 
 
 def tags(count: int) -> frozenset[TagId]:
@@ -50,10 +50,9 @@ def test_tags_in_bulk_and_in_an_import_have_their_limit() -> None:
 
 def test_a_field_has_at_most_its_choices_and_lies_within_its_positions() -> None:
     def field(choices: int = 1, position: int = 0) -> FieldDefinition:
-        return FieldDefinition.create(
-            name="Plan",
-            data_type=FieldType.CHOICE,
-            now=NOW,
+        return builders.field(
+            "Plan",
+            FieldType.CHOICE,
             choices=[f"choice {n}" for n in range(choices)],
             position=position,
         )

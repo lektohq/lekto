@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/sve
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeApi } from '#lib/testing/api.ts';
+import { tagAt } from '#lib/testing/master-data.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 import type { Tag } from '#lib/masterdata.svelte.ts';
@@ -14,23 +15,8 @@ import { left } from '#lib/testing/layers.ts';
 import { tooltipOf } from '#lib/testing/tooltip.ts';
 import type { Right } from '#lib/token-rights.ts';
 
-function tag(id: string, path: string[], parent: string | null, scope = 'contact'): Tag {
-	return {
-		id,
-		name: path[path.length - 1],
-		path,
-		parent_id: parent,
-		scope: scope as Tag['scope'],
-		assignment: 'manual',
-		shown: false,
-		icon: null,
-		color: null,
-		closed_at: null,
-		closed: false,
-		retention: null,
-		created_at: '2026-10-17T12:00:00Z'
-	};
-}
+const tag = (id: string, path: string[], parent: string | null, scope: Tag['scope'] = 'contact') =>
+	tagAt(id, path, parent, { scope, assignment: 'manual', shown: false });
 
 const TAGS = [
 	tag('g1', ['Insurer'], null),
@@ -226,7 +212,7 @@ describe('TagPicker that proposes a name', () => {
 	});
 
 	it('offers to propose it to who may create the tags, not the groups', async () => {
-		const { create, propose } = await offers(['manage:tags_create', 'manage:contacts']);
+		const { create, propose } = await offers(['manage:tags_create', 'manage:document_types']);
 		expect(create).toBeNull();
 		expect(propose).not.toBeNull();
 	});

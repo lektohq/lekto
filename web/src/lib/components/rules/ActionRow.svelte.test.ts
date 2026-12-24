@@ -3,9 +3,8 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiError } from '#lib/api/problem.ts';
 import { saveErrors } from '#lib/rules/errors.ts';
-import { fakeApi, problemOf, recording, type Sent } from '#lib/testing/api.ts';
+import { fakeApi, recording, type Sent, calls, missing } from '#lib/testing/api.ts';
 import { signIn } from '#lib/testing/session.ts';
 import type { Lookup } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -14,9 +13,8 @@ import {
 	LIMITS,
 	newAction,
 	newModel,
-	toApi,
-	validate,
 	type ActionNode,
+	type ActionOf,
 	type DateSample,
 	type SetFieldNode
 } from '#lib/rules/model.ts';
@@ -24,8 +22,10 @@ import { session } from '#lib/session.svelte.ts';
 import ActionRow from './ActionRow.svelte';
 import { quoted } from '#lib/i18n.ts';
 import { optionsOf } from '#lib/testing/select.ts';
-import { fieldOf, lookupOf } from '#lib/testing/master-data.ts';
+import { fieldOf, lookupOf, memberOf } from '#lib/testing/master-data.ts';
 import { namesOffered } from '#lib/testing/fake-template-editor.ts';
+import { previewRoutes, previewOf, openTemplateEditor } from '#lib/testing/templates.ts';
+import type { ComponentProps } from 'svelte';
 
 const lookup = lookupOf({
 	fields: [
@@ -35,26 +35,31 @@ const lookup = lookupOf({
 });
 const targets = [{ value: 'house', label: 'Haushalt' }];
 
-/** The preview of a template, which finds nothing wrong. */
+/** The previews of the templates, which find nothing wrong, without a document for the example. */
 function previews() {
-	const api = fakeApi({
-		'POST /api/v1/templates/preview': () => ({
-			used: [],
-			rendered: null,
-			missing: null,
-			error: null,
-			values: null
-		})
-	});
+	const api = fakeApi(previewRoutes());
 	vi.stubGlobal('fetch', api);
 	return api;
 }
 
 /** The row of `action`, held in `$state` as a page holds it. */
-function row(action: ActionNode, more: Partial<{ lookup: Lookup }> = {}) {
+function row<A extends ActionNode>(
+	action: A,
+	more: Partial<ComponentProps<typeof ActionRow>> = {}
+): A {
 	const held = $state(action);
 	render(ActionRow, { action: held, lookup, targets, onremove: vi.fn(), ...more });
 	return held;
+}
+
+/** What the row of a notification marks as wrong: its title, its persons. */
+async function marks() {
+	return {
+		title: (await screen.findByLabelText(m.rule_notify_title())).getAttribute('aria-invalid'),
+		persons: screen
+			.queryByRole('group', { name: m.rule_notify_users() })
+			?.className.includes('border-destructive')
+	};
 }
 
 afterEach(() => {
@@ -63,7 +68,7 @@ afterEach(() => {
 
 describe('filing into a space', () => {
 	function fileInto(space: string) {
-		row({ ...newAction('set_space'), space_id: space } as ActionNode);
+		row(newAction('set_space', { space_id: space }));
 	}
 
 	it('keeps a space the caller may not file into and says why saving needs another', () => {
@@ -82,8 +87,7 @@ describe('a template of an action', () => {
 		const api = previews();
 		row(newAction('set_title'));
 		await new Promise((resolve) => setTimeout(resolve, 0));
-		const asked = api.mock.calls.map(([request]) => new URL(request.url).pathname);
-		expect(asked).not.toContain('/api/v1/fields');
+		expect(calls(api)).not.toContain('GET /api/v1/fields');
 	});
 });
 
@@ -116,14 +120,7 @@ describe('steps that ask and check', () => {
 		const model = $state(newModel());
 		const action = newAction('condition');
 		model.actions = [action];
-		render(ActionRow, {
-			action: model.actions[0],
-			lookup,
-			targets,
-			model,
-			steps: ['flow'],
-			onremove: vi.fn()
-		});
+		row(model.actions[0], { model, steps: ['flow'] });
 		expect(screen.getByLabelText(m.rule_step_path())).toBeTruthy();
 		// What the step does stands behind the info button of its label.
 		expect(
@@ -133,9 +130,9 @@ describe('steps that ask and check', () => {
 });
 
 describe('setting a field that is not text', () => {
-	function setAmount(value: unknown) {
+	function setAmount(value: SetFieldNode['value']) {
 		previews();
-		return row({ ...newAction('set_field'), field_id: 'f1', value } as ActionNode) as SetFieldNode;
+		return row(newAction('set_field', { field_id: 'f1', value })) as SetFieldNode;
 	}
 
 	it('switches between a fixed value and a template, carrying the value over', async () => {
@@ -171,11 +168,7 @@ describe('the switch between a fixed value and a template', () => {
 	it('stays where it is while the person types', async () => {
 		previews();
 		const user = userEvent.setup();
-		const action = row({
-			...newAction('set_field'),
-			field_id: 'n',
-			value: '12.5'
-		} as ActionNode) as SetFieldNode;
+		const action = row(newAction('set_field', { field_id: 'n', value: '12.5' })) as SetFieldNode;
 		const fixed = screen.getByRole('button', { name: m.rule_value_fixed() });
 		expect(fixed.getAttribute('aria-pressed')).toBe('true');
 
@@ -191,7 +184,7 @@ describe('the switch between a fixed value and a template', () => {
 
 	it('offers no field Lekto computes from a template, and names those left out', async () => {
 		const computed = fieldOf({ id: 't', name: 'Zahlbar bis', assignment: 'template' });
-		row({ ...newAction('set_field') } as ActionNode, {
+		row(newAction('set_field'), {
 			lookup: { ...lookup, fields: [...lookup.fields, computed] }
 		});
 		const offered = await optionsOf(screen.getByLabelText(m.rule_condition_field()));
@@ -200,20 +193,13 @@ describe('the switch between a fixed value and a template', () => {
 	});
 
 	it('starts a new action with a fixed value', () => {
-		row({ ...newAction('set_field'), field_id: 'n' } as ActionNode);
+		row(newAction('set_field', { field_id: 'n' }));
 		const fixed = screen.getByRole('button', { name: m.rule_value_fixed() });
 		expect(fixed.getAttribute('aria-pressed')).toBe('true');
 	});
 });
 
 describe('notifying', () => {
-	const member = (user_id: string, display_name: string, role: 'read' | 'edit', active = true) => ({
-		user_id,
-		username: user_id,
-		display_name,
-		role,
-		active
-	});
 	const house = lookupOf({
 		...lookup,
 		spaces: [
@@ -221,10 +207,10 @@ describe('notifying', () => {
 				id: 'house',
 				name: 'Haushalt',
 				members: [
-					member('erika', 'Erika', 'edit'),
-					member('berta', 'Berta', 'edit'),
-					member('max', 'Max', 'read'),
-					member('gone', 'Gone', 'edit', false)
+					memberOf('erika', { display_name: 'Erika' }),
+					memberOf('berta', { display_name: 'Berta' }),
+					memberOf('max', { display_name: 'Max', role: 'read' }),
+					memberOf('gone', { display_name: 'Gone', active: false })
 				]
 			}
 		],
@@ -235,27 +221,9 @@ describe('notifying', () => {
 		]
 	});
 
-	/** The previews of its templates, with the newest document for the example: none. */
-	function serve() {
-		vi.stubGlobal(
-			'fetch',
-			fakeApi({
-				'POST /api/v1/templates/preview': () => ({
-					used: [],
-					rendered: null,
-					missing: null,
-					error: null,
-					values: null
-				}),
-				'GET /api/v1/documents': () => ({ items: [], next_cursor: null })
-			})
-		);
-	}
-
 	it("goes to the space's editors, or to members chosen by name", async () => {
-		serve();
-		const action = $state(newAction('notify'));
-		render(ActionRow, { action, lookup: house, targets, spaceId: 'house', onremove: vi.fn() });
+		previews();
+		const action = row(newAction('notify'), { lookup: house, spaceId: 'house' });
 		// The active editors: a deactivated one is not counted.
 		expect(
 			screen.getByText(m.rule_notify_editors_space({ space: 'Haushalt', count: '2' }))
@@ -267,40 +235,40 @@ describe('notifying', () => {
 		expect(picker.textContent).not.toContain('Gone');
 		expect(picker.textContent).not.toContain('Erased');
 		expect(picker.textContent).not.toContain('Fremd');
-		expect(screen.getByText(m.rule_notify_members_hint({ max: '20' }))).toBeTruthy();
+		expect(
+			screen.getByText(m.rule_notify_members_hint({ max: String(LIMITS.notifyUsers) }))
+		).toBeTruthy();
 		await userEvent.setup().click(screen.getByRole('checkbox', { name: 'Max' }));
 		expect(action).toMatchObject({ recipients: 'users', user_ids: ['max'] });
 	});
 
-	it('sends no persons once the editors are chosen again, and has them back on the persons', async () => {
-		serve();
-		const action = $state(newAction('notify') as ActionNode);
-		render(ActionRow, { action, lookup: house, targets, onremove: vi.fn() });
+	it('keeps the persons while the editors are chosen, and has them back on the persons', async () => {
+		previews();
+		const action = row(newAction('notify'), { lookup: house });
 		const user = userEvent.setup();
 		await user.click(screen.getByRole('button', { name: m.rule_notify_users() }));
 		await user.click(screen.getByRole('checkbox', { name: 'Fremd (stranger)' }));
 		await user.click(screen.getByRole('button', { name: m.rule_notify_editors() }));
-		if (action.type === 'notify') action.title = 'Frist';
-		const model = { ...newModel(), name: 'Frist', actions: [action] };
-		expect(validate(model, [])[action.key]).toBeUndefined();
-		expect(toApi(model).actions[0]).toMatchObject({ recipients: 'editors', user_ids: [] });
+		// Kept for a way back; what is sent then: `toApi`.
+		expect(action).toMatchObject({ recipients: 'editors', user_ids: ['stranger'] });
 		await user.click(screen.getByRole('button', { name: m.rule_notify_users() }));
 		expect(screen.getByRole('checkbox', { name: 'Fremd (stranger)' })).toHaveProperty(
 			'checked',
 			true
 		);
-		expect(toApi(model).actions[0]).toMatchObject({ recipients: 'users', user_ids: ['stranger'] });
+		expect(action.recipients).toBe('users');
 	});
 
 	it('names a person chosen before who is deactivated or deleted since, and lets them go', async () => {
-		serve();
-		const action = $state({
-			...newAction('notify'),
-			recipients: 'users',
-			user_ids: ['gone', 'erased', 'erika'],
-			title: 'Frist'
-		} as ActionNode);
-		render(ActionRow, { action, lookup: house, targets, spaceId: 'house', onremove: vi.fn() });
+		previews();
+		const action = row(
+			newAction('notify', {
+				recipients: 'users',
+				user_ids: ['gone', 'erased', 'erika'],
+				title: 'Frist'
+			}),
+			{ lookup: house, spaceId: 'house' }
+		);
 		const picker = screen.getByRole('group', { name: m.rule_notify_users() });
 		expect(picker.textContent).toContain(m.user_deactivated_name({ name: 'Gone' }));
 		expect(picker.textContent).toContain(m.user_deleted_name({ name: 'Erased' }));
@@ -318,23 +286,18 @@ describe('notifying', () => {
 	});
 
 	it('names a person of a global rule chosen before who is deactivated since', () => {
-		serve();
-		const action = $state({
-			...newAction('notify'),
-			recipients: 'users',
-			user_ids: ['gone'],
-			title: 'Frist'
-		} as ActionNode);
-		render(ActionRow, { action, lookup: house, targets, onremove: vi.fn() });
+		previews();
+		row(newAction('notify', { recipients: 'users', user_ids: ['gone'], title: 'Frist' }), {
+			lookup: house
+		});
 		const picker = screen.getByRole('group', { name: m.rule_notify_users() });
 		expect(picker.textContent).toContain(m.user_deactivated_name({ name: 'Gone' }));
 		expect(picker.textContent).not.toContain(m.rule_unknown());
 	});
 
 	it('chooses several persons, and types the text of the notification', async () => {
-		serve();
-		const action = $state(newAction('notify'));
-		render(ActionRow, { action, lookup: house, targets, spaceId: 'house', onremove: vi.fn() });
+		previews();
+		const action = row(newAction('notify'), { lookup: house, spaceId: 'house' });
 		const user = userEvent.setup();
 		await user.click(screen.getByRole('button', { name: m.rule_notify_users() }));
 		await user.click(screen.getByRole('checkbox', { name: 'Erika' }));
@@ -346,23 +309,10 @@ describe('notifying', () => {
 	});
 
 	describe('marking what is wrong', () => {
-		const wrong = async (changes: Partial<ActionNode>) => {
-			serve();
-			const action = $state({ ...newAction('notify'), ...changes } as ActionNode);
-			render(ActionRow, {
-				action,
-				lookup: house,
-				targets,
-				spaceId: 'house',
-				error: 'wrong',
-				onremove: vi.fn()
-			});
-			return {
-				title: (await screen.findByLabelText(m.rule_notify_title())).getAttribute('aria-invalid'),
-				persons: screen
-					.queryByRole('group', { name: m.rule_notify_users() })
-					?.className.includes('border-destructive')
-			};
+		const wrong = async (changes: Partial<ActionOf<'notify'>>) => {
+			previews();
+			row(newAction('notify', changes), { lookup: house, spaceId: 'house', error: 'wrong' });
+			return marks();
 		};
 
 		it('marks the title when the editors are chosen', async () => {
@@ -370,19 +320,17 @@ describe('notifying', () => {
 		});
 
 		it('marks the title when persons are chosen', async () => {
-			expect((await wrong({ recipients: 'users', user_ids: ['erika'] } as never)).title).toBe(
-				'true'
-			);
+			expect((await wrong({ recipients: 'users', user_ids: ['erika'] })).title).toBe('true');
 		});
 
 		it('marks the list, not the title, when no person is chosen', async () => {
-			const marked = await wrong({ recipients: 'users', user_ids: [] } as never);
+			const marked = await wrong({ recipients: 'users', user_ids: [] });
 			expect(marked.persons).toBe(true);
 			expect(marked.title).not.toBe('true');
 		});
 
 		it('marks the title, not the list, for a person chosen before who is not offered any more', async () => {
-			const marked = await wrong({ recipients: 'users', user_ids: ['gone'] } as never);
+			const marked = await wrong({ recipients: 'users', user_ids: ['gone'] });
 			expect(marked.title).toBe('true');
 			expect(marked.persons).toBe(false);
 		});
@@ -397,7 +345,10 @@ describe('notifying', () => {
 				{
 					id: 'house',
 					name: 'Haushalt',
-					members: [member('erika', 'Erika', 'edit'), member(GONE, 'Gone', 'edit', false)]
+					members: [
+						memberOf('erika', { display_name: 'Erika' }),
+						memberOf(GONE, { display_name: 'Gone', active: false })
+					]
 				}
 			],
 			users: [
@@ -410,46 +361,26 @@ describe('notifying', () => {
 		/** What the API answers on save (a 404 for the person), placed as the rule editor places
 		 * it, shown on the row. */
 		const refused = async (
-			changes: Partial<ActionNode>,
+			changes: Partial<ActionOf<'notify'>>,
 			id: string,
 			text = m.rule_error_missing()
 		) => {
-			serve();
+			previews();
 			const model = $state(newModel());
 			model.name = 'Frist';
-			model.actions = [{ ...newAction('notify'), title: 'Frist', ...changes } as ActionNode];
+			model.actions = [newAction('notify', { title: 'Frist', ...changes })];
 			const action = model.actions[0];
-			const problem = new ApiError(
-				404,
-				problemOf(404, {
-					detail: `user ${id} not found`,
-					code: 'not_found',
-					params: { kind: 'user', id }
-				}),
-				null
-			);
-			const error = saveErrors(problem, model, people).byKey[action.key];
+			const problem = missing('user', id);
+			const { byKey, missing: gone } = saveErrors(problem, model, people);
+			const error = byKey[action.key];
 			expect(error).toBe(text);
-			render(ActionRow, {
-				action,
-				lookup: people,
-				targets,
-				spaceId: 'house',
-				model,
-				error,
-				onremove: vi.fn()
-			});
-			return {
-				title: (await screen.findByLabelText(m.rule_notify_title())).getAttribute('aria-invalid'),
-				persons: screen
-					.queryByRole('group', { name: m.rule_notify_users() })
-					?.className.includes('border-destructive')
-			};
+			row(action, { lookup: people, spaceId: 'house', model, error, missing: gone });
+			return marks();
 		};
 
 		it('marks the persons, not the title, for one deactivated since', async () => {
 			const marked = await refused(
-				{ recipients: 'users', user_ids: ['erika', GONE] } as never,
+				{ recipients: 'users', user_ids: ['erika', GONE] },
 				GONE,
 				m.rule_error_deactivated()
 			);
@@ -462,47 +393,37 @@ describe('notifying', () => {
 		});
 
 		it('marks the persons, not the title, for one deleted since', async () => {
-			const marked = await refused({ recipients: 'users', user_ids: [ERASED] } as never, ERASED);
+			const marked = await refused({ recipients: 'users', user_ids: [ERASED] }, ERASED);
 			expect(marked.persons).toBe(true);
 			expect(marked.title).not.toBe('true');
 		});
 
 		it('marks the persons, not the title, for more of them than a rule notifies', async () => {
-			serve();
+			previews();
 			const model = $state(newModel());
 			model.name = 'Frist';
 			const user_ids = Array.from({ length: LIMITS.notifyUsers + 1 }, (_, i) => `person-${i}`);
-			model.actions = [
-				{ ...newAction('notify'), title: 'Frist', recipients: 'users', user_ids } as ActionNode
-			];
-			render(ActionRow, {
-				action: model.actions[0],
+			model.actions = [newAction('notify', { title: 'Frist', recipients: 'users', user_ids })];
+			row(model.actions[0], {
 				lookup: people,
-				targets,
 				spaceId: 'house',
 				model,
-				error: m.rule_error_list_long({ max: LIMITS.notifyUsers }),
-				onremove: vi.fn()
+				error: m.rule_error_list_long({ max: LIMITS.notifyUsers })
 			});
-			const title = await screen.findByLabelText(m.rule_notify_title());
-			expect(title.getAttribute('aria-invalid')).not.toBe('true');
-			expect(screen.getByRole('group', { name: m.rule_notify_users() }).className).toContain(
-				'border-destructive'
-			);
+			const marked = await marks();
+			expect(marked.persons).toBe(true);
+			expect(marked.title).not.toBe('true');
 		});
 
 		it('marks the persons for one no list of the editor knows', async () => {
-			const marked = await refused(
-				{ recipients: 'users', user_ids: ['erika', GHOST] } as never,
-				GHOST
-			);
+			const marked = await refused({ recipients: 'users', user_ids: ['erika', GHOST] }, GHOST);
 			expect(marked.persons).toBe(true);
 			expect(marked.title).not.toBe('true');
 		});
 	});
 
 	it('offers anyone active for a global rule', async () => {
-		serve();
+		previews();
 		row(newAction('notify'), { lookup: house });
 		expect(screen.getByText(m.rule_notify_editors_hint())).toBeTruthy();
 		await userEvent.setup().click(screen.getByRole('button', { name: m.rule_notify_users() }));
@@ -524,52 +445,42 @@ describe('a template of a rule by date', () => {
 			fakeApi(
 				recording(
 					{
-						'POST /api/v1/templates/preview': async (request) => {
-							const asked = await request.clone().json();
-							if (!asked.date) {
-								return {
-									used: ['trigger.day'],
-									rendered: null,
-									missing: null,
-									undated: false,
-									error: 'unknown value trigger.day',
-									error_reason: {
-										code: 'template_unknown_value',
-										params: { value: 'trigger.day' },
-										subject: null,
-										field: null,
-										rule: null
-									},
-									values: { title: 'Mietvertrag' }
-								};
-							}
-							return undated
-								? {
-										used: [],
-										rendered: null,
+						...previewRoutes(
+							async (request) => {
+								const asked = await request.json();
+								if (!asked.date) {
+									return previewOf({
+										used: ['trigger.day'],
+										error: 'unknown value trigger.day',
+										error_reason: {
+											code: 'template_unknown_value',
+											params: { value: 'trigger.day' },
+											subject: null,
+											field: null,
+											rule: null
+										},
+										values: { title: 'Mietvertrag' }
+									});
+								}
+								if (undated) {
+									return previewOf({
 										missing: 'trigger',
 										undated: true,
-										error: null,
 										values: { title: 'Mietvertrag' }
+									});
+								}
+								return previewOf({
+									rendered: '20.01.2027',
+									values: {
+										title: 'Mietvertrag',
+										'trigger.date': 'Document date',
+										'trigger.day': '2027-01-20',
+										'trigger.reached': '2027-01-06'
 									}
-								: {
-										used: [],
-										rendered: '20.01.2027',
-										missing: null,
-										undated: false,
-										error: null,
-										values: {
-											title: 'Mietvertrag',
-											'trigger.date': 'Document date',
-											'trigger.day': '2027-01-20',
-											'trigger.reached': '2027-01-06'
-										}
-									};
-						},
-						'GET /api/v1/documents': () => ({
-							items: [{ id: 'd1', title: 'Mietvertrag' }],
-							next_cursor: null
-						})
+								});
+							},
+							{ id: 'd1', title: 'Mietvertrag' }
+						)
 					},
 					sent
 				)
@@ -584,15 +495,8 @@ describe('a template of a rule by date', () => {
 	function notify(dated: boolean, sample: DateSample | null = null) {
 		const model = $state(newModel());
 		if (dated) model.triggers = ['date'];
-		model.actions = [{ ...newAction('notify'), title: DAY } as ActionNode];
-		render(ActionRow, {
-			action: model.actions[0],
-			lookup,
-			targets,
-			model,
-			sample,
-			onremove: vi.fn()
-		});
+		model.actions = [newAction('notify', { title: DAY })];
+		row(model.actions[0], { model, sample });
 		return model;
 	}
 
@@ -636,9 +540,7 @@ describe('a template of a rule by date', () => {
 		const previewed = serve();
 		notify(true, SAMPLE);
 		const user = userEvent.setup();
-		const [open] = screen.getAllByRole('button', { name: m.template_editor_open() });
-		await user.click(open);
-		const sheet = await screen.findByRole('dialog');
+		const sheet = await openTemplateEditor();
 		const picker = await within(sheet).findByRole('button', {
 			name: m.template_reference_choose()
 		});
@@ -692,10 +594,7 @@ describe('a template of a rule by date', () => {
 	it('offers the day reached in the editor, with what the example document reaches', async () => {
 		serve();
 		notify(true);
-		const user = userEvent.setup();
-		const [open] = screen.getAllByRole('button', { name: m.template_editor_open() });
-		await user.click(open);
-		const sheet = await screen.findByRole('dialog');
+		const sheet = await openTemplateEditor();
 		const day = await within(sheet).findByRole('button', {
 			name: m.template_insert({ name: m.template_value_trigger_day() })
 		});
@@ -710,10 +609,7 @@ describe('a template of a rule by date', () => {
 	it('offers the day reached to complete in the editor, and says when the example lacks the date', async () => {
 		serve(true);
 		notify(true);
-		const user = userEvent.setup();
-		const [open] = screen.getAllByRole('button', { name: m.template_editor_open() });
-		await user.click(open);
-		const sheet = await screen.findByRole('dialog');
+		const sheet = await openTemplateEditor();
 		const editor = within(sheet).getByRole('textbox', { name: m.template_editor() });
 		expect(namesOffered(editor)).toContain('trigger.day');
 		expect(
@@ -740,10 +636,7 @@ describe('a template of a rule by date', () => {
 	it('offers no day reached to complete in the editor of a rule without the trigger date', async () => {
 		serve();
 		notify(false);
-		const user = userEvent.setup();
-		const [open] = screen.getAllByRole('button', { name: m.template_editor_open() });
-		await user.click(open);
-		const sheet = await screen.findByRole('dialog');
+		const sheet = await openTemplateEditor();
 		const editor = within(sheet).getByRole('textbox', { name: m.template_editor() });
 		expect(namesOffered(editor)).not.toContain('trigger.day');
 		expect(namesOffered(editor)).toContain('title');
@@ -752,10 +645,7 @@ describe('a template of a rule by date', () => {
 	it('offers no day reached in a rule without the trigger date, and asks with none', async () => {
 		const previewed = serve();
 		notify(false);
-		const user = userEvent.setup();
-		const [open] = screen.getAllByRole('button', { name: m.template_editor_open() });
-		await user.click(open);
-		const sheet = await screen.findByRole('dialog');
+		const sheet = await openTemplateEditor();
 		await within(sheet).findByRole('button', {
 			name: m.template_insert({ name: m.field_title() })
 		});
@@ -776,18 +666,15 @@ describe('a template of a rule by date', () => {
 			]
 		});
 		const cases: [string, ActionNode][] = [
-			['a title', { ...newAction('set_title'), template: DAY } as ActionNode],
-			[
-				'the text of a field',
-				{ ...newAction('set_field'), field_id: 'note', value: DAY } as ActionNode
-			],
+			['a title', newAction('set_title', { template: DAY })],
+			['the text of a field', newAction('set_field', { field_id: 'note', value: DAY })],
 			[
 				'a template as the value of a field that is no text',
-				{ ...newAction('set_field'), field_id: 'f1', value: DAY, templated: true } as ActionNode
+				newAction('set_field', { field_id: 'f1', value: DAY, templated: true })
 			],
-			['the reason of a review', { ...newAction('force_review'), reason: DAY } as ActionNode],
-			['the title of a notification', { ...newAction('notify'), title: DAY } as ActionNode],
-			['the text of a notification', { ...newAction('notify'), text: DAY } as ActionNode]
+			['the reason of a review', newAction('force_review', { reason: DAY })],
+			['the title of a notification', newAction('notify', { title: DAY })],
+			['the text of a notification', newAction('notify', { text: DAY })]
 		];
 
 		/** The row of `action` in a rule with the trigger `date` or without; the editors of its
@@ -796,13 +683,7 @@ describe('a template of a rule by date', () => {
 			const model = $state(newModel());
 			if (dated) model.triggers = ['date'];
 			model.actions = [action];
-			render(ActionRow, {
-				action: model.actions[0],
-				lookup: withText,
-				targets,
-				model,
-				onremove: vi.fn()
-			});
+			row(model.actions[0], { lookup: withText, model });
 			// The editors load one by one: a notification has two (its title and its text).
 			const count = action.type === 'notify' ? 2 : 1;
 			const areas = await waitFor(() => {
@@ -850,27 +731,16 @@ describe('a template of a rule by date', () => {
 
 describe('the resubmission, hiding and the trash', () => {
 	it('sets the resubmission fourteen days after the run, with a note, the day changed in place', async () => {
-		vi.stubGlobal(
-			'fetch',
-			fakeApi({
-				'POST /api/v1/templates/preview': () => ({
-					used: [],
-					rendered: null,
-					missing: null,
-					error: null,
-					values: null
-				})
-			})
-		);
+		previews();
 		const held = row(newAction('set_resubmission'));
-		expect(held.type === 'set_resubmission' && held.date.base).toBe('run_day');
+		expect(held.date.base).toBe('run_day');
 		expect(await screen.findByLabelText(m.resubmit_note())).toBeTruthy();
 		expect(screen.getByText(m.rule_resubmission_hint())).toBeTruthy();
 		const count = screen.getByRole('spinbutton', { name: m.rule_date_count() });
 		await userEvent.clear(count);
 		await userEvent.type(count, '30');
 		await waitFor(() =>
-			expect(held.type === 'set_resubmission' && held.date.shift).toEqual({
+			expect(held.date.shift).toEqual({
 				count: 30,
 				unit: 'days'
 			})
@@ -882,14 +752,5 @@ describe('the resubmission, hiding and the trash', () => {
 		expect(screen.getByText(m.rule_hide_hint())).toBeTruthy();
 		row(newAction('trash'));
 		expect(screen.getByText(m.rule_trash_hint())).toBeTruthy();
-	});
-
-	it('takes no step after the trash', () => {
-		const model = newModel();
-		model.name = 'Alt';
-		model.actions = [newAction('trash'), newAction('hide')];
-		const problems = validate(model, []);
-		expect(problems[model.actions[1].key]).toEqual({ code: 'after_trash' });
-		expect(problems[model.actions[0].key]).toBeUndefined();
 	});
 });

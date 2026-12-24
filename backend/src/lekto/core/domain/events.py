@@ -6,7 +6,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-events.md`.
 """
 
 import datetime as dt
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from datetime import datetime
 from typing import ClassVar
 
@@ -21,8 +21,15 @@ from lekto.core.domain.ids import (
     new_id,
 )
 from lekto.core.domain.pipeline import Lane, Node, Outcome
+from lekto.core.domain.proposals import ProposalKind
 from lekto.core.domain.resubmission import RESUBMISSION
+from lekto.core.domain.rights import TokenRight
+from lekto.core.domain.trash import TrashReason
 from lekto.core.domain.validation import require_utc
+
+INTERNAL = {"internal": True}
+"""The metadata of a field that only says who hears of an event: pushed events and webhook
+requests do not carry it."""
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -33,6 +40,31 @@ class DomainEvent:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "occurred_at", require_utc(self.occurred_at, "occurred_at"))
+
+    def told(self) -> dict[str, object]:
+        """What the event says to who hears of it (event streams): its fields but the
+        `INTERNAL` ones."""
+        return {
+            item.name: getattr(self, item.name)
+            for item in fields(self)
+            if not item.metadata.get("internal")
+        }
+
+
+@dataclass(frozen=True, kw_only=True)
+class SystemEvent(DomainEvent):
+    """An event about no document: for the event streams that do not follow one, not for
+    webhooks."""
+
+    @property
+    def right(self) -> TokenRight:
+        """Who holds it hears of the event."""
+        raise NotImplementedError
+
+    @property
+    def named(self) -> tuple[UserId, ...]:
+        """Who hears of it without the right."""
+        return ()
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -156,11 +188,10 @@ class DateReached(DocumentEvent):
 class DocumentConfirmed(DocumentEvent):
     """A person confirmed the document in the inbox; processing goes on from there. `review`:
     it ended the review a rule asked of a green document (`Document.confirm_review`), which
-    only its editors hear of (`for_editors`). Internal: pushed events and webhook requests do
-    not carry it."""
+    only its editors hear of (`for_editors`)."""
 
     type: ClassVar[str] = "document.confirmed"
-    review: bool = False
+    review: bool = field(default=False, metadata=INTERNAL)
 
     @property
     def for_editors(self) -> bool:
@@ -182,13 +213,12 @@ class DocumentMoved(DocumentEvent):
 @dataclass(frozen=True, kw_only=True)
 class DocumentUpdated(DocumentEvent):
     """What of the document changed (`fields`). `related`: for a changed relation (`relations`),
-    the other document; only who may read both hears of it. Internal: pushed events and webhook
-    requests do not carry it. Of a changed resubmission, which changes alone
-    (`Document.resubmit`), only its editors hear (`for_editors`)."""
+    the other document; only who may read both hears of it. Of a changed resubmission, which
+    changes alone (`Document.resubmit`), only its editors hear (`for_editors`)."""
 
     type: ClassVar[str] = "document.updated"
     fields: tuple[str, ...]
-    related: DocumentId | None = None
+    related: DocumentId | None = field(default=None, metadata=INTERNAL)
 
     @property
     def for_editors(self) -> bool:
@@ -197,22 +227,21 @@ class DocumentUpdated(DocumentEvent):
 
 @dataclass(frozen=True, kw_only=True)
 class DocumentDeleted(DocumentEvent):
-    """`readers`: who could read the document when it was deleted. Internal: pushed events and
-    webhook requests do not carry it."""
+    """`readers`: who could read the document when it was deleted."""
 
     type: ClassVar[str] = "document.deleted"
-    readers: tuple[UserId, ...] = ()
+    readers: tuple[UserId, ...] = field(default=(), metadata=INTERNAL)
 
 
 @dataclass(frozen=True, kw_only=True)
 class DocumentTrashed(DocumentEvent):
-    """The document lies in the trash (`domain.trash`, `reason` a `TrashReason`): lists,
+    """The document lies in the trash (`domain.trash`): lists,
     searches and rules leave it out from now on. `readers`: who could read the document when
-    it went there. Internal: pushed events and webhook requests do not carry it."""
+    it went there."""
 
     type: ClassVar[str] = "document.trashed"
-    reason: str
-    readers: tuple[UserId, ...] = ()
+    reason: TrashReason
+    readers: tuple[UserId, ...] = field(default=(), metadata=INTERNAL)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -239,49 +268,66 @@ class DocumentUnhidden(DocumentEvent):
 
 
 @dataclass(frozen=True, kw_only=True)
-class ClassifierTrained(DomainEvent):
-    """A new model of the classifier was stored. For the admins (event stream), not for
-    webhooks."""
+class ClassifierTrained(SystemEvent):
+    """A new model of the classifier was stored."""
 
     type: ClassVar[str] = "classifier.trained"
     number: int
     examples: int
 
+    @property
+    def right(self) -> TokenRight:
+        return TokenRight.SYSTEM_READ
+
 
 @dataclass(frozen=True, kw_only=True)
-class MailboxFetched(DomainEvent):
+class MailboxFetched(SystemEvent):
     """A fetch of a mailbox ended: its page and the intake channels show what
     became of its mails anew. `mails`: the new mails it took in, `later`: the mails without a rule
-    a rule switched on since took. For the active admins' event streams, not for webhooks."""
+    a rule switched on since took."""
 
     type: ClassVar[str] = "mailbox.fetched"
     mailbox_id: MailboxId
     mails: int = 0
     later: int = 0
 
+    @property
+    def right(self) -> TokenRight:
+        return TokenRight.MANAGE_INTAKE
+
 
 @dataclass(frozen=True, kw_only=True)
-class IntakeFolderScanned(DomainEvent):
+class IntakeFolderScanned(SystemEvent):
     """A run of an intake folder ended: its page and the intake channels show what became of
-    its files anew. `files`: the files it took in. For the active admins' event streams, not for
-    webhooks."""
+    its files anew. `files`: the files it took in."""
 
     type: ClassVar[str] = "intake_folder.scanned"
     folder_id: IntakeFolderId
     files: int = 0
 
+    @property
+    def right(self) -> TokenRight:
+        return TokenRight.MANAGE_INTAKE
+
 
 @dataclass(frozen=True, kw_only=True)
-class ProposalChanged(DomainEvent):
+class ProposalChanged(SystemEvent):
     """A name was proposed, or a proposal was rejected or created (`domain.proposals`): the
-    lists of proposals and the documents' reviews show it anew. `proposal_kind`: contact,
-    document_type or tag. For the event streams of who decides it (who may create the kind) and
-    of its `proposers` (internal, not sent on); not for webhooks."""
+    lists of proposals and the documents' reviews show it anew. Who decides it hears of it (who
+    may create the kind), and its `proposers`."""
 
     type: ClassVar[str] = "proposal.changed"
     proposal_id: ProposalId
-    proposal_kind: str
-    proposers: tuple[UserId, ...] = ()
+    proposal_kind: ProposalKind
+    proposers: tuple[UserId, ...] = field(default=(), metadata=INTERNAL)
+
+    @property
+    def right(self) -> TokenRight:
+        return self.proposal_kind.right
+
+    @property
+    def named(self) -> tuple[UserId, ...]:
+        return self.proposers
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -291,7 +337,7 @@ class SearchMeaningReady(DomainEvent):
     the user's event streams only (the API process that searched hands it on)."""
 
     type: ClassVar[str] = "search.meaning_ready"
-    user_id: UserId
+    user_id: UserId = field(metadata=INTERNAL)
     query: str
 
 

@@ -9,10 +9,10 @@ from fastapi import APIRouter
 from lekto.adapters.inbound.problems import blocking_space_out
 from lekto.adapters.inbound.rest.auth import (
     PROTECTED,
+    SYSTEM_AREA,
     Authenticated,
     CurrentUser,
     SessionPrincipal,
-    area,
     right,
 )
 from lekto.adapters.inbound.rest.context import Context
@@ -32,7 +32,6 @@ from lekto.core.domain.ids import SpaceId, UserId
 from lekto.core.domain.rights import TokenRight
 from lekto.core.services.users import Account
 
-SYSTEM_AREA = area(TokenRight.SYSTEM_READ, TokenRight.SYSTEM_WRITE)
 router = APIRouter(route_class=SYSTEM_AREA, prefix="/users", tags=["users"], dependencies=PROTECTED)
 
 
@@ -62,8 +61,8 @@ def _account(account: Account, personal_space: SpaceId | None) -> AccountOut:
     responses=problem_responses(401),
 )
 async def list_users(principal: Authenticated, context: Context) -> list[UserOut]:
-    users = await context.users.list_users(principal.actor)
-    personal = await context.users.personal_spaces(principal.actor)
+    users = await context.services.users.list_users(principal.actor)
+    personal = await context.services.users.personal_spaces(principal.actor)
     return [UserOut.seen(user, personal.get(user.id)) for user in users]
 
 
@@ -81,7 +80,7 @@ async def list_users(principal: Authenticated, context: Context) -> list[UserOut
 )
 async def create_user(body: UserCreate, admin: Authenticated, context: Context) -> UserOut:
     password = None if body.password is None else body.password.get_secret_value()
-    created = await context.users.create_user(
+    created = await context.services.users.create_user(
         admin.actor,
         body.username,
         body.role,
@@ -104,10 +103,10 @@ async def create_user(body: UserCreate, admin: Authenticated, context: Context) 
     responses=problem_responses(401, 404, 422),
 )
 async def get_user(id: UUID, principal: Authenticated, context: Context) -> AccountOut | UserOut:
-    personal = (await context.users.personal_spaces(principal.actor)).get(UserId(id))
+    personal = (await context.services.users.personal_spaces(principal.actor)).get(UserId(id))
     if principal.user.is_admin:
-        return _account(await context.users.account(principal.actor, UserId(id)), personal)
-    return UserOut.seen(await context.users.get(principal.actor, UserId(id)), personal)
+        return _account(await context.services.users.account(principal.actor, UserId(id)), personal)
+    return UserOut.seen(await context.services.users.get(principal.actor, UserId(id)), personal)
 
 
 @router.get(
@@ -122,7 +121,7 @@ async def get_user(id: UUID, principal: Authenticated, context: Context) -> Acco
     responses=problem_responses(401, 403, 404, 422),
 )
 async def get_profile(id: UUID, principal: Authenticated, context: Context) -> ProfileOut:
-    return ProfileOut.of(await context.profiles.get(principal.actor, UserId(id)))
+    return ProfileOut.of(await context.services.profiles.get(principal.actor, UserId(id)))
 
 
 @router.patch(
@@ -140,7 +139,7 @@ async def get_profile(id: UUID, principal: Authenticated, context: Context) -> P
 async def change_profile(
     id: UUID, body: ProfilePatch, principal: Authenticated, context: Context
 ) -> ProfileOut:
-    changed = await context.profiles.update(principal.actor, UserId(id), body.changes())
+    changed = await context.services.profiles.update(principal.actor, UserId(id), body.changes())
     return ProfileOut.of(changed)
 
 
@@ -160,7 +159,7 @@ async def change_profile(
     responses=problem_responses(401, 403, 404, 409, 422),
 )
 async def update_user(id: UUID, body: UserPatch, admin: Authenticated, context: Context) -> UserOut:
-    changed = await context.users.update(
+    changed = await context.services.users.update(
         admin.actor,
         UserId(id),
         role=body.role,
@@ -182,7 +181,7 @@ async def update_user(id: UUID, body: UserPatch, admin: Authenticated, context: 
 async def reset_password(
     id: UUID, body: PasswordReset, admin: SessionPrincipal, context: Context
 ) -> None:
-    await context.users.reset_password(
+    await context.services.users.reset_password(
         admin.actor, UserId(id), body.password.get_secret_value(), revoke_tokens=body.revoke_tokens
     )
 
@@ -197,7 +196,7 @@ async def reset_password(
     responses=problem_responses(401, 403, 404, 422),
 )
 async def disable_totp(id: UUID, admin: SessionPrincipal, context: Context) -> None:
-    await context.users.disable_totp(admin.actor, UserId(id))
+    await context.services.users.disable_totp(admin.actor, UserId(id))
 
 
 @router.delete(
@@ -208,7 +207,9 @@ async def disable_totp(id: UUID, admin: SessionPrincipal, context: Context) -> N
     responses=problem_responses(401, 403, 404, 422),
 )
 async def unlink(id: UUID, admin: SessionPrincipal, context: Context) -> Removed:
-    return Removed(removed=await context.users.unlink_external_identities(admin.actor, UserId(id)))
+    return Removed(
+        removed=await context.services.users.unlink_external_identities(admin.actor, UserId(id))
+    )
 
 
 @router.get(
@@ -223,7 +224,7 @@ async def unlink(id: UUID, admin: SessionPrincipal, context: Context) -> Removed
     responses=problem_responses(401, 403, 404, 409, 422),
 )
 async def removal(id: UUID, user: CurrentUser, context: Context) -> UserRemovalOut:
-    spaces = await context.users.removal(user, UserId(id))
+    spaces = await context.services.users.removal(user, UserId(id))
     return UserRemovalOut(blocking_spaces=[blocking_space_out(item) for item in spaces])
 
 
@@ -251,7 +252,7 @@ async def delete_user(
     settle = (
         {} if body is None else {SpaceId(item.space_id): item.settlement() for item in body.spaces}
     )
-    await context.users.delete_user(admin.actor, UserId(id), settle)
+    await context.services.users.delete_user(admin.actor, UserId(id), settle)
 
 
 @router.post(
@@ -267,6 +268,6 @@ async def delete_user(
     responses=problem_responses(401, 403, 404, 409, 422),
 )
 async def restore_user(id: UUID, admin: SessionPrincipal, context: Context) -> UserOut:
-    restored = await context.users.restore(admin.actor, UserId(id))
-    personal = (await context.users.personal_spaces(admin.actor)).get(restored.id)
+    restored = await context.services.users.restore(admin.actor, UserId(id))
+    personal = (await context.services.users.personal_spaces(admin.actor)).get(restored.id)
     return UserOut.of(restored, personal_space=personal)

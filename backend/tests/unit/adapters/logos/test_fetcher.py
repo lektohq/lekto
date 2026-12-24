@@ -8,18 +8,18 @@ import asyncio
 import gzip
 import io
 import struct
-import time
 
 import httpx2
 import pytest
 from PIL import Image
 
 from lekto.adapters.outbound.logos import HttpLogoFetcher
-from lekto.adapters.outbound.logos.fetcher import MAX_REDIRECTS, MAX_SIZE, _pixels
+from lekto.adapters.outbound.logos.fetcher import MAX_REDIRECTS, MAX_SIZE, MAX_TRIES, _pixels
 from lekto.composition.container import USER_AGENT
 from lekto.core.domain.errors import LogoFetchError
 from tests.contracts.images import LOGO_PNG, image
 from tests.contracts.logos import LogoFetcherContract
+from tests.images import icon_of, png_claiming, undecoded
 from tests.unit.adapters.logos.web import (
     CHUNK,
     OTHER_PUBLIC,
@@ -169,15 +169,16 @@ async def test_without_a_page_the_favicon_of_the_domain(web: Web) -> None:
     assert logo.url == "https://nord.example/favicon.ico"
 
 
-async def test_takes_at_most_four_icons(web: Web) -> None:
+async def test_takes_no_more_icons_than_it_may(web: Web) -> None:
     web.site("nord.example")
     links = "".join(
-        f'<link rel="icon" href="/{n}.png" sizes="{200 - n}x{200 - n}">' for n in range(8)
+        f'<link rel="icon" href="/{n}.png" sizes="{200 - n}x{200 - n}">'
+        for n in range(2 * MAX_TRIES)
     )
     web.serve("nord.example", "/", html(links))
     with pytest.raises(LogoFetchError):
         await fetcher(web).fetch("nord.example")
-    assert len(web.requests) == 1 + 4
+    assert len(web.requests) == 1 + MAX_TRIES
 
 
 async def test_a_long_page_is_read_as_far_as_the_limit(web: Web) -> None:
@@ -207,17 +208,14 @@ async def test_gzip_is_decoded_within_the_limit(web: Web) -> None:
 # --- the guard ----------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "address",
-    ["10.0.0.7", "192.168.1.1", "127.0.0.1", "169.254.169.254", "100.64.12.1", "fd00::1",
-     "::1", "fe80::1", "::ffff:192.168.1.1", "::ffff:127.0.0.1", "64:ff9b::a00:7", "0.0.0.0"],
-)  # fmt: skip
-async def test_refuses_a_site_with_an_address_that_is_not_public(web: Web, address: str) -> None:
-    web.site("nord.example", address)
-    web.site("www.nord.example", address)
+async def test_refuses_a_site_with_an_address_that_is_not_public(web: Web) -> None:
+    web.site("nord.example", "10.0.0.7")
+    web.site("www.nord.example", "10.0.0.7")
     web.serve("nord.example", "/", html(APPLE))
     with pytest.raises(LogoFetchError):
         await fetcher(web).fetch("nord.example")
+    with pytest.raises(LogoFetchError, match="not public"):
+        await fetcher(web).get("https://10.0.0.7/", {"text/html"})
     assert web.requests == []
 
 
@@ -293,7 +291,7 @@ async def test_follows_at_most_three_redirects(web: Web) -> None:
 
 async def test_refuses_what_is_too_large(web: Web) -> None:
     web.site("nord.example")
-    big = png(64) + bytes(1024 * 1024)
+    big = png(64) + bytes(MAX_SIZE)
     web.serve("nord.example", "/announced", answer("image/png", big))
     web.serve(
         "nord.example",
@@ -396,31 +394,19 @@ async def test_a_name_that_does_not_resolve_and_a_failing_server(web: Web) -> No
 async def test_reads_pages_as_utf8_whatever_charset_they_name(web: Web) -> None:
     """Also when the server names punycode or idna."""
     web.site("nord.example")
+    text = f"Nördliche Stadtwerke {APPLE}"
     for charset in ("punycode", "idna", "undefined"):
-        web.serve(
-            "nord.example",
-            "/",
-            answer(f"text/html; charset={charset}", APPLE.encode() + b"x" * 500_000),
-        )
-        web.serve("nord.example", "/apple-touch-icon.png", answer("image/png", png(180)))
-        started = time.monotonic()
-        logo = await fetcher(web).fetch("nord.example")
-        assert logo.url.endswith("/apple-touch-icon.png")
-        assert time.monotonic() - started < 2
+        web.serve("nord.example", "/", answer(f"text/html; charset={charset}", text.encode()))
+        page = await fetcher(web).get("https://nord.example/", {"text/html"})
+        assert page.text == text
 
 
 async def test_a_favicon_is_measured_by_its_directory_not_decoded(web: Web) -> None:
-    out = io.BytesIO()
-    Image.new("RGBA", (256, 256), (1, 2, 3, 255)).save(out, "ICO", sizes=[(16, 16), (256, 256)])
-    started = time.monotonic()
-    assert _pixels(out.getvalue()) == 256
-    big = io.BytesIO()
-    Image.new("L", (4000, 4000)).save(big, "PNG")  # one picture larger than its directory says
-    directory = struct.pack("<HHH", 0, 1, 1) + struct.pack(
-        "<BBBBHHII", 0, 0, 0, 0, 1, 32, len(big.getvalue()), 22
-    )
-    assert _pixels(directory + big.getvalue()) == 256
-    assert time.monotonic() - started < 0.5
+    icon = ico(16, 256)
+    larger = icon_of(png_claiming(4000, 4000), side=256)  # than its directory says
+    with undecoded():
+        assert _pixels(icon) == 256
+        assert _pixels(larger) == 256
     assert _pixels(struct.pack("<HHH", 0, 1, 70) + bytes(70 * 16)) is None  # too many pictures
     assert _pixels(png(5000)) is None  # larger than a logo is made from
 

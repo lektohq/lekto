@@ -1,12 +1,14 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { formatList } from '#lib/i18n.ts';
 import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import type { Proposal } from '#lib/proposals.ts';
+import { MAX_PROPOSAL_NOTE } from '#lib/proposals.ts';
 import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi, type Routes } from '#lib/testing/api.ts';
+import { calls, fakeApi, type Routes, sentTo } from '#lib/testing/api.ts';
 import { proposalOf, userOf } from '#lib/testing/master-data.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { settled } from '#lib/testing/time.ts';
@@ -89,7 +91,7 @@ describe('ProposalsPanel', () => {
 		);
 		expect(testPage.state.beam).toMatchObject({ ids: ['d1'], index: 0 });
 		// None readable: only how many there are.
-		expect(rows[1].textContent).toContain('Kim Beispiel and Jo Muster');
+		expect(rows[1].textContent).toContain(formatList(['Kim Beispiel', 'Jo Muster']));
 		expect(rows[1].textContent).toContain(m.proposals_hidden({ count: '3' }));
 		expect(calls(fetchMock)).toContain('GET /api/v1/proposals?status=open');
 	});
@@ -150,15 +152,14 @@ describe('ProposalsPanel', () => {
 			name: m.proposal_reject_title({ name: 'Beispiel Stadtwerke' })
 		});
 		expect(dialog.textContent).toContain(
-			m.proposal_reject_description({ people: 'Kim Beispiel and Jo Muster' })
+			m.proposal_reject_description({ people: formatList(['Kim Beispiel', 'Jo Muster']) })
 		);
 		await userEvent.type(within(dialog).getByLabelText(m.proposal_note()), 'Gibt es schon.');
-		expect(dialog.textContent).toContain('14 / 500');
+		expect(dialog.textContent).toContain(`14 / ${MAX_PROPOSAL_NOTE}`);
 		await userEvent.click(within(dialog).getByRole('button', { name: m.proposals_reject() }));
-		const sent = fetchMock.mock.calls.find(
-			([request]) => new URL(request.url).pathname === '/api/v1/proposals/p2/reject'
-		);
-		expect(await sent?.[0].json()).toEqual({ note: 'Gibt es schon.' });
+		expect(await sentTo(fetchMock, 'POST /api/v1/proposals/p2/reject')).toEqual({
+			note: 'Gibt es schon.'
+		});
 		await waitFor(() => expect(screen.getAllByRole('row')).toHaveLength(3));
 	});
 
@@ -185,10 +186,7 @@ describe('ProposalsPanel', () => {
 		const note = within(dialog).getByLabelText<HTMLTextAreaElement>(m.proposal_note());
 		expect(note.value).toBe(m.proposal_note_exists({ name: 'Stadtwerke Beispiel GmbH' }));
 		await userEvent.click(within(dialog).getByRole('button', { name: m.proposals_reject() }));
-		const sent = fetchMock.mock.calls.find(
-			([request]) => new URL(request.url).pathname === '/api/v1/proposals/p2/reject'
-		);
-		expect(await sent?.[0].json()).toEqual({
+		expect(await sentTo(fetchMock, 'POST /api/v1/proposals/p2/reject')).toEqual({
 			note: m.proposal_note_exists({ name: 'Stadtwerke Beispiel GmbH' })
 		});
 	});

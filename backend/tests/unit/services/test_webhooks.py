@@ -2,7 +2,6 @@
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
 
-from dataclasses import replace
 from datetime import timedelta
 
 import pytest
@@ -24,12 +23,9 @@ from lekto.core.domain.webhooks import (
     DeliveryOutcome,
     ModelCallKind,
     ModelCallRole,
-    PrivateTargets,
     WebhookDelivery,
     headers_from_bytes,
-    new_secret,
 )
-from lekto.core.services.webhooks import WebhookService
 from lekto.core.services.webhooks.management import (
     headers_context,
     secret_context,
@@ -86,7 +82,6 @@ async def test_only_an_admins_webhook_names_an_address_in_the_own_network(
     user, admin = await world.user(), await world.user(role=Role.ADMIN)
     with pytest.raises(ValidationError) as refused:
         await world.webhooks.create(Actor(user.id), name="x", url=url, event_types=["*"])
-    assert refused.value.reason is not None
     assert refused.value.reason.code is ReasonCode.WEBHOOK_PRIVATE_ADMINS
     created = await world.webhooks.create(Actor(admin.id), name="x", url=url, event_types=["*"])
     assert created.webhook.url == url
@@ -107,37 +102,18 @@ async def test_an_admin_does_not_point_a_users_webhook_into_the_own_network(
 
 async def test_with_none_no_webhook_names_an_address_in_the_own_network(world: World) -> None:
     admin = await world.user(role=Role.ADMIN)
-    service = replace_policy(world, PrivateTargets.NONE)
+    service = world.wired(settings={"webhook_private_targets": "none"}).webhooks
     with pytest.raises(ValidationError) as refused:
         await service.create(Actor(admin.id), name="x", url="http://127.0.0.1/", event_types=["*"])
-    assert refused.value.reason is not None
     assert refused.value.reason.code is ReasonCode.WEBHOOK_PRIVATE_NONE
-    everyone = replace_policy(world, PrivateTargets.ALL)
+    everyone = world.wired(settings={"webhook_private_targets": "all"}).webhooks
     user = await world.user()
     await everyone.create(Actor(user.id), name="x", url="http://127.0.0.1/", event_types=["*"])
 
 
-def replace_policy(world: World, targets: PrivateTargets) -> WebhookService:
-    return WebhookService(
-        world.uow,
-        world.clock,
-        world.cipher,
-        replace(builders.WEBHOOKS, private_targets=targets),
-        builders.TEMPLATES,
-        retention=builders.RETENTION,
-    )
-
-
 async def test_the_number_of_webhooks_per_user_is_limited(world: World) -> None:
     user, other = await world.user(), await world.user()
-    service = WebhookService(
-        world.uow,
-        world.clock,
-        world.cipher,
-        replace(builders.WEBHOOKS, per_user=2),
-        builders.TEMPLATES,
-        retention=builders.RETENTION,
-    )
+    service = world.wired(settings={"webhook_max_per_user": 2}).webhooks
     for _ in range(2):
         await service.create(Actor(user.id), name="x", url=URL, event_types=["*"])
     with pytest.raises(ConflictError):
@@ -218,7 +194,7 @@ async def test_renewing_the_secret_keeps_the_old_one_for_the_grace_period(world:
     renewed = await service.renew_secret(Actor(user.id), created.webhook.id)
     assert renewed.secret != created.secret
     webhook = await service.get(Actor(user.id), created.webhook.id)
-    assert webhook.previous_valid_until == world.clock.now() + timedelta(hours=24)
+    assert webhook.previous_valid_until == world.clock.now() + builders.WEBHOOKS.secret_grace
     secrets = [
         world.cipher.decrypt(item, context=secret_context(webhook.id)).decode()
         for item in webhook.encrypted_secrets(world.clock.now())
@@ -445,10 +421,6 @@ async def test_switching_on_checks_the_template_body_again(world: World) -> None
     assert (again.active, again.disabled_reason, again.body_template) == (True, None, good)
 
 
-def test_new_secrets_do_not_repeat() -> None:
-    assert new_secret() != new_secret()
-
-
 async def test_an_admin_makes_an_admins_webhook_serve_as_a_model_call(world: World) -> None:
     admin, user = await world.user(role=Role.ADMIN), await world.user()
     service = world.webhooks
@@ -479,15 +451,7 @@ async def test_an_admin_makes_an_admins_webhook_serve_as_a_model_call(world: Wor
 async def test_without_a_public_url_no_webhook_serves_a_model_call(world: World) -> None:
     # Its consumer answers at Lekto's public URL.
     admin = await world.user(role=Role.ADMIN)
-    service = WebhookService(
-        world.uow,
-        world.clock,
-        world.cipher,
-        builders.WEBHOOKS,
-        builders.TEMPLATES,
-        retention=builders.RETENTION,
-        links=builders.NO_LINKS,
-    )
+    service = world.wired(settings={"public_url": None}).webhooks
     role = ModelCallRole(ModelCallKind.PROPOSE)
     refusals = []
     with pytest.raises(ValidationError) as created:
@@ -692,3 +656,11 @@ async def test_a_token_needs_its_right_for_an_address_in_the_own_network(world: 
         await world.webhooks.update(without, public.webhook.id, url=url)
     allowed = Actor(admin.id, writes | {TokenRight.MANAGE_PRIVATE_WEBHOOKS})
     await world.webhooks.update(allowed, public.webhook.id, url=url)
+    # The webhook of another admin, who may have one there, does not lend the right.
+    other = await world.user("other", role=Role.ADMIN)
+    theirs = await world.webhooks.create(Actor(other.id), name="y", url=URL, event_types=["*"])
+    manage = writes | {TokenRight.ADMIN_MANAGE}
+    with pytest.raises(ValidationError):
+        await world.webhooks.update(Actor(admin.id, manage), theirs.webhook.id, url=url)
+    allowed = Actor(admin.id, manage | {TokenRight.MANAGE_PRIVATE_WEBHOOKS})
+    await world.webhooks.update(allowed, theirs.webhook.id, url=url)

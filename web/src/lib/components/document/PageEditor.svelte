@@ -10,6 +10,8 @@
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import Undo2 from '@lucide/svelte/icons/undo-2';
 	import { onDestroy, tick, untrack } from 'svelte';
+	import { VERSION_ACCEPT } from '#lib/intake.ts';
+	import { PageDrag } from '#lib/page-drag.svelte.ts';
 	import { onChange } from '#lib/watch.svelte.ts';
 	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api/client.ts';
@@ -56,7 +58,10 @@
 		toggleCut,
 		turn,
 		unchanged,
-		type Stack
+		type Stack,
+		TURNED,
+		pageRange,
+		summaryOf
 	} from '#lib/page-edit.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.ts';
@@ -90,9 +95,6 @@
 		 * the document is gone). */
 		onedited: (edited: Edited, target: string | null) => void;
 	} = $props();
-
-	/** How long a finger rests on a page before it can be moved. */
-	const LONG_PRESS = 400;
 
 	let history = new History([]);
 	let stack = $state<Stack>([]);
@@ -205,9 +207,6 @@
 
 	const place = (key: string) => stack.findIndex((page) => page.key === key);
 
-	// The class names in full.
-	const TURNED = { 0: '', 90: 'rotate-90', 180: 'rotate-180', 270: '-rotate-90' } as const;
-
 	function chooseAll() {
 		chosen = new Set(stack.map((page) => page.key));
 	}
@@ -222,7 +221,7 @@
 				step === 'parts' ? (replacing === index ? m.page_edit_version() : m.page_edit_new()) : null;
 			return {
 				title: m.page_edit_part({ number: String(index + 1) }),
-				meta: [pagesOf(ranges[index]), becomes].filter(Boolean).join(' · '),
+				meta: [pageRange(...ranges[index]), becomes].filter(Boolean).join(' · '),
 				pages: part.map((page) => ({ src: page.image, turn: page.rotate }))
 			};
 		});
@@ -295,76 +294,18 @@
 
 	// --- moving by dragging: a mouse at once, a finger after resting on the page ---------------
 
-	let press: { key: string; x: number; y: number; touch: boolean; armed: boolean } | null = null;
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	let drag = $state<{ keys: ReadonlySet<string>; at: number } | null>(null);
-	let swallow = false;
-
-	function pointerdown(event: PointerEvent, key: string) {
-		if (event.button !== 0 || (event.target as HTMLElement).closest('input, button')) return;
-		const touch = event.pointerType === 'touch';
-		press = { key, x: event.clientX, y: event.clientY, touch, armed: !touch };
-		if (touch) timer = setTimeout(() => press && (press.armed = true), LONG_PRESS);
-		window.addEventListener('pointermove', pointermove);
-		window.addEventListener('pointerup', pointerup);
-		window.addEventListener('pointercancel', release);
-	}
-
-	function pointermove(event: PointerEvent) {
-		if (!press) return;
-		const distance = Math.hypot(event.clientX - press.x, event.clientY - press.y);
-		if (!drag) {
-			// A finger that moves before it rested scrolls.
-			if (!press.armed) {
-				if (distance > 8) release();
-				return;
-			}
-			if (distance < 6) return;
-			const keys = chosen.has(press.key) ? chosen : new Set([press.key]);
-			drag = { keys, at: place(press.key) };
-		}
-		drag = { ...drag, at: dropAt(event.clientX, event.clientY) };
-	}
-
-	/** Where a page let go at a point lands: before or after the nearest page. */
-	function dropAt(x: number, y: number): number {
-		const tiles = [...(grid?.querySelectorAll('[data-page-tile]') ?? [])];
-		let best = 0;
-		let nearest = Infinity;
-		tiles.forEach((tile, index) => {
-			const box = tile.getBoundingClientRect();
-			const distance = Math.hypot(box.left + box.width / 2 - x, box.top + box.height / 2 - y);
-			if (distance < nearest) [best, nearest] = [index, distance];
-		});
-		const box = tiles[best]?.getBoundingClientRect();
-		return box && x > box.left + box.width / 2 ? best + 1 : best;
-	}
-
-	function pointerup() {
-		if (drag) {
-			const { keys, at } = drag;
+	const drag = new PageDrag({
+		tiles: () => [...(grid?.querySelectorAll('[data-page-tile]') ?? [])],
+		with: (key) => (chosen.has(key) ? chosen : new Set([key])),
+		move: (keys, at) => {
 			const before = stack.slice(0, at).filter((page) => !keys.has(page.key)).length;
 			change(moveTo(stack, keys, before));
-			swallowClick();
-		} else if (press?.touch && press.armed) {
-			// A finger that rested without moving chooses.
-			choose(press.key, false);
-			swallowClick();
-		}
-		release();
-	}
-
-	function release() {
-		clearTimeout(timer);
-		press = null;
-		drag = null;
-		window.removeEventListener('pointermove', pointermove);
-		window.removeEventListener('pointerup', pointerup);
-		window.removeEventListener('pointercancel', release);
-	}
+		},
+		choose: (key) => choose(key, false)
+	});
 
 	// Closed in the middle of a press: the window's listeners and the timer go with the editor.
-	onDestroy(release);
+	onDestroy(drag.release);
 	// Closed: the parts it showed in the Beam, an added file's images among them, go too.
 	onChange(
 		() => open,
@@ -372,18 +313,12 @@
 	);
 	onDestroy(forgetParts);
 
-	/** The click after a move or a long press is no choice. */
-	function swallowClick() {
-		swallow = true;
-		setTimeout(() => (swallow = false), 50);
-	}
-
 	// A finger that rested moves the page instead of scrolling the dialog.
 	$effect(() => {
 		const element = grid;
 		if (!element) return;
 		const hold = (event: TouchEvent) => {
-			if (press?.armed) event.preventDefault();
+			if (drag.armed) event.preventDefault();
 		};
 		element.addEventListener('touchmove', hold, { passive: false });
 		return () => element.removeEventListener('touchmove', hold);
@@ -495,10 +430,6 @@
 				? m.page_edit_chosen_one()
 				: m.page_edit_chosen({ count: formatNumber(chosen.size) })
 	);
-	const pagesOf = ([first, last]: [number, number]) =>
-		first === last
-			? m.page_edit_part_page({ page: String(first) })
-			: m.page_edit_part_pages({ first: String(first), last: String(last) });
 	const pageCount = $derived(
 		stack.length === 1
 			? m.page_edit_pages_one()
@@ -509,43 +440,16 @@
 			? m.page_edit_parts_one()
 			: m.page_edit_parts_count({ count: formatNumber(parts.length) })
 	);
-	/** The document the part that replaces makes the next version of. */
-	const goal = $derived((merging && documents.find((item) => item.id === target)) || document);
-	/** The number of that version: in a merge every document's versions become the goal's
-	 * first (`POST /documents/{id}/edit`), so it follows all of them. */
-	const nextVersion = $derived(
-		documents.every((item) => item.id in versions)
-			? documents.reduce((sum, item) => sum + versions[item.id], 0) + 1
-			: null
-	);
-	/** What a part becomes, in the question before applying. */
-	const becomes = (index: number) =>
-		replacing !== index
-			? m.page_edit_new()
-			: nextVersion === null
-				? m.page_edit_version_of_any({ title: goal.title })
-				: m.page_edit_version_of({ version: String(nextVersion), title: goal.title });
-	/** What the edit deletes, and what follows from it: the document where no part replaces it,
-	 * in a merge the documents that are not the goal. */
-	const gone = $derived.by(() => {
-		if (!merging) {
-			return replacing === null
-				? { titles: [document.title], line: m.page_edit_gone_lost() }
-				: null;
-		}
-		return {
-			titles: documents.filter((item) => item.id !== goal.id).map((item) => item.title),
-			line: m.merge_moved({ target: goal.title })
-		};
-	});
+	/** What a part becomes and what the edit deletes, in the question before applying. */
+	const summary = $derived(summaryOf(documents, { target, replacing, versions }));
 	/** The question before applying: a row per part, then what is deleted. */
 	const changes = $derived<DetailRow[]>([
 		...parts.map((_, index): DetailRow => [
-			`${m.page_edit_part({ number: String(index + 1) })} · ${pagesOf(ranges[index])}`,
+			`${m.page_edit_part({ number: String(index + 1) })} · ${pageRange(...ranges[index])}`,
 			becoming,
 			String(index)
 		]),
-		...(gone ? [[m.page_edit_deleted(), deleted] as DetailRow] : [])
+		...(summary.gone ? [[m.page_edit_deleted(), deleted] as DetailRow] : [])
 	]);
 	const runs = $derived(
 		parts.length === 1
@@ -661,7 +565,7 @@
 		<input
 			bind:this={picker}
 			type="file"
-			accept="application/pdf,image/jpeg,image/png,image/tiff"
+			accept={VERSION_ACCEPT}
 			class="hidden"
 			aria-hidden="true"
 			tabindex="-1"
@@ -711,7 +615,7 @@
 {#snippet partBadges()}
 	{#each ranges as range, index (index)}
 		<Badge variant="muted">
-			{m.page_edit_part({ number: String(index + 1) })} · {pagesOf(range)}
+			{m.page_edit_part({ number: String(index + 1) })} · {pageRange(...range)}
 		</Badge>
 	{/each}
 {/snippet}
@@ -763,7 +667,7 @@
 			aria-label={m.page_edit_stack()}
 			class="flex flex-wrap items-stretch gap-y-3"
 			onclickcapture={(event) => {
-				if (swallow) {
+				if (drag.swallows) {
 					event.preventDefault();
 					event.stopPropagation();
 				}
@@ -778,22 +682,22 @@
 						mark={markFor(page.source)}
 						name={nameFor(page.source, index + 1)}
 						chosen={chosen.has(page.key)}
-						ghost={drag?.keys.has(page.key) ?? false}
+						ghost={drag.moving?.keys.has(page.key) ?? false}
 						tabindex={page.key === stop ? 0 : -1}
 						onchoose={(range) => choose(page.key, range)}
 						onview={() => showPage(index)}
 						onkeydown={(event) => keydown(event, index)}
 						onfocus={() => (focused = page.key)}
-						onpointerdown={(event) => pointerdown(event, page.key)}
+						onpointerdown={(event) => drag.start(event, page.key)}
 						oncontextmenu={(event) => {
-							if (press?.touch) event.preventDefault();
+							if (drag.touched) event.preventDefault();
 						}}
 					/>
 					{#if index < stack.length - 1}
 						<PageCut
 							after={index + 1}
 							cut={stack[index + 1].cut}
-							target={drag?.at === index + 1}
+							target={drag.moving?.at === index + 1}
 							ontoggle={() => change(toggleCut(stack, index + 1))}
 						/>
 					{/if}
@@ -841,7 +745,7 @@
 					</span>
 					<span class="flex min-w-0 flex-1 flex-col gap-0.5">
 						<span class="font-semibold">{m.page_edit_part({ number: String(index + 1) })}</span>
-						<span class="text-sm text-muted-foreground">{pagesOf(ranges[index])}</span>
+						<span class="text-sm text-muted-foreground">{pageRange(...ranges[index])}</span>
 					</span>
 					<span
 						class="grid size-9 shrink-0 place-items-center rounded-full border bg-panel text-brand"
@@ -879,7 +783,7 @@
 
 {#snippet becoming(key: string)}
 	{@const index = Number(key)}
-	<span class="block">{becomes(index)}</span>
+	<span class="block">{summary.becomes(index)}</span>
 	{#if replacing === index}
 		<span class="block text-muted-foreground">{m.page_edit_kept_decisions()}</span>
 	{/if}
@@ -889,11 +793,11 @@
 	<!-- Struck through in red, as a removed tag in the question before saving a document. -->
 	<span class="flex flex-wrap gap-x-2">
 		<!-- Keyed by place, not by title. -->
-		{#each gone?.titles ?? [] as title, index (index)}
+		{#each summary.gone?.titles ?? [] as title, index (index)}
 			<span class="text-destructive line-through">{quoted(title)}</span>
 		{/each}
 	</span>
-	<span class="block text-muted-foreground">{gone?.line}</span>
+	<span class="block text-muted-foreground">{summary.gone?.line}</span>
 {/snippet}
 
 <!-- "Übernehmen" asks first, in the window a document's form asks with before saving; red

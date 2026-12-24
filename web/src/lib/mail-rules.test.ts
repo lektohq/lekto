@@ -5,7 +5,6 @@ import { m } from '#lib/paraglide/messages.js';
 import {
 	addableSteps,
 	changeField,
-	complete,
 	conditionText,
 	createBody,
 	dryRunBody,
@@ -21,8 +20,7 @@ import {
 	type MailConditionNode,
 	type MailRule
 } from './mail-rules.ts';
-import { ApiError } from '#lib/api/problem.ts';
-import { problemOf } from '#lib/testing/api.ts';
+import { refusal } from '#lib/testing/api.ts';
 import { saveErrorsAt } from '#lib/rules/errors.ts';
 import { CONDITION_FIELD_OPERATORS } from '#lib/rules/model.ts';
 import { newGroup } from '#lib/rules/tree.ts';
@@ -56,6 +54,9 @@ const RULE: MailRule = {
 };
 
 const names = { user: () => 'John', space: () => 'Haushalt', type: () => 'E-Mail' };
+
+/** Whether the form can be saved. */
+const complete = (form: Parameters<typeof validate>[0]) => Object.keys(validate(form)).length === 0;
 
 describe('the form of a mail rule', () => {
 	it('starts for a mailbox with its type of the mail text', () => {
@@ -193,7 +194,7 @@ describe('the form of a mail rule', () => {
 
 	it('puts what the API refuses next to the step it names, and the type it cannot place', () => {
 		const form = formOf(RULE);
-		const refused = (detail: string) => new ApiError(422, problemOf(422, { detail }), null);
+		const refused = (detail: string) => refusal(422, { detail });
 		expect(saveErrorsAt(refused('after[1]: a folder'), mailRulePlaces(form))).toEqual({
 			byKey: { [form.steps[1].key]: 'a folder' },
 			general: null

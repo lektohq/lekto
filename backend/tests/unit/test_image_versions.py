@@ -4,14 +4,14 @@ runs without Lekto installed, so it has its own copy of both."""
 import importlib.util
 import itertools
 import sys
-from pathlib import Path
 from types import ModuleType
 
 import pytest
 
 from lekto.core.domain import releases
+from tests.repository import ROOT
 
-SCRIPT = Path(__file__).resolve().parents[3] / ".github" / "scripts" / "image_tags.py"
+SCRIPT = ROOT / ".github" / "scripts" / "image_tags.py"
 
 
 def load() -> ModuleType:

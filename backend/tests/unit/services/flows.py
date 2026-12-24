@@ -5,14 +5,14 @@ and a request is answered through its task's id and token. Also the mail a docum
 from uuid import UUID
 
 from lekto.core.domain.documents import Document
-from lekto.core.domain.ids import MailboxId, MailRecordId, TaskId, UserId, new_id
+from lekto.core.domain.ids import TaskId, UserId
 from lekto.core.domain.mail_intake import MailOrigin, OriginRole
 from lekto.core.domain.rights import Actor
 from lekto.core.ports.webhook_sender import WebhookRequest
 from lekto.core.services.pipeline import PipelineService
 from lekto.core.services.tasks.service import AnswerReceipt
-from tests.builders import NOW
-from tests.unit.services.rules_support import incoming_pdf
+from tests import builders
+from tests.builders import incoming_pdf
 from tests.unit.services.support import World
 
 
@@ -27,16 +27,11 @@ async def run_due(world: World, pipeline: PipelineService) -> None:
         pass
 
 
-async def stored(world: World, document: Document) -> Document:
-    async with world.uow() as uow:
-        return await uow.documents.get(document.id)
-
-
 async def arrive(world: World, pipeline: PipelineService, by: UserId) -> Document:
     """A PDF `by` uploads, once nothing is due any more."""
     received = await pipeline.receive(Actor(by), incoming_pdf(), filename="a.pdf")
     await run_due(world, pipeline)
-    return await stored(world, received)
+    return await world.reload(received)
 
 
 def sent_to(world: World, url: str) -> list[WebhookRequest]:
@@ -60,21 +55,13 @@ async def answer_task(
 
 async def mailed(world: World, document: Document, filename: str) -> MailOrigin:
     """`document` came as an attachment of a mail (`filename`); the origin, stored."""
-    origin = MailOrigin(
-        document_id=document.id,
-        record_id=MailRecordId(new_id()),
-        mailbox_id=MailboxId(new_id()),
-        mailbox="Post",
+    origin = builders.mail_origin(
+        document,
         rule="Scans",
         role=OriginRole.ATTACHMENT,
         letter=1,
         message_id="<scans@example.org>",
-        sender=(),
-        to=(),
-        cc=(),
         subject="Scans",
-        sent_at=None,
-        arrived_at=NOW,
         filename=filename,
     )
     async with world.uow() as uow:

@@ -10,15 +10,15 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-pipeline.md`.
 """
 
 from collections import defaultdict
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
-from uuid import UUID
 
 from lekto.core.domain.errors import ConflictError
 from lekto.core.domain.ids import ContactId, DocumentId, JobId
-from lekto.core.domain.jobs import FinishedJob, Job, JobState
+from lekto.core.domain.jobs import FinishedJob, Job, JobKey, JobState
+from lekto.core.domain.json_value import as_uuid
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
@@ -51,17 +51,13 @@ class RetryWay(StrEnum):
 
 @dataclass(frozen=True)
 class KindSummary:
-    """The jobs of a kind by state."""
+    """How many jobs of a kind stand in each state; a state without any is left out."""
 
     kind: str
-    running: int = 0
-    due: int = 0
-    planned: int = 0
-    failed: int = 0
-    done: int = 0
+    counts: Mapping[JobState, int]
 
-    def count(self, states: Collection[JobState]) -> int:
-        return sum(getattr(self, state.value) for state in states)
+    def count(self, state: JobState) -> int:
+        return self.counts.get(state, 0)
 
 
 @dataclass(frozen=True)
@@ -142,10 +138,10 @@ class JobsService:
         async with self._uow() as uow:
             await load_actor(uow, actor)
             overview = await uow.jobs.overview(now=now)
-        counts: dict[str, dict[str, int]] = defaultdict(dict)
+        counts: dict[str, dict[JobState, int]] = defaultdict(dict)
         for item in overview.counts:
-            counts[item.kind][item.state.value] = item.count
-        kinds = tuple(KindSummary(kind, **states) for kind, states in sorted(counts.items()))
+            counts[item.kind][item.state] = item.count
+        kinds = tuple(KindSummary(kind, counts[kind]) for kind in sorted(counts))
         return JobsSummary(kinds, overview.last_started, now, now - self._retention)
 
     async def list(
@@ -230,11 +226,11 @@ class _Viewer:
         state = job.state(now)
         admin = self._user.may(TokenRight.MANAGE_SYSTEM)
         document, hidden = None, False
-        if (document_id := _uuid(job.payload.get("document_id"))) is not None:
+        if (document_id := as_uuid(job.payload.get(JobKey.DOCUMENT))) is not None:
             document = await self._documents.ref(DocumentId(document_id))
             hidden = document is None
         contact = None
-        if (contact_id := _uuid(job.payload.get("contact_id"))) is not None:
+        if (contact_id := as_uuid(job.payload.get(JobKey.CONTACT))) is not None:
             contact = await self._contact(ContactId(contact_id))
         retry = None
         if admin and state is JobState.FAILED:
@@ -246,7 +242,7 @@ class _Viewer:
             state=state,
             document=document,
             document_hidden=hidden,
-            node=_node(job.payload.get("node")),
+            node=_node(job.payload.get(JobKey.NODE)),
             contact=contact,
             error=job.last_error if admin else None,
             retry=retry,
@@ -257,15 +253,6 @@ class _Viewer:
             contact = await self._uow.contacts.find(id)
             self._contacts[id] = None if contact is None else contact.name
         return self._contacts[id]
-
-
-def _uuid(value: object) -> UUID | None:
-    if not isinstance(value, str):
-        return None
-    try:
-        return UUID(value)
-    except ValueError:
-        return None
 
 
 def _node(value: object) -> Node | None:

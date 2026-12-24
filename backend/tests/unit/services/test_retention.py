@@ -10,7 +10,7 @@ from uuid import UUID
 import pytest
 
 from lekto.adapters.outbound.memory import MemoryEventBus
-from lekto.adapters.outbound.memory.unit_of_work import MemoryDocumentRepository
+from lekto.adapters.outbound.memory.documents import MemoryDocumentRepository
 from lekto.core.domain.date_trigger import DateBase, DateTrigger
 from lekto.core.domain.dates import End, Shift, Unit
 from lekto.core.domain.documents import Document, DocumentChanges
@@ -19,6 +19,7 @@ from lekto.core.domain.events import DocumentRestored, DocumentUpdated, LaneChan
 from lekto.core.domain.fields import FieldDefinition, FieldType, FieldValue
 from lekto.core.domain.hiding import Hidden
 from lekto.core.domain.ids import DocumentId, DocumentTypeId, FieldId, TagId
+from lekto.core.domain.jobs import JobStatus
 from lekto.core.domain.master_data import DocumentType, Tag, TagScope
 from lekto.core.domain.pipeline import Lane, ProcessingStatus
 from lekto.core.domain.reasons import ReasonCode
@@ -40,7 +41,8 @@ from lekto.core.services.retention import (
     queue_source,
 )
 from tests import builders
-from tests.unit.services.rules_support import RuleWorld, add_tags, channel_api, definition
+from tests.conditions import IS_API, definition
+from tests.unit.services.rules_support import RuleWorld, add_tags
 from tests.unit.services.support import World
 
 DAY = date(2026, 3, 15)
@@ -102,14 +104,11 @@ class Setup:
         document.document_date = day
         document.fields = dict(fields or {})
         document.lane = lane
-        async with self.world.uow() as uow:
-            await uow.documents.add(document)
-            await uow.commit()
+        await self.world.add(document)
         return document
 
     async def kept(self, document: Document) -> Retention | None:
-        async with self.world.uow() as uow:
-            stored = await uow.documents.get(document.id)
+        stored = await self.world.reload(document)
         return stored.retention
 
     async def run(self) -> int:
@@ -130,7 +129,7 @@ def followed(setup: Setup) -> MemoryEventBus:
 
 async def computing(setup: Setup) -> list[DocumentId]:
     """The documents a `COMPUTE_JOB` waits for."""
-    jobs = await builders.queued_jobs(setup.world.uow, COMPUTE_JOB, now=builders.NOW)
+    jobs = setup.world.jobs_of(COMPUTE_JOB, status=JobStatus.QUEUED)
     return [DocumentId(UUID(str(job.payload["document_id"]))) for job in jobs]
 
 
@@ -154,7 +153,7 @@ async def test_a_document_that_ends_green_gets_its_date_by_a_job(setup: Setup) -
     await service.on_event(
         DocumentUpdated(document_id=document.id, occurred_at=builders.NOW, fields=("title",))
     )
-    assert await builders.queued_jobs(setup.world.uow, COMPUTE_JOB, now=builders.NOW) == []
+    assert setup.world.jobs_of(COMPUTE_JOB, status=JobStatus.QUEUED) == []
     for _ in range(2):
         await service.on_event(
             LaneChanged(document_id=document.id, occurred_at=builders.NOW, old=None, new=Lane.GREEN)
@@ -182,7 +181,7 @@ async def test_a_change_that_may_move_the_date_queues_its_computation(
         DocumentUpdated(document_id=document.id, occurred_at=builders.NOW, fields=("title", moved))
     )
     assert await computing(setup) == [document.id]
-    [job] = await builders.queued_jobs(setup.world.uow, COMPUTE_JOB, now=builders.NOW)
+    [job] = setup.world.jobs_of(COMPUTE_JOB, status=JobStatus.QUEUED)
     assert job.payload == document_payload(document.id)
 
 
@@ -196,12 +195,8 @@ async def test_a_rule_applied_to_documents_moves_their_dates_through_the_events(
     tax = await setup.tag("Steuer", years(10))
     document = await setup.document()
     owner = Actor(setup.owner.id)
-    titling = await rules.personal_rule(
-        setup.owner, definition("Title", channel_api(), SetTitle("Beleg"))
-    )
-    tagging = await rules.personal_rule(
-        setup.owner, definition("Tax", channel_api(), add_tags(tax.id))
-    )
+    titling = await rules.personal_rule(setup.owner, definition("Title", IS_API, SetTitle("Beleg")))
+    tagging = await rules.personal_rule(setup.owner, definition("Tax", IS_API, add_tags(tax.id)))
     for rule in (titling, tagging):
         await rules.applications.start(owner, rule.id, version=1, documents=[document.id])
         await builders.drain(rules.applications)
@@ -368,14 +363,14 @@ async def test_a_period_set_or_changed_in_the_master_data_reaches_the_documents(
     master = setup.world.master_data
     invoice = await master.create_document_type(admin, "Rechnung", retention=years(10))
     document = await setup.document(invoice.id)
-    assert await builders.queued_jobs(setup.world.uow, SOURCE_JOB, now=builders.NOW) == []
+    assert setup.world.jobs_of(SOURCE_JOB, status=JobStatus.QUEUED) == []
     await master.change_document_type(admin, invoice.id, retention=years(2))
     await setup.run()
     kept = await setup.kept(document)
     assert kept is not None and kept.until == date(2028, 12, 31)
     # A change that moves no date queues nothing.
     await master.change_document_type(admin, invoice.id, name="Invoice")
-    assert await builders.queued_jobs(setup.world.uow, SOURCE_JOB, now=builders.NOW) == []
+    assert setup.world.jobs_of(SOURCE_JOB, status=JobStatus.QUEUED) == []
     tax = await master.create_tag(admin, "Steuer")
     tagged = await setup.document(tags=frozenset({tax.id}))
     await master.change_tag(admin, tax.id, retention=RetentionPeriod.never())
@@ -404,7 +399,6 @@ async def test_a_period_counts_from_a_field_that_holds_a_date_and_keeps_it(setup
     assert contract.retention == from_field(ends)
     with pytest.raises(ConflictError) as refused:
         await master.delete_field(admin, ends.id)
-    assert refused.value.reason is not None
     assert refused.value.reason.code is ReasonCode.FIELD_USED_BY_RETENTION
 
 
@@ -617,4 +611,4 @@ async def test_a_tag_nested_under_a_period_takes_it(setup: Setup) -> None:
     # Moved where no other period holds: nothing to compute.
     other = await master.create_tag(admin, "Sonstiges")
     await master.change_tag(admin, other.id, parent_id=None)
-    assert await builders.queued_jobs(setup.world.uow, SOURCE_JOB, now=builders.NOW) == []
+    assert setup.world.jobs_of(SOURCE_JOB, status=JobStatus.QUEUED) == []

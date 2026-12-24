@@ -11,21 +11,19 @@ from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import ConflictError, PermissionDeniedError
 from lekto.core.domain.ids import JobId
 from lekto.core.domain.jobs import OPEN_STATES, Job, JobState, JobStatus, RetryPolicy
-from lekto.core.domain.master_data import Contact
 from lekto.core.domain.pipeline import Node
-from lekto.core.domain.rights import Actor
+from lekto.core.domain.reasons import ReasonCode
+from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.users import Role
 from lekto.core.services._jobs import NODE_JOB, JobRunner, NodeJob
+from lekto.core.services.indexing import INDEX_JOB
 from lekto.core.services.jobs import JobsService, KindSummary, RetryWay
+from lekto.core.services.logos import LOGO_JOB
+from tests import builders
 from tests.builders import NOW, incoming
 from tests.unit.services.support import World
 
-RETENTION = timedelta(days=7)
 LEASE = timedelta(minutes=5)
-
-
-def jobs(world: World) -> JobsService:
-    return JobsService(world.uow, world.clock, retention=RETENTION)
 
 
 async def finish(
@@ -67,24 +65,24 @@ async def document_of(world: World) -> tuple[Document, JobId]:
 
 async def test_the_summary_counts_the_jobs_by_kind_and_state(world: World) -> None:
     viewer = await world.user()
-    await queue(world, "search.index", {}, timedelta(0))
-    await queue(world, "search.index", {}, timedelta(seconds=1))
-    await queue(world, "search.index", {}, timedelta(hours=1))
-    await queue(world, "contacts.logo", {}, timedelta(0))
+    await queue(world, INDEX_JOB, {}, timedelta(0))
+    await queue(world, INDEX_JOB, {}, timedelta(seconds=1))
+    await queue(world, INDEX_JOB, {}, timedelta(hours=1))
+    await queue(world, LOGO_JOB, {}, timedelta(0))
     world.clock.advance(timedelta(seconds=10))
-    await finish(world, kinds=["search.index"])
-    await finish(world, error="timeout", kinds=["contacts.logo"])
+    await finish(world, kinds=[INDEX_JOB])
+    await finish(world, error="timeout", kinds=[LOGO_JOB])
 
-    summary = await jobs(world).summary(Actor(viewer.id))
+    summary = await world.jobs.summary(Actor(viewer.id))
 
     assert summary.kinds == (
-        KindSummary("contacts.logo", failed=1),
-        KindSummary("search.index", due=1, planned=1, done=1),
+        KindSummary(LOGO_JOB, {JobState.FAILED: 1}),
+        KindSummary(INDEX_JOB, {JobState.DUE: 1, JobState.PLANNED: 1, JobState.DONE: 1}),
     )
     assert summary.last_started == NOW + timedelta(seconds=10)
     assert summary.now == NOW + timedelta(seconds=10)
-    assert summary.kept_since == summary.now - RETENTION
-    assert summary.kinds[1].count(OPEN_STATES) == 2
+    assert summary.kept_since == summary.now - builders.RETENTION
+    assert summary.kinds[1].count(JobState.RUNNING) == 0
 
 
 async def test_a_job_names_a_document_only_to_those_who_may_read_it(world: World) -> None:
@@ -93,8 +91,8 @@ async def test_a_job_names_a_document_only_to_those_who_may_read_it(world: World
     assert owner is not None
     stranger = await world.user("stranger")
 
-    mine = await jobs(world).list(Actor(owner), states=[JobState.FAILED])
-    theirs = await jobs(world).list(Actor(stranger.id), states=[JobState.FAILED])
+    mine = await world.jobs.list(Actor(owner), states=[JobState.FAILED])
+    theirs = await world.jobs.list(Actor(stranger.id), states=[JobState.FAILED])
 
     [view] = mine.jobs
     assert (view.job.id, view.state, view.node) == (failed, JobState.FAILED, Node.OCR)
@@ -105,19 +103,22 @@ async def test_a_job_names_a_document_only_to_those_who_may_read_it(world: World
     assert (mine.total, theirs.total) == (1, 1)
 
 
-async def test_errors_and_retries_are_for_admins(world: World) -> None:
+async def test_errors_and_retries_are_for_who_manages_the_system(world: World) -> None:
     document, failed = await document_of(world)
     async with world.uow() as uow:
-        contact = Contact.create(name="Stadtwerke", now=NOW)
+        contact = builders.contact("Stadtwerke")
         await uow.contacts.add(contact)
-        await uow.jobs.enqueue("contacts.logo", {"contact_id": str(contact.id)}, run_at=NOW)
+        await uow.jobs.enqueue(LOGO_JOB, {"contact_id": str(contact.id)}, run_at=NOW)
         await uow.commit()
-    logo = await finish(world, error="timeout after 10 s", kinds=["contacts.logo"])
+    logo = await finish(world, error="timeout after 10 s", kinds=[LOGO_JOB])
     admin = await world.user("admin", role=Role.ADMIN)
     assert document.uploaded_by is not None
 
-    seen = await jobs(world).list(Actor(admin.id), states=[JobState.FAILED])
-    by_user = await jobs(world).list(Actor(document.uploaded_by), states=[JobState.FAILED])
+    keeper = await world.user("keeper")
+    await world.give(admin, keeper, TokenRight.MANAGE_SYSTEM)
+    seen = await world.jobs.list(Actor(admin.id), states=[JobState.FAILED])
+    by_role = await world.jobs.list(Actor(keeper.id), states=[JobState.FAILED])
+    by_user = await world.jobs.list(Actor(document.uploaded_by), states=[JobState.FAILED])
 
     views = {view.job.id: view for view in seen.jobs}
     assert (views[failed].error, views[failed].retry) == (
@@ -129,43 +130,47 @@ async def test_errors_and_retries_are_for_admins(world: World) -> None:
         RetryWay.JOB,
         "Stadtwerke",
     )
+    # Whose role gives the right sees them too, but does not retry what they cannot read.
+    views = {view.job.id: view for view in by_role.jobs}
+    assert (views[failed].error, views[failed].retry) == ("OCRmyPDF: page 3 unreadable", None)
+    assert (views[logo].error, views[logo].retry) == ("timeout after 10 s", RetryWay.JOB)
     assert {(view.error, view.retry) for view in by_user.jobs} == {(None, None)}
 
 
 async def test_an_admin_queues_a_failed_job_again(world: World) -> None:
     document, failed = await document_of(world)
-    await queue(world, "contacts.logo", {}, timedelta(0))
-    logo = await finish(world, error="timeout", kinds=["contacts.logo"])
+    await queue(world, LOGO_JOB, {}, timedelta(0))
+    logo = await finish(world, error="timeout", kinds=[LOGO_JOB])
     admin = await world.user("admin", role=Role.ADMIN)
     assert document.uploaded_by is not None
     world.clock.advance(timedelta(minutes=1))
 
     with pytest.raises(PermissionDeniedError):
-        await jobs(world).retry(Actor(document.uploaded_by), logo)
+        await world.jobs.retry(Actor(document.uploaded_by), logo)
     with pytest.raises(ConflictError) as raised:
-        await jobs(world).retry(Actor(admin.id), failed)
-    assert raised.value.reason is not None
-    assert raised.value.reason.code == "job_retry_in_document"
-    retried = await jobs(world).retry(Actor(admin.id), logo)
+        await world.jobs.retry(Actor(admin.id), failed)
+    assert raised.value.reason.code is ReasonCode.JOB_RETRY_IN_DOCUMENT
+    retried = await world.jobs.retry(Actor(admin.id), logo)
 
     assert (retried.job.id, retried.state, retried.retry) == (logo, JobState.DUE, None)
     assert retried.job.run_at == NOW + timedelta(minutes=1)
-    with pytest.raises(ConflictError):
-        await jobs(world).retry(Actor(admin.id), logo)
+    with pytest.raises(ConflictError) as raised:
+        await world.jobs.retry(Actor(admin.id), logo)
+    assert raised.value.reason.code is ReasonCode.JOB_NOT_FAILED
 
 
 async def test_the_list_pages_through_the_open_jobs_of_a_kind(world: World) -> None:
     viewer = await world.user()
     for n in range(5):
-        await queue(world, "search.index", {}, timedelta(seconds=n))
-    await queue(world, "contacts.logo", {}, timedelta(0))
+        await queue(world, INDEX_JOB, {}, timedelta(seconds=n))
+    await queue(world, LOGO_JOB, {}, timedelta(0))
     world.clock.advance(timedelta(seconds=10))
 
-    first = await jobs(world).list(
-        Actor(viewer.id), states=OPEN_STATES, kind="search.index", offset=0, limit=2
+    first = await world.jobs.list(
+        Actor(viewer.id), states=OPEN_STATES, kind=INDEX_JOB, offset=0, limit=2
     )
-    rest = await jobs(world).list(
-        Actor(viewer.id), states=OPEN_STATES, kind="search.index", offset=2, limit=10
+    rest = await world.jobs.list(
+        Actor(viewer.id), states=OPEN_STATES, kind=INDEX_JOB, offset=2, limit=10
     )
 
     assert (len(first.jobs), len(rest.jobs), first.total, rest.total) == (2, 3, 5, 5)
@@ -177,12 +182,12 @@ async def test_the_list_pages_through_the_open_jobs_of_a_kind(world: World) -> N
 async def test_durations_of_the_jobs_done_within_the_retention(world: World) -> None:
     viewer = await world.user()
     # Done eight days ago: outside the retention.
-    await queue(world, "search.index", {}, timedelta(0))
-    await finish(world, kinds=["search.index"])
+    await queue(world, INDEX_JOB, {}, timedelta(0))
+    await finish(world, kinds=[INDEX_JOB])
     world.clock.advance(timedelta(days=8))
     for waited, ran in [(1, 2), (3, 4), (5, 30)]:
         now = world.clock.now() - NOW
-        await queue(world, "search.index", {}, now)
+        await queue(world, INDEX_JOB, {}, now)
         world.clock.advance(timedelta(seconds=waited))
         async with world.uow() as uow:
             job = await uow.jobs.claim(now=world.clock.now(), lease=LEASE)
@@ -191,30 +196,30 @@ async def test_durations_of_the_jobs_done_within_the_retention(world: World) -> 
             await uow.jobs.complete(job, now=world.clock.now(), result={"sections": 1})
             await uow.commit()
 
-    durations = await jobs(world).durations(Actor(viewer.id))
+    durations = await world.jobs.durations(Actor(viewer.id))
 
     [index] = durations.kinds
-    assert (index.kind, index.count) == ("search.index", 3)
+    assert (index.kind, index.count) == (INDEX_JOB, 3)
     assert (index.wait_median, index.wait_p90) == (timedelta(seconds=3), timedelta(seconds=5))
     assert (index.run_median, index.run_p90) == (timedelta(seconds=4), timedelta(seconds=30))
-    assert durations.since == world.clock.now() - RETENTION
+    assert durations.since == world.clock.now() - builders.RETENTION
 
 
 async def test_durations_come_from_the_latest_jobs_of_a_kind_and_are_kept_a_minute(
     world: World,
 ) -> None:
     viewer = await world.user()
-    service = JobsService(world.uow, world.clock, retention=RETENTION, sample=2)
+    service = JobsService(world.uow, world.clock, retention=builders.RETENTION, sample=2)
     for ran in [100, 2, 4]:  # the earliest one falls out of the sample
-        await queue(world, "search.index", {}, world.clock.now() - NOW)
+        await queue(world, INDEX_JOB, {}, world.clock.now() - NOW)
         async with world.uow() as uow:
             job = await uow.jobs.claim(now=world.clock.now(), lease=LEASE)
             assert job is not None
             world.clock.advance(timedelta(seconds=ran))
             await uow.jobs.complete(job, now=world.clock.now())
             await uow.commit()
-    await queue(world, "contacts.logo", {}, world.clock.now() - NOW)
-    await finish(world, kinds=["contacts.logo"])
+    await queue(world, LOGO_JOB, {}, world.clock.now() - NOW)
+    await finish(world, kinds=[LOGO_JOB])
 
     first = await service.durations(Actor(viewer.id))
     [logo, index] = first.kinds
@@ -223,10 +228,10 @@ async def test_durations_come_from_the_latest_jobs_of_a_kind_and_are_kept_a_minu
         timedelta(seconds=2),
         timedelta(seconds=4),
     )
-    assert (logo.kind, logo.count) == ("contacts.logo", 1)
+    assert (logo.kind, logo.count) == (LOGO_JOB, 1)
 
-    await queue(world, "search.index", {}, world.clock.now() - NOW)
-    await finish(world, kinds=["search.index"])
+    await queue(world, INDEX_JOB, {}, world.clock.now() - NOW)
+    await finish(world, kinds=[INDEX_JOB])
     world.clock.advance(timedelta(seconds=59))
     assert await service.durations(Actor(viewer.id)) == first  # kept
     world.clock.advance(timedelta(seconds=2))
@@ -248,12 +253,12 @@ async def test_a_failed_attempt_runs_again_as_its_policy_says_then_is_given_up(
         await runner.failed(job, ValueError("broken"), policy, "logo job failed", contact="x")
 
     assert await runner.run_next(["logo"], timedelta(minutes=1), fail)
-    (job,) = world.database.jobs.values()
+    (job,) = world.jobs_of()
     assert (job.status, job.last_error) == (JobStatus.QUEUED, "ValueError: broken")
     assert job.run_at == world.clock.now() + timedelta(seconds=10)
     (record,) = [r for r in caplog.records if r.getMessage() == "logo job failed"]
     assert (record.__dict__["attempt"], record.__dict__["contact"]) == (1, "x")
     world.clock.advance(timedelta(seconds=10))
     assert await runner.run_next(["logo"], timedelta(minutes=1), fail)
-    (job,) = world.database.jobs.values()
+    (job,) = world.jobs_of()
     assert job.status is JobStatus.FAILED

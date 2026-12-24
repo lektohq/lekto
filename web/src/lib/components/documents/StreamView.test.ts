@@ -2,20 +2,23 @@ import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { goto } from '$app/navigation';
+import type { components } from '#lib/api/schema.ts';
 import { apiQuery, NO_FILTERS } from '#lib/filters.ts';
 import { formatDate, formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { calls, fakeApi } from '#lib/testing/api.ts';
 import StreamView from './StreamView.svelte';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
-import { settled } from '#lib/testing/time.ts';
+import { settled, fixedDate, FAR_EAST } from '#lib/testing/time.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
+type StreamDocument = components['schemas']['StreamDocumentOut'];
+
 /** A document that stands on `date`: without a date of its own and received on another day, so
  * only the day the API names (`day`) puts it there. */
-const doc = (id: string, date: string, lane: string | null = 'green') => ({
+const doc = (id: string, date: string, lane: StreamDocument['lane'] = 'green'): StreamDocument => ({
 	id,
 	title: `Abschlag ${id}`,
 	document_date: null,
@@ -26,7 +29,7 @@ const doc = (id: string, date: string, lane: string | null = 'green') => ({
 	lane
 });
 
-const series = (documents: object[], changes: object = {}) => ({
+const series = (documents: StreamDocument[], changes: object = {}) => ({
 	kind: 'series',
 	documents,
 	contact_id: 'c1',
@@ -77,11 +80,7 @@ describe('StreamView', () => {
 	it('opens at the month of the server’s day, not of the browser’s', async () => {
 		// 11:00 UTC on 31 December: already January on Kiritimati, still December on the server
 		// (Berlin).
-		vi.stubEnv('TZ', 'Pacific/Kiritimati');
-		vi.useFakeTimers({ now: new Date('2026-12-31T11:00:00Z'), toFake: ['Date'] });
-		onTestFinished(() => {
-			vi.useRealTimers();
-		});
+		fixedDate('2026-12-31T11:00:00Z', FAR_EAST);
 		// The right edge of a month column, as a layout would give it.
 		const rights: Record<string, number> = { '2026-11': 100, '2026-12': 200, '2027-01': 300 };
 		const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect');
@@ -111,7 +110,7 @@ describe('StreamView', () => {
 		);
 		render(StreamView, { props: { query: apiQuery(NO_FILTERS), lookup: null } });
 		const table = await screen.findByRole('table', { name: m.stream_lanes() });
-		const scroller = table.closest('.overflow-x-auto')!;
+		const scroller = table.closest('[data-stream-scroller]')!;
 		await vi.waitFor(() => expect(scroller.scrollLeft).toBe(200));
 	});
 
@@ -197,7 +196,7 @@ describe('StreamView', () => {
 		const table = () => screen.getByRole('table', { name: m.stream_lanes() });
 		await screen.findByRole('table', { name: m.stream_lanes() });
 		await fireEvent.click(within(table()).getByRole('button', { name: m.stream_more_one() }));
-		const scroller = table().closest('.overflow-x-auto')!;
+		const scroller = table().closest('[data-stream-scroller]')!;
 		scroller.scrollLeft = 120;
 
 		await rerender({ query, lookup: null, version: 1 });

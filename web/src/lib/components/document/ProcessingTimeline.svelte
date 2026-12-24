@@ -3,7 +3,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { isAtWork, type Node } from '#lib/pipeline.ts';
 	import { stepLook, type StepsProps } from '#lib/step-look.ts';
-	import { STEP_BORDER, STEP_TINT, TONE_DOT } from '#lib/tones.ts';
+	import { LANE_STRIPE, STEP_BORDER, STEP_TINT, TONE_DOT, WAITING_DOT } from '#lib/tones.ts';
 	import { PHASE_LABELS, type Step } from '#lib/steps.ts';
 	import { cn } from '#lib/utils.ts';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
@@ -58,15 +58,9 @@
 		yellow: TONE_DOT.yellow,
 		red: TONE_DOT.red,
 		running: cn('motion-safe:animate-pulse', TONE_DOT.running),
-		waiting: 'border-2 border-dashed border-muted-foreground'
+		waiting: WAITING_DOT
 	};
-	const rails: Record<Line, string> = {
-		green: 'bg-lane-green-foreground/45',
-		yellow: 'bg-lane-yellow-foreground/55',
-		red: 'bg-lane-red-foreground/50',
-		running: 'bg-lane-running-foreground/50',
-		waiting: 'bg-muted-foreground/40'
-	};
+	const rails: Record<Line, string> = { ...LANE_STRIPE, waiting: 'bg-muted-foreground/40' };
 	const panelId = (node: Node) => `step-details-${node}`;
 </script>
 

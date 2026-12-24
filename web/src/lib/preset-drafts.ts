@@ -7,6 +7,7 @@
  */
 import type { components } from '#lib/api/schema.ts';
 import { foldedKey } from '#lib/folded-key.ts';
+import { text, texts } from '#lib/json.ts';
 import type { Item, Values } from '#lib/masterdata-api.ts';
 import type {
 	DocumentType,
@@ -118,14 +119,6 @@ export class DraftNames {
 			(thing) => thing.kind === kind && thing.target === 'create' && thing.refused === null
 		);
 	}
-}
-
-function texts(value: unknown): string[] {
-	return Array.isArray(value) ? value.filter((each) => typeof each === 'string') : [];
-}
-
-function text(value: unknown): string | null {
-	return typeof value === 'string' && value !== '' ? value : null;
 }
 
 /** A retention period as the editors take it: `field_id` for the preset's `field`. */

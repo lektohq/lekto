@@ -1,6 +1,6 @@
 """The SQL adapters on Postgres pass every contract suite and the SQL suites.
 
-Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-contracts.md`."""
 
 import asyncio
 import random
@@ -55,6 +55,7 @@ from tests.contracts.tasks import TaskRepositoryContract
 from tests.contracts.unit_of_work import UnitOfWorkContract
 from tests.contracts.wakeup import NOT, SOON, WakeupContract
 from tests.contracts.webhooks import WebhookRepositoryContract
+from tests.integration.services import postgres
 from tests.sql_suite import MigrationSuite, SqlAdapterSuite
 
 pg_stat_activity = Table(
@@ -198,16 +199,7 @@ async def test_a_statement_longer_than_the_command_timeout_stops(
 ) -> None:
     """A statement may take `command_timeout` at most, then it fails rather than waits for
     ever; a short one runs."""
-    assert postgres_settings.db_host and postgres_settings.db_name
-    assert postgres_settings.db_user and postgres_settings.db_password
-    limited = Database.postgres(
-        host=postgres_settings.db_host,
-        port=postgres_settings.db_port,
-        name=postgres_settings.db_name,
-        user=postgres_settings.db_user,
-        password=postgres_settings.db_password.get_secret_value(),
-        command_timeout=timedelta(seconds=0.2),
-    )
+    limited = postgres(postgres_settings, command_timeout=timedelta(seconds=0.2))
     try:
         async with limited.engine.connect() as connection:
             await connection.execute(select(func.pg_sleep(0)))

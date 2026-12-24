@@ -24,6 +24,7 @@ from lekto.adapters.inbound.schemas import (
     PeriodValue,
     ReasonOut,
     RequestBody,
+    maybe,
 )
 from lekto.core.domain.appearance import MAX_ICON, ContactLogo, LogoSource, PaletteColor
 from lekto.core.domain.fields import (
@@ -1082,7 +1083,7 @@ class ComputedValueOut(BaseModel):
             source=None
             if source is None
             else ComputedSourceOut(document_id=source.id, title=source.title),
-            empty=None if item.empty is None else ReasonOut.of(item.empty),
+            empty=maybe(ReasonOut.of, item.empty),
         )
 
 
@@ -1101,4 +1102,4 @@ _FIELD_JSON: TypeAdapter[str | bool | MoneyValue | PeriodValue] = TypeAdapter(Fi
 
 
 def _json(value: JsonValue) -> str | bool | MoneyValue | PeriodValue | None:
-    return None if value is None else _FIELD_JSON.validate_python(value)
+    return maybe(_FIELD_JSON.validate_python, value)

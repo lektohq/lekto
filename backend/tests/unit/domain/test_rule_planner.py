@@ -3,6 +3,7 @@
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -14,7 +15,7 @@ from lekto.core.domain.date_trigger import DateBase, DateTrigger
 from lekto.core.domain.dates import Shift, Unit
 from lekto.core.domain.documents import UNSET, Document, DocumentChanges
 from lekto.core.domain.errors import ValidationError
-from lekto.core.domain.fields import FieldDefinition, FieldType, Money, Url, Writing
+from lekto.core.domain.fields import FieldType, Money, Url, Writing
 from lekto.core.domain.hiding import Hidden
 from lekto.core.domain.ids import ContactId, FieldId, RuleId, SpaceId, TagId, new_id
 from lekto.core.domain.json_value import JsonValue
@@ -62,10 +63,11 @@ from lekto.core.domain.rules import (
     SetTopic,
 )
 from lekto.core.domain.templates import json_value
+from tests import builders
 from tests.builders import NOW
+from tests.conditions import ALWAYS, all_, cond
 from tests.unit.domain.rules_support import (
     ACME,
-    ALWAYS,
     AMOUNT,
     BETA,
     COUNT,
@@ -91,10 +93,8 @@ from tests.unit.domain.rules_support import (
     STRANGER,
     THEIRS,
     URGENT,
-    all_,
     check,
     check_or_none,
-    cond,
     doc,
     field,
     notes,
@@ -175,18 +175,22 @@ def test_different_values_conflict_whatever_the_priority() -> None:
     assert result.reasons[0].text.startswith("contact: rules set different values")
 
 
-def test_reasons_name_values_not_ids() -> None:
-    """Contacts, types, topics, spaces, tags and fields by their names, a field's value as
-    written; the ids stay in the suggestion and the effects."""
-    names = {**NAMES, PAID: "Paid"}
+# Contacts, types, topics, spaces, tags and fields by their names, a field's value as written; the
+# ids stay in the suggestion and the effects.
+
+
+def test_a_reason_names_the_contacts_rules_disagree_on() -> None:
     contacts = run(
         [rule(SetContact(ACME), name="Nord, Arbeit"), rule(SetContact(BETA), name="Süd")],
-        situation(doc(), names=names),
+        situation(doc(), names=NAMES),
     )
     assert check(contacts, "contact").reason == (
         "rules set different values ('Nord, Arbeit': 'ACME GmbH', 'Süd': 'Beta AG')"
     )
     assert check(contacts, "contact").suggestion == str(ACME)
+
+
+def test_a_reason_writes_the_values_rules_disagree_on() -> None:
     amounts = run(
         [
             rule(SetField(AMOUNT.id, {"amount": "12.50", "currency": "EUR"}), name="a"),
@@ -243,16 +247,25 @@ def test_reasons_name_values_not_ids() -> None:
             },
         },
     ]
+
+
+def test_a_reason_names_the_value_of_the_model() -> None:
     model = run(
         [rule(SetContact(ACME))],
-        situation(doc(contact_id=BETA), names=names, model_values={"contact": str(BETA)}),
+        situation(doc(contact_id=BETA), names=NAMES, model_values={"contact": str(BETA)}),
     )
     assert check(model, "contact").reason == "rules: the model set another value ('Beta AG')"
+
+
+def test_a_reason_names_the_tag_rules_disagree_on() -> None:
     tags = run(
         [rule(AddTags(frozenset({PAID}))), rule(RemoveTags(frozenset({PAID})))],
-        situation(doc(), names=names),
+        situation(doc(), names={**NAMES, PAID: "Paid"}),
     )
     assert check(tags, "tags").reason == "tag 'Paid' is added and removed by rules"
+
+
+def test_a_reason_names_the_space_a_rule_may_not_file_into() -> None:
     refused = run([rule(SetSpace(READ_ONLY))], situation(doc()))
     assert check(refused, "space").reason.endswith(
         f"no right to file into space '{SPACES[READ_ONLY].name}' (any more)"
@@ -749,7 +762,7 @@ def test_the_title_sees_fields_tags_space_and_uploader() -> None:
 
 
 def test_a_text_field_from_a_template() -> None:
-    number = FieldDefinition.create(name="Reference", data_type=FieldType.TEXT, now=NOW)
+    number = builders.field("Reference", FieldType.TEXT)
     result = run(
         [rule(SetContact(ACME), SetField(number.id, "{{ contact | upcase }}-{{ filename }}"))],
         situation(doc(), definitions={number.id: number}),
@@ -1009,12 +1022,7 @@ def test_set_field() -> None:
 
 
 def test_field_for_another_document_type_is_skipped() -> None:
-    bound = FieldDefinition.create(
-        name="invoice number",
-        data_type=FieldType.TEXT,
-        now=NOW,
-        document_type_ids=[INVOICE],
-    )
+    bound = builders.field("invoice number", FieldType.TEXT, document_type_ids=[INVOICE])
     definitions = {bound.id: bound}
 
     letter = run(
@@ -1105,49 +1113,94 @@ def test_templates_see_the_groups_of_contact_and_type() -> None:
 # --- topics -------------------------------------------------------------------------------------
 
 
-def test_a_rule_sets_a_topic_the_contact_enables() -> None:
+@dataclass(frozen=True)
+class Topics:
+    """The topics Health and Work, which ACME enables, and Insurance, which it does not; BETA
+    enables Work alone."""
+
+    health: TagId
+    work: TagId
+    insurance: TagId
+    fields: dict[str, Any]
+
+    def where(self, document: Document, **fields: Any) -> Situation:
+        return situation(document, **self.fields, **fields)
+
+
+@pytest.fixture
+def known_topics() -> Topics:
     tags, taxonomy = topics()
-    health, work, insurance = tags["health"].id, tags["work"].id, tags["insurance"].id
-    existing = EXISTING | {tag.id for tag in tags.values()}
-    names: dict[object, str] = {**NAMES, **{tag.id: tag.name for tag in tags.values()}}
+    names: dict[object, str] = {tag.id: tag.name for tag in tags.values()}
+    fields: dict[str, Any] = {
+        "existing": EXISTING | {tag.id for tag in tags.values()},
+        "names": NAMES | names,
+        "taxonomy": taxonomy,
+    }
+    return Topics(tags["health"].id, tags["work"].id, tags["insurance"].id, fields)
 
-    def where(document: Document, mode: Mode = Mode.INGEST, **fields: Any) -> Situation:
-        return situation(
-            document, mode, existing=existing, names=names, taxonomy=taxonomy, **fields
-        )
 
-    result = run([rule(SetTopic(health), SetTitle("{{ topic }}"))], where(doc(contact_id=ACME)))
+def test_a_rule_sets_a_topic_the_contact_enables(known_topics: Topics) -> None:
+    health = known_topics.health
+    where = known_topics.where(doc(contact_id=ACME))
+    result = run([rule(SetTopic(health), SetTitle("{{ topic }}"))], where)
     assert (result.changes.topic_id, result.changes.title) == (health, "Health")
     assert check(result, "topic").value == str(health)
-    # One the contact does not enable is skipped and noted, also without a contact.
+
+
+def test_a_topic_the_contact_does_not_enable_is_skipped_also_without_one(
+    known_topics: Topics,
+) -> None:
+    sets = rule(SetTopic(known_topics.insurance))
     for document in (doc(contact_id=ACME), doc()):
-        result = run([rule(SetTopic(insurance))], where(document))
+        result = run([sets], known_topics.where(document))
         assert result.changes.topic_id is UNSET
         assert notes(result) == [("topic", "skipped")]
-    skipped = run([rule(SetTopic(insurance))], where(doc(contact_id=ACME)))
+    skipped = run([sets], known_topics.where(doc(contact_id=ACME)))
     assert skipped.reports[0].notes[0].reason.text == (
         "its contact does not enable the topic 'Insurance'"
     )
-    # Global rules set it too.
-    globally = run([rule(SetTopic(work), scope=RuleScope.GLOBAL)], where(doc(contact_id=ACME)))
-    assert globally.changes.topic_id == work
-    # The contact a rule sets decides; two rules with different topics conflict.
-    result = run([rule(SetContact(BETA), SetTopic(work))], where(doc(contact_id=ACME)))
+
+
+def test_a_global_rule_sets_a_topic(known_topics: Topics) -> None:
+    work = known_topics.work
+    where = known_topics.where(doc(contact_id=ACME))
+    result = run([rule(SetTopic(work), scope=RuleScope.GLOBAL)], where)
+    assert result.changes.topic_id == work
+
+
+def test_the_contact_a_rule_sets_decides_on_the_topic(known_topics: Topics) -> None:
+    work = known_topics.work
+    where = known_topics.where(doc(contact_id=ACME))
+    result = run([rule(SetContact(BETA), SetTopic(work))], where)
     assert (result.changes.contact_id, result.changes.topic_id) == (BETA, work)
+
+
+def test_rules_with_different_topics_conflict(known_topics: Topics) -> None:
     result = run(
-        [rule(SetTopic(work), name="a"), rule(SetTopic(health), name="b")],
-        where(doc(contact_id=ACME)),
+        [
+            rule(SetTopic(known_topics.work), name="a"),
+            rule(SetTopic(known_topics.health), name="b"),
+        ],
+        known_topics.where(doc(contact_id=ACME)),
     )
     assert result.changes.topic_id is UNSET
     assert check(result, "topic").outcome is Outcome.UNCERTAIN
     assert (
         check(result, "topic").reason == "rules set different values ('a': 'Work', 'b': 'Health')"
     )
-    # A person's topic wins; the model's is not replaced silently.
-    person = run([rule(SetTopic(work))], where(doc(contact_id=ACME), locked=frozenset({"topic"})))
-    assert (person.changes.topic_id, notes(person)) == (UNSET, [("topic", "overruled")])
-    model = where(doc(contact_id=ACME, topic_id=health), model_values={"topic": str(health)})
-    result = run([rule(SetTopic(work))], model)
+
+
+def test_a_person_s_topic_wins(known_topics: Topics) -> None:
+    where = known_topics.where(doc(contact_id=ACME), locked=frozenset({"topic"}))
+    result = run([rule(SetTopic(known_topics.work))], where)
+    assert (result.changes.topic_id, notes(result)) == (UNSET, [("topic", "overruled")])
+
+
+def test_the_model_s_topic_is_not_replaced_silently(known_topics: Topics) -> None:
+    health = known_topics.health
+    document = doc(contact_id=ACME, topic_id=health)
+    where = known_topics.where(document, model_values={"topic": str(health)})
+    result = run([rule(SetTopic(known_topics.work))], where)
     assert result.changes.topic_id is UNSET
     assert check(result, "topic").outcome is Outcome.UNCERTAIN
 

@@ -3,7 +3,7 @@
 	import { untrack } from 'svelte';
 	import ConditionGroup, { type RowMoves } from '#lib/components/rules/ConditionGroup.svelte';
 	import ConditionRow from '#lib/components/rules/ConditionRow.svelte';
-	import { coalesced } from '#lib/coalesce.ts';
+	import { coalesced, LIST_PAUSE_MS } from '#lib/coalesce.ts';
 	import { describeError, reportError } from '#lib/errors.ts';
 	import { conditionsOfRef, sealConditions } from '#lib/filter-conditions.svelte.ts';
 	import {
@@ -19,6 +19,7 @@
 		type FilterTree
 	} from '#lib/filter-tree.ts';
 	import type { Filters } from '#lib/filters.ts';
+	import { latest } from '#lib/latest.ts';
 	import type { Lookup } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { conditionsOf, levelOf, TREE_LIMITS } from '#lib/rules/tree.ts';
@@ -56,9 +57,9 @@
 		return complete ? conditionsOfTree(complete) : null;
 	}
 
-	const apply = coalesced(() => void seal(), 400);
-	// The latest call of `seal`: the answer of an earlier one, come late, is dropped.
-	let latest = 0;
+	const apply = coalesced(() => void seal(), LIST_PAUSE_MS);
+	// The answer of an earlier call of `seal`, come late, is dropped.
+	const begin = latest();
 	// Whether the dialog has closed: what the API refuses after that has no tree to stand under.
 	let closed = false;
 	// The reference the filters last took from the dialog, at first the one it opened with.
@@ -70,19 +71,19 @@
 	async function seal() {
 		const conditions = currentConditions();
 		const json = JSON.stringify(conditions);
-		const mine = ++latest;
+		const current = begin();
 		if (json === applied) return;
 		const from = filters.conditions;
 		try {
 			const ref = await sealConditions(conditions);
-			if (mine !== latest || !ours(from)) return;
+			if (!current() || !ours(from)) return;
 			applied = json;
 			problem = null;
 			taken = ref;
 			// On the filters as they stand now: what changed beside them meanwhile stays.
 			onchange({ ...filters, conditions: ref });
 		} catch (error) {
-			if (mine !== latest || !ours(from)) return;
+			if (!current() || !ours(from)) return;
 			// Under the tree while it is there; a toast once the dialog has closed.
 			if (closed) reportError(error);
 			else problem = describeError(error);
@@ -104,7 +105,7 @@
 	 * conditions, so that no change of the person's seals them again. */
 	export function discard() {
 		apply.cancel();
-		latest += 1;
+		begin();
 	}
 
 	const count = $derived(conditionsOf(tree).length);

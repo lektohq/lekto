@@ -4,6 +4,7 @@
  * Ollama, also through OpenWebUI, reports durations in nanoseconds; other endpoints only the
  * counts.
  */
+import { finite } from '#lib/json.ts';
 
 export interface Usage {
 	input: number | null;
@@ -59,10 +60,6 @@ type Attempt = {
 	request?: unknown;
 };
 
-function number(value: unknown): number | null {
-	return typeof value === 'number' && Number.isFinite(value) ? value : null;
-}
-
 function sum(values: (number | null)[]): number | null {
 	const known = values.filter((value): value is number => value !== null);
 	return known.length === 0 ? null : known.reduce((total, value) => total + value, 0);
@@ -80,20 +77,20 @@ export function usageOf(output: Record<string, unknown>): Usage | null {
 	);
 	const seconds = (key: string) =>
 		sum(
-			reports.map((report) => (number(report[key]) === null ? null : (report[key] as number) / 1e9))
+			reports.map((report) => (finite(report[key]) === null ? null : (report[key] as number) / 1e9))
 		);
-	const input = sum(attempts.map((attempt) => number(attempt.prompt)));
-	const cached = sum(attempts.map((attempt) => number(attempt.cached)));
+	const input = sum(attempts.map((attempt) => finite(attempt.prompt)));
+	const cached = sum(attempts.map((attempt) => finite(attempt.cached)));
 	// An entry logged before Lekto counted them has the written tokens in its report alone.
 	const written = sum(
 		attempts.map(
 			(attempt, index) =>
-				number(attempt.written) ?? number(reports[index].cache_creation_input_tokens)
+				finite(attempt.written) ?? finite(reports[index].cache_creation_input_tokens)
 		)
 	);
-	const thinking = sum(attempts.map((attempt) => number(attempt.thinking)));
-	const output_ = sum(attempts.map((attempt) => number(attempt.completion)));
-	const reported = sum(reports.map((report) => number(report.total_tokens)));
+	const thinking = sum(attempts.map((attempt) => finite(attempt.thinking)));
+	const output_ = sum(attempts.map((attempt) => finite(attempt.completion)));
+	const reported = sum(reports.map((report) => finite(report.total_tokens)));
 	// Other figures, one per name: numbers summed over the attempts, texts the last one.
 	const others = new Map<string, number | string>();
 	for (const report of reports) {
@@ -137,16 +134,16 @@ export function callTokens(report: Record<string, unknown>): {
 	input: number | null;
 	output: number | null;
 } {
-	const rest = number(report.input_tokens);
-	const anthropic = number(report.prompt_tokens) === null && rest !== null;
+	const rest = finite(report.input_tokens);
+	const anthropic = finite(report.prompt_tokens) === null && rest !== null;
 	const input = anthropic
 		? rest +
-			(number(report.cache_creation_input_tokens) ?? 0) +
-			(number(report.cache_read_input_tokens) ?? 0)
-		: number(report.prompt_tokens);
+			(finite(report.cache_creation_input_tokens) ?? 0) +
+			(finite(report.cache_read_input_tokens) ?? 0)
+		: finite(report.prompt_tokens);
 	return {
 		input,
-		output: number(report.completion_tokens) ?? number(report.output_tokens)
+		output: finite(report.completion_tokens) ?? finite(report.output_tokens)
 	};
 }
 

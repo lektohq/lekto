@@ -10,6 +10,8 @@ import {
 	saidBy,
 	type Reviewed
 } from '#lib/file-passport.ts';
+import { processingOf } from '#lib/testing/documents.ts';
+import { nodeState } from '#lib/testing/pipeline.ts';
 
 type Files = components['schemas']['DocumentFilesOut'];
 const entry = (source: 'info' | 'xmp' | 'exif', key: string, value: string) => ({
@@ -112,27 +114,13 @@ describe('the passport of a file', () => {
 			archive: pdf([entry('xmp', 'xmp:ModifyDate', '2026-10-20T07:14:02Z')])
 		} as unknown as Files;
 		const processing = (status: Reviewed['processing']['status']) =>
-			({
+			processingOf({
 				status,
-				run: 1,
-				vision: false,
 				nodes: [
-					{
-						node: 'ocr',
-						status: 'done',
-						outcome: 'ok',
-						started_at: null,
-						finished_at: '2026-10-20T07:14:00Z'
-					},
-					{
-						node: 'file',
-						status: 'done',
-						outcome: 'ok',
-						started_at: null,
-						finished_at: '2026-10-20T07:15:30Z'
-					}
+					nodeState('ocr', 'ok', 'done', { finished_at: '2026-10-20T07:14:00Z' }),
+					nodeState('file', 'ok', 'done', { finished_at: '2026-10-20T07:15:30Z' })
 				]
-			}) as Reviewed['processing'];
+			});
 		const document = (changes: Partial<Reviewed>): Reviewed => ({
 			lane: 'green',
 			first_lane: null,
@@ -205,13 +193,33 @@ describe('the passport of a file', () => {
 		expect(gapOf(at('2025-10-20T07:13:00Z'), from)).toEqual({ value: 1, unit: 'year' });
 	});
 
+	/** The pattern of a fingerprint as lines: the shade of each cell, a dot where none is. */
+	function drawn(sha256: string): string[] {
+		const lines = Array.from({ length: 8 }, () => Array<string>(8).fill('.'));
+		for (const { x, y, shade } of fingerprint(sha256).cells) lines[y][x] = String(shade);
+		return lines.map((line) => line.join(''));
+	}
+
 	it('draws the same fingerprint for the same file, a mirrored one', () => {
 		const sha = '9f2c41d07ab3e65c1f80d29a4c7be3150a6d2f9e84c13b7a5d0e6f21c98b47a3';
-		expect(fingerprint(sha)).toEqual(fingerprint(sha.toUpperCase()));
-		const { cells } = fingerprint(sha);
-		for (const cell of cells) {
-			expect(cells.some((other) => other.x === 7 - cell.x && other.y === cell.y)).toBe(true);
-		}
-		expect(fingerprint('0'.repeat(64)).cells).toEqual([]);
+		expect(fingerprint(sha).hue).toBe(26);
+		expect(drawn(sha)).toEqual([
+			'.02..20.',
+			'1.0110.1',
+			'.012210.',
+			'2......2',
+			'.1.11.1.',
+			'.002200.',
+			'2.0..0.2',
+			'.211112.'
+		]);
+		expect(fingerprint(sha.toUpperCase())).toEqual(fingerprint(sha));
+	});
+
+	it('draws another file otherwise, and nothing for a hash of zeros', () => {
+		const other = '3'.repeat(16) + 'fa'.repeat(24);
+		expect(fingerprint(other).hue).toBe(0x333 % 360);
+		expect(drawn(other)).toEqual(Array<string>(8).fill('01011010'));
+		expect(drawn('0'.repeat(64))).toEqual(Array<string>(8).fill('........'));
 	});
 });

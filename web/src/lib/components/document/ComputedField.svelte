@@ -14,14 +14,12 @@
 	import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 	import type { FieldDefinition, Lookup } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { WRITTEN_BY } from '#lib/runs.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { cn } from '#lib/utils.ts';
 
 	type Preview = components['schemas']['TemplatePreviewOut'];
 	type Cause = components['schemas']['Cause'];
-
-	/** The log entries of what Lekto computed for template fields. */
-	const COMPUTED = 'fields:template';
 
 	// A template field in a document's form: its value locked, as no one sets it. A click shows
 	// what it is computed from (a popover; on a phone a sheet): the template, the values it
@@ -69,7 +67,7 @@
 				if (!current) return;
 				const entry = entries.findLast(
 					(each) =>
-						each.model_version === COMPUTED &&
+						each.model_version === WRITTEN_BY.templates &&
 						key in ((each.output.values ?? {}) as Record<string, unknown>)
 				);
 				last = entry

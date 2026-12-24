@@ -13,7 +13,11 @@ from lekto.adapters.outbound.imaging import image_dpi
 from lekto.adapters.outbound.ocrmypdf.engine import prepare_image
 from lekto.core.domain.errors import UnprocessableDocumentError
 from tests.builders import SAMPLES
-from tests.images import stated_png, too_large_on_page_two
+from tests.images import (
+    bomb_on_page_two,
+    over_the_document_limit,
+    too_large_on_page_two,
+)
 
 
 @pytest.mark.parametrize(
@@ -67,18 +71,6 @@ def test_an_unreadable_image_is_unprocessable(tmp_path: Path) -> None:
         prepare_image(source, tmp_path / "prepared.tiff")
 
 
-def bomb_on_page_two(path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """A TIFF whose second page is over Pillow's limit (lowered here)."""
-    Image.new("L", (100, 100), 255).save(
-        path,
-        save_all=True,
-        append_images=[Image.new("L", (300, 300), 255)],
-        compression="tiff_lzw",  # a compressed page, which Pillow checks
-    )
-    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 20_000)
-    return path
-
-
 def test_a_page_over_the_limit_after_the_first_is_unprocessable(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -90,8 +82,8 @@ def test_a_page_over_the_limit_after_the_first_is_unprocessable(
 
 @pytest.mark.filterwarnings("ignore::PIL.Image.DecompressionBombWarning")
 def test_an_image_over_the_limit_is_refused_before_it_is_decoded(tmp_path: Path) -> None:
-    source = stated_png(tmp_path / "large.png", 11_000, 11_000)
-    with pytest.raises(UnprocessableDocumentError, match="has 121 megapixels"):
+    source = over_the_document_limit(tmp_path / "large.png")
+    with pytest.raises(UnprocessableDocumentError, match="megapixels"):
         prepare_image(source, tmp_path / "prepared.tiff")
 
 

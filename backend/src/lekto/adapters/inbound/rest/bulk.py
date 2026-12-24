@@ -4,18 +4,16 @@ from uuid import UUID
 
 from fastapi import APIRouter, Request, Response
 
-from lekto.adapters.inbound.rest.auth import PROTECTED, CurrentUser, Via, area
+from lekto.adapters.inbound.rest.auth import DOCUMENTS_AREA, PROTECTED, CurrentUser, Via
 from lekto.adapters.inbound.rest.context import Context
 from lekto.adapters.inbound.rest.params import AllDocuments, InInbox, Listed
 from lekto.adapters.inbound.rest.problems import problem_responses
 from lekto.adapters.inbound.rest.schemas.bulk import BulkOperationOut, BulkRequest
 from lekto.core.domain.bulk import MAX_DOCUMENTS, MAX_IDS
 from lekto.core.domain.ids import BulkOperationId, DocumentId
-from lekto.core.domain.rights import TokenRight
 from lekto.core.ports.search_index import MAX_HITS
 from lekto.core.services.bulk import Selection
 
-DOCUMENTS_AREA = area(TokenRight.DOCUMENTS_READ, TokenRight.DOCUMENTS_WRITE)
 router = APIRouter(
     route_class=DOCUMENTS_AREA, prefix="/documents/bulk", tags=["documents"], dependencies=PROTECTED
 )
@@ -59,7 +57,7 @@ async def start_bulk(
     in_inbox: InInbox = None,
 ) -> BulkOperationOut:
     q = body.q
-    operation = await context.bulk.start(
+    operation = await context.services.bulk.start(
         user,
         Selection(
             ids=(
@@ -87,4 +85,4 @@ async def start_bulk(
     responses=problem_responses(401, 404, 422),
 )
 async def get_bulk(id: UUID, user: CurrentUser, context: Context) -> BulkOperationOut:
-    return BulkOperationOut.of(await context.bulk.get(user, BulkOperationId(id)))
+    return BulkOperationOut.of(await context.services.bulk.get(user, BulkOperationId(id)))

@@ -139,6 +139,14 @@ app.kubernetes.io/instance: {{ .Release.Name }}
     "LEKTO_LOCALE_CODE" (list $values.locale.code "de")
     "LEKTO_LOCALE_CURRENCY" (list $values.locale.currency "EUR")
 -}}
+{{- if $values.oidc.enabled -}}
+  {{- $settings = merge $settings (dict
+    "LEKTO_OIDC_SCOPES" (list $values.oidc.scopes "openid profile email")
+    "LEKTO_OIDC_DISPLAY_NAME" (list $values.oidc.displayName "Single sign-on")
+    "LEKTO_OIDC_AUTO_CREATE" (list $values.oidc.autoCreate false)
+    "LEKTO_OIDC_USERNAME_CLAIM" (list $values.oidc.usernameClaim "preferred_username")
+  ) -}}
+{{- end -}}
 {{- range $name, $setting := $settings -}}
   {{- $value := index $setting 0 -}}
   {{- $default := index $setting 1 -}}

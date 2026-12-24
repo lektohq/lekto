@@ -7,7 +7,8 @@
 	import { Choice } from '#lib/components/ui/choice/index.ts';
 	import { writeClipboard } from '#lib/clipboard.ts';
 	import { describeError } from '#lib/errors.ts';
-	import { formatList, formatNumber } from '#lib/i18n.ts';
+	import { fileSize } from '#lib/file-passport.ts';
+	import { formatList } from '#lib/i18n.ts';
 	import { latest } from '#lib/latest.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
@@ -71,13 +72,7 @@
 	}
 
 	const name = $derived(fileName(thing.name));
-	const size = $derived(
-		yaml === null
-			? ''
-			: m.preset_size({
-					size: formatNumber(new Blob([yaml]).size / 1024, { maximumFractionDigits: 1 })
-				})
-	);
+	const size = $derived(yaml === null ? '' : fileSize(new Blob([yaml]).size));
 </script>
 
 <FormDialog

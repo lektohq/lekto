@@ -1,3 +1,4 @@
+import { tabFrom, type Params } from '#lib/addresses.ts';
 import { api } from '#lib/api/client.ts';
 import { unwrap } from '#lib/api/call.ts';
 import type { components } from '#lib/api/schema.ts';
@@ -41,8 +42,6 @@ export const SETTINGS_TABS = [
 ] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 
-export function settingsTab(params: Pick<URLSearchParams, 'get'>): SettingsTab {
-	const tab = params.get('tab') ?? '';
-	if ((SETTINGS_TABS as readonly string[]).includes(tab)) return tab as SettingsTab;
-	return params.get('error') ? 'sign-in' : SETTINGS_TABS[0];
+export function settingsTab(params: Params): SettingsTab {
+	return tabFrom(params, SETTINGS_TABS, params.get('error') ? 'sign-in' : SETTINGS_TABS[0]);
 }

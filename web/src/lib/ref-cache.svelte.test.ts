@@ -2,9 +2,9 @@ import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '#lib/api/problem.ts';
 import { refCache } from '#lib/ref-cache.svelte.ts';
-import { problemOf } from '#lib/testing/api.ts';
+import { refusal } from '#lib/testing/api.ts';
 
-const refused = (status: number) => new ApiError(status, problemOf(status), null);
+const refused = (status: number) => refusal(status);
 const gateway = () => new ApiError(502, null, null);
 const offline = () => new TypeError('Failed to fetch');
 

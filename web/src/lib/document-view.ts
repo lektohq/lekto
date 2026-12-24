@@ -4,10 +4,10 @@
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
+import { tabFrom, type Params } from '#lib/addresses.ts';
 import type { Turn } from '#lib/page-edit.ts';
 import type { components } from '#lib/api/schema.ts';
 import { BASE_API } from '#lib/api/base.ts';
-import { documentHref } from '#lib/candidates.ts';
 import { sameValue, type ApiValue } from '#lib/fields.ts';
 
 export type Check = components['schemas']['FieldCheckOut'];
@@ -18,8 +18,16 @@ export type Box = components['schemas']['BoxOut'];
 export const TABS = ['document', 'properties', 'processing'] as const;
 export type Tab = (typeof TABS)[number];
 
+/** Whether a change took the document out of the caller's reach: the API answers with its id and
+ * no access. */
+export function outOfReach<T extends { id: string }>(
+	result: T
+): result is Exclude<T, { title: string }> {
+	return 'access' in result && result.access === null;
+}
+
 /** What the tabs read of a URL. */
-type Address = { pathname: string; search: string; searchParams: Pick<URLSearchParams, 'get'> };
+type Address = { pathname: string; search: string; searchParams: Params };
 
 /** The tabs of before 0.6 by the names they have now. */
 const RENAMED: Record<string, Tab> = { metadata: 'properties', log: 'processing' };
@@ -29,7 +37,7 @@ const RENAMED: Record<string, Tab> = { metadata: 'properties', log: 'processing'
 export function tabOf(url: Address): Tab {
 	const tab = url.searchParams.get('tab') ?? '';
 	if (Object.hasOwn(RENAMED, tab)) return RENAMED[tab];
-	return (TABS as readonly string[]).includes(tab) ? (tab as Tab) : 'document';
+	return tabFrom(url.searchParams, TABS, 'document');
 }
 
 /** Whether going from `from` to `to` keeps the document tab of the same document, and with it
@@ -246,21 +254,32 @@ export interface Mark {
 	pinned: boolean;
 }
 
+/** The marks of one thing at its `places`. */
+export function marksAt(
+	places: readonly Pick<Place, 'page' | 'boxes'>[] | null | undefined,
+	mark: Pick<Mark, 'key' | 'label'> & Partial<Pick<Mark, 'derived' | 'pinned'>>
+): Mark[] {
+	return (places ?? []).map(({ page, boxes }) => ({
+		derived: false,
+		pinned: false,
+		...mark,
+		page,
+		boxes
+	}));
+}
+
 export function marksOf(
 	key: string,
 	label: string,
 	check: Check,
 	{ pinned = false }: { pinned?: boolean } = {}
 ): Mark[] {
-	const derived = provenance(check) === 'derived';
-	return (check.locations ?? []).map((place) => ({
+	return marksAt(check.locations, {
 		key,
 		label,
-		page: place.page,
-		boxes: place.boxes,
-		derived,
+		derived: provenance(check) === 'derived',
 		pinned
-	}));
+	});
 }
 
 export interface Neighbours {
@@ -349,17 +368,6 @@ export function nextDecision(places: readonly InboxPlace[], id: string): string 
 	);
 }
 
-/** A document opened from the inbox: its neighbours are the inbox's. */
-export function inboxDocument(id: string): string {
-	return `${documentHref(id)}?from=inbox`;
-}
-
-/** A document opened from the document list: its neighbours are the list's
- * (`lib/list-places.ts`). */
-export function listDocument(id: string): string {
-	return `${documentHref(id)}?from=list`;
-}
-
 /** The places of a quote by page: one per page, with the boxes of every place on it, in
  * page order (a name printed three times on page 9 is one chip). */
 export function byPage(places: readonly Place[]): Place[] {
@@ -381,6 +389,10 @@ export const INBOX_PLACES_MAX = 1000;
 /** How long the viewer may take to lay out its pages once shown: a place is revealed again
  * after each of these waits, in milliseconds. */
 export const REVEAL_WAITS = [300, 900, 1800] as const;
+
+/** How long the Beam waits before it scrolls to a place, in milliseconds: who pages through the
+ * documents or the places quickly scrolls to none on the way. */
+export const BEAM_REVEAL_WAIT = 120;
 
 /** Reveals that wait for the viewer's layout. `soon` drops the ones of before; `drop` drops
  * all, when another document opens or the page is left. */

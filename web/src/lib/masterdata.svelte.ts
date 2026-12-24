@@ -162,6 +162,17 @@ export function userChoice(user: Named): string {
 	return user.active === false ? m.user_deactivated_name({ name }) : name;
 }
 
+/** The users a choice offers, as `userChoice` names them: the active ones, and of the others
+ * those in `named`, the choices made before. */
+export function userChoices(
+	users: readonly (Named & { id: string })[],
+	named: readonly (string | null | undefined)[] = []
+): { value: string; label: string }[] {
+	return users
+		.filter((user) => user.active !== false || named.includes(user.id))
+		.map((user) => ({ value: user.id, label: userChoice(user) }));
+}
+
 function deletedMark(user: Named, name: string): string {
 	return user.deleted_at ? m.user_deleted_name({ name }) : name;
 }

@@ -1,7 +1,7 @@
 /**
  * Time in tests without waiting a fixed while: what a component does after a delay is brought
  * about with fake timers (`fakeTime`, `elapse`); what follows an answer is waited for until the
- * answers settled (`settled`).
+ * answers settled (`settled`). What day it is, here and in the browser, is held by `fixedDate`.
  */
 
 import { expect, onTestFinished, vi, type Mock } from 'vitest';
@@ -27,6 +27,20 @@ export function fakeTime(): void {
 		vi.useRealTimers();
 	});
 }
+
+/** The moment it is in this test, until it ends, with the timers left real; in the zone `zone`
+ * of the browser, if given. A browser on Kiritimati (`FAR_EAST`) is a day ahead of the server
+ * (`Europe/Berlin`, `tests/setup.ts`) for more than half of the day. */
+export function fixedDate(now: string | Date, zone?: string): void {
+	if (zone) vi.stubEnv('TZ', zone);
+	vi.useFakeTimers({ now: new Date(now), toFake: ['Date'] });
+	onTestFinished(() => {
+		vi.useRealTimers();
+	});
+}
+
+/** The first zone a new day reaches, 14 hours ahead of UTC. */
+export const FAR_EAST = 'Pacific/Kiritimati';
 
 /** Let `ms` pass on the fake clock: what falls due runs, and the promises it starts. */
 export async function elapse(ms: number): Promise<void> {

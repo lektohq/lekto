@@ -22,6 +22,7 @@ from lekto.core.domain.ids import UserId, new_id
 from lekto.core.domain.push import PushKind, PushMessage
 from lekto.core.ports.push import PushOutcome, PushSender
 from tests.contracts.push import PushSenderContract, a_device
+from tests.http_stubs import answering, unreachable
 
 SUBJECT = "mailto:admin@example.org"
 
@@ -29,24 +30,16 @@ SUBJECT = "mailto:admin@example.org"
 TEST_MESSAGE = PushMessage(kind=PushKind.TEST, url="/ui/")
 
 
-def answering(status: int, seen: list[httpx2.Request] | None = None) -> httpx2.MockTransport:
-    def handle(request: httpx2.Request) -> httpx2.Response:
-        if seen is not None:
-            seen.append(request)
-        return httpx2.Response(status)
-
-    return httpx2.MockTransport(handle)
+def push_sender(transport: httpx2.AsyncBaseTransport) -> WebPushSender:
+    return WebPushSender(
+        private_key=new_private_key(), subject=SUBJECT, user_agent=USER_AGENT, transport=transport
+    )
 
 
 class TestWebPushSender(PushSenderContract):
     @pytest.fixture
     def sender(self) -> PushSender:
-        return WebPushSender(
-            private_key=new_private_key(),
-            subject=SUBJECT,
-            user_agent=USER_AGENT,
-            transport=answering(201),
-        )
+        return push_sender(answering(201))
 
 
 def test_the_encryption_is_rfc_8291s_example() -> None:
@@ -88,12 +81,7 @@ def test_the_vapid_token_is_signed_for_the_push_services_origin() -> None:
 
 async def test_it_posts_an_encrypted_body_with_its_headers() -> None:
     seen: list[httpx2.Request] = []
-    sender = WebPushSender(
-        private_key=new_private_key(),
-        subject=SUBJECT,
-        user_agent=USER_AGENT,
-        transport=answering(201, seen),
-    )
+    sender = push_sender(answering(201, seen))
     message = PushMessage(
         kind=PushKind.WAITING, url="/ui/", params={"count": 3}, topic="waiting", ttl_seconds=60
     )
@@ -120,26 +108,13 @@ async def test_it_posts_an_encrypted_body_with_its_headers() -> None:
     ],
 )
 async def test_the_answer_decides_the_outcome(status: int, outcome: PushOutcome) -> None:
-    sender = WebPushSender(
-        private_key=new_private_key(),
-        subject=SUBJECT,
-        user_agent=USER_AGENT,
-        transport=answering(status),
-    )
+    sender = push_sender(answering(status))
     result = await sender.send(a_device(UserId(new_id())), TEST_MESSAGE)
     assert (result.outcome, result.status_code) == (outcome, status)
 
 
 async def test_a_failure_on_the_way_does_not_name_the_address() -> None:
-    def broken(request: httpx2.Request) -> httpx2.Response:
-        raise httpx2.ConnectError("refused", request=request)
-
-    sender = WebPushSender(
-        private_key=new_private_key(),
-        subject=SUBJECT,
-        user_agent=USER_AGENT,
-        transport=httpx2.MockTransport(broken),
-    )
+    sender = push_sender(unreachable())
     result = await sender.send(a_device(UserId(new_id())), TEST_MESSAGE)
     assert result.outcome is PushOutcome.FAILED and result.status_code is None
     assert result.error and "QGx1" not in result.error and "apple" not in result.error

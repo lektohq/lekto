@@ -3,23 +3,30 @@
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import { BarChart } from 'layerchart';
-	import { untrack } from 'svelte';
-	import VerdictBar, { VERDICT_TONES } from '#lib/components/VerdictBar.svelte';
+	import { onMount } from 'svelte';
+	import VerdictBar, {
+		decidedIn,
+		VERDICT_KINDS,
+		VERDICT_TONES,
+		verdictCounts
+	} from '#lib/components/VerdictBar.svelte';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
 	import { fieldLabel } from '#lib/describe.ts';
-	import LaneBadge from '#lib/components/LaneBadge.svelte';
+	import LaneBadge, { LANE_LABELS } from '#lib/components/LaneBadge.svelte';
+	import PanelState from '#lib/components/PanelState.svelte';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import * as Chart from '#lib/components/ui/chart/index.ts';
-	import { formatDuration } from '#lib/duration.ts';
+	import { formatMs } from '#lib/duration.ts';
 	import { describeError } from '#lib/errors.ts';
 	import { browserZone, formatNumber, formatPercent, formatList } from '#lib/i18n.ts';
 	import { latest } from '#lib/latest.ts';
 	import { NODE_LABELS } from '#lib/node-labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { isSignal } from '#lib/signals.ts';
 	import { monthLabel } from '#lib/system.ts';
+	import { LANE_CHART } from '#lib/tones.ts';
 	import { cn } from '#lib/utils.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import HolderEvaluationCard from '#lib/components/system/HolderEvaluationCard.svelte';
@@ -30,7 +37,6 @@
 	import Segmented from '#lib/components/Segmented.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Separator } from '#lib/components/ui/separator/index.ts';
-	import Loading from '#lib/components/Loading.svelte';
 	import { type DecidedVia, viaQuery } from '#lib/decided-via.ts';
 	import DecidedViaChoice from '#lib/components/system/DecidedViaChoice.svelte';
 
@@ -57,45 +63,23 @@
 		{ value: '12m', label: m.automation_period_12m },
 		{ value: 'all', label: m.automation_period_all }
 	];
-	const LANES: { lane: Lane; label: () => string; solid: string }[] = [
-		{
-			lane: 'green',
-			label: m.lane_green,
-			solid: 'bg-chart-1'
-		},
-		{
-			lane: 'yellow',
-			label: m.lane_yellow,
-			solid: 'bg-chart-2'
-		},
-		{
-			lane: 'red',
-			label: m.lane_red,
-			solid: 'bg-chart-3'
-		}
-	];
-	const SOLID: Record<Lane | 'running', string> = {
-		green: 'bg-chart-1',
-		yellow: 'bg-chart-2',
-		red: 'bg-chart-3',
-		running: 'bg-muted-foreground/40'
-	};
-	const SIGNAL_NODES = new Set([
-		'signal_llm',
-		'signal_classifier',
-		'signal_neighbours',
-		'signal_facts'
-	]);
+	const LANES = (['green', 'yellow', 'red'] as const).map((lane) => ({
+		lane,
+		label: LANE_LABELS[lane]
+	}));
+	const flowFill = (part: Lane | 'running') =>
+		part === 'running' ? 'bg-muted-foreground/40' : LANE_CHART[part].fill;
 	const SHOWN_CUSTOM = 3;
 	const chartConfig = {
-		green: { label: m.lane_green(), color: 'var(--chart-1)' },
-		yellow: { label: m.lane_yellow(), color: 'var(--chart-2)' },
-		red: { label: m.lane_red(), color: 'var(--chart-3)' }
+		green: { label: LANE_LABELS.green(), color: LANE_CHART.green.color },
+		yellow: { label: LANE_LABELS.yellow(), color: LANE_CHART.yellow.color },
+		red: { label: LANE_LABELS.red(), color: LANE_CHART.red.color }
 	} satisfies Chart.ChartConfig;
 	const zone = browserZone();
 
-	let channels = $state<Channel[]>(['web', 'api', 'mail', 'folder']);
-	let period = $state<Period>('12m');
+	// Nothing is chosen until the first report came: it names the API's own choice.
+	let channels = $state<Channel[]>([]);
+	let period = $state<Period | null>(null);
 	let via = $state<DecidedVia>('all');
 	let report = $state<Report | null>(null);
 	let problem = $state<string | null>(null);
@@ -110,37 +94,49 @@
 		try {
 			const found = await unwrap(
 				api.GET('/api/v1/automation', {
-					params: { query: { channel: [...channels], period, via: viaQuery(via), tz: zone } }
+					params: {
+						query: {
+							...(period !== null && { channel: [...channels], period }),
+							via: viaQuery(via),
+							tz: zone
+						}
+					}
 				})
 			);
 			if (!current()) return;
 			report = found;
 			problem = null;
+			if (period === null) [channels, period] = [found.channels, found.period];
 		} catch (failure) {
 			if (!current()) return;
 			problem = describeError(failure);
 		}
 	}
-	$effect(() => {
-		void channels.join();
-		void period;
-		void via;
-		untrack(() => void load());
-	});
+	onMount(() => void load());
 
 	function toggle(channel: Channel) {
 		if (channels.includes(channel)) {
-			if (channels.length > 1) channels = channels.filter((item) => item !== channel);
+			if (channels.length === 1) return;
+			channels = channels.filter((item) => item !== channel);
 		} else {
 			channels = CHANNELS.map((item) => item.value).filter(
 				(item) => item === channel || channels.includes(item)
 			);
 		}
+		void load();
+	}
+
+	function choosePeriod(next: string) {
+		period = next as Period;
+		void load();
+	}
+
+	function chooseVia(next: DecidedVia) {
+		via = next;
+		void load();
 	}
 
 	const percent = (part: number, whole: number) => formatPercent(whole ? part / whole : 0);
-	const duration = (ms: number | null | undefined) =>
-		ms == null ? '–' : formatDuration(ms / 1000);
 	const list = (items: string[]) => formatList(items);
 
 	const total = $derived(report ? report.lanes.green + report.lanes.yellow + report.lanes.red : 0);
@@ -204,19 +200,8 @@
 			.map((lanes) => lanes.green / (lanes.green + lanes.yellow + lanes.red))
 	);
 
-	const decided = (field: Field) =>
-		field.verdicts.taken +
-		field.verdicts.accepted +
-		field.verdicts.corrected +
-		field.verdicts.added;
+	const decided = (field: Field) => decidedIn(field.verdicts);
 	const hits = (field: Field) => field.verdicts.taken + field.verdicts.accepted;
-	const counts = (field: Field) =>
-		m.automation_field_counts({
-			taken: formatNumber(field.verdicts.taken),
-			accepted: formatNumber(field.verdicts.accepted),
-			corrected: formatNumber(field.verdicts.corrected),
-			added: formatNumber(field.verdicts.added)
-		});
 	const fixed = $derived((report?.fields ?? []).filter((item) => !item.name && decided(item) > 0));
 	const custom = $derived((report?.fields ?? []).filter((item) => item.name && decided(item) > 0));
 	const customTotal = $derived(
@@ -254,37 +239,36 @@
 {/snippet}
 
 <div class="flex flex-col gap-6">
-	<div class="flex flex-wrap items-center gap-x-7 gap-y-3">
-		<div role="group" aria-label={m.automation_channel()} class="flex flex-wrap items-center gap-2">
-			<span class="text-meta text-muted-foreground">{m.automation_channel()}</span>
-			{#each CHANNELS as item (item.value)}
-				{@const on = channels.includes(item.value)}
-				<Chip pressed={on} onclick={() => toggle(item.value)}>{item.label()}</Chip>
-			{/each}
+	{#if period !== null}
+		<div class="flex flex-wrap items-center gap-x-7 gap-y-3">
+			<div
+				role="group"
+				aria-label={m.automation_channel()}
+				class="flex flex-wrap items-center gap-2"
+			>
+				<span class="text-meta text-muted-foreground">{m.automation_channel()}</span>
+				{#each CHANNELS as item (item.value)}
+					{@const on = channels.includes(item.value)}
+					<Chip pressed={on} onclick={() => toggle(item.value)}>{item.label()}</Chip>
+				{/each}
+			</div>
+			<div class="flex items-center gap-2">
+				<span id="automation-period" class="text-meta text-muted-foreground">
+					{m.automation_period()}
+				</span>
+				<Segmented
+					size="sm"
+					labelledby="automation-period"
+					bind:value={() => period ?? '', choosePeriod}
+					options={PERIODS.map((item) => ({ value: item.value, label: item.label() }))}
+				/>
+			</div>
+			<DecidedViaChoice bind:value={() => via, chooseVia} />
 		</div>
-		<div class="flex items-center gap-2">
-			<span id="automation-period" class="text-meta text-muted-foreground">
-				{m.automation_period()}
-			</span>
-			<Segmented
-				size="sm"
-				labelledby="automation-period"
-				bind:value={() => period, (next) => (period = next as typeof period)}
-				options={PERIODS.map((item) => ({ value: item.value, label: item.label() }))}
-			/>
-		</div>
-		<DecidedViaChoice bind:value={via} />
-	</div>
-
-	<!-- A failed reload: said above what was read before, which stays (web/DESIGN.md, "States"). -->
-	{#if problem && report}
-		<LoadProblem {problem} onretry={load} />
 	{/if}
-	{#if problem && !report}
-		<LoadProblem {problem} onretry={load} />
-	{:else if !report}
-		<Loading />
-	{:else}
+	<!-- A failed reload: said above what was read before, which stays (web/DESIGN.md, "States"). -->
+	<PanelState {problem} loading={!report} onretry={load} />
+	{#if report}
 		<div class="flex flex-wrap gap-6">
 			<Card.Root as="section" size="lg" class="flex min-w-0 flex-[2_1_520px] flex-col gap-4">
 				<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
@@ -308,8 +292,8 @@
 						})}
 						class="flex h-3.5 gap-[3px] overflow-hidden rounded-full"
 					>
-						{#each LANES as { lane, solid } (lane)}
-							<div class={solid} style:flex="{report.lanes[lane]} 1 0"></div>
+						{#each LANES as { lane } (lane)}
+							<div class={LANE_CHART[lane].fill} style:flex="{report.lanes[lane]} 1 0"></div>
 						{/each}
 					</div>
 					<div class="grid grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-4">
@@ -343,20 +327,20 @@
 				</SectionTitle>
 				<div class="mt-4 flex items-baseline gap-2">
 					<span class="text-figure tabular-nums">
-						{duration(report.duration.median_ms)}
+						{formatMs(report.duration.median_ms)}
 					</span>
 					<span class="text-meta text-muted-foreground">{m.automation_median()}</span>
 				</div>
 				<span class="text-meta text-muted-foreground">
-					{m.automation_duration_p90({ duration: duration(report.duration.p90_ms) })}
+					{m.automation_duration_p90({ duration: formatMs(report.duration.p90_ms) })}
 				</span>
 				<Separator class="my-4" />
 				<div class="flex items-baseline gap-2">
-					<span class="text-lg font-semibold tabular-nums">{duration(report.work.median_ms)}</span>
+					<span class="text-lg font-semibold tabular-nums">{formatMs(report.work.median_ms)}</span>
 					<span class="text-meta text-muted-foreground">{m.automation_work()}</span>
 				</div>
 				<span class="text-meta text-muted-foreground">
-					{m.automation_work_p90({ duration: duration(report.work.p90_ms) })}
+					{m.automation_work_p90({ duration: formatMs(report.work.p90_ms) })}
 				</span>
 			</Card.Root>
 		</div>
@@ -387,7 +371,7 @@
 									class="flex h-2.5 gap-[3px] overflow-hidden rounded-full"
 								>
 									{#each flow.parts as part (part.key)}
-										<div class={SOLID[part.key]} style:flex="{part.count} 1 0"></div>
+										<div class={flowFill(part.key)} style:flex="{part.count} 1 0"></div>
 									{/each}
 								</div>
 								<span class="text-meta text-muted-foreground">{caption}</span>
@@ -418,8 +402,8 @@
 				</span>
 			</div>
 			<div class="mt-3 flex flex-wrap gap-4 text-meta text-muted-foreground">
-				{#each LANES as { lane, label, solid } (lane)}
-					{@render swatch(solid, label())}
+				{#each LANES as { lane, label } (lane)}
+					{@render swatch(LANE_CHART[lane].fill, label())}
 				{/each}
 			</div>
 			<div role="img" aria-label={m.automation_months_label()} class="mt-3">
@@ -475,10 +459,9 @@
 				<EmptyNote size="line">{m.automation_hits_none()}</EmptyNote>
 			{:else}
 				<div class="mt-3.5 flex flex-wrap gap-x-[18px] gap-y-2 text-meta text-muted-foreground">
-					{@render swatch(VERDICT_TONES.taken, m.automation_verdict_taken())}
-					{@render swatch(VERDICT_TONES.accepted, m.automation_verdict_accepted())}
-					{@render swatch(VERDICT_TONES.corrected, m.automation_verdict_corrected())}
-					{@render swatch(VERDICT_TONES.added, m.automation_verdict_added())}
+					{#each VERDICT_KINDS as { kind, label } (kind)}
+						{@render swatch(VERDICT_TONES[kind], label())}
+					{/each}
 				</div>
 				<div
 					class="mt-5 grid grid-cols-[repeat(auto-fit,minmax(min(400px,100%),1fr))] gap-x-10 gap-y-[22px]"
@@ -501,8 +484,10 @@
 									</span>
 								</span>
 							</div>
-							<VerdictBar verdicts={field.verdicts} label={counts(field)} class="h-3" />
-							<span class="text-xs text-muted-foreground tabular-nums">{counts(field)}</span>
+							<VerdictBar verdicts={field.verdicts} class="h-3" />
+							<span class="text-xs text-muted-foreground tabular-nums">
+								{verdictCounts(field.verdicts)}
+							</span>
 						</div>
 					{/each}
 				</div>
@@ -546,7 +531,7 @@
 									</span>
 								</span>
 							</div>
-							<VerdictBar verdicts={customTotal.verdicts} label={counts(customTotal)} class="h-3" />
+							<VerdictBar verdicts={customTotal.verdicts} class="h-3" />
 						</div>
 						{#if openCustom}
 							<div
@@ -566,7 +551,7 @@
 												{percent(hits(field), decided(field))}
 											</span>
 										</div>
-										<VerdictBar verdicts={field.verdicts} label={counts(field)} class="h-2" />
+										<VerdictBar verdicts={field.verdicts} class="h-2" />
 									</div>
 								{/each}
 							</div>
@@ -612,8 +597,8 @@
 				</div>
 				<div class="mt-4 flex flex-col gap-2.5">
 					{#each report.steps as step, index (step.node)}
-						{@const signal = SIGNAL_NODES.has(step.node)}
-						{#if signal && !SIGNAL_NODES.has(report.steps[index - 1]?.node ?? '')}
+						{@const signal = isSignal(step.node)}
+						{#if signal && !isSignal(report.steps[index - 1]?.node)}
 							<Eyebrow as="span" class="mt-1.5">{m.automation_steps_signals()}</Eyebrow>
 						{/if}
 						<div
@@ -633,9 +618,9 @@
 								></div>
 							</div>
 							<span class="text-right text-meta whitespace-nowrap tabular-nums">
-								{duration(step.median_ms)}
+								{formatMs(step.median_ms)}
 								<span class="text-muted-foreground">
-									{m.automation_step_p90({ duration: duration(step.p90_ms) })}
+									{m.automation_step_p90({ duration: formatMs(step.p90_ms) })}
 								</span>
 							</span>
 						</div>

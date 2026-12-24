@@ -23,14 +23,13 @@
 	} from '#lib/filter-tree.ts';
 	import {
 		cleared,
-		LEFT_OUT,
 		periodOf,
 		stateOf,
-		stepped,
 		withField,
 		yearPeriod,
 		type ChosenList,
-		type Filters
+		type Filters,
+		withState
 	} from '#lib/filters.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { isShortcut, isShown } from '#lib/key-shortcut.ts';
@@ -38,6 +37,7 @@
 	import type { Contact, DocumentType, Tag } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { phone } from '#lib/phone.svelte.ts';
+	import { lookOf } from '#lib/tag-scopes.ts';
 	import { coarsePointer } from '#lib/touch.svelte.ts';
 	import { markedWords, matchesWords, searchWords, type MarkedPart } from '#lib/picking.ts';
 
@@ -227,13 +227,7 @@
 			return { ...filters, conditions: await sealConditions(next) };
 		}
 		const list: ChosenList = match.kind;
-		if (!found.chosen) return { ...filters, ...stepped(filters, list, match.id) };
-		const left = LEFT_OUT[list];
-		return {
-			...filters,
-			[list]: filters[list].filter((entry) => entry !== match.id),
-			[left]: filters[left].filter((entry) => entry !== match.id)
-		};
+		return { ...filters, ...withState(filters, list, match.id, found.chosen ? null : 'on') };
 	}
 
 	async function take(found: Found) {
@@ -359,12 +353,7 @@
 	>
 		{#if match.kind === 'contactGroups' || match.kind === 'typeGroups' || match.kind === 'topics' || match.kind === 'tags'}
 			<span class="flex min-w-0 flex-1">
-				<TagChip
-					tag={match.tag}
-					group={match.kind === 'contactGroups' || match.kind === 'typeGroups'}
-					topic={match.kind === 'topics'}
-					size="sm"
-				>
+				<TagChip tag={match.tag} look={lookOf(match.tag.scope)} size="sm">
 					{#snippet name()}{@render marked(found)}{/snippet}
 				</TagChip>
 			</span>
@@ -391,7 +380,7 @@
 			{#if match.kind === 'contacts' && match.contact.group_ids.length > 0}
 				{@const group = values.tagById.get(match.contact.group_ids[0])}
 				{#if group}
-					<TagChip tag={group} group size="sm" />
+					<TagChip tag={group} look="group" size="sm" />
 				{/if}
 			{/if}
 		{/if}

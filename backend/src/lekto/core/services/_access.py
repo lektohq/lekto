@@ -3,13 +3,23 @@
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-permissions.md`.
 """
 
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+import logging
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from uuid import UUID
 
 from lekto.core.domain.classification import (
     CHECKS,
+    FOREIGN_IDENTIFIERS,
+    IDENTIFIER_CONTACT,
+    IDENTIFIER_KIND,
+    IDENTIFIER_VALUE,
+    IDENTIFIERS,
+    IN_CODE,
+    KNOWN,
+    NEIGHBOUR_DOCUMENT,
+    NEIGHBOURS,
     PERSON_EVIDENCE,
     PERSON_PUBLIC,
     PERSON_STRENGTH,
@@ -18,6 +28,9 @@ from lekto.core.domain.classification import (
     RELATED,
     RELATED_DOCUMENT,
     RELATED_DROPPED,
+    SOURCE_DOCUMENTS,
+    SOURCE_SIGNAL,
+    UNKNOWN_IDENTIFIERS,
     UNSEEN_BY,
 )
 from lekto.core.domain.document_facts import (
@@ -38,7 +51,7 @@ from lekto.core.domain.fields import FieldDefinition
 from lekto.core.domain.identifiers import IdentifierKind, matches
 from lekto.core.domain.identifiers.visibility import seen_by
 from lekto.core.domain.ids import ContactId, DocumentId, FieldId, SpaceId, UserId
-from lekto.core.domain.json_value import JsonValue
+from lekto.core.domain.json_value import JsonValue, as_text, as_uuid
 from lekto.core.domain.master_data import Contact, DocumentType, MasterData, Tag, TagScope
 from lekto.core.domain.permissions import (
     can_edit_document,
@@ -50,7 +63,7 @@ from lekto.core.domain.permissions import (
 )
 from lekto.core.domain.pipeline import Node, NodeRun
 from lekto.core.domain.reasons import Action, Reason, ReasonCode, because
-from lekto.core.domain.rights import Actor, TokenRight, holds
+from lekto.core.domain.rights import CONTACTS, DOCUMENT_TYPES, FIELDS, Actor, TokenRight, holds
 from lekto.core.domain.rules import Condition, ConditionField, RuleDefinition
 from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.users import User
@@ -58,6 +71,8 @@ from lekto.core.domain.versions import DocumentVersion, VersionKind
 from lekto.core.ports.repository import DocumentFilter
 from lekto.core.ports.unit_of_work import UnitOfWork
 from lekto.core.services._tags import tag_tree
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -70,27 +85,46 @@ class DocumentRef:
 
 class ReadableDocuments:
     """The documents `user` may read, as a list names them (the jobs, the deliveries of a
-    webhook): each document and its space read once."""
+    webhook): each document and its space read once. One in the trash is gone, unless
+    `with_trash`; `spaces`: those the request read already (`cached_space`)."""
 
-    def __init__(self, uow: UnitOfWork, user: User) -> None:
-        self._uow = uow
+    def __init__(
+        self,
+        uow: UnitOfWork,
+        user: User,
+        *,
+        with_trash: bool = False,
+        spaces: dict[SpaceId, Space] | None = None,
+    ) -> None:
         self._user = user
+        self._uow = uow
+        self._find = uow.documents.find_with_trash if with_trash else uow.documents.find
         self._documents: dict[DocumentId, Document | None] = {}
-        self._spaces: dict[SpaceId, Space] = {}
+        self._spaces = {} if spaces is None else spaces
+
+    async def _document(self, id: DocumentId) -> Document | None:
+        if id not in self._documents:
+            self._documents[id] = await self._find(id)
+        return self._documents[id]
+
+    async def exists(self, id: DocumentId) -> bool:
+        """Whether there is such a document, whoever may read it."""
+        return await self._document(id) is not None
 
     async def ref(self, id: DocumentId) -> DocumentRef | None:
         """The document, if `user` may read it; None for one they may not, or one that is
         gone."""
-        if id not in self._documents:
-            self._documents[id] = await self._uow.documents.find(id)
-        document = self._documents[id]
+        document = await self._document(id)
         if document is None:
             return None
-        if document.space_id not in self._spaces:
-            self._spaces[document.space_id] = await self._uow.spaces.get(document.space_id)
-        if not can_read_document(self._user, document, self._spaces[document.space_id]):
+        space = await cached_space(self._uow, self._spaces, document.space_id)
+        if not can_read_document(self._user, document, space):
             return None
         return DocumentRef(document.id, document.title)
+
+    async def titles(self, ids: Iterable[DocumentId]) -> dict[DocumentId, str]:
+        """The titles of those of `ids` that `user` may read."""
+        return {ref.id: ref.title for id in ids if (ref := await self.ref(id)) is not None}
 
 
 async def load_actor(uow: UnitOfWork, actor: Actor) -> User:
@@ -128,20 +162,19 @@ async def require_admin(
 
 def master_data_right(item: MasterData, *, create: bool = False) -> TokenRight:
     """The right of a role to maintain the kind of master data `item` is of, with `create` to
-    create it: a contact group goes with the contacts, a type group with the document types, a
-    topic with the tags."""
+    create it (`rights.Upkeep`)."""
     match item:
-        case Contact() | Tag(scope=TagScope.CONTACT):
-            pair = (TokenRight.MANAGE_CONTACTS_CREATE, TokenRight.MANAGE_CONTACTS)
-        case DocumentType() | Tag(scope=TagScope.DOCUMENT_TYPE):
-            pair = (TokenRight.MANAGE_DOCUMENT_TYPES_CREATE, TokenRight.MANAGE_DOCUMENT_TYPES)
+        case Contact():
+            kind = CONTACTS
+        case DocumentType():
+            kind = DOCUMENT_TYPES
         case Tag():
-            pair = (TokenRight.MANAGE_TAGS_CREATE, TokenRight.MANAGE_TAGS)
+            kind = item.scope.upkeep
         case FieldDefinition():
-            pair = (TokenRight.MANAGE_FIELDS_CREATE, TokenRight.MANAGE_FIELDS)
+            kind = FIELDS
         case _:
             raise TypeError(f"no master data: {item!r}")
-    return pair[0] if create else pair[1]
+    return kind.create if create else kind.maintain
 
 
 def check_right(user: User, right: TokenRight) -> None:
@@ -230,12 +263,33 @@ async def access_to(uow: UnitOfWork, user: User, document: Document) -> SpaceRol
     return access
 
 
-def space_label(space: Space, users: Mapping[UserId, User]) -> str:
-    """How a person reads a space's name: a personal space by its user's name (`User.label`:
-    the display name, else the username)."""
-    if space.personal_of is not None and (user := users.get(space.personal_of)) is not None:
-        return user.label
-    return space.name
+async def listed_access(
+    uow: UnitOfWork, user: User, document: Document, spaces: dict[SpaceId, Space]
+) -> SpaceRole | None:
+    """The access of `user` to a document the repository listed for them, checked against the
+    permission rules once more (`spaces`: as `cached_space` takes them). None if they may not read
+    it: that is logged, and the list leaves it out."""
+    access = document_access(user, document, await cached_space(uow, spaces, document.space_id))
+    if access is None:
+        log.error(
+            "the repository listed a document the user may not read",
+            extra={"document_id": str(document.id), "user_id": str(user.id)},
+        )
+    return access
+
+
+async def ended_at(uow: UnitOfWork, user: User, document: Document, *, everyone: bool) -> bool:
+    """Whether a page of a list may have ended at `document`: `user` may read it (`everyone`: any
+    document); one they may not read counts as gone."""
+    if everyone:
+        return True
+    space = await uow.spaces.find(document.space_id)
+    return space is not None and document_access(user, document, space) is not None
+
+
+async def user_labels(uow: UnitOfWork) -> dict[UserId, str]:
+    """How a person reads every user (`User.label`), by id."""
+    return {user.id: user.label for user in await uow.users.list_all()}
 
 
 async def visible_space(uow: UnitOfWork, user: User, id: SpaceId) -> Space:
@@ -415,16 +469,14 @@ async def readable_log(uow: UnitOfWork, user: User, log: Sequence[NodeRun]) -> l
     persons_whole = user.may(TokenRight.ADMIN_MANAGE)
     if persons_whole and user.may(TokenRight.ADMIN_DOCUMENTS_ALL):
         return list(log)
-    readable: dict[str, bool] = {}
+    readable: dict[UUID, bool] = {}
 
-    async def may_read(id: JsonValue) -> bool:
-        if not isinstance(id, str):
+    async def may_read(value: JsonValue) -> bool:
+        id = as_uuid(value)
+        if id is None:
             return False
         if id not in readable:
-            try:
-                document = await uow.documents.find(DocumentId(UUID(id)))
-            except ValueError:
-                document = None
+            document = await uow.documents.find(DocumentId(id))
             readable[id] = document is not None and can_read_document(
                 user, document, await uow.spaces.get(document.space_id)
             )
@@ -464,17 +516,15 @@ async def _identifiers_seen(
     (`seen_by`: entered by hand, naming them, learned in a space of theirs); any other as an
     unknown one, as the facts show it to them."""
     spaces = frozenset(space.id for space in await uow.spaces.list_accessible(user.id))
-    contacts: dict[str, Contact | None] = {}
+    contacts: dict[UUID, Contact | None] = {}
 
     async def seen(item: Mapping[str, JsonValue]) -> bool:
-        id, kind, value = item.get("contact_id"), item.get("kind"), item.get("value")
-        if not isinstance(id, str) or not isinstance(kind, str) or not isinstance(value, str):
+        id = as_uuid(item.get(IDENTIFIER_CONTACT))
+        kind, value = as_text(item.get(IDENTIFIER_KIND)), as_text(item.get(IDENTIFIER_VALUE))
+        if id is None or kind is None or value is None:
             return False
         if id not in contacts:
-            try:
-                contacts[id] = await uow.contacts.find(ContactId(UUID(id)))
-            except ValueError:
-                contacts[id] = None
+            contacts[id] = await uow.contacts.find(ContactId(id))
         contact = contacts[id]
         try:
             key = (IdentifierKind(kind), value)
@@ -486,8 +536,8 @@ async def _identifiers_seen(
         )
 
     result = dict(output)
-    unknown: list[JsonValue] = list(_items(output.get("unknown_identifiers")))
-    for name in ("identifiers", "foreign_identifiers"):
+    unknown: list[JsonValue] = list(_items(output.get(UNKNOWN_IDENTIFIERS)))
+    for name in (IDENTIFIERS, FOREIGN_IDENTIFIERS):
         if name not in output:
             continue
         kept: list[JsonValue] = []
@@ -495,10 +545,11 @@ async def _identifiers_seen(
             if await seen(item):
                 kept.append(item)
             else:
-                unknown.append({k: v for k, v in item.items() if k in ("kind", "value", "in_code")})
+                told = (IDENTIFIER_KIND, IDENTIFIER_VALUE, IN_CODE)
+                unknown.append({key: item[key] for key in told if key in item})
         result[name] = kept
-    if unknown or "unknown_identifiers" in output:
-        result["unknown_identifiers"] = unknown
+    if unknown or UNKNOWN_IDENTIFIERS in output:
+        result[UNKNOWN_IDENTIFIERS] = unknown
     return result
 
 
@@ -559,15 +610,15 @@ async def _readable(
         return value
     result: dict[str, JsonValue] = {}
     for key, item in value.items():
-        if neighbours and key == "known":
+        if neighbours and key == KNOWN:
             continue
-        if neighbours and key == "neighbours" and isinstance(item, list):
+        if neighbours and key == NEIGHBOURS and isinstance(item, list):
             result[key] = [
                 found
                 for found in item
-                if isinstance(found, dict) and await may_read(found.get("document_id"))
+                if isinstance(found, dict) and await may_read(found.get(NEIGHBOUR_DOCUMENT))
             ]
-        elif key == "documents" and "signal" in value and isinstance(item, list):
+        elif key == SOURCE_DOCUMENTS and SOURCE_SIGNAL in value and isinstance(item, list):
             result[key] = [document for document in item if await may_read(document)]
         else:
             result[key] = await _readable(item, may_read, neighbours=False)

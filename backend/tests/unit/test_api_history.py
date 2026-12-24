@@ -20,8 +20,8 @@ from lekto.adapters.inbound.rest.version import API_VERSION
 from lekto.composition.openapi import openapi_document
 from tests.api_breaks import breaks
 from tests.api_shape import fingerprint
+from tests.repository import ROOT
 
-ROOT = Path(__file__).parents[3]
 HISTORY = ROOT / "web" / "api-history"
 BREAKS = HISTORY / "breaks.json"
 RELEASES = HISTORY / "releases.json"

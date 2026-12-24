@@ -22,7 +22,10 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
+from typing import cast
+from uuid import UUID
 
+from lekto.adapters.inbound.check_names import check_label, named_value
 from lekto.adapters.inbound.evaluation.cases import (
     Case,
     EvaluationSet,
@@ -35,18 +38,24 @@ from lekto.adapters.inbound.evaluation.cases import (
 )
 from lekto.core.domain import media_types
 from lekto.core.domain.classification import (
+    CHANGE_FIELDS,
     CONTACT,
     DOCUMENT_DATE,
     DOCUMENT_TYPE,
+    SPACE,
     TAGS,
-    TITLE,
     TOPIC,
-    CheckField,
     FieldCheck,
+    field_id_of,
     field_key,
 )
-from lekto.core.domain.document_facts import FactState
-from lekto.core.domain.documents import Channel, Document, DocumentChanges
+from lekto.core.domain.documents import (
+    Channel,
+    Document,
+    DocumentChanges,
+    changed_fields,
+)
+from lekto.core.domain.exchanges import TOKENS
 from lekto.core.domain.fields import FieldDefinition, field_from_json, field_to_json
 from lekto.core.domain.identifiers import Identifier, IdentifierKind
 from lekto.core.domain.ids import (
@@ -64,7 +73,6 @@ from lekto.core.domain.labels import grid_layout
 from lekto.core.domain.master_data import TagScope
 from lekto.core.domain.pipeline import CORRECTED, TRUNCATED, Lane, Node, NodeRun, ProcessingStatus
 from lekto.core.domain.rights import Actor
-from lekto.core.domain.sorting import sort_key
 from lekto.core.domain.users import Role, User
 from lekto.core.ports.object_store import ObjectStore
 from lekto.core.services.classifier import ClassifierService
@@ -120,6 +128,9 @@ class MasterData:
     # `personal space of <username>` for the others'.
     spaces: dict[SpaceId, str] = field(default_factory=dict)
 
+    def space(self, id: SpaceId) -> str:
+        return self.spaces.get(id, str(id))
+
 
 @dataclass(frozen=True)
 class CaseResult:
@@ -151,9 +162,14 @@ class CaseResult:
     # The documents it is related with, either way (by case name; one of the training corpus as
     # `corpus:<its name>`, another by its id), with the relation's state.
     relations: frozenset[tuple[str, str]] = frozenset()
-    # The tokens of its model calls as the log keeps them (`output.tokens` of each node's run:
-    # `prompt`, `cached`, `written`, `completion`, `thinking`, where the endpoint says).
+    # The tokens of its model calls as the log keeps them (`TOKENS` of each node's output, by
+    # `TokenKind`, where the endpoint says).
     tokens: tuple[JsonValue, ...] = ()
+
+    @property
+    def lane_name(self) -> str:
+        """Its lane as the reports name it; `none` without one."""
+        return "none" if self.lane is None else self.lane.value
 
 
 async def evaluate(
@@ -417,16 +433,20 @@ async def _run(
     document = await environment.documents.get(Actor(owner.id), received.id)
     log = await environment.documents.processing_log(Actor(owner.id), received.id)
     stored = (await environment.documents.facts(Actor(owner.id), received.id)).stored
-    facts = frozenset(
-        (fact.kind, fact.value) for fact in stored.values() if fact.state is not FactState.REJECTED
-    )
+    facts = frozenset((fact.kind, fact.value) for fact in stored.values() if fact.counts)
     holders = frozenset(
         (fact.kind, fact.value, fact.holder.kind)
         for fact in stored.values()
-        if fact.holder is not None and fact.state is not FactState.REJECTED
+        if fact.holder is not None and fact.counts
     )
     result = _result(case, received, document, log, master, seconds)
     return replace(result, run=environment.run, facts=facts, holders=holders)
+
+
+def accepted(check: FieldCheck) -> bool:
+    """Whether the value a check passed is applied without a person: a topic is always OK, set
+    or only suggested, and accepted only when it was set."""
+    return check.ok and (check.field != TOPIC or check.value is not None)
 
 
 async def _corrected(
@@ -435,11 +455,7 @@ async def _corrected(
     """A person sets the expected values: confirming a yellow document in the inbox, or
     changing a green one. A red one is left alone. What they corrected is read from the log,
     as `corrected` of their entry."""
-    automatic = frozenset(
-        name
-        for name, check in result.checks.items()
-        if check.ok and (name != TOPIC or check.value is not None)  # a topic may be suggested
-    )
+    automatic = frozenset(name for name, check in result.checks.items() if accepted(check))
     result = replace(result, automatic=automatic)
     if result.lane not in (Lane.GREEN, Lane.YELLOW):
         return result
@@ -457,7 +473,7 @@ async def _corrected(
         if changes != DocumentChanges():
             await environment.documents.change_metadata(Actor(owner.id), id, changes)
     corrected = {
-        _field_label(name, master)
+        check_label(name, master)
         for entry in await environment.documents.processing_log(Actor(owner.id), id)
         for record in (entry.result.input, entry.result.output)
         for name in _strings(record.get(CORRECTED))
@@ -527,7 +543,7 @@ def _result(
 ) -> CaseResult:
     by_hand = {field_key(item.id) for item in master.fields.values() if not item.is_read}
     checks = {
-        _field_label(field, master): check
+        check_label(field, master): check
         for field, check in field_checks(log).items()
         if field not in by_hand
     }
@@ -562,40 +578,17 @@ def _result(
         tokens=tuple(
             call
             for entry in log
-            if isinstance(calls := entry.result.output.get("tokens"), list)
+            if isinstance(calls := entry.result.output.get(TOKENS), list)
             for call in calls
         ),
     )
 
 
 def _resolved(check: FieldCheck, master: MasterData) -> JsonValue:
-    """The checked value, or else the suggestion (a topic's too: it is always OK), with
-    contact, type, topic and tag ids as names."""
+    """The checked value, or else the suggestion (a topic's too: it is always OK), with names
+    for ids."""
     value = check.value if check.ok and check.value is not None else check.suggestion
-    names: dict[str, str]
-    match check.field:
-        case CheckField.CONTACT:
-            names = {str(id): name for id, name in master.contacts.items()}
-        case CheckField.DOCUMENT_TYPE:
-            names = {str(id): name for id, name in master.document_types.items()}
-        case CheckField.TOPIC:
-            names = {str(id): name for id, name in master.topics.items()}
-        case CheckField.TAGS:
-            names = {str(id): name for id, name in master.tags.items()}
-            labels = sorted((names.get(item, item) for item in _strings(value)), key=sort_key)
-            return list[JsonValue](labels)
-        case CheckField.SPACE:
-            names = {str(id): name for id, name in master.spaces.items()}
-        case _:
-            return value
-    return names.get(value, value) if isinstance(value, str) else value
-
-
-def _field_label(field: str, master: MasterData) -> str:
-    for id, definition in master.fields.items():
-        if field == field_key(id):
-            return definition.name
-    return field
+    return named_value(check.field, value, master)
 
 
 def _violations(
@@ -608,40 +601,35 @@ def _violations(
         if getattr(before, name) != getattr(after, name):
             problems.append(f"{name} changed")
 
-    def backed(field: str, value: JsonValue) -> bool:
-        check = checks.get(field)
-        return check is not None and check.ok and check.value == value
-
-    if after.title != before.title and not backed(TITLE, after.title):
-        problems.append("title changed without a passed check")
-    if after.contact_id != before.contact_id and not backed(
-        CONTACT, None if after.contact_id is None else str(after.contact_id)
-    ):
-        problems.append("contact changed without a passed check")
-    if after.document_type_id != before.document_type_id and not backed(
-        DOCUMENT_TYPE, None if after.document_type_id is None else str(after.document_type_id)
-    ):
-        problems.append("document type changed without a passed check")
-    if after.topic_id != before.topic_id and not backed(
-        TOPIC, None if after.topic_id is None else str(after.topic_id)
-    ):
-        problems.append("topic changed without a passed check")
-    if after.tag_ids != before.tag_ids:
-        check = checks.get(TAGS)
-        if (
-            check is None
-            or not check.ok
-            or set(_strings(check.value)) != {str(tag) for tag in after.tag_ids}
+    for name in changed_fields(before, after):
+        check = checks.get(name)
+        if name != SPACE and (
+            check is None or not check.ok or _unordered(check.value) != _stored(after, name)
         ):
-            problems.append("tags changed without a passed check")
-    if after.document_date != before.document_date and not backed(
-        DOCUMENT_DATE, None if after.document_date is None else after.document_date.isoformat()
-    ):
-        problems.append("document date changed without a passed check")
-    for id, value in after.fields.items():
-        if before.fields.get(id) != value and not backed(field_key(id), field_to_json(value)):
-            problems.append(f"field {id} changed without a passed check")
+            label = name.replace(":", " ").replace("_", " ")
+            problems.append(f"{label} changed without a passed check")
     return tuple(problems)
+
+
+def _stored(document: Document, name: str) -> JsonValue:
+    """What `document` holds of the field a check is named after, as a check gives it."""
+    if (field := field_id_of(name)) is not None:
+        value = document.fields.get(field)
+        return None if value is None else field_to_json(value)
+    match getattr(document, CHANGE_FIELDS[name]):
+        case date() as day:
+            return day.isoformat()
+        case UUID() as id:
+            return str(id)
+        case frozenset() | set() | tuple() as ids:
+            return _unordered([str(id) for id in ids])
+        case value:
+            return cast(JsonValue, value)
+
+
+def _unordered(value: JsonValue) -> JsonValue:
+    """A list by its items: the order of tags tells nothing."""
+    return sorted(value, key=str) if isinstance(value, list) else value
 
 
 def _strings(value: JsonValue) -> list[str]:

@@ -1,5 +1,6 @@
 <script lang="ts" module>
 	import type { components } from '#lib/api/schema.ts';
+	import { readText } from '#lib/document-text.ts';
 	import type { Node } from '#lib/pipeline.ts';
 	import type { RankKind } from '#lib/step-details.ts';
 
@@ -30,21 +31,14 @@
 	import { separationOf } from '#lib/separation.ts';
 	import { openBeam } from '#lib/beam.svelte.ts';
 	import Info from '@lucide/svelte/icons/info';
-	import { api } from '#lib/api/client.ts';
-	import { unwrap } from '#lib/api/call.ts';
 	import { pageImageHref } from '#lib/document-view.ts';
 	import { fileKind, fileSize } from '#lib/file-passport.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import type { Lookup } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { object } from '#lib/signals.ts';
-	import {
-		classifierRanks,
-		neighbourList,
-		ocrNotes,
-		pageBars,
-		pageCharacters
-	} from '#lib/step-details.ts';
+	import { object } from '#lib/json.ts';
+	import { neighbourList, pageBars } from '#lib/signals.ts';
+	import { classifierRanks, ocrNotes, pageCharacters } from '#lib/step-details.ts';
 	import { LANE_MARK, TONE_DOT } from '#lib/tones.ts';
 	import { cn } from '#lib/utils.ts';
 	import Eyebrow from '#lib/components/page/Eyebrow.svelte';
@@ -86,19 +80,8 @@
 		let stale = false;
 		void (async () => {
 			try {
-				let text = '';
-				let offset: number | null = 0;
-				while (offset !== null) {
-					const piece: components['schemas']['DocumentTextOut'] = await unwrap(
-						api.GET('/api/v1/documents/{id}/text', {
-							params: { path: { id }, query: { offset } }
-						})
-					);
-					if (typeof piece?.text !== 'string' || piece.total_length > MAX_TEXT) return;
-					text += piece.text;
-					offset = piece.next_offset ?? null;
-				}
-				if (!stale) characters = pageCharacters(text);
+				const { text, total } = await readText(id, MAX_TEXT);
+				if (!stale && total <= MAX_TEXT) characters = pageCharacters(text);
 			} catch {
 				// Without the text the details keep the totals.
 			}

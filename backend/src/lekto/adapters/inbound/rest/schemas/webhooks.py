@@ -6,9 +6,10 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from lekto.adapters.inbound.limits import listed
 from lekto.adapters.inbound.rest.schemas.common import Secret, following_offset
-from lekto.adapters.inbound.schemas import DocumentRefOut, ReasonOut, RequestBody
-from lekto.core.domain.changes import UNSET, Unset
+from lekto.adapters.inbound.schemas import DocumentRefOut, ReasonOut, RequestBody, maybe
+from lekto.core.domain.changes import Unset
 from lekto.core.domain.tasks import DEFAULT_TIMEOUT, MAX_TIMEOUT, MIN_TIMEOUT
 from lekto.core.domain.validation import MAX_URL_LENGTH
 from lekto.core.domain.webhooks import (
@@ -20,6 +21,8 @@ from lekto.core.domain.webhooks import (
     MAX_HEADERS,
     MAX_NAME_LENGTH,
     MAX_OPEN_TASKS,
+    RESERVED_HEADERS,
+    RESERVED_PREFIXES,
     BodyFormat,
     DeliveryOutcome,
     ModelCallKind,
@@ -45,9 +48,9 @@ EVENT_TYPES_HELP = (
 )
 HEADERS_HELP = (
     f"Headers of the webhook's own, sent with every request (at most {MAX_HEADERS}), e.g. "
-    "`Authorization` for a token the receiver checks. Lekto sets `content-type`, "
-    "`content-length`, `host`, `connection`, `transfer-encoding` and the headers beginning "
-    "with `webhook-` or `lekto-` itself; those are refused. The values are stored encrypted "
+    f"`Authorization` for a token the receiver checks. Lekto sets {listed(RESERVED_HEADERS)} and "
+    f"every header beginning with one of {listed(RESERVED_PREFIXES)} itself; those are refused. "
+    "The values are stored encrypted "
     "and never shown again; the names are."
 )
 
@@ -218,9 +221,7 @@ class WebhookPatch(RequestBody):
 
     def model_call_change(self) -> ModelCallRole | Unset | None:
         """The model call from now on; UNSET if it was left out."""
-        if "model_call" not in self.model_fields_set:
-            return UNSET
-        return None if self.model_call is None else self.model_call.role()
+        return self.given("model_call", self.model_call, WebhookModelCallIn.role)
 
 
 class WebhookOut(BaseModel):
@@ -268,7 +269,7 @@ class WebhookOut(BaseModel):
             body_template=webhook.body_template,
             max_open_tasks=webhook.max_open_tasks,
             model_call=WebhookModelCallOut.of(webhook.model_call),
-            disabled_reason=None if reason is None else ReasonOut.of(reason),
+            disabled_reason=maybe(ReasonOut.of, reason),
             failed_streak=webhook.failed_streak,
             previous_secret_valid_until=webhook.previous_valid_until,
             created_at=webhook.created_at,
@@ -350,7 +351,7 @@ class DeliveryOut(BaseModel):
             outcome=delivery.outcome,
             status_code=delivery.status_code,
             error=delivery.error,
-            reason=None if delivery.reason is None else ReasonOut.of(delivery.reason),
+            reason=maybe(ReasonOut.of, delivery.reason),
             next_attempt_at=delivery.next_attempt_at,
             document=(
                 None if document is None else DocumentRefOut(id=document.id, title=document.title)

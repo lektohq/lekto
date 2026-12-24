@@ -4,6 +4,7 @@
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-masterdata.md`. */
 import { api } from '#lib/api/client.ts';
 import { unwrap } from '#lib/api/call.ts';
+import type { ChosenList } from '#lib/filters.ts';
 import type { IdentifierIn, IdentifierOut } from '#lib/identifiers.ts';
 import { logoFetching } from '#lib/logos.ts';
 import type {
@@ -26,6 +27,8 @@ export const MASTER_LIMITS = {
 	alias: 200,
 	aliases: 100,
 	titlePattern: 500,
+	/** What Lekto computes a field from. */
+	template: 4000,
 	position: { min: -9999, max: 9999 }
 } as const;
 
@@ -141,8 +144,8 @@ export interface Values {
 export interface KindOps {
 	title: () => string;
 	add: () => string;
-	/** The parameter of the document view that filters by an item. */
-	filter: 'contact' | 'type' | 'tag' | 'contact_group' | 'type_group' | 'topic';
+	/** The filter of the documents list that holds an item. */
+	filter: ChosenList;
 	list(options?: ListOptions): Promise<Item[]>;
 	get(id: string): Promise<Item>;
 	/** `made.fromDocument`: made from that document's review (contacts, types), which judging
@@ -166,7 +169,7 @@ export const KINDS: Record<SimpleKind, KindOps> = {
 	contacts: {
 		title: m.master_contacts,
 		add: m.master_add_contact,
-		filter: 'contact',
+		filter: 'contacts',
 		list: (options) => unwrap(api.GET('/api/v1/contacts', listQuery(options))),
 		get: (id) => unwrap(api.GET('/api/v1/contacts/{id}', path(id))),
 		create: ({ name, aliases, identifiers, group_ids, topic_ids }, made) =>
@@ -199,7 +202,7 @@ export const KINDS: Record<SimpleKind, KindOps> = {
 	'document-types': {
 		title: m.master_types,
 		add: m.master_add_type,
-		filter: 'type',
+		filter: 'types',
 		list: (options) => unwrap(api.GET('/api/v1/document-types', listQuery(options))),
 		get: (id) => unwrap(api.GET('/api/v1/document-types/{id}', path(id))),
 		// With its fields, in one request: all or nothing.
@@ -243,15 +246,15 @@ export const KINDS: Record<SimpleKind, KindOps> = {
 			),
 		remove: (id) => unwrap(api.DELETE('/api/v1/document-types/{id}', path(id)))
 	},
-	tags: tagOps('tags', m.master_document_tags, m.master_add_document_tag, 'tag'),
+	tags: tagOps('tags', m.master_document_tags, m.master_add_document_tag, 'tags'),
 	'contact-groups': tagOps(
 		'contact-groups',
 		m.master_contact_groups,
 		m.master_add_contact_group,
-		'contact_group'
+		'contactGroups'
 	),
-	'type-groups': tagOps('type-groups', m.master_type_groups, m.master_add_type_group, 'type_group'),
-	topics: tagOps('topics', m.master_topics, m.master_add_topic, 'topic')
+	'type-groups': tagOps('type-groups', m.master_type_groups, m.master_add_type_group, 'typeGroups'),
+	topics: tagOps('topics', m.master_topics, m.master_add_topic, 'topics')
 };
 
 /** The tags of one scope; the assignment is not sent for a group, which is set by hand only. */

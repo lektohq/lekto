@@ -2,12 +2,13 @@
 `Raises`. The `world` fixture is in `conftest.py`."""
 
 import asyncio
-from collections.abc import Collection, Mapping
+from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, replace
-from datetime import date, timedelta
-from typing import Any, Self
+from datetime import date
+from typing import Any, Literal, Self
 from zoneinfo import ZoneInfo
 
+from lekto.adapters.inbound.services import Services
 from lekto.adapters.outbound.memory import (
     FakeCipher,
     FakeOidcProvider,
@@ -24,21 +25,26 @@ from lekto.adapters.outbound.memory import (
     fake_pdf,
 )
 from lekto.composition.container import (
-    Services,
     build_memory_container,
     build_services,
     links_of,
 )
+from lekto.core.domain import media_types
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.editing import EditPart, PagePick
-from lekto.core.domain.events import DomainEvent
+from lekto.core.domain.events import DocumentUpdated, DomainEvent
+from lekto.core.domain.fields import FieldDefinition
+from lekto.core.domain.first_runs import RELATIONS
 from lekto.core.domain.identity import ProviderGroups
 from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, UserId
+from lekto.core.domain.jobs import Job, JobStatus
 from lekto.core.domain.links import Links
-from lekto.core.domain.master_data import Contact, DocumentType
+from lekto.core.domain.master_data import Contact, DocumentType, Tag
 from lekto.core.domain.pipeline import NODES, Node, NodeResult, NodeRun, Outcome, ProcessingHistory
+from lekto.core.domain.push import PushKind
 from lekto.core.domain.reasons import ReasonCode, written
-from lekto.core.domain.rights import Actor
+from lekto.core.domain.relations import Relation
+from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.spaces import Space
 from lekto.core.domain.users import Role, User
 from lekto.core.ports.composer import PageComposer
@@ -47,6 +53,8 @@ from lekto.core.ports.images import ImageNormaliser
 from lekto.core.ports.logos import LogoFetcher
 from lekto.core.ports.patterns import PatternMatcher
 from lekto.core.ports.repository import PAGE_LIMIT, DocumentFilter
+from lekto.core.services._executors import NodeExecutor
+from lekto.core.services._push_queue import PUSH_JOB
 from lekto.core.services.auth import AuthService
 from lekto.core.services.automation import AutomationService
 from lekto.core.services.bulk import BulkService
@@ -68,16 +76,17 @@ from lekto.core.services.mail_rules import MailRuleService
 from lekto.core.services.mailboxes import MailboxService
 from lekto.core.services.maintenance import MaintenanceService
 from lekto.core.services.master_data import MasterDataService
+from lekto.core.services.objects import text_key
 from lekto.core.services.oidc import OidcService
 from lekto.core.services.open_identifiers import OpenIdentifierService
-from lekto.core.services.pipeline import NodeExecutor, PipelineService
+from lekto.core.services.pipeline import PipelineService
 from lekto.core.services.presets import PresetService
 from lekto.core.services.profiles import ProfileService
 from lekto.core.services.proposals import ProposalService
 from lekto.core.services.push import PushService
 from lekto.core.services.relations import RelationService
 from lekto.core.services.retention import RetentionService
-from lekto.core.services.roles import RoleService
+from lekto.core.services.roles import RoleService, RoleView
 from lekto.core.services.rules import RuleService
 from lekto.core.services.rules.dates import DateRules
 from lekto.core.services.rules.retroactive import RuleApplicationService
@@ -87,12 +96,13 @@ from lekto.core.services.stream import StreamService
 from lekto.core.services.tasks.desk import TaskDesk
 from lekto.core.services.tasks.service import TaskService
 from lekto.core.services.template_fields import TemplateFieldsService
+from lekto.core.services.template_previews import TemplatePreviewService
 from lekto.core.services.trash import TrashService
 from lekto.core.services.updates import UpdateService
 from lekto.core.services.users import UserService
 from lekto.core.services.webhooks import WebhookDeliveryService, WebhookService
 from tests import builders
-from tests.builders import SAMPLES, PlaceholderNode, incoming
+from tests.builders import SAMPLES, PlaceholderNode, incoming, incoming_pdf
 
 LINK_BASE = builders.PUBLIC_URL
 """`LEKTO_PUBLIC_URL` of the services that need it."""
@@ -144,6 +154,35 @@ def _fake[T](kind: type[T], adapter: object) -> T:
     return adapter
 
 
+class MeanwhileHasher(FakePasswordHasher):
+    """Runs `meanwhile` once, while a password is being hashed (`during="hash"`) or checked."""
+
+    def __init__(
+        self,
+        meanwhile: Callable[[], Awaitable[None]],
+        *,
+        during: Literal["hash", "verify"],
+        round: int = 1,
+    ) -> None:
+        super().__init__(round)
+        self._meanwhile: Callable[[], Awaitable[None]] | None = meanwhile
+        self._during = during
+
+    async def hash(self, password: str) -> str:
+        await self._run("hash")
+        return await super().hash(password)
+
+    async def verify(self, hash: str, password: str) -> bool:
+        result = await super().verify(hash, password)
+        await self._run("verify")
+        return result
+
+    async def _run(self, during: str) -> None:
+        if during == self._during and self._meanwhile is not None:
+            action, self._meanwhile = self._meanwhile, None
+            await action()
+
+
 class World:
     """The services as `build_services` wires them, on the adapters of `build_memory_container`,
     plus helpers to seed and inspect state. The nodes of its pipeline do nothing and pass; what
@@ -151,9 +190,11 @@ class World:
     and adapters of services built anew (`wired`). `test_world_wiring.py` holds it to the
     container."""
 
-    def __init__(self, *, groups: ProviderGroups | None = None) -> None:
-        """`groups`: the identity provider's groups give roles."""
-        self._values: dict[str, Any] = {"public_url": LINK_BASE}
+    def __init__(
+        self, *, groups: ProviderGroups | None = None, zone: ZoneInfo = builders.ZONE
+    ) -> None:
+        """`groups`: the identity provider's groups give roles. `zone`: the days count in it."""
+        self._values: dict[str, Any] = {"public_url": LINK_BASE, "zone": zone}
         if groups is not None:
             self._values |= {
                 "oidc_issuer": "https://idp.example.org",
@@ -181,9 +222,9 @@ class World:
         **adapters: Any,
     ) -> Services:
         """The services built anew on what is stored here, with `executors` for their nodes,
-        `settings` of the services (not one the container's adapters take) and `adapters` in
-        the place of the world's. The nodes in `keep` are those the container has; any other
-        does nothing and passes."""
+        `settings` of the services (their `zone` too, but not one the container's adapters
+        take) and `adapters` in the place of the world's. The nodes in `keep` are those the
+        container has; any other does nothing and passes."""
         services = build_services(
             replace(self.container, **adapters),
             builders.service_settings(**self._values | dict(settings or {})),
@@ -290,6 +331,10 @@ class World:
     @property
     def logos(self) -> LogoService:
         return self.services.logos
+
+    @property
+    def template_previews(self) -> TemplatePreviewService:
+        return self.services.template_previews
 
     @property
     def rules(self) -> RuleService:
@@ -461,6 +506,69 @@ class World:
         """A user with their personal space, seeded directly."""
         return await builders.seed_user(self.uow, name, role=role)
 
+    async def set_active(self, user: User | UserId, active: bool) -> None:
+        """Set directly: no session ends and no rule is paused, as `UserService` would do."""
+        async with self.uow() as uow:
+            stored = await uow.users.get(user.id if isinstance(user, User) else user)
+            stored.active = active
+            await uow.users.update(stored)
+            await uow.commit()
+
+    async def give(self, admin: User, member: User, *rights: TokenRight) -> RoleView:
+        """`admin` gives `member` a role with `rights`."""
+        name = f"{member.username} {rights[0]}"
+        return await self.roles.create(Actor(admin.id), name, rights, [member.id])
+
+    async def add(
+        self, *items: Contact | DocumentType | Tag | FieldDefinition | Space | Document
+    ) -> None:
+        """Stored directly, without the service: no right is asked for, no event comes."""
+        async with self.uow() as uow:
+            for item in items:
+                match item:
+                    case Contact():
+                        await uow.contacts.add(item)
+                    case DocumentType():
+                        await uow.document_types.add(item)
+                    case Tag():
+                        await uow.tags.add(item)
+                    case FieldDefinition():
+                        await uow.fields.add(item)
+                    case Space():
+                        await uow.spaces.add(item)
+                    case Document():
+                        await uow.documents.add(item)
+            await uow.commit()
+
+    async def shared_space(
+        self, owner: User, *, readers: Iterable[User] = (), editors: Iterable[User] = ()
+    ) -> Space:
+        """A space of `owner` with these further members, stored directly."""
+        space = builders.space(owner, readers=readers, editors=editors)
+        await self.add(space)
+        return space
+
+    async def relations_of(self, document: Document) -> list[Relation]:
+        """As stored, whoever may see them."""
+        async with self.uow() as uow:
+            return list(await uow.document_relations.of_document(document.id))
+
+    def relations_told(self, since: int = 0) -> set[tuple[DocumentId, DocumentId | None]]:
+        """The documents told of a relation since the `since`-th event, each with the other."""
+        return {
+            (event.document_id, event.related)
+            for event in self.events()[since:]
+            if isinstance(event, DocumentUpdated) and event.fields == (RELATIONS,)
+        }
+
+    async def mark_confirmed(self, document: Document) -> None:
+        """Set directly on the stored document: nothing runs again as after a person's."""
+        async with self.uow() as uow:
+            stored = await uow.documents.get(document.id)
+            stored.mark_confirmed(self.clock.now())
+            await uow.documents.update(stored)
+            await uow.commit()
+
     async def delete_for_good(self, actor: Actor, id: DocumentId) -> None:
         """`actor` deletes the document, and an admin deletes it from the trash for good."""
         await self.documents.delete(actor, id)
@@ -479,6 +587,66 @@ class World:
         async with self.uow() as uow:
             return await uow.spaces.get_personal(user.id)
 
+    async def put_text(self, document: Document | DocumentId, text: str | bytes) -> None:
+        """`text` as the parsed text of the document, stored as the parse step stores it."""
+        id = document.id if isinstance(document, Document) else document
+        data = text.encode() if isinstance(text, str) else text
+        await self.object_store.put(text_key(id), data, content_type=media_types.TEXT)
+
+    async def stored(
+        self,
+        owner: User,
+        text: str | None = None,
+        *,
+        space: Space | None = None,
+        contact: Contact | None = None,
+        dated: date | None = None,
+        confirmed: bool = False,
+    ) -> Document:
+        """A document of `owner` that went through the pipeline, with `text` as its parsed text
+        where one is given, stored directly; in their personal space unless another is given."""
+        document = builders.processed(owner, space or await self.personal_space(owner))
+        changes: dict[str, Any] = {}
+        if contact is not None:
+            changes["contact_id"] = contact.id
+        if dated is not None:
+            changes["document_date"] = dated
+        if changes:
+            document.apply_changes(DocumentChanges(**changes), {}, self.clock.now())
+        if confirmed:
+            document.mark_confirmed(self.clock.now())
+        await self.add(document)
+        if text is not None:
+            await self.put_text(document, text)
+        return document
+
+    async def arrive(
+        self,
+        owner: User,
+        data: bytes | None = None,
+        *,
+        pipeline: PipelineService | None = None,
+        text: str | bytes | None = None,
+        filename: str = "a.pdf",
+        **received: Any,
+    ) -> Document:
+        """A file `owner` uploads (a PDF of its own without `data`), with `text` as its parsed
+        Markdown, processed by `pipeline`; the document as it is stored then."""
+        pipeline = pipeline or self.pipeline()
+        file = incoming_pdf() if data is None else incoming(data)
+        document = await pipeline.receive(Actor(owner.id), file, filename=filename, **received)
+        if text is not None:
+            await self.put_text(document, text)
+        await self.drain(pipeline)
+        return await self.reload(document)
+
+    async def reload(self, document: Document | DocumentId) -> Document:
+        """The document as it is stored now, whoever may read it."""
+        async with self.uow() as uow:
+            return await uow.documents.get(
+                document.id if isinstance(document, Document) else document
+            )
+
     async def visible(self, user: UserId) -> list[Document]:
         """The documents within `user`'s reach, oldest first (as the lists read them)."""
         async with self.uow() as uow:
@@ -488,6 +656,26 @@ class World:
     async def drain(self, pipeline: PipelineService | None = None) -> int:
         """Run due jobs until none is left; returns how many ran."""
         return await builders.drain(pipeline or self.pipeline())
+
+    def jobs_of(
+        self,
+        kind: str | None = None,
+        *,
+        node: Node | None = None,
+        status: JobStatus | None = None,
+    ) -> list[Job]:
+        """The jobs there are, oldest first: of `kind`, of `node` and in `status`, where given."""
+        return [
+            job
+            for job in self.database.jobs.values()
+            if kind in (None, job.kind)
+            and node in (None, job.payload.get("node"))
+            and status in (None, job.status)
+        ]
+
+    def pushes(self, kind: PushKind) -> list[Job]:
+        """The jobs that tell someone by push that `kind` happened."""
+        return [job for job in self.jobs_of(PUSH_JOB) if job.payload.get("kind") == kind]
 
     def events(self) -> list[DomainEvent]:
         return list(self.database.outbox)
@@ -499,10 +687,7 @@ class World:
 async def received(world: World) -> tuple[User, Document]:
     """A user and their document of three pages (`STACK`), processed."""
     owner = await world.user()
-    document = await world.pipeline().receive(
-        Actor(owner.id), incoming(STACK), filename="stack.pdf"
-    )
-    await world.drain()
+    document = await world.arrive(owner, STACK, filename="stack.pdf")
     return owner, document
 
 
@@ -530,36 +715,25 @@ class StoredScene:
         return cls(world, owner, await world.personal_space(owner))
 
     async def contact(self, name: str) -> ContactId:
-        contact = Contact.create(name=name, now=builders.NOW)
-        async with self.world.uow() as uow:
-            await uow.contacts.add(contact)
-            await uow.commit()
+        contact = builders.contact(name)
+        await self.world.add(contact)
         return contact.id
 
     async def document_type(self, name: str, *, target: bool = False) -> DocumentTypeId:
-        kind = DocumentType.create(name=name, now=builders.NOW, relation_target=target)
-        async with self.world.uow() as uow:
-            await uow.document_types.add(kind)
-            await uow.commit()
+        kind = builders.document_type(name, relation_target=target)
+        await self.world.add(kind)
         return kind.id
 
 
 def node_run(document: Document, node: Node, output: dict[str, object], *, why: str) -> NodeRun:
     """The first run of `node` that gave `output`: the judge's uncertain about `why`, any other
     node's OK."""
-    return NodeRun(
-        document_id=document.id,
-        node=node,
-        run=1,
-        result=NodeResult(
-            outcome=Outcome.UNCERTAIN if node is Node.JUDGE else Outcome.OK,
-            reasons=(written(why),) if node is Node.JUDGE else (),
-            output=output,  # type: ignore[arg-type]
-        ),
-        pipeline_version="1",
-        started_at=builders.NOW,
-        duration=timedelta(seconds=1),
+    result = NodeResult(
+        outcome=Outcome.UNCERTAIN if node is Node.JUDGE else Outcome.OK,
+        reasons=(written(why),) if node is Node.JUDGE else (),
+        output=output,  # type: ignore[arg-type]
     )
+    return builders.node_run(document, node, result)
 
 
 async def ingest(
@@ -568,9 +742,8 @@ async def ingest(
     """A user's upload of a file of `SAMPLES`, processed by `service`."""
     owner = await world.user()
     data = (SAMPLES / sample).read_bytes()
-    document = await service.receive(Actor(owner.id), incoming(data), filename=sample)
-    await world.drain(service)
-    return owner, await world.documents.get(Actor(owner.id), document.id)
+    document = await world.arrive(owner, data, pipeline=service, filename=sample)
+    return owner, document
 
 
 CONFIRMED_ON = date(2022, 11, 25)
@@ -592,10 +765,7 @@ async def confirmed(world: World) -> Confirmed:
     owner = await world.user()
     admin = await world.user(role=Role.ADMIN)
     contact = await world.master_data.create_contact(Actor(admin.id), "Muster Versicherung")
-    document = await world.pipeline().receive(
-        Actor(owner.id), incoming(STACK), filename="stack.pdf"
-    )
-    await world.drain()
+    document = await world.arrive(owner, STACK, filename="stack.pdf")
     await world.documents.change_metadata(
         Actor(owner.id),
         document.id,

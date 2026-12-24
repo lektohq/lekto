@@ -1,6 +1,6 @@
 <script lang="ts" module>
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-fields.md`.
-	export interface Option {
+	interface Option {
 		value: string;
 		label: string;
 		/** The heading of the group it stands in; options of one group follow each other. */

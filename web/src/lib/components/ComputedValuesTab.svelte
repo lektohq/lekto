@@ -1,4 +1,5 @@
 <script lang="ts">
+	import StatTile from '#lib/components/StatTile.svelte';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
@@ -62,10 +63,7 @@
 	});
 
 	/** What a person changed, by its name; a field by the field's. */
-	const label = (part: string) =>
-		part.startsWith('field:')
-			? (fields.find((entry) => `field:${entry.id}` === part)?.name ?? part)
-			: fieldLabel(part, null);
+	const label = (part: string) => fieldLabel(part, { fields });
 	const last = $derived(latest?.[0]?.computed_at ?? null);
 	const stats = $derived([
 		{ value: counts ? formatNumber(counts.valued) : '–', label: m.computed_with_value() },
@@ -82,14 +80,9 @@
 		<p class="text-sm font-medium">{m.computed_values_title()}</p>
 		<InfoHint text={m.computed_values_hint()} about={m.computed_values_title()} />
 	</div>
-	<dl class="grid grid-cols-2 gap-2 sm:grid-cols-3">
-		{#each stats as stat (stat.label)}
-			<div class="flex flex-col gap-0.5 rounded-lg border px-3 py-2">
-				<dt class="order-2 text-meta text-muted-foreground">{stat.label}</dt>
-				<dd class="order-1 text-lg tabular-nums">{stat.value}</dd>
-			</div>
-		{/each}
-	</dl>
+	<div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
+		{#each stats as stat (stat.label)}<StatTile {...stat} kind="value" />{/each}
+	</div>
 
 	<div class="mt-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
 		<p class="text-sm font-medium">{m.computed_latest()}</p>

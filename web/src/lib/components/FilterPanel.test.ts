@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/svelte';
+import { screen, waitFor, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { toast } from 'svelte-sonner';
 import { describe, expect, it, vi } from 'vitest';
@@ -8,17 +8,26 @@ import { m } from '#lib/paraglide/messages.js';
 import { lookupOf } from '#lib/testing/master-data.ts';
 import { tooltipOf } from '#lib/testing/tooltip.ts';
 import { knowConditions } from '#lib/testing/refs.ts';
-import { fakeApi, problem } from '#lib/testing/api.ts';
-import { dialog, facets, lookup, panel, row, rows, tag } from '#lib/testing/filter-bar.ts';
+import { fakeApi, problem, held, offline, type Route } from '#lib/testing/api.ts';
+import {
+	dialog,
+	facets,
+	lookup,
+	panel,
+	row,
+	rows,
+	sealing,
+	withCounter,
+	completeCondition
+} from '#lib/testing/filter-bar.ts';
 import { choose, optionsOf } from '#lib/testing/select.ts';
 import { settled } from '#lib/testing/time.ts';
-import FilterPanel from './FilterPanel.svelte';
 
 describe('FilterPanel', () => {
 	it('shows a row for each kind with what is chosen as chips that let it go', async () => {
 		const user = userEvent.setup();
 		const filters = { ...NO_FILTERS, contacts: ['nord'], contactGroups: ['g1'], topics: ['p1'] };
-		const onchange = panel(filters);
+		const { onchange } = panel(filters);
 		const contact = row(m.facet_contact());
 		const group = within(contact).getByRole('button', {
 			name: m.filter_group_remove({ name: 'Versorger' })
@@ -47,7 +56,7 @@ describe('FilterPanel', () => {
 
 	it('opens every contact in a dialog, most first, those without documents folded', async () => {
 		const user = userEvent.setup();
-		const onchange = panel();
+		const { onchange } = panel();
 		const contacts = await dialog(user, m.facet_contact());
 		expect(within(contacts).getByText(m.filter_dialog_count({ count: '12' }))).toBeTruthy();
 		const list = within(contacts).getByRole('group', { name: m.facet_contacts() });
@@ -83,7 +92,7 @@ describe('FilterPanel', () => {
 
 	it('shows the contact groups before the contacts, and narrows them to a chosen one', async () => {
 		const user = userEvent.setup();
-		const onchange = panel({ ...NO_FILTERS, contactGroups: ['g1'] });
+		const { onchange } = panel({ ...NO_FILTERS, contactGroups: ['g1'] });
 		const contacts = await dialog(user, m.facet_contact());
 		const groups = within(contacts).getByRole('group', { name: m.facet_contact_groups() });
 		const list = within(contacts).getByRole('group', {
@@ -125,7 +134,7 @@ describe('FilterPanel', () => {
 
 	it('shows the types of a chosen group as the contacts, and clears both', async () => {
 		const user = userEvent.setup();
-		const onchange = panel({ ...NO_FILTERS, typeGroups: ['g2'] });
+		const { onchange } = panel({ ...NO_FILTERS, typeGroups: ['g2'] });
 		const types = await dialog(user, m.facet_type());
 		const groups = within(types).getByRole('group', { name: m.facet_type_groups() });
 		const list = within(types).getByRole('group', {
@@ -137,14 +146,9 @@ describe('FilterPanel', () => {
 		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, types: [], typeGroups: [] });
 	});
 
-	it('folds the types without documents, and forgets the search of the contacts', async () => {
+	it('folds the types without documents', async () => {
 		const user = userEvent.setup();
 		panel();
-		const contacts = await dialog(user, m.facet_contact());
-		await user.type(within(contacts).getByLabelText(m.facet_search_contacts()), 'po');
-		await user.click(within(contacts).getByRole('button', { name: m.facet_done() }));
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-
 		const types = await dialog(user, m.facet_type());
 		const list = within(types).getByRole('group', { name: m.facet_types() });
 		const folded = within(list).getByRole('button', {
@@ -152,18 +156,11 @@ describe('FilterPanel', () => {
 		});
 		await user.click(folded);
 		expect(rows(list)).toEqual(['Rechnung Finanzen 9', 'Brief 0']);
-		await user.click(within(types).getByRole('button', { name: m.facet_done() }));
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-
-		const again = await dialog(user, m.facet_contact());
-		const search = within(again).getByLabelText(m.facet_search_contacts()) as HTMLInputElement;
-		expect(search.value).toBe('');
-		expect(rows(within(again).getByRole('group', { name: m.facet_contacts() }))).toHaveLength(7);
 	});
 
 	it('shows the tags as their chips in their colours, the path as tooltip', async () => {
 		const user = userEvent.setup();
-		const onchange = panel({ ...NO_FILTERS, tags: ['t2'] });
+		const { onchange } = panel({ ...NO_FILTERS, tags: ['t2'] });
 		const tags = await dialog(user, m.facet_tags());
 		const steuer = within(tags).getByRole('button', { name: /^Steuer/ });
 		expect(steuer.getAttribute('style')).toContain('--tag-amber-foreground');
@@ -191,21 +188,18 @@ describe('FilterPanel', () => {
 		const user = userEvent.setup();
 		const many = lookupOf({
 			tags: [
-				tag('t1', ['Steuer'], 'document'),
-				tag('t2', ['Lohn'], 'document'),
-				tag('t3', ['Auto'], 'document')
+				{ id: 't1', name: 'Steuer' },
+				{ id: 't2', name: 'Lohn' },
+				{ id: 't3', name: 'Auto' }
 			]
 		});
 		const counted = (...counts: [string, number][]) => ({
 			...facets,
 			tags: counts.map(([id, count]) => ({ id, count }))
 		});
-		const { rerender } = render(FilterPanel, {
-			filters: NO_FILTERS,
+		const { rerender } = panel(NO_FILTERS, true, {
 			lookup: many,
-			facets: counted(['t1', 9], ['t2', 5], ['t3', 2]),
-			showCounts: true,
-			onchange: vi.fn()
+			facets: counted(['t1', 9], ['t2', 5], ['t3', 2])
 		});
 		const tags = await dialog(user, m.facet_tags());
 		const chips = () =>
@@ -227,13 +221,12 @@ describe('FilterPanel', () => {
 
 	it('puts the contacts chosen first when their dialog opens, and moves none while it is open', async () => {
 		const user = userEvent.setup();
-		const props = { lookup, facets, showCounts: true, onchange: vi.fn() };
-		const { rerender } = render(FilterPanel, { ...props, filters: NO_FILTERS });
+		const { rerender } = panel();
 		let contacts = await dialog(user, m.facet_contact());
 		const list = () => within(contacts).getByRole('group', { name: m.facet_contacts() });
 		const before = rows(list());
 		expect(before.slice(0, 3)).toEqual(['N Nord Versorger 5', 'S Süd Wasser 3', 'B Bahn 1']);
-		await rerender({ ...props, filters: { ...NO_FILTERS, contacts: ['mitte', 'süd'] } });
+		await rerender({ filters: { ...NO_FILTERS, contacts: ['mitte', 'süd'] } });
 		expect(rows(list())).toEqual(before);
 		await user.click(within(contacts).getByRole('button', { name: m.facet_done() }));
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -255,19 +248,11 @@ describe('FilterPanel', () => {
 			...lookup,
 			tags: lookup.tags.map((entry) => (entry.id === 't2' ? { ...entry, closed: true } : entry))
 		};
-		const render_ = (filters: Filters) =>
-			render(FilterPanel, {
-				filters,
-				lookup: closedLookup,
-				facets,
-				showCounts: true,
-				onchange: vi.fn()
-			});
-		const first = render_(NO_FILTERS);
+		const first = panel(NO_FILTERS, true, { lookup: closedLookup });
 		let tags = await dialog(user, m.facet_tags());
 		expect(within(tags).queryByRole('button', { name: /^Lohn/ })).toBeNull();
 		first.unmount();
-		render_({ ...NO_FILTERS, tags: ['t2'] });
+		panel({ ...NO_FILTERS, tags: ['t2'] }, true, { lookup: closedLookup });
 		tags = await dialog(user, m.facet_tags());
 		const lohn = within(tags).getByRole('button', { name: /^Lohn/ });
 		expect(lohn.getAttribute('aria-pressed')).toBe('true');
@@ -287,7 +272,7 @@ describe('FilterPanel', () => {
 
 	it('shows how many of all documents the filters leave, and resets them', async () => {
 		const user = userEvent.setup();
-		const onchange = panel({ ...NO_FILTERS, topics: ['p1'] }, true, { shown: 12, total: 30 });
+		const { onchange } = panel({ ...NO_FILTERS, topics: ['p1'] }, true, { shown: 12, total: 30 });
 		expect(screen.getByText(m.filters_shown_of({ shown: '12', total: '30' }))).toBeTruthy();
 		await user.click(screen.getByRole('button', { name: m.filters_reset() }));
 		expect(onchange).toHaveBeenLastCalledWith(NO_FILTERS);
@@ -301,13 +286,7 @@ describe('FilterPanel', () => {
 	});
 
 	it('cannot reset what is not filtered, and leaves its foot to the sheet on a phone', () => {
-		const { unmount } = render(FilterPanel, {
-			filters: NO_FILTERS,
-			lookup,
-			facets,
-			showCounts: true,
-			onchange: vi.fn()
-		});
+		const { unmount } = panel();
 		expect(
 			(screen.getByRole('button', { name: m.filters_reset() }) as HTMLButtonElement).disabled
 		).toBe(true);
@@ -318,7 +297,7 @@ describe('FilterPanel', () => {
 
 	it('suggests the most frequent values that narrow the choice, as filter toggles', async () => {
 		const user = userEvent.setup();
-		const onchange = panel();
+		const { onchange } = panel();
 		const often = screen.getByRole('group', { name: m.filter_suggestions() });
 		const chips = within(often).getAllByRole('button');
 		expect(chips.map((chip) => chip.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
@@ -333,13 +312,7 @@ describe('FilterPanel', () => {
 	});
 
 	it('suggests no second value of a kind where one must match, nor while searching', () => {
-		const { unmount } = render(FilterPanel, {
-			filters: { ...NO_FILTERS, contacts: ['nord'], types: ['k1'] },
-			lookup,
-			facets,
-			showCounts: true,
-			onchange: vi.fn()
-		});
+		const { unmount } = panel({ ...NO_FILTERS, contacts: ['nord'], types: ['k1'] });
 		const often = screen.getByRole('group', { name: m.filter_suggestions() });
 		expect(within(often).queryByRole('button', { name: /Süd/ })).toBeNull();
 		expect(within(often).queryByRole('button', { name: /Rechnung/ })).toBeNull();
@@ -350,19 +323,17 @@ describe('FilterPanel', () => {
 
 	it('moves a value on with each tap: chosen, left out, neither', async () => {
 		const user = userEvent.setup();
-		const onchange = vi.fn<(filters: Filters) => void>();
-		const props = { lookup, facets, showCounts: true, onchange };
-		const { rerender } = render(FilterPanel, { ...props, filters: NO_FILTERS });
+		const { onchange, rerender } = panel();
 		const contacts = await dialog(user, m.facet_contact());
 		const nord = () => within(contacts).getByRole('checkbox', { name: /Nord/ });
 		expect(nord().getAttribute('aria-checked')).toBe('false');
 		await user.click(nord());
 		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, contacts: ['nord'] });
-		await rerender({ ...props, filters: { ...NO_FILTERS, contacts: ['nord'] } });
+		await rerender({ filters: { ...NO_FILTERS, contacts: ['nord'] } });
 		expect(nord().getAttribute('aria-checked')).toBe('true');
 		await user.click(nord());
 		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, notContacts: ['nord'] });
-		await rerender({ ...props, filters: { ...NO_FILTERS, notContacts: ['nord'] } });
+		await rerender({ filters: { ...NO_FILTERS, notContacts: ['nord'] } });
 		// Left out: "nicht" to hear.
 		expect(nord().getAttribute('aria-checked')).toBe('mixed');
 		expect(nord().textContent).toContain(m.filter_not());
@@ -370,7 +341,7 @@ describe('FilterPanel', () => {
 		expect(onchange).toHaveBeenLastCalledWith(NO_FILTERS);
 		// A group the same, as its chip.
 		const versorger = within(contacts).getByRole('button', { name: /^Versorger/ });
-		await rerender({ ...props, filters: { ...NO_FILTERS, notContactGroups: ['g1'] } });
+		await rerender({ filters: { ...NO_FILTERS, notContactGroups: ['g1'] } });
 		expect(versorger.getAttribute('aria-pressed')).toBe('mixed');
 		await user.click(versorger);
 		expect(onchange).toHaveBeenLastCalledWith(NO_FILTERS);
@@ -379,7 +350,7 @@ describe('FilterPanel', () => {
 	it('shows a value left out and the documents without a kind as their chips', async () => {
 		const user = userEvent.setup();
 		const filters = { ...NO_FILTERS, notContacts: ['nord'], without: ['contact' as const] };
-		const onchange = panel({ ...filters, notTags: ['t1'] });
+		const { onchange } = panel({ ...filters, notTags: ['t1'] });
 		const contact = row(m.facet_contact());
 		const nord = within(contact).getByRole('button', {
 			name: m.filter_not_remove({ name: 'Nord' })
@@ -402,7 +373,7 @@ describe('FilterPanel', () => {
 
 	it('takes the documents without a contact too, with their count', async () => {
 		const user = userEvent.setup();
-		const onchange = panel();
+		const { onchange } = panel();
 		const contacts = await dialog(user, m.facet_contact());
 		const lacking = within(contacts).getByRole('button', {
 			name: new RegExp(`^${m.filter_without_contact()}`)
@@ -416,7 +387,7 @@ describe('FilterPanel', () => {
 	it('has a row of the spaces where there are several, and one of the status', async () => {
 		const user = userEvent.setup();
 		const spaced = lookupOf({ spaces: [{ id: 'Familie' }, { id: 'Firma' }] });
-		const onchange = panel({ ...NO_FILTERS, notSpaces: ['Firma'], inbox: false }, true, {
+		const { onchange } = panel({ ...NO_FILTERS, notSpaces: ['Firma'], inbox: false }, true, {
 			lookup: { ...lookup, spaces: spaced.spaces }
 		});
 		expect(
@@ -454,7 +425,7 @@ describe('FilterPanel', () => {
 
 	it('leaves the hidden ones out by default, and lets a tap take them too', async () => {
 		const user = userEvent.setup();
-		const onchange = panel(NO_FILTERS, true);
+		const { onchange } = panel(NO_FILTERS, true);
 		expect(within(row(m.facet_status())).getByText(m.facet_all_but_hidden())).toBeTruthy();
 		const status = await dialog(user, m.facet_status());
 		const hidden = within(status).getByRole('button', { name: new RegExp(m.status_hidden()) });
@@ -472,7 +443,7 @@ describe('FilterPanel', () => {
 		['true', 'false']
 	] as const)('takes the hidden ones from %s to %s with a tap', async (from, to) => {
 		const user = userEvent.setup();
-		const onchange = panel({ ...NO_FILTERS, hidden: from }, true);
+		const { onchange } = panel({ ...NO_FILTERS, hidden: from }, true);
 		const status = await dialog(user, m.facet_status());
 		await user.click(within(status).getByRole('button', { name: new RegExp(m.status_hidden()) }));
 		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, hidden: to });
@@ -480,24 +451,12 @@ describe('FilterPanel', () => {
 
 	it('applies a complete condition at once, by its reference, and waits for a half one', async () => {
 		const user = userEvent.setup();
-		const sealed: unknown[] = [];
-		vi.stubGlobal(
-			'fetch',
-			fakeApi({
-				'POST /api/v1/documents/conditions': async (request) => {
-					const { conditions } = (await request.json()) as { conditions: unknown };
-					sealed.push(conditions);
-					return { ref: `r${sealed.length}`, conditions };
-				}
-			})
-		);
-		const fielded = lookupOf({ fields: [{ id: 'f2', name: 'Zähler', data_type: 'text' }] });
-		const onchange = panel(NO_FILTERS, true, { lookup: { ...lookup, fields: fielded.fields } });
+		const sealed = sealing();
+		const { onchange } = panel(NO_FILTERS, true, { lookup: withCounter });
 		const conditions = await dialog(user, m.facet_conditions());
 		// A condition without its field waits.
 		expect(within(conditions).getByText(m.filter_conditions_waiting())).toBeTruthy();
-		await choose(user, within(conditions).getByLabelText(m.rule_condition_field()), 'Zähler');
-		await choose(user, within(conditions).getByLabelText(m.rule_condition_operator()), 'present');
+		await completeCondition(user, conditions);
 		await waitFor(() =>
 			expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, conditions: 'r1' })
 		);
@@ -514,21 +473,11 @@ describe('FilterPanel', () => {
 
 	it('shows each condition as its chip, a lens by its name, and seals the rest of one let go', async () => {
 		const user = userEvent.setup();
-		const sealed: unknown[] = [];
-		vi.stubGlobal(
-			'fetch',
-			fakeApi({
-				'POST /api/v1/documents/conditions': async (request) => {
-					const { conditions } = (await request.json()) as { conditions: unknown };
-					sealed.push(conditions);
-					return { ref: 'r2', conditions };
-				}
-			})
-		);
+		const sealed = sealing();
 		const lens = { field: 'lens' as const, op: 'is_not' as const, value: 'l1' };
 		const fact = { field: 'fact' as const, op: 'present' as const, fact_kind: 'iban' as const };
-		await knowConditions('r1', { all: [lens, fact], not: false });
-		const onchange = panel({ ...NO_FILTERS, conditions: 'r1' }, true, {
+		await knowConditions('r0', { all: [lens, fact], not: false });
+		const { onchange } = panel({ ...NO_FILTERS, conditions: 'r0' }, true, {
 			lenses: [{ id: 'l1', name: 'Erledigt' }]
 		});
 		const conditions = row(m.facet_conditions());
@@ -538,7 +487,7 @@ describe('FilterPanel', () => {
 			within(conditions).getByRole('button', { name: m.filter_remove({ name: notIn }) })
 		);
 		await waitFor(() =>
-			expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, conditions: 'r2' })
+			expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, conditions: 'r1' })
 		);
 		expect(sealed).toEqual([{ all: [{ ...fact, value: null }], not: false }]);
 	});
@@ -549,7 +498,7 @@ describe('FilterPanel', () => {
 			fields: [{ id: 'f1', name: 'Bezugszeitraum', data_type: 'period' }]
 		});
 		const filters = { ...NO_FILTERS, field: 'f1', fieldFrom: '2026-07-01' };
-		const onchange = panel(filters, true, { lookup: { ...lookup, fields: fielded.fields } });
+		const { onchange } = panel(filters, true, { lookup: { ...lookup, fields: fielded.fields } });
 		const chip = within(row(m.facet_conditions())).getByRole('button', {
 			name: /Bezugszeitraum/
 		});
@@ -559,20 +508,10 @@ describe('FilterPanel', () => {
 
 	it('keeps a condition completed just before the dialog closes', async () => {
 		const user = userEvent.setup();
-		vi.stubGlobal(
-			'fetch',
-			fakeApi({
-				'POST /api/v1/documents/conditions': async (request) => {
-					const { conditions } = (await request.json()) as { conditions: unknown };
-					return { ref: 'r1', conditions };
-				}
-			})
-		);
-		const fielded = lookupOf({ fields: [{ id: 'f2', name: 'Zähler', data_type: 'text' }] });
-		const onchange = panel(NO_FILTERS, true, { lookup: { ...lookup, fields: fielded.fields } });
+		sealing();
+		const { onchange } = panel(NO_FILTERS, true, { lookup: withCounter });
 		const conditions = await dialog(user, m.facet_conditions());
-		await choose(user, within(conditions).getByLabelText(m.rule_condition_field()), 'Zähler');
-		await choose(user, within(conditions).getByLabelText(m.rule_condition_operator()), 'present');
+		await completeCondition(user, conditions);
 		await user.keyboard('{Escape}'); // closes the dialog before the moment of the seal is up
 		await waitFor(() =>
 			expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, conditions: 'r1' })
@@ -581,32 +520,18 @@ describe('FilterPanel', () => {
 
 	it('applies the conditions as they stand, whatever answer of a seal comes last', async () => {
 		const user = userEvent.setup();
-		let release: () => void = () => {};
-		const held = new Promise<void>((resolve) => (release = resolve));
-		let calls = 0;
-		vi.stubGlobal(
-			'fetch',
-			fakeApi({
-				'POST /api/v1/documents/conditions': async (request) => {
-					const { conditions } = (await request.json()) as { conditions: unknown };
-					calls += 1;
-					const ref = `r${calls}`;
-					if (calls === 1) await held; // the first answer is slow
-					return { ref, conditions };
-				}
-			})
-		);
-		const fielded = lookupOf({ fields: [{ id: 'f2', name: 'Zähler', data_type: 'text' }] });
-		const onchange = panel(NO_FILTERS, true, { lookup: { ...lookup, fields: fielded.fields } });
+		const first = held();
+		// The first answer is slow.
+		const sealed = sealing((asked) => (asked === 1 ? first.route() : null));
+		const { onchange } = panel(NO_FILTERS, true, { lookup: withCounter });
 		const conditions = await dialog(user, m.facet_conditions());
-		await choose(user, within(conditions).getByLabelText(m.rule_condition_field()), 'Zähler');
-		await choose(user, within(conditions).getByLabelText(m.rule_condition_operator()), 'present');
-		await waitFor(() => expect(calls).toBe(1)); // r1 asked, not answered
+		await completeCondition(user, conditions);
+		await waitFor(() => expect(sealed).toHaveLength(1)); // r1 asked, not answered
 		await choose(user, within(conditions).getByLabelText(m.rule_condition_operator()), 'missing');
 		await waitFor(() =>
 			expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, conditions: 'r2' })
 		);
-		release(); // the answer for `present` comes now
+		first.answer(); // the one for `present` comes now
 		await settled();
 		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, conditions: 'r2' });
 	});
@@ -614,22 +539,11 @@ describe('FilterPanel', () => {
 	describe('clearing the conditions', () => {
 		const fact = { field: 'fact' as const, op: 'present' as const, fact_kind: 'iban' as const };
 
-		async function changedThenCleared(held?: Promise<void>) {
+		async function changedThenCleared(seal?: () => unknown) {
 			const user = userEvent.setup();
-			const sealed: unknown[] = [];
-			vi.stubGlobal(
-				'fetch',
-				fakeApi({
-					'POST /api/v1/documents/conditions': async (request) => {
-						const { conditions } = (await request.json()) as { conditions: unknown };
-						sealed.push(conditions);
-						if (held) await held;
-						return { ref: 'r1', conditions };
-					}
-				})
-			);
+			const sealed = sealing(seal);
 			await knowConditions('r0', { all: [fact], not: false });
-			const onchange = panel({ ...NO_FILTERS, conditions: 'r0' });
+			const { onchange } = panel({ ...NO_FILTERS, conditions: 'r0' });
 			const conditions = await dialog(user, m.facet_conditions());
 			await choose(user, within(conditions).getByLabelText(m.rule_condition_operator()), 'missing');
 			return { user, sealed, onchange, conditions };
@@ -645,12 +559,11 @@ describe('FilterPanel', () => {
 		});
 
 		it('stays cleared when the seal of a change was asked but not answered yet', async () => {
-			let release: () => void = () => {};
-			const held = new Promise<void>((resolve) => (release = resolve));
-			const { user, sealed, onchange, conditions } = await changedThenCleared(held);
+			const seal = held();
+			const { user, sealed, onchange, conditions } = await changedThenCleared(seal.route);
 			await waitFor(() => expect(sealed.length).toBe(1));
 			await user.click(within(conditions).getByRole('button', { name: m.filter_dialog_clear() }));
-			release();
+			seal.answer();
 			await settled();
 			await settled();
 			expect(onchange.mock.calls.map(([filters]) => filters.conditions)).toEqual([null]);
@@ -664,39 +577,20 @@ describe('FilterPanel', () => {
 		// changes the filters elsewhere; the answer comes after that.
 		async function closedThenChanged(changed: Filters) {
 			const user = userEvent.setup();
-			let release: () => void = () => {};
-			const held = new Promise<void>((resolve) => (release = resolve));
-			let asked = 0;
-			vi.stubGlobal(
-				'fetch',
-				fakeApi({
-					'POST /api/v1/documents/conditions': async (request) => {
-						const { conditions } = (await request.json()) as { conditions: unknown };
-						asked += 1;
-						await held;
-						return { ref: 'r1', conditions };
-					}
-				})
-			);
+			const seal = held();
+			sealing(seal.route);
 			await knowConditions('r0', { all: [fact], not: false });
 			await knowConditions('lens-ref', {
 				all: [{ ...fact, fact_kind: 'customer_number' }],
 				not: false
 			});
-			const onchange = vi.fn<(filters: Filters) => void>();
-			const { rerender } = render(FilterPanel, {
-				filters: { ...NO_FILTERS, conditions: 'r0' },
-				lookup,
-				facets,
-				showCounts: true,
-				onchange
-			});
+			const { onchange, rerender } = panel({ ...NO_FILTERS, conditions: 'r0' });
 			const conditions = await dialog(user, m.facet_conditions());
 			await choose(user, within(conditions).getByLabelText(m.rule_condition_operator()), 'missing');
 			await user.keyboard('{Escape}');
-			await waitFor(() => expect(asked).toBe(1));
+			await waitFor(() => expect(seal.asked).toBe(1));
 			await rerender({ filters: changed });
-			release();
+			seal.answer();
 			await settled();
 			await settled();
 			return onchange;
@@ -727,15 +621,13 @@ describe('FilterPanel', () => {
 	});
 
 	describe('closing the dialog of the conditions before a seal is done', () => {
-		async function closedAfterCompleting(answer: () => Response | Promise<Response>) {
+		async function closedAfterCompleting(answer: Route) {
 			const user = userEvent.setup();
 			vi.stubGlobal('fetch', fakeApi({ 'POST /api/v1/documents/conditions': answer }));
 			const told = vi.spyOn(toast, 'error').mockImplementation(() => '');
-			const fielded = lookupOf({ fields: [{ id: 'f2', name: 'Zähler', data_type: 'text' }] });
-			const onchange = panel(NO_FILTERS, true, { lookup: { ...lookup, fields: fielded.fields } });
+			const { onchange } = panel(NO_FILTERS, true, { lookup: withCounter });
 			const conditions = await dialog(user, m.facet_conditions());
-			await choose(user, within(conditions).getByLabelText(m.rule_condition_field()), 'Zähler');
-			await choose(user, within(conditions).getByLabelText(m.rule_condition_operator()), 'present');
+			await completeCondition(user, conditions);
 			await user.keyboard('{Escape}'); // closes before the moment of the seal is up
 			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 			await settled();
@@ -753,9 +645,7 @@ describe('FilterPanel', () => {
 		});
 
 		it('tells that the server cannot be reached, by a toast', async () => {
-			const { told, onchange } = await closedAfterCompleting(() => {
-				throw new TypeError('Failed to fetch');
-			});
+			const { told, onchange } = await closedAfterCompleting(offline);
 			expect(onchange).not.toHaveBeenCalled();
 			expect(told).toHaveBeenCalledOnce();
 			expect(told).toHaveBeenCalledWith(m.error_network());

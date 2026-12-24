@@ -7,6 +7,7 @@
  */
 import { matchesAllWords } from '#lib/picking.ts';
 import type { Tag, TagScope } from '#lib/masterdata.svelte.ts';
+import type { TagLook } from '#lib/tag-scopes.ts';
 
 export const SEPARATOR = ' › ';
 
@@ -145,4 +146,20 @@ export function above(tags: readonly TagLike[], ids: readonly string[]): Set<str
 		}
 	}
 	return found;
+}
+
+/** The chips a document shows, as its row and its card draw them: its topic first, then its tags,
+ * then the groups of its contact and type (`groupIds`), each once and only where it is shown. */
+export function documentChips(
+	tags: readonly Tag[],
+	document: { tag_ids: readonly string[]; topic_id?: string | null },
+	groupIds: readonly string[] = []
+): { tag: Tag; look: TagLook }[] {
+	const look = (kind: TagLook, ids: readonly string[]) =>
+		shownChips(tags, ids).map((tag) => ({ tag, look: kind }));
+	return [
+		...look('topic', document.topic_id ? [document.topic_id] : []),
+		...look('tag', document.tag_ids),
+		...look('group', groupIds)
+	];
 }

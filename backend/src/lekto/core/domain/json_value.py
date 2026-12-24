@@ -7,9 +7,12 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-domain.md`.
 
 import json
 import math
+from collections.abc import Collection, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
+from enum import StrEnum
 from typing import Any, TypeGuard
 from uuid import UUID
 
@@ -38,6 +41,12 @@ def loads(text: str | bytes, *, inexact_as_text: bool = False) -> Any:
         return json.loads(text, parse_constant=_not_finite, parse_float=number)
     except RecursionError:
         raise ValueError("the JSON is nested too deeply") from None
+
+
+def compact_json(value: object) -> str:
+    """`value` as JSON without spaces, every character as it is; ValueError for a number that is
+    not finite."""
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
 
 
 MAX_OBJECTS = 100
@@ -196,6 +205,15 @@ def as_uuid(value: JsonValue) -> UUID | None:
         return None
 
 
+@contextmanager
+def at_place(place: str) -> Iterator[None]:
+    """Prefix the message of a ValidationError with `place`."""
+    try:
+        yield
+    except ValidationError as error:
+        raise ValidationError(f"{place}: {error}") from None
+
+
 def require_object(value: JsonValue, where: str) -> JsonObject:
     found = as_object(value)
     if found is None:
@@ -215,3 +233,57 @@ def require_uuid(value: JsonValue, where: str) -> UUID:
     if found is None:
         raise ValidationError(f"{where}: {value!r} is no id")
     return found
+
+
+def optional_uuid(value: JsonValue, where: str) -> UUID | None:
+    return None if value is None else require_uuid(value, where)
+
+
+def require_text(value: JsonValue, where: str) -> str:
+    found = as_text(value)
+    if found is None:
+        raise ValidationError(f"{where}: expected text")
+    return found
+
+
+def require_bool(value: JsonValue, where: str) -> bool:
+    found = as_bool(value)
+    if found is None:
+        raise ValidationError(f"{where}: expected true or false")
+    return found
+
+
+def require_int(value: JsonValue, where: str) -> int:
+    found = as_int(value)
+    if found is None:
+        raise ValidationError(f"{where}: expected a whole number")
+    return found
+
+
+def require_list(value: JsonValue, where: str) -> list[JsonValue]:
+    if not isinstance(value, list):
+        raise ValidationError(f"{where}: expected a list")
+    return value
+
+
+def require_texts(value: JsonValue, where: str) -> tuple[str, ...]:
+    found = as_texts(value)
+    if not isinstance(value, list) or len(found) != len(value):
+        raise ValidationError(f"{where}: expected a list of texts")
+    return found
+
+
+def require_member[E: StrEnum](kind: type[E], value: JsonValue, where: str) -> E:
+    """The member of `kind` that `value` names."""
+    try:
+        return kind(str(value))
+    except ValueError:
+        allowed = ", ".join(item.value for item in kind)
+        raise ValidationError(f"{where}: one of {allowed}, not {value!r}") from None
+
+
+def require_known(value: Mapping[str, JsonValue], keys: Collection[str], where: str) -> None:
+    """No key of an object is another than `keys`."""
+    unknown = sorted(set(value) - set(keys))
+    if unknown:
+        raise ValidationError(f"{where}: unknown key '{unknown[0]}'")

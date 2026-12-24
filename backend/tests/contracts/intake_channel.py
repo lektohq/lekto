@@ -12,20 +12,18 @@ from typing import Any
 import pytest
 
 from lekto.core.domain.errors import ConcurrencyError, ConflictError, NotFoundError
-from lekto.core.domain.folder_intake import FolderOrigin, FolderOutcome
+from lekto.core.domain.folder_intake import FolderOutcome
 from lekto.core.domain.folder_rules import FolderRuleChanges
 from lekto.core.domain.ids import (
     DocumentId,
-    FolderRecordId,
     FolderRuleId,
-    MailRecordId,
     MailRuleId,
     UserId,
     new_id,
 )
 from lekto.core.domain.intake_folders import IntakeFolderChanges
 from lekto.core.domain.mail import MailboxChanges
-from lekto.core.domain.mail_intake import MailOrigin, MailOutcome, OriginRole
+from lekto.core.domain.mail_intake import MailOutcome
 from lekto.core.domain.mail_rules import MailRule, MailRuleChanges
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from tests import builders
@@ -318,21 +316,8 @@ class MailIntakeChannelContract(IntakeChannelSuite):
         return MailRuleId(new_id())
 
     def an_origin(self, document: DocumentId, channel: Any) -> Any:
-        return MailOrigin(
-            document_id=document,
-            record_id=MailRecordId(new_id()),
-            mailbox_id=channel.id,
-            mailbox=channel.name,
-            rule="Strom",
-            role=OriginRole.COVER,
-            letter=0,
-            message_id=None,
-            sender=(),
-            to=(),
-            cc=(),
-            subject="Rechnung",
-            sent_at=None,
-            arrived_at=NOW,
+        return builders.mail_origin(
+            document, mailbox_id=channel.id, mailbox=channel.name, rule="Strom"
         )
 
     def outcome(self, value: str) -> Any:
@@ -383,14 +368,12 @@ class FolderIntakeChannelContract(IntakeChannelSuite):
         return FolderRuleId(new_id())
 
     def an_origin(self, document: DocumentId, channel: Any) -> Any:
-        return FolderOrigin(
-            document_id=document,
-            record_id=FolderRecordId(new_id()),
+        return builders.folder_origin(
+            document,
             folder_id=channel.id,
             folder=channel.name,
             rule="Post",
             path="kunden/a/post/brief.pdf",
-            read_at=NOW,
         )
 
     def outcome(self, value: str) -> Any:

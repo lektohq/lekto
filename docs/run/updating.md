@@ -22,9 +22,9 @@ With the examples of `docker/`, take the files of the release you update to in p
 copies (`git pull`, keeping your own changes) before `docker compose up -d`. They pass the values
 of `.env` on under the names of that release: a value `.env` keeps under an earlier name is not
 passed on, and nothing says so. Rename such variables in `.env` as `.env.example` names them
-now. After 0.20.2 these three got new names:
+now. What happens without these three:
 
-| In `.env` now | Without it |
+| In `.env` | Without it |
 | --- | --- |
 | `LEKTO_UI_SHORTCUT_URL` | the web UI offers no shortcut |
 | `LEKTO_STORAGE_S3_ACCESS_KEY_ID` | `compose.s3.yml` stops: "set … in .env" |

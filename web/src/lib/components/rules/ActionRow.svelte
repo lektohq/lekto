@@ -8,7 +8,7 @@
 	import ValueInput from '#lib/components/rules/ValueInput.svelte';
 	import TemplateInput from '#lib/components/templates/TemplateInput.svelte';
 	import * as Field from '#lib/components/ui/field/index.ts';
-	import { spaceLabel, userChoice, type Lookup } from '#lib/masterdata.svelte.ts';
+	import { spaceLabel, userChoice, userChoices, type Lookup } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ACTION_LABELS } from '#lib/rules/describe.ts';
 	import ConditionGroup, { type RowMoves } from '#lib/components/rules/ConditionGroup.svelte';
@@ -55,6 +55,7 @@
 		targets,
 		spaceId = null,
 		error,
+		missing = null,
 		model = null,
 		sample = null,
 		errors = {},
@@ -71,6 +72,8 @@
 		targets: readonly { value: string; label: string }[];
 		spaceId?: string | null;
 		error?: string;
+		/** The kind of what the API did not find, if that is the error. */
+		missing?: string | null;
 		model?: RuleModel | null;
 		sample?: DateSample | null;
 		errors?: Record<string, string>;
@@ -87,9 +90,7 @@
 	const invalid = $derived(Boolean(error));
 	// The API refusing a person of a notification (deleted or deactivated since, or not visible)
 	// is the one problem of the persons it has not found itself.
-	const personRefused = $derived(
-		error === m.rule_error_missing() || error === m.rule_error_deactivated()
-	);
+	const personRefused = $derived(invalid && missing === 'user');
 	// A problem of the persons of a notification: none chosen, more than the limit, or one refused.
 	const personsWrong = $derived(
 		action.type === 'notify' &&
@@ -175,9 +176,7 @@
 			? space.members
 					.filter((member) => member.active)
 					.map((member) => ({ value: member.user_id, label: userChoice(member) }))
-			: lookup.users
-					.filter((user) => user.active)
-					.map((user) => ({ value: user.id, label: userChoice(user) }))
+			: userChoices(lookup.users)
 	);
 	const chosenBefore = $derived.by(() => {
 		if (action.type !== 'notify') return [];

@@ -1,10 +1,10 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-rules.md`.
 	import { untrack } from 'svelte';
-	import { api } from '#lib/api/client.ts';
-	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
+	import { coalesced } from '#lib/coalesce.ts';
 	import CodeEditor from '#lib/components/templates/CodeEditor.svelte';
+	import PreviewLine from '#lib/components/templates/PreviewLine.svelte';
 	import ReferencePicker, {
 		type Reference
 	} from '#lib/components/templates/ReferencePicker.svelte';
@@ -17,13 +17,11 @@
 	import { fieldTypeLabel } from '#lib/fields.ts';
 	import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { dateBaseLabel } from '#lib/rules/describe.ts';
 	import { dateToApi, type DateNode, type DateSample } from '#lib/rules/model.ts';
-	import { previewError } from '#lib/templates/preview.ts';
+	import { previewError, askPreview } from '#lib/templates/preview.ts';
 	import type { EditorHandle } from '#lib/templates/codemirror.ts';
 	import { TEMPLATES_GUIDE } from '#lib/templates/guide.ts';
 	import { filterChipsFor, insertFilter, insertValue } from '#lib/templates/liquid.ts';
-	import { targetParams } from '#lib/templates/preview.ts';
 	import ComputedBadge from '#lib/components/ComputedBadge.svelte';
 	import {
 		factNames,
@@ -135,24 +133,17 @@
 	$effect(() => {
 		if (!open) return;
 		const template = draft;
-		const document = reference?.id ?? null;
-		const kind = documentType ?? null;
-		const field = target;
-		const trigger = date ? dateToApi(date) : null;
+		const question = {
+			template,
+			purpose,
+			documentType,
+			target,
+			date: date ? dateToApi(date) : null,
+			document: reference?.id ?? null
+		};
 		const current = previewed();
-		const timer = setTimeout(() => {
-			void unwrap(
-				api.POST('/api/v1/templates/preview', {
-					body: {
-						template,
-						document_id: document,
-						document_type_id: kind,
-						purpose,
-						...targetParams(field),
-						...(trigger ? { date: trigger } : {})
-					}
-				})
-			).then(
+		const ask = coalesced(() => {
+			askPreview(question).then(
 				(found) => {
 					if (current()) preview = found;
 				},
@@ -160,8 +151,9 @@
 					if (current()) preview = null;
 				}
 			);
-		}, 300);
-		return () => clearTimeout(timer);
+		});
+		ask();
+		return ask.cancel;
 	});
 
 	const chips = $derived(filterChipsFor(purpose));
@@ -376,37 +368,32 @@
 					<span class="text-destructive">{previewError(preview)}</span>
 				{:else if !reference}
 					<span class="text-muted-foreground">{m.template_preview_none()}</span>
-				{:else if preview?.undated && date}
-					<span class="text-muted-foreground">
-						{m.template_undated({ title: reference.title, base: dateBaseLabel(date, { fields }) })}
-					</span>
-				{:else if preview?.missing}
-					<span class="text-muted-foreground">
-						{m.template_missing({ title: reference.title, value: preview.missing })}
-					</span>
-				{:else if preview?.rendered !== undefined && preview?.rendered !== null}
-					<span class="text-muted-foreground">
-						{m.template_preview({ title: reference.title })}
-					</span>
-					{#if purpose === 'webhook'}
-						<pre
-							class="mt-1 max-h-48 overflow-auto rounded-lg border bg-secondary p-2 font-mono text-xs whitespace-pre-wrap">{preview.rendered}</pre>
-					{:else}
-						<span class="font-medium">{preview.rendered}</span>
-					{/if}
-					{#if target && target.data_type !== 'text' && preview.rendered !== ''}
-						<!-- What the field gets: the rendered text read as its type has it. -->
-						{#if preview.unreadable}
-							<span class="block text-destructive">
-								{m.template_unreadable({ type: fieldTypeLabel(target.data_type) })}
-							</span>
-						{:else if preview.read !== null && preview.read !== undefined}
-							<span class="block text-muted-foreground">
-								{m.template_read({ type: fieldTypeLabel(target.data_type) })}
-								<span class="font-medium text-foreground">{fieldText(preview.read, target)}</span>
-							</span>
-						{/if}
-					{/if}
+				{:else if preview}
+					<PreviewLine {preview} title={reference.title} {date} {fields}>
+						{#snippet children(rendered)}
+							{#if purpose === 'webhook'}
+								<pre
+									class="mt-1 max-h-48 overflow-auto rounded-lg border bg-secondary p-2 font-mono text-xs whitespace-pre-wrap">{rendered}</pre>
+							{:else}
+								<span class="font-medium">{rendered}</span>
+							{/if}
+							{#if target && target.data_type !== 'text' && rendered !== ''}
+								<!-- What the field gets: the rendered text read as its type has it. -->
+								{#if preview?.unreadable}
+									<span class="block text-destructive">
+										{m.template_unreadable({ type: fieldTypeLabel(target.data_type) })}
+									</span>
+								{:else if preview?.read !== null && preview?.read !== undefined}
+									<span class="block text-muted-foreground">
+										{m.template_read({ type: fieldTypeLabel(target.data_type) })}
+										<span class="font-medium text-foreground">
+											{fieldText(preview.read, target)}
+										</span>
+									</span>
+								{/if}
+							{/if}
+						{/snippet}
+					</PreviewLine>
 				{/if}
 			</div>
 			<div class="flex justify-end gap-2">

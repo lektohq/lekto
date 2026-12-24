@@ -1,11 +1,10 @@
 """The classifier's status (every user) and training on request (admins), 503 without a
 classifier."""
 
-from dataclasses import replace
+from dataclasses import asdict, replace
 
 from lekto.adapters.inbound.rest import PREFIX
 from lekto.core.domain.documents import DocumentChanges
-from lekto.core.domain.master_data import Contact
 from lekto.core.services.objects import text_key
 from tests import builders
 from tests.api import auth
@@ -19,30 +18,28 @@ async def test_status_and_training(api: Api) -> None:
     assert (await api.client.get(f"{PREFIX}/classifier", headers=auth(admin))).json() == (
         response.json()
     )
+    policy = builders.CLASSIFIER
     assert response.json() == {
         "model": None,
         "confirmed": 0,
         "since": 0,
-        "min_examples": 20,
-        "retrain_after": 25,
-        "thresholds": {
-            "contact": 0.65,
-            "document_type": 0.65,
-            "topic": 0.65,
-            "space": 0.8,
-            "tags": 0.8,
-        },
+        "min_examples": policy.min_examples,
+        "retrain_after": policy.retrain_after,
+        "thresholds": asdict(policy.thresholds),
     }
     train = f"{PREFIX}/classifier/train"
     assert (await api.client.post(train, headers=auth(user))).status_code == 403
     too_few = await api.client.post(train, headers=auth(admin))
     assert too_few.status_code == 409
-    assert too_few.json()["detail"] == "0 confirmed documents or decided spaces; training needs 20"
+    assert too_few.json()["detail"] == (
+        f"0 confirmed documents or decided spaces; training needs {policy.min_examples}"
+    )
 
 
 async def test_without_a_classifier_the_endpoints_answer_503(api: Api) -> None:
     admin = await api.admin()
-    api.app.state.context = replace(api.app.state.context, classifier=None)
+    context = api.app.state.context
+    api.app.state.context = replace(context, services=replace(context.services, classifier=None))
     for response in (
         await api.client.get(f"{PREFIX}/classifier", headers=auth(admin)),
         await api.client.post(f"{PREFIX}/classifier/train", headers=auth(admin)),
@@ -57,7 +54,7 @@ async def test_the_status_of_a_trained_model(api: Api) -> None:
     admin, owner = await api.admin(), await api.user()
     async with api.container.unit_of_work() as uow:
         space = await uow.spaces.get_personal(owner.id)
-        contacts = [Contact.create(name=name, now=builders.NOW) for name in ("Bank", "Werk")]
+        contacts = [builders.contact(name) for name in ("Bank", "Werk")]
         for contact in contacts:
             await uow.contacts.add(contact)
         for number in range(4):

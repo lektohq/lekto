@@ -33,10 +33,11 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import StrEnum
+from typing import NamedTuple
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from lekto.core.domain.addresses import is_public, literal
+from lekto.core.domain.addresses import is_localhost, is_public, literal
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.events import DOCUMENT_EVENT_TYPES
 from lekto.core.domain.ids import (
@@ -48,7 +49,8 @@ from lekto.core.domain.ids import (
     WebhookId,
     new_id,
 )
-from lekto.core.domain.json_value import JsonObject, loads
+from lekto.core.domain.json_value import JsonObject, compact_json, loads
+from lekto.core.domain.pipeline import Node
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.tasks import DEFAULT_TIMEOUT, TaskKind, validate_timeout
 from lekto.core.domain.validation import (
@@ -100,6 +102,19 @@ class ModelCallKind(StrEnum):
 
     PROPOSE = "propose"  # the language model's proposal (`signal_llm`)
     EXTRACT = "extract"  # the values of fields the proposal did not give (`fields`)
+
+
+class ModelCall(NamedTuple):
+    """What a task of a model call stands for: the call a webhook took over, for which node."""
+
+    kind: ModelCallKind
+    node: Node
+
+
+MODEL_CALLS: Mapping[TaskKind, ModelCall] = {
+    TaskKind.PROPOSE: ModelCall(ModelCallKind.PROPOSE, Node.SIGNAL_LLM),
+    TaskKind.EXTRACT: ModelCall(ModelCallKind.EXTRACT, Node.FIELDS),
+}
 
 
 @dataclass(frozen=True)
@@ -180,7 +195,7 @@ def names_private_address(url: str) -> bool:
     """Whether `url` names a target that is not public by its host alone: `localhost` or an
     address that is not public. A name is known only when it is resolved, before sending."""
     host = (urlsplit(url).hostname or "").rstrip(".")
-    if host == "localhost" or host.endswith(".localhost"):
+    if is_localhost(host):
         return True
     address = literal(host)
     return address is not None and not is_public(address)
@@ -236,7 +251,7 @@ def header_values(pairs: Sequence[tuple[str, str]]) -> dict[str, str]:
 
 def headers_to_bytes(headers: Mapping[str, str]) -> bytes:
     """The header values as they are encrypted: a JSON object, name to value."""
-    return json.dumps(dict(headers), separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    return compact_json(dict(headers)).encode("utf-8")
 
 
 def headers_from_bytes(data: bytes) -> dict[str, str]:
@@ -333,7 +348,7 @@ def event_body(
         payload["document"] = document
         if steps is not None:
             payload["steps"] = steps
-    return json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    return compact_json(payload).encode("utf-8")
 
 
 def validate_open_tasks(value: int) -> int:

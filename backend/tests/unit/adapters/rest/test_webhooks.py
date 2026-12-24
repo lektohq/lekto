@@ -7,10 +7,16 @@ from lekto.adapters.inbound.rest import PREFIX
 from lekto.adapters.outbound.memory import FakeWebhookSender
 from lekto.core.domain.identity import TokenScope
 from lekto.core.domain.ids import DocumentId, EventId, WebhookId, new_id
-from lekto.core.domain.rights import Actor
 from lekto.core.domain.users import Role
-from lekto.core.domain.webhooks import DeliveryOutcome, WebhookDelivery
-from tests.api import auth, bearer
+from lekto.core.domain.webhooks import (
+    DEFAULT_OPEN_TASKS,
+    MAX_OPEN_TASKS,
+    DeliveryOutcome,
+    WebhookDelivery,
+)
+from lekto.core.services.webhooks.policy import TEST_REQUESTS, TEST_WINDOW
+from tests import builders
+from tests.api import auth
 from tests.builders import RETENTION
 from tests.unit.adapters.rest.support import Api, post
 
@@ -25,7 +31,7 @@ async def test_a_webhook_is_created_changed_switched_off_and_deleted(api: Api) -
     user = await api.user()
     created = await post(api, "/webhooks", BODY, auth(user))
     assert created["secret"].startswith("whsec_")
-    assert created["max_open_tasks"] == 4
+    assert created["max_open_tasks"] == DEFAULT_OPEN_TASKS
     assert created["active"] is True and created["event_types"] == [
         "document.filed",
         "document.lane_changed",
@@ -50,7 +56,8 @@ async def test_a_webhook_is_created_changed_switched_off_and_deleted(api: Api) -
         False,
     )
     assert changed.json()["max_open_tasks"] == 8
-    too_many = await api.client.patch(url, json={"max_open_tasks": 65}, headers=auth(user))
+    beyond = {"max_open_tasks": MAX_OPEN_TASKS + 1}
+    too_many = await api.client.patch(url, json=beyond, headers=auth(user))
     assert too_many.status_code == 422
     assert (await api.client.delete(url, headers=auth(user))).status_code == 204
     assert (await api.client.get(url, headers=auth(user))).status_code == 404
@@ -206,8 +213,7 @@ async def test_users_see_only_their_webhooks_and_admins_all(api: Api) -> None:
 async def test_a_read_token_reads_but_changes_nothing(api: Api) -> None:
     user = await api.user()
     created = await post(api, "/webhooks", BODY, auth(user))
-    _, token = await api.services.auth.create_api_token(Actor(user.id), "reader", TokenScope.READ)
-    headers = bearer(token)
+    headers = await api.token(user, scope=TokenScope.READ)
     url = f"{PREFIX}/webhooks"
     assert (await api.client.get(url, headers=headers)).status_code == 200
     assert (await api.client.get(f"{url}/{created['id']}", headers=headers)).status_code == 200
@@ -227,7 +233,7 @@ async def test_a_read_token_reads_but_changes_nothing(api: Api) -> None:
 async def test_webhooks_need_authentication_and_the_limit_is_a_409(api: Api) -> None:
     assert (await api.client.get(f"{PREFIX}/webhooks")).status_code == 401
     user = await api.user()
-    for _ in range(20):
+    for _ in range(builders.WEBHOOKS.per_user):
         await post(api, "/webhooks", BODY, auth(user))
     response = await api.client.post(f"{PREFIX}/webhooks", json=BODY, headers=auth(user))
     assert response.status_code == 409
@@ -342,8 +348,8 @@ async def test_a_test_request_is_sent_and_logged(api: Api) -> None:
     assert [item["id"] for item in listed.json()["items"]] == [row["id"]]
 
     assert (await api.client.post(url, headers=auth(other))).status_code == 404
-    _, token = await api.services.auth.create_api_token(Actor(user.id), "reader", TokenScope.READ)
-    assert (await api.client.post(url, headers=bearer(token))).status_code == 403
+    token = await api.token(user, scope=TokenScope.READ)
+    assert (await api.client.post(url, headers=token)).status_code == 403
     assert (await api.client.post(url)).status_code == 401
     assert len(sender.requests) == 1
     assert (await api.client.post(url, headers=auth(admin))).status_code == 200
@@ -354,15 +360,19 @@ async def test_test_requests_answer_429_beyond_the_limit(api: Api) -> None:
     user = await api.user()
     created = await post(api, "/webhooks", BODY, auth(user))
     url = f"{PREFIX}/webhooks/{created['id']}/test"
-    for _ in range(10):
+    allowed, seconds = TEST_REQUESTS, int(TEST_WINDOW.total_seconds())
+    for _ in range(allowed):
         assert (await api.client.post(url, headers=auth(user))).status_code == 200
     refused = await api.client.post(url, headers=auth(user))
     assert refused.status_code == 429, refused.text
-    assert refused.headers["Retry-After"] == "60"
+    assert refused.headers["Retry-After"] == str(seconds)
     reason = refused.json()["reason"]
-    assert reason == {"code": "webhook_tests_too_many", "params": {"max": 10, "seconds": 60}}
+    assert reason == {
+        "code": "webhook_tests_too_many",
+        "params": {"max": allowed, "seconds": seconds},
+    }
     sender = api.container.webhook_sender
-    assert isinstance(sender, FakeWebhookSender) and len(sender.requests) == 10
+    assert isinstance(sender, FakeWebhookSender) and len(sender.requests) == allowed
 
 
 async def test_without_a_public_url_no_webhook_serves_a_model_call(api: Api) -> None:

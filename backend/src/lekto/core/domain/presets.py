@@ -23,9 +23,10 @@ sets of names (`MEMBERS`) joined, with a note only where the two differ in anoth
 thing's settings mean is in `preset_settings`.
 """
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
+from uuid import UUID, uuid4
 
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.json_value import JsonObject, JsonValue
@@ -76,6 +77,35 @@ class Section(StrEnum):
     WEBHOOKS = "webhooks"
     RULES = "rules"
     LENSES = "lenses"
+
+    @property
+    def folder(self) -> str:
+        """Its folder in the presets repository."""
+        return self.value.replace("_", "-")
+
+
+PRESET_LANGUAGES = ("de", "en")
+"""The languages the presets repository has folders for."""
+
+
+@dataclass(frozen=True)
+class PresetPath:
+    """Where a preset file lies in the presets repository, `<kind>/<language>/<name>.yaml`: the
+    section its folder names (None: none) and the language (None: the path has no folder for
+    it); `complete`, whether the path is of that form, in one of `PRESET_LANGUAGES`."""
+
+    section: Section | None
+    language: str | None
+    complete: bool
+
+    @classmethod
+    def parse(cls, path: str) -> PresetPath:
+        folders = path.split("/")[:-1]
+        named = folders[0] if folders else ""
+        section = next((section for section in Section if section.folder == named), None)
+        language = folders[1] if len(folders) >= 2 else None
+        complete = section is not None and len(folders) == 2 and language in PRESET_LANGUAGES
+        return cls(section, language, complete)
 
 
 class PresetKind(StrEnum):
@@ -161,15 +191,18 @@ _THINGS: Mapping[PresetKind, Thing] = {
 }
 
 
+DOCUMENT_TYPES = "document_types"
+REQUIRED_DOCUMENT_TYPES = "required_document_types"
+HEADERS = "headers"
 MEMBERS: Mapping[PresetKind, frozenset[str]] = {
     PresetKind.DOCUMENT_TYPE: frozenset({"groups"}),
-    PresetKind.FIELD: frozenset({"document_types", "required_document_types", "choices"}),
-    PresetKind.WEBHOOK: frozenset({"headers"}),
+    PresetKind.FIELD: frozenset({DOCUMENT_TYPES, REQUIRED_DOCUMENT_TYPES, "choices"}),
+    PresetKind.WEBHOOK: frozenset({HEADERS}),
 }
 """The settings of a kind that are sets of names: joined where two presets hold the same thing,
 and with the one here's where it is overwritten. Missing, a set is empty, but a field without
 `document_types` is one of every type (`ALL_WHEN_MISSING`)."""
-ALL_WHEN_MISSING = frozenset({(PresetKind.FIELD, "document_types")})
+ALL_WHEN_MISSING = frozenset({(PresetKind.FIELD, DOCUMENT_TYPES)})
 
 
 type Key = tuple[PresetKind, str]
@@ -178,6 +211,34 @@ type Key = tuple[PresetKind, str]
 
 def key(kind: PresetKind, name: str) -> Key:
     return (kind, name_key(name))
+
+
+@dataclass(frozen=True)
+class Need:
+    """What a thing names: by kind and name."""
+
+    kind: PresetKind
+    name: str
+
+    @property
+    def key(self) -> Key:
+        return key(self.kind, self.name)
+
+
+class Needs:
+    """Notes what a thing names while its settings are read (`preset_settings.read`), each once
+    in `found`; stands in for the ids of the names with those of `id_of`."""
+
+    def __init__(self, id_of: Callable[[PresetKind, str], UUID] | None = None) -> None:
+        self.found: dict[Key, Need] = {}
+        self._id_of = id_of or (lambda kind, name: uuid4())
+
+    def __call__(self, kind: PresetKind, name: str) -> str:
+        self.add(kind, name)
+        return str(self._id_of(kind, name))
+
+    def add(self, kind: PresetKind, name: str) -> None:
+        self.found.setdefault(key(kind, name), Need(kind, name))
 
 
 @dataclass(frozen=True)

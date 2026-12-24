@@ -40,7 +40,7 @@ describe('TagChip as a toggle', () => {
 		);
 		expect(tagged.filter((name) => /^ring-offset|^ring-primary|^outline/.test(name))).toEqual([]);
 		// A topic's own edge is the first of the 2 px.
-		rerender({ tag, pressed: true, size: 'sm', topic: true });
+		rerender({ tag, pressed: true, size: 'sm', look: 'topic' as const });
 		const topic = chip.className.split(' ');
 		expect(topic).toEqual(
 			expect.arrayContaining([
@@ -51,7 +51,7 @@ describe('TagChip as a toggle', () => {
 				'ring-inset'
 			])
 		);
-		rerender({ tag, pressed: false, size: 'sm', topic: true });
+		rerender({ tag, pressed: false, size: 'sm', look: 'topic' as const });
 		expect(chip.className).not.toContain('inset-ring');
 	});
 });
@@ -74,7 +74,12 @@ describe('TagChip that is removed', () => {
 	});
 
 	it('keeps its ✕ off the edge of a small pill, as Chip does', () => {
-		const props = { tag, topic: true, size: 'sm' as const, removeLabel: 'Steuer entfernen' };
+		const props = {
+			tag,
+			look: 'topic' as const,
+			size: 'sm' as const,
+			removeLabel: 'Steuer entfernen'
+		};
 		const text = render(TagChip, { ...props, onremove: () => {} });
 		// 16 px in the 24 px pill, 3 px clear of its edge all round (DESIGN.md, "Chips").
 		const button = screen.getByRole('button', { name: 'Steuer entfernen' });
@@ -167,7 +172,7 @@ describe('TagChip in its colours', () => {
 	it('mixes an own colour so that the writing stays readable in each theme', () => {
 		render(TagChip, {
 			tag: { id: 'x', name: 'Weiß', path: ['Weiß'], color: '#FFFFFF' },
-			topic: true
+			look: 'topic' as const
 		});
 		const chip = screen.getByText('Weiß').closest('.rounded-full') as HTMLElement;
 		expect(chip.className).toContain('chip-own');

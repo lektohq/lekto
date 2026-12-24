@@ -9,37 +9,10 @@ import {
 	namedBy,
 	optionsOf,
 	settingLabel,
-	settingValue,
-	type PresetPreview,
-	type PresetThing
+	settingValue
 } from '#lib/presets.ts';
 import { lookupOf } from '#lib/testing/master-data.ts';
-
-/** A thing of a preview: a document type to make, unless the test says otherwise. */
-function thingOf(given: Partial<PresetThing> = {}): PresetThing {
-	return {
-		kind: 'document_type',
-		name: 'Rechnung',
-		line: 1,
-		file: null,
-		target: 'create',
-		status: 'new',
-		existing_id: null,
-		differences: [],
-		settings: {},
-		here: null,
-		skipped: [],
-		needs: [],
-		refused: null,
-		overwrite: false,
-		in_preset: true,
-		...given
-	};
-}
-
-function previewOf(things: PresetThing[]): PresetPreview {
-	return { things, references: [], notes: [] };
-}
+import { presetThingOf, presetPreviewOf } from '#lib/testing/presets.ts';
 
 describe('presets', () => {
 	it('names the file of a thing as lekto-presets does', () => {
@@ -76,7 +49,7 @@ describe('presets', () => {
 	});
 
 	it('decides a thing as the preview proposes, with what was decided and the change on it', () => {
-		const thing = thingOf({ kind: 'rule', name: 'Abschlag', target: 'create' });
+		const thing = presetThingOf({ kind: 'rule', name: 'Abschlag', target: 'create' });
 		expect(decided(new Decisions(), thing, {})).toEqual({
 			kind: 'rule',
 			name: 'Abschlag',
@@ -94,14 +67,14 @@ describe('presets', () => {
 	});
 
 	it('counts what an import does: one that differs changes only when overwritten, one the same goes unsaid', () => {
-		const preview = previewOf([
-			thingOf({ name: 'A', target: 'create' }),
-			thingOf({ name: 'B', target: 'existing', status: 'different', overwrite: true }),
-			thingOf({ name: 'C', target: 'existing', status: 'different', overwrite: false }),
-			thingOf({ name: 'D', target: 'existing', status: 'same' }),
-			thingOf({ name: 'E', target: 'map' }),
-			thingOf({ name: 'F', target: 'skip' }),
-			thingOf({
+		const preview = presetPreviewOf([
+			presetThingOf({ name: 'A', target: 'create' }),
+			presetThingOf({ name: 'B', target: 'existing', status: 'different', overwrite: true }),
+			presetThingOf({ name: 'C', target: 'existing', status: 'different', overwrite: false }),
+			presetThingOf({ name: 'D', target: 'existing', status: 'same' }),
+			presetThingOf({ name: 'E', target: 'map' }),
+			presetThingOf({ name: 'F', target: 'skip' }),
+			presetThingOf({
 				name: 'G',
 				target: 'create',
 				refused: { code: 'preset_unassigned', params: { kind: 'contact', name: 'X' } }
@@ -114,13 +87,13 @@ describe('presets', () => {
 			m.preset_count_mapped({ count: '1' }),
 			m.preset_count_refused({ count: '1' })
 		]);
-		expect(countsText(counts(previewOf([thingOf({ target: 'skip' })])))).toEqual([]);
+		expect(countsText(counts(presetPreviewOf([presetThingOf({ target: 'skip' })])))).toEqual([]);
 	});
 
 	it('says which things of the preview bring one along', () => {
-		const preview = previewOf([
-			thingOf({ name: 'Rechnung', needs: [{ kind: 'field', name: 'betrag' }] }),
-			thingOf({ kind: 'field', name: 'Betrag' })
+		const preview = presetPreviewOf([
+			presetThingOf({ name: 'Rechnung', needs: [{ kind: 'field', name: 'betrag' }] }),
+			presetThingOf({ kind: 'field', name: 'Betrag' })
 		]);
 		expect(namedBy(preview, { kind: 'field', name: 'Betrag' })).toEqual(['Rechnung']);
 		expect(namedBy(preview, { kind: 'document_type', name: 'Rechnung' })).toEqual([]);

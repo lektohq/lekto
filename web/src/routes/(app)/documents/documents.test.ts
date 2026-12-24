@@ -1,10 +1,11 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { POLL } from '#lib/bulk.svelte.ts';
+import { rememberPageSize, rememberedPageSize } from '#lib/page-size.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { events } from '#lib/events.svelte.ts';
 import { refValue } from '#lib/fact-refs.svelte.ts';
@@ -25,12 +26,12 @@ import { returnTo } from '#lib/return-to.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 import { OWNER, lensOf, listedOf } from '#lib/testing/documents.ts';
 import { contactOf } from '#lib/testing/master-data.ts';
-import { calls, fakeApi, holdReads, json, masterData, noContent } from '#lib/testing/api.ts';
+import { calls, fakeApi, holdReads, masterData, noContent, held } from '#lib/testing/api.ts';
 import Page from './+page.svelte';
 import { FakeEventSource } from '#lib/testing/events.ts';
 import { testPage } from '#lib/testing/page-state.svelte.ts';
-import { elapse, fakeTime, settled as answered } from '#lib/testing/time.ts';
-import { left } from '#lib/testing/layers.ts';
+import { elapse, fakeTime, fixedDate, settled as answered } from '#lib/testing/time.ts';
+import { left, takeFromMenu, openMenu } from '#lib/testing/layers.ts';
 import { optionsOf } from '#lib/testing/select.ts';
 
 /** No document in any facet. */
@@ -168,19 +169,13 @@ describe('the archive page', () => {
 		});
 
 		function serve() {
-			let answer: (() => void) | null = null;
+			const list = held();
 			const scrolled: { y: number; rows: number }[] = [];
 			vi.stubGlobal('scrollTo', (_x: number, y: number) =>
 				scrolled.push({ y, rows: screen.queryAllByText(/^(Eins|Zwei)$/).length })
 			);
-			vi.stubGlobal(
-				'fetch',
-				archiveApi({
-					'GET /api/v1/documents': () =>
-						new Promise((resolve) => (answer = () => resolve(listed())))
-				})
-			);
-			return { scrolled, answer: () => answer?.() };
+			vi.stubGlobal('fetch', archiveApi({ 'GET /api/v1/documents': list.route }));
+			return { scrolled, answer: () => list.answer(listed()) };
 		}
 
 		it('by the way back of a document: the place in its history entry', async () => {
@@ -284,7 +279,7 @@ describe('the archive page', () => {
 			state: {
 				words: '',
 				by: OWNER,
-				beam: { ids: ['d1', 'd2'], index: 1, list: true, from: m.nav_documents() }
+				beam: { ids: ['d1', 'd2'], index: 1, origin: 'list', from: m.nav_documents() }
 			},
 			persistState: true
 		});
@@ -319,7 +314,7 @@ describe('the archive page', () => {
 			state: {
 				words: 'Strom',
 				by: OWNER,
-				beam: { ids: ['d1', 'd2'], index: 1, list: true, from: m.nav_documents(), source }
+				beam: { ids: ['d1', 'd2'], index: 1, origin: 'list', from: m.nav_documents(), source }
 			},
 			persistState: true
 		});
@@ -457,8 +452,7 @@ describe('the archive page', () => {
 		const choose = async (item: string) => {
 			const bar = screen.getByRole('region', { name: /ausgewählt|selected/ });
 			const chooser = within(bar).getByRole('button', { name: m.bulk_mode() });
-			await fireEvent.pointerDown(chooser, { button: 0, pointerType: 'mouse' });
-			await user.click(await screen.findByRole('menuitem', { name: item }));
+			await takeFromMenu(chooser, item);
 		};
 		await choose(m.bulk_select_page());
 		screen.getByRole('region', { name: m.selection_selected({ count: '2' }) });
@@ -470,11 +464,7 @@ describe('the archive page', () => {
 		});
 		expect(all.textContent).toContain(m.bulk_all_hits());
 
-		await fireEvent.pointerDown(within(all).getByRole('button', { name: m.bulk_more() }), {
-			button: 0,
-			pointerType: 'mouse'
-		});
-		await user.click(await screen.findByRole('menuitem', { name: m.bulk_confirm() }));
+		await takeFromMenu(within(all).getByRole('button', { name: m.bulk_more() }), m.bulk_confirm());
 		await vi.waitFor(() => expect(sent).toHaveLength(1));
 		expect(sent[0]).toEqual({
 			query: '',
@@ -516,11 +506,7 @@ describe('the archive page', () => {
 		// In the mode the card is the label of its box: a tap on its title chooses it.
 		await userEvent.click(screen.getByText('Gas'));
 		const bar = screen.getByRole('region', { name: m.selection_selected({ count: '1' }) });
-		await fireEvent.pointerDown(within(bar).getByRole('button', { name: m.bulk_more() }), {
-			button: 0,
-			pointerType: 'mouse'
-		});
-		await userEvent.click(await screen.findByRole('menuitem', { name: m.trash_move() }));
+		await takeFromMenu(within(bar).getByRole('button', { name: m.bulk_more() }), m.trash_move());
 		expect(screen.queryByRole('alertdialog')).toBeNull();
 		await vi.waitFor(() =>
 			expect(sent).toEqual([{ document_ids: ['d2'], action: { kind: 'delete' } }])
@@ -551,8 +537,8 @@ describe('the archive page', () => {
 		});
 	});
 
-	it('offers 25, 50 or 100 to a page, remembered for the documents alone', async () => {
-		localStorage.setItem('lekto.page-size.jobs', '100');
+	it('asks for as many documents to a page as this browser chose for them, and as it chooses', async () => {
+		rememberPageSize('documents', 25);
 		const api = archiveApi({
 			'GET /api/v1/documents': () => ({
 				items: [listedOf({ id: 'd1', title: 'Strom', document_date: '2026-10-01' })],
@@ -564,15 +550,11 @@ describe('the archive page', () => {
 		render(Page);
 		await screen.findByText('Strom');
 		const listed = () => calls(api).filter((call) => call.startsWith('GET /api/v1/documents?'));
-		expect(listed().at(-1)).toContain('limit=50');
-		const size = screen.getByRole('button', { name: m.pagination_size({ size: '50' }) });
-		await fireEvent.pointerDown(size, { button: 0, pointerType: 'mouse' });
-		await userEvent.click(
-			await screen.findByRole('menuitemradio', { name: m.pagination_size({ size: '25' }) })
-		);
-		await vi.waitFor(() => expect(listed().at(-1)).toContain('limit=25'));
-		expect(localStorage.getItem('lekto.page-size.documents')).toBe('25');
-		expect(localStorage.getItem('lekto.page-size.jobs')).toBe('100');
+		expect(listed().at(-1)).toContain('limit=25');
+		const size = screen.getByRole('button', { name: m.pagination_size({ size: '25' }) });
+		await takeFromMenu(size, m.pagination_size({ size: '100' }), 'menuitemradio');
+		await vi.waitFor(() => expect(listed().at(-1)).toContain('limit=100'));
+		expect(rememberedPageSize('documents')).toBe(100);
 	});
 
 	it('stands the documents without headings while sorted by title', async () => {
@@ -624,7 +606,8 @@ describe('the archive page', () => {
 
 	it('spans the axis of the period over the whole archive, whatever is chosen', async () => {
 		testPage.url = new URL('http://lekto/ui/documents?contact=c1');
-		const now = new Date().getFullYear();
+		fixedDate('2026-10-15T10:00:00Z');
+		const now = 2026;
 		const yearsOf = (...years: number[]) => years.map((year) => ({ year, count: 1, months: [] }));
 		const api = archiveApi({
 			// The choice holds documents of this year; the archive goes back five years.
@@ -640,30 +623,6 @@ describe('the archive page', () => {
 		await waitFor(() => expect(axis.querySelectorAll('button[data-year]')).toHaveLength(6));
 		// Asked without a filter, as far as the scope reaches.
 		expect(calls(api)).toContain('GET /api/v1/documents/facets');
-	});
-
-	it('gathers the years of the archive before a long gap in one bar "Früher"', async () => {
-		testPage.url = new URL('http://lekto/ui/documents?contact=c1');
-		const now = new Date().getFullYear();
-		const yearsOf = (...years: number[]) => years.map((year) => ({ year, count: 1, months: [] }));
-		const api = archiveApi({
-			// The choice holds documents of this year; the archive one more of ten years ago.
-			'GET /api/v1/documents/facets': (_, url) => ({
-				...NO_FACETS,
-				total: 1,
-				years: url.searchParams.has('contact_id') ? yearsOf(now) : yearsOf(now, now - 10)
-			})
-		});
-		vi.stubGlobal('fetch', api);
-		render(Page);
-		const axis = await screen.findByRole('group', { name: m.facet_years() });
-		const earlier = m.facet_earlier_count({
-			from: String(now - 10),
-			to: String(now - 1),
-			count: formatNumber(0)
-		});
-		expect(await within(axis).findByRole('button', { name: earlier })).toBeTruthy();
-		expect(axis.querySelectorAll('button[data-year]')).toHaveLength(1);
 	});
 
 	it('keeps title and close of the filter sheet at the top, reset and show at the bottom', async () => {
@@ -768,19 +727,19 @@ describe('the archive page', () => {
 			lensOf({ id: 'l1', name: 'Zu bezahlen' }),
 			lensOf({ id: 'l2', name: 'Steuer' })
 		];
-		const reads: ((found: unknown) => void)[] = [];
+		const reads = held();
 		vi.stubGlobal(
 			'fetch',
 			archiveApi({
-				'GET /api/v1/lenses': () => new Promise((resolve) => reads.push(resolve)),
+				'GET /api/v1/lenses': reads.route,
 				'DELETE /api/v1/lenses/l1': () => noContent(),
 				'DELETE /api/v1/lenses/l2': () => noContent()
 			})
 		);
 		testPage.url = new URL('http://lekto/ui/documents?lens=l1');
 		render(Page);
-		await waitFor(() => expect(reads).toHaveLength(1));
-		reads[0]([first, second]);
+		await waitFor(() => expect(reads.asked).toBe(1));
+		reads.answer([first, second]);
 		for (const { id, name } of [first, second]) {
 			testPage.url = new URL(`http://lekto/ui/documents?lens=${id}`);
 			await screen.findByRole('heading', { level: 1, name });
@@ -790,9 +749,9 @@ describe('the archive page', () => {
 			await user.click(within(ask).getByRole('button', { name: m.delete_title() }));
 			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 		}
-		await waitFor(() => expect(reads).toHaveLength(3));
-		reads[2]([]);
-		reads[1]([second]); // read before the second was deleted
+		await waitFor(() => expect(reads.asked).toBe(3));
+		reads.answer([], 2);
+		reads.answer([second], 1); // read before the second was deleted
 		await answered();
 		expect(screen.queryAllByRole('link', { name: 'Steuer' })).toEqual([]);
 	});
@@ -840,8 +799,7 @@ describe('the archive page', () => {
 
 	it('groups a lens by its deadline and shows its fields on the cards', async () => {
 		testPage.url = new URL('http://lekto/ui/documents?lens=l1');
-		const yesterday = new Date(Date.now() - 86_400_000);
-		const due = `${yesterday.getFullYear()}-${String(yesterday.getMonth() + 1).padStart(2, '0')}-${String(yesterday.getDate()).padStart(2, '0')}`;
+		fixedDate('2026-10-15T10:00:00Z');
 		vi.stubGlobal(
 			'fetch',
 			archiveApi({
@@ -850,7 +808,7 @@ describe('the archive page', () => {
 						listedOf({
 							id: 'd1',
 							title: 'Strom',
-							fields: { f1: due, f2: { amount: '89.00', currency: 'EUR' } }
+							fields: { f1: '2026-10-14', f2: { amount: '89.00', currency: 'EUR' } }
 						}),
 						listedOf({ id: 'd2', title: 'Brief' })
 					],
@@ -1072,10 +1030,7 @@ describe('the archive page', () => {
 		);
 		const bar = screen.getByRole('region', { name: m.selection_selected({ count: '1' }) });
 		expect(bar.textContent).toContain(m.bulk_search_too_wide());
-		await fireEvent.pointerDown(within(bar).getByRole('button', { name: m.bulk_mode() }), {
-			button: 0,
-			pointerType: 'mouse'
-		});
+		await openMenu(within(bar).getByRole('button', { name: m.bulk_mode() }));
 		await screen.findByRole('menuitem', { name: m.bulk_select_page() });
 		// Whatever the page would offer all of: the hits the search answered, or the most it takes.
 		for (const count of [3500, 1000])
@@ -1174,30 +1129,12 @@ describe('the archive page', () => {
 		);
 	});
 
-	it('opens with a filter value a link names twice, and shows and remembers it once', async () => {
-		testPage.url = new URL('http://lekto/ui/documents?contact=c1&contact=c1&tag=t1&tag=t1');
-		vi.stubGlobal('fetch', archiveApi());
-		render(Page);
-		await screen.findByRole('heading', { level: 1 });
-		await vi.waitFor(() =>
-			expect(rememberedFilters(OWNER)).toEqual({ ...NO_FILTERS, contacts: ['c1'], tags: ['t1'] })
-		);
-	});
-
 	it('opens with a fact of a link whose kind is what every object has', async () => {
 		testPage.url = new URL('http://lekto/ui/documents?fact=__proto__%3AvalueOf');
 		vi.stubGlobal('fetch', archiveApi());
 		render(Page);
 		await screen.findByRole('heading', { level: 1 });
 		expect((await screen.findAllByText(/__proto__/)).length).toBeGreaterThan(0);
-	});
-
-	it('applies none of the filters another user set in this browser', async () => {
-		rememberFilters({ ...NO_FILTERS, contacts: ['c1'], tags: ['t1'] }, 'the-one-before');
-		vi.stubGlobal('fetch', archiveApi());
-		render(Page);
-		await screen.findByRole('heading', { level: 1 });
-		expect(vi.mocked(goto)).not.toHaveBeenCalled();
 	});
 
 	it('shows none of the words another user searched for in this browser', async () => {
@@ -1452,10 +1389,7 @@ describe('the menu of a row', () => {
 	}
 
 	async function openRowMenu(title: string) {
-		await fireEvent.pointerDown(
-			await screen.findByRole('button', { name: m.document_row_menu({ title }) }),
-			{ button: 0, pointerType: 'mouse' }
-		);
+		await openMenu(await screen.findByRole('button', { name: m.document_row_menu({ title }) }));
 	}
 
 	it('stands at a document its caller edits, not at one it only reads', async () => {
@@ -1513,11 +1447,7 @@ describe('the sums of a lens', () => {
 		calls(api).filter((call) => call.startsWith('GET /api/v1/documents/sums'));
 	const choose = async (user: ReturnType<typeof userEvent.setup>, item: string) => {
 		const bar = screen.getByRole('region', { name: /ausgewählt|selected/ });
-		await fireEvent.pointerDown(within(bar).getByRole('button', { name: m.bulk_mode() }), {
-			button: 0,
-			pointerType: 'mouse'
-		});
-		await user.click(await screen.findByRole('menuitem', { name: item }));
+		await takeFromMenu(within(bar).getByRole('button', { name: m.bulk_mode() }), item);
 	};
 
 	it('are asked for again when the filters change', async () => {
@@ -1538,20 +1468,18 @@ describe('the sums of a lens', () => {
 
 	it('show the answer of the newest request, not of the slowest', async () => {
 		testPage.url = new URL('http://lekto/ui/documents?lens=l1');
-		let slow!: (answer: Response) => void;
+		const slow = held();
 		const api = archiveApi({
 			...LENS_ROUTES,
 			'GET /api/v1/documents/sums': (_, url) =>
-				url.searchParams.has('tag_id')
-					? EUROS('10.00')
-					: new Promise<Response>((resolve) => (slow = resolve))
+				url.searchParams.has('tag_id') ? EUROS('10.00') : slow.route()
 		});
 		vi.stubGlobal('fetch', api);
 		render(Page);
 		await vi.waitFor(() => expect(sumRequests(api)).toHaveLength(1));
 		testPage.url = new URL('http://lekto/ui/documents?lens=l1&tag=t1');
 		expect(await screen.findByText(formatMoney('10.00', 'EUR'))).toBeTruthy();
-		slow(json(EUROS('1204.80')));
+		slow.answer(EUROS('1204.80'));
 		await answered(api);
 		expect(screen.queryByText(formatMoney('1204.80', 'EUR'))).toBeNull();
 		expect(screen.getByText(formatMoney('10.00', 'EUR'))).toBeTruthy();
@@ -1610,11 +1538,10 @@ describe('the sums of a lens', () => {
 		await user.click(screen.getAllByRole('button', { name: m.bulk_mode() })[0]);
 		await choose(user, m.bulk_select_all({ count: '55' }));
 		const bar = screen.getByRole('region', { name: m.selection_selected({ count: '55' }) });
-		await fireEvent.pointerDown(within(bar).getByRole('button', { name: m.bulk_more() }), {
-			button: 0,
-			pointerType: 'mouse'
-		});
-		await user.click(await screen.findByRole('menuitem', { name: m.bulk_set_field() }));
+		await takeFromMenu(
+			within(bar).getByRole('button', { name: m.bulk_more() }),
+			m.bulk_set_field()
+		);
 		const offered = await optionsOf(screen.getByLabelText(m.bulk_field()));
 		expect(offered.map((option) => option.value)).toStrictEqual(['f2', 'f3']);
 		expect(offered[1].label).toContain(

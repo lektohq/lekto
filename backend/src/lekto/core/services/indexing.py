@@ -49,9 +49,8 @@ from uuid import UUID
 
 from lekto.core.domain.document_facts import (
     DocumentFact,
-    FactState,
     fact_tokens,
-    private,
+    public,
 )
 from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import (
@@ -68,14 +67,20 @@ from lekto.core.domain.events import (
 )
 from lekto.core.domain.fields import FieldValue, Money, Url
 from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, TagId
-from lekto.core.domain.jobs import OPEN_STATES, FinishedJob, Job, JobState, RetryPolicy
+from lekto.core.domain.jobs import OPEN_STATES, FinishedJob, Job, JobState, RetryPolicy, payload_id
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.periods import Period, PeriodKind
 from lekto.core.domain.pipeline import SIGNALS
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.search import LAYOUT, EmbeddingStamp, IndexDocument, IndexState
 from lekto.core.domain.statistics import median, percentile
-from lekto.core.domain.vocabulary import MONTH_NAMES, WEEK_ABBREVIATION
+from lekto.core.domain.vocabulary import (
+    DATE_NOTATIONS,
+    MONTH_NAMES,
+    MONTH_NOTATIONS,
+    QUARTER_ABBREVIATION,
+    WEEK_ABBREVIATION,
+)
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.embeddings import Embeddings
 from lekto.core.ports.object_store import ObjectStore
@@ -123,7 +128,7 @@ def refresh_payload(kind: RefreshKind, id: UUID) -> JsonObject:
 
 def _refreshed(payload: JsonObject) -> tuple[RefreshKind, UUID]:
     """What a `REFRESH_JOB` refreshes (`refresh_payload`)."""
-    return RefreshKind(str(payload["kind"])), UUID(str(payload["id"]))
+    return RefreshKind(str(payload["kind"])), payload_id(payload, "id")
 
 
 def _index_key(document: DocumentId) -> str:
@@ -257,7 +262,7 @@ class _Durations:
     since: datetime
 
 
-_RATE_WINDOW = timedelta(minutes=10)
+RATE_WINDOW = timedelta(minutes=10)
 """The done index jobs of this time say how fast the queued ones go."""
 _SAMPLE = 2000
 """The latest done index jobs the durations are read from, counted at most once a minute."""
@@ -534,20 +539,12 @@ class IndexingService:
             field_dates=tuple(field_dates(document.fields).items()),
             facts=tuple(sorted(fact_tokens(snapshot.facts))),
             # Without a person's numbers.
-            fact_values=tuple(
-                sorted(
-                    {
-                        fact.value
-                        for fact in snapshot.facts
-                        if fact.state is not FactState.REJECTED and not private(fact)
-                    }
-                )
-            ),
+            fact_values=tuple(sorted({fact.value for fact in public(snapshot.facts)})),
             document_date=document.document_date,
             created_at=document.created_at,
             confirmed=document.confirmed_at is not None,
             hidden=document.hidden is not None,
-            retain_until=None if document.retention is None else document.retention.until,
+            retain_until=document.retain_until,
             vectors=vectors,
             embedding=stamp,
         )
@@ -715,7 +712,7 @@ class IndexingService:
             documents = await uow.documents.count_all()
             overview = await uow.jobs.overview(now=now)
             recent = await uow.jobs.finished(
-                since=now - _RATE_WINDOW, kinds=[INDEX_JOB], limit=_SAMPLE
+                since=now - RATE_WINDOW, kinds=[INDEX_JOB], limit=_SAMPLE
             )
         stats = await self._index.stats()
         counts = {item.state: item.count for item in overview.counts if item.kind == INDEX_JOB}
@@ -725,7 +722,7 @@ class IndexingService:
         if queued == 0:
             remaining = timedelta(0)
         elif recent:
-            remaining = _RATE_WINDOW * queued / len(recent)
+            remaining = RATE_WINDOW * queued / len(recent)
         durations = await self._kept.get("durations", self._durations)
         return IndexStatus(
             documents=documents,
@@ -873,18 +870,23 @@ def _field_text(value: FieldValue) -> str:
             return value
         case Period():
             return _period_text(value)
-        case date():  # in both notations
-            return f"{value.isoformat()} {value:%d.%m.%Y}"
+        case date():
+            return _date_text(value)
+
+
+def _date_text(day: date) -> str:
+    """A date in every notation it is searched for in."""
+    return " ".join([day.isoformat(), *(f"{day:{notation}}" for notation in DATE_NOTATIONS)])
 
 
 def _period_text(period: Period) -> str:
-    """A period as it is searched for: its ends in both notations, what it is in ISO 8601
+    """A period as it is searched for: its ends in every notation, what it is in ISO 8601
     (`2026-09`, `2026-W38`, `2026-Q3`, `2026`) and in words (`September 2026` in German and
     English, `KW 38 2026`, `Q3 2026`)."""
     start, end = period.start, period.end
-    words = [f"{start.isoformat()} {start:%d.%m.%Y}"]
+    words = [_date_text(start)]
     if end != start:
-        words.append(f"{end.isoformat()} {end:%d.%m.%Y}")
+        words.append(_date_text(end))
     match period.kind:
         case PeriodKind.WEEK:
             year, week = period.iso_week
@@ -892,9 +894,9 @@ def _period_text(period: Period) -> str:
         case PeriodKind.MONTH:
             names = {names[start.month - 1] for names in MONTH_NAMES.values()}
             words += [f"{name} {start.year}" for name in sorted(names)]
-            words.append(f"{start:%m/%Y} {start:%m.%Y}")
+            words += [f"{start:{notation}}" for notation in MONTH_NOTATIONS]
         case PeriodKind.QUARTER:
-            words.append(f"Q{period.quarter_number} {start.year}")
+            words.append(f"{QUARTER_ABBREVIATION}{period.quarter_number} {start.year}")
     if period.kind not in (PeriodKind.DAY, PeriodKind.SPAN):
         words.append(period.notation)
     return " ".join(words)

@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
 	import Check from '@lucide/svelte/icons/check';
+	import { PAGES, ruleApplyHref, ruleEditHref, ruleVersionHref } from '#lib/addresses.ts';
 	import { switchRule } from '#lib/rules/switch.ts';
 	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
@@ -9,7 +10,6 @@
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
-	import { BASE } from '#lib/base.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import RuleHeader from '#lib/components/rules/RuleHeader.svelte';
 	import RuleView from '#lib/components/rules/RuleView.svelte';
@@ -90,7 +90,7 @@
 	async function remove() {
 		await unwrap(api.DELETE('/api/v1/rules/{id}', { params: { path: { id } } }));
 		toast.success(m.rule_deleted());
-		await goto(`${BASE}/rules`);
+		await goto(PAGES.rules);
 	}
 </script>
 
@@ -99,13 +99,13 @@
 <div class="flex flex-col gap-6">
 	<RuleHeader
 		title={rule?.name ?? m.rule_generic()}
-		back={{ href: `${BASE}/rules`, label: m.nav_rules() }}
+		back={{ href: PAGES.rules, label: m.nav_rules() }}
 		{rule}
 		canChange={rule !== null && canChangeRule(rule, session.user, spaces)}
 		canApply={rule !== null && canApplyRule(rule, session.user, spaces)}
 		{busy}
-		editHref="{BASE}/rules/{id}/edit"
-		applyHref="{BASE}/rules/{id}/apply"
+		editHref={ruleEditHref(id)}
+		applyHref={ruleApplyHref(id)}
 		disabledReason={rule?.disabled_reason ? reasonText(rule.disabled_reason) : null}
 		onswitch={switchOne}
 		ondelete={() => (removing = true)}
@@ -155,7 +155,7 @@
 				{#each versions as version (version.version)}
 					<li class="flex flex-wrap items-center gap-2 text-sm">
 						<a
-							href="{BASE}/rules/{rule.id}/versions/{version.version}"
+							href={ruleVersionHref(rule.id, version.version)}
 							class="relative font-medium after:absolute after:inset-x-0 after:-inset-y-0.5 hover:underline max-sm:after:-inset-y-3"
 						>
 							{m.rule_version_n({ number: version.version })}

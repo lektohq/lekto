@@ -29,6 +29,7 @@
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import DateInput from '#lib/components/DateInput.svelte';
 	import { Choice } from '#lib/components/ui/choice/index.ts';
+	import { operationText } from '#lib/roles.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import {
 		ADMIN_RIGHTS,
@@ -149,9 +150,9 @@
 		'manage:tags': m.token_right_manage_tags,
 		'manage:fields_create': m.token_right_manage_fields_create,
 		'manage:fields': m.token_right_manage_fields,
-		'manage:intake': m.token_right_manage_intake,
-		'manage:system': m.token_right_manage_system,
-		'manage:private_webhooks': m.token_right_manage_private_webhooks
+		'manage:intake': () => operationText('manage:intake'),
+		'manage:system': () => operationText('manage:system'),
+		'manage:private_webhooks': () => operationText('manage:private_webhooks')
 	};
 	// The rights of roles a token can carry: those the user holds now (an admin all).
 	const roleRights = $derived(ROLE_RIGHTS.filter((right) => session.may(right)));

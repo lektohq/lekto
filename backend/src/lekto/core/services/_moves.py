@@ -11,7 +11,7 @@ from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import NotFoundError, SpaceWriteDeniedError
 from lekto.core.domain.identity import ViaToken
 from lekto.core.domain.ids import SpaceId
-from lekto.core.domain.permissions import can_file_into, can_hand_over, space_role
+from lekto.core.domain.permissions import can_hand_over, can_move_into, space_role
 from lekto.core.domain.spaces import Space
 from lekto.core.domain.users import User
 from lekto.core.ports.unit_of_work import UnitOfWork
@@ -72,7 +72,7 @@ async def move_target(uow: UnitOfWork, user: User, id: SpaceId) -> Space:
     target = await uow.spaces.find(id)
     if target is None or not (space_role(user, target) or can_hand_over(user, target)):
         raise NotFoundError("space", id)
-    if not (can_file_into(user, target) or can_hand_over(user, target)):
+    if not can_move_into(user, target):
         raise SpaceWriteDeniedError(target.id, target.name)
     await check_receiver(uow, target, by=user)
     return target

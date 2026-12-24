@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { SHARED_CACHE, sharedKey } from '#lib/app-cache.ts';
+import { SHARED_CACHE, sharedKey, SHARE_HEADERS } from '#lib/app-cache.ts';
 import { BASE } from '#lib/base.ts';
 import { forgetShared, forgetSharedFile, readShared } from '#lib/shared-files.ts';
 
@@ -27,7 +27,10 @@ describe('the files of a share', () => {
 		kept.set(
 			`http://localhost${sharedKey(BASE, id, index)}`,
 			new Response(name, {
-				headers: { 'content-type': 'application/pdf', 'x-lekto-name': encodeURIComponent(name) }
+				headers: {
+					'content-type': 'application/pdf',
+					[SHARE_HEADERS.name]: encodeURIComponent(name)
+				}
 			})
 		);
 

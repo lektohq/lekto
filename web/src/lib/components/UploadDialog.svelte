@@ -1,9 +1,9 @@
 <script lang="ts">
+	import { settingsHref } from '#lib/addresses.ts';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
 	import Download from '@lucide/svelte/icons/download';
 	import Upload from '@lucide/svelte/icons/upload';
 	import Zap from '@lucide/svelte/icons/zap';
-	import { BASE } from '#lib/base.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import { reportError } from '#lib/errors.ts';
@@ -99,7 +99,7 @@
 					<Button
 						variant="link"
 						size="text"
-						href={`${BASE}/settings?tab=tokens`}
+						href={settingsHref('tokens')}
 						onclick={() => (open = false)}
 					>
 						{m.upload_set_up_shortcut()}

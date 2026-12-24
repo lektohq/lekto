@@ -18,11 +18,13 @@ from ocrmypdf import OcrOptions
 from ocrmypdf.hocrtransform import BoundingBox
 from PIL import Image
 
+from lekto.adapters.outbound.http_client.anthropic import VERSION
 from lekto.adapters.outbound.ocrmypdf import plugin
 from lekto.adapters.outbound.ocrmypdf.plugin import VisionOcrEngine, page_element
 from lekto.adapters.outbound.ocrmypdf.vision import (
     CONFIG_ENV,
     KEY_FILE,
+    MAX_TOKENS,
     SCHEMA,
     SYSTEM,
     Line,
@@ -45,6 +47,7 @@ from lekto.core.domain.exchanges import answer_json, retry_note
 from lekto.core.domain.locations import Box
 from lekto.core.domain.reading import ReadWord
 from lekto.core.ports.llm import MODEL_IMAGE_PIXELS
+from tests.http_stubs import answering_in_turn, unreachable
 
 SETTINGS = VisionSettings(
     base_url="https://vlm.example/v1",
@@ -204,10 +207,10 @@ def test_anthropic_s_api_gets_the_page_as_an_image_block_and_the_form_of_the_ans
     (request,) = requests
     assert str(request.url) == "https://api.anthropic.com/v1/messages"
     assert request.headers["Authorization"] == "Bearer sk-ant-secret"
-    assert request.headers["anthropic-version"] == "2026-10-21"
+    assert request.headers["anthropic-version"] == VERSION
     body = json.loads(request.content)
     assert body["model"] == "claude-sonnet-5-5"
-    assert body["max_tokens"] == 16_000
+    assert body["max_tokens"] == MAX_TOKENS
     # The system prompt with the one mark: every further page reads it from the cache.
     assert body["system"] == [
         {"type": "text", "text": SYSTEM, "cache_control": {"type": "ephemeral"}}
@@ -250,10 +253,8 @@ def test_anthropic_s_effort_goes_where_it_is_set(page: Path) -> None:
 
 
 def test_an_answer_of_anthropic_s_api_cut_off_is_asked_for_once_more(page: Path) -> None:
-    answers = iter(
-        [messages_answer('{"lines": [{"text": "Rech', stop="max_tokens"), messages_answer([])]
-    )
-    record = read_page(page, ANTHROPIC, 1, transport=httpx2.MockTransport(lambda _: next(answers)))
+    answers = [messages_answer('{"lines": [{"text": "Rech', stop="max_tokens"), messages_answer([])]
+    record = read_page(page, ANTHROPIC, 1, transport=answering_in_turn(answers))
     assert record.lines == ()
     _, second = record.calls
     assert retry_note("the answer is not JSON") in second.user
@@ -318,8 +319,8 @@ def test_an_answer_with_words_around_its_json_is_asked_for_once(page: Path) -> N
 
 
 def test_an_answer_that_does_not_fit_is_asked_for_once_more(page: Path) -> None:
-    answers = iter([answer("Sure! The page says: Rechnung"), answer([])])
-    record = read_page(page, SETTINGS, 1, transport=httpx2.MockTransport(lambda _: next(answers)))
+    answers = [answer("Sure! The page says: Rechnung"), answer([])]
+    record = read_page(page, SETTINGS, 1, transport=answering_in_turn(answers))
     assert record.lines == ()
     _, second = record.calls
     assert retry_note("the answer is not JSON") in second.user
@@ -345,11 +346,8 @@ def test_an_endpoint_that_fails(page: Path, response: httpx2.Response, message: 
 
 
 def test_an_endpoint_that_cannot_be_reached(page: Path) -> None:
-    def fail(request: httpx2.Request) -> httpx2.Response:
-        raise httpx2.ConnectError("refused", request=request)
-
     with pytest.raises(VisionError, match=r"cannot reach .* model: cannot connect"):
-        read_page(page, SETTINGS, 1, transport=httpx2.MockTransport(fail))
+        read_page(page, SETTINGS, 1, transport=unreachable())
 
 
 def test_the_configuration_goes_through_the_environment(

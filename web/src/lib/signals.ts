@@ -12,9 +12,11 @@ import { describeValue, fieldLabel } from '#lib/describe.ts';
 import { formatDate, formatList, formatNumber, formatPercent } from '#lib/i18n.ts';
 import { kindLabel, printed } from '#lib/identifiers.ts';
 import type { Strength } from '#lib/facts.ts';
+import { count, list, object, text, type Json } from '#lib/json.ts';
 import { userLabel, type Lookup } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { labelled, outputReasonText } from '#lib/reasons.ts';
+import { WRITTEN_BY } from '#lib/runs.ts';
 import { own } from '#lib/utils.ts';
 
 type LogEntry = components['schemas']['LogEntry'];
@@ -26,6 +28,10 @@ export const SIGNAL_NODES = [
 	'signal_facts'
 ] as const;
 
+/** Whether a node of the graph is one of the four signals. */
+export const isSignal = (node: string | undefined): boolean =>
+	(SIGNAL_NODES as readonly (string | undefined)[]).includes(node);
+
 export interface SummaryItem {
 	text: string;
 }
@@ -35,15 +41,7 @@ export interface SummaryRow {
 	items: SummaryItem[];
 }
 
-type Json = Record<string, unknown>;
-
-export const object = (value: unknown): Json =>
-	value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Json) : {};
-export const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
-export const text = (value: unknown): string | null =>
-	typeof value === 'string' && value.trim() !== '' ? value : null;
-export const percent = (value: unknown) => formatPercent(typeof value === 'number' ? value : 0);
-export const count = (value: unknown) => (typeof value === 'number' ? value : 0);
+export const percent = (value: unknown) => formatPercent(count(value));
 
 export const kind = (value: unknown): string => kindLabel(String(value));
 
@@ -372,13 +370,13 @@ function stepText(step: Json, lookup: Lookup | null): string {
  * draw their details (`StepDetails`): of them only why one abstained stands here. */
 export function signalSummary(entry: LogEntry, lookup: Lookup | null): SummaryRow[] {
 	if (entry.node === 'judge') return judged(object(entry.output), lookup);
-	if (entry.node === 'fields' && entry.model_version === 'fields:template') {
+	if (entry.node === 'fields' && entry.model_version === WRITTEN_BY.templates) {
 		return computedRows(entry, lookup);
 	}
 	if (entry.node === 'fields') return labels(object(entry.output), lookup);
 	if (entry.node === 'apply_rules') return rules(entry, lookup);
 	if (entry.node === 'file') return notified(object(entry.output), lookup);
-	if (!(SIGNAL_NODES as readonly string[]).includes(entry.node)) return [];
+	if (!isSignal(entry.node)) return [];
 	const output = object(entry.output);
 	const abstained = outputReasonText(output.abstained_reason, output.abstained, labelled(lookup));
 	if (abstained) return [{ label: m.signal_abstained(), items: [{ text: abstained }] }];

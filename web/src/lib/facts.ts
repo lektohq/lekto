@@ -8,6 +8,7 @@
  */
 import type { components } from '#lib/api/schema.ts';
 import type { Mark } from '#lib/document-view.ts';
+import { marksAt } from '#lib/document-view.ts';
 import { refValue } from '#lib/fact-refs.svelte.ts';
 import { type IdentifierKind, isKind, kindLabel, printed } from '#lib/identifiers.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -195,16 +196,7 @@ export function quoteStretches(text: string, quote: string, most = 5): Stretch[]
 
 /** The places on the pages of what `spans` mark, for the viewer, under `label`. */
 export function spanMarks(spans: readonly Span[], label: string): Mark[] {
-	return spans.flatMap((span, index) =>
-		span.locations.map((place) => ({
-			key: `fact:${index}`,
-			label,
-			page: place.page,
-			boxes: place.boxes,
-			derived: false,
-			pinned: false
-		}))
-	);
+	return spans.flatMap((span, index) => marksAt(span.locations, { key: `fact:${index}`, label }));
 }
 
 /** An IBAN in groups of four, as it is printed; other values as they are kept (`printed`). */

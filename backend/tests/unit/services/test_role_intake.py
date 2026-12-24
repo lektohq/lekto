@@ -10,25 +10,17 @@ from lekto.core.domain.intake import Fallback
 from lekto.core.domain.intake_folders import AfterTaking, IntakeFolder, IntakeFolderChanges
 from lekto.core.domain.mail import Mailbox, MailboxChanges
 from lekto.core.domain.mail_rules import MailRuleChanges
-from lekto.core.domain.reasons import Action, ReasonCode
+from lekto.core.domain.reasons import Action, ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.users import Role, User
 from tests.mails import LOGIN
 from tests.unit.services.support import World
 
 
-def _admins_only(error: pytest.ExceptionInfo[PermissionDeniedError], action: Action) -> bool:
-    reason = error.value.reason
-    return reason is not None and (reason.code, reason.params.get("action")) == (
-        ReasonCode.ADMINS_ONLY,
-        action.value,
-    )
-
-
 async def _people(world: World) -> tuple[User, User, User]:
     """An admin, a clerk with the role Intake, and Jane."""
     admin, clerk = await world.user("admin", role=Role.ADMIN), await world.user("clerk")
-    await world.roles.create(Actor(admin.id), "Intake", [TokenRight.MANAGE_INTAKE], [clerk.id])
+    await world.give(admin, clerk, TokenRight.MANAGE_INTAKE)
     return admin, clerk, await world.user("jane")
 
 
@@ -62,7 +54,7 @@ async def test_only_an_admin_sets_where_a_folder_is_and_what_becomes_of_its_file
     world.folder_files.make_folder("/elsewhere")
     with pytest.raises(PermissionDeniedError) as refused:
         await world.intake_folders.create(Actor(clerk.id), name="Mine", path="/elsewhere")
-    assert _admins_only(refused, Action.SET_INTAKE_FILES)
+    assert refused.value.reason == because(ReasonCode.ADMINS_ONLY, action=Action.SET_INTAKE_FILES)
     folder = await _folder(world, admin)
     for changes in (
         IntakeFolderChanges(path="/elsewhere"),
@@ -72,7 +64,9 @@ async def test_only_an_admin_sets_where_a_folder_is_and_what_becomes_of_its_file
     ):
         with pytest.raises(PermissionDeniedError) as refused:
             await world.intake_folders.change(Actor(clerk.id), folder.id, changes)
-        assert _admins_only(refused, Action.SET_INTAKE_FILES)
+        assert refused.value.reason == because(
+            ReasonCode.ADMINS_ONLY, action=Action.SET_INTAKE_FILES
+        )
     # The rest of the folder is theirs, and its check where it is.
     renamed = await world.intake_folders.change(
         Actor(clerk.id), folder.id, IntakeFolderChanges(name="Flur", path="/scans")
@@ -85,7 +79,9 @@ async def test_only_an_admin_sets_where_a_folder_is_and_what_becomes_of_its_file
     ):
         with pytest.raises(PermissionDeniedError) as refused:
             await world.intake_folders.check(Actor(clerk.id), folder_id=folder.id, **check)  # type: ignore[arg-type]
-        assert _admins_only(refused, Action.SET_INTAKE_FILES)
+        assert refused.value.reason == because(
+            ReasonCode.ADMINS_ONLY, action=Action.SET_INTAKE_FILES
+        )
     with pytest.raises(PermissionDeniedError):
         await world.intake_folders.check(Actor(clerk.id), path="/scans")
 

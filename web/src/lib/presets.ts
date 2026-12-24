@@ -40,15 +40,6 @@ export const THING_KINDS: readonly PresetKind[] = [
 	'lens'
 ];
 
-/** The kinds an import only assigns, never makes. */
-export const PLACEHOLDER_KINDS: readonly PresetKind[] = [
-	'contact',
-	'space',
-	'user',
-	'mailbox',
-	'folder'
-];
-
 /** A kind's name, for one thing. */
 export const KIND_NAMES: Record<PresetKind, () => string> = {
 	document_type: m.thing_document_type,

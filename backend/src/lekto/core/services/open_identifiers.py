@@ -42,7 +42,7 @@ from lekto.core.domain.reasons import Action, Reason, ReasonCode, because
 from lekto.core.domain.rights import Actor
 from lekto.core.ports.object_store import ObjectStore
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
-from lekto.core.services._access import require_admin
+from lekto.core.services._access import require_admin, user_labels
 from lekto.core.services._identifiers import person_identifiers
 from lekto.core.services.master_data import MasterDataService
 from lekto.core.services.places import PLACES, Place, place_of
@@ -333,7 +333,7 @@ async def _open(
         if item.source is IdentifierSource.LEARNED
     }
     found = open_identifiers(contacts, sightings, personal, persons, declined)
-    labels = {user.id: user.label for user in await uow.users.list_all()}
+    labels = await user_labels(uow)
     return found, names, labels, learned
 
 

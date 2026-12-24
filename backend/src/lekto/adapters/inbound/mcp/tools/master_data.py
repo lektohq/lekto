@@ -2,7 +2,7 @@
 is changed in the web UI; `.knowledge/architecture/lekto-reasons-inbound.md`)."""
 
 from collections.abc import Iterable
-from typing import Annotated, Literal
+from typing import Annotated
 
 from mcp.server.mcpserver import Context
 from pydantic import BaseModel, Field
@@ -22,8 +22,6 @@ from lekto.core.domain.validation import MAX_NAME
 from lekto.core.ports.repository import CountBy
 
 PATH_SEPARATOR = " / "
-type Scope = Literal["document", "contact", "document_type", "topic"]
-"""`TagScope` as a parameter, without the enum's docstring in the schema."""
 
 
 class IdentifierOut(BaseModel):
@@ -97,13 +95,13 @@ def add_master_data_tools(tools: Tools, context: ApiContext) -> None:
     ) -> str:
         user = principal_of(ctx).actor
         names = await Names.load(context, user)
-        counts = await context.documents.document_counts(user, CountBy.CONTACT)
+        counts = await context.services.documents.document_counts(user, CountBy.CONTACT)
         wanted = None if query is None else query.casefold()
         return compact(
             ContactsOut(
                 contacts=[
                     _contact(contact, names, counts.get(contact.id, 0))
-                    for contact in await context.master_data.list_contacts(user)
+                    for contact in await context.services.master_data.list_contacts(user)
                     if wanted is None
                     or any(wanted in name.casefold() for name in (contact.name, *contact.aliases))
                 ]
@@ -119,8 +117,8 @@ def add_master_data_tools(tools: Tools, context: ApiContext) -> None:
     async def contacts_get(ctx: Context, name: str) -> str:
         user = principal_of(ctx).actor
         names = await Names.load(context, user)
-        contact = await context.master_data.get_contact(user, names.find_contact(name))
-        counts = await context.documents.document_counts(user, CountBy.CONTACT)
+        contact = await context.services.master_data.get_contact(user, names.find_contact(name))
+        counts = await context.services.documents.document_counts(user, CountBy.CONTACT)
         out = _contact(contact, names, counts.get(contact.id, 0))
         out.identifiers = [
             IdentifierOut(
@@ -144,7 +142,7 @@ def add_master_data_tools(tools: Tools, context: ApiContext) -> None:
     async def document_types_list(ctx: Context) -> str:
         user = principal_of(ctx).actor
         names = await Names.load(context, user)
-        counts = await context.documents.document_counts(user, CountBy.DOCUMENT_TYPE)
+        counts = await context.services.documents.document_counts(user, CountBy.DOCUMENT_TYPE)
         fields = list(names.fields.values())
         return compact(
             DocumentTypesOut(
@@ -157,7 +155,7 @@ def add_master_data_tools(tools: Tools, context: ApiContext) -> None:
                         relation_target=item.relation_target or None,
                         documents=counts.get(item.id, 0),
                     )
-                    for item in await context.master_data.list_document_types(user)
+                    for item in await context.services.master_data.list_document_types(user)
                 ]
             )
         )
@@ -209,11 +207,11 @@ def add_master_data_tools(tools: Tools, context: ApiContext) -> None:
         needs=TokenRight.MASTER_DATA_READ,
     )
     async def tags_list(
-        ctx: Context, scope: Annotated[Scope | None, Field(description="Default: all.")] = None
+        ctx: Context, scope: Annotated[TagScope | None, Field(description="Default: all.")] = None
     ) -> str:
         user = principal_of(ctx).actor
-        tree = TagTree.of(await context.master_data.list_tags(user))
-        scopes = list(TagScope) if scope is None else [TagScope(scope)]
+        tree = TagTree.of(await context.services.master_data.list_tags(user))
+        scopes = list(TagScope) if scope is None else [scope]
         listed: dict[str, list[str]] = {}
         for wanted in scopes:
             for tag in tree.of_scope(wanted):

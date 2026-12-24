@@ -1,7 +1,7 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
 import { afterEach, describe, expect, it } from 'vitest';
 import { ApiError, type Problem } from '#lib/api/problem.ts';
-import { problemOf } from '#lib/testing/api.ts';
+import { problemOf, refusal } from '#lib/testing/api.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale, setLocale } from '#lib/paraglide/runtime.js';
 import { describeError, describeLoad, fieldErrors } from './errors.ts';
@@ -15,29 +15,19 @@ describe('describeLoad', () => {
 	it('says in the page’s words that the address names nothing, without a retry', () => {
 		// Not there or not the caller's to see, and an id the API cannot read.
 		for (const status of [404, 422])
-			expect(
-				describeLoad(
-					new ApiError(status, problemOf(status, { detail: 'rule 12345 not found' }), null),
-					missing
-				)
-			).toEqual({
+			expect(describeLoad(refusal(status, { detail: 'rule 12345 not found' }), missing)).toEqual({
 				text: 'This rule does not exist.',
 				final: true
 			});
 	});
 
 	it('gives the API’s reason for what the caller may not, without a retry', () => {
-		const failure = describeLoad(
-			new ApiError(403, problemOf(403, { detail: 'Admins only.' }), null),
-			missing
-		);
+		const failure = describeLoad(refusal(403, { detail: 'Admins only.' }), missing);
 		expect(failure).toEqual({ text: `${m.error_forbidden()} Admins only.`, final: true });
 	});
 
 	it('leaves the retry where trying again can help', () => {
-		expect(
-			describeLoad(new ApiError(500, problemOf(500, { detail: 'Broken.' }), null), missing)
-		).toEqual({
+		expect(describeLoad(refusal(500, { detail: 'Broken.' }), missing)).toEqual({
 			text: 'Broken.',
 			final: false
 		});
@@ -50,12 +40,8 @@ describe('describeLoad', () => {
 
 describe('describeError', () => {
 	it('keeps the detail of the API', () => {
-		expect(describeError(new ApiError(409, problemOf(409, { detail: 'Name taken.' }), null))).toBe(
-			'Name taken.'
-		);
-		expect(describeError(new ApiError(409, problemOf(409, { detail: null }), null))).toBe(
-			'Conflict'
-		);
+		expect(describeError(refusal(409, { detail: 'Name taken.' }))).toBe('Name taken.');
+		expect(describeError(refusal(409, { detail: null }))).toBe('Conflict');
 	});
 
 	it('tells how long to wait', () => {
@@ -101,7 +87,7 @@ describe('describeError', () => {
 	});
 
 	it('names a missing right', () => {
-		expect(describeError(new ApiError(403, problemOf(403, { detail: 'Admins only.' }), null))).toBe(
+		expect(describeError(refusal(403, { detail: 'Admins only.' }))).toBe(
 			`${m.error_forbidden()} Admins only.`
 		);
 	});
@@ -140,27 +126,21 @@ describe('describeError', () => {
 	});
 
 	it('keeps what Lekto itself says with a 500', () => {
-		expect(
-			describeError(new ApiError(500, problemOf(500, { detail: 'Something broke.' }), null))
-		).toBe('Something broke.');
+		expect(describeError(refusal(500, { detail: 'Something broke.' }))).toBe('Something broke.');
 	});
 
 	it('keeps what the API itself says with a 503', () => {
-		expect(
-			describeError(new ApiError(503, problemOf(503, { detail: 'No search configured.' }), null))
-		).toBe('No search configured.');
+		expect(describeError(refusal(503, { detail: 'No search configured.' }))).toBe(
+			'No search configured.'
+		);
 	});
 });
 
 describe('fieldErrors', () => {
 	it('splits a 422 by field', () => {
-		const error = new ApiError(
-			422,
-			problemOf(422, {
-				detail: 'title: String should have at least 1 character; fields.abc-1: bad value'
-			}),
-			null
-		);
+		const error = refusal(422, {
+			detail: 'title: String should have at least 1 character; fields.abc-1: bad value'
+		});
 		expect(fieldErrors(error)).toEqual({
 			title: 'String should have at least 1 character',
 			'field:abc-1': 'bad value'
@@ -169,26 +149,22 @@ describe('fieldErrors', () => {
 
 	it('gives each part with a code in the user language', () => {
 		setLocale('de', { reload: false });
-		const error = new ApiError(
-			422,
-			problemOf(422, {
-				errors: [
-					{
-						field: 'name',
-						code: 'input_too_long',
-						params: { max: 200 },
-						message: 'String should have at most 200 characters'
-					},
-					{
-						field: 'fields.abc-1',
-						code: 'input_invalid',
-						params: { detail: 'odd' },
-						message: 'odd'
-					}
-				]
-			}),
-			null
-		);
+		const error = refusal(422, {
+			errors: [
+				{
+					field: 'name',
+					code: 'input_too_long',
+					params: { max: 200 },
+					message: 'String should have at most 200 characters'
+				},
+				{
+					field: 'fields.abc-1',
+					code: 'input_invalid',
+					params: { detail: 'odd' },
+					message: 'odd'
+				}
+			]
+		});
 		// A value the validator refuses without a code of its own says so in the words of the UI.
 		expect(fieldErrors(error)).toEqual({
 			name: 'Höchstens 200 Zeichen.',
@@ -197,12 +173,8 @@ describe('fieldErrors', () => {
 	});
 
 	it('is empty for other errors', () => {
-		expect(fieldErrors(new ApiError(409, problemOf(409, { detail: 'title: x' }), null))).toEqual(
-			{}
-		);
+		expect(fieldErrors(refusal(409, { detail: 'title: x' }))).toEqual({});
 		expect(fieldErrors(new Error('x'))).toEqual({});
-		expect(
-			fieldErrors(new ApiError(422, problemOf(422, { detail: 'Name is taken.' }), null))
-		).toEqual({});
+		expect(fieldErrors(refusal(422, { detail: 'Name is taken.' }))).toEqual({});
 	});
 });

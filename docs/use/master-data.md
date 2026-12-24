@@ -153,7 +153,7 @@ the list shows the fields of one data type.
 
 The editor of a field has a tab **Values** once people decided on values Lekto read for it in
 the last 90 days. It counts what they did: **taken over**, **suggestion accepted**,
-**corrected** or **added** where Lekto read nothing. Below, **Read lately** lists the latest
+**corrected** or **added by hand** where Lekto read nothing. Below, **Read lately** lists the latest
 values on documents you see: what Lekto read, what it was changed to, the passage the language
 model quoted, and the document. When a description reads the wrong value (a subtotal instead of
 the total), this is where it shows; sharpen the **Description for the model** then. Values are

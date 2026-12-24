@@ -8,6 +8,7 @@
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-rules.md`.
  */
 import type { components } from '#lib/api/schema.ts';
+import { everyOf } from '#lib/every-of.ts';
 import {
 	conditionsOf,
 	depthOf,
@@ -21,9 +22,9 @@ import {
 	type ApiTree,
 	type TreeGroup
 } from '#lib/rules/tree.ts';
-import { isMoney, isPeriod } from '#lib/fields.ts';
+import { emptyValue, isMoney, isPeriod } from '#lib/fields.ts';
 import { FOLDER_FIELD_OPERATORS } from '#lib/folder-fields.ts';
-import { isKeyword, MAIL_FIELD_OPERATORS, MAIL_TEXT_FIELDS } from '#lib/mail-traits.ts';
+import { isKeyword, MAIL_FIELD_OPERATORS, type MailField } from '#lib/mail-traits.ts';
 import { readIsoDay } from '#lib/dates.ts';
 import { readPeriod, writePeriod } from '#lib/periods.ts';
 import { TIMEOUT } from '#lib/tasks.ts';
@@ -96,6 +97,8 @@ export type ActionNode =
 	| (Exclude<ApiAction, { type: 'condition' | 'set_field' }> & { key: string })
 	| SetFieldNode
 	| ConditionStepNode;
+/** An action of one kind. */
+export type ActionOf<T extends ActionType> = Extract<ActionNode, { type: T }>;
 /** Setting a field: `templated` says whether the value is edited as a template or as a fixed
  * value (the builder's own, not sent; unset: `isTemplated` decides from the value). */
 export type SetFieldNode = Extract<ApiAction, { type: 'set_field' }> & {
@@ -158,19 +161,19 @@ export const LIMITS = {
 
 export const DEFAULT_PRIORITY = 100;
 /** The triggers, in the order the builder offers them. */
-export const TRIGGERS: readonly Trigger[] = ['ingest', 'change', 'date'];
+export const TRIGGERS = everyOf<Trigger>()(['ingest', 'change', 'date']);
 /** The triggers of a new rule. */
 export const DEFAULT_TRIGGERS: readonly Trigger[] = ['ingest', 'change'];
-export const UNITS: readonly Unit[] = ['days', 'weeks', 'months', 'years'];
-export const ENDS: readonly End[] = ['month', 'quarter', 'year'];
+export const UNITS = everyOf<Unit>()(['days', 'weeks', 'months', 'years']);
+export const ENDS = everyOf<End>()(['month', 'quarter', 'year']);
 /** How far the trigger `date` shifts at least and at most (`lekto.core.domain.dates`). */
 export const MIN_SHIFT = 1;
 export const MAX_SHIFT = 100_000;
 /** The shift of a new trigger `date`: 14 days before. */
 const DEFAULT_SHIFT = 14;
-export const CHANNELS: readonly Channel[] = ['web', 'api', 'migration', 'mail', 'folder'];
+export const CHANNELS = everyOf<Channel>()(['web', 'api', 'migration', 'mail', 'folder']);
 /** The fields of a rule's head; a condition step has `step` too. */
-export const CONDITION_FIELDS: readonly ConditionField[] = [
+export const CONDITION_FIELDS = everyOf<Exclude<ConditionField, 'step'>>()([
 	'contact',
 	'contact_group',
 	'document_type',
@@ -198,7 +201,7 @@ export const CONDITION_FIELDS: readonly ConditionField[] = [
 	'folder',
 	'folder_subfolder',
 	'folder_filename'
-];
+]);
 export const STEP_CONDITION_FIELDS: readonly ConditionField[] = ['step', ...CONDITION_FIELDS];
 /** Where a document came from, as a condition looks at it: the mail it came with, the intake
  * folder its file lay in. The subject choice names the source ("Mail", "Ordner"), a second
@@ -217,14 +220,81 @@ export const SOURCE_PARTS: Record<Source, readonly ConditionField[]> = {
 	folder: CONDITION_FIELDS.filter((field) => sourceOf(field) === 'folder')
 };
 
-/** The conditions on a path: `matches` takes a pattern of paths there (`*`, `**`, `?`), no
- * regular expression. */
-export const PATH_FIELDS: readonly ConditionField[] = ['folder_subfolder', 'folder_filename'];
+/** What a condition compares its field with: an id chosen by name (`REFERENCES`), one of a fixed
+ * list, a day, a text, a path (`matches` takes a pattern of paths there, `*`, `**`, `?`, no
+ * regular expression), yes or no, or what a step answered. */
+export type ComparedKind =
+	| 'contact'
+	| 'document_type'
+	| 'tag'
+	| 'mailbox'
+	| 'folder'
+	| 'channel'
+	| 'importance'
+	| 'flag'
+	| 'keyword'
+	| 'day'
+	| 'text'
+	| 'path'
+	| 'yes_no'
+	| 'answer';
+
+const COMPARED: Record<Exclude<ConditionField, 'field'>, ComparedKind> = {
+	contact: 'contact',
+	contact_group: 'tag',
+	document_type: 'document_type',
+	document_type_group: 'tag',
+	topic: 'tag',
+	tags: 'tag',
+	channel: 'channel',
+	text: 'text',
+	document_date: 'day',
+	resubmission: 'day',
+	retention: 'day',
+	hidden: 'yes_no',
+	step: 'answer',
+	fact: 'text',
+	relation: 'document_type',
+	mail_mailbox: 'mailbox',
+	mail_sender: 'text',
+	mail_recipient: 'text',
+	mail_to: 'text',
+	mail_cc: 'text',
+	mail_subject: 'text',
+	mail_importance: 'importance',
+	mail_keyword: 'keyword',
+	mail_flag: 'flag',
+	folder: 'folder',
+	folder_subfolder: 'path',
+	folder_filename: 'path'
+};
+
+/** What a condition on `field` compares with; null for a field of the documents, whose type
+ * tells (`FIELD_TYPE_OPERATORS`). */
+export function comparedKind(field: ConditionField): ComparedKind | null {
+	return field === 'field' ? null : COMPARED[field];
+}
+
+/** What is chosen by name and kept as an id. */
+const REFERENCES: ReadonlySet<ComparedKind | null> = new Set([
+	'contact',
+	'document_type',
+	'tag',
+	'mailbox',
+	'folder'
+] as const);
+
+/** The part of the mail a condition looks at, by the mail rules' name of it; null for other
+ * fields and the mailbox. */
+export function mailPart(field: ConditionField): MailField | null {
+	const parts = Object.keys(MAIL_FIELD_OPERATORS) as MailField[];
+	return parts.find((part) => field === `mail_${part}`) ?? null;
+}
 
 /** Whether a condition runs a regular expression: `matches`, but on a path a pattern. Only
  * then it may heed the case. */
 export function isRegex(condition: Pick<ConditionNode, 'field' | 'op'>): boolean {
-	return condition.op === 'matches' && !PATH_FIELDS.includes(condition.field);
+	return condition.op === 'matches' && comparedKind(condition.field) !== 'path';
 }
 
 /** A `[…]` of a pattern, as the core reads it: what stands in it is no `*` of the pattern. */
@@ -248,7 +318,7 @@ export function isPathPattern(value: string): boolean {
 	);
 }
 
-const ALL_OPERATORS: readonly Operator[] = [
+const ALL_OPERATORS = everyOf<Operator>()([
 	'is',
 	'in',
 	'contains',
@@ -258,8 +328,9 @@ const ALL_OPERATORS: readonly Operator[] = [
 	'present',
 	'missing',
 	'starts_with',
-	'ends_with'
-];
+	'ends_with',
+	'overlaps'
+]);
 const REFERENCE: readonly Operator[] = ['is', 'in', 'present', 'missing'];
 const ORDERED: readonly Operator[] = ['is', 'gt', 'lt', 'present', 'missing'];
 const TEXTUAL: readonly Operator[] = ['is', 'in', 'contains', 'matches', 'present', 'missing'];
@@ -322,7 +393,7 @@ export const FIELD_TYPE_OPERATORS: Record<FieldType, readonly Operator[]> = {
 	period: ['is', 'overlaps', 'gt', 'lt', 'present', 'missing']
 };
 
-export const ACTION_TYPES: readonly ActionType[] = [
+export const ACTION_TYPES = everyOf<ActionType>()([
 	'set_space',
 	'set_contact',
 	'set_document_type',
@@ -339,13 +410,13 @@ export const ACTION_TYPES: readonly ActionType[] = [
 	'send_webhook',
 	'ask_webhook',
 	'condition'
-];
+]);
 
 /** A step's name, as the API takes it (`STEP_NAME`). */
 export const STEP_NAME = /^[a-z][a-z0-9_]{0,49}$/;
 /** What a step condition looks at: a step's name, then keys of its answer. */
 export const STEP_PATH = /^[a-z][a-z0-9_]{0,49}(\.[A-Za-z0-9_-]{1,100})*$/;
-export const MISSING: readonly Missing[] = ['red', 'yellow', 'continue'];
+export const MISSING = everyOf<Missing>()(['red', 'yellow', 'continue']);
 
 // --- from and to the API ------------------------------------------------------------------
 
@@ -524,53 +595,41 @@ export function newCondition(field: ConditionField = 'contact'): ConditionNode {
 	};
 }
 
-export function newAction(type: ActionType): ActionNode {
-	const key = nextKey();
-	switch (type) {
-		case 'set_space':
-			return { key, type, space_id: '' };
-		case 'set_contact':
-			return { key, type, contact_id: '' };
-		case 'set_document_type':
-			return { key, type, document_type_id: '' };
-		case 'set_topic':
-			return { key, type, topic_id: '' };
-		case 'set_title':
-			return { key, type, template: '' };
-		case 'add_tags':
-		case 'remove_tags':
-			return { key, type, tag_ids: [] };
-		case 'set_field':
-			return { key, type, field_id: '', value: '' };
-		case 'force_review':
-			return { key, type, reason: '' };
-		case 'send_webhook':
-			return { key, type, webhook_id: '' };
-		case 'ask_webhook':
-			return {
-				key,
-				type,
-				name: '',
-				webhook_id: '',
-				timeout_seconds: TIMEOUT.default,
-				missing: 'red'
-			};
-		case 'notify':
-			return { key, type, recipients: 'editors', user_ids: [], title: '', text: '' };
-		case 'set_resubmission':
-			// Fourteen days after the day the rule runs.
-			return {
-				key,
-				type,
-				date: dateToApi({ ...newDate(), base: 'run_day', direction: 'after' }),
-				note: ''
-			};
-		case 'hide':
-		case 'trash':
-			return { key, type };
-		case 'condition':
-			return { key, type, conditions: newGroup('all', [newCondition('step')]) };
-	}
+/** What a new action of each kind holds before it is filled in. */
+const NEW_ACTIONS: { [T in ActionType]: () => Omit<ActionOf<T>, 'key' | 'type'> } = {
+	set_space: () => ({ space_id: '' }),
+	set_contact: () => ({ contact_id: '' }),
+	set_document_type: () => ({ document_type_id: '' }),
+	set_topic: () => ({ topic_id: '' }),
+	set_title: () => ({ template: '' }),
+	add_tags: () => ({ tag_ids: [] }),
+	remove_tags: () => ({ tag_ids: [] }),
+	set_field: () => ({ field_id: '', value: '' }),
+	force_review: () => ({ reason: '' }),
+	send_webhook: () => ({ webhook_id: '' }),
+	ask_webhook: () => ({
+		name: '',
+		webhook_id: '',
+		timeout_seconds: TIMEOUT.default,
+		missing: 'red'
+	}),
+	notify: () => ({ recipients: 'editors', user_ids: [], title: '', text: '' }),
+	// Fourteen days after the day the rule runs.
+	set_resubmission: () => ({
+		date: dateToApi({ ...newDate(), base: 'run_day', direction: 'after' }),
+		note: ''
+	}),
+	hide: () => ({}),
+	trash: () => ({}),
+	condition: () => ({ conditions: newGroup('all', [newCondition('step')]) })
+};
+
+/** A new action of a kind, `changes` filled in. */
+export function newAction<T extends ActionType>(
+	type: T,
+	changes: Partial<Omit<ActionOf<T>, 'key' | 'type'>> = {}
+): ActionOf<T> {
+	return { key: nextKey(), type, ...NEW_ACTIONS[type](), ...changes } as unknown as ActionOf<T>;
 }
 
 /** Operators that take no value. */
@@ -601,7 +660,7 @@ export function defaultValue(
 	if (conditionField === 'hidden') return true;
 	if (conditionField === 'field' && field && op !== 'contains' && op !== 'matches') {
 		if (field.data_type === 'boolean') return true;
-		if (field.data_type === 'amount') return { amount: '', currency: 'EUR' };
+		if (field.data_type === 'amount') return emptyValue('amount');
 		// A period's `gt` and `lt` compare with a date: it starts after, it ends before.
 		if (field.data_type === 'period' && op !== 'gt' && op !== 'lt') return { start: '', end: '' };
 	}
@@ -718,13 +777,7 @@ function singleKey(action: ApiAction | ActionNode): string | null {
 export function referencedIds(node: ConditionNode | ActionNode): string[] {
 	if ('kind' in node && node.kind === 'condition') {
 		const ids: string[] = node.fieldId ? [node.fieldId] : [];
-		if (
-			node.field === 'contact' ||
-			node.field === 'document_type' ||
-			node.field === 'relation' ||
-			node.field === 'topic' ||
-			isTagField(node.field)
-		) {
+		if (REFERENCES.has(comparedKind(node.field))) {
 			const values = Array.isArray(node.value) ? node.value : [node.value];
 			ids.push(...values.filter((value): value is string => typeof value === 'string'));
 		}
@@ -934,48 +987,39 @@ function checkValue(
 	field: FieldInfo | null,
 	value: Value
 ): Problem | null {
-	const textual = condition.op === 'contains' || condition.op === 'matches';
-	if (condition.field === 'step') return checkStepValue(condition.op, value);
-	if (
-		condition.field === 'text' ||
-		(condition.field === 'field' && textual) ||
-		condition.field === 'fact' ||
-		MAIL_TEXT_FIELDS.some((part) => condition.field === `mail_${part}`) ||
-		PATH_FIELDS.includes(condition.field)
-	) {
-		const problem = checkText(value, isRegex(condition) ? LIMITS.pattern : LIMITS.text);
-		if (problem || condition.op !== 'matches' || isRegex(condition)) return problem;
-		return isPathPattern(value as string) ? null : { code: 'pattern' };
-	}
-	switch (condition.field) {
+	const text = () => checkText(value, isRegex(condition) ? LIMITS.pattern : LIMITS.text);
+	const kind = comparedKind(condition.field);
+	switch (kind) {
+		case 'text':
+			return text();
+		case 'path':
+			if (condition.op !== 'matches') return text();
+			return text() ?? (isPathPattern(value as string) ? null : { code: 'pattern' });
+		case 'answer':
+			return checkStepValue(condition.op, value);
 		case 'contact':
 		case 'document_type':
-		case 'relation':
-		case 'topic':
-		case 'tags':
-		case 'contact_group':
-		case 'document_type_group':
-		case 'channel':
-		case 'mail_mailbox':
+		case 'tag':
+		case 'mailbox':
 		case 'folder':
-		case 'mail_importance':
-		case 'mail_flag':
+		case 'channel':
+		case 'importance':
+		case 'flag':
 			return typeof value === 'string' && value !== '' ? null : { code: 'choose' };
-		case 'mail_keyword':
+		case 'keyword':
 			return typeof value === 'string' && isKeyword(value) ? null : { code: 'value' };
-		case 'document_date':
-		case 'resubmission':
-		case 'retention':
+		case 'day':
 			return isDate(value) ? null : { code: 'date' };
-		case 'hidden':
+		case 'yes_no':
 			return typeof value === 'boolean' ? null : { code: 'value' };
-		case 'field':
+		case null:
+			if (condition.op === 'contains' || condition.op === 'matches') return text();
 			if (field?.data_type === 'period' && (condition.op === 'gt' || condition.op === 'lt')) {
 				return isDate(value) ? null : { code: 'date' };
 			}
 			return field ? checkFieldValue(field, value) : null;
 		default:
-			return null;
+			return kind satisfies never;
 	}
 }
 

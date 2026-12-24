@@ -1,22 +1,19 @@
 #!/command/with-contenv sh
 # Pipeline jobs, outbox dispatch and webhook delivery. Only with LEKTO_ROLE all or worker: other
 # roles leave it out of the bundle (scripts/stage2-hook); this guard holds for a start by hand.
-# LEKTO_ROLE as init-lekto resolved it.
-role=$(sed -n 's/^LEKTO_ROLE=//p' /run/lekto/image.env)
-case "$role" in
-  all | worker) ;;
-  *)
-    echo "svc-worker: not started with LEKTO_ROLE=$role"
-    exec s6-svc -Od .
-    ;;
-esac
+. /usr/local/lib/lekto/image.sh
+
+role=$(setting LEKTO_ROLE)
+if ! runs_worker "$role"; then
+  echo "svc-worker: not started with LEKTO_ROLE=$role"
+  exec s6-svc -Od .
+fi
 
 # The worker never migrates: wait until the database is at this version's schema (an `all` or
 # `api` container does that). Gives up after ten minutes and tries again; a database from a newer
-# version fails at once. Either way the service ends after a pause of 10 s. The marker file tells
+# version fails at once. Either way the service ends after a pause of 10 s. WORKER_READY tells
 # the healthcheck that the worker proper has started. SIGTERM ends the wait.
-marker=/run/lekto-worker-ready
-rm -f "$marker"
+rm -f "$WORKER_READY"
 child=
 trap '[ -z "$child" ] || kill "$child" 2>/dev/null; exit 143' TERM INT
 lekto-run lekto check-schema --wait 600 &
@@ -29,5 +26,5 @@ if ! wait "$child"; then
   exit 1
 fi
 child=
-touch "$marker"
+touch "$WORKER_READY"
 exec lekto-run lekto worker

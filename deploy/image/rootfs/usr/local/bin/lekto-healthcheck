@@ -1,23 +1,19 @@
 #!/command/with-contenv sh
 # Health of the container, for Docker's HEALTHCHECK. The API answers GET /api/v1/health; the
 # worker has no endpoint, so its service must be up for 10 seconds (not in a crash loop) and past
-# the wait for the schema (svc-worker writes /run/lekto-worker-ready). The settings are those
-# init-lekto resolved (/run/lekto/image.env); before it has, the container is not healthy.
+# the wait for the schema. Before init-lekto has resolved the settings, the container is not
+# healthy.
 set -eu
+. /usr/local/lib/lekto/image.sh
 
-setting() { sed -n "s/^$1=//p" /run/lekto/image.env 2>/dev/null; }
-role=$(setting LEKTO_ROLE) || role=
-case "$role" in
-  all | api | worker) ;;
-  *)
-    echo "the container has not started yet (LEKTO_ROLE='$role')" >&2
-    exit 1
-    ;;
-esac
+role=$(setting LEKTO_ROLE 2>/dev/null) || role=
+if ! runs_api "$role" && ! runs_worker "$role"; then
+  echo "the container has not started yet (LEKTO_ROLE='$role')" >&2
+  exit 1
+fi
 
-case "$role" in
-  all | api)
-    python3 - "$(setting LEKTO_API_HOST)" "$(setting LEKTO_API_PORT)" <<'PYTHON'
+if runs_api "$role"; then
+  python3 - "$(setting LEKTO_API_HOST)" "$(setting LEKTO_API_PORT)" <<'PYTHON'
 import sys
 import urllib.request
 
@@ -39,22 +35,19 @@ except Exception as error:
     print(f"API not healthy: {error}", file=sys.stderr)
     sys.exit(1)
 PYTHON
-    ;;
-esac
+fi
 
-case "$role" in
-  all | worker)
-    status=$(/command/s6-svstat -o up,updownfor /run/service/svc-worker)
-    case "$status" in
-      "true "*)
-        seconds=${status#true }
-        [ "$seconds" -ge 10 ] || { echo "worker (re)started $seconds s ago" >&2; exit 1; }
-        [ -e /run/lekto-worker-ready ] || { echo "worker waits for the database schema" >&2; exit 1; }
-        ;;
-      *)
-        echo "worker is not running" >&2
-        exit 1
-        ;;
-    esac
-    ;;
-esac
+if runs_worker "$role"; then
+  status=$(/command/s6-svstat -o up,updownfor /run/service/svc-worker)
+  case "$status" in
+    "true "*)
+      seconds=${status#true }
+      [ "$seconds" -ge 10 ] || { echo "worker (re)started $seconds s ago" >&2; exit 1; }
+      [ -e "$WORKER_READY" ] || { echo "worker waits for the database schema" >&2; exit 1; }
+      ;;
+    *)
+      echo "worker is not running" >&2
+      exit 1
+      ;;
+  esac
+fi

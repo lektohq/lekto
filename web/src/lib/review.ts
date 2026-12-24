@@ -12,6 +12,30 @@ type Check = components['schemas']['FieldCheckOut'];
 /** What a form field holds: text (ids, dates), a list of ids (tags) or a field value. */
 export type ReviewValue = string | string[] | InputValue;
 
+/** The basic fields a review decides, each with the property that holds it, in the document as in a
+ * change of it (`DocumentPatch`). */
+export const BASIC_FIELDS = {
+	contact: 'contact_id',
+	topic: 'topic_id',
+	document_type: 'document_type_id',
+	document_date: 'document_date',
+	tags: 'tag_ids'
+} as const satisfies Record<string, keyof Document & keyof components['schemas']['DocumentPatch']>;
+
+export type BasicField = keyof typeof BASIC_FIELDS;
+
+export function isBasicField(field: string): field is BasicField {
+	return Object.hasOwn(BASIC_FIELDS, field);
+}
+
+/** What `document` holds in a basic field, in the form of the API. */
+export function storedValue(
+	document: Pick<Document, (typeof BASIC_FIELDS)[BasicField]>,
+	field: BasicField
+): string | string[] | null {
+	return document[BASIC_FIELDS[field]] ?? null;
+}
+
 /** Fields of the rules that need no input of their own: confirming keeps their value. */
 export const RULE_FIELDS = ['space', 'title', 'review'] as const;
 
@@ -44,26 +68,11 @@ export function initialValue(
 		const value = have ?? (check.suggestion as ApiValue | null | undefined);
 		return value === undefined || value === null ? emptyValue(type) : toInput(type, value);
 	}
-	switch (check.field) {
-		case 'contact':
-			return document.contact_id ?? (typeof check.suggestion === 'string' ? check.suggestion : '');
-		case 'document_type':
-			return (
-				document.document_type_id ?? (typeof check.suggestion === 'string' ? check.suggestion : '')
-			);
-		case 'topic':
-			return document.topic_id ?? (typeof check.suggestion === 'string' ? check.suggestion : '');
-		case 'document_date':
-			return (
-				document.document_date ?? (typeof check.suggestion === 'string' ? check.suggestion : '')
-			);
-		case 'tags':
-			return document.tag_ids.length > 0
-				? [...document.tag_ids]
-				: Array.isArray(check.suggestion)
-					? (check.suggestion as string[])
-					: [];
-		default:
-			return '';
+	if (!isBasicField(check.field)) return '';
+	const have = storedValue(document, check.field);
+	if (check.field === 'tags') {
+		if (have?.length) return [...have];
+		return Array.isArray(check.suggestion) ? (check.suggestion as string[]) : [];
 	}
+	return have ?? (typeof check.suggestion === 'string' ? check.suggestion : '');
 }

@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from lekto.adapters.inbound.rest.schemas.documents import ReprocessNode
 from lekto.adapters.inbound.rest.schemas.rules import SkippedOut
-from lekto.adapters.inbound.schemas import FieldValueIn, RequestBody
+from lekto.adapters.inbound.schemas import FieldValueIn, RequestBody, maybe
 from lekto.core.domain.bulk import MAX_IDS, BulkAction, BulkKind, BulkOperation
 from lekto.core.domain.documents import MAX_TAGS
 from lekto.core.domain.ids import ContactId, DocumentTypeId, FieldId, SpaceId, TagId
@@ -73,14 +73,12 @@ class BulkActionIn(BaseModel):
             kind=self.kind,
             add=frozenset(TagId(id) for id in self.add_tag_ids),
             remove=frozenset(TagId(id) for id in self.remove_tag_ids),
-            contact=None if self.contact_id is None else ContactId(self.contact_id),
-            document_type=(
-                None if self.document_type_id is None else DocumentTypeId(self.document_type_id)
-            ),
-            topic=None if self.topic_id is None else TagId(self.topic_id),
-            space=None if self.space_id is None else SpaceId(self.space_id),
+            contact=maybe(ContactId, self.contact_id),
+            document_type=(maybe(DocumentTypeId, self.document_type_id)),
+            topic=maybe(TagId, self.topic_id),
+            space=maybe(SpaceId, self.space_id),
             node=None if self.from_node is None else Node(self.from_node.value),
-            field=None if self.field_id is None else FieldId(self.field_id),
+            field=maybe(FieldId, self.field_id),
             value=self.value,
             day=self.day,
             note=self.note or "",

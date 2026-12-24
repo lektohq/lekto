@@ -6,9 +6,7 @@
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-visual.md`.
 import { expect, test } from '@playwright/test';
-
-const ADMIN = process.env.LEKTO_ADMIN_USERNAME ?? 'admin';
-const ADMIN_PASSWORD = process.env.LEKTO_ADMIN_PASSWORD ?? '';
+import { Api } from './fixtures.ts';
 
 const SIZES = [
 	{ name: 'desktop', width: 1440, height: 900, phone: false },
@@ -33,10 +31,7 @@ for (const size of SIZES) {
 			});
 			const page = await context.newPage();
 			await page.clock.setFixedTime(new Date('2026-10-15T10:00:00+02:00'));
-			const login = await context.request.post('/api/v1/auth/login', {
-				data: { username: ADMIN, password: ADMIN_PASSWORD }
-			});
-			expect(login.status(), await login.text()).toBe(200);
+			await Api.signIn(context.request);
 
 			await page.goto('/ui/dev/components');
 			await page.waitForLoadState('networkidle');

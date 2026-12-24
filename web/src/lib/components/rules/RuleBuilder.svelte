@@ -45,6 +45,7 @@
 		targets,
 		errors,
 		dateFault = 'field',
+		missing = null,
 		general,
 		busy,
 		cancelHref,
@@ -65,6 +66,8 @@
 		errors: Record<string, string>;
 		/** What the error at `date` is about, as it arose (`RuleForm.dateFault`). */
 		dateFault?: 'field' | 'shift';
+		/** The kind of what the API did not find (`RuleForm.missing`). */
+		missing?: string | null;
 		general: string | null;
 		busy: boolean;
 		cancelHref: string;
@@ -183,6 +186,7 @@
 				steps={asksBefore(model, index)}
 				number={index + 1}
 				error={errors[action.key]}
+				{missing}
 				onunreadable={(unreadable) => mark(action.key, unreadable)}
 				onconditionunreadable={mark}
 				onremove={() => model.actions.splice(index, 1)}

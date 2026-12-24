@@ -46,6 +46,8 @@ from lekto.core.domain.ids import (
 )
 from lekto.core.domain.jobs import RetryPolicy
 from lekto.core.domain.pipeline import Lane, Node, Outcome
+from lekto.core.domain.proposals import ProposalKind
+from lekto.core.domain.trash import TrashReason
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.event_bus import EventBus
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
@@ -171,7 +173,7 @@ class EventBusContract:
             DocumentTrashed(
                 document_id=document,
                 occurred_at=NOW,
-                reason="merged",
+                reason=TrashReason.MERGED,
                 readers=(UserId(new_id()),),
             ),
             DocumentRestored(document_id=document, occurred_at=NOW),
@@ -183,7 +185,7 @@ class EventBusContract:
             ProposalChanged(
                 occurred_at=NOW,
                 proposal_id=ProposalId(new_id()),
-                proposal_kind="contact",
+                proposal_kind=ProposalKind.CONTACT,
                 proposers=(UserId(new_id()),),
             ),
         ]

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
 import { quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { fieldOf } from '#lib/testing/master-data.ts';
 import { choose, optionsOf } from '#lib/testing/select.ts';
 import BulkFieldDialog, { countTypes, hitTypes, type TypeCount } from './BulkFieldDialog.svelte';
 
@@ -12,7 +13,7 @@ const field = (
 	name: string,
 	data_type: FieldDefinition['data_type'],
 	document_type_ids: string[] | null = null
-) => ({ id, name, data_type, document_type_ids, choices: [] }) as unknown as FieldDefinition;
+) => fieldOf({ id, name, data_type, document_type_ids });
 
 const FIELDS = [
 	field('paid', 'Bezahlt', 'boolean'),
@@ -66,10 +67,12 @@ describe('setting a field on many documents', () => {
 	});
 
 	it('offers no field Lekto computes from a template, and names those left out', async () => {
-		const computed = {
-			...field('due', 'Zahlbar bis', 'date'),
+		const computed = fieldOf({
+			id: 'due',
+			name: 'Zahlbar bis',
+			data_type: 'date',
 			assignment: 'template'
-		} as FieldDefinition;
+		});
 		render(BulkFieldDialog, {
 			open: true,
 			fields: [...FIELDS, computed],

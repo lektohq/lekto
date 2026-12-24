@@ -41,7 +41,7 @@
 	import {
 		type Contact,
 		type Tag,
-		userChoice,
+		userChoices,
 		userName,
 		type UserName
 	} from '#lib/masterdata.svelte.ts';
@@ -99,9 +99,10 @@
 	const userOptions = $derived([
 		{ value: '', label: m.identifier_user_none() },
 		// The active users, and one a number already names.
-		...(users ?? [])
-			.filter((user) => user.active || rows.some((row) => row.user_id === user.id))
-			.map((user) => ({ value: user.id, label: userChoice(user) }))
+		...userChoices(
+			users ?? [],
+			rows.map((row) => row.user_id)
+		)
 	]);
 	const contactOptions = $derived(
 		(contacts ?? []).map((contact) => ({ value: contact.id, label: contact.name }))
@@ -319,7 +320,7 @@
 						{item.source === 'learned' ? m.identifier_learned() : m.identifier_rejected()}
 					</Badge>
 				{/if}
-				{#if topic}<TagChip tag={topic} topic size="sm" />{/if}
+				{#if topic}<TagChip tag={topic} look="topic" size="sm" />{/if}
 				{#if withUsers && item.user_id}
 					<Badge variant="outline">{userName(users ?? [], item.user_id)}</Badge>
 				{/if}

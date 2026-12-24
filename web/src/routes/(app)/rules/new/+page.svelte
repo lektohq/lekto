@@ -3,9 +3,9 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { PAGES, savedRuleHref } from '#lib/addresses.ts';
 	import * as Alert from '#lib/components/ui/alert/index.ts';
-	import { resubmissionRuleModel } from '#lib/resubmission.ts';
-	import { BASE } from '#lib/base.ts';
+	import { resubmissionRuleModel, resubmissionRuleSpace } from '#lib/resubmission.ts';
 	import RuleBuilder from '#lib/components/rules/RuleBuilder.svelte';
 	import { describeError } from '#lib/errors.ts';
 	import { loadRuleLookup, spaceOptions, type Lookup } from '#lib/masterdata.svelte.ts';
@@ -22,9 +22,8 @@
 
 	// "Regel anlegen" at a resubmission (`?for=resubmission`, with the document's `space`) fills
 	// in the rule that puts it up for review on its day; nothing is saved until one saves it.
-	const prefilled = page.url.searchParams.get('for') === 'resubmission';
-	const wantedSpace = prefilled ? (page.url.searchParams.get('space') ?? '') : '';
-	const model = $state(prefilled ? resubmissionRuleModel() : newModel());
+	const wantedSpace = resubmissionRuleSpace(page.url.searchParams);
+	const model = $state(wantedSpace !== null ? resubmissionRuleModel() : newModel());
 	// Empty: the caller's personal space, once the spaces are known.
 	let chosen = $state('');
 	// What it was, to ask before changes are lost; cleared once saved or cancelled.
@@ -70,7 +69,7 @@
 		const rule = await form.save(model, () => createSwitchedOff(place, toApi(model)), lookup);
 		if (!rule) return;
 		leaving = true;
-		await goto(`${BASE}/rules/${rule.id}/apply?saved=1`);
+		await goto(savedRuleHref(rule.id));
 	}
 </script>
 
@@ -79,9 +78,9 @@
 <UnsavedGuard dirty={changed && !leaving} />
 
 <div class="flex flex-col gap-6">
-	<PageHeader title={m.rule_new_title()} back={{ href: `${BASE}/rules`, label: m.nav_rules() }} />
+	<PageHeader title={m.rule_new_title()} back={{ href: PAGES.rules, label: m.nav_rules() }} />
 
-	{#if prefilled}
+	{#if wantedSpace !== null}
 		<Alert.Root variant="note" role="status">
 			<Info />
 			<Alert.Description>{m.rule_prefilled_resubmission()}</Alert.Description>
@@ -102,9 +101,10 @@
 			{targets}
 			errors={form.errors}
 			dateFault={form.dateFault}
+			missing={form.missing}
 			general={form.general}
 			busy={form.busy}
-			cancelHref="{BASE}/rules"
+			cancelHref={PAGES.rules}
 			oncancel={() => (leaving = true)}
 			onsubmit={save}
 		/>

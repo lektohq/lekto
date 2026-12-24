@@ -7,7 +7,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import { scope } from '#lib/scope.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi, masterData, problem, type Routes } from '#lib/testing/api.ts';
+import { fakeApi, masterData, problem, type Routes, calls } from '#lib/testing/api.ts';
 import { contactOf, documentTypeOf, fieldOf, tagOf } from '#lib/testing/master-data.ts';
 import { testPage } from '#lib/testing/page-state.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
@@ -109,6 +109,7 @@ const LISTS = [
 		name: 'a contact',
 		list: MasterDataList,
 		props: { kind: 'contacts' },
+		kind: 'contacts',
 		row: 'Nord Muster',
 		about: m.master_alias_short({ alias: 'NM' }),
 		chips: ['Bank', 'Haus', 'Verein'],
@@ -120,6 +121,7 @@ const LISTS = [
 		name: 'a type',
 		list: MasterDataList,
 		props: { kind: 'document-types' },
+		kind: 'document-types',
 		row: 'Rechnung',
 		about: 'Eine Forderung',
 		chips: ['Geld'],
@@ -131,6 +133,7 @@ const LISTS = [
 		name: 'a field',
 		list: FieldsPanel,
 		props: {},
+		kind: 'fields',
 		row: 'Nummer',
 		about: 'Unter der sie läuft',
 		chips: [optional('Mahnung'), optional('Rechnung'), `Vertrag (${m.field_def_required_short()})`],
@@ -154,6 +157,16 @@ describe('the row of', () => {
 		expect(texts).toEqual([each.row, ...cut(each.chips, 1), each.about]);
 		// What else it holds is in its editor.
 		expect(said(item)).not.toContain(each.facts);
+	});
+
+	it.each(LISTS)('$name on a phone: a tap opens it, no button of its own', async (each) => {
+		phone.override(true);
+		render(each.list as never, each.props as never);
+		const { item } = await row(each.row);
+		expect(within(item).getAllByRole('button')).toHaveLength(1);
+		expect(within(item).queryByRole('link')).toBeNull();
+		await userEvent.click(within(item).getByRole('button'));
+		expect(masterDataDialogs.request).toMatchObject({ kind: each.kind, item: { name: each.row } });
 	});
 
 	it.each(LISTS)('$name wider: two chips, then what it is and holds, in one line', async (each) => {
@@ -197,6 +210,35 @@ describe('the row of', () => {
 	});
 });
 
+describe('the pages of', () => {
+	const many = Array.from({ length: 30 }, (_, index) => ({
+		id: `x${index}`,
+		name: `Muster ${String(index + 1).padStart(2, '0')}`
+	}));
+
+	it.each([
+		{
+			name: 'the contacts',
+			list: MasterDataList,
+			props: { kind: 'contacts' },
+			given: { contacts: many.map(contactOf) }
+		},
+		{
+			name: 'the types',
+			list: MasterDataList,
+			props: { kind: 'document-types' },
+			given: { 'document-types': many.map(documentTypeOf) }
+		},
+		{ name: 'the fields', list: FieldsPanel, props: {}, given: { fields: many.map(fieldOf) } }
+	])('$name hold 25 each', async ({ list, props, given }) => {
+		serve(masterData(given));
+		render(list as never, props as never);
+		expect(await screen.findByText('Muster 25')).toBeTruthy();
+		expect(screen.queryByText('Muster 26')).toBeNull();
+		expect(screen.getByText(m.pagination_range({ from: '1', to: '25', total: '30' }))).toBeTruthy();
+	});
+});
+
 describe('the load of', () => {
 	const TABS = [
 		{ name: 'the contacts', tab: MasterDataList, props: { kind: 'contacts' }, path: 'contacts' },
@@ -205,7 +247,7 @@ describe('the load of', () => {
 		{ name: 'the proposals', tab: ProposalsPanel, props: {}, path: 'proposals' }
 	];
 	const asked = (path: string) =>
-		fetchMock.mock.calls.filter(([{ url }]) => new URL(url).pathname === `/api/v1/${path}`);
+		calls(fetchMock).filter((call) => call.split('?')[0] === `GET /api/v1/${path}`);
 
 	it.each(TABS)('$name: again after a dialog saved', async ({ tab, props, path }) => {
 		render(tab as never, props as never);
@@ -219,7 +261,7 @@ describe('the load of', () => {
 		await waitFor(() => expect(asked(path)).toHaveLength(1));
 		scope.set(true);
 		await waitFor(() => expect(asked(path)).toHaveLength(2));
-		expect(new URL(asked(path)[1][0].url).searchParams.get('all_users')).toBe('true');
+		expect(asked(path)[1]).toContain('all_users=true');
 	});
 
 	it.each(TABS)('$name: says what went wrong and tries again', async ({ tab, props, path }) => {

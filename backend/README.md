@@ -191,7 +191,7 @@ SQLAlchemy 2 Core (async; aiosqlite, asyncpg); the domain classes are not ORM-ma
   events commit one at a time: `outbox.seq` follows commit order, and a subscriber's position
   never skips a late commit. The event bus is polled (`dispatch`); handlers run outside of
   transactions; failed deliveries are kept per subscriber in `event_retries` and repeated with
-  growing delay (`DeliveryRetry`) until they are given up. `purge` removes events every
+  growing delay (`RetryPolicy`) until they are given up. `purge` removes events every
   subscription has handled; `JobQueue.purge` removes finished jobs; `JobQueue.release` gives a
   job back unfinished without counting the attempt (`Job.tries`).
 - Claiming jobs uses `FOR UPDATE SKIP LOCKED` on Postgres and the write lock on SQLite.
@@ -970,32 +970,18 @@ alone. It sees about the first 8,000 and the last
 `GET /classifier` tells its state to every user (the page "System"), `GET /classifier/models`
 what every model learned and how well, oldest first; training on request is for admins.
 
-Revision 0035 adds display names (`users.display_name`, unique through `display_name_key`) and
-the profiles (`user_profiles`, `user_aliases` (unique per user only), `user_identifiers`), and
-lets a contact's identifier name a user (`contact_identifiers.user_id`; until revision 0040 set
-to null with the user). Nothing is filled in: users are shown by their username until they or an admin enter a
-display name (settings, user management), or a migration fills them. Once a user has
-one, `{{ uploaded_by }}` in titles and paths renders it instead of the username: titles and
-paths rendered anew change.
+Users have a display name (`users.display_name`, unique through `display_name_key`) and a profile
+(`user_profiles`, `user_aliases`, unique per user only, `user_identifiers`); a contact's identifier
+may name a user (`contact_identifiers.user_id`) and goes with that user. A user is shown by the
+username until they or an admin enter a display name (settings, user management) or a migration
+fills it; `{{ uploaded_by }}` in titles and paths renders the display name then, so those rendered
+anew change.
 
-Revision 0036 adds the lane of a document's first run (`documents.first_lane`). It reads it back
-for the documents already there: a document whose first run stopped has its lane, one that ran
-again what the log of its first run tells (filing green, whatever else the run logged;
-otherwise a failed node red, an uncertain result yellow; entries of a person or a change and a text read again aside); where the
-log tells nothing, and for a document still in its first run, it stays null.
-
-Revision 0040 adds the spaces a learned identifier was learned in
-(`contact_identifiers.learned_in`) and lets a user's numbers at contacts go with the user
-(`contact_identifiers.user_id` is `ON DELETE CASCADE`). Identifiers learned before have no spaces:
-until the next training (`lekto train`, `POST /classifier/train`) only admins see them.
-
-Revision 0042 adds the first runs (`first_runs`) and the verdicts per field (`field_verdicts`)
-and reads them back from the log as far as it tells: the first run of each document whose first
-lane is known (the first entry of each node in run 1 up to the stop: filing for green, the
-failed node for red, the last node for yellow); the verdicts of people on documents of the web
-and the API (confirmations, changes, moves; an entered value is judged by the value the document
-holds now if nothing touched the field since, else by whether it differs from before, where that
-tells). Migrated documents get no verdicts.
+`documents.first_lane` is the lane of a document's first run; null while that run lasts, and for a
+document from before the column whose log does not tell. `first_runs` and `field_verdicts` hold the
+first runs and what people decided on their values; migrated documents get no verdicts. A learned
+identifier without `learned_in` (from before the column) is seen by admins only until the next
+training.
 
 **Evaluation.** `lekto evaluate [--fake]` runs the synthetic documents in
 `evaluation/` cold and trained and writes a report; see [evaluation/README.md](evaluation/README.md).
@@ -1673,12 +1659,12 @@ against `settings.py`). `lekto` (`lekto check`) validates the configuration and 
 without secrets, with the file and which settings came from it and which from the environment
 (`Settings.sources`); `lekto --env-file FILE` takes the variables from a file in place of the
 environment's. The development instance in the devcontainer runs with
-`--env-file /dev/null --config ../.devcontainer/dev.local.yaml`: no variables, only its file.
+no variables, only its file (`.devcontainer/dev-lekto`).
 
 ## Tests
 
 - `tests/unit` (marker `unit`): no external services.
-- `tests/integration` (marker `integration`): need Postgres, Garage or Meilisearch or the OCR
+- `tests/integration` (marker `integration`): need Postgres, Garage, Meilisearch, GreenMail or the OCR
   programs (Tesseract, Ghostscript). Which services apply follows the
   `LEKTO_` variables; a test skips itself if what it needs is not configured or not reachable.
   The devcontainer provides all of them.
@@ -1695,7 +1681,7 @@ container's, field by field.
 `tests/contracts` holds the contract suites (classes such as `UnitOfWorkContract`). An adapter's
 test module subclasses each suite as `Test...` and provides the adapter fixture
 (`uow_factory`, `event_bus_factory`, `object_store`, `clock`, `ocr`, `parser`,
-`preview_renderer`, `webhook_sender`); see
+`page_renderer`); see
 `tests/unit/adapters/memory/test_contracts.py`.
 
 The SQL adapter runs the contract suites and `tests/sql_suite.py` (types, concurrency,

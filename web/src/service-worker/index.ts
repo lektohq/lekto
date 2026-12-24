@@ -20,13 +20,16 @@ import {
 	shareAddress,
 	shellPaths,
 	strategy,
-	unreachable
+	unreachable,
+	CACHE_PREFIX,
+	SHARE_HEADERS
 } from '#lib/app-cache.ts';
 import { askToOpen } from '#lib/app-open.ts';
 import { BASE as base } from '#lib/base.ts';
 import { pushPayload, pushText } from '#lib/push-text.ts';
+import { messageIn, type VersionAnswer } from '#lib/worker-messages.ts';
 
-const CACHE = `lekto-${version}`;
+const CACHE = `${CACHE_PREFIX}${version}`;
 const PAGE = pageKey(base);
 // The small files of `static/`; PDF.js's decoders, fonts and maps come from the network.
 const SHELL = new Set(
@@ -53,7 +56,7 @@ worker.addEventListener('activate', (event) => {
 	event.waitUntil(
 		(async () => {
 			for (const key of await caches.keys()) {
-				if (key !== CACHE && key !== SHARED_CACHE && key.startsWith('lekto-')) {
+				if (key !== CACHE && key !== SHARED_CACHE && key.startsWith(CACHE_PREFIX)) {
 					await caches.delete(key);
 				}
 			}
@@ -66,13 +69,13 @@ worker.addEventListener('activate', (event) => {
 });
 
 worker.addEventListener('message', (event) => {
-	const data = event.data as { type?: string; urls?: string[] } | null;
-	if (data?.type === 'version') {
-		event.ports[0]?.postMessage({ version });
-	} else if (data?.type === 'skip-waiting') {
+	const message = messageIn(event.data);
+	if (message.type === 'version') {
+		event.ports[0]?.postMessage({ version } satisfies VersionAnswer);
+	} else if (message.type === 'skip-waiting') {
 		void worker.skipWaiting();
-	} else if (data?.type === 'keep' && Array.isArray(data.urls)) {
-		event.waitUntil(keep(appFiles(data.urls, worker.location.origin, base)));
+	} else if (message.type === 'keep' && Array.isArray(message.urls)) {
+		event.waitUntil(keep(appFiles(message.urls as string[], worker.location.origin, base)));
 	}
 });
 
@@ -152,9 +155,9 @@ async function share(request: Request): Promise<Response> {
 				new Response(file, {
 					headers: {
 						'content-type': file.type || 'application/octet-stream',
-						'x-lekto-name': encodeURIComponent(file.name),
-						'x-lekto-kept': now,
-						'x-lekto-size': String(file.size)
+						[SHARE_HEADERS.name]: encodeURIComponent(file.name),
+						[SHARE_HEADERS.kept]: now,
+						[SHARE_HEADERS.size]: String(file.size)
 					}
 				})
 			)

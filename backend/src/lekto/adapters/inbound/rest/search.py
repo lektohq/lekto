@@ -5,12 +5,18 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query, Response
 
-from lekto.adapters.inbound.rest.auth import PROTECTED, READS, CurrentUser, area, right
+from lekto.adapters.inbound.rest.auth import DOCUMENTS_AREA, PROTECTED, READS, CurrentUser, right
 from lekto.adapters.inbound.rest.context import Context, Indexing, Search
-from lekto.adapters.inbound.rest.documents import DocumentSort, order_of
-from lekto.adapters.inbound.rest.params import AllDocuments, Filter, InInbox, needs
+from lekto.adapters.inbound.rest.details import each_detailed
+from lekto.adapters.inbound.rest.params import (
+    AllDocuments,
+    DocumentSort,
+    Filter,
+    InInbox,
+    needs,
+    order_of,
+)
 from lekto.adapters.inbound.rest.problems import problem_responses
-from lekto.adapters.inbound.rest.schemas.documents import ListedDocument
 from lekto.adapters.inbound.rest.schemas.search import (
     IndexCheckOut,
     SearchIn,
@@ -18,14 +24,12 @@ from lekto.adapters.inbound.rest.schemas.search import (
     SearchResultItem,
     SearchResultPage,
     SearchStatusOut,
-    SnippetSegment,
 )
-from lekto.adapters.inbound.schemas import ReasonOut
+from lekto.adapters.inbound.schemas import ReasonOut, maybe
 from lekto.core.domain.ids import DocumentId
 from lekto.core.domain.rights import TokenRight
 from lekto.core.ports.search_index import MAX_HITS, MAX_LIMIT, SEARCH_PAGE
 
-DOCUMENTS_AREA = area(TokenRight.DOCUMENTS_READ, TokenRight.DOCUMENTS_WRITE)
 router = APIRouter(route_class=DOCUMENTS_AREA, tags=["search"], dependencies=PROTECTED)
 
 
@@ -82,26 +86,14 @@ async def search_documents(
         all_users=all_users,
         in_inbox=in_inbox,
     )
-    by_resubmission = await context.documents.rules_by_resubmission(
-        item.document for item in page.items
-    )
     return SearchResultPage(
-        items=[
-            SearchResultItem(
-                document=ListedDocument.listed(
-                    item.document, item.access, item.in_inbox, by_resubmission=by_resubmission
-                ),
-                score=item.score,
-                snippet=[SnippetSegment(text=s.text, match=s.match) for s in item.snippet],
-            )
-            for item in page.items
-        ],
+        items=await each_detailed(context, page.items, SearchResultItem.of),
         estimated_total=page.estimated_total,
         word_total=page.word_total,
         next_offset=page.next_offset,
         semantic=page.semantic,
         mode=page.mode,
-        reason=None if page.reason is None else ReasonOut.of(page.reason),
+        reason=maybe(ReasonOut.of, page.reason),
         meaning_pending=page.meaning_pending,
         total_at_least=page.total_at_least,
     )

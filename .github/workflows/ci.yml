@@ -79,7 +79,7 @@ jobs:
           ci='^\.github/(workflows/ci\.yml|compose\.ci\.yml|scripts/ocr-packages\.sh)$'
           lock='^backend/(pyproject\.toml|uv\.lock)$'
           # web/openapi.json: a backend test compares it with the API.
-          code="^backend/|^web/openapi\.json$|^\.devcontainer/(compose\.yml|garage)|$ci"
+          code="^backend/|^web/openapi\.json$|^\.devcontainer/(compose\.yml|garage-init/)|^docker/garage/|$ci"
           migration="^migration/|^web/openapi\.json$|$ci"
           # The backend's unit tests run the migration client against the API, too, and read
           # files outside backend/, held to this pattern and the job `guards` by
@@ -91,31 +91,32 @@ jobs:
           # documentation with what it names (test_settings, test_docs: the pages, their redirects,
           # the texts of the web UI, the links to them from Compose files and READMEs), the files
           # that name variables of Lekto: Compose files, the devcontainer, the image test, the
-          # examples (test_settings), the released APIs (test_api_history) and the release's script
+          # examples (test_settings), the Helm chart with the image's ENV (test_helm_chart), the
+          # released APIs (test_api_history) and the release's script
           # that reads versions as the core does (test_image_versions).
-          read='^web/(src/routes/|src/lib/(jobs\.ts|folder-fields\.ts|mail-traits\.ts|rules/(model\.ts|check-cases\.json)|tag-scopes\.json|template-key-cases\.json|templates/(liquid|values)\.ts)$|package\.json$|messages/en\.json$|api-history/)|^examples/|^docs/|^docs-site/_redirects$|^docker/|^deploy/|^\.devcontainer/|(^|/)README\.md$|^\.github/scripts/image_tags\.py$'
+          read='^web/(src/routes/|src/lib/(jobs\.ts|folder-fields\.ts|mail-traits\.ts|rules/(model\.ts|check-cases\.json)|tag-scopes\.json|template-key-cases\.json|templates/(liquid|values)\.ts)$|package\.json$|messages/en\.json$|api-history/)|^examples/|^docs/|^docs-site/_redirects$|^docker/|^deploy/|^Dockerfile$|^\.devcontainer/|(^|/)README\.md$|^\.github/scripts/image_tags\.py$'
           backend_tests="$code|^migration/|$read"
-          web="^web/|^\.github/workflows/ci\.yml$"
+          web="^web/|^\.github/(workflows/ci\.yml$|actions/pnpm/)"
           # The Playwright specs drive the real API and worker.
           e2e="$web|^backend/src/"
           # The Compose examples, the commands of the documentation (test_service_images), the
           # scripts and their tests, the workflows, every Dockerfile (test_pinned_images;
-          # test_ocr_packages compares the main one's packages with ocr-packages.sh), the Python of
-          # the checks (test_python_version), the ages of a release
+          # test_ocr_packages compares the main one's packages with ocr-packages.sh), the Python and
+          # the Node of the checks (test_python_version, test_node_version), the ages of a release
           # Renovate and pnpm wait for (test_release_age), the devcontainer's scripts the tests run
           # (test_siblings, test_uv_wrapper, test_docker_group), the files that name the
           # repositories beside Lekto as siblings.sh does (test_siblings) and the files of the
           # repository pylekto_api.py reads: the fingerprint of an API it takes from the backend,
           # API_VERSION with the recorded fingerprint, the migration client's lock file and the API
           # description (test_pylekto_api).
-          release="^docker/|^docs/run/|^\.github/(scripts|workflows)/|(^|/)Dockerfile$|^(backend|migration)/\.python-version$|^renovate\.json$|^web/pnpm-workspace\.yaml$|^\.devcontainer/(siblings\.sh|uv|compose\.yml|docker-group\.sh)$|^lekto\.code-workspace$|^\.claude/settings\.json$|^backend/tests/api_shape\.py$|^backend/src/lekto/adapters/inbound/rest/version\.py$|^migration/uv\.lock$|^web/openapi\.json$"
+          release="^docker/|^docs/run/|^\.github/(actions|scripts|workflows)/|(^|/)Dockerfile$|^(backend|migration)/\.python-version$|^web/\.node-version$|^renovate\.json$|^web/pnpm-workspace\.yaml$|^\.devcontainer/(siblings\.sh|uv|compose\.yml|docker-group\.sh)$|^lekto\.code-workspace$|^\.claude/settings\.json$|^backend/tests/api_shape\.py$|^backend/src/lekto/adapters/inbound/rest/version\.py$|^migration/uv\.lock$|^web/openapi\.json$"
           # The examples with their tests.
           examples="^examples/|^\.github/workflows/ci\.yml$"
           # The YAML files, yamllint's config and what tells it which files are ours.
           yaml='\.ya?ml$|^\.yamllint$|(^|/)\.gitignore$|^backend/(pyproject\.toml|uv\.lock)$'
           # The documentation site: the pages, its setup, Zensical in the backend's dev group.
           docs="^docs/|^docs-site/|^zensical\.toml$|^\.github/scripts/docs_headers\.py$|$lock|$ci"
-          image="^(Dockerfile|\.dockerignore)$|^\.devcontainer/|$ci"
+          image="^(Dockerfile|\.dockerignore)$|^\.devcontainer/|^docker/garage/|$ci"
           # The backend's parts that shape how the image behaves with its Debian programs: settings
           # and startup, OCR, PDF and pictures, the system checks.
           image_backend='^backend/src/lekto/(composition|adapters/outbound/(ocrmypdf|weasyprint|pdfium|pikepdf|pillow|zxing|system))/'
@@ -286,8 +287,8 @@ jobs:
             check -f compose.postgres.yml -f "compose.$extension.yml"
           done
           check -f compose.yml -f compose.migration.yml --profile migration
-      # The S3 example's Garage bootstrap, a copy of the dev container's, runs here twice, as on
-      # every `up`.
+      # The S3 example's Garage bootstrap (docker/garage, the devcontainer's too) runs here twice,
+      # as on every `up`.
       - name: Garage of the S3 example
         working-directory: docker
         run: |
@@ -370,11 +371,11 @@ jobs:
   # variables of Lekto in any file (test_docs, test_settings), no who and when in any file
   # (test_who_and_when), the reference of the settings (test_configuration_view), the pages the
   # core links to with the modules of the web UI they take their tabs from (test_core_links), the
-  # outbound adapters' README (test_outbound_adapters), the MCP page (test_guards). The tags of the images
-  # its commands run (test_service_images). The web UI's, when a Markdown file below web/ or the
-  # page of the keyboard shortcuts changed: Prettier over its Markdown files, the rules of
-  # DESIGN.md and COMPONENTS.md (design-system.test.ts) and the page's keys
-  # (shortcuts-docs.test.ts).
+  # languages of the web UI, the types its texts name and its palette (test_web_texts), the
+  # outbound adapters' README (test_outbound_adapters), the MCP page (test_guards). The tags of the
+  # images its commands run (test_service_images). The web UI's, when a Markdown file below web/ or
+  # the page of the keyboard shortcuts changed: Prettier over its Markdown files, the rules of
+  # DESIGN.md and COMPONENTS.md (design-system.test.ts) and the page's keys (shortcuts-docs.test.ts).
   guards:
     needs: changes
     if: needs.changes.outputs.guards == 'true'
@@ -394,28 +395,13 @@ jobs:
           tests/unit/test_docs.py tests/unit/test_settings.py tests/unit/test_who_and_when.py
           tests/unit/test_outbound_adapters.py tests/unit/adapters/mcp/test_guards.py
           tests/unit/test_configuration_view.py tests/unit/test_core_links.py
+          tests/unit/test_web_texts.py
         working-directory: backend
       - run: python3 -m unittest discover -s .github/scripts -p test_service_images.py
       - if: needs.changes.outputs.guards_web == 'true'
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          package_json_file: web/package.json
-      - if: needs.changes.outputs.guards_web == 'true'
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26.15.0
-      - id: store
-        if: needs.changes.outputs.guards_web == 'true'
-        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-        working-directory: web
-      - if: needs.changes.outputs.guards_web == 'true'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.store.outputs.path }}
-          key: pnpm-${{ hashFiles('web/pnpm-lock.yaml') }}
+        uses: ./.github/actions/pnpm
       - if: needs.changes.outputs.guards_web == 'true'
         run: |
-          pnpm install --frozen-lockfile
           pnpm exec prettier --check '**/*.md'
           pnpm exec vitest run tests/design-system.test.ts src/lib/shortcuts-docs.test.ts
         working-directory: web
@@ -454,27 +440,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          package_json_file: web/package.json
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26.15.0
-      - id: store
-        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-      - id: pnpm-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.store.outputs.path }}
-          key: pnpm-${{ hashFiles('web/pnpm-lock.yaml') }}
-      - run: pnpm install --frozen-lockfile
+      - id: pnpm
+        uses: ./.github/actions/pnpm
       - if: >-
           matrix.part == 'lint' && env.WRITE_CACHE == 'true'
-          && steps.pnpm-cache.outputs.cache-hit != 'true'
+          && steps.pnpm.outputs.cached != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ steps.store.outputs.path }}
-          key: ${{ steps.pnpm-cache.outputs.cache-primary-key }}
+          path: ${{ steps.pnpm.outputs.store }}
+          key: ${{ steps.pnpm.outputs.key }}
       - run: ${{ matrix.run }}
 
   # The Playwright specs (web/tests/e2e), all of them, in a browser against the built UI: the
@@ -512,23 +486,10 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          package_json_file: web/package.json
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26.15.0
-      - id: store
-        working-directory: web
-        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.store.outputs.path }}
-          key: pnpm-${{ hashFiles('web/pnpm-lock.yaml') }}
+      - uses: ./.github/actions/pnpm
       - name: Build the UI and get its browser
         working-directory: web
         run: |
-          pnpm install --frozen-lockfile
           # With the living style guide, which the visual spec takes its images of.
           VITE_LEKTO_STYLEGUIDE=1 pnpm build
           pnpm exec playwright install --with-deps "$BROWSER"

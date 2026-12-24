@@ -87,7 +87,7 @@ class StreamLaneOut(BaseModel):
             assert lane.state is not None
             expected = ExpectedNextOut(
                 next_date=series.next_date,
-                next_period=None if series.next_period is None else series.next_period.notation,
+                next_period=series.next_notation,
                 state=lane.state,
                 cadence=series.cadence,
                 spread_days=series.spread,

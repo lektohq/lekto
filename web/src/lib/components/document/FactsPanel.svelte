@@ -1,5 +1,6 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-document.md`.
+	import DetailList, { type DetailRow } from '#lib/components/DetailList.svelte';
 	import Check from '@lucide/svelte/icons/check';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
 	import FoldedGroup from '#lib/components/FoldedGroup.svelte';
@@ -162,37 +163,51 @@
 	const personId = (person: FoundPerson) => `person:${person.user_id}`;
 	const numberId = (number: DocumentNumber) => `number:${number.kind}:${number.value}`;
 
+	/** What each row marks on the pages, and what the mark says, by the row's id. */
+	const marks = $derived(
+		new Map<string, { spans: Span[]; label: string }>([
+			...(facts.codes ?? []).map(
+				(code, index) =>
+					[codeId(index), { spans: codeSpans(facts, code), label: code.format }] as const
+			),
+			...(facts.persons ?? []).map(
+				(person) => [personId(person), { spans: person.spans ?? [], label: person.name }] as const
+			),
+			...(facts.numbers ?? []).map(
+				(number) =>
+					[numberId(number), { spans: number.spans ?? [], label: kindLabel(number.kind) }] as const
+			),
+			...(facts.decided ?? []).map(
+				(fact) =>
+					[decidedId(fact), { spans: fact.spans ?? [], label: kindLabel(fact.kind) }] as const
+			),
+			...[...facts.named, ...facts.identifiers].map(
+				(entry) => [entryId(entry), { spans: entry.spans ?? [], label: entryLabel(entry) }] as const
+			)
+		])
+	);
+
 	$effect(() => {
-		const id = active;
+		const mark = active === null ? undefined : marks.get(active);
 		void clicks;
-		const scroll = reveal;
+		const scroll = reveal && active !== null;
 		reveal = false;
-		if (id === null) {
-			onmark([], false, '');
-			return;
-		}
-		if (id.startsWith('code:')) {
-			const code = facts.codes?.[Number(id.slice(5))];
-			onmark(code ? codeSpans(facts, code) : [], scroll, code?.format ?? '');
-			return;
-		}
-		if (id.startsWith('person:')) {
-			const person = facts.persons?.find((item) => personId(item) === id);
-			onmark(person?.spans ?? [], scroll, person?.name ?? '');
-			return;
-		}
-		if (id.startsWith('number:')) {
-			const number = facts.numbers?.find((item) => numberId(item) === id);
-			onmark(number?.spans ?? [], scroll, number ? kindLabel(number.kind) : '');
-			return;
-		}
-		if (id.startsWith('decided:')) {
-			const fact = facts.decided?.find((item) => decidedId(item) === id);
-			onmark(fact?.spans ?? [], scroll, fact ? kindLabel(fact.kind) : '');
-			return;
-		}
-		const entry = [...facts.named, ...facts.identifiers].find((item) => entryId(item) === id);
-		onmark(entry?.spans ?? [], scroll, entry ? entryLabel(entry) : '');
+		onmark(mark?.spans ?? [], scroll, mark?.label ?? '');
+	});
+
+	/** A row that marks its stretches while the pointer is on it: the row, and its button, which
+	 * keeps the marks. */
+	const rowOf = (id: string) => ({
+		role: 'presentation',
+		onmouseenter: () => (hover = id),
+		onmouseleave: () => (hover = null)
+	});
+	const markOf = (id: string) => ({
+		type: 'button' as const,
+		'aria-pressed': pinned === id,
+		onclick: () => pin(id),
+		onfocus: () => (hover = id),
+		onblur: () => (hover = null)
 	});
 
 	/** What a mark of the entry on the page says: the kind of an identifier, a contact's name. */
@@ -321,21 +336,12 @@
 {/snippet}
 
 {#snippet keptRow(id: string, fact: KeptFact, spans: Span[])}
-	<div
-		class={cn('rounded-xl transition-colors', active === id && 'bg-panel')}
-		onmouseenter={() => (hover = id)}
-		onmouseleave={() => (hover = null)}
-		role="presentation"
-	>
+	<div class={cn('rounded-xl transition-colors', active === id && 'bg-panel')} {...rowOf(id)}>
 		<div class="flex items-center gap-2">
 			<button
-				type="button"
+				{...markOf(id)}
 				class="flex min-w-0 flex-1 flex-col items-start gap-0.5 px-2.5 py-2 text-left"
-				aria-pressed={pinned === id}
 				disabled={spans.length === 0}
-				onclick={() => pin(id)}
-				onfocus={() => (hover = id)}
-				onblur={() => (hover = null)}
 			>
 				<span class="text-xs font-medium text-muted-foreground">
 					{kindLabel(fact.kind)}
@@ -388,21 +394,9 @@
 	{@const id = entryId(entry)}
 	{@const identifier = 'kind' in entry ? entry : null}
 	{@const named = 'kind' in entry ? null : entry}
-	<div
-		class={cn('rounded-xl transition-colors', active === id && 'bg-panel')}
-		onmouseenter={() => (hover = id)}
-		onmouseleave={() => (hover = null)}
-		role="presentation"
-	>
+	<div class={cn('rounded-xl transition-colors', active === id && 'bg-panel')} {...rowOf(id)}>
 		<div class="flex items-center gap-2 px-2.5 py-2">
-			<button
-				type="button"
-				class="flex min-w-0 flex-1 flex-col items-start gap-0.5 text-left"
-				aria-pressed={pinned === id}
-				onclick={() => pin(id)}
-				onfocus={() => (hover = id)}
-				onblur={() => (hover = null)}
-			>
+			<button {...markOf(id)} class="flex min-w-0 flex-1 flex-col items-start gap-0.5 text-left">
 				<span class="text-xs font-medium text-muted-foreground">
 					{identifier
 						? kindLabel(identifier.kind)
@@ -673,19 +667,10 @@
 			</div>
 			{#each facts.persons as person (person.user_id)}
 				{@const id = personId(person)}
-				<div
-					class={cn('rounded-xl transition-colors', active === id && 'bg-panel')}
-					onmouseenter={() => (hover = id)}
-					onmouseleave={() => (hover = null)}
-					role="presentation"
-				>
+				<div class={cn('rounded-xl transition-colors', active === id && 'bg-panel')} {...rowOf(id)}>
 					<button
-						type="button"
+						{...markOf(id)}
 						class="flex w-full min-w-0 flex-col items-start gap-0.5 px-2.5 py-2 text-left"
-						aria-pressed={pinned === id}
-						onclick={() => pin(id)}
-						onfocus={() => (hover = id)}
-						onblur={() => (hover = null)}
 					>
 						<span class="text-xs font-medium text-muted-foreground">
 							{strengthLabel(person.strength)}
@@ -722,18 +707,12 @@
 				{@const id = codeId(index)}
 				<div
 					class={cn('flex gap-3 rounded-xl p-2.5 transition-colors', active === id && 'bg-panel')}
-					onmouseenter={() => (hover = id)}
-					onmouseleave={() => (hover = null)}
-					role="presentation"
+					{...rowOf(id)}
 				>
 					<button
-						type="button"
+						{...markOf(id)}
 						class="shrink-0 self-start rounded-lg"
 						aria-label={m.codes_mark({ format: code.format })}
-						aria-pressed={pinned === id}
-						onclick={() => pin(id)}
-						onfocus={() => (hover = id)}
-						onblur={() => (hover = null)}
 					>
 						<CodeThumb {documentId} {code} />
 					</button>
@@ -753,38 +732,36 @@
 							</span>
 						</div>
 						{#if code.giro}
-							<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-meta">
-								<dt class="text-muted-foreground">{m.code_giro_name()}</dt>
-								<dd>{code.giro.name}</dd>
-								{#if ibanContact(code.giro.iban)}
-									<dt class="text-muted-foreground">{m.field_contact()}</dt>
-									<dd class="flex min-w-0">{@render contactLink(ibanContact(code.giro.iban)!)}</dd>
-								{/if}
-								<dt class="text-muted-foreground">{m.identifier_kind_iban()}</dt>
-								<dd class="font-mono text-xs break-words">
-									{shown({ kind: 'iban', value: code.giro.iban })}
-								</dd>
-								{#if code.giro.bic}
-									<dt class="text-muted-foreground">{m.code_giro_bic()}</dt>
-									<dd class="font-mono text-xs">{code.giro.bic}</dd>
-								{/if}
-								{#if code.giro.amount}
-									<dt class="text-muted-foreground">{m.code_giro_amount()}</dt>
-									<dd class="flex flex-wrap items-center gap-1.5">
-										{formatMoney(code.giro.amount.amount, code.giro.amount.currency)}
-										{#each code.fields as field (field)}
-											<Badge variant="green">
-												<Check class="size-3" aria-hidden="true" />
-												{m.code_same_as({ field: fieldName(field) })}
-											</Badge>
-										{/each}
-									</dd>
-								{/if}
-								{#if code.giro.purpose}
-									<dt class="text-muted-foreground">{m.code_giro_purpose()}</dt>
-									<dd class="break-words">{code.giro.purpose}</dd>
-								{/if}
-							</dl>
+							{@const giro = code.giro}
+							{@const contact = ibanContact(giro.iban)}
+							{#snippet from()}{#if contact}{@render contactLink(contact)}{/if}{/snippet}
+							{#snippet mono(value: string)}<span class="font-mono text-xs">{value}</span>{/snippet}
+							{#snippet amount(value: string)}
+								<span class="flex flex-wrap items-center gap-1.5">
+									{value}
+									{#each code.fields as field (field)}
+										<Badge variant="green">
+											<Check class="size-3" aria-hidden="true" />
+											{m.code_same_as({ field: fieldName(field) })}
+										</Badge>
+									{/each}
+								</span>
+							{/snippet}
+							{@const rows: (DetailRow | null)[] = [
+								[m.code_giro_name(), giro.name],
+								contact ? [m.field_contact(), from] : null,
+								[m.identifier_kind_iban(), mono, shown({ kind: 'iban', value: giro.iban })],
+								giro.bic ? [m.code_giro_bic(), mono, giro.bic] : null,
+								giro.amount
+									? [
+											m.code_giro_amount(),
+											amount,
+											formatMoney(giro.amount.amount, giro.amount.currency)
+										]
+									: null,
+								giro.purpose ? [m.code_giro_purpose(), giro.purpose] : null
+							]}
+							<DetailList size="sm" rows={rows.filter((row) => row !== null)} />
 						{:else}
 							<div class="flex items-start gap-1 rounded-lg bg-surface py-1.5 pr-1 pl-2.5">
 								<code

@@ -4,7 +4,6 @@ normalised; the catalog answers by what a kind does.
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
 
 import re
-from pathlib import Path
 
 import pytest
 
@@ -14,10 +13,10 @@ from lekto.adapters.outbound.sql.migrations.versions import (
 )
 from lekto.core.domain.document_facts import (
     NUMBER_KINDS,
-    found_facts,
+    facts_at,
+    standing,
 )
 from lekto.core.domain.identifiers import (
-    LEARN_FROM,
     PERSON_ONLY_KINDS,
     TYPES,
     Capability,
@@ -34,8 +33,10 @@ from lekto.core.domain.identifiers import (
     related_keys,
     type_of,
 )
+from lekto.core.domain.identifiers.learning import LEARN_FROM
 from lekto.core.domain.ids import ContactId, new_id
 from lekto.core.services.classification.prompts import FACT_KINDS
+from tests.repository import BACKEND
 
 K = IdentifierKind
 
@@ -134,7 +135,7 @@ def test_a_number_after_ihre_is_a_fact_of_its_kind() -> None:
     """A reminder: "Ihre Rechnung Nr. 4711" is the invoice's number, the reminder's own number
     its own; both are invoice numbers, the relation tells which document is whose."""
     text = "Mahnung Nr. M-77\nRechnungsnummer: M-77\nIhre Rechnung Nr. 4711 vom 04.06. ist offen."
-    facts = found_facts(text, identifiers_in(text), (), places_in(text))
+    facts = facts_at(text, standing(text, identifiers_in(text), places_in(text)))
     assert {fact.key for fact in facts} == {(K.INVOICE_NUMBER, "M77"), (K.INVOICE_NUMBER, "4711")}
 
 
@@ -168,7 +169,7 @@ def test_a_customer_number_rejected_still_keeps_the_numbers_it_was_from_being_le
 
 # --- the catalog ---------------------------------------------------------------------------------
 
-SRC = Path(__file__).parents[3] / "src" / "lekto"
+SRC = BACKEND / "src" / "lekto"
 NAMED = re.compile(r"\bIdentifierKind\.[A-Z][A-Z_]+\b")
 NAMING_ALLOWED = {
     # The format of a code: a GiroCode holds an IBAN.

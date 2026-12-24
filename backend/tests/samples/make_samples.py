@@ -221,10 +221,10 @@ def _perspective(target: list[tuple[int, int]], source: list[tuple[int, int]]) -
     return [row[8] for row in matrix]
 
 
-def text_pdf(lines: list[str], *, signed: bool = False) -> bytes:
+def text_pdf(lines: list[str], *, signed: bool = False, page: str = "") -> bytes:
     """A minimal PDF with Helvetica text, written by hand. `signed`: the catalog declares a
-    signature (`/AcroForm /SigFlags 1`), which is what OCRmyPDF checks."""
-    return pdf(text_lines("F1", 24, 36, 72, 760, lines), signed=signed)
+    signature (`/AcroForm /SigFlags 1`), which is what OCRmyPDF checks. `page`: as for `pdf`."""
+    return pdf(text_lines("F1", 24, 36, 72, 760, lines), signed=signed, page=page)
 
 
 def printout_pdf(title: str, lines: list[str]) -> bytes:
@@ -279,9 +279,17 @@ def unmapped_pdf(lines: list[str], over: str | None = None, mode: int = 0) -> by
     return serialized(objects)
 
 
-def pdf(content: str, *, fonts: tuple[str, ...] = ("Helvetica",), signed: bool = False) -> bytes:
-    """A one-page A4 PDF with the content stream `content`, written by hand; `fonts` (standard
-    ones) are `F1`, `F2` and so on."""
+def pdf(
+    content: str,
+    *,
+    fonts: tuple[str, ...] = ("Helvetica",),
+    signed: bool = False,
+    size: tuple[int, int] = (595, 842),
+    page: str = "",
+) -> bytes:
+    """A one-page PDF with the content stream `content`, written by hand; `fonts` (standard
+    ones) are `F1`, `F2` and so on. `size`: of the page, A4 by default; `page`: more of its
+    entries (`/Rotate 90`)."""
     acroform = " /AcroForm << /Fields [] /SigFlags 1 >>" if signed else ""
     numbers = [4, *range(6, 5 + len(fonts))]  # the content stream is object 5
     names = " ".join(f"/F{index} {number} 0 R" for index, number in enumerate(numbers, start=1))
@@ -289,7 +297,7 @@ def pdf(content: str, *, fonts: tuple[str, ...] = ("Helvetica",), signed: bool =
     objects = [
         f"<< /Type /Catalog /Pages 2 0 R{acroform} >>",
         "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
+        f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {size[0]} {size[1]}] {page}"
         f"/Resources << /Font << {names} >> >> /Contents 5 0 R >>",
         font_objects[0],
         f"<< /Length {len(content)} >>\nstream\n{content}\nendstream",

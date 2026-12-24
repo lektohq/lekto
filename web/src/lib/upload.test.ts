@@ -3,31 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { intakeOf } from '#lib/intake.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi, json, problem } from '#lib/testing/api.ts';
+import { fakeApi, json, problem, type Route, held, inTurn } from '#lib/testing/api.ts';
 import { PARALLEL, Uploads } from './upload.svelte.ts';
 
 const pdf = (name: string) => new File(['%PDF-1.7'], name, { type: 'application/pdf' });
 
-/** A fetch whose answers to the uploads wait until `answer` is called, in order. */
-function held() {
-	const waiting: ((response: Response) => void)[] = [];
-	const requests: Request[] = [];
-	const fetchMock = vi.fn((request: Request) => {
-		requests.push(request);
-		return new Promise<Response>((resolve) => waiting.push(resolve));
-	});
-	return {
-		fetchMock,
-		requests,
-		get inFlight() {
-			return waiting.length;
-		},
-		async answer(response: Response) {
-			await vi.waitFor(() => expect(waiting.length).toBeGreaterThan(0));
-			waiting.shift()!(response);
-		}
-	};
+/** The API, which answers the uploads with `route`. */
+function serve(route: Route) {
+	vi.stubGlobal('fetch', fakeApi({ 'POST /api/v1/documents': route }));
 }
+const accepted = (id: string) => json({ id }, 202);
 
 beforeEach(() => {
 	signIn('user', { id: 'user-1' });
@@ -39,11 +24,11 @@ afterEach(() => {
 
 describe('uploads', () => {
 	it('sends a few at a time', async () => {
-		const api = held();
-		vi.stubGlobal('fetch', api.fetchMock);
+		const uploading = held();
+		serve(uploading.route);
 		const uploads = new Uploads();
 		uploads.add(intakeOf(['a', 'b', 'c', 'd', 'e'].map((name) => pdf(`${name}.pdf`))));
-		await vi.waitFor(() => expect(api.inFlight).toBe(PARALLEL));
+		await vi.waitFor(() => expect(uploading.asked).toBe(PARALLEL));
 		expect(PARALLEL).toBe(3);
 		expect(uploads.items.map((item) => item.state)).toEqual([
 			'uploading',
@@ -52,26 +37,28 @@ describe('uploads', () => {
 			'waiting',
 			'waiting'
 		]);
-		await api.answer(json({ id: 'doc-a' }, 202));
-		await vi.waitFor(() => expect(api.fetchMock).toHaveBeenCalledTimes(4));
-		expect(api.inFlight).toBe(PARALLEL);
-		for (let index = 0; index < 4; index++) await api.answer(json({ id: `doc-${index}` }, 202));
+		uploading.answer(accepted('doc-0'));
+		// Done, it makes room for the next one; the fifth waits.
+		await vi.waitFor(() => expect(uploading.asked).toBe(PARALLEL + 1));
+		expect(uploads.items.filter((item) => item.state === 'uploading')).toHaveLength(PARALLEL);
+		for (let index = 1; index < 5; index++) {
+			await vi.waitFor(() => expect(uploading.asked).toBeGreaterThan(index));
+			uploading.answer(accepted(`doc-${index}`), index);
+		}
 		await vi.waitFor(() => expect(uploads.active).toBe(false));
 		expect(uploads.counts).toMatchObject({ uploaded: 5, done: 5, total: 5 });
 	});
 
 	it('tells duplicates with the document already there, too large and foreign files', async () => {
-		const answers = [
-			json({ id: 'doc-new' }, 202),
-			problem(409, { existing_document_id: 'doc-old' }),
-			problem(409),
-			problem(413),
-			problem(415),
-			problem(500, { detail: 'an unexpected error occurred' })
-		];
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async () => answers.shift()!)
+		serve(
+			inTurn(
+				() => accepted('doc-new'),
+				() => problem(409, { existing_document_id: 'doc-old' }),
+				() => problem(409),
+				() => problem(413),
+				() => problem(415),
+				() => problem(500, { detail: 'an unexpected error occurred' })
+			)
 		);
 		const uploads = new Uploads();
 		uploads.add({
@@ -98,10 +85,12 @@ describe('uploads', () => {
 	});
 
 	it('tells of every file sent what came of it, and where a failed one can be tried again', async () => {
-		const answers = [json({ id: 'doc-new' }, 202), problem(503), problem(409)];
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async () => answers.shift()!)
+		serve(
+			inTurn(
+				() => accepted('doc-new'),
+				() => problem(503),
+				() => problem(409)
+			)
 		);
 		const uploads = new Uploads();
 		const files = ['new', 'broken', 'twin'].map((name) => pdf(`${name}.pdf`));
@@ -121,10 +110,7 @@ describe('uploads', () => {
 		expect(byName['new.pdf'].again).toBeNull();
 
 		// Handed over again: what failed before is told anew, not twice.
-		vi.stubGlobal(
-			'fetch',
-			fakeApi({ 'POST /api/v1/documents': () => json({ id: 'doc-late' }, 202) })
-		);
+		serve(() => accepted('doc-late'));
 		uploads.add(intakeOf([files[1]]), { again: '/ui/share?id=12345' });
 		await vi.waitFor(() => expect(uploads.active).toBe(false));
 		expect(uploads.items.filter((item) => item.name === 'broken.pdf')).toHaveLength(1);
@@ -132,15 +118,15 @@ describe('uploads', () => {
 	});
 
 	it('sends only the file: the document lands in the personal space', async () => {
-		const api = held();
-		vi.stubGlobal('fetch', api.fetchMock);
+		const uploading = held();
+		serve(uploading.route);
 		// The forms as built.
 		const append = vi.spyOn(FormData.prototype, 'append');
 		try {
 			const uploads = new Uploads();
 			uploads.add(intakeOf([pdf('a.pdf')]));
 			uploads.add(intakeOf([pdf('b.pdf')]));
-			await vi.waitFor(() => expect(api.requests).toHaveLength(2));
+			await vi.waitFor(() => expect(uploading.asked).toBe(2));
 			expect(
 				append.mock.calls.map(([name, value]) => [name, value instanceof File ? value.name : value])
 			).toEqual([
@@ -153,17 +139,17 @@ describe('uploads', () => {
 	});
 
 	it('forgets what is finished when dismissed, not what is on its way', async () => {
-		const api = held();
-		vi.stubGlobal('fetch', api.fetchMock);
+		const uploading = held();
+		serve(uploading.route);
 		const uploads = new Uploads();
 		uploads.add({
 			files: [{ file: pdf('a.pdf'), name: 'a.pdf' }],
 			skipped: [{ name: '.x', reason: 'hidden' }]
 		});
-		await vi.waitFor(() => expect(api.inFlight).toBe(1));
+		await vi.waitFor(() => expect(uploading.asked).toBe(1));
 		uploads.dismiss();
 		expect(uploads.items.map((item) => item.name)).toEqual(['a.pdf']);
-		await api.answer(json({ id: 'doc-a' }, 202));
+		uploading.answer(accepted('doc-a'));
 		await vi.waitFor(() => expect(uploads.active).toBe(false));
 		uploads.dismiss();
 		expect(uploads.items).toEqual([]);

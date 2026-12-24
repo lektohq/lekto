@@ -2,6 +2,7 @@
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
 
+import base64
 import io
 import os
 from uuid import UUID
@@ -9,8 +10,21 @@ from uuid import UUID
 from PIL import Image
 
 from lekto.core.domain.ids import MailboxId, new_id
-from lekto.core.domain.mail_intake import MAX_ATTACHMENTS, SMALL_IMAGE, Letter, kept, record_id
+from lekto.core.domain.mail_intake import (
+    MAX_ATTACHMENTS,
+    SMALL_IMAGE,
+    Letter,
+    kept,
+    mail_limit,
+    record_id,
+)
 from lekto.core.domain.mail_message import MailMessage, MailPart
+
+
+def test_a_mail_may_carry_an_attachment_as_large_as_an_upload() -> None:
+    """In Base64, in lines, with room for its header and text; twice as large it may not be."""
+    upload = 3 * 1024 * 1024
+    assert len(base64.encodebytes(bytes(upload))) < mail_limit(upload) < 2 * upload
 
 
 def test_a_mail_has_the_same_record_id_at_every_fetch() -> None:

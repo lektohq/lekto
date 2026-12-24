@@ -14,12 +14,11 @@ from functools import partial
 
 from lekto.adapters.outbound.imap.names import listed
 from lekto.adapters.outbound.imap.session import ImapMailSession, folder_keywords
-from lekto.core.domain.mail import MailLogin, MailSecurity
+from lekto.core.domain.mail import DEFAULT_FOLDER, MailLogin, MailSecurity, folder_order
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.ports.mail_server import MailAccount, MailServer, MailServerError
 
 MAX_DETAIL = 200
-INBOX = "INBOX"
 
 
 # What a test of a mailbox says when no IMAP server answers at the host and port.
@@ -156,7 +155,7 @@ def _account(imap: imaplib.IMAP4) -> MailAccount:
     folders = _folders(imap)
     keywords: tuple[str, ...] = ()
     own = False
-    status, _ = imap.select(INBOX, readonly=True)
+    status, _ = imap.select(DEFAULT_FOLDER, readonly=True)
     if status == "OK":
         keywords, own = folder_keywords(imap)
     return MailAccount(folders=folders, keywords=keywords, own_keywords=own)
@@ -168,8 +167,10 @@ def _folders(imap: imaplib.IMAP4) -> tuple[str, ...]:
         raise imaplib.IMAP4.error(_text(entries))
     answer: list[bytes | tuple[bytes, bytes] | None] = list(entries)
     names = {item.name for item in listed(answer) if "\\noselect" not in item.flags}
-    names = {INBOX if name.upper() == INBOX else name for name in names}
-    return tuple(sorted(names, key=lambda name: (name != INBOX, name.casefold())))
+    # The inbox is one folder however the server writes it (RFC 9051, 5.1).
+    return folder_order(
+        {DEFAULT_FOLDER if name.upper() == DEFAULT_FOLDER else name for name in names}
+    )
 
 
 def _close(imap: imaplib.IMAP4) -> None:

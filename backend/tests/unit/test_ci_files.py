@@ -11,7 +11,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.ci_files import ROOT, Jobs, OutsideReads, held_to_the_ci, jobs, of_the_repository
+from tests.ci_files import Jobs, OutsideReads, held_to_the_ci, jobs, of_the_repository
+from tests.repository import ROOT
 
 WORKFLOW = r"""
           code='^backend/'

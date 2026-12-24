@@ -4,20 +4,25 @@ acting through an API token has only as the token carries them
 managing; the intake, master data, the system. Without one the admin acts as a user with the
 same spaces; a user gains nothing from carrying one they do not hold."""
 
+from dataclasses import replace
+
 import pytest
 
 from lekto.core.domain.document_facts import FactCriterion
 from lekto.core.domain.documents import Channel
 from lekto.core.domain.errors import NotFoundError, PermissionDeniedError
 from lekto.core.domain.identifiers import IdentifierKind
+from lekto.core.domain.identity import ApiToken
 from lekto.core.domain.mail import Mailbox
 from lekto.core.domain.pipeline import Node
-from lekto.core.domain.reasons import ReasonCode
+from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role, User
 from lekto.core.ports.repository import CountBy, DocumentFilter
+from lekto.core.services.auth import Principal
 from lekto.core.services.profiles import ProfileService
+from tests import builders
 from tests.builders import UNCERTAIN, Returns, incoming
 from tests.mails import LOGIN
 from tests.unit.services.support import World
@@ -33,19 +38,9 @@ def acting(user: User, *rights: TokenRight) -> Actor:
     return Actor(user.id, frozenset(rights))
 
 
-def _lacks(error: pytest.ExceptionInfo[PermissionDeniedError], right: TokenRight) -> bool:
-    reason = error.value.reason
-    return (
-        reason is not None
-        and reason.code is ReasonCode.TOKEN_LACKS_RIGHT
-        and reason.params.get("right") == right.value
-    )
-
-
 async def _yellow(world: World, owner: User) -> None:
     """A document of `owner` waiting in their inbox."""
-    await world.pipeline().receive(Actor(owner.id), incoming(b"%PDF-1.7 a"), filename="a.pdf")
-    await world.drain(world.pipeline({Node.JUDGE: Returns(UNCERTAIN)}))
+    await world.arrive(owner, pipeline=world.pipeline({Node.JUDGE: Returns(UNCERTAIN)}))
 
 
 async def test_counting_every_user_s_documents_opens_the_numbers_alone(world: World) -> None:
@@ -62,10 +57,10 @@ async def test_counting_every_user_s_documents_opens_the_numbers_alone(world: Wo
     assert await world.documents.count(counter, DocumentFilter()) == 0
     with pytest.raises(PermissionDeniedError) as error:
         await world.documents.query(counter, DocumentFilter(), all_users=True)
-    assert _lacks(error, DOCUMENTS_ALL)
+    assert error.value.reason == because(ReasonCode.TOKEN_LACKS_RIGHT, right=DOCUMENTS_ALL)
     with pytest.raises(PermissionDeniedError) as error:
         await world.inbox.items(counter, all_users=True)
-    assert _lacks(error, DOCUMENTS_ALL)
+    assert error.value.reason == because(ReasonCode.TOKEN_LACKS_RIGHT, right=DOCUMENTS_ALL)
     with pytest.raises(NotFoundError):
         await world.documents.get(counter, document.id)
 
@@ -77,7 +72,7 @@ async def test_counting_every_user_s_documents_opens_the_numbers_alone(world: Wo
     ):
         with pytest.raises(PermissionDeniedError) as error:
             await counts
-        assert _lacks(error, COUNT_ALL)
+        assert error.value.reason == because(ReasonCode.TOKEN_LACKS_RIGHT, right=COUNT_ALL)
 
 
 async def test_reaching_every_space_opens_other_users_documents_and_spaces(world: World) -> None:
@@ -106,7 +101,7 @@ async def test_reaching_every_space_opens_other_users_documents_and_spaces(world
         await world.documents.get(plain, document.id)
     with pytest.raises(PermissionDeniedError) as error:
         await world.spaces.list_spaces(plain, all_users=True)
-    assert _lacks(error, DOCUMENTS_ALL)
+    assert error.value.reason == because(ReasonCode.TOKEN_LACKS_RIGHT, right=DOCUMENTS_ALL)
     with pytest.raises((PermissionDeniedError, NotFoundError)):
         await world.spaces.change(plain, office.id, name="Mine")
     alone = await world.spaces.create(plain, "Own", members={friend.id: SpaceRole.EDIT})
@@ -121,15 +116,21 @@ async def test_master_data_needs_the_right_of_its_kind(world: World) -> None:
     contact = await world.master_data.create_contact(creator, "Muster Bäckerei")
     with pytest.raises(PermissionDeniedError) as error:
         await world.master_data.create_contact(acting(admin, MANAGE), "Muster Versicherung")
-    assert _lacks(error, TokenRight.MANAGE_CONTACTS_CREATE)
+    assert error.value.reason == because(
+        ReasonCode.TOKEN_LACKS_RIGHT, right=TokenRight.MANAGE_CONTACTS_CREATE
+    )
     with pytest.raises(PermissionDeniedError) as error:
         await world.master_data.change_contact(creator, contact.id, name="Muster Bank")
-    assert _lacks(error, TokenRight.MANAGE_CONTACTS)
+    assert error.value.reason == because(
+        ReasonCode.TOKEN_LACKS_RIGHT, right=TokenRight.MANAGE_CONTACTS
+    )
     await world.master_data.change_contact(maintainer, contact.id, name="Muster Bank")
     await world.master_data.create_contact(maintainer, "Muster Versicherung")
     with pytest.raises(PermissionDeniedError) as error:
         await world.master_data.create_tag(maintainer, "Steuer")
-    assert _lacks(error, TokenRight.MANAGE_TAGS_CREATE)
+    assert error.value.reason == because(
+        ReasonCode.TOKEN_LACKS_RIGHT, right=TokenRight.MANAGE_TAGS_CREATE
+    )
 
 
 async def test_managing_opens_users_profiles_and_the_migration(world: World) -> None:
@@ -179,7 +180,7 @@ async def test_the_intake_right_lists_fetches_and_manages_the_mailboxes(world: W
     # Managing users is not the intake: each is a right of its own.
     with pytest.raises(PermissionDeniedError) as error:
         await world.mailboxes.list_mailboxes(plain)
-    assert _lacks(error, INTAKE)
+    assert error.value.reason == because(ReasonCode.TOKEN_LACKS_RIGHT, right=INTAKE)
 
 
 async def test_managing_shows_every_user_s_webhooks(world: World) -> None:
@@ -220,3 +221,27 @@ async def _mailbox(world: World, admin: User) -> Mailbox:
         username=LOGIN.username,
         password=LOGIN.password,
     )
+
+
+@pytest.mark.parametrize(
+    ("rights", "reads", "code"),
+    [
+        ({TokenRight.DOCUMENTS_READ}, False, ReasonCode.READ_ONLY_TOKEN),
+        # The right of a role changes nothing by itself: without an area that writes it reads.
+        ({TokenRight.DOCUMENTS_READ, TokenRight.MANAGE_TAGS}, False, ReasonCode.READ_ONLY_TOKEN),
+        ({TokenRight.DOCUMENTS_READ, MANAGE}, False, ReasonCode.READ_ONLY_TOKEN),
+        ({TokenRight.RULES_WRITE}, False, ReasonCode.TOKEN_LACKS_RIGHT),
+        ({TokenRight.RULES_READ}, True, ReasonCode.TOKEN_LACKS_RIGHT),
+    ],
+)
+def test_a_token_that_only_reads_is_told_so_where_something_is_changed(
+    rights: set[TokenRight], reads: bool, code: ReasonCode
+) -> None:
+    holder = replace(builders.user(), granted=frozenset({TokenRight.MANAGE_TAGS}))
+    token, _ = ApiToken.issue(
+        user_id=holder.id, name="t", rights=frozenset(rights), now=builders.NOW
+    )
+    caller = Principal(user=holder, api_token=token)
+    needed = TokenRight.DOCUMENTS_READ if reads else TokenRight.DOCUMENTS_WRITE
+    assert not caller.may(needed)
+    assert caller.lacks(needed, reads=reads).code is code

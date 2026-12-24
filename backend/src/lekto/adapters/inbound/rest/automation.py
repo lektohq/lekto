@@ -2,15 +2,14 @@
 (`.knowledge/architecture/lekto-reasons-rest.md`)."""
 
 from typing import Annotated, Literal
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Query
-from pydantic import AfterValidator
 
 from lekto.adapters.inbound.limits import in_words, listed
-from lekto.adapters.inbound.rest.auth import PROTECTED, CurrentUser, area
+from lekto.adapters.inbound.rest.auth import PROTECTED, SYSTEM_AREA, CurrentUser
 from lekto.adapters.inbound.rest.context import Context
-from lekto.adapters.inbound.rest.params import ADMINS_ONLY
+from lekto.adapters.inbound.rest.params import ADMINS_ONLY, Zone
 from lekto.adapters.inbound.rest.problems import problem_responses
 from lekto.adapters.inbound.rest.schemas.automation import (
     AutomationOut,
@@ -21,13 +20,9 @@ from lekto.adapters.inbound.rest.schemas.automation import (
 from lekto.core.domain.documents import Channel
 from lekto.core.domain.holder_evaluation import HolderOutcome
 from lekto.core.domain.identifiers import IdentifierKind
-from lekto.core.domain.rights import TokenRight
 from lekto.core.ports.repository import DecidedVia
 from lekto.core.services.automation import ALL_MONTHS, DEFAULT_CHANNELS, MAX_CASES, Period
 
-MAX_ZONE = 64
-"""Characters of an IANA time zone name."""
-SYSTEM_AREA = area(TokenRight.SYSTEM_READ, TokenRight.SYSTEM_WRITE)
 router = APIRouter(
     route_class=SYSTEM_AREA, prefix="/automation", tags=["automation"], dependencies=PROTECTED
 )
@@ -42,25 +37,8 @@ SCOPE = (
 )
 
 
-def _zone(name: str) -> str:
-    try:
-        ZoneInfo(name)
-    except ZoneInfoNotFoundError, ValueError:
-        raise ValueError(f"unknown time zone: {name!r:.80}") from None
-    return name
-
-
 Channels = Annotated[
     list[Channel] | None, Query(alias="channel", description="Repeat for several.")
-]
-Zone = Annotated[
-    str,
-    Query(
-        max_length=MAX_ZONE,
-        description="The IANA time zone the months begin in.",
-        examples=["Europe/Berlin"],
-    ),
-    AfterValidator(_zone),
 ]
 
 
@@ -97,7 +75,7 @@ async def automation(
     via: Via = None,
     tz: Zone = "UTC",
 ) -> AutomationOut:
-    report = await context.automation.report(
+    report = await context.services.automation.report(
         user, channels=channels_of(channel), period=period, via=via, zone=ZoneInfo(tz)
     )
     return AutomationOut.of(report)
@@ -122,7 +100,7 @@ async def signals(
     via: Via = None,
     tz: Zone = "UTC",
 ) -> SignalsOut:
-    report = await context.automation.signals(
+    report = await context.services.automation.signals(
         user, channels=channels_of(channel), period=period, via=via, zone=ZoneInfo(tz)
     )
     return SignalsOut.of(report)
@@ -143,7 +121,7 @@ async def signals(
     responses=problem_responses(401, 403),
 )
 async def holders(user: CurrentUser, context: Context) -> HoldersOut:
-    return HoldersOut.of(await context.automation.holders(user))
+    return HoldersOut.of(await context.services.automation.holders(user))
 
 
 @router.get(
@@ -165,5 +143,5 @@ async def holder_cases(
     outcome: HolderOutcome,
 ) -> HolderCasesOut:
     kind = None if measure == "recommendation" else IdentifierKind(measure)
-    cases, names = await context.automation.holder_cases(user, kind, outcome)
+    cases, names = await context.services.automation.holder_cases(user, kind, outcome)
     return HolderCasesOut.of(cases, names, context.refs)

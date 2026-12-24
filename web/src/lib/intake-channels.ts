@@ -4,7 +4,7 @@
  * rule takes by one fallback: nothing, or everything for one person.
  */
 import { formatDate, formatMoment, formatNumber } from '#lib/i18n.ts';
-import { userChoice, type UserName } from '#lib/masterdata.svelte.ts';
+import { userChoices, type UserName } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { reasonText, type Reason } from '#lib/reasons.ts';
 import type { Tone } from '#lib/tones.ts';
@@ -119,12 +119,10 @@ export function fallbackOptions(
 ): { value: string; label: string }[] {
 	return [
 		{ value: NOTHING, label: m.mail_fallback_nothing() },
-		...users
-			.filter((user) => user.active || user.id === chosen)
-			.map((user) => ({
-				value: user.id,
-				label: m.mail_fallback_everything({ name: userChoice(user) })
-			}))
+		...userChoices(users, [chosen]).map(({ value, label }) => ({
+			value,
+			label: m.mail_fallback_everything({ name: label })
+		}))
 	];
 }
 

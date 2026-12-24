@@ -12,7 +12,7 @@ from lekto.core.domain.ids import DocumentId, FieldId, new_id
 from lekto.core.ports.repository import DateColumn, DateEventMark, DateSource
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from tests import builders
-from tests.contracts.unit_of_work import owner_with_space
+from tests.contracts.unit_of_work import owner_with_space, store_documents
 
 DAY = date(2027, 3, 17)
 NEXT = DAY + timedelta(days=1)
@@ -21,10 +21,7 @@ NEXT = DAY + timedelta(days=1)
 async def two_documents(uow_factory: UnitOfWorkFactory) -> tuple[DocumentId, DocumentId]:
     owner, space = await owner_with_space(uow_factory)
     one, two = (builders.document(owner, space, content=str(n)) for n in range(2))
-    async with uow_factory() as uow:
-        await uow.documents.add(one)
-        await uow.documents.add(two)
-        await uow.commit()
+    await store_documents(uow_factory, one, two)
     return one.id, two.id
 
 

@@ -30,6 +30,11 @@ from lekto.core.domain.pipeline import Node
 from lekto.core.domain.reasons import Reason
 from lekto.core.domain.validation import breaks_lines, one_line, require_utc
 
+TASK_ID_HEADER = "lekto-task-id"
+CALLBACK_HEADER = "lekto-callback"
+TASK_TOKEN_HEADER = "lekto-task-token"
+DEADLINE_HEADER = "lekto-deadline"
+"""The headers of a task's request, beside those every request of a webhook has."""
 TOKEN_PREFIX = "lkt_"
 """The beginning of a task's token."""
 MAX_ANSWER_BYTES = 1_000_000

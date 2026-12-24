@@ -1,6 +1,6 @@
 // A tap on a notification moves the open app through its router.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { answerOpen, askToOpen, OPEN, pathToOpen } from './app-open.ts';
+import { answerOpen, askToOpen, pathToOpen } from './app-open.ts';
 
 /** A service worker container that hands messages to its listeners, as the browser's does. */
 function container() {
@@ -41,7 +41,7 @@ describe('the app, asked by the worker', () => {
 		answerOpen('/ui', go);
 		const channel = new MessageChannel();
 		const answered = new Promise((resolve) => (channel.port1.onmessage = resolve));
-		send({ type: OPEN, url: `${location.origin}/ui/inbox` }, channel.port2);
+		send({ type: 'open', url: `${location.origin}/ui/inbox` }, channel.port2);
 		expect(go).toHaveBeenCalledExactlyOnceWith('/ui/inbox');
 		await answered;
 		channel.port1.close();
@@ -53,7 +53,7 @@ describe('the app, asked by the worker', () => {
 		answerOpen('/ui', go);
 		const port = { postMessage: vi.fn() } as unknown as MessagePort;
 		send({ type: 'keep', urls: [] }, port);
-		send({ type: OPEN, url: 'https://elsewhere.example/ui/inbox' }, port);
+		send({ type: 'open', url: 'https://elsewhere.example/ui/inbox' }, port);
 		expect(go).not.toHaveBeenCalled();
 		expect(port.postMessage).not.toHaveBeenCalled();
 	});
@@ -63,7 +63,7 @@ describe('the app, asked by the worker', () => {
 		const go = vi.fn();
 		answerOpen('/ui', go)();
 		expect(listeners.size).toBe(0);
-		send({ type: OPEN, url: '/ui/inbox' });
+		send({ type: 'open', url: '/ui/inbox' });
 		expect(go).not.toHaveBeenCalled();
 	});
 });
@@ -72,7 +72,7 @@ describe('the worker, asking a window', () => {
 	it('hears that the window goes there', async () => {
 		const window = {
 			postMessage: (message: unknown, [port]: Transferable[]) => {
-				expect(message).toEqual({ type: OPEN, url: '/ui/inbox' });
+				expect(message).toEqual({ type: 'open', url: '/ui/inbox' });
 				(port as MessagePort).postMessage({ taken: true });
 			}
 		};

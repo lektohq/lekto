@@ -29,7 +29,7 @@ from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.labels import LabelCheck, LabelOutcome
 from lekto.core.domain.pipeline import Outcome
 from lekto.core.domain.reasons import written
-from tests.builders import NOW
+from tests import builders
 
 
 def test_field_check_round_trip() -> None:
@@ -74,7 +74,7 @@ def test_field_check_rules() -> None:
 
 
 def test_field_keys() -> None:
-    definition = FieldDefinition.create(name="Betrag", data_type=FieldType.AMOUNT, now=NOW)
+    definition = builders.field("Betrag", FieldType.AMOUNT)
     field = field_key(definition.id)
     assert field_id_of(field) == definition.id
     assert field_id_of("contact") is None
@@ -97,22 +97,20 @@ def test_field_keys() -> None:
     ],
 )
 def test_field_values_as_json(data_type: FieldType, value: object, json: object) -> None:
-    definition = FieldDefinition.create(name="A", data_type=data_type, now=NOW)
+    definition = builders.field("A", data_type)
     assert field_to_json(definition.validate(value)) == json
     assert field_from_json(definition, json) == value
 
 
 def test_field_values_from_json_are_checked() -> None:
-    choice = FieldDefinition.create(
-        name="Art", data_type=FieldType.CHOICE, choices=["a", "b"], now=NOW
-    )
+    choice = builders.field("Art", FieldType.CHOICE, choices=["a", "b"])
     assert field_from_json(choice, "a") == "a"
     cases: list[tuple[FieldDefinition, JsonValue]] = [
         (choice, "c"),
-        (FieldDefinition.create(name="N", data_type=FieldType.NUMBER, now=NOW), "x"),
-        (FieldDefinition.create(name="D", data_type=FieldType.DATE, now=NOW), "31.03."),
+        (builders.field("N", FieldType.NUMBER), "x"),
+        (builders.field("D", FieldType.DATE), "31.03."),
         (
-            FieldDefinition.create(name="M", data_type=FieldType.AMOUNT, now=NOW),
+            builders.field("M", FieldType.AMOUNT),
             {"amount": "1", "currency": "euro"},
         ),
     ]

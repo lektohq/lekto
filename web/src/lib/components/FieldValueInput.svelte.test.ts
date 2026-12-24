@@ -2,9 +2,10 @@ import { render, screen } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
 import FieldValueInput from './FieldValueInput.svelte';
+import { fieldOf } from '#lib/testing/master-data.ts';
 
-const field = (data_type: string, choices: string[] = []) =>
-	({ id: 'f1', key: 'f1', name: 'Betrag', data_type, choices }) as unknown as FieldDefinition;
+const field = (data_type: FieldDefinition['data_type'], choices: string[] = []) =>
+	fieldOf({ id: 'f1', name: 'Betrag', data_type, choices });
 
 /** The text of what the control with `id` is described by. */
 const said = () =>

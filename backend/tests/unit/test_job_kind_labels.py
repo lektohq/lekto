@@ -5,14 +5,14 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import re
 from dataclasses import fields
-from pathlib import Path
 
 import pytest
 
 from lekto.composition.container import build_services
 from tests.builders import released_container
+from tests.repository import WEB_LIB
 
-LABELS = Path(__file__).resolve().parents[3] / "web" / "src" / "lib" / "jobs.ts"
+LABELS = WEB_LIB / "jobs.ts"
 
 
 def test_every_job_kind_has_a_name_in_the_web_ui(monkeypatch: pytest.MonkeyPatch) -> None:

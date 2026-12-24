@@ -15,7 +15,7 @@
 Why it is built so: `.knowledge/architecture/lekto-reasons-rest.md`.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Annotated, Any, Literal, TypedDict
 
 from fastapi import Depends, Request, Response
@@ -34,7 +34,8 @@ from lekto.core.domain.identity import (
 )
 from lekto.core.domain.ids import UserId
 from lekto.core.domain.reasons import ReasonCode, because
-from lekto.core.domain.rights import ADMIN_RIGHTS, READ_RIGHTS, ROLE_RIGHTS, Actor, TokenRight
+from lekto.core.domain.rights import READ_RIGHTS, Actor, TokenRight
+from lekto.core.domain.tasks import TASK_TOKEN_HEADER, TOKEN_PREFIX
 from lekto.core.services.auth import Principal, SignedIn
 from lekto.core.services.oidc import FLOW_LIFETIME
 
@@ -95,8 +96,8 @@ SECURITY_SCHEMES = {
         "type": "http",
         "scheme": "bearer",
         "description": (
-            "The one-time token of a task (`lkt_…`), from its request (`lekto-task-token`); "
-            "only for answering that task."
+            f"The one-time token of a task (`{TOKEN_PREFIX}…`), from its request "
+            f"(`{TASK_TOKEN_HEADER}`); only for answering that task."
         ),
     },
     "fileSignature": {
@@ -136,13 +137,13 @@ async def authenticate(request: Request, context: Context) -> Principal:
         return cached
     header = request.headers.get("authorization")
     if header is not None:
-        principal = await context.auth.authenticate_token(bearer_token(header))
+        principal = await context.services.auth.authenticate_token(bearer_token(header))
         _check_right(request, principal)
     else:
         session_token = request.cookies.get(session_cookie_name(context))
         if not session_token:
             raise AuthenticationError(because(ReasonCode.AUTHENTICATION_REQUIRED))
-        principal = await context.auth.authenticate_session(session_token)
+        principal = await context.services.auth.authenticate_session(session_token)
         if request.method not in SAFE_METHODS and not csrf_matches(
             session_token, request.headers.get(CSRF_HEADER, "")
         ):
@@ -166,17 +167,14 @@ def _check_right(request: Request, principal: Principal) -> None:
         raise PermissionDeniedError(because(ReasonCode.UPLOAD_ONLY_TOKEN))
     if needed is None or principal.may(needed):
         return
-    rights = principal.rights or frozenset()
-    if needed not in READ_RIGHTS and rights <= READ_RIGHTS | ADMIN_RIGHTS | ROLE_RIGHTS:
-        raise PermissionDeniedError(because(ReasonCode.READ_ONLY_TOKEN))
-    raise PermissionDeniedError(because(ReasonCode.TOKEN_LACKS_RIGHT, right=needed.value))
+    raise PermissionDeniedError(principal.lacks(needed, reads=needed in READ_RIGHTS))
 
 
-def _needs_session(dependant: Dependant) -> bool:
-    """Whether `dependant` (an operation's dependencies) asks for a session."""
-    return any(
-        item.call is session_principal or _needs_session(item) for item in dependant.dependencies
-    )
+def dependency_calls(dependant: Dependant) -> Iterator[Callable[..., object] | None]:
+    """What an operation depends on, at every depth."""
+    for dependency in dependant.dependencies:
+        yield dependency.call
+        yield from dependency_calls(dependency)
 
 
 class MarkedRoute(APIRoute):
@@ -190,7 +188,7 @@ class MarkedRoute(APIRoute):
     def __init__(self, path: str, endpoint: Callable[..., Any], **kwargs: Any) -> None:
         super().__init__(path, endpoint, **kwargs)
         extra = dict(self.openapi_extra or {})
-        if _needs_session(self.dependant):
+        if session_principal in dependency_calls(self.dependant):
             extra[RIGHT_KEY] = SESSION
         elif RIGHT_KEY not in extra and self.reads is not None and self.writes is not None:
             safe = self.methods is not None and self.methods <= SAFE_METHODS
@@ -199,9 +197,20 @@ class MarkedRoute(APIRoute):
         self.openapi_extra = extra or None
 
 
-def area(reads: TokenRight, writes: TokenRight) -> type[MarkedRoute]:
+def _area(reads: TokenRight, writes: TokenRight) -> type[MarkedRoute]:
     """The route class of a router whose operations need `reads` or `writes` by default."""
     return type(f"{reads.name.title()}Route", (MarkedRoute,), {"reads": reads, "writes": writes})
+
+
+DOCUMENTS_AREA = _area(TokenRight.DOCUMENTS_READ, TokenRight.DOCUMENTS_WRITE)
+MASTER_DATA_AREA = _area(TokenRight.MASTER_DATA_READ, TokenRight.MASTER_DATA_WRITE)
+SPACES_AREA = _area(TokenRight.SPACES_READ, TokenRight.SPACES_WRITE)
+RULES_AREA = _area(TokenRight.RULES_READ, TokenRight.RULES_WRITE)
+LENSES_AREA = _area(TokenRight.LENSES_READ, TokenRight.LENSES_WRITE)
+WEBHOOKS_AREA = _area(TokenRight.WEBHOOKS_READ, TokenRight.WEBHOOKS_WRITE)
+PUSH_AREA = _area(TokenRight.PUSH_READ, TokenRight.PUSH_WRITE)
+SYSTEM_AREA = _area(TokenRight.SYSTEM_READ, TokenRight.SYSTEM_WRITE)
+"""The route class of each area of the API; an operation needs its right to read or to write."""
 
 
 async def still_authenticated(request: Request, context: ApiContext, user: UserId) -> bool:
@@ -245,7 +254,7 @@ async def optional_session(request: Request, context: Context) -> Principal | No
     if not token:
         return None
     try:
-        return await context.auth.authenticate_session(token)
+        return await context.services.auth.authenticate_session(token)
     except AuthenticationError:
         return None
 
@@ -268,7 +277,7 @@ def set_session_cookie(response: Response, context: ApiContext, signed_in: Signe
     response.set_cookie(
         session_cookie_name(context),
         signed_in.token,
-        max_age=int(context.auth.session_policy.max_age.total_seconds()),
+        max_age=int(context.services.auth.session_policy.max_age.total_seconds()),
         **_cookie_attributes(context),
     )
 

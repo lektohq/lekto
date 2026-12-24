@@ -168,7 +168,7 @@ FOLDER_CHANNEL = Channel(
     text_op="contains",
     no_op=("file_type", "contains", "pdf"),
     repair={},
-    no_value=r"^conditions\.all\[0\]\.value: expected a text",
+    no_value=r"^conditions\.all\[0\]\.value: expected text",
 )
 CHANNELS = pytest.mark.parametrize("channel", [MAIL, FOLDER_CHANNEL], ids=lambda c: c.name)
 
@@ -291,11 +291,11 @@ def test_every_refusal_of_conditions_in_json_names_where_it_is(channel: Channel)
         ),
         (
             {"all": [{"field": bad_field, "op": text_op, "value": "x"}]},
-            rf"^conditions\.all\[0\]\.field: no field '{bad_field}'",
+            rf"^conditions\.all\[0\]\.field: one of .*, not '{bad_field}'",
         ),
         (
             {"all": [{"field": field, "op": bad_op, "value": "x"}]},
-            rf"^conditions\.all\[0\]\.op: no operator '{bad_op}'",
+            rf"^conditions\.all\[0\]\.op: one of .*, not '{bad_op}'",
         ),
         (
             {"all": [{"field": no_field, "op": no_op, "value": no_value}]},
@@ -303,7 +303,7 @@ def test_every_refusal_of_conditions_in_json_names_where_it_is(channel: Channel)
         ),
         (
             {"all": [{"field": field, "op": text_op, "value": 1}]},
-            r"^conditions\.all\[0\]\.value: expected a text",
+            r"^conditions\.all\[0\]\.value: expected text",
         ),
         (
             {"all": [{"field": field, "op": text_op}]},
@@ -311,7 +311,7 @@ def test_every_refusal_of_conditions_in_json_names_where_it_is(channel: Channel)
         ),
         (
             {"all": [{"all": [{"field": bad_field, "op": text_op, "value": "x"}]}]},
-            r"^conditions\.all\[0\]\.all\[0\]\.field: no field",
+            r"^conditions\.all\[0\]\.all\[0\]\.field: one of ",
         ),
         ({"all": [], "any": []}, r"^conditions: a group has exactly one of"),
         ({"all": []}, r"^conditions: a group needs at least one condition"),
@@ -400,7 +400,9 @@ def test_a_rule_read_without_its_conditions_takes_a_change_only_with_them_anew(
 def test_a_condition_with_two_faults_names_its_field_first(channel: Channel) -> None:
     """One message whichever channel reads it: the field before the value."""
     bad: JsonValue = {"all": [{"field": "nope", "op": channel.text_op, "value": 1}]}
-    with pytest.raises(ValidationError, match=r"^conditions\.all\[0\]\.field: no field 'nope'"):
+    with pytest.raises(
+        ValidationError, match=r"^conditions\.all\[0\]\.field: one of .*, not 'nope'"
+    ):
         channel.from_json(bad)
 
 

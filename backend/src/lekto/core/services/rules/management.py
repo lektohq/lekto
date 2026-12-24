@@ -15,45 +15,32 @@ Who may do what:
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-rules.md`.
 """
 
-from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, replace
+from collections.abc import Iterable
+from dataclasses import replace
 from zoneinfo import ZoneInfo
 
-from lekto.core.domain.codes import Code
 from lekto.core.domain.date_trigger import DateBase, DateTrigger
-from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import (
     ConflictError,
-    MissingValueError,
     NotFoundError,
     PermissionDeniedError,
     SpaceWriteDeniedError,
     ValidationError,
 )
 from lekto.core.domain.fields import (
-    MAX_FIELD_TEMPLATE,
     FieldDefinition,
-    FieldType,
-    FieldValue,
     Writing,
-    read_written,
 )
 from lekto.core.domain.ids import (
-    DocumentId,
-    DocumentTypeId,
-    EventId,
-    FieldId,
     RuleId,
     SpaceId,
-    new_id,
 )
 from lekto.core.domain.links import Links
 from lekto.core.domain.periods import local_day
-from lekto.core.domain.permissions import Reach, can_edit_document, can_file_into, space_role
-from lekto.core.domain.reasons import Action, Reason, ReasonCode, because
+from lekto.core.domain.permissions import Reach, can_file_into, space_role
+from lekto.core.domain.reasons import Action, ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.rules import (
-    MAX_TEXT,
     AskWebhook,
     Rule,
     RuleDefinition,
@@ -64,30 +51,18 @@ from lekto.core.domain.rules import (
     check_fields,
     is_template,
 )
-from lekto.core.domain.template_fields import (
-    every_other,
-    other_paths,
-    reads,
-    type_keys,
-    unknown_reads,
-)
 from lekto.core.domain.templates import (
     FIELD,
     NAMES,
     STEPS,
     TRIGGER,
     TRIGGER_VALUES,
-    WEBHOOK_NAMES,
-    TemplateValue,
     rename_field_key,
     unknown_values,
-    writing_templates,
 )
 from lekto.core.domain.templates import uses_field as field_used
 from lekto.core.domain.users import User
-from lekto.core.domain.webhooks import MAX_BODY_TEMPLATE, TEST_EVENT, rendered_body
 from lekto.core.ports.clock import Clock
-from lekto.core.ports.object_store import ObjectStore
 from lekto.core.ports.patterns import PatternMatcher
 from lekto.core.ports.templates import TemplateRenderer
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
@@ -98,41 +73,14 @@ from lekto.core.services._access import (
     field_definitions,
     load_actor,
     load_lister,
-    readable_document,
     visible_space,
 )
 from lekto.core.services._tags import tag_tree
-from lekto.core.services._template_fields import other_documents
-from lekto.core.services._templates import document_values, event_values, webhook_values
-from lekto.core.services.objects import load_codes
 from lekto.core.services.rules.date_sample import DateSample, date_sample
 
 MAX_SPACE_RULES = 200
 """Rules a space (personal or shared) holds at most
 (`.knowledge/closed/rules-per-user-limit.md`). Global rules have no bound."""
-
-
-@dataclass(frozen=True)
-class TemplatePreview:
-    """What a template gives for a document: the values it uses, the rendered text
-    (whitespace collapsed, as in a title; a webhook's body as it is), or the missing value or
-    the error that stops it.
-    `values`: what the document has, each value as a template writes it (by its path, such as
-    `field.la_brutto`); None without a document.
-    `read`: for a field's template, the value the rendered text gives the field; `unreadable` if
-    it gives none (the action would set nothing).
-    `undated`: the `missing` value is one of `trigger`, as the document lacks the date the
-    trigger `date` counts from (the rule never reaches it by that date)."""
-
-    used: tuple[str, ...] = ()
-    rendered: str | None = None
-    missing: str | None = None
-    error: str | None = None
-    error_reason: Reason | None = None
-    values: Mapping[str, str] | None = None
-    read: FieldValue | None = None
-    unreadable: bool = False
-    undated: bool = False
 
 
 class RuleService:
@@ -144,22 +92,16 @@ class RuleService:
         patterns: PatternMatcher,
         *,
         links: Links | None = None,
-        store: ObjectStore | None = None,
         zone: ZoneInfo,
-        language: str,
     ) -> None:
-        """`links` (`LEKTO_PUBLIC_URL`): the link to a document a webhook's template sees;
-        `store`: where the codes on its pages are (`facts.girocode` in a preview); `zone`
-        (`TZ`): what today is for a trigger `date`, and the day a document came in; `language`:
-        in which a preview names a base of the trigger that is no field (`trigger.date`)."""
+        """`links` (`LEKTO_PUBLIC_URL`): where a webhook a rule asks answers to; `zone` (`TZ`):
+        what today is for a trigger `date`."""
         self._uow = uow
         self._clock = clock
         self._templates = templates
         self._patterns = patterns
         self._links = links
-        self._store = store
         self._zone = zone
-        self._language = language
 
     async def list_rules(
         self,
@@ -272,193 +214,6 @@ class RuleService:
                 reach=reach,
                 space=space,
             )
-
-    async def preview_template(
-        self,
-        actor: Actor,
-        template: str,
-        *,
-        document: DocumentId | None = None,
-        document_type: DocumentTypeId | None = None,
-        webhook: bool = False,
-        field: FieldId | None = None,
-        template_field: bool = False,
-        data_type: FieldType | None = None,
-        date: DateTrigger | None = None,
-    ) -> TemplatePreview:
-        """`template` checked (syntax, values; the fields of `document_type`, or of the
-        document's type, else all) and rendered with a document the caller may read, as it
-        is, with the document's values whatever the template. Nothing is stored. What only the
-        document's editors see (`templates.EDITORS_ONLY`, `trigger` of the date
-        `resubmission`) is missing for a caller who only reads it.
-
-        `field`: the template sets this field (a rule's action): what it renders is read as the
-        field's type has it (`read`, `unreadable`), with a document or, using no value, without.
-
-        `webhook`: the template of a webhook's body (`webhooks.BodyFormat.TEMPLATE`): it sees
-        `event` (here a `webhook.test`), `document_id`, `lane` and `link` too, is rendered as
-        it is and must make JSON.
-
-        `template_field`: the template of a template field (`field`, or one not saved yet of
-        `data_type`): it sees what a template field sees of other documents
-        (`_template_fields.other_documents`), no `steps`, and what every reader sees only.
-
-        `date`: the trigger `date` of the rule whose template it is (saved or not): it sees
-        `trigger` as when the document's date reaches its day; `undated` where the document has
-        no such date and a value of `trigger` is missing. Without it, `trigger` is unknown."""
-        limit = MAX_BODY_TEMPLATE if webhook else MAX_FIELD_TEMPLATE if template_field else MAX_TEXT
-        if len(template) > limit:
-            return TemplatePreview(error=f"the template has more than {limit} characters")
-        # Read before the transaction; used only for a document the actor may read.
-        codes: tuple[Code, ...] = ()
-        if document is not None and self._store is not None and "fact" in template:
-            codes = await load_codes(self._store, document) or ()
-        async with self._uow() as uow:
-            user = await load_actor(uow, actor)
-            found, space = (
-                (None, None) if document is None else await readable_document(uow, user, document)
-            )
-            # Who only reads the document sees no resubmission, nor does a template field.
-            editor = (
-                found is not None
-                and space is not None
-                and can_edit_document(user, found, space)
-                and not template_field
-            )
-            kind = document_type or (None if found is None else found.document_type_id)
-            if kind is not None:
-                await uow.document_types.get(kind)
-            fields = await uow.fields.list_all()
-            applying = [item for item in fields if kind is None or item.applies_to(kind)]
-            target = None if field is None or webhook else await uow.fields.get(field)
-            if target is None and template_field and data_type is not None:
-                target = FieldDefinition.create(
-                    name="preview", data_type=data_type, now=self._clock.now()
-                )
-            if found is None:
-                values = None
-            elif webhook:
-                values = await webhook_values(
-                    uow, found, self._links, codes, zone=self._zone, editor=editor
-                )
-            else:
-                values = await document_values(
-                    uow, found, kind, applying, codes, zone=self._zone, editor=editor
-                )
-                # Who only reads the document sees no resubmission, not as `trigger` either.
-                seen = editor or (date is not None and date.base is not DateBase.RESUBMISSION)
-                if date is not None and not template_field and seen:
-                    values |= self._trigger(date, found, fields)
-            written = None if values is None else self._written(values)
-            type_names = {item.id: item.name for item in await uow.document_types.list_all()}
-            if values is not None and found is not None and template_field:
-                definitions = {item.id: item for item in fields}
-                # Every other document it may read, for the values shown with it.
-                every = every_other(type_keys(type_names).values())
-                others = await other_documents(
-                    uow,
-                    found,
-                    [reads(template, self._paths(template)), every],
-                    definitions,
-                    zone=self._zone,
-                )
-                values |= others
-                assert written is not None
-                written |= self._rendered(other_paths(others), values)
-        try:
-            used = self._templates.check(template)
-        except ValidationError as invalid:
-            return TemplatePreview(error=str(invalid), values=written)
-        paths = tuple(sorted(used))
-        # A rule's template may write what a step before it asks for, and the day a date
-        # reached; the former the preview never knows, so such a value is missing here, the
-        # latter only with the trigger (`date`): without it `trigger` is unknown, as when
-        # saving, and with it a part that is none of the trigger's.
-        names = WEBHOOK_NAMES if webhook else (*NAMES, STEPS)
-        keys = {item.key for item in applying}
-        trigger = set() if webhook or template_field else trigger_paths(used)
-        unknown = (
-            unknown_reads(used, keys, set(type_keys(type_names).values()))
-            if template_field
-            else unknown_values(used - trigger, keys, names) + unknown_trigger(trigger, date)
-        )
-        if unknown:
-            reason = because(ReasonCode.TEMPLATE_UNKNOWN_VALUE, value=unknown[0])
-            return TemplatePreview(
-                used=paths, error=reason.text, error_reason=reason, values=written
-            )
-        if values is None and (target is None or used):
-            return TemplatePreview(used=paths)
-        values = values or {}
-        if webhook:
-            values |= event_values(EventId(new_id()), TEST_EVENT, self._clock.now())
-        try:
-            text = self._templates.render(template, values)
-            rendered = text if webhook else " ".join(text.split())
-            if webhook:
-                rendered_body(rendered)
-        except MissingValueError as missing:
-            undated = (
-                date is not None
-                and found is not None
-                and missing.path.split(".")[0] == TRIGGER
-                and TRIGGER not in values
-            )
-            return TemplatePreview(
-                used=paths, missing=missing.path, values=written, undated=undated
-            )
-        except (ValidationError, ValueError) as invalid:
-            return TemplatePreview(used=paths, error=str(invalid), values=written)
-        if target is None or not rendered:
-            return TemplatePreview(used=paths, rendered=rendered, values=written)
-        read = read_written(
-            target,
-            text,
-            self._templates.writing,
-            received=None if found is None else local_day(found.created_at, self._zone),
-        )
-        return TemplatePreview(
-            used=paths,
-            rendered=rendered,
-            values=written,
-            read=read,
-            unreadable=read is None,
-        )
-
-    def _trigger(
-        self, date: DateTrigger, document: Document, fields: Iterable[FieldDefinition]
-    ) -> dict[str, TemplateValue]:
-        """What the templates of a rule with `date` see of `document` as `trigger`: its base
-        date and the day it reaches; nothing where it has no such date."""
-        base = date.base_of_document(document, self._zone)
-        reached = None if base is None else date.reached(base)
-        if base is None or reached is None:
-            return {}
-        name = next((field.name for field in fields if field.id == date.field_id), None)
-        return {TRIGGER: date.values(date.label(name, self._language), base, reached)}
-
-    def _paths(self, template: str) -> frozenset[str]:
-        """The values `template` uses; none if it is no template (the check says so later)."""
-        try:
-            return self._templates.check(template)
-        except ValidationError:
-            return frozenset()
-
-    def _written(self, values: Mapping[str, TemplateValue]) -> dict[str, str]:
-        """Each of a document's values as a template writes it."""
-        return self._rendered(writing_templates(values), values)
-
-    def _rendered(
-        self, templates: Mapping[str, str], values: Mapping[str, TemplateValue]
-    ) -> dict[str, str]:
-        """Each of `templates` (by path) rendered with `values`, those that write something."""
-        written: dict[str, str] = {}
-        for path, template in templates.items():
-            try:
-                written[path] = self._templates.render(template, values)
-            except MissingValueError, ValidationError:
-                continue
-        return written
 
     async def change(
         self,

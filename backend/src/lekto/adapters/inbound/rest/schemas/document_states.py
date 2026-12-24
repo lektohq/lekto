@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from lekto.adapters.inbound.rest.schemas.date_trigger import DateTriggerSchema
 from lekto.adapters.inbound.rest.schemas.retention import KeptForGood, period_out
-from lekto.adapters.inbound.schemas import RequestBody
+from lekto.adapters.inbound.schemas import RequestBody, maybe
 from lekto.core.domain.hiding import Hidden
 from lekto.core.domain.resubmission import MAX_NOTE, Resubmission
 from lekto.core.domain.retention import KEPT_FOR_GOOD, Retention, RetentionOrigin
@@ -149,7 +149,7 @@ class ResubmissionState(BaseModel):
     @classmethod
     def of(cls, resubmission: Resubmission | None, rules: list[Rule]) -> Self:
         return cls(
-            resubmission=None if resubmission is None else ResubmissionOut.of(resubmission),
+            resubmission=maybe(ResubmissionOut.of, resubmission),
             rules=[RuleRef(id=rule.id, name=rule.definition.name) for rule in rules],
         )
 
@@ -193,7 +193,7 @@ class RetentionState(BaseModel):
     @classmethod
     def of(cls, view: RetentionView) -> Self:
         return cls(
-            retention=None if view.retention is None else RetentionOut.of(view.retention),
+            retention=maybe(RetentionOut.of, view.retention),
             done=view.done,
             sources=[RetentionSourceOut.of(held) for held in view.sources],
         )

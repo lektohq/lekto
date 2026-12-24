@@ -296,6 +296,12 @@ class Resubmitted:
         return seen is self.set
 
 
+TAG_SETS = ("tags", "contact_groups", "document_type_groups")
+"""The fields of a `DocumentFilter` that are `TagSets`."""
+TAG_FIELDS = ("topics", "not_tags", "not_topics", "not_contact_groups", "not_document_type_groups")
+"""Its fields that are one set of tags."""
+
+
 @dataclass(frozen=True, kw_only=True)
 class DocumentFilter:
     """Criteria for listing documents; all given ones must match.
@@ -364,6 +370,13 @@ class DocumentFilter:
     resubmitted: bool | None = None
     expiry: Expiry | None = None
     resubmission: Resubmitted | None = None
+
+    @property
+    def names_tags(self) -> bool:
+        """Whether it names tags, groups or topics, which the core widens by their descendants, or
+        lenses that may."""
+        named = any(getattr(self, name) for name in (*TAG_SETS, *TAG_FIELDS))
+        return named or self.checks is not None
 
     @classmethod
     def chosen(
@@ -589,8 +602,8 @@ class Within:
         return (self.filter is not None and self.filter.matches(view)) is self.inside
 
 
-TEXT_OPERATORS = frozenset({Operator.IS, Operator.IN, Operator.CONTAINS})
-"""The operators by which a condition on a text or a link field compares texts."""
+FIELD_TEXT_OPERATORS = frozenset({Operator.IS, Operator.IN, Operator.CONTAINS})
+"""The operators by which a condition on a custom field of texts or links compares texts."""
 TEXT_FIELDS = frozenset(
     {
         ConditionField.MAIL_SENDER,
@@ -615,7 +628,7 @@ def compares_text(condition: Condition, field: FieldDefinition | None) -> bool:
         return (
             field is not None
             and field.data_type in (FieldType.TEXT, FieldType.LINK)
-            and condition.op in TEXT_OPERATORS
+            and condition.op in FIELD_TEXT_OPERATORS
         )
     return condition.field in TEXT_FIELDS
 
@@ -696,7 +709,7 @@ class FilterView:
             open_in=open_in,
             conditions=conditions,
             hidden=document.hidden is not None,
-            retain_until=None if document.retention is None else document.retention.until,
+            retain_until=document.retain_until,
             resubmission=document.resubmission is not None,
         )
 
@@ -1842,10 +1855,6 @@ class WebhookRepository(Protocol):
 
     async def remove(self, id: WebhookId) -> None:
         """Delete the webhook with its deliveries; no-op if it does not exist."""
-        ...
-
-    async def remove_for_owner(self, owner: UserId) -> int:
-        """Delete the user's webhooks with their deliveries; returns how many webhooks."""
         ...
 
     async def list_for_owner(self, owner: UserId) -> list[Webhook]:

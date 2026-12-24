@@ -18,17 +18,17 @@ from decimal import Decimal
 from uuid import UUID
 
 from lekto.core.domain.classification import CONTACT, DOCUMENT_TYPE, TAGS, TOPIC
-from lekto.core.domain.document_facts import DocumentFact, FactState
+from lekto.core.domain.document_facts import DocumentFact
 from lekto.core.domain.documents import Channel, Document
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.evidence import DocumentText, contains, normalise, without_markup
 from lekto.core.domain.fields import FieldDefinition, FieldType, FieldValue, Money, Url
-from lekto.core.domain.folder_intake import FolderOrigin
+from lekto.core.domain.folder_intake import FolderOrigin, PathFacts
 from lekto.core.domain.ids import ContactId, DocumentTypeId, FieldId, TagId, UserId
 from lekto.core.domain.json_value import JsonValue, require_date
 from lekto.core.domain.mail_intake import MailOrigin
-from lekto.core.domain.mail_message import address_texts
-from lekto.core.domain.mail_traits import MailHead, flag_holds, importance_holds, keyword_holds
+from lekto.core.domain.mail_message import head_texts
+from lekto.core.domain.mail_traits import MailHead
 from lekto.core.domain.periods import Period
 from lekto.core.domain.rules import (
     FOLDER_FIELDS,
@@ -40,10 +40,10 @@ from lekto.core.domain.rules import (
     Operator,
     Rule,
     condition_value,
+    folder_trait,
     mail_trait,
 )
 from lekto.core.domain.tag_tree import TagTree
-from lekto.core.domain.text_match import PathMatches, text_holds
 
 type Truth = bool | None
 """Three-valued: None is unknown."""
@@ -81,10 +81,7 @@ class MailOf(MailHead):
             return None
         return cls(
             mailbox_id=origin.mailbox_id,
-            senders=address_texts(origin.sender),
-            recipients=address_texts((*origin.to, *origin.cc)),
-            to=address_texts(origin.to),
-            cc=address_texts(origin.cc),
+            **head_texts(origin.sender, origin.to, origin.cc),
             subject=origin.subject,
             importance=origin.importance,
             marks=origin.marks,
@@ -92,36 +89,17 @@ class MailOf(MailHead):
 
 
 @dataclass(frozen=True, kw_only=True)
-class FolderOf:
-    """The intake folder a document came from, as conditions see it: the folder, the subfolder
-    the file lay in below it (empty: directly in it) and the file's name. `matches`: the
-    patterns of the rules on them, computed beforehand (`PathMatches`, by field id)."""
+class FolderOf(PathFacts):
+    """The intake folder a document came from, as conditions see it: the folder and where the
+    file lay in it."""
 
     folder_id: UUID
-    subfolder: str
-    filename: str
-    matches: PathMatches = field(default_factory=dict)
 
     @classmethod
     def of(cls, origin: FolderOrigin | None) -> FolderOf | None:
         if origin is None:
             return None
         return cls(folder_id=origin.folder_id, subfolder=origin.subfolder, filename=origin.filename)
-
-    @property
-    def paths(self) -> dict[str, str]:
-        """What a pattern runs against, by field id."""
-        return {
-            ConditionField.FOLDER_SUBFOLDER.value: self.subfolder,
-            ConditionField.FOLDER_FILENAME.value: self.filename,
-        }
-
-    def text_holds(self, field: ConditionField, op: Operator, wanted: str) -> bool:
-        """A condition on the subfolder or the name; an empty one holds none."""
-        text = self.paths[field.value]
-        if op is Operator.MATCHES:
-            return bool(text) and self.matches.get((field.value, wanted), False)
-        return bool(text) and text_holds(op.value, text, wanted)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -200,19 +178,15 @@ class Facts:
             referred_types=tuple(referred_types),
             mail=mail,
             folder=folder,
-            resubmission=None if document.resubmission is None else document.resubmission.day,
-            retain_until=None if document.retention is None else document.retention.until,
+            resubmission=document.resubmission_day,
+            retain_until=document.retain_until,
             hidden=document.hidden is not None,
         )
 
 
 def fact_values(condition: Condition, kept: Sequence[DocumentFact]) -> list[DocumentFact]:
     """The facts a `fact` condition looks at: of its kind, none a person rejected."""
-    return [
-        fact
-        for fact in kept
-        if fact.state is not FactState.REJECTED and fact.kind is condition.fact_kind
-    ]
+    return [fact for fact in kept if fact.counts and fact.kind is condition.fact_kind]
 
 
 def evaluate(
@@ -358,19 +332,11 @@ def _condition(
 def mail_holds(condition: Condition, mail: MailOf | None) -> bool:
     """Whether a condition on the mail a document came with holds (`MAIL_FIELDS`); none
     holds without a mail but `missing` of the mailbox."""
-    op = condition.op
+    if condition.field is ConditionField.MAIL_MAILBOX:
+        mailbox = None if mail is None else str(mail.mailbox_id)
+        return _reference(condition.op, mailbox, condition.values)
     value = None if condition.value is None else str(condition.value)
-    match condition.field:
-        case ConditionField.MAIL_MAILBOX:
-            mailbox = None if mail is None else str(mail.mailbox_id)
-            return _reference(op, mailbox, condition.values)
-        case ConditionField.MAIL_IMPORTANCE:
-            return mail is not None and importance_holds(mail.importance, str(value))
-        case ConditionField.MAIL_KEYWORD:
-            return mail is not None and keyword_holds(mail.marks, op.value, value)
-        case ConditionField.MAIL_FLAG:
-            return mail is not None and flag_holds(mail.marks, op.value, value)
-    return mail is not None and mail.text_holds(mail_trait(condition.field), op.value, str(value))
+    return mail is not None and mail.holds(mail_trait(condition.field), condition.op.value, value)
 
 
 def folder_holds(condition: Condition, folder: FolderOf | None) -> bool:
@@ -379,8 +345,8 @@ def folder_holds(condition: Condition, folder: FolderOf | None) -> bool:
     if condition.field is ConditionField.FOLDER:
         current = None if folder is None else str(folder.folder_id)
         return _reference(condition.op, current, condition.values)
-    return folder is not None and folder.text_holds(
-        condition.field, condition.op, str(condition.value)
+    return folder is not None and folder.holds(
+        folder_trait(condition.field), condition.op.value, str(condition.value)
     )
 
 

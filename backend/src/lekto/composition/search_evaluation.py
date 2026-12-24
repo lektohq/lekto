@@ -24,7 +24,6 @@ from lekto.adapters.inbound.evaluation import (
     render_search,
 )
 from lekto.adapters.outbound.http_client import endpoint_of
-from lekto.adapters.outbound.meilisearch import MeilisearchIndex
 from lekto.adapters.outbound.memory import (
     BagOfWordsEmbeddings,
     MemorySearchIndex,
@@ -33,12 +32,13 @@ from lekto.adapters.outbound.openai_compat import OpenAiCompatEmbeddings
 from lekto.composition.container import (
     build_memory_container,
     indexing_policy_of,
+    meilisearch_index,
     openai_embeddings,
     search_policy_of,
 )
 from lekto.composition.errors import ConfigurationError
 from lekto.composition.evaluation import build_environment, fake_model_for, slug
-from lekto.composition.settings import Settings, reported
+from lekto.composition.settings import Settings, named, reported
 from lekto.core.ports.llm import LanguageModel
 from lekto.core.ports.search_index import SearchIndex
 from lekto.core.services.indexing import IndexingService
@@ -180,13 +180,15 @@ def _backends(
         @asynccontextmanager
         async def memory(dimensions: int | None) -> AsyncIterator[SearchIndex]:
             yield MemorySearchIndex(
-                dimensions=dimensions, locales=settings.search_locales.split("+")
+                dimensions=dimensions, locales=settings.items_of("search_locales")
             )
 
         name = WORDS if embeddings is None else embeddings.model
         return [Backend(name, embeddings, memory)], "memory", "in memory", []
     if settings.meilisearch_url is None:
-        raise ConfigurationError("LEKTO_MEILISEARCH_URL is not set; use --fake or configure it")
+        raise ConfigurationError(
+            f"{named('meilisearch_url')} is not set; use --fake or configure it"
+        )
     if words_only:
         return (
             [Backend(WORDS, None, _meilisearch(settings))],
@@ -195,12 +197,14 @@ def _backends(
             [],
         )
     if settings.embedding_base_url is None:
-        raise ConfigurationError("LEKTO_EMBEDDING_BASE_URL is not set; use --fake or configure it")
+        raise ConfigurationError(
+            f"{named('embedding_base_url')} is not set; use --fake or configure it"
+        )
     names = list(
         dict.fromkeys(models or ([settings.embedding_model] if settings.embedding_model else []))
     )
     if not names:
-        raise ConfigurationError("no model: pass --models or set LEKTO_EMBEDDING_MODEL")
+        raise ConfigurationError(f"no model: pass --models or set {named('embedding_model')}")
     meilisearch = _meilisearch(settings)
     clients = [
         openai_embeddings(settings.model_copy(update={"embedding_model": name})) for name in names
@@ -223,16 +227,8 @@ def _meilisearch(
 
     @asynccontextmanager
     async def meilisearch(dimensions: int | None) -> AsyncIterator[SearchIndex]:
-        assert settings.meilisearch_url is not None
-        key = settings.meilisearch_api_key
-        index = MeilisearchIndex(
-            url=str(settings.meilisearch_url),
-            api_key=None if key is None else key.get_secret_value(),
-            index=f"lekto-eval-{secrets.token_hex(4)}",
-            dimensions=dimensions,
-            locales=settings.search_locales.split("+"),
-            timeout=settings.meilisearch_timeout.total_seconds(),
-            task_timeout=settings.meilisearch_task_timeout.total_seconds(),
+        index = meilisearch_index(
+            settings, index=f"lekto-eval-{secrets.token_hex(4)}", dimensions=dimensions
         )
         try:
             await index.check()

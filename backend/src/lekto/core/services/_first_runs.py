@@ -9,7 +9,6 @@ from dataclasses import replace
 from datetime import datetime
 
 from lekto.core.domain.classification import SPACE, FieldCheck, field_key
-from lekto.core.domain.document_facts import FactState
 from lekto.core.domain.documents import Document
 from lekto.core.domain.fields import FieldDefinition
 from lekto.core.domain.first_runs import (
@@ -101,8 +100,7 @@ async def keep_verdicts(
         decided_at=now,
     )
     if decision is Decision.INBOX and any(
-        fact.state is not FactState.REJECTED
-        for fact in await uow.document_facts.of_document(after.id)
+        fact.counts for fact in await uow.document_facts.of_document(after.id)
     ):
         # Confirmed with its facts: the person took what the sources found, unless they
         # decided about them before (the first decision stands).

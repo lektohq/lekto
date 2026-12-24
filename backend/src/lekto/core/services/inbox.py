@@ -59,7 +59,7 @@ from lekto.core.domain.inbox import (
 )
 from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.master_data import Assignment
-from lekto.core.domain.permissions import can_edit_document, document_access
+from lekto.core.domain.permissions import can_edit_document
 from lekto.core.domain.pipeline import (
     ACCEPTED,
     CONFIRMED_BY,
@@ -78,6 +78,7 @@ from lekto.core.domain.pipeline import (
 )
 from lekto.core.domain.reasons import Action, Reason, text_of
 from lekto.core.domain.rights import Actor, TokenRight
+from lekto.core.domain.rule_planner import REVIEWS
 from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.users import User
 from lekto.core.ports.clock import Clock
@@ -90,8 +91,9 @@ from lekto.core.ports.repository import (
 )
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import (
-    cached_space,
     edited_spaces,
+    ended_at,
+    listed_access,
     load_actor,
     load_lister,
     readable_document,
@@ -219,7 +221,7 @@ def open_nodes(document: Document, log: Sequence[NodeRun]) -> tuple[OpenNode, ..
     result = []
     for node in NODES:
         outcome = document.processing.outcome(node)
-        if outcome not in (Outcome.UNCERTAIN, Outcome.FAILED):
+        if outcome is None or not outcome.open:
             continue
         entry = latest.get(node)
         reasons = entry.result.reasons if entry is not None else ()
@@ -503,11 +505,6 @@ def confirmation(
     return NodeResult(outcome=Outcome.OK, model_version=PERSON, output=output)
 
 
-REVIEWS = "reviews"
-"""Key of the reviews a person confirmed outside processing (`Document.reviews`, their reasons'
-texts), in the output of their `apply_rules` entry."""
-
-
 def review_confirmation(
     document: Document, confirmed_by: UUID, via: ViaToken | None = None
 ) -> NodeResult:
@@ -654,9 +651,9 @@ class InboxService:
                         extra={"document_id": str(document.id), "user_id": str(actor.id)},
                     )
                     continue
-                space = await cached_space(uow, spaces, document.space_id)
-                access = document_access(user, document, space)
-                assert access is not None  # an editor's, or any to an admin
+                access = await listed_access(uow, user, document, spaces)
+                if access is None:
+                    continue
                 if document.id not in opened:  # a document listed in several groups
                     opened[document.id] = await _open(uow, user, document)
                 items.append(InboxItem(document, access, opened[document.id], state, entry.group))
@@ -801,10 +798,8 @@ async def _position(
     if tab is not InboxTab.DONE:
         return InboxPosition(after)
     entry = await uow.inbox.entry(viewer.id, after)
-    if entry is not None and not everyone:
-        space = await uow.spaces.find(entry.document.space_id)
-        if space is None or document_access(viewer, entry.document, space) is None:
-            entry = None
+    if entry is not None and not await ended_at(uow, viewer, entry.document, everyone=everyone):
+        entry = None
     left = (
         None
         if entry is None
@@ -818,8 +813,7 @@ async def _position(
 async def _open(uow: UnitOfWork, user: User, document: Document) -> tuple[OpenNode, ...]:
     """What is open in the document, as `user` may see it (`_access.readable_log`); its log is
     read only if a node is uncertain or failed."""
-    outcomes = document.processing.outcomes.values()
-    if not any(outcome in (Outcome.UNCERTAIN, Outcome.FAILED) for outcome in outcomes):
+    if not any(outcome.open for outcome in document.processing.outcomes.values()):
         return ()
     entries = await readable_log(uow, user, await uow.processing_log.list_for(document.id))
     return open_nodes(document, entries)

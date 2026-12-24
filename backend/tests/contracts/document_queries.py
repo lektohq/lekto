@@ -11,7 +11,6 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
-from lekto.core.domain.condition_tree import Group
 from lekto.core.domain.document_facts import (
     DocumentFact,
     FactCriterion,
@@ -35,12 +34,12 @@ from lekto.core.domain.ids import (
     new_id,
     short_id,
 )
-from lekto.core.domain.master_data import Contact, DocumentType, Tag, TagScope
+from lekto.core.domain.master_data import TagScope
 from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import Lane, Node, NodeResult
 from lekto.core.domain.resubmission import Resubmission
 from lekto.core.domain.retention import KEPT_FOR_GOOD, Retention, RetentionOrigin
-from lekto.core.domain.rules import Condition, ConditionField, Operator
+from lekto.core.domain.rules import ConditionField, Operator
 from lekto.core.domain.search import IndexDocument
 from lekto.core.ports.repository import (
     Check,
@@ -56,6 +55,7 @@ from lekto.core.ports.repository import (
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from tests import builders
 from tests.builders import FAILED, NOW, UNCERTAIN
+from tests.conditions import all_, cond
 
 # --- the library --------------------------------------------------------------------------------
 
@@ -253,8 +253,7 @@ async def store_library(uow_factory: UnitOfWorkFactory) -> None:
     """The library in the repositories: `OWNER` edits both spaces."""
     owner = replace(builders.user(), id=OWNER)
     definitions = {
-        id: replace(FieldDefinition.create(name=type.value, data_type=type, now=NOW), id=id)
-        for id, type in FIELDS.items()
+        id: replace(builders.field(type.value, type), id=id) for id, type in FIELDS.items()
     }
     tags = {
         **{TAX: ("Tax", TagScope.DOCUMENT), PAID: ("Paid", TagScope.DOCUMENT)},
@@ -267,14 +266,14 @@ async def store_library(uow_factory: UnitOfWorkFactory) -> None:
         await uow.spaces.add(replace(builders.personal_space(owner), id=HOME))
         await uow.spaces.add(replace(builders.space(owner), id=SHARED))
         for tag, (name, scope) in tags.items():
-            created = Tag.create(name=name, now=NOW, scope=scope)
+            created = builders.tag(name, scope=scope)
             await uow.tags.add(replace(created, id=tag, parent_id=ABOVE.get(tag)))
         for contact, name in ((NORD, "Nord"), (SUED, "Süd")):
-            made = Contact.create(name=name, now=NOW, topic_ids=[HEALTH, WORK])
+            made = builders.contact(name, topic_ids=[HEALTH, WORK])
             made.set_groups(CONTACT_GROUPS[contact])
             await uow.contacts.add(replace(made, id=contact))
         for type, name in ((INVOICE, "Invoice"), (CONTRACT, "Contract")):
-            kind = DocumentType.create(name=name, now=NOW)
+            kind = builders.document_type(name)
             kind.set_groups(TYPE_GROUPS.get(type, frozenset()))
             await uow.document_types.add(replace(kind, id=type))
         for definition in definitions.values():
@@ -397,15 +396,10 @@ def _by(key: SortKey, *, ascending: bool = False, field: FieldId | None = None) 
 
 
 _INVOICE_NUMBER, _ORDER_NUMBER = IdentifierKind.INVOICE_NUMBER, IdentifierKind.ORDER_NUMBER
-_OVER_FIFTY = Condition(
-    field=ConditionField.FIELD,
-    op=Operator.GT,
-    value={"amount": "50.00", "currency": "EUR"},
-    field_id=TOTAL,
+_OVER_FIFTY = cond(
+    ConditionField.FIELD, Operator.GT, {"amount": "50.00", "currency": "EUR"}, field_id=TOTAL
 )
-_TOTAL = replace(
-    FieldDefinition.create(name="Total", data_type=FieldType.AMOUNT, now=NOW), id=TOTAL
-)
+_TOTAL = replace(builders.field("Total", FieldType.AMOUNT), id=TOTAL)
 
 ROWS = (
     Row("no criterion", EVERY),
@@ -739,26 +733,21 @@ ROWS = (
     Row(
         "a condition",
         ("Ärztebrief",),
-        DocumentFilter(
-            checks=Group(mode="all", items=(Check(condition=_OVER_FIFTY, field=_TOTAL),))
-        ),
+        DocumentFilter(checks=all_(Check(condition=_OVER_FIFTY, field=_TOTAL))),
         index=DATABASE,
     ),
     Row(
         "outside a lens",
         others("Ärztebrief"),
         DocumentFilter(
-            checks=Group(
-                mode="all",
-                items=(Within(filter=DocumentFilter(contacts=_some(NORD)), inside=False),),
-            )
+            checks=all_(Within(filter=DocumentFilter(contacts=_some(NORD)), inside=False))
         ),
         index=DATABASE,
     ),
     Row(
         "conditions as a person writes them",
         None,
-        DocumentFilter(conditions=Group(mode="all", items=(_OVER_FIFTY,))),
+        DocumentFilter(conditions=all_(_OVER_FIFTY)),
         index=UNPREPARED,
     ),
     Row("expired, not prepared", None, DocumentFilter(expired=True), index=UNPREPARED),

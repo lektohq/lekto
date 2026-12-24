@@ -6,12 +6,21 @@ rule's `rules.Condition`, a mail rule's `mail_rules.MailCondition`. The tree, it
 JSON form (`{"all": [...], "not": true}`) are shared.
 """
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from typing import Literal
 
 from lekto.core.domain.errors import ValidationError
-from lekto.core.domain.json_value import JsonObject, JsonValue, require_object
+from lekto.core.domain.json_value import (
+    JsonObject,
+    JsonValue,
+    at_place,
+    require_bool,
+    require_known,
+    require_list,
+    require_object,
+)
+from lekto.core.domain.reasons import ReasonCode, because
 
 type GroupMode = Literal["all", "any"]
 
@@ -57,13 +66,29 @@ class Group[C]:
 
 
 def check_limits[C](groups: Iterable[Group[C]]) -> None:
-    """The trees of one rule: nested at most `MAX_DEPTH` deep, at most `MAX_CONDITIONS`
+    """The trees of one rule or filter: nested at most `MAX_DEPTH` deep, at most `MAX_CONDITIONS`
     conditions together. ValidationError otherwise."""
     trees = list(groups)
     if any(group.depth > MAX_DEPTH for group in trees):
         raise ValidationError(f"conditions may be nested at most {MAX_DEPTH} deep")
-    if sum(len(group.conditions()) for group in trees) > MAX_CONDITIONS:
-        raise ValidationError(f"a rule has at most {MAX_CONDITIONS} conditions")
+    count_conditions(sum(len(group.conditions()) for group in trees))
+
+
+def count_conditions(count: int) -> None:
+    """ValidationError for more than `MAX_CONDITIONS` conditions of a rule or a filter, those of
+    the lenses a filter names counted in."""
+    if count > MAX_CONDITIONS:
+        raise ValidationError(because(ReasonCode.CONDITIONS_LIMIT, max=MAX_CONDITIONS))
+
+
+def condition_places[C](group: Group[C], where: str = "conditions") -> Iterator[tuple[str, C]]:
+    """The conditions of the tree with their place in the JSON form, depth first."""
+    for index, item in enumerate(group.items):
+        place = f"{where}.{group.mode}[{index}]"
+        if isinstance(item, Group):
+            yield from condition_places(item, place)
+        else:
+            yield place, item
 
 
 def group_to_json[C](group: Group[C], condition: Callable[[C], JsonObject]) -> JsonObject:
@@ -87,15 +112,9 @@ def group_from_json[C](
     if len(modes) != 1:
         raise ValidationError(f"{where}: a group has exactly one of 'all' and 'any'")
     mode: GroupMode = "all" if modes[0] == "all" else "any"
-    unknown = sorted(set(object_) - {mode, "not"})
-    if unknown:
-        raise ValidationError(f"{where}: unknown key '{unknown[0]}'")
-    negate = object_.get("not", False)
-    if not isinstance(negate, bool):
-        raise ValidationError(f"{where}.not: expected true or false")
-    items = object_[mode]
-    if not isinstance(items, list):
-        raise ValidationError(f"{where}.{mode}: expected a list")
+    require_known(object_, {mode, "not"}, where)
+    negate = require_bool(object_.get("not", False), f"{where}.not")
+    items = require_list(object_[mode], f"{where}.{mode}")
     parsed: list[C | Group[C]] = []
     for index, item in enumerate(items):
         place = f"{where}.{mode}[{index}]"
@@ -103,7 +122,5 @@ def group_from_json[C](
             parsed.append(group_from_json(item, condition, place))
         else:
             parsed.append(condition(item, place))
-    try:
+    with at_place(where):
         return Group(mode=mode, items=tuple(parsed), negate=negate)
-    except ValidationError as error:
-        raise ValidationError(f"{where}: {error}") from None

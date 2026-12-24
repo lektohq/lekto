@@ -7,8 +7,9 @@ import asyncio
 import logging
 import signal
 
-from lekto.adapters.inbound.worker import Worker
-from lekto.composition.container import Container, Services, build_container, build_services
+from lekto.adapters.inbound.services import Services
+from lekto.adapters.inbound.worker import RunsJobs, Worker
+from lekto.composition.container import Container, opened
 from lekto.composition.settings import Settings
 from lekto.core.services.indexing import SUBSCRIBER
 from lekto.core.services.push import SUBSCRIBER as PUSH_SUBSCRIBER
@@ -23,9 +24,7 @@ async def run_worker(settings: Settings) -> None:
     """Run the worker until it receives SIGTERM or SIGINT; then finish running jobs (up to
     `LEKTO_WORKER_SHUTDOWN_TIMEOUT`) and close the database engine and the object store. First
     it keeps its configuration for the admins' page of the settings."""
-    container = build_container(settings)
-    try:
-        services = build_services(container, settings)
+    async with opened(settings) as (container, services):
         await record_configuration(services)
         worker = build_worker(container, settings, services)
         loop = asyncio.get_running_loop()
@@ -36,8 +35,6 @@ async def run_worker(settings: Settings) -> None:
         finally:
             for signum in (signal.SIGTERM, signal.SIGINT):
                 loop.remove_signal_handler(signum)
-    finally:
-        await container.aclose()
 
 
 async def record_configuration(services: Services) -> None:
@@ -61,8 +58,8 @@ def build_worker(container: Container, settings: Settings, services: Services) -
     container.event_bus.subscribe(TEMPLATE_FIELDS_SUBSCRIBER, services.template_fields.on_event)
     container.event_bus.subscribe(RETENTION_SUBSCRIBER, services.retention.on_event)
     return Worker(
-        pipeline=services.pipeline,
-        maintenance=services.maintenance,
+        jobs=jobs_of(services),
+        webhooks=services.webhook_delivery,
         event_bus=container.event_bus,
         unit_of_work=container.unit_of_work,
         clock=container.clock,
@@ -71,21 +68,33 @@ def build_worker(container: Container, settings: Settings, services: Services) -
         poll_interval=settings.worker_poll_interval,
         dispatch_interval=settings.event_poll_interval,
         shutdown_timeout=settings.worker_shutdown_timeout,
-        indexing=services.indexing,
-        rules=services.rule_applications,
-        dates=services.dates,
-        bulk=services.bulk,
-        webhooks=services.webhook_delivery,
-        tasks=services.tasks,
         webhook_concurrency=settings.webhook_concurrency,
-        classifier=services.classifier,
-        logos=services.logos,
-        master_data=services.master_data,
-        proposals=services.proposals,
-        mail=services.mail_intake,
-        folders=services.folder_intake,
-        updates=services.updates,
-        push=services.push,
-        template_fields=services.template_fields,
-        retention=services.retention,
     )
+
+
+def jobs_of(services: Services) -> tuple[RunsJobs, ...]:
+    """The services that run jobs, in the order a free loop of the worker asks them: the
+    cleanup first, a mailbox's fetch and a folder's run before the pipeline, the pipeline, the
+    template fields and the retention dates, rule applications and changes of many documents
+    before the index (the daily run of the dates with the rule applications), training late, the
+    look for a newer Lekto last. The webhooks have loops of their own."""
+    wanted: tuple[RunsJobs | None, ...] = (
+        services.maintenance,
+        services.tasks,
+        services.mail_intake,
+        services.folder_intake,
+        services.push,
+        services.pipeline,
+        services.template_fields,
+        services.retention,
+        services.dates,
+        services.rule_applications,
+        services.bulk,
+        services.indexing,
+        services.master_data,
+        services.proposals,
+        services.logos,
+        services.classifier,
+        services.updates,
+    )
+    return tuple(service for service in wanted if service is not None)

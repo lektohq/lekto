@@ -1830,7 +1830,7 @@ export interface paths {
 		};
 		/**
 		 * The documents in a stream
-		 * @description The documents the filters of `GET /documents` find among those the caller reads (with `all_users`, an admin's, every user's), `in_inbox` too, in lanes: a series (one contact and type, and one contract or customer number, at a steady interval) with the relation target its documents refer to at its start and the document it expects next; branches (documents that refer to one of a series or to its target, with the chain of theirs); chains of documents related only among themselves; and the rest in one lane. At most the 500 newest documents (`truncated`); beyond 24 lanes of series and chains the rest come folded.
+		 * @description The documents the filters of `GET /documents` find among those the caller reads (with `all_users`, an admin's, every user's), `in_inbox` too, in lanes: a series (one contact and type, and one contract or customer number where they show one, at least three at a steady interval (four where it is no calendar step)) with the relation target its documents refer to at its start and the document it expects next; branches (documents that refer to one of a series or to its target, with the chain of theirs); chains of documents related only among themselves; and the rest in one lane. At most the 500 newest documents (`truncated`); beyond 24 lanes of series and chains the rest come folded.
 		 */
 		get: operations['stream_api_v1_documents_stream_get'];
 		put?: never;
@@ -2056,7 +2056,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Show the pages of a file to add to an edit
-		 * @description Editors of the document's space and admins, before they add a file to an edit of the document's pages (`POST /documents/{id}/edit`): its pages as images, as large as a document's page images (`GET /documents/{id}/pages/{number}`). Nothing is stored. 415 for a file that is no PDF or image; 422 for an empty one, one whose pages cannot be read, or one of more than 200 pages.
+		 * @description Editors of the document's space and admins. Before they add a file to an edit of the document's pages (`POST /documents/{id}/edit`): its pages as images, as large as a document's page images (`GET /documents/{id}/pages/{number}`). Nothing is stored. 415 for a file that is no PDF or image; 422 for an empty one, one whose pages cannot be read, or one of more than 200 pages.
 		 */
 		post: operations['preview_pages_api_v1_documents__id__edit_pages_post'];
 		delete?: never;
@@ -2522,7 +2522,7 @@ export interface paths {
 		};
 		/**
 		 * What a node sent to the language model
-		 * @description Editors of the document's space and admins, as the log. The messages, the answer and the usage report of every call of `node` to the language model, per processing run, oldest first; empty if it never asked one (also for runs from before the messages were kept). For `ocr`, the vision language model's calls, one per page; the page image stands in the message as a placeholder.
+		 * @description Editors of the document's space and admins. As the log. The messages, the answer and the usage report of every call of `node` to the language model, per processing run, oldest first; empty if it never asked one (also for runs from before the messages were kept). For `ocr`, the vision language model's calls, one per page; the page image stands in the message as a placeholder.
 		 */
 		get: operations['model_exchanges_api_v1_documents__id__exchanges__node__get'];
 		put?: never;
@@ -2644,7 +2644,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Decide about a fact of a document
-		 * @description Editors of the document's space and admins add a fact, correct its value or role, reject it or withdraw a decision; a person's kinds of facts only admins. A decision outlasts a new processing. The first decision about a document's facts counts as a verdict on them. Answers the facts as `GET /documents/{id}/facts`. 404 for a fact the document does not have; 409 for adding one it has, while it has no text, and with `at_contact` for a value another contact entered by hand or that is a person's; 422 for a value that is none of its kind, adding without a role, and `at_contact` on a document without a contact or for a kind a contact does not keep.
+		 * @description Editors of the document's space and admins. They add a fact, correct its value or role, reject it or withdraw a decision; a person's kinds of facts only admins. A decision outlasts a new processing. The first decision about a document's facts counts as a verdict on them. Answers the facts as `GET /documents/{id}/facts`. 404 for a fact the document does not have; 409 for adding one it has, while it has no text, and with `at_contact` for a value another contact entered by hand or that is a person's; 422 for a value that is none of its kind, adding without a role, and `at_contact` on a document without a contact or for a kind a contact does not keep.
 		 */
 		post: operations['decide_document_fact_api_v1_documents__id__facts_decisions_post'];
 		delete?: never;
@@ -2682,7 +2682,7 @@ export interface paths {
 		};
 		/**
 		 * How the text of a document was read
-		 * @description Editors of the document's space and admins, as the log. Whether the archive's text is the vision language model's, the words and unsure words of each page its latest OCR recognised, and whether reading it with the model is advised.
+		 * @description Editors of the document's space and admins. As the log. Whether the archive's text is the vision language model's, the words and unsure words of each page its latest OCR recognised, and whether reading it with the model is advised.
 		 */
 		get: operations['reading_api_v1_documents__id__reading_get'];
 		put?: never;
@@ -2768,7 +2768,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Confirm a document from the inbox
-		 * @description Editors of the document's space and admins, for yellow and red documents that are not being processed, and for green ones under a review rules asked for (`reviews`): such a one is confirmed as it is, without `changes` or `space_id` (422 otherwise); the review ends and nothing runs again. `space_id` moves the document as `POST /documents/{id}/move` does: into a space the caller edits, or another user's personal space; an admin chooses any space. Without `resume_at` processing resumes with `apply_rules`, or with `fields` if the document has a text and gets another type than it has (in `changes`, or with the suggestion accepted where it has none): the fields of that type are read, but not of a document taken over with its `metadata`. With another type Lekto drops from `changes` the values of fields that only the old type has (they need no decision) and, where it reads the fields, for an open one that is not set by hand and that no person decided before, what says nothing new: null, its suggestion, or the value the document has. Every open field of the nodes before `resume_at` (and of `apply_rules` when processing resumes with it) needs a decision: a value or null in `changes`, a value the document already has (it is kept), or its suggestion with `accept_suggestions`. Otherwise 422 lists the open fields in `open_fields`. Where Lekto chose `fields`, those of `apply_rules` need one too, and custom fields none. The fields `space`, `title` and `review` always have a value: confirming keeps it, `space_id` moves the document, and an open `space` the judge suggested another one for moves there with `accept_suggestions` (it may show the document to more people). The results before `resume_at` count as confirmed; processing continues from there up to filing, and the rules leave what the person decided or changed as it is. From `fields` on, the fields read again replace the ones the document has, but not those `changes` sets nor, where Lekto chose `fields`, those a person decided before: they count as decided. Otherwise the type's title pattern is rendered with the decided values (while the title is the machine's). If the caller cannot read the document where it lies now (handed over, or moved into a space they only read, where it is not green yet), the answer is `DocumentOutOfReach`. Editors of `space_id` who could not read the document before find it as new once it is green. Confirming ends the reviews rules asked for as well.
+		 * @description Editors of the document's space and admins. For yellow and red documents that are not being processed, and for green ones under a review rules asked for (`reviews`): such a one is confirmed as it is, without `changes` or `space_id` (422 otherwise); the review ends and nothing runs again. `space_id` moves the document as `POST /documents/{id}/move` does: into a space the caller edits, or another user's personal space; an admin chooses any space. Without `resume_at` processing resumes with `apply_rules`, or with `fields` if the document has a text and gets another type than it has (in `changes`, or with the suggestion accepted where it has none): the fields of that type are read, but not of a document taken over with its `metadata`. With another type Lekto drops from `changes` the values of fields that only the old type has (they need no decision) and, where it reads the fields, for an open one that is not set by hand and that no person decided before, what says nothing new: null, its suggestion, or the value the document has. Every open field of the nodes before `resume_at` (and of `apply_rules` when processing resumes with it) needs a decision: a value or null in `changes`, a value the document already has (it is kept), or its suggestion with `accept_suggestions`. Otherwise 422 lists the open fields in `open_fields`. Where Lekto chose `fields`, those of `apply_rules` need one too, and custom fields none. The fields `space`, `title` and `review` always have a value: confirming keeps it, `space_id` moves the document, and an open `space` the judge suggested another one for moves there with `accept_suggestions` (it may show the document to more people). The results before `resume_at` count as confirmed; processing continues from there up to filing, and the rules leave what the person decided or changed as it is. From `fields` on, the fields read again replace the ones the document has, but not those `changes` sets nor, where Lekto chose `fields`, those a person decided before: they count as decided. Otherwise the type's title pattern is rendered with the decided values (while the title is the machine's). If the caller cannot read the document where it lies now (handed over, or moved into a space they only read, where it is not green yet), the answer is `DocumentOutOfReach`. Editors of `space_id` who could not read the document before find it as new once it is green. Confirming ends the reviews rules asked for as well.
 		 */
 		post: operations['confirm_api_v1_documents__id__confirm_post'];
 		delete?: never;
@@ -3836,7 +3836,7 @@ export interface paths {
 		};
 		/**
 		 * The documents expected next
-		 * @description The series among the documents the caller may read (with `all_users`, an admin's, every user's; others 403): documents of one contact and type, and of one contract or customer number where they show one, at least three at a steady interval. Each with its next date and where that stands today; the overdue first, then by date. Derived on each call, nothing stored; today as it is in `tz`.
+		 * @description The series among the documents the caller may read (with `all_users`, an admin's, every user's; others 403): documents of one contact and type, and one contract or customer number where they show one, at least three at a steady interval (four where it is no calendar step). Each with its next date and where that stands today; the overdue first, then by date. Derived on each call, nothing stored; today as it is in `tz`.
 		 */
 		get: operations['expected_api_v1_expected_get'];
 		put?: never;
@@ -4319,7 +4319,7 @@ export interface components {
 		AccuracyOut: {
 			/**
 			 * Tested
-			 * @description Examples held out (a fifth) to measure the model.
+			 * @description Examples held out (one in 5) to measure the model.
 			 */
 			tested: number;
 			/**
@@ -5196,7 +5196,7 @@ export interface components {
 			 * @description Identifiers of contacts training learned from the same documents.
 			 */
 			learned_identifiers: number;
-			/** @description Measured from 50 examples on: trained on four fifths, tested on the rest. */
+			/** @description Measured from 50 examples on: one in 5 is held out, and a model trained on the rest names them. */
 			accuracy: components['schemas']['AccuracyOut'] | null;
 			/**
 			 * Method
@@ -16564,7 +16564,7 @@ export interface components {
 			signed: boolean;
 			/**
 			 * Headers
-			 * @description Headers of the webhook's own, sent with every request (at most 20), e.g. `Authorization` for a token the receiver checks. Lekto sets `content-type`, `content-length`, `host`, `connection`, `transfer-encoding` and the headers beginning with `webhook-` or `lekto-` itself; those are refused. The values are stored encrypted and never shown again; the names are.
+			 * @description Headers of the webhook's own, sent with every request (at most 20), e.g. `Authorization` for a token the receiver checks. Lekto sets `connection`, `content-length`, `content-type`, `host`, `transfer-encoding` and every header beginning with one of `webhook-`, `lekto-` itself; those are refused. The values are stored encrypted and never shown again; the names are.
 			 * @default []
 			 */
 			headers: components['schemas']['HeaderIn'][];
@@ -16767,7 +16767,7 @@ export interface components {
 			active?: boolean | null;
 			/**
 			 * Headers
-			 * @description All of the webhook's own headers from now on (empty: none). Headers of the webhook's own, sent with every request (at most 20), e.g. `Authorization` for a token the receiver checks. Lekto sets `content-type`, `content-length`, `host`, `connection`, `transfer-encoding` and the headers beginning with `webhook-` or `lekto-` itself; those are refused. The values are stored encrypted and never shown again; the names are.
+			 * @description All of the webhook's own headers from now on (empty: none). Headers of the webhook's own, sent with every request (at most 20), e.g. `Authorization` for a token the receiver checks. Lekto sets `connection`, `content-length`, `content-type`, `host`, `transfer-encoding` and every header beginning with one of `webhook-`, `lekto-` itself; those are refused. The values are stored encrypted and never shown again; the names are.
 			 */
 			headers?: components['schemas']['HeaderPatch'][] | null;
 			/** @description What a request carries: `thin`, the event (`id`, `type`, `occurred_at`, `document_id`); `full`, the event and `document` as it is when the request goes (title, contact, type, topic, tags, date, space, lane, the fields with a value by key, `link` into the web UI); `template`, the JSON `body_template` makes of them. Left out: body and template stay. */
@@ -44364,7 +44364,7 @@ export interface operations {
 			query?: {
 				/** @description Every user's documents instead of the caller's reach (admins). */
 				all_users?: boolean;
-				/** @description The IANA time zone the months begin in. */
+				/** @description The IANA time zone the days and months are counted in. */
 				tz?: string;
 			};
 			header?: never;
@@ -44455,7 +44455,7 @@ export interface operations {
 	series_api_v1_documents__id__series_get: {
 		parameters: {
 			query?: {
-				/** @description The IANA time zone the months begin in. */
+				/** @description The IANA time zone the days and months are counted in. */
 				tz?: string;
 			};
 			header?: never;
@@ -45361,7 +45361,7 @@ export interface operations {
 				period?: components['schemas']['Period'];
 				/** @description Only the decisions made in Lekto itself (`session`) or over an API token (`token`: an agent through MCP, a script); left out: all. Counts the verdicts, the hits and the documents decided; the lanes count every decision. */
 				via?: components['schemas']['DecidedVia'] | null;
-				/** @description The IANA time zone the months begin in. */
+				/** @description The IANA time zone the days and months are counted in. */
 				tz?: string;
 			};
 			header?: never;
@@ -45440,7 +45440,7 @@ export interface operations {
 				period?: components['schemas']['Period'];
 				/** @description Only the decisions made in Lekto itself (`session`) or over an API token (`token`: an agent through MCP, a script); left out: all. Counts the verdicts, the hits and the documents decided; the lanes count every decision. */
 				via?: components['schemas']['DecidedVia'] | null;
-				/** @description The IANA time zone the months begin in. */
+				/** @description The IANA time zone the days and months are counted in. */
 				tz?: string;
 			};
 			header?: never;

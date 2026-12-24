@@ -3,6 +3,9 @@
 	// `granularity` `minute`), with the same props (`tests/setup.ts`).
 	//
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
+	import type { ComponentProps } from 'svelte';
+	import type DateInput from '#lib/components/DateInput.svelte';
+
 	let {
 		value = $bindable(''),
 		id,
@@ -15,20 +18,7 @@
 		describedby,
 		class: className,
 		onchange
-	}: {
-		value?: string;
-		id?: string;
-		label: string;
-		min?: string;
-		max?: string;
-		granularity?: 'day' | 'minute';
-		disabled?: boolean;
-		invalid?: boolean;
-		/** The id of what says more about it: the error below it. */
-		describedby?: string;
-		class?: string;
-		onchange?: (value: string) => void;
-	} = $props();
+	}: ComponentProps<typeof DateInput> = $props();
 </script>
 
 <input

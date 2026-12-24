@@ -1,5 +1,6 @@
 // Why it is built so: `.knowledge/decisions/2026-12-07-settings-page.md`.
 import type { components } from '#lib/api/schema.ts';
+import { matchesWords, searchWords } from '#lib/picking.ts';
 
 export type Configuration = components['schemas']['ConfigurationOut'];
 export type ConfigSetting = components['schemas']['SettingOut'];
@@ -53,11 +54,9 @@ export function isSet(setting: ConfigSetting): boolean {
 }
 
 /** Whether `setting` matches the search `query`: its name with dots (`db.host`), its flat name
- * and variable (`db_host`, `LEKTO_DB_HOST`) or its value in either service, regardless of case;
- * an empty query matches all. */
+ * and variable (`db_host`, `LEKTO_DB_HOST`) or its value in either service, word
+ * by word as every search in this browser (`picking.ts`). */
 export function matches(setting: ConfigSetting, query: string): boolean {
-	const needle = query.trim().toLowerCase();
-	if (!needle) return true;
 	const texts = [
 		setting.key,
 		variableOf(setting.name),
@@ -66,7 +65,7 @@ export function matches(setting: ConfigSetting, query: string): boolean {
 		setting.api.secret_file,
 		setting.worker?.secret_file
 	];
-	return texts.some((text) => text?.toLowerCase().includes(needle));
+	return matchesWords(texts.filter(Boolean).join('\n'), searchWords(query));
 }
 
 /** Whether the default of `setting` is worth naming beside `value`: it has one and `value` is

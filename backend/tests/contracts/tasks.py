@@ -6,35 +6,15 @@ from datetime import timedelta
 import pytest
 
 from lekto.core.domain.errors import ConcurrencyError
-from lekto.core.domain.ids import DocumentId, RuleId, SpaceId, UserId, WebhookId, new_id
+from lekto.core.domain.ids import DocumentId, WebhookId, new_id
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.reasons import ReasonCode, because
-from lekto.core.domain.tasks import Task, TaskKind, TaskStatus, TaskStep
+from lekto.core.domain.tasks import Task, TaskKind, TaskStatus
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
+from tests import builders
 from tests.builders import HOUR, NOW
 
 MINUTE = timedelta(minutes=1)
-
-
-def a_task(
-    *,
-    document: DocumentId | None = None,
-    webhook: WebhookId | None = None,
-    run: int = 1,
-    at: timedelta = timedelta(0),
-    step: str = "ask",
-) -> Task:
-    return Task.create(
-        kind=TaskKind.ASK,
-        document_id=document or DocumentId(new_id()),
-        node=Node.APPLY_RULES,
-        run=run,
-        webhook_id=webhook or WebhookId(new_id()),
-        owner_id=UserId(new_id()),
-        step=TaskStep(RuleId(new_id()), 2, "Invoices", step, SpaceId(new_id())),
-        timeout=5 * MINUTE,
-        now=NOW + at,
-    )
 
 
 async def store(uow_factory: UnitOfWorkFactory, *tasks: Task) -> None:
@@ -46,28 +26,24 @@ async def store(uow_factory: UnitOfWorkFactory, *tasks: Task) -> None:
 
 class TaskRepositoryContract:
     async def test_a_task_round_trips_in_every_state(self, uow_factory: UnitOfWorkFactory) -> None:
-        queued = a_task()
-        sent = a_task()
+        queued = builders.task()
+        sent = builders.task()
         sent.open("hash", b"\x01request", NOW)
-        answered = a_task()
+        answered = builders.task()
         answered.open("hash2", b"\x01request", NOW)
         answered.answered({"paid": True, "amount": 1.5, "items": [1, None]}, "flow 1", NOW + MINUTE)
-        failed = a_task()
+        failed = builders.task()
         failed.open("hash3", b"\x01request", NOW)
         failed.fail(because(ReasonCode.TASK_ERROR, webhook="HA", reason="down"), NOW, producer="x")
-        null = a_task()
+        null = builders.task()
         null.open("hash4", b"\x01request", NOW)
         null.answered(None, None, NOW)
-        proposed = Task.create(
+        proposed = builders.task(
             kind=TaskKind.PROPOSE,
-            document_id=DocumentId(new_id()),
             node=Node.SIGNAL_LLM,
             run=2,
-            webhook_id=WebhookId(new_id()),
-            owner_id=UserId(new_id()),
             step=None,
             timeout=10 * MINUTE,
-            now=NOW,
         )
         proposed.open("hash5", b"\x01request", NOW, context={"fields": {"a1": "id"}})
         await store(uow_factory, queued, sent, answered, failed, null, proposed)
@@ -77,10 +53,10 @@ class TaskRepositoryContract:
 
     async def test_a_missing_task_is_not_found(self, uow_factory: UnitOfWorkFactory) -> None:
         async with uow_factory() as uow:
-            assert await uow.tasks.find(a_task().id) is None
+            assert await uow.tasks.find(builders.task().id) is None
 
     async def test_update_checks_the_version(self, uow_factory: UnitOfWorkFactory) -> None:
-        task = a_task()
+        task = builders.task()
         await store(uow_factory, task)
         async with uow_factory() as first, uow_factory() as second:
             one, other = await first.tasks.find(task.id), await second.tasks.find(task.id)
@@ -99,10 +75,10 @@ class TaskRepositoryContract:
 
     async def test_the_tasks_of_a_run_oldest_first(self, uow_factory: UnitOfWorkFactory) -> None:
         document = DocumentId(new_id())
-        second = a_task(document=document, at=MINUTE, step="second")
-        first = a_task(document=document, step="first")
-        earlier_run = a_task(document=document, run=2, at=HOUR)
-        other = a_task()
+        second = builders.task(document_id=document, now=NOW + MINUTE)
+        first = builders.task(document_id=document)
+        earlier_run = builders.task(document_id=document, run=2, now=NOW + HOUR)
+        other = builders.task()
         await store(uow_factory, second, first, earlier_run, other)
         async with uow_factory() as uow:
             run = await uow.tasks.list_for_run(document, Node.APPLY_RULES, 1)
@@ -111,26 +87,26 @@ class TaskRepositoryContract:
 
     async def test_unsettled_tasks_of_a_document(self, uow_factory: UnitOfWorkFactory) -> None:
         document = DocumentId(new_id())
-        queued = a_task(document=document, at=MINUTE)
-        sent = a_task(document=document)
+        queued = builders.task(document_id=document, now=NOW + MINUTE)
+        sent = builders.task(document_id=document)
         sent.open("hash", b"\x01request", NOW)
-        done = a_task(document=document, run=2)
+        done = builders.task(document_id=document, run=2)
         done.cancel(because(ReasonCode.TASK_RUN_OVER), NOW)
-        await store(uow_factory, queued, sent, done, a_task())
+        await store(uow_factory, queued, sent, done, builders.task())
         async with uow_factory() as uow:
             found = await uow.tasks.list_unsettled_for(document)
         assert [task.id for task in found] == [sent.id, queued.id]
 
     async def test_open_and_queued_tasks_of_a_webhook(self, uow_factory: UnitOfWorkFactory) -> None:
         webhook = WebhookId(new_id())
-        sent = a_task(webhook=webhook)
+        sent = builders.task(webhook_id=webhook)
         sent.open("hash", b"\x01request", NOW)
-        later = a_task(webhook=webhook, at=2 * MINUTE)
-        sooner = a_task(webhook=webhook, at=MINUTE)
-        answered = a_task(webhook=webhook)
+        later = builders.task(webhook_id=webhook, now=NOW + 2 * MINUTE)
+        sooner = builders.task(webhook_id=webhook, now=NOW + MINUTE)
+        answered = builders.task(webhook_id=webhook)
         answered.open("hash2", b"\x01request", NOW)
         answered.answered({}, None, NOW)
-        await store(uow_factory, sent, later, sooner, answered, a_task())
+        await store(uow_factory, sent, later, sooner, answered, builders.task())
         async with uow_factory() as uow:
             assert await uow.tasks.count_open(webhook) == 1
             assert [t.id for t in await uow.tasks.queued(webhook, limit=5)] == [
@@ -143,7 +119,7 @@ class TaskRepositoryContract:
     async def test_purge_removes_tasks_that_ended_before(
         self, uow_factory: UnitOfWorkFactory
     ) -> None:
-        old, recent, open_ = a_task(), a_task(), a_task()
+        old, recent, open_ = builders.task(), builders.task(), builders.task()
         old.cancel(because(ReasonCode.TASK_RUN_OVER), NOW)
         recent.cancel(because(ReasonCode.TASK_RUN_OVER), NOW + 2 * HOUR)
         await store(uow_factory, old, recent, open_)

@@ -17,49 +17,36 @@ from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import (
     Action,
     AskWebhook,
-    Condition,
     ConditionField,
     ForceReview,
-    Group,
     Missing,
     Operator,
     RuleScope,
     SetField,
     SetSpace,
     StepCondition,
-    Trigger,
 )
 from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.users import User
 from lekto.core.domain.webhooks import BodyFormat, Webhook
 from lekto.core.ports.webhook_sender import WebhookRequest
 from lekto.core.services.pipeline import PipelineService
-from lekto.core.services.rules.management import RuleService
 from lekto.core.services.rules.running import STEPS_LOG
 from tests import builders
+from tests.builders import incoming_pdf
+from tests.conditions import IS_API, all_, cond, definition
 from tests.unit.services.flows import answer_task, arrive, run_due, sent_to
-from tests.unit.services.rules_support import (
-    ZONE,
-    RuleWorld,
-    add_tags,
-    channel_api,
-    definition,
-    incoming_pdf,
-    rule_world,
-)
+from tests.unit.services.rules_support import INGEST, RuleWorld, add_tags, rule_world
 from tests.unit.services.support import World
 
 URL = "http://node-red.lan:1880/lekto"
 MINUTE = timedelta(minutes=1)
-INGEST = (Trigger.INGEST,)
 
 
 def paid(name: str = "flow") -> StepCondition:
     """The answer says it is paid."""
-    condition = Condition(
-        field=ConditionField.STEP, op=Operator.IS, value=True, path=f"{name}.paid"
-    )
-    return StepCondition(Group(mode="all", items=(condition,)))
+    condition = cond(ConditionField.STEP, Operator.IS, True, path=f"{name}.paid")
+    return StepCondition(all_(condition))
 
 
 @dataclass
@@ -77,9 +64,7 @@ class Steps:
         return self.r.world
 
     async def rule(self, *steps: Action, name: str = "Paid") -> None:
-        await self.r.personal_rule(
-            self.owner, definition(name, channel_api(), *steps, triggers=INGEST)
-        )
+        await self.r.personal_rule(self.owner, definition(name, IS_API, *steps, triggers=INGEST))
 
     async def arrive(self) -> Document:
         return await arrive(self.world, self.pipeline, self.owner.id)
@@ -103,7 +88,7 @@ async def steps_world(world: World, *, body: BodyFormat = BodyFormat.FULL) -> St
     created = await world.webhooks.create(
         Actor(owner.id), name="Node-RED", url=URL, event_types=[], signed=False, body=body
     )
-    beleg = await world.master_data.create_field(Actor(r.admin.id), "Beleg", FieldType.TEXT)
+    beleg = await r.field("Beleg", FieldType.TEXT)
     pipeline = r.pipeline()
     return Steps(r, owner, created.webhook, beleg, pipeline)
 
@@ -128,7 +113,7 @@ async def test_a_rule_asks_a_flow_and_sets_a_tag_and_a_field_from_its_answer(
     assert body["document"]["id"] == str(document.id)
 
     await s.answer(request, {"paid": True, "beleg": "B-4711"})
-    document = await s.r.stored(document)
+    document = await s.r.world.reload(document)
     assert document.lane is Lane.GREEN
     assert tag.id in document.tag_ids
     assert document.fields[s.beleg.id] == "B-4711"
@@ -145,7 +130,7 @@ async def test_a_condition_that_does_not_hold_ends_the_rule_there(world: World) 
     await s.rule(AskWebhook("flow", s.webhook.id), add_tags(before.id), paid(), add_tags(after.id))
     document = await s.arrive()
     await s.answer(s.asked()[0], {"paid": False})
-    document = await s.r.stored(document)
+    document = await s.r.world.reload(document)
     assert document.lane is Lane.GREEN
     assert before.id in document.tag_ids and after.id not in document.tag_ids
 
@@ -181,7 +166,7 @@ async def test_without_an_answer_the_step_does_what_it_says(
     document = await s.arrive()
     world.clock.advance(5 * MINUTE)
     await s.run()
-    document = await s.r.stored(document)
+    document = await s.r.world.reload(document)
     assert document.lane is lane
     names = {tag.name for tag in [before, after, other] if tag.id in document.tag_ids}
     expected = tagged | ({"other"} if missing is not Missing.RED else set())
@@ -201,11 +186,11 @@ async def test_two_rules_ask_side_by_side_and_are_combined_when_both_answered(
     document = await s.arrive()
     first, second = s.asked()
     await s.answer(first, {})
-    stored = await s.r.stored(document)
+    stored = await s.r.world.reload(document)
     assert stored.processing.nodes[Node.APPLY_RULES].status is NodeStatus.DELEGATED
     assert stored.tag_ids == document.tag_ids  # nothing applied while one waits
     await s.answer(second, {})
-    stored = await s.r.stored(document)
+    stored = await s.r.world.reload(document)
     assert {one.id, two.id} <= set(stored.tag_ids) and stored.lane is Lane.GREEN
 
 
@@ -215,13 +200,13 @@ async def test_confirming_without_a_change_does_not_ask_again(world: World) -> N
     await s.rule(AskWebhook("flow", s.webhook.id), paid(), add_tags(tag.id), ForceReview("look"))
     document = await s.arrive()
     await s.answer(s.asked()[0], {"paid": True})
-    document = await s.r.stored(document)
+    document = await s.r.world.reload(document)
     assert document.lane is Lane.YELLOW
     await s.pipeline.confirm(
         Actor(s.owner.id), document.id, DocumentChanges(), accept_suggestions=True
     )
     await s.run()
-    document = await s.r.stored(document)
+    document = await s.r.world.reload(document)
     assert document.lane is Lane.GREEN and tag.id in document.tag_ids
     assert len(s.asked()) == 1
 
@@ -239,14 +224,14 @@ async def test_confirming_with_a_change_does_not_ask_again(world: World) -> None
     )
     document = await s.arrive()
     await s.answer(s.asked()[0], {"paid": True, "beleg": "B-4711"})
-    document = await s.r.stored(document)
+    document = await s.r.world.reload(document)
     assert document.lane is Lane.YELLOW
     await s.pipeline.confirm(
         Actor(s.owner.id), document.id, DocumentChanges(title="Strom März"), accept_suggestions=True
     )
     await s.run()
     assert len(s.asked()) == 1
-    document = await s.r.stored(document)
+    document = await s.r.world.reload(document)
     assert document.lane is Lane.GREEN and document.title == "Strom März"
     assert tag.id in document.tag_ids and document.fields[s.beleg.id] == "B-4711"
 
@@ -260,14 +245,14 @@ async def test_after_a_confirmation_a_missing_answer_is_only_reported(world: Wor
     document = await s.arrive()
     world.clock.advance(5 * MINUTE)
     await s.run()
-    document = await s.r.stored(document)
+    document = await s.r.world.reload(document)
     assert document.lane is Lane.YELLOW and tag.id not in document.tag_ids
     await s.pipeline.confirm(
         Actor(s.owner.id), document.id, DocumentChanges(title="Neu"), accept_suggestions=True
     )
     await s.run()
     assert len(s.asked()) == 1
-    document = await s.r.stored(document)
+    document = await s.r.world.reload(document)
     assert document.lane is Lane.GREEN and tag.id in document.tag_ids
 
 
@@ -279,7 +264,7 @@ async def test_reprocessing_asks_again(world: World) -> None:
     await s.pipeline.reprocess_from(Actor(s.owner.id), document.id, Node.APPLY_RULES)
     await s.run()
     assert len(s.asked()) == 2
-    document = await s.r.stored(document)
+    document = await s.r.world.reload(document)
     assert document.processing.nodes[Node.APPLY_RULES].status is NodeStatus.DELEGATED
 
 
@@ -297,9 +282,7 @@ async def test_a_webhook_whose_owner_cannot_read_the_document_holds_it(world: Wo
         Actor(s.r.admin.id), name="Admin", url=URL, event_types=[], signed=False
     )
     await s.r.global_rule(
-        definition(
-            "Everything", channel_api(), AskWebhook("flow", admin_hook.webhook.id), triggers=INGEST
-        )
+        definition("Everything", IS_API, AskWebhook("flow", admin_hook.webhook.id), triggers=INGEST)
     )
     document = await s.arrive()
     assert document.lane is Lane.YELLOW and s.asked() == []
@@ -326,14 +309,14 @@ async def _office_asks_through(s: Steps, editor: User) -> tuple[Space, Webhook]:
         office.id,
         definition(
             "Office",
-            channel_api(),
+            IS_API,
             AskWebhook("flow", created.webhook.id),
             paid(),
             add_tags(tag.id),
             triggers=INGEST,
         ),
     )
-    filing = definition("File", channel_api(), SetSpace(office.id), triggers=INGEST)
+    filing = definition("File", IS_API, SetSpace(office.id), triggers=INGEST)
     await s.r.personal_rule(s.owner, filing)
     return office, created.webhook
 
@@ -352,7 +335,7 @@ async def test_a_space_s_rule_asks_through_its_editor_s_webhook_as_a_document_co
     assert json.loads(request.body)["document"]["id"] == str(document.id)
 
     await s.answer(request, {"paid": True})
-    document = await s.r.stored(document)
+    document = await s.r.world.reload(document)
     assert (document.space_id, document.lane) == (office.id, Lane.GREEN)
     assert len(document.tag_ids) == 1
 
@@ -364,8 +347,7 @@ async def test_an_ask_is_not_sent_once_its_owner_left_the_space_it_was_asked_in(
     editor = await world.user()
     office, webhook = await _office_asks_through(s, editor)
     received = await s.pipeline.receive(Actor(s.owner.id), incoming_pdf(), filename="a.pdf")
-    while await s.pipeline.run_next_job():  # the ask is queued, not delivered yet
-        pass
+    await builders.drain(s.pipeline)  # the ask is queued, not delivered yet
     await world.spaces.remove_member(Actor(s.owner.id), office.id, editor.id)
     await s.run()
 
@@ -373,7 +355,7 @@ async def test_an_ask_is_not_sent_once_its_owner_left_the_space_it_was_asked_in(
     (row,) = (await world.webhooks.deliveries(Actor(editor.id), webhook.id)).deliveries
     assert row.delivery.reason is not None
     assert row.delivery.reason.code is ReasonCode.DELIVERY_DOCUMENT_UNAVAILABLE
-    assert (await s.r.stored(received)).lane is Lane.RED
+    assert (await s.r.world.reload(received)).lane is Lane.RED
 
 
 async def test_steps_refer_only_to_steps_before_and_need_the_public_url(world: World) -> None:
@@ -382,14 +364,12 @@ async def test_steps_refer_only_to_steps_before_and_need_the_public_url(world: W
         await s.rule(
             SetField(s.beleg.id, "{{ steps.flow.beleg }}"), AskWebhook("flow", s.webhook.id)
         )
-    without = RuleService(
-        world.uow, world.clock, builders.TEMPLATES, s.r.matcher, zone=ZONE, language="en"
-    )
+    without = world.wired(settings={"public_url": None}).rules
     with pytest.raises(ValidationError) as refused:
         await without.create(
             Actor(s.owner.id),
             RuleScope.SPACE,
-            definition("x", channel_api(), AskWebhook("flow", s.webhook.id), triggers=INGEST),
+            definition("x", IS_API, AskWebhook("flow", s.webhook.id), triggers=INGEST),
         )
     assert refused.value.reason.code is ReasonCode.RULE_ASKS_WITHOUT_PUBLIC_URL
 
@@ -411,7 +391,7 @@ async def test_moved_by_hand_a_rule_does_not_ask_and_ends_there(world: World) ->
         archive.id,
         definition(
             "Archive",
-            channel_api(),
+            IS_API,
             add_tags(before.id),
             AskWebhook("flow", s.webhook.id),
             add_tags(after.id),
@@ -421,6 +401,6 @@ async def test_moved_by_hand_a_rule_does_not_ask_and_ends_there(world: World) ->
     document = await s.arrive()
     await s.r.documents.move(Actor(s.owner.id), document.id, archive.id)
     await s.run()
-    document = await s.r.stored(document)
+    document = await s.r.world.reload(document)
     assert before.id in document.tag_ids and after.id not in document.tag_ids
     assert s.asked() == []

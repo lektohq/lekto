@@ -62,7 +62,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-judge.md`.
 """
 
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Protocol
 
@@ -228,6 +228,16 @@ class Signals:
     facts: FactsView | None = None
     neighbours_know: KnownLabels | None = None
 
+    def cover[K](
+        self, id: K, classified: Collection[K], known: Callable[[KnownLabels], Collection[K]]
+    ) -> bool:
+        """Whether another signal than the model could have named the value `id`: the classifier,
+        which knows the values `classified`, or the similar documents (`known`: theirs)."""
+        by_neighbours = bool(self.neighbours) and (
+            self.neighbours_know is None or id in known(self.neighbours_know)
+        )
+        return by_neighbours or id in classified
+
 
 # --- ranking ----------------------------------------------------------------------------------
 
@@ -323,6 +333,17 @@ class _Ranking[K]:
                 sort_key(self.names[id].name),
             ),
         )
+
+    def contradicted(self, id: K) -> bool:
+        """Whether a signal names another value than `id`."""
+        return any(other != id for other in self.namers)
+
+    def confidence(self, id: K, accept: float) -> float:
+        """The confidence of the green value `id`: full where two signals name it or the
+        classifier said nothing, else the classifier's probability, at least `accept`."""
+        if len(self.namers[id]) >= 2 or not self.probabilities:
+            return 1.0
+        return max(self.probabilities.get(id, 0.0), accept)
 
     def listed(self, ranked: Iterable[K], contradicted: Callable[[K], bool]) -> list[Candidate]:
         """The candidates `ranked`, each with what the signals say about it."""
@@ -635,30 +656,22 @@ def judge_type(
         neighbours_name=False,
     )
     namers, probabilities = ranking.namers, ranking.probabilities
-    known = signals.neighbours_know
-
-    def covered_by_others(id: DocumentTypeId) -> bool:
-        by_classifier = classifier is not None and id in classifier.known_types
-        by_neighbours = bool(signals.neighbours) and (known is None or id in known.document_types)
-        return by_classifier or by_neighbours
-
-    def contradicted(id: DocumentTypeId) -> bool:
-        return any(other != id for other in namers)
+    classified = classifier.known_types if classifier else ()
 
     def green(id: DocumentTypeId) -> bool:
-        return not contradicted(id) and _settled(namers.get(id, ()), covered_by_others(id))
+        covered = signals.cover(id, classified, lambda known: known.document_types)
+        return not ranking.contradicted(id) and _settled(namers.get(id, ()), covered)
 
     ranked = ranking.candidates()
-    listed = ranking.listed(ranked, contradicted)
+    listed = ranking.listed(ranked, ranking.contradicted)
     if new:
         listed.append(Candidate(value=None, label=new, sources=(CandidateSource(signal=LLM),)))
     chosen = next((id for id in ranked if green(id)), None)
     if chosen is not None:
-        sure = len(namers[chosen]) >= 2 or not probabilities
         return FieldCheck(
             field=DOCUMENT_TYPE,
             outcome=Outcome.OK,
-            confidence=1.0 if sure else max(probabilities.get(chosen, 0.0), thresholds.accept),
+            confidence=ranking.confidence(chosen, thresholds.accept),
             proposed=proposed,
             value=str(chosen),
             candidates=tuple(listed),
@@ -728,19 +741,13 @@ def judge_tags(
             found.append(NEIGHBOURS)
         return tuple(found)
 
-    known = signals.neighbours_know
-
-    def covered_by_others(id: TagId) -> bool:
-        by_neighbours = bool(signals.neighbours) and (known is None or id in known.tags)
-        return by_neighbours or id in probabilities
-
     applied: list[TagId] = []
     suggested: list[TagId] = []
     for id in _unique([*by_model, *probabilities, *carried]):
         naming = namers(id)
         if id not in names or not naming:
             continue
-        if _settled(naming, covered_by_others(id)):
+        if _settled(naming, signals.cover(id, probabilities, lambda known: known.tags)):
             applied.append(id)
         else:
             suggested.append(id)
@@ -801,7 +808,8 @@ def judge_topic(
             reasons=(because(ReasonCode.TOPIC_WITHOUT_CONTACT),),
             proposed=proposed,
         )
-    names = {tag.id: tag for tag in tags if tag.is_topic_target and tag.id in owner.topic_ids}
+    topics = TagTree.of(tags).topic_targets()
+    names = {tag.id: tag for tag in topics if tag.id in owner.topic_ids}
     by_model = _by_name(list(names.values()), model.topic) if model and model.topic else None
     classifier = signals.classifier
     evidence = {
@@ -988,22 +996,18 @@ def judge_space(
         evidence={backed: CandidateSource(signal=FACTS, named_in_text=True)} if backed else None,
         identified=(backed,) if backed else (),
     )
-    namers, probabilities = ranking.namers, ranking.probabilities
-    known = signals.neighbours_know
-
-    def covered_by_others(id: SpaceId) -> bool:
-        by_classifier = classifier is not None and id in classifier.known_spaces
-        by_neighbours = bool(signals.neighbours) and (known is None or id in known.spaces)
-        return by_classifier or by_neighbours
+    namers = ranking.namers
+    classified = classifier.known_spaces if classifier else ()
 
     def contradicted(id: SpaceId) -> bool:
-        return any(other != id for other in namers) or named.lack(names[id], hard=True)
+        return ranking.contradicted(id) or named.lack(names[id], hard=True)
 
     def sure(id: SpaceId) -> bool:
-        naming = namers.get(id, ())
-        if any(other != id for other in namers):
+        if ranking.contradicted(id):
             return False
-        return _settled(naming, covered_by_others(id)) or (id == backed and bool(naming))
+        naming = namers.get(id, ())
+        covered = signals.cover(id, classified, lambda known: known.spaces)
+        return _settled(naming, covered) or (id == backed and bool(naming))
 
     ranked = named.preferred(ranking.candidates(), names, namers, backed)
     listed = tuple(ranking.listed(ranked, contradicted))
@@ -1068,11 +1072,7 @@ def judge_space(
             ),
             current,
         )
-    confidence = (
-        1.0
-        if len(namers[chosen]) >= 2 or not probabilities
-        else max(probabilities.get(chosen, 0.0), thresholds.accept)
-    )
+    confidence = ranking.confidence(chosen, thresholds.accept)
     why = _moving_why(names[chosen], here, choice.uploader)
     if why is None:
         return leading(

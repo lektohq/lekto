@@ -1,11 +1,12 @@
 /**
  * Dialogs, menus and lists close as bits-ui closes them: they stay on the page until their exit
  * animations end, at least a frame. A test that goes on right after closing one waits until it
- * left.
+ * left. A menu opens as the pointer goes down.
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
  */
-import { screen, waitFor, type ByRoleMatcher } from '@testing-library/svelte';
+import { fireEvent, screen, waitFor, within, type ByRoleMatcher } from '@testing-library/svelte';
+import { userEvent } from '@testing-library/user-event';
 import { expect } from 'vitest';
 
 /** Wait until no element of `role` (named `name`) is on the page any more, hidden or not; or,
@@ -19,4 +20,22 @@ export async function left(
 		return;
 	}
 	await waitFor(() => expect(screen.queryByRole(role, { name, hidden: true })).toBeNull());
+}
+
+/** Open the menu of `trigger`, and give it. */
+export async function openMenu(trigger: HTMLElement): Promise<HTMLElement> {
+	await fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' });
+	return screen.findByRole('menu');
+}
+
+/** Take the entry `name` from the menu of `trigger`, and wait until the menu left; a choice of one
+ * of several (`menuitemradio`) leaves it open. */
+export async function takeFromMenu(
+	trigger: HTMLElement,
+	name: string | RegExp,
+	role: 'menuitem' | 'menuitemradio' = 'menuitem'
+): Promise<void> {
+	const menu = await openMenu(trigger);
+	await userEvent.click(within(menu).getByRole(role, { name }));
+	if (role === 'menuitem') await left(menu);
 }

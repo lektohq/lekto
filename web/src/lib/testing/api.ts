@@ -4,7 +4,9 @@
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
  */
 import { vi } from 'vitest';
+import { ApiError } from '#lib/api/problem.ts';
 import type { components } from '#lib/api/schema.ts';
+import { serverDay } from '#lib/server-day.svelte.ts';
 
 type Schemas = components['schemas'];
 type Problem = Schemas['Problem'];
@@ -128,12 +130,21 @@ export function pdf(): Response {
 /** What the API answers for something that is not there, or not for the caller (`NotFoundError`
  * of the core): `kind` as the core names it (`document`, `document type`, `mailbox`). */
 export function notFound(kind: string, id: string): Response {
-	return problem(404, {
-		detail: `${kind} ${id} not found`,
-		code: 'not_found',
-		params: { kind, id }
-	});
+	return problem(404, missingParts(kind, id));
 }
+const missingParts = (kind: string, id: string): ProblemParts => ({
+	detail: `${kind} ${id} not found`,
+	code: 'not_found',
+	params: { kind, id }
+});
+
+/** What the client throws for a problem of the API (`problemOf`). */
+export function refusal(status: number, parts: ProblemParts = {}): ApiError {
+	return new ApiError(status, problemOf(status, parts), null);
+}
+
+/** What the client throws for `notFound`. */
+export const missing = (kind: string, id: string): ApiError => refusal(404, missingParts(kind, id));
 
 type Answer = unknown | Response | Promise<unknown | Response>;
 /** The answer of a fake API to one request: JSON of what it returns, or its response. */
@@ -192,6 +203,12 @@ export function masterData(given: Partial<Record<MasterData, unknown[]>> = {}): 
 	return Object.fromEntries(lists.map((list) => [`GET /api/v1/${list}`, () => given[list] ?? []]));
 }
 
+/** The route that says when the rules by date run: at `time` in the server's zone
+ * (`tests/setup.ts`). */
+export function ruleDates(time = '06:00'): Routes {
+	return { 'GET /api/v1/rules/dates': () => ({ time, time_zone: serverDay.zone }) };
+}
+
 /** The requests a fake answered without a route, since `tests/setup.ts` last asked. */
 const unrouted: string[] = [];
 
@@ -217,9 +234,38 @@ export function fakeApi(routes: Routes = {}, otherwise?: Route) {
 				detail: `the fake has no route for ${request.method} ${url.pathname}`
 			});
 		}
-		const answer = await route(request, url);
+		// A copy: the body of the request itself stays to be read by the test (`sentTo`).
+		const answer = await route(request.clone(), url);
 		return answer instanceof Response ? answer : json(answer);
 	});
+}
+
+/** A route that fails as a network does: `fetch` throws. */
+export const offline: Route = () => {
+	throw new TypeError('Failed to fetch');
+};
+
+/** A route that never answers: what asks it is still waiting when the test ends. */
+export const noAnswer: Route = () => new Promise(() => {});
+
+/** A route whose answers wait for the test, to let an earlier one come last: `answer` gives the
+ * request `nth` (0 the first) its own; `asked` counts the requests so far. */
+export function held() {
+	const waiting: ((answer: unknown) => void)[] = [];
+	return {
+		route: (): Promise<unknown> => new Promise((resolve) => waiting.push(resolve)),
+		answer: (answer?: unknown, nth = 0): void => waiting[nth](answer),
+		get asked(): number {
+			return waiting.length;
+		}
+	};
+}
+
+/** A route that answers each request with the next of `routes`, and every later one with the
+ * last. */
+export function inTurn(...routes: Route[]): Route {
+	let asked = 0;
+	return (request, url) => routes[Math.min(asked++, routes.length - 1)](request, url);
 }
 
 /** From now on `api` answers no GET, as while a list loads: what stands meanwhile stays. */
@@ -228,6 +274,16 @@ export function holdReads(api: ReturnType<typeof fakeApi>): void {
 	api.mockImplementation((request) =>
 		request.method === 'GET' ? new Promise<Response>(() => {}) : answer(request)
 	);
+}
+
+/** The JSON body of the last request a fake API received at `METHOD /path`; a test that finds
+ * none fails with what was asked instead. */
+export async function sentTo(api: ReturnType<typeof fakeApi>, endpoint: string) {
+	const request = api.mock.calls
+		.map(([sent]) => sent)
+		.findLast((sent) => `${sent.method} ${new URL(sent.url).pathname}` === endpoint);
+	if (!request) throw new Error(`no ${endpoint} among: ${calls(api).join(', ') || 'no request'}`);
+	return request.clone().json();
 }
 
 /** The requests a fake API received, as `METHOD /path?query`. */

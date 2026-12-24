@@ -3,7 +3,7 @@
 
 from fastapi import APIRouter
 
-from lekto.adapters.inbound.rest.auth import PROTECTED, CurrentUser, area
+from lekto.adapters.inbound.rest.auth import PROTECTED, SYSTEM_AREA, CurrentUser
 from lekto.adapters.inbound.rest.context import Context
 from lekto.adapters.inbound.rest.params import needs
 from lekto.adapters.inbound.rest.problems import problem_responses
@@ -16,7 +16,6 @@ from lekto.adapters.inbound.rest.schemas.pipeline import (
 from lekto.core.domain.pipeline import NODES
 from lekto.core.domain.rights import TokenRight
 
-SYSTEM_AREA = area(TokenRight.SYSTEM_READ, TokenRight.SYSTEM_WRITE)
 router = APIRouter(route_class=SYSTEM_AREA, tags=["pipeline"], dependencies=PROTECTED)
 
 
@@ -36,7 +35,7 @@ router = APIRouter(route_class=SYSTEM_AREA, tags=["pipeline"], dependencies=PROT
     responses=problem_responses(401),
 )
 async def pipeline(context: Context) -> PipelineOut:  # PROTECTED: signed in
-    vision = context.pipeline.vision
+    vision = context.services.pipeline.vision
     return PipelineOut(
         nodes=[
             GraphNodeOut(
@@ -49,10 +48,10 @@ async def pipeline(context: Context) -> PipelineOut:  # PROTECTED: signed in
         vision=None
         if vision is None
         else VisionOut(
-            model=vision.model, endpoint=vision.endpoint, read=context.pipeline.vision_read
+            model=vision.model, endpoint=vision.endpoint, read=context.services.pipeline.vision_read
         ),
-        logo_fetch=context.logos.fetching,
-        meaning_search=context.search is not None and context.search.meaning,
+        logo_fetch=context.services.logos.fetching,
+        meaning_search=context.services.search is not None and context.services.search.meaning,
     )
 
 
@@ -74,7 +73,7 @@ async def pipeline(context: Context) -> PipelineOut:  # PROTECTED: signed in
     responses=problem_responses(401, 403),
 )
 async def reparse(user: CurrentUser, context: Context) -> QueuedOut:
-    return QueuedOut(queued=await context.pipeline.request_reparse(user))
+    return QueuedOut(queued=await context.services.pipeline.request_reparse(user))
 
 
 @router.post(
@@ -92,7 +91,7 @@ async def reparse(user: CurrentUser, context: Context) -> QueuedOut:
     responses=problem_responses(401, 403),
 )
 async def relate(user: CurrentUser, context: Context) -> QueuedOut:
-    return QueuedOut(queued=await context.pipeline.request_relate(user))
+    return QueuedOut(queued=await context.services.pipeline.request_relate(user))
 
 
 @router.post(
@@ -109,7 +108,7 @@ async def relate(user: CurrentUser, context: Context) -> QueuedOut:
     responses=problem_responses(401, 403),
 )
 async def render_pages(user: CurrentUser, context: Context) -> QueuedOut:
-    return QueuedOut(queued=await context.pipeline.request_render_pages(user))
+    return QueuedOut(queued=await context.services.pipeline.request_render_pages(user))
 
 
 @router.post(
@@ -128,4 +127,4 @@ async def render_pages(user: CurrentUser, context: Context) -> QueuedOut:
     responses=problem_responses(401, 403),
 )
 async def read_facts(user: CurrentUser, context: Context) -> QueuedOut:
-    return QueuedOut(queued=await context.pipeline.request_read_facts(user))
+    return QueuedOut(queued=await context.services.pipeline.request_read_facts(user))

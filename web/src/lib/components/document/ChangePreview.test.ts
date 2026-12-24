@@ -5,13 +5,11 @@ import { formatList, formatMoney } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { documentOf } from '#lib/testing/documents.ts';
 import ChangePreview from './ChangePreview.svelte';
-import { lookupOf } from '#lib/testing/master-data.ts';
+import { lookupOf, memberOf } from '#lib/testing/master-data.ts';
 
 type Preview = components['schemas']['DocumentPreviewOut'];
 
 const NET = 'f-net';
-const space = (id: string, name: string, members: { user_id: string; role: 'edit' | 'read' }[]) =>
-	({ id, name, personal_of: null, description: null, role: 'edit', members }) as never;
 const lookup = lookupOf({
 	contacts: [],
 	documentTypes: [],
@@ -21,11 +19,12 @@ const lookup = lookupOf({
 	],
 	fields: [{ id: NET, name: 'Netto', data_type: 'amount' }],
 	spaces: [
-		space('s-erika', 'Erika', [{ user_id: 'u-erika', role: 'edit' }]),
-		space('s-family', 'Familie', [
-			{ user_id: 'u-erika', role: 'edit' },
-			{ user_id: 'u-john', role: 'read' }
-		])
+		{ id: 's-erika', name: 'Erika', members: [memberOf('u-erika')] },
+		{
+			id: 's-family',
+			name: 'Familie',
+			members: [memberOf('u-erika'), memberOf('u-john', { role: 'read' })]
+		}
 	],
 	users: [
 		{ id: 'u-erika', username: 'erika', display_name: 'Jane Doe' },
@@ -68,7 +67,7 @@ describe('ChangePreview', () => {
 			lookup,
 			preview: previewOf({
 				changed: ['tags'],
-				visibility: { space_id: 's-erika', members: [{ user_id: 'u-erika', role: 'edit' }] }
+				visibility: { space_id: 's-erika', members: [memberOf('u-erika')] }
 			})
 		});
 		expect(screen.getByText(m.dryrun_visible_same({ names: 'Jane Doe' }))).toBeTruthy();
@@ -76,10 +75,7 @@ describe('ChangePreview', () => {
 	});
 
 	it('does not name a reader as seeing a document that is not green yet', () => {
-		const members = [
-			{ user_id: 'u-erika', role: 'edit' as const },
-			{ user_id: 'u-john', role: 'read' as const }
-		];
+		const members = [memberOf('u-erika'), memberOf('u-john', { role: 'read' })];
 		const yellow = documentOf({ lane: 'yellow', space_id: 's-family', title: 'Alt' });
 		render(ChangePreview, {
 			before: yellow,
@@ -102,10 +98,7 @@ describe('ChangePreview', () => {
 	});
 
 	it('names a reader as new once the document is green after the change', () => {
-		const members = [
-			{ user_id: 'u-erika', role: 'edit' as const },
-			{ user_id: 'u-john', role: 'read' as const }
-		];
+		const members = [memberOf('u-erika'), memberOf('u-john', { role: 'read' })];
 		const yellow = documentOf({ lane: 'yellow', space_id: 's-family' });
 		render(ChangePreview, {
 			before: yellow,
@@ -137,10 +130,7 @@ describe('ChangePreview', () => {
 				changed: ['tags'],
 				visibility: {
 					space_id: 's-erika',
-					members: [
-						{ user_id: 'u-erika', role: 'edit' },
-						{ user_id: 'u-dave', role: 'read' }
-					]
+					members: [memberOf('u-erika'), memberOf('u-dave', { role: 'read' })]
 				}
 			})
 		});
@@ -158,10 +148,7 @@ describe('ChangePreview', () => {
 				] as never,
 				visibility: {
 					space_id: 's-family',
-					members: [
-						{ user_id: 'u-erika', role: 'edit' },
-						{ user_id: 'u-john', role: 'read' }
-					]
+					members: [memberOf('u-erika'), memberOf('u-john', { role: 'read' })]
 				}
 			})
 		});

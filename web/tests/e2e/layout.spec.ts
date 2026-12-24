@@ -16,19 +16,11 @@
 // it measures against those of the app.
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
+import { expect, type Locator, type Page } from '@playwright/test';
+import { signIn, test } from './fixtures.ts';
 import { watch } from './watch.ts';
-import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 
-const ADMIN = process.env.LEKTO_ADMIN_USERNAME ?? 'admin';
-const ADMIN_PASSWORD = process.env.LEKTO_ADMIN_PASSWORD ?? '';
 const NAME = `e2e-layout-${Date.now()}`;
-/** A one-page PDF; `mark` makes its bytes its own. */
-const pdf = (mark: string) => `%PDF-1.4
-1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
-3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]>>endobj
-trailer<</Root 1 0 R>>
-%%EOF
-% ${mark}`;
 
 const PATHS = [
 	'/ui/',
@@ -86,8 +78,6 @@ const STATES: { name: string; path: string; enter: (page: Page) => Promise<void>
  * a missing page, no connection. */
 const ERROR_PAGE = 'error-page';
 
-let api: APIRequestContext;
-let csrf = '';
 const made = {
 	contact: '',
 	type: '',
@@ -101,15 +91,6 @@ const made = {
 	document: '',
 	trashed: ''
 };
-
-async function call(method: 'post' | 'put' | 'patch' | 'delete', path: string, data?: object) {
-	const response = await api[method](`/api/v1${path}`, {
-		headers: { 'X-CSRF-Token': csrf },
-		data
-	});
-	expect(response.ok(), `${method} ${path}: ${await response.text()}`).toBe(true);
-	return response.status() === 204 ? null : await response.json();
-}
 
 /** The pages of what the spec made: lists show it, and each has a page of its own. */
 function madePaths(): string[] {
@@ -285,30 +266,18 @@ const FRAMES: Frame[] = [
 const frameOf = (page: Page) =>
 	page.locator('[role="dialog"], [role="alertdialog"], [role="menu"]').last();
 
-async function signIn(page: Page) {
-	await page.goto('/ui/login');
-	await page.getByLabel('Username').fill(ADMIN);
-	await page.getByLabel('Password').fill(ADMIN_PASSWORD);
-	await page.getByRole('button', { name: 'Sign in' }).click();
-	await page.waitForURL('**/ui/');
-}
-
-test.beforeAll(async ({ playwright, baseURL }) => {
-	test.setTimeout(240_000);
-	api = await playwright.request.newContext({ baseURL });
-	const login = await api.post('/api/v1/auth/login', {
-		data: { username: ADMIN, password: ADMIN_PASSWORD }
-	});
-	expect(login.status(), await login.text()).toBe(200);
-	csrf = ((await login.json()) as { csrf_token: string }).csrf_token;
-	made.contact = (await call('post', '/contacts', { name: `${NAME} Muster GmbH` })).id;
-	made.tag = (await call('post', '/tags', { name: `${NAME} tag` })).id;
+test.beforeAll(async ({ admin }) => {
+	made.contact = (await admin.call('post', '/contacts', { name: `${NAME} Muster GmbH` })).id;
+	made.tag = (await admin.call('post', '/tags', { name: `${NAME} tag` })).id;
 	// A type with a title pattern has a rule of its own, which the list of rules shows.
 	made.type = (
-		await call('post', '/document-types', { name: `${NAME} type`, title_pattern: '{{ contact }}' })
+		await admin.call('post', '/document-types', {
+			name: `${NAME} type`,
+			title_pattern: '{{ contact }}'
+		})
 	).id;
 	made.rule = (
-		await call('post', '/rules', {
+		await admin.call('post', '/rules', {
 			name: `${NAME} rule`,
 			triggers: ['change'],
 			conditions: { all: [{ field: 'contact', op: 'missing' }] },
@@ -317,14 +286,14 @@ test.beforeAll(async ({ playwright, baseURL }) => {
 		})
 	).id;
 	made.webhook = (
-		await call('post', '/webhooks', {
+		await admin.call('post', '/webhooks', {
 			name: `${NAME} webhook`,
 			url: 'https://hooks.example.invalid/lekto',
 			active: false
 		})
 	).id;
 	made.mailbox = (
-		await call('post', '/mailboxes', {
+		await admin.call('post', '/mailboxes', {
 			name: `${NAME} mailbox`,
 			host: 'imap.example.invalid',
 			port: 993,
@@ -335,9 +304,9 @@ test.beforeAll(async ({ playwright, baseURL }) => {
 		})
 	).id;
 	// The rules of the channels take what they take for the admin.
-	const me = (await (await api.get('/api/v1/auth/me')).json()) as { user: { id: string } };
+	const me = (await admin.call('get', '/auth/me')) as { user: { id: string } };
 	made.mailRule = (
-		await call('post', '/mail-rules', {
+		await admin.call('post', '/mail-rules', {
 			mailbox_id: made.mailbox,
 			name: `${NAME} mail rule`,
 			user_id: me.user.id,
@@ -346,55 +315,40 @@ test.beforeAll(async ({ playwright, baseURL }) => {
 	).id;
 	// Never read: its path is not there.
 	made.folder = (
-		await call('post', '/intake-folders', {
+		await admin.call('post', '/intake-folders', {
 			name: `${NAME} folder`,
 			path: `/${NAME}`,
 			enabled: false
 		})
 	).id;
 	made.folderRule = (
-		await call('post', '/folder-rules', {
+		await admin.call('post', '/folder-rules', {
 			folder_id: made.folder,
 			name: `${NAME} folder rule`,
 			user_id: me.user.id,
 			enabled: false
 		})
 	).id;
-	const upload = async (name: string) => {
-		const response = await api.post('/api/v1/documents', {
-			headers: { 'X-CSRF-Token': csrf },
-			multipart: {
-				file: { name: `${name}.pdf`, mimeType: 'application/pdf', buffer: Buffer.from(pdf(name)) }
-			}
-		});
-		expect(response.status(), await response.text()).toBe(202);
-		return (await response.json()).id as string;
-	};
-	made.document = await upload(NAME);
-	made.trashed = await upload(`${NAME} trash`);
-	// Out of processing (green, yellow or red, depending on the services), then what it shows.
-	for (const id of [made.document, made.trashed]) {
-		await expect
-			.poll(async () => (await (await api.get(`/api/v1/documents/${id}`)).json()).lane, {
-				timeout: 200_000
-			})
-			.not.toBeNull();
-	}
-	await call('delete', `/documents/${made.trashed}`);
+	[made.document, made.trashed] = await admin.uploadProcessed(NAME, `${NAME} trash`);
+	await admin.call('delete', `/documents/${made.trashed}`);
 	// A deleted user, with an empty personal space; none where the instance has one already.
-	const users = (await (await api.get('/api/v1/users')).json()) as { deleted_at: string | null }[];
+	const users = (await admin.call('get', '/users')) as { deleted_at: string | null }[];
 	if (!users.some((user) => user.deleted_at)) {
 		const user = (
-			await call('post', '/users', { username: NAME, role: 'user', password: `${NAME}-password` })
+			await admin.call('post', '/users', {
+				username: NAME,
+				role: 'user',
+				password: `${NAME}-password`
+			})
 		).id;
-		const removal = (await (await api.get(`/api/v1/users/${user}/removal`)).json()) as {
+		const removal = (await admin.call('get', `/users/${user}/removal`)) as {
 			blocking_spaces: { space_id: string }[];
 		};
-		await call('delete', `/users/${user}`, {
+		await admin.call('delete', `/users/${user}`, {
 			spaces: removal.blocking_spaces.map(({ space_id }) => ({ space_id, remove: true }))
 		});
 	}
-	await call('patch', `/documents/${made.document}`, {
+	await admin.call('patch', `/documents/${made.document}`, {
 		contact_id: made.contact,
 		document_type_id: made.type,
 		tag_ids: [made.tag],
@@ -402,28 +356,25 @@ test.beforeAll(async ({ playwright, baseURL }) => {
 	});
 	// A resubmission and a retention date of hand: the card of the document draws "Remove" and
 	// "Reset" only for these, and measures them with the others.
-	await call('put', `/documents/${made.document}/resubmission`, { day: '2030-06-01', note: '' });
-	await call('put', `/documents/${made.document}/retention`, { until: '2035-01-01' });
+	await admin.call('put', `/documents/${made.document}/resubmission`, {
+		day: '2030-06-01',
+		note: ''
+	});
+	await admin.call('put', `/documents/${made.document}/retention`, { until: '2035-01-01' });
 });
 
-test.afterAll(async () => {
-	if (!api) return;
-	const gone = (path: string, id: string) =>
-		id ? call('delete', `${path}/${id}`).catch(() => {}) : null;
-	// Into the trash, then out of it for good, as the one there already.
-	await gone('/documents', made.document);
-	await gone('/documents/trash', made.document);
-	await gone('/documents/trash', made.trashed);
-	await gone('/mail-rules', made.mailRule);
-	await gone('/folder-rules', made.folderRule);
-	await gone('/mailboxes', made.mailbox);
-	await gone('/intake-folders', made.folder);
-	await gone('/webhooks', made.webhook);
-	await gone('/rules', made.rule);
-	await gone('/document-types', made.type);
-	await gone('/tags', made.tag);
-	await gone('/contacts', made.contact);
-	await api.dispose();
+test.afterAll(async ({ admin }) => {
+	await admin.discardDocuments(made.document);
+	await admin.discard('/documents/trash', made.trashed); // there already
+	await admin.discard('/mail-rules', made.mailRule);
+	await admin.discard('/folder-rules', made.folderRule);
+	await admin.discard('/mailboxes', made.mailbox);
+	await admin.discard('/intake-folders', made.folder);
+	await admin.discard('/webhooks', made.webhook);
+	await admin.discard('/rules', made.rule);
+	await admin.discard('/document-types', made.type);
+	await admin.discard('/tags', made.tag);
+	await admin.discard('/contacts', made.contact);
 });
 
 for (const size of WIDTHS) {

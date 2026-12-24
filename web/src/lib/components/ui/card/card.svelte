@@ -1,6 +1,7 @@
 <script lang="ts" module>
 	import type { VariantProps } from 'tailwind-variants';
 	import { tv } from '#lib/tailwind.ts';
+	import { OPEN_CARD } from '#lib/tones.ts';
 
 	// Every card (web/DESIGN.md, "Cards"): the radius of cards, a hairline border, no shadow; the
 	// layout inside is the caller's (`class`). The size sets the padding: `row` for items of a list, `sm` for dense panels, `md` by default,
@@ -15,7 +16,7 @@
 			// `inset`: a row inside a card, on the page's ground (a condition, an action).
 			tone: {
 				plain: 'bg-card',
-				open: 'border-lane-yellow-foreground/25 bg-lane-yellow/25',
+				open: OPEN_CARD,
 				nested: 'bg-secondary/40',
 				inset: 'bg-background'
 			},

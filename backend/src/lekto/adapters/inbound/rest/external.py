@@ -15,11 +15,18 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from lekto.adapters.inbound.bearer import bearer_token
 from lekto.adapters.inbound.rest.context import Context
 from lekto.adapters.inbound.rest.problems import problem, problem_responses
-from lekto.adapters.inbound.schemas import ReasonOut
+from lekto.adapters.inbound.schemas import ReasonOut, maybe
 from lekto.core.domain.errors import AuthenticationError
 from lekto.core.domain.ids import TaskId
 from lekto.core.domain.links import TASK_FILE, TASK_RESULT
-from lekto.core.domain.tasks import MAX_ANSWER_BYTES, MAX_REASON
+from lekto.core.domain.tasks import (
+    CALLBACK_HEADER,
+    DEADLINE_HEADER,
+    MAX_ANSWER_BYTES,
+    MAX_REASON,
+    TASK_ID_HEADER,
+    TASK_TOKEN_HEADER,
+)
 from lekto.core.services.tasks.service import UNKNOWN_LINK, UNKNOWN_TOKEN
 
 MAX_SIGNATURE = 200
@@ -68,8 +75,9 @@ SignedLink = Annotated[FileLink, Depends(file_link)]
     status_code=204,
     summary="Answer a task",
     description=(
-        "The consumer of a task (a request with the headers `lekto-task-id`, `lekto-callback`, "
-        "`lekto-task-token`, `lekto-deadline`) answers it here, with the task's token as "
+        f"The consumer of a task (a request with the headers `{TASK_ID_HEADER}`, "
+        f"`{CALLBACK_HEADER}`, `{TASK_TOKEN_HEADER}`, `{DEADLINE_HEADER}`) answers it here, with "
+        "the task's token as "
         "`Authorization: Bearer`. The token holds for one answer, until the deadline.\n\n"
         "The body is an envelope: `status` `ok` with `answer` (any JSON; a rule step's "
         "answer is `steps.<name>` for the steps after it), or `status` `error` with `reason` "
@@ -100,8 +108,8 @@ async def answer_task(id: UUID, request: Request, token: TaskToken, context: Con
             too_large = True
             break
     body = None if too_large else bytes(received)
-    receipt = await context.tasks.answer(TaskId(id), token, body)
-    coded = None if receipt.reason is None else ReasonOut.of(receipt.reason)
+    receipt = await context.services.tasks.answer(TaskId(id), token, body)
+    coded = maybe(ReasonOut.of, receipt.reason)
     if receipt.too_large:
         return problem(413, receipt.problem or "too large", reason=coded)
     if receipt.problem is not None:
@@ -126,5 +134,5 @@ async def answer_task(id: UUID, request: Request, token: TaskToken, context: Con
     },
 )
 async def task_file(id: UUID, name: str, link: SignedLink, context: Context) -> Response:
-    found = await context.tasks.file(TaskId(id), name, link.expires, link.signature)
+    found = await context.services.tasks.file(TaskId(id), name, link.expires, link.signature)
     return Response(found.data, media_type=found.media_type)

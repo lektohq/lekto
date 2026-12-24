@@ -11,7 +11,7 @@
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
  */
 import { m } from '#lib/paraglide/messages.js';
-import { reaches, type Access } from '#lib/sections.ts';
+import { reaches, SECTIONS, type Access } from '#lib/sections.ts';
 import { session } from '#lib/session.svelte.ts';
 
 /** Where a shortcut acts; the dialog lists them in these groups. */
@@ -47,19 +47,6 @@ export const SHORTCUTS = {
 	help: { keys: one('?'), area: 'everywhere', label: m.keys_help },
 	search: { keys: one('/'), area: 'everywhere', label: m.keys_search },
 	upload: { keys: one('u'), area: 'everywhere', label: m.keys_upload },
-	goOverview: { keys: go('h'), area: 'everywhere', label: m.overview_title },
-	goInbox: { keys: go('i'), area: 'everywhere', label: m.nav_inbox },
-	goDocuments: { keys: go('d'), area: 'everywhere', label: m.nav_documents },
-	goSpaces: { keys: go('s'), area: 'everywhere', label: m.nav_spaces },
-	goRules: { keys: go('r'), area: 'everywhere', label: m.nav_rules },
-	goWebhooks: { keys: go('w'), area: 'everywhere', label: m.nav_webhooks },
-	goMasterData: {
-		keys: go('m'),
-		area: 'everywhere',
-		label: m.nav_master_data,
-		access: 'master_data'
-	},
-	goUsers: { keys: go('u'), area: 'everywhere', label: m.nav_users, access: 'admin' },
 	listNext: { keys: one('j'), area: 'lists', label: m.keys_list_next, repeats: true },
 	listPrevious: { keys: one('k'), area: 'lists', label: m.keys_list_previous, repeats: true },
 	listOpen: { keys: one('enter'), area: 'lists', label: m.keys_list_open },
@@ -95,7 +82,19 @@ export const SHORTCUTS = {
 	dialogClose: { keys: one('escape'), area: 'dialogs', label: m.close }
 } as const satisfies Record<string, Shortcut>;
 
-export type ShortcutName = keyof typeof SHORTCUTS;
+/** Where G, then a letter goes, below the base: the overview, and the areas that have a letter. */
+export const WAYS_TO: readonly { path: string; shortcut: Shortcut }[] = [
+	{ path: '/', shortcut: { keys: go('h'), area: 'everywhere', label: m.overview_title } },
+	...SECTIONS.flatMap(({ path, label, access, key }) =>
+		key ? [{ path, shortcut: { keys: go(key), area: 'everywhere' as const, label, access } }] : []
+	)
+];
+
+/** Every shortcut, in the order the dialog shows them within an area. */
+export const EVERY_SHORTCUT: readonly Shortcut[] = [
+	...Object.values(SHORTCUTS),
+	...WAYS_TO.map(({ shortcut }) => shortcut)
+];
 
 /** The areas in the order the dialog shows them, after the page's own. */
 export const AREAS: readonly ShortcutArea[] = [
@@ -236,14 +235,14 @@ function ariaKey(key: string): string {
 	}
 }
 
-/** The shortcuts of `area` the user may press, in the order of `SHORTCUTS`; with `page`, only
+/** The shortcuts of `area` the user may press, in the order of `EVERY_SHORTCUT`; with `page`, only
  * those that act there. */
 export function shortcutsOf(
 	area: ShortcutArea,
 	reach: (access: Access) => boolean = reaches,
 	page: ShortcutPage | null = null
 ): Shortcut[] {
-	return Object.values(SHORTCUTS as Record<string, Shortcut>).filter(
+	return EVERY_SHORTCUT.filter(
 		(shortcut) =>
 			shortcut.area === area &&
 			(shortcut.access === undefined || reach(shortcut.access)) &&

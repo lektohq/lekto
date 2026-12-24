@@ -9,7 +9,12 @@ import operator
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
-INBOUND = Path(__file__).resolve().parents[3] / "src" / "lekto" / "adapters" / "inbound"
+import lekto.adapters.inbound
+from tests.source_files import python_files
+
+INBOUND = Path(lekto.adapters.inbound.__file__).parent
+INBOUND_FILES = 50
+"""Fewer Python files than this under `INBOUND`, and the guard reads the wrong folder."""
 BOUNDS = frozenset(
     {"max_length", "min_length", "le", "ge", "lt", "gt", "multiple_of", "max_digits"}
 )
@@ -102,7 +107,7 @@ def _number(value: ast.expr) -> float | None:
 def test_every_bound_of_the_inbound_adapters_is_named() -> None:
     found = [
         f"{path.relative_to(INBOUND)}:{bound}"
-        for path in sorted(INBOUND.rglob("*.py"))
+        for path in python_files(INBOUND, at_least=INBOUND_FILES)
         for bound in written_bounds(path.read_text(encoding="utf-8"))
     ]
     assert found == []

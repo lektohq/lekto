@@ -7,6 +7,7 @@ import { deviceOf } from '#lib/testing/browser.ts';
 import {
 	acts,
 	ariaKeys,
+	EVERY_SHORTCUT,
 	G,
 	keyCaps,
 	SHORTCUTS,
@@ -14,10 +15,12 @@ import {
 	switchable,
 	type Shortcut,
 	type ShortcutArea,
-	wayOf
+	wayOf,
+	WAYS_TO
 } from './shortcuts.ts';
 
-const ALL = Object.values(SHORTCUTS) as Shortcut[];
+const ALL = EVERY_SHORTCUT;
+const to = (path: string): Shortcut => WAYS_TO.find((way) => way.path === path)!.shortcut;
 
 afterEach(() => session.clear());
 
@@ -48,20 +51,20 @@ describe('the keyboard shortcuts (web/DESIGN.md, "Keyboard shortcuts")', () => {
 		expect(wayOf(key({ key: 'J' }), SHORTCUTS.listNext)).toBe(0);
 		expect(wayOf(key({ key: 'j', ctrlKey: true }), SHORTCUTS.listNext)).toBe(-1);
 		expect(wayOf(key({ key: 'Escape' }), SHORTCUTS.documentBack)).toBe(0);
-		expect(wayOf(key({ key: 'i' }), SHORTCUTS.goInbox)).toBe(-1);
-		expect(wayOf(key({ key: 'i' }), SHORTCUTS.goInbox, 1)).toBe(0);
+		expect(wayOf(key({ key: 'i' }), to('/inbox'))).toBe(-1);
+		expect(wayOf(key({ key: 'i' }), to('/inbox'), 1)).toBe(0);
 	});
 
 	it('act for admins only where they are the admins', () => {
 		signIn('user');
-		expect(acts(SHORTCUTS.goMasterData)).toBe(false);
-		expect(shortcutsOf('everywhere')).not.toContain(SHORTCUTS.goUsers);
+		expect(acts(to('/admin/master-data'))).toBe(false);
+		expect(shortcutsOf('everywhere')).not.toContain(to('/admin/users'));
 		signIn('user', { roles: ['manage:tags_create'] });
-		expect(acts(SHORTCUTS.goMasterData)).toBe(true);
-		expect(acts(SHORTCUTS.goUsers)).toBe(false);
+		expect(acts(to('/admin/master-data'))).toBe(true);
+		expect(acts(to('/admin/users'))).toBe(false);
 		signIn('admin');
-		expect(acts(SHORTCUTS.goMasterData)).toBe(true);
-		expect(shortcutsOf('everywhere')).toContain(SHORTCUTS.goUsers);
+		expect(acts(to('/admin/master-data'))).toBe(true);
+		expect(shortcutsOf('everywhere')).toContain(to('/admin/users'));
 	});
 
 	it('of one list stand only with that list, and with every list where none is asked', () => {
@@ -79,7 +82,7 @@ describe('the keyboard shortcuts (web/DESIGN.md, "Keyboard shortcuts")', () => {
 		signIn('user');
 		session.characterKeys = false;
 		expect(acts(SHORTCUTS.listNext)).toBe(false);
-		expect(acts(SHORTCUTS.goInbox)).toBe(false);
+		expect(acts(to('/inbox'))).toBe(false);
 		expect(acts(SHORTCUTS.documentConfirm)).toBe(true);
 		expect(acts(SHORTCUTS.documentBack)).toBe(true);
 		expect(acts(SHORTCUTS.zoomIn)).toBe(true);
@@ -100,6 +103,6 @@ describe('the keyboard shortcuts (web/DESIGN.md, "Keyboard shortcuts")', () => {
 		expect(ariaKeys(SHORTCUTS.inboxTabs)).toBe('1 2 3 4 5 6');
 		expect(ariaKeys(SHORTCUTS.listNext)).toBe('J');
 		// A sequence has no form of its own.
-		expect(ariaKeys(SHORTCUTS.goInbox)).toBeUndefined();
+		expect(ariaKeys(to('/inbox'))).toBeUndefined();
 	});
 });

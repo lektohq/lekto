@@ -169,7 +169,7 @@ class MailHead:
     """What a mail's head says, as the conditions of both kinds of rule look at it
     (`mail_rules.MailFacts`, `rule_conditions.MailOf`): the texts of each address field (an
     address and a name each; `recipients` is To and Cc together), the subject, the importance
-    and the marks on the server (none for a mail fetched before Lekto read them: their
+    and the marks on the server (both none for a mail fetched before Lekto read them: their
     conditions hold nothing)."""
 
     senders: tuple[str, ...]
@@ -195,21 +195,22 @@ class MailHead:
                 return (self.subject,)
         raise ValueError(f"a mail's head has no texts of {field!r}")
 
-    def text_holds(self, field: str, op: str, wanted: str) -> bool:
-        """Whether a text of `field` `is`, `starts_with`, `ends_with` or `contains` `wanted`,
-        regardless of case. ValueError for another `op`."""
-        return texts_hold(self.texts(field), op, wanted)
+    def holds(self, trait: str, op: str, wanted: str | None) -> bool:
+        """Whether a condition on a trait both kinds of rule look at (`MAIL_OPERATORS`) holds."""
+        match trait:
+            case "importance":
+                return self.importance is not None and self.importance.value == wanted
+            case "keyword":
+                return keyword_holds(self.marks, op, wanted)
+            case "flag":
+                return flag_holds(self.marks, op, wanted)
+        return texts_hold(self.texts(trait), op, wanted or "")
 
 
 def texts_hold(texts: Iterable[str], op: str, wanted: str) -> bool:
     """Whether one of `texts` `is`, `starts_with`, `ends_with` or `contains` `wanted`, regardless
     of case. ValueError for another `op`."""
     return any(text_match.text_holds(op, text, wanted) for text in texts)
-
-
-def importance_holds(importance: Importance | None, wanted: str) -> bool:
-    """`is`: unknown (a mail fetched before Lekto read it) holds nothing."""
-    return importance is not None and importance.value == wanted
 
 
 def keyword_holds(marks: MailMarks | None, op: str, wanted: str | None) -> bool:

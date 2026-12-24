@@ -10,7 +10,8 @@ from lekto.core.domain.document_facts import (
     Holder,
     HolderKind,
     HolderSource,
-    found_facts,
+    facts_at,
+    standing,
 )
 from lekto.core.domain.facts import identifier_spans
 from lekto.core.domain.holders import (
@@ -29,7 +30,7 @@ from lekto.core.domain.holders import (
     merged_holder,
     only_in_bookings,
 )
-from lekto.core.domain.identifiers import IdentifierKind, Key, identifiers_in
+from lekto.core.domain.identifiers import IdentifierKind, Key, identifiers_in, places_in
 from lekto.core.domain.reasons import Reason, ReasonCode
 
 IBAN = IdentifierKind.IBAN
@@ -54,7 +55,7 @@ def holders_of(
 ) -> dict[Key, Holder]:
     """The holders in `text`; the numbers whose value is in `foot` stand at the foot of the
     page."""
-    facts = found_facts(text, identifiers_in(text))
+    facts = facts_at(text, standing(text, identifiers_in(text), places_in(text)))
 
     def top(start: int, end: int) -> float:
         written = text[start:end].replace(" ", "")
@@ -97,6 +98,27 @@ def test_a_customer_number_in_a_booking_is_the_payee_s() -> None:
     found = kinds(holders_of(text))
     assert found["4711000815"] == (HolderKind.THIRD_PARTY, None)
     assert found["81234"] == (HolderKind.THIRD_PARTY, None)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Autogiro Musterel AB KdNr 4711000815   -249,00 SEK",
+        "2 oktober Musterel KdNr 4711000815   249,00 kr",
+        "2. Oktober 2026   Musterfunk KdNr 4711000815   -24,99",
+        "2 October 2026   Musterfunk KdNr 4711000815   24.99",
+    ],
+)
+def test_a_booking_in_any_currency_and_with_its_month_in_words(line: str) -> None:
+    assert only_in_bookings(line, IdentifierKind.CUSTOMER_NUMBER, "4711000815")
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["Sort code 12-10-08   KdNr 4711000815", "KdNr 4711000815 EUR", "KdNr 4711000815   24,99"],
+)
+def test_a_sort_code_a_currency_or_an_amount_alone_makes_no_booking(line: str) -> None:
+    assert not only_in_bookings(line, IdentifierKind.CUSTOMER_NUMBER, "4711000815")
 
 
 def test_a_customer_number_outside_bookings_tells_no_holder() -> None:
@@ -208,7 +230,7 @@ def test_a_list_of_numbers_holds_other_parties() -> None:
 
 
 def test_a_girocode_names_its_payee() -> None:
-    facts = found_facts("", (), [(IBAN, UTILITY)])  # only in the code
+    facts = facts_at("", {}, [(IBAN, UTILITY)])  # only in the code
     found = holders("", facts, PARTIES, codes={(IBAN, UTILITY): "Stadtwerke Musterstadt"})
     assert found == {
         (IBAN, UTILITY): Holder(HolderKind.SENDER, HolderSource.RULE, "Stadtwerke Musterstadt")

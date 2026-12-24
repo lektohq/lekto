@@ -1,18 +1,24 @@
 """Response bodies that more than one inbound adapter (REST, MCP) returns."""
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import date
-from typing import Annotated, Any
+from typing import Annotated, Any, overload
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, model_validator
 
+from lekto.core.domain.changes import UNSET, Unset
 from lekto.core.domain.fields import FieldValue, field_to_json
 from lekto.core.domain.reasons import Reason, ReasonCode
 from lekto.core.domain.rule_planner import Effect, Note, NoteKind, RuleReport
 from lekto.core.domain.rules import RuleScope
 from lekto.core.services._access import DocumentRef
 from lekto.core.services.rules.running import Send
+
+
+def maybe[V, D](convert: Callable[[V], D], value: V | None) -> D | None:
+    """`value` converted; None stays None."""
+    return None if value is None else convert(value)
 
 
 def refuse_nul(value: object, where: str = "") -> None:
@@ -43,6 +49,21 @@ class RequestBody(BaseModel):
     def _without_nul(cls, data: Any) -> Any:
         refuse_nul(data)
         return data
+
+    @overload
+    def given[V](self, name: str, value: V) -> V | Unset: ...
+
+    @overload
+    def given[V, D](
+        self, name: str, value: V | None, convert: Callable[[V], D]
+    ) -> D | Unset | None: ...
+
+    def given(self, name: str, value: Any, convert: Callable[[Any], Any] | None = None) -> Any:
+        """The `value` of the field `name` of a change, converted: UNSET where the request leaves
+        it out, None where it says null."""
+        if name not in self.model_fields_set:
+            return UNSET
+        return value if convert is None else maybe(convert, value)
 
 
 MAX_POSITION = 2**31 - 1

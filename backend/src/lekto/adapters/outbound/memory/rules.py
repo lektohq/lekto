@@ -1,9 +1,10 @@
 """In-memory rule repositories, on the tables of the in-memory unit of work."""
 
+import copy
 from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING
-from uuid import UUID, uuid5
+from uuid import UUID
 
 from lekto.adapters.outbound.memory.database import (
     RULE_APPLICATIONS,
@@ -12,8 +13,9 @@ from lekto.adapters.outbound.memory.database import (
     DateMarkRow,
     Table,
     date_mark_row_id,
+    row_key,
 )
-from lekto.adapters.outbound.memory.rows import _REMOVED, MemoryRepository, _copy
+from lekto.adapters.outbound.memory.rows import _REMOVED, MemoryRepository, MemoryRows, _copy
 from lekto.core.domain.bulk import BulkOperation
 from lekto.core.domain.date_trigger import DateMark
 from lekto.core.domain.errors import NotFoundError
@@ -40,26 +42,26 @@ if TYPE_CHECKING:
 
 
 @dataclass
-class VersionRow:
-    """A stored rule version; `version` only for the unit of work's bookkeeping."""
+class RuleVersionRow:
+    """A stored rule version (a row keyed by `rule_version_row_id`)."""
 
     id: UUID
     item: RuleVersion
-    version: int = 1
 
 
-def version_row_id(rule: RuleId, number: int) -> UUID:
-    return uuid5(rule, str(number))
+def rule_version_row_id(rule: RuleId, number: int) -> UUID:
+    """The key of the row of version `number` of `rule`."""
+    return row_key("rule-version", rule, number)
 
 
 class MemoryRuleRepository(MemoryRepository[RuleId, Rule], RuleRepository):
     def __init__(self, uow: MemoryUnitOfWork, table: Table[Rule]) -> None:
         super().__init__(uow, table)
-        self._versions = MemoryRepository[UUID, VersionRow](uow, RULE_VERSIONS)
+        self._versions = MemoryRows[UUID, RuleVersionRow](uow, RULE_VERSIONS)
         self._applications = MemoryRepository[RuleApplicationId, RuleApplication](
             uow, RULE_APPLICATIONS
         )
-        self._marks = MemoryRepository[UUID, DateMarkRow](uow, RULE_DATE_MARKS)
+        self._marks = MemoryRows[UUID, DateMarkRow](uow, RULE_DATE_MARKS)
 
     async def add(self, rule: Rule) -> None:
         await super().add(rule)
@@ -95,7 +97,7 @@ class MemoryRuleRepository(MemoryRepository[RuleId, Rule], RuleRepository):
 
     async def get_version(self, id: RuleId, number: int) -> RuleVersion:
         await self.get(id)
-        row = await self._versions.find(version_row_id(id, number))
+        row = await self._versions.find(rule_version_row_id(id, number))
         if row is None:
             raise NotFoundError(
                 "rule version",
@@ -126,12 +128,7 @@ class MemoryRuleRepository(MemoryRepository[RuleId, Rule], RuleRepository):
     async def mark_dates(self, marks: Collection[DateMark]) -> None:
         for mark in marks:
             id = date_mark_row_id(mark.rule_id, mark.document_id, mark.day)
-            known = await self._marks.find(id)
-            if known is None:
-                await self._marks.add(DateMarkRow(id, mark))
-            else:
-                known.mark = mark
-                await self._marks.update(known)
+            self._uow._write(RULE_DATE_MARKS, id, DateMarkRow(id, copy.deepcopy(mark)))
 
     async def unmark_date(self, rule: RuleId, document: DocumentId, day: date) -> None:
         self._marks._remove_rows(
@@ -139,9 +136,9 @@ class MemoryRuleRepository(MemoryRepository[RuleId, Rule], RuleRepository):
         )
 
     async def _store_version(self, version: RuleVersion) -> None:
-        id = version_row_id(version.rule_id, version.number)
+        id = rule_version_row_id(version.rule_id, version.number)
         if self._uow._row(RULE_VERSIONS, id) is _REMOVED:
-            await self._versions.add(VersionRow(id, version))
+            await self._versions.add(RuleVersionRow(id, version))
 
 
 def _mark_order(mark: DateMark) -> tuple[UUID, UUID, date]:

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { BASE } from '#lib/base.ts';
+	import { PAGES } from '#lib/addresses.ts';
 	import BackLink from '#lib/components/BackLink.svelte';
 	import { gotoWithState } from '#lib/held-state.ts';
 	import { isNamedShortcut } from '#lib/key-shortcut.ts';
@@ -15,7 +15,7 @@
 	let { inbox }: { inbox: boolean } = $props();
 
 	const from = $derived(page.state.from ?? null);
-	const href = $derived(inbox ? `${BASE}/inbox` : returnTo.documents);
+	const href = $derived(inbox ? PAGES.inbox : returnTo.documents);
 
 	function keydown(event: KeyboardEvent) {
 		if (!isNamedShortcut(event, SHORTCUTS.documentBack)) return;

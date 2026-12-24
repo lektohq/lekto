@@ -36,12 +36,13 @@ import copy
 import logging
 import time as monotonic
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from lekto.core.domain.date_trigger import (
+    DOCUMENT_BASES,
     Bound,
     DateBase,
     DateMark,
@@ -53,7 +54,7 @@ from lekto.core.domain.date_trigger import (
 from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import ConcurrencyError
 from lekto.core.domain.events import DateReached
-from lekto.core.domain.fields import FieldDefinition, FieldType
+from lekto.core.domain.fields import FieldDefinition, FieldType, holds_dates
 from lekto.core.domain.ids import DocumentId, FieldId, RuleId
 from lekto.core.domain.jobs import Job
 from lekto.core.domain.json_value import JsonValue
@@ -68,15 +69,16 @@ from lekto.core.domain.templates import TemplateValue
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.object_store import ObjectStore
 from lekto.core.ports.patterns import PatternMatcher
-from lekto.core.ports.repository import DateColumn, DateEventMark, DateSource
+from lekto.core.ports.repository import DateEventMark, DateSource
 from lekto.core.ports.templates import TemplateRenderer
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import field_definitions
 from lekto.core.services._jobs import CONFLICT_ATTEMPTS, LEASE, JobRunner, reason_of
 from lekto.core.services.relating import queue_relate, relates_between
 from lekto.core.services.rules.changes import ChangeRules
-from lekto.core.services.rules.date_sample import dated_documents
+from lekto.core.services.rules.date_sample import date_source, dated_documents
 from lekto.core.services.rules.running import (
+    CHECKED,
     Prepared,
     checked_rules,
     following_rules,
@@ -84,6 +86,7 @@ from lekto.core.services.rules.running import (
     provenance,
     settle,
 )
+from lekto.core.services.rules.situation import RunInput
 from lekto.core.services.rules.steps import run_rules
 
 log = logging.getLogger(__name__)
@@ -359,16 +362,18 @@ class DateRules:
             uow,
             self._matcher,
             self._templates,
-            mode=Mode.CHANGE,
-            document=document,
-            rules=rules,
-            prepared=prepared,
-            origin=origin,
-            definitions=definitions,
-            locked=origin.person,
-            now=now,
-            triggers={item.rule.id: self._values(item, definitions) for item in items},
-            zone=self._zone,
+            RunInput(
+                mode=Mode.CHANGE,
+                document=document,
+                rules=rules,
+                prepared=prepared,
+                origin=origin,
+                definitions=definitions,
+                locked=origin.person,
+                now=now,
+                triggers={item.rule.id: self._values(item, definitions) for item in items},
+                zone=self._zone,
+            ),
         )
         await uow.rules.mark_dates([DateMark(item.rule.id, id, item.reached) for item in items])
         if not run.plan.reports:
@@ -382,7 +387,7 @@ class DateRules:
             version=self._version,
             input={
                 TRIGGER: Trigger.DATE.value,
-                "rules": checked_rules(rules),
+                CHECKED: checked_rules(rules),
                 DATES: [dates_entry(item.rule.id, item.base, item.reached) for item in items],
             },
             arrival=self._arrival,
@@ -405,16 +410,14 @@ class DateRules:
         for item in items:
             trigger = item.rule.definition.date
             assert trigger is not None
-            base = trigger.base_of_document(document, self._zone)
-            reached = (
-                None
-                if base is None or not item.rule.reaches(document.space_id)
-                else trigger.reached(base)
+            day = (
+                trigger.day_of(document, self._zone)
+                if item.rule.reaches(document.space_id)
+                else None
             )
-            if base is not None and reached == item.reached:
-                marks = await uow.rules.date_marks(item.rule.id, [document.id])
-                if not any(mark.day == reached and not mark.pending for mark in marks):
-                    kept.append(_Due(item.rule, base, item.reached, item.pending))
+            if day is not None and day[1] == item.reached:
+                if not await ran_for(uow, item.rule, document, item.reached):
+                    kept.append(_Due(item.rule, day[0], item.reached, item.pending))
             elif item.pending:
                 await uow.rules.unmark_date(item.rule.id, document.id, item.reached)
         return kept
@@ -423,7 +426,9 @@ class DateRules:
         self, item: _Due, definitions: Mapping[FieldId, FieldDefinition]
     ) -> dict[str, TemplateValue]:
         """What the rule's templates see as `trigger`."""
-        return trigger_values(item.rule, item.base, item.reached, definitions, self._language)
+        trigger = item.rule.definition.date
+        assert trigger is not None
+        return trigger.trigger_values(item.base, item.reached, definitions, self._language)
 
     # --- the event ----------------------------------------------------------------------------
 
@@ -440,22 +445,10 @@ class DateRules:
         first = today if previous is None else previous.day
         if first > today:
             return []
-        sources: list[tuple[str, DateSource]] = [
-            (base_name(DateBase.DOCUMENT_DATE), DateSource()),
-            (base_name(DateBase.RESUBMISSION), DateSource(column=DateColumn.RESUBMISSION)),
-            (base_name(DateBase.RETENTION), DateSource(column=DateColumn.RETENTION)),
-        ]
-        for field in sorted(definitions.values(), key=lambda item: item.key):
-            if field.data_type is FieldType.DATE:
-                sources.append((base_name(DateBase.FIELD, field.key), DateSource(field.id)))
-            elif field.data_type is FieldType.PERIOD:
-                for bound in Bound:
-                    name = base_name(DateBase.FIELD, field.key, bound)
-                    sources.append((name, DateSource(field.id, end=bound is Bound.END)))
         sent = await uow.date_event_marks.within(first, today)
         marks: list[DateEventMark] = []
         events: list[DateReached] = []
-        for name, source in sources:
+        for name, source in _event_dates(definitions):
             for document, day in await uow.documents.dated(source, first, today, spaces=None):
                 mark = DateEventMark(document, source, day)
                 if mark not in sent:
@@ -467,28 +460,32 @@ class DateRules:
         return events
 
 
+def _event_dates(
+    definitions: Mapping[FieldId, FieldDefinition],
+) -> Iterator[tuple[str, DateSource]]:
+    """Every date of a document that is an event, by name, with where it is held: each base a rule
+    counts from but the day it came in, which has an event of its own."""
+    for base in DateBase:
+        if base in DOCUMENT_BASES - {DateBase.ADDED, DateBase.FIELD}:
+            yield base_name(base), date_source(DateTrigger(base=base))
+    for field in sorted(definitions.values(), key=lambda item: item.key):
+        if not holds_dates(field):
+            continue
+        for bound in Bound if field.data_type is FieldType.PERIOD else (None,):
+            trigger = DateTrigger(base=DateBase.FIELD, field_id=field.id, bound=bound)
+            yield base_name(DateBase.FIELD, field.key, bound), date_source(trigger)
+
+
+async def ran_for(uow: UnitOfWork, rule: Rule, document: Document, day: date) -> bool:
+    """Whether `rule` ran on `document` for `day` already: a mark that is not pending."""
+    marks = await uow.rules.date_marks(rule.id, [document.id])
+    return any(mark.day == day and not mark.pending for mark in marks)
+
+
 def date_reached(rule: Rule, document: Document, zone: ZoneInfo) -> tuple[date, date] | None:
     """The base date of `document` for the rule's trigger `date` and the day it reaches; None
     for a rule without it or a document without the date."""
     trigger = rule.definition.date
     if trigger is None or Trigger.DATE not in rule.definition.triggers:
         return None
-    base = trigger.base_of_document(document, zone)
-    reached = None if base is None else trigger.reached(base)
-    return None if base is None or reached is None else (base, reached)
-
-
-def trigger_values(
-    rule: Rule,
-    base: date,
-    reached: date,
-    definitions: Mapping[FieldId, FieldDefinition],
-    language: str,
-) -> dict[str, TemplateValue]:
-    """What the templates of the rule see as `trigger` when its base date `base` reaches
-    `reached`; `language`: in which a base that is no field is named."""
-    trigger = rule.definition.date
-    assert trigger is not None
-    field = None if trigger.field_id is None else definitions.get(trigger.field_id)
-    label = trigger.label(None if field is None else field.name, language)
-    return trigger.values(label, base, reached)
+    return trigger.day_of(document, zone)

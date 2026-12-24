@@ -3,7 +3,7 @@
 	import type { Snippet } from 'svelte';
 	import EditButton from '#lib/components/EditButton.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
-	import * as Card from '#lib/components/ui/card/index.ts';
+	import ListRow from '#lib/components/ListRow.svelte';
 	import RuleSwitch from '#lib/components/rules/RuleSwitch.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -36,32 +36,24 @@
 	} = $props();
 </script>
 
-<Card.Root as="li" size="row" class="relative flex flex-wrap items-center gap-3">
-	<div class="flex min-w-0 flex-1 flex-col gap-1">
-		<span class="flex flex-wrap items-center gap-2">
-			<a
-				{href}
-				class="truncate font-medium after:absolute after:inset-0 hover:underline"
-				aria-label={m.rule_open({ name })}
-			>
-				{name}
-			</a>
-			{@render badges?.()}
-		</span>
+<ListRow {name} {href} label={m.rule_open({ name })} {badges}>
+	{#snippet lines()}
 		<span class="text-sm text-muted-foreground">{@render summary()}</span>
 		{#if disabledReason}
 			<span class="text-sm text-destructive">
 				{m.rule_disabled_reason({ reason: disabledReason })}
 			</span>
 		{/if}
-	</div>
-	{#if canChange}
-		<RuleSwitch {name} {enabled} {busy} {onswitch} class="relative z-10" />
-		<EditButton class="relative z-10" label={m.rule_edit_title({ name })} href={editHref} />
-	{:else}
-		<Badge variant={enabled ? 'green' : 'muted'}>
-			{#if enabled}<Check aria-hidden="true" />{/if}
-			{enabled ? m.rule_on() : m.rule_off()}
-		</Badge>
-	{/if}
-</Card.Root>
+	{/snippet}
+	{#snippet controls()}
+		{#if canChange}
+			<RuleSwitch {name} {enabled} {busy} {onswitch} />
+			<EditButton label={m.rule_edit_title({ name })} href={editHref} />
+		{:else}
+			<Badge variant={enabled ? 'green' : 'muted'}>
+				{#if enabled}<Check aria-hidden="true" />{/if}
+				{enabled ? m.rule_on() : m.rule_off()}
+			</Badge>
+		{/if}
+	{/snippet}
+</ListRow>

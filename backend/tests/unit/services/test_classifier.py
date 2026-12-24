@@ -11,8 +11,8 @@ from typing import Any
 import pytest
 
 from lekto.adapters.outbound.memory import FakeClassifier
-from lekto.adapters.outbound.memory.unit_of_work import MemoryDocumentFactRepository
-from lekto.core.domain.classifier import KEPT_MODELS
+from lekto.adapters.outbound.memory.facts import MemoryDocumentFactRepository
+from lekto.core.domain.classifier import KEPT_MODELS, Accuracy
 from lekto.core.domain.document_facts import (
     DocumentFact,
     FactOrigin,
@@ -31,20 +31,21 @@ from lekto.core.domain.errors import (
 from lekto.core.domain.events import ClassifierTrained
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource, Key
 from lekto.core.domain.ids import ContactId
-from lekto.core.domain.master_data import Assignment, Contact, Tag, TagScope
+from lekto.core.domain.master_data import Assignment, Contact, TagScope
 from lekto.core.domain.rights import Actor
-from lekto.core.domain.spaces import Space
 from lekto.core.domain.users import Role, User
 from lekto.core.ports.classifier import TrainedModel, TrainingExample
 from lekto.core.ports.repository import DocumentFilter
 from lekto.core.ports.unit_of_work import UnitOfWork
 from lekto.core.services.classifier import (
     CHECK_JOB,
+    HOLDOUT_EVERY,
+    HOLDOUT_FROM,
     TRAIN_JOB,
     ClassifierService,
 )
 from lekto.core.services.master_data import replace_learned_identifiers
-from lekto.core.services.objects import classifier_key, text_key
+from lekto.core.services.objects import classifier_key
 from tests import builders
 from tests.unit.services.support import World
 
@@ -63,37 +64,25 @@ def service(world: World, **policy: Any) -> ClassifierService:
     )
 
 
-async def confirmed(
-    world: World, owner: User, contact: Contact, text: str, space: Space | None = None
-) -> Document:
-    space = space or await world.personal_space(owner)
-    document = builders.processed(owner, space, content=text)
-    document.apply_changes(DocumentChanges(contact_id=contact.id), {}, world.clock.now())
-    document.mark_confirmed(world.clock.now())
-    async with world.uow() as uow:
-        await uow.documents.add(document)
-        await uow.commit()
-    await world.object_store.put(text_key(document.id), text.encode(), content_type="text/markdown")
-    return document
-
-
 async def corpus(world: World) -> tuple[User, Contact, Contact]:
     owner = await world.user()
-    utility = Contact.create(name="Stadtwerke", now=builders.NOW)
-    bank = Contact.create(name="Beispielbank", now=builders.NOW)
-    async with world.uow() as uow:
-        await uow.contacts.add(utility)
-        await uow.contacts.add(bank)
-        await uow.commit()
+    utility = builders.contact("Stadtwerke")
+    bank = builders.contact("Beispielbank")
+    await world.add(utility, bank)
     for number in range(2):
-        await confirmed(
-            world,
+        await world.stored(
             owner,
-            utility,
             f"Stadtwerke Stromrechnung Zählerstand {number} Kundennummer K-4711 "
             f"IBAN {THEIR_IBAN} von {OWN_IBAN}",
+            contact=utility,
+            confirmed=True,
         )
-        await confirmed(world, owner, bank, f"Beispielbank Kontoauszug Saldo {number} {OWN_IBAN}")
+        await world.stored(
+            owner,
+            f"Beispielbank Kontoauszug Saldo {number} {OWN_IBAN}",
+            contact=bank,
+            confirmed=True,
+        )
     return owner, utility, bank
 
 
@@ -105,7 +94,7 @@ async def test_training_learns_from_the_confirmed_documents(world: World) -> Non
     assert model.examples_until == world.clock.now()
     trained = [event for event in world.events() if isinstance(event, ClassifierTrained)]
     assert [(event.number, event.examples) for event in trained] == [(1, 4)]
-    assert model.summary["learned_identifiers"] == 1
+    assert model.summary.learned_identifiers == 1
     assert await world.object_store.get(classifier_key(1))
     async with world.uow() as uow:
         learned = (await uow.contacts.get(utility.id)).identifiers
@@ -119,29 +108,32 @@ async def test_training_learns_from_the_confirmed_documents(world: World) -> Non
     assert predicted[1].contacts[0][0] == utility.id
 
 
-async def test_from_fifty_examples_a_fifth_held_out_measures_the_model(
+async def test_from_enough_examples_the_share_held_out_measures_the_model(
     world: World, caplog: pytest.LogCaptureFixture
 ) -> None:
     """Every fifth by id is held out; a model of the others names its contact (the same split
     `lekto calibrate` holds out). A model that cannot be measured is stored all the same."""
     owner, utility, bank = await corpus(world)
-    for number in range(56):
+    for number in range(HOLDOUT_FROM - 4):  # with the four of the corpus just enough
         contact = utility if number % 2 else bank
-        await confirmed(world, owner, contact, f"{contact.name} Schreiben {number}")
+        await world.stored(
+            owner, f"{contact.name} Schreiben {number}", contact=contact, confirmed=True
+        )
     model = await service(world).train()
-    assert model.examples == 60
-    assert model.summary["accuracy"] == {"tested": 12, "contact": 1.0, "document_type": None}
+    assert model.examples == HOLDOUT_FROM
+    tested = HOLDOUT_FROM // HOLDOUT_EVERY
+    assert model.summary.accuracy == Accuracy(tested=tested, contact=1.0, document_type=None)
 
     class Unmeasurable(FakeClassifier):
         async def train(self, examples: Sequence[TrainingExample]) -> TrainedModel:
-            if len(examples) < 60:
+            if len(examples) < HOLDOUT_FROM:
                 raise ClassifierError("too few")
             return await super().train(examples)
 
     measured = ClassifierService(
         world.uow, world.object_store, world.clock, Unmeasurable(), builders.CLASSIFIER
     )
-    assert (await measured.train()).summary["accuracy"] is None
+    assert (await measured.train()).summary.accuracy is None
     assert "the classifier could not be measured" in caplog.text
 
 
@@ -170,12 +162,12 @@ async def test_a_number_counts_only_where_it_is_its_contact_s(world: World) -> N
     customer = (IdentifierKind.CUSTOMER_NUMBER, "K4711")
     payee = Holder(HolderKind.THIRD_PARTY, HolderSource.RULE)
     for number in range(2):
-        statement = await confirmed(
-            world,
+        statement = await world.stored(
             owner,
-            bank,
             f"Beispielbank Kontoauszug {number}\n"
             "01.10.2026   Lastschrift Stadtwerke KdNr K-4711   -45,00 EUR",
+            contact=bank,
+            confirmed=True,
         )
         await keep_fact(world, statement, customer, payee)
     await service(world).train()
@@ -245,23 +237,24 @@ async def test_a_learned_number_knows_whose_it_is_and_where_it_was_learned(world
     number as hers, seen by the members of that space. A customer number in a shared space that
     names nobody surely is nobody's."""
     erika, bob = await world.user(), await world.user()
-    employer = Contact.create(name="Arbeitgeber", now=builders.NOW)
-    utility = Contact.create(name="Stadtwerke", now=builders.NOW)
-    async with world.uow() as uow:
-        await uow.contacts.add(employer)
-        await uow.contacts.add(utility)
-        await uow.commit()
+    employer = builders.contact("Arbeitgeber")
+    utility = builders.contact("Stadtwerke")
+    await world.add(employer, utility)
     own = await world.personal_space(erika)
     family = await world.spaces.create(Actor(erika.id), "Familie")
     for number in range(2):
-        await confirmed(
-            world,
+        await world.stored(
             erika,
-            employer,
             f"Arbeitgeber Lohnabrechnung {number} Personalnummer 12345 IBAN {THEIR_IBAN}",
+            contact=employer,
+            confirmed=True,
         )
-        await confirmed(
-            world, bob, utility, f"Stadtwerke Abschlag {number} Kundennummer K-4711", family
+        await world.stored(
+            bob,
+            f"Stadtwerke Abschlag {number} Kundennummer K-4711",
+            contact=utility,
+            space=family,
+            confirmed=True,
         )
     await service(world).train()
     async with world.uow() as uow:
@@ -278,8 +271,8 @@ async def test_a_learned_number_knows_whose_it_is_and_where_it_was_learned(world
 
 async def test_only_the_tags_the_classification_sets_are_learned(world: World) -> None:
     owner, utility, _ = await corpus(world)
-    electricity = Tag.create(name="Strom", now=builders.NOW)
-    paid = Tag.create(name="Bezahlt", now=builders.NOW, assignment=Assignment.MANUAL)
+    electricity = builders.tag("Strom")
+    paid = builders.tag("Bezahlt", assignment=Assignment.MANUAL)
     async with world.uow() as uow:
         await uow.tags.add(electricity)
         await uow.tags.add(paid)
@@ -304,10 +297,8 @@ async def test_topics_are_learned_and_given_to_the_identifiers_of_one_topic(
     learned as a class). The utility's customer number stands only in documents of "Strom": it
     points to it."""
     _, utility, bank = await corpus(world)
-    power = Tag.create(name="Strom", now=builders.NOW, scope=TagScope.TOPIC)
-    account = Tag.create(
-        name="Girokonto", now=builders.NOW, scope=TagScope.TOPIC, assignment=Assignment.MANUAL
-    )
+    power = builders.tag("Strom", scope=TagScope.TOPIC)
+    account = builders.tag("Girokonto", scope=TagScope.TOPIC, assignment=Assignment.MANUAL)
     async with world.uow() as uow:
         await uow.tags.add(power)
         await uow.tags.add(account)
@@ -386,18 +377,18 @@ async def test_the_check_queues_a_training_when_enough_was_confirmed(world: Worl
     owner, utility, _ = await corpus(world)
     classifier = service(world, min_examples=5)
     assert not await classifier.check()
-    await confirmed(world, owner, utility, "Stadtwerke Abschlag")
+    await world.stored(owner, "Stadtwerke Abschlag", contact=utility, confirmed=True)
     assert await classifier.check()
     await classifier.schedule()
     assert await classifier.run_next_job()  # the check, which queues the next one
-    queued = [job.kind for job in world.database.jobs.values() if job.status.is_active]
+    queued = [job.kind for job in world.jobs_of() if job.status.is_active]
     assert TRAIN_JOB in queued and CHECK_JOB in queued
     assert await classifier.run_next_job()  # the training
     async with world.uow() as uow:
         assert (await uow.classifier_models.latest()) is not None
     # One confirmation since: not enough for another.
     world.clock.advance(timedelta(minutes=1))
-    await confirmed(world, owner, utility, "Stadtwerke Jahresabrechnung")
+    await world.stored(owner, "Stadtwerke Jahresabrechnung", contact=utility, confirmed=True)
     assert not await classifier.check()
 
 

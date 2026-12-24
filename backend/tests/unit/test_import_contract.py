@@ -11,8 +11,9 @@ from pathlib import Path
 from typing import Any
 
 from lekto.core import services
+from tests.repository import BACKEND
 
-PYPROJECT = Path(__file__).parents[2] / "pyproject.toml"
+PYPROJECT = BACKEND / "pyproject.toml"
 
 ALLOWED_IN_CORE: dict[str, str] = {}
 """Runtime dependencies (by distribution name) the core may import, each with its reason."""
@@ -22,15 +23,29 @@ def normalised(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
-def test_the_core_contract_names_each_runtime_dependency() -> None:
+def contracts() -> list[dict[str, Any]]:
     project = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))
-    contracts = project["tool"]["importlinter"]["contracts"]
-    forbidden = {
+    found: list[dict[str, Any]] = project["tool"]["importlinter"]["contracts"]
+    return found
+
+
+def forbidden_in_core() -> set[str]:
+    return {
         module
-        for contract in contracts
+        for contract in contracts()
         if contract["name"].startswith("Core is plain Python")
         for module in contract["forbidden_modules"]
     }
+
+
+def test_the_core_contract_names_only_what_is_installed() -> None:
+    installed = packages_distributions()
+    assert [module for module in forbidden_in_core() if module not in installed] == []
+
+
+def test_the_core_contract_names_each_module_of_each_runtime_dependency() -> None:
+    project = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))
+    forbidden = forbidden_in_core()
     modules: dict[str, set[str]] = {}
     for module, distributions in packages_distributions().items():
         for distribution in distributions:
@@ -38,27 +53,26 @@ def test_the_core_contract_names_each_runtime_dependency() -> None:
     missing = []
     for requirement in project["project"]["dependencies"]:
         name = normalised(re.split(r"[\[<>=!~ ]", requirement, maxsplit=1)[0])
-        if name not in ALLOWED_IN_CORE and not modules[name] & forbidden:
-            missing.append(f"{name} ({', '.join(sorted(modules[name]))})")
+        if name not in ALLOWED_IN_CORE:
+            public = {module for module in modules[name] if not module.startswith("_")}
+            missing += [f"{module} ({name})" for module in sorted(public - forbidden)]
     assert not missing, f"not in forbidden_modules of the core contract: {missing}"
     assert all(normalised(name) in modules for name in ALLOWED_IN_CORE)
 
 
 SHARED_PARTS: dict[str, str] = {
+    "_aside": "runs the jobs beside processing with the use case each belongs to",
+    "_executors": "says what a node runs and gives back, the tasks it hands to someone among it",
     "_first_runs": "keeps the facts of processing with the field checks of the inbox",
     "_intake": "brings a document in with the space choice of the rules and the tasks it settles",
+    "_listing": "says who asks for which documents, the filter of the inbox among it",
     "_moves": "moves a document with what the inbox, relating and the rules do on a move",
+    "_parts": "puts the files of parts together as the pipeline takes them in",
     "_template_fields": "computes template fields with the series numbers of expected documents",
     "_trash": "puts a document in the trash and settles its tasks",
 }
 """Helpers of `lekto.core.services` that import use cases, so no source of the helper contract,
 each with what it shares. One that imports none any more becomes a source."""
-
-
-def contracts() -> list[dict[str, Any]]:
-    project = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))
-    found: list[dict[str, Any]] = project["tool"]["importlinter"]["contracts"]
-    return found
 
 
 def covers(expression: str, module: str) -> bool:

@@ -369,7 +369,7 @@ describe('TagsPanel by the rights of the user', () => {
 		['manage:contacts_create', ['contacts']],
 		['manage:document_types_create', ['document_types']],
 		['manage:fields_create', []],
-		['manage:tags', []]
+		['manage:tags', ['tags']]
 	] as const)('offers to add with %s to the sections of %j', async (right, kinds) => {
 		await shown([right]);
 		for (const { title, add, kind } of SECTIONS) {

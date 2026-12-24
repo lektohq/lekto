@@ -9,6 +9,8 @@ import pytest
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.identity import (
     ACCOUNT_THROTTLE,
+    PASSWORD_MAX_LENGTH,
+    PASSWORD_MIN_LENGTH,
     SOURCE_THROTTLE,
     Credential,
     LoginMethod,
@@ -28,10 +30,11 @@ from tests.builders import NOW
 
 
 def test_password_policy() -> None:
-    assert check_new_password("twelve chars", "alice") == "twelve chars"
-    fullwidth = "\uff21" * 12  # NFKC: twelve times "A"
-    assert check_new_password(fullwidth, "alice") == "A" * 12
-    for weak in ("eleven char", "x" * 257):
+    least = PASSWORD_MIN_LENGTH
+    assert check_new_password("x" * least, "alice") == "x" * least
+    fullwidth = "\uff21" * least  # NFKC: as many times "A"
+    assert check_new_password(fullwidth, "alice") == "A" * least
+    for weak in ("x" * (least - 1), "x" * (PASSWORD_MAX_LENGTH + 1)):
         with pytest.raises(ValidationError):
             check_new_password(weak, "alice")
     with pytest.raises(ValidationError):

@@ -5,13 +5,26 @@ ones (`.knowledge/architecture/lekto-reasons-inbound.md`)."""
 import difflib
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
+from datetime import date
+from typing import Any, Self
 from uuid import UUID
 
+from pydantic import BaseModel
+
 from lekto.adapters.inbound.context import ApiContext
+from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.fields import FieldDefinition
 from lekto.core.domain.identifiers import IdentifierKind
-from lekto.core.domain.ids import ContactId, DocumentTypeId, FieldId, SpaceId, TagId, UserId
+from lekto.core.domain.ids import (
+    ContactId,
+    DocumentTypeId,
+    FieldId,
+    SpaceId,
+    TagId,
+    UserId,
+    short_id,
+)
 from lekto.core.domain.master_data import TagScope
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.sorting import sort_key
@@ -19,6 +32,7 @@ from lekto.core.domain.spaces import Space
 from lekto.core.domain.spaces import space_label as space_label
 from lekto.core.domain.users import SeenUser
 from lekto.core.domain.validation import name_key
+from lekto.core.ports.repository import DocumentFilter, each_tag
 
 SIMILAR = 3
 """Names an error suggests at most."""
@@ -45,7 +59,7 @@ class Names:
 
     @classmethod
     async def load(cls, context: ApiContext, user: Actor) -> Names:
-        master = context.master_data
+        master = context.services.master_data
         tags = await master.list_tags(user)
 
         def of(*scopes: TagScope) -> dict[UUID, str]:
@@ -64,13 +78,15 @@ class Names:
         """These names, and how the caller reads the spaces a document may go to: theirs
         (`space_label`), and every other person's personal space by that person's name (a
         hand-over)."""
-        people = {person.id: person.label for person in await context.users.list_users(user)}
+        people = {
+            person.id: person.label for person in await context.services.users.list_users(user)
+        }
         spaces: dict[UUID, str] = {
             space: people[holder]
-            for holder, space in (await context.users.personal_spaces(user)).items()
+            for holder, space in (await context.services.users.personal_spaces(user)).items()
             if holder in people
         }
-        theirs = await context.spaces.list_spaces(user)
+        theirs = await context.services.spaces.list_spaces(user)
         labels = await member_labels(context, user, theirs)
         spaces.update({space.id: space_label(space, labels) for space in theirs})
         return replace(self, spaces=spaces)
@@ -97,6 +113,28 @@ class Names:
 
     # --- name to id, for input
 
+    def narrowed(
+        self,
+        filter: DocumentFilter,
+        *,
+        contact: str | None,
+        document_type: str | None,
+        tags: Iterable[str] | None,
+        topics: Iterable[str] | None,
+    ) -> DocumentFilter:
+        """`filter` with those given in place of its own: the documents of the contact and the
+        type, with all of the tags and one of the topics."""
+        given: dict[str, Any] = {}
+        if contact is not None:
+            given["contacts"] = frozenset({self.find_contact(contact)})
+        if document_type is not None:
+            given["document_types"] = frozenset({self.find_document_type(document_type)})
+        if tags:
+            given["tags"] = each_tag(self.find_tag(tag) for tag in tags)
+        if topics:
+            given["topics"] = frozenset(self.find_topic(topic) for topic in topics)
+        return replace(filter, **given)
+
     def find_contact(self, name: str) -> ContactId:
         return ContactId(find("contact", name, self.contacts))
 
@@ -114,14 +152,61 @@ class Names:
         return self.fields[FieldId(find("field", name, by_name))]
 
 
+class NamedDocument(BaseModel):
+    """What the tools say of a document wherever they list some, with names for its ids."""
+
+    id: str
+    title: str
+    contact: str | None
+    document_type: str | None
+    document_date: date | None
+
+    @classmethod
+    def of(cls, document: Document, names: Names, **more: Any) -> Self:
+        """`more`: what the listing says beside it."""
+        return cls(
+            id=short_id(document.id),
+            title=document.title,
+            contact=names.contact(document.contact_id),
+            document_type=names.document_type(document.document_type_id),
+            document_date=document.document_date,
+            **more,
+        )
+
+
+class FiledDocument(NamedDocument):
+    """A document as lists and searches show it: with its lane, topic and tags."""
+
+    lane: str | None
+    topic: str | None
+    tags: list[str]
+
+    @classmethod
+    def of(cls, document: Document, names: Names, **more: Any) -> Self:
+        return super().of(
+            document,
+            names,
+            lane=None if document.lane is None else document.lane.value,
+            topic=names.topic(document.topic_id),
+            tags=names.tag_names(document.tag_ids),
+            **more,
+        )
+
+
 def find(kind: str, name: str, names: dict[UUID, str]) -> UUID:
     wanted = name_key(name)
     for id, existing in names.items():
         if name_key(existing) == wanted:
             return id
-    similar = similar_names(name, names.values())
+    raise unknown_name(kind, name, names.values())
+
+
+def unknown_name(kind: str, name: str, names: Iterable[str]) -> ValidationError:
+    """The error for a `kind` of thing no one of `names` is of the name `name`, with similar
+    ones."""
+    similar = similar_names(name, names)
     hint = f"; similar: {', '.join(similar)}" if similar else ""
-    raise ValidationError(f"no {kind} named {name!r}{hint}")
+    return ValidationError(f"no {kind} named {name!r}{hint}")
 
 
 def similar_names(name: str, names: Iterable[str]) -> list[str]:
@@ -147,9 +232,7 @@ def identifier_kind(name: str, what: str) -> IdentifierKind:
     try:
         return IdentifierKind(name.strip().lower())
     except ValueError:
-        alike = similar_names(name, [kind.value for kind in IdentifierKind])
-        hint = f"; similar: {', '.join(alike)}" if alike else ""
-        raise ValidationError(f"no kind of {what} named '{name}'{hint}") from None
+        raise unknown_name(f"kind of {what}", name, IdentifierKind) from None
 
 
 def person_label(person: SeenUser) -> str:
@@ -159,12 +242,14 @@ def person_label(person: SeenUser) -> str:
 
 async def people(context: ApiContext, user: Actor) -> dict[UserId, str]:
     """Every user by id as the tools name them in what happened (`person_label`)."""
-    return {person.id: person_label(person) for person in await context.users.list_users(user)}
+    return {
+        person.id: person_label(person) for person in await context.services.users.list_users(user)
+    }
 
 
 async def member_labels(
     context: ApiContext, user: Actor, spaces: Iterable[Space]
 ) -> dict[UserId, str]:
     """How the caller reads the members of `spaces`, by their ids."""
-    members = await context.spaces.members(user, list(spaces))
+    members = await context.services.spaces.members(user, list(spaces))
     return {id: person.label for id, person in members.items()}

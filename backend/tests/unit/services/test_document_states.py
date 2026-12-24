@@ -12,11 +12,12 @@ from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.resubmission import Resubmission
 from lekto.core.domain.retention import Retention, RetentionOrigin
 from lekto.core.domain.rights import Actor
-from lekto.core.domain.rules import Condition, ConditionField, Operator
+from lekto.core.domain.rules import ConditionField, Operator
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role
 from lekto.core.ports.repository import DocumentFilter
 from tests import builders
+from tests.conditions import all_, cond
 from tests.unit.services.support import World
 
 
@@ -41,10 +42,7 @@ async def test_the_list_finds_the_expired_and_resubmitted_documents_as_the_calle
     )
     resubmitted.resubmit(Resubmission(day=today, at=now, by=owner.id), now)
     hidden.hide(Hidden(at=now, by=owner.id))
-    async with world.uow() as uow:
-        for document in (expired, later, resubmitted, hidden):
-            await uow.documents.add(document)
-        await uow.commit()
+    await world.add(expired, later, resubmitted, hidden)
 
     async def found(user: Actor, filter: DocumentFilter, everyone: bool = False) -> set[object]:
         listed = await world.documents.query(user, filter, all_users=everyone)
@@ -63,9 +61,7 @@ async def test_the_list_finds_the_expired_and_resubmitted_documents_as_the_calle
     # An admin edits every space.
     assert await found(Actor(admin.id), DocumentFilter(resubmitted=True), True) == {resubmitted.id}
     # A condition on the resubmission sees it as the row "Status" does.
-    present: Group[FilterCondition] = Group(
-        mode="all", items=(Condition(field=ConditionField.RESUBMISSION, op=Operator.PRESENT),)
-    )
+    present: Group[FilterCondition] = all_(cond(ConditionField.RESUBMISSION, Operator.PRESENT))
     assert await found(mine, DocumentFilter(conditions=present)) == {resubmitted.id}
     assert await found(theirs, DocumentFilter(conditions=present)) == set()
     everyone = DocumentFilter(conditions=present)
@@ -85,9 +81,7 @@ async def test_today_is_the_day_in_the_zone_of_tz(world: World) -> None:
         until=date(2026, 10, 7), origin=RetentionOrigin.MANUAL, by=owner.id, at=builders.NOW
     )
     document.set_retention(until, builders.NOW)
-    async with world.uow() as uow:
-        await uow.documents.add(document)
-        await uow.commit()
+    await world.add(document)
     actor, expired = Actor(owner.id), DocumentFilter(expired=True)
     assert await world.documents.count(actor, expired) == 0
 
@@ -97,7 +91,6 @@ async def test_today_is_the_day_in_the_zone_of_tz(world: World) -> None:
     assert await world.documents.count(actor, expired) == 1
     with pytest.raises(ValidationError) as past:
         await world.documents.resubmit(actor, document.id, date(2026, 10, 6))
-    assert past.value.reason is not None
     assert past.value.reason.code is ReasonCode.RESUBMISSION_IN_PAST
     resubmitted = await world.documents.resubmit(actor, document.id, date(2026, 10, 7))
     assert resubmitted.resubmission is not None

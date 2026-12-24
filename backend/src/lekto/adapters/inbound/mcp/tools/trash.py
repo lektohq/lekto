@@ -2,7 +2,7 @@
 (`.knowledge/decisions/2026-11-01-mcp.md`, decision 3). Deleting for good and the documents held
 because their file lies in the trash stay in the web UI."""
 
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Annotated
 
 from mcp.server.mcpserver import Context
@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 
 from lekto.adapters.inbound.context import ApiContext
 from lekto.adapters.inbound.limits import listed
-from lekto.adapters.inbound.mcp.names import Names
+from lekto.adapters.inbound.mcp.names import NamedDocument, Names
 from lekto.adapters.inbound.mcp.output import compact
 from lekto.adapters.inbound.mcp.registry import Tools, principal_of
 from lekto.adapters.inbound.mcp.tools.listing import LIST_MAX, LIST_SIZE
@@ -28,14 +28,11 @@ class IntoOut(BaseModel):
     title: str
 
 
-class TrashItem(BaseModel):
-    id: str
-    title: str
-    contact: str | None
-    document_type: str | None
-    document_date: date | None
+class TrashItem(NamedDocument):
     reason: TrashReason
-    into: list[IntoOut] = []  # merged or split: the documents it went into the caller reads
+    into: list[IntoOut] = Field(
+        default_factory=list
+    )  # merged or split: the documents it went into the caller reads
     trashed_at: datetime
     purge_at: datetime  # when Lekto deletes it for good
 
@@ -67,7 +64,7 @@ def span(kept: timedelta) -> str:
 
 
 def add_trash_tools(tools: Tools, context: ApiContext) -> None:
-    kept = context.trash.kept
+    kept = context.services.trash.kept
 
     @tools.delete(
         "documents_delete",
@@ -77,12 +74,12 @@ def add_trash_tools(tools: Tools, context: ApiContext) -> None:
     )
     async def documents_delete(ctx: Context, id: str) -> str:
         user = principal_of(ctx).actor
-        document = await context.documents.resolve(user, id)
-        await context.documents.delete(user, document)
-        trash = (await context.documents.view(user, document)).document.trash
+        document = await context.services.documents.resolve(user, id)
+        await context.services.documents.delete(user, document)
+        trash = (await context.services.documents.view(user, document)).document.trash
         assert trash is not None  # just laid there
         return compact(
-            DeletedOut(id=short_id(document), trashed_at=trash.at, purge_at=trash.at + kept)
+            DeletedOut(id=short_id(document), trashed_at=trash.at, purge_at=trash.purged_at(kept))
         )
 
     @tools.read(
@@ -100,7 +97,7 @@ def add_trash_tools(tools: Tools, context: ApiContext) -> None:
     ) -> str:
         user = principal_of(ctx).actor
         names = await Names.load(context, user)
-        page = await context.trash.query(user, offset=offset, limit=limit)
+        page = await context.services.trash.query(user, offset=offset, limit=limit)
         items = [_item(view, kept, names) for view in page.items]
         following = offset + limit if page.next is not None else None
         return compact(TrashOut(items=items, next_offset=following))
@@ -115,7 +112,9 @@ def add_trash_tools(tools: Tools, context: ApiContext) -> None:
     )
     async def documents_restore(ctx: Context, id: str) -> str:
         user = principal_of(ctx).actor
-        view = await context.trash.restore(user, await context.documents.resolve(user, id))
+        view = await context.services.trash.restore(
+            user, await context.services.documents.resolve(user, id)
+        )
         document = view.document
         return compact(
             RestoredOut(
@@ -129,14 +128,11 @@ def add_trash_tools(tools: Tools, context: ApiContext) -> None:
 def _item(view: DocumentView, kept: timedelta, names: Names) -> TrashItem:
     document, trash = view.document, view.document.trash
     assert trash is not None  # it lies in the trash
-    return TrashItem(
-        id=short_id(document.id),
-        title=document.title,
-        contact=names.contact(document.contact_id),
-        document_type=names.document_type(document.document_type_id),
-        document_date=document.document_date,
+    return TrashItem.of(
+        document,
+        names,
         reason=trash.reason,
         into=[IntoOut(id=short_id(id), title=title) for id, title in view.into.items()],
         trashed_at=trash.at,
-        purge_at=trash.at + kept,
+        purge_at=trash.purged_at(kept),
     )

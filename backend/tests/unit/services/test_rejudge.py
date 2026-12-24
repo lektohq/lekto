@@ -7,33 +7,35 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services-judgin
 
 import json
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import date, timedelta
 
 import pytest
 
-from lekto.adapters.outbound.memory.unit_of_work import MemoryContactRepository
-from lekto.core.domain.classification import CONTACT, FieldCheck, checks_to_json
+from lekto.adapters.outbound.memory.facts import MemoryDocumentFactRepository
+from lekto.adapters.outbound.memory.master_data import MemoryContactRepository
+from lekto.core.domain.classification import CONTACT, FieldCheck
 from lekto.core.domain.classification import DOCUMENT_TYPE as TYPE
-from lekto.core.domain.document_facts import rejected
+from lekto.core.domain.document_facts import DocumentFact, rejected
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource, Key
 from lekto.core.domain.ids import DocumentId, new_id
 from lekto.core.domain.jobs import JobStatus
-from lekto.core.domain.master_data import Contact
 from lekto.core.domain.pipeline import REJUDGE, Lane, Node, NodeResult, Outcome, ProcessingStatus
-from lekto.core.domain.reasons import Reason, ReasonCode, because
+from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor
-from lekto.core.domain.rules import AskWebhook, Trigger
+from lekto.core.domain.rules import AskWebhook
 from lekto.core.domain.users import Role, User
 from lekto.core.services._rejudge import REJUDGE_JOB, RejudgeJob
 from lekto.core.services.master_data import replace_learned_identifiers
 from lekto.core.services.pipeline import PipelineService
 from lekto.core.services.profiles import ContactNumber, ProfileChanges, ProfileService
-from tests.builders import NOW, incoming, queued_jobs
+from tests import builders
+from tests.builders import NOW, checked, incoming
+from tests.conditions import IS_API, definition
 from tests.unit.domain.facts_support import fact
 from tests.unit.services.flows import answer_task, arrive, run_due, sent_to
-from tests.unit.services.rules_support import add_tags, channel_api, definition, rule_world
+from tests.unit.services.rules_support import INGEST, add_tags, rule_world
 from tests.unit.services.support import World
 
 
@@ -52,15 +54,10 @@ class Proposes:
         name = document.original_filename
         self.runs[name] += 1
         checks = [new(field, proposed) for field, proposed in self.names[name].items()]
-        reasons: tuple[Reason, ...] = (
-            (because(ReasonCode.NOTHING_RECOGNISED),) if name in self.red else checks[0].reasons
-        )
-        return NodeResult(
-            outcome=Outcome.FAILED if name in self.red else Outcome.UNCERTAIN,
-            reasons=reasons,
-            model_version="fake-llm 1",
-            output={"fields": checks_to_json(checks)},
-        )
+        if name not in self.red:
+            return checked(*checks)
+        nothing = (because(ReasonCode.NOTHING_RECOGNISED),)
+        return checked(*checks, outcome=Outcome.FAILED, reasons=nothing)
 
 
 class Sure:
@@ -71,7 +68,7 @@ class Sure:
 
     async def run(self, document: Document) -> NodeResult:
         self.runs[document.original_filename] += 1
-        return NodeResult(outcome=Outcome.OK, model_version="fake-llm 1", output={"fields": []})
+        return checked()
 
 
 def new(field: str, name: str) -> FieldCheck:
@@ -113,7 +110,7 @@ async def received(
 
 async def queued(world: World) -> list[RejudgeJob]:
     """The jobs that wait to judge again, as they read their payloads."""
-    jobs = await queued_jobs(world.uow, REJUDGE_JOB, now=world.clock.now())
+    jobs = world.jobs_of(REJUDGE_JOB, status=JobStatus.QUEUED)
     return [RejudgeJob.from_json(job.payload) for job in jobs]
 
 
@@ -154,7 +151,7 @@ async def test_making_a_contact_judges_again_the_documents_that_proposed_its_nam
         "saved.pdf": 1,
         "type.pdf": 1,
     }
-    (job,) = [job for job in world.database.jobs.values() if job.kind == REJUDGE_JOB]
+    (job,) = world.jobs_of(REJUDGE_JOB)
     assert job.result == {"judged_again": 2}
     # A later alias judges again only what proposed it: the spared one stays its reviewer's.
     await world.master_data.change_contact(Actor(admin.id), made.id, aliases=["MVB"])
@@ -167,10 +164,8 @@ async def test_a_new_name_or_alias_of_a_contact_judges_again(world: World) -> No
         {"alias.pdf": {CONTACT: "Muster Verkehr"}, "renamed.pdf": {CONTACT: "Muster Netz"}}
     )
     admin, pipeline, _ = await received(world, judge)
-    contact = Contact.create(name="Muster Werke", now=NOW)
-    async with world.uow() as uow:
-        await uow.contacts.add(contact)
-        await uow.commit()
+    contact = builders.contact("Muster Werke")
+    await world.add(contact)
     # Only another spelling: nothing new to know, no job.
     await world.master_data.change_contact(Actor(admin.id), contact.id, name="muster werke")
     assert await queued(world) == []
@@ -216,10 +211,8 @@ async def test_a_name_learned_on_confirming_judges_the_others_again(
     # The alias as the contact keeps it, on one line, is what the others are judged against.
     judge = Proposes({"confirmed.pdf": {CONTACT: read}, "waiting.pdf": {CONTACT: read}})
     admin, pipeline, documents = await received(world, judge)
-    contact = Contact.create(name="Muster Verkehrsbetriebe", now=NOW)
-    async with world.uow() as uow:
-        await uow.contacts.add(contact)
-        await uow.commit()
+    contact = builders.contact("Muster Verkehrsbetriebe")
+    await world.add(contact)
     await pipeline.confirm(
         Actor(admin.id), documents["confirmed.pdf"].id, DocumentChanges(contact_id=contact.id)
     )
@@ -244,10 +237,10 @@ async def test_judging_again_keeps_the_answers_of_a_rule_s_webhook(world: World)
         owner,
         definition(
             "Paid",
-            channel_api(),
+            IS_API,
             AskWebhook("flow", hook.webhook.id),
             add_tags(tag.id),
-            triggers=(Trigger.INGEST,),
+            triggers=INGEST,
         ),
     )
     judge = Proposes({"a.pdf": {CONTACT: "Muster Verkehrsbetriebe"}})
@@ -261,12 +254,12 @@ async def test_judging_again_keeps_the_answers_of_a_rule_s_webhook(world: World)
     await run_due(world, pipeline)
     assert judge.runs == {"a.pdf": 2}
     assert len(sent_to(world, url)) == 1
-    stored = await r.stored(document)
+    stored = await r.world.reload(document)
     assert stored.processing.status is ProcessingStatus.REVIEW and tag.id in stored.tag_ids
     await pipeline.confirm(Actor(owner.id), document.id, DocumentChanges(contact_id=made.id))
     await run_due(world, pipeline)
     assert len(sent_to(world, url)) == 1
-    stored = await r.stored(document)
+    stored = await r.world.reload(document)
     assert stored.lane is Lane.GREEN and tag.id in stored.tag_ids
 
 
@@ -279,7 +272,7 @@ async def test_a_contact_or_type_gone_meanwhile_judges_nothing(world: World) -> 
     await world.master_data.delete_document_type(Actor(admin.id), kind.id)
     await world.drain(pipeline)
     assert judge.runs == {"a.pdf": 1}
-    results = [job.result for job in world.database.jobs.values() if job.kind == REJUDGE_JOB]
+    results = [job.result for job in world.jobs_of(REJUDGE_JOB)]
     assert results == [{"judged_again": 0}, {"judged_again": 0}]
 
 
@@ -295,7 +288,7 @@ async def test_a_name_taken_away_meanwhile_judges_nothing(world: World) -> None:
     assert [job.names for job in await queued(world)] == [("Muster Verkehr",)]
     await world.drain(pipeline)
     assert judge.runs == {"alias.pdf": 1}
-    results = [job.result for job in world.database.jobs.values() if job.kind == REJUDGE_JOB]
+    results = [job.result for job in world.jobs_of(REJUDGE_JOB)]
     assert results[-1] == {"judged_again": 0}
 
 
@@ -304,7 +297,7 @@ async def test_a_job_that_cannot_be_read_fails_at_once(world: World) -> None:
         await uow.jobs.enqueue(REJUDGE_JOB, {"field": CONTACT}, run_at=world.clock.now())
         await uow.commit()
     await world.drain()
-    (job,) = [job for job in world.database.jobs.values() if job.kind == REJUDGE_JOB]
+    (job,) = world.jobs_of(REJUDGE_JOB)
     assert job.status is JobStatus.FAILED
     assert job.last_error is not None and job.last_error.startswith("invalid payload")
 
@@ -321,7 +314,7 @@ async def test_an_attempt_that_fails_runs_again_later(
 
     monkeypatch.setattr(MemoryContactRepository, "find", gone)
     await world.drain(pipeline)
-    (job,) = [job for job in world.database.jobs.values() if job.kind == REJUDGE_JOB]
+    (job,) = world.jobs_of(REJUDGE_JOB)
     assert job.status is JobStatus.QUEUED and job.run_at > world.clock.now()
     assert job.last_error is not None and "OSError" in job.last_error
     monkeypatch.undo()
@@ -342,16 +335,19 @@ async def test_a_document_that_is_processed_meanwhile_is_left_alone(
     contact = await world.master_data.create_contact(Actor(admin.id), "Muster Bank")
     await world.drain(pipeline)
     document = documents["number.pdf"]
-    listed = pipeline._showing
+    read = MemoryDocumentFactRepository.of_documents
 
-    async def reprocessed(page: list[Document], held: list[Identifier]) -> set[DocumentId]:
+    async def reprocessed(
+        self: MemoryDocumentFactRepository, ids: Sequence[DocumentId]
+    ) -> dict[DocumentId, list[DocumentFact]]:
+        monkeypatch.setattr(MemoryDocumentFactRepository, "of_documents", read)
         await pipeline.reprocess_from(Actor(admin.id), document.id, Node.JUDGE)
-        return await listed(page, held)
+        return await read(self, ids)
 
-    monkeypatch.setattr(pipeline, "_showing", reprocessed)
     await world.master_data.add_identifier(Actor(admin.id), contact.id, Identifier(*NUMBER))
+    monkeypatch.setattr(MemoryDocumentFactRepository, "of_documents", reprocessed)
     await world.drain(pipeline)
-    results = [job.result for job in world.database.jobs.values() if job.kind == REJUDGE_JOB]
+    results = [job.result for job in world.jobs_of(REJUDGE_JOB)]
     assert results[-1] == {"judged_again": 0}
     assert judge.runs == {"number.pdf": 2}  # the person's run only
     log = await world.documents.processing_log(Actor(admin.id), document.id)
@@ -364,16 +360,12 @@ async def test_only_an_open_check_of_the_judge_is_judged_again(world: World) -> 
     fields = Proposes({"a.pdf": {CONTACT: "Muster Werke"}})
     admin = await world.user(role=Role.ADMIN)
     pipeline = world.pipeline({Node.JUDGE: judge, Node.FIELDS: fields})
-    document = await pipeline.receive(
-        Actor(admin.id), incoming(b"%PDF-1.7\n%%EOF\n"), filename="a.pdf"
-    )
-    await world.drain(pipeline)
-    stored = await world.documents.get(Actor(admin.id), document.id)
+    stored = await world.arrive(admin, pipeline=pipeline)
     assert stored.processing.status is ProcessingStatus.REVIEW
     await world.master_data.create_contact(Actor(admin.id), "Muster Werke")
     await world.drain(pipeline)
     assert judge.runs == {"a.pdf": 1}
-    results = [job.result for job in world.database.jobs.values() if job.kind == REJUDGE_JOB]
+    results = [job.result for job in world.jobs_of(REJUDGE_JOB)]
     assert results == [{"judged_again": 0}]
 
 
@@ -449,7 +441,7 @@ async def test_an_identifier_given_to_a_contact_judges_again_what_shows_it(
         "type-only.pdf": 1,
         "saved.pdf": 1,
     }
-    results = [job.result for job in world.database.jobs.values() if job.kind == REJUDGE_JOB]
+    results = [job.result for job in world.jobs_of(REJUDGE_JOB)]
     assert results[-1] == {"judged_again": 2}
     # Attached again it counted already: nothing is judged again.
     await world.master_data.add_identifier(Actor(admin.id), contact.id, Identifier(*NUMBER))

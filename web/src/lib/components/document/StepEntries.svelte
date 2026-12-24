@@ -7,14 +7,15 @@
 	import StepDetails, { type DetailContext } from '#lib/components/document/StepDetails.svelte';
 	import TokenInfo from '#lib/components/document/TokenInfo.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import { formatDuration } from '#lib/duration.ts';
+	import { formatMs } from '#lib/duration.ts';
 	import { formatTime } from '#lib/i18n.ts';
 	import type { Lookup } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { labelled, reasonsText } from '#lib/reasons.ts';
 	import { lastOf } from '#lib/runs.ts';
 	import { separationOf } from '#lib/separation.ts';
-	import { object, person } from '#lib/signals.ts';
+	import { object } from '#lib/json.ts';
+	import { person } from '#lib/signals.ts';
 	import { drawsDetails, drawsFacts } from '#lib/step-details.ts';
 	import { actorOf, confirmationOf } from '#lib/step-summary.ts';
 	import type { Step } from '#lib/steps.ts';
@@ -121,7 +122,7 @@
 				<dl class="grid grid-cols-1 gap-x-3 gap-y-0.5 @sm:grid-cols-[auto_minmax(0,1fr)]">
 					<dt class="text-muted-foreground">{m.log_outcome()}</dt>
 					<dd class="whitespace-nowrap">
-						{outcomeLabel[entry.outcome]()} · {formatDuration(entry.duration_ms / 1000)}
+						{outcomeLabel[entry.outcome]()} · {formatMs(entry.duration_ms)}
 					</dd>
 					{#if settled}
 						<dt class="text-muted-foreground">{m.run_overruled()}</dt>

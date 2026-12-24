@@ -2,15 +2,15 @@
 (`.knowledge/decisions/2026-11-01-mcp.md`). The tools do not move documents: where one belongs is
 decided in the web UI (decision 3)."""
 
-from datetime import date, datetime
-from typing import Annotated, Any, Literal
+from datetime import datetime
+from typing import Annotated, Any
 
 from mcp.server.mcpserver import Context
 from pydantic import BaseModel, Field
 from pydantic import ValidationError as PydanticValidationError
 
 from lekto.adapters.inbound.context import ApiContext
-from lekto.adapters.inbound.mcp.names import FORMER_ACCOUNT, Names
+from lekto.adapters.inbound.mcp.names import FORMER_ACCOUNT, NamedDocument, Names
 from lekto.adapters.inbound.mcp.names import people as names_of_people
 from lekto.adapters.inbound.mcp.output import compact
 from lekto.adapters.inbound.mcp.registry import Tools, principal_of
@@ -33,8 +33,6 @@ INBOX_SIZE = 20
 """Documents one page of the inbox returns unless the client asks for more."""
 INBOX_MAX = 50
 
-type TabName = Literal["new", "review", "intervene", "processing", "done"]
-
 
 class DoneOut(BaseModel):
     how: str
@@ -48,13 +46,8 @@ class ReviewOut(BaseModel):
     by_resubmission: bool | None = None  # its rule counts from the resubmission: later ends it
 
 
-class InboxItemOut(BaseModel):
-    id: str
-    title: str
+class InboxItemOut(NamedDocument):
     tab: str
-    contact: str | None
-    document_type: str | None
-    document_date: date | None
     open: list[OpenOut]
     reviews: list[ReviewOut]
     done: DoneOut | None
@@ -79,21 +72,21 @@ def add_inbox_tools(tools: Tools, context: ApiContext) -> None:
     )
     async def inbox_list(
         ctx: Context,
-        tab: TabName | None = None,
+        tab: InboxTab | None = None,
         limit: Annotated[int, Field(ge=1, le=INBOX_MAX)] = INBOX_SIZE,
         after: Annotated[str | None, Field(description="next_after of the page before.")] = None,
     ) -> str:
         user = principal_of(ctx).actor
         names = await Names.load(context, user)
-        position = None if after is None else await context.documents.resolve(user, after)
-        items = await context.inbox.items(
+        position = None if after is None else await context.services.documents.resolve(user, after)
+        items = await context.services.inbox.items(
             user,
-            tab=None if tab is None else InboxTab(tab),
+            tab=tab,
             after=position,
             limit=limit,
         )
-        summary = await context.inbox.summary(user)
-        by_resubmission = await context.documents.rules_by_resubmission(
+        summary = await context.services.inbox.summary(user)
+        by_resubmission = await context.services.documents.rules_by_resubmission(
             item.document for item in items
         )
         if any(suggests_space(item.open) for item in items):
@@ -103,13 +96,10 @@ def add_inbox_tools(tools: Tools, context: ApiContext) -> None:
             InboxOut(
                 counts={tab.value: count for tab, count in summary.counts.items()},
                 items=[
-                    InboxItemOut(
-                        id=short_id(item.document.id),
-                        title=item.document.title,
+                    InboxItemOut.of(
+                        item.document,
+                        names,
                         tab=item.state.tab.value,
-                        contact=names.contact(item.document.contact_id),
-                        document_type=names.document_type(item.document.document_type_id),
-                        document_date=item.document.document_date,
                         open=[open_out(node, names) for node in item.open],
                         reviews=[
                             ReviewOut(
@@ -160,18 +150,18 @@ def add_inbox_tools(tools: Tools, context: ApiContext) -> None:
         principal = principal_of(ctx)
         user = principal.actor
         names = await Names.load(context, user)
-        document = await context.documents.resolve(user, id)
+        document = await context.services.documents.resolve(user, id)
         try:
             given = ChangesIn.model_validate(changes or {})
         except PydanticValidationError as error:
             raise ValidationError(f"changes: {_first(error)}") from None
-        review = await context.documents.review(user, document)
+        review = await context.services.documents.review(user, document)
         if any(check.field == SPACE for node in review.open for check in node.fields):
             raise ValidationError(
                 "where the document belongs is open: the person decides it in the web UI"
             )
         before = review.document
-        view = await context.pipeline.confirm(
+        view = await context.services.pipeline.confirm(
             user,
             document,
             changes_of(given, names),
@@ -192,11 +182,11 @@ def add_inbox_tools(tools: Tools, context: ApiContext) -> None:
     )
     async def inbox_mark_seen(ctx: Context, id: str, seen: bool = True) -> str:
         principal = principal_of(ctx)
-        document = await context.documents.resolve(principal.actor, id)
+        document = await context.services.documents.resolve(principal.actor, id)
         if seen:
-            await context.inbox.mark_seen(principal.actor, document, via=principal.via)
+            await context.services.inbox.mark_seen(principal.actor, document, via=principal.via)
         else:
-            await context.inbox.mark_unseen(principal.actor, document)
+            await context.services.inbox.mark_unseen(principal.actor, document)
         return compact(UpdateOut(id=short_id(document)))
 
 

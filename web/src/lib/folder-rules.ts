@@ -15,7 +15,6 @@ import {
 	type FolderOperator
 } from '#lib/folder-fields.ts';
 import {
-	completeBy,
 	conditionTree,
 	dryRunHead,
 	headBody,
@@ -151,9 +150,6 @@ function headOf(form: FolderRuleForm): IntakeHead {
 export function folderRulePlaces(form: FolderRuleForm): Places {
 	return intakeRulePlaces(form, 'folder');
 }
-
-/** Whether the form can be saved. */
-export const complete = completeBy(validate);
 
 function body(form: FolderRuleForm) {
 	const sent = headBody(form, headOf(form), conditionToApi);

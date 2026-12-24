@@ -18,7 +18,7 @@ from lekto.adapters.inbound.rest.schemas.intake import (
     minutes,
     status_head,
 )
-from lekto.adapters.inbound.schemas import DocumentRefOut, ReasonOut, RequestBody
+from lekto.adapters.inbound.schemas import DocumentRefOut, ReasonOut, RequestBody, maybe
 from lekto.core.domain.changes import UNSET
 from lekto.core.domain.folder_intake import KEPT_RECORDS, FileAfter, FileType, FolderOutcome
 from lekto.core.domain.intake import Fallback
@@ -164,9 +164,7 @@ class IntakeFolderOut(BaseModel):
             interval_minutes=minutes(folder.interval),
             fallback=folder.fallback,
             fallback_user_id=folder.fallback_user_id,
-            fallback_reason=(
-                None if folder.fallback_reason is None else ReasonOut.of(folder.fallback_reason)
-            ),
+            fallback_reason=(maybe(ReasonOut.of, folder.fallback_reason)),
             after=folder.after,
             move_to=folder.move_to,
             failed_to=folder.failed_to,
@@ -176,9 +174,7 @@ class IntakeFolderOut(BaseModel):
                 files=status.files,
                 documents=status.documents,
                 file_failed_at=status.file_failed_at,
-                file_failed=(
-                    None if status.file_failed is None else ReasonOut.of(status.file_failed)
-                ),
+                file_failed=(maybe(ReasonOut.of, status.file_failed)),
             ),
             created_at=folder.created_at,
             updated_at=folder.updated_at,
@@ -291,20 +287,20 @@ class FolderFileOut(BaseModel):
             modified_at=record.modified_at,
             file_type=record.file_type,
             outcome=record.outcome,
-            reason=None if record.reason is None else ReasonOut.of(record.reason),
+            reason=maybe(ReasonOut.of, record.reason),
             rule=record.rule,
             rule_id=record.rule_id,
             read_at=record.read_at,
             decided_at=record.decided_at,
             later=record.later,
-            document=None if view.document is None else DocumentRefOut.of(view.document),
+            document=maybe(DocumentRefOut.of, view.document),
             document_hidden=view.hidden,
             after=record.after,
             moved_to=record.moved_to,
             gone_at=record.gone_at,
             waiting=record.waiting,
             leaving=record.leaving,
-            next_rule=None if view.next_rule is None else IntakeRuleRefOut.of(view.next_rule),
+            next_rule=maybe(IntakeRuleRefOut.of, view.next_rule),
         )
 
 

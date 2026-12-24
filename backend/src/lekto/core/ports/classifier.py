@@ -8,6 +8,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Protocol
 
+from lekto.core.domain.classifier import ClassCounts
 from lekto.core.domain.ids import ContactId, DocumentTypeId, TagId
 from lekto.core.domain.json_value import JsonObject
 
@@ -31,7 +32,8 @@ class TrainingExample:
 @dataclass(frozen=True)
 class TrainedModel:
     data: bytes
-    summary: JsonObject  # what it learned: classes per target, size; for the status
+    classes: ClassCounts
+    size: JsonObject = field(default_factory=dict)  # `ModelSummary.size`
 
 
 @dataclass(frozen=True)
@@ -73,8 +75,9 @@ class Classifier(Protocol):
         ...
 
     async def train(self, examples: Sequence[TrainingExample]) -> TrainedModel:
-        """A model of the examples. A class needs at least two examples (and a tag two
-        documents without it); a target with fewer than two classes is not learned."""
+        """A model of the examples. A class needs at least `MIN_EXAMPLES` (and a tag as many
+        documents without it); a target with fewer than `MIN_CLASSES` classes is not
+        learned."""
         ...
 
     async def predict(self, model: bytes, text: str) -> Prediction: ...

@@ -16,7 +16,7 @@ import pytest
 
 from lekto.core.domain.appearance import ContactLogo, FailedLogoFetch, LogoSource
 from lekto.core.domain.bulk import BulkAction, BulkKind, BulkOperation
-from lekto.core.domain.classifier import ClassifierModel
+from lekto.core.domain.classifier import Accuracy, ClassCounts, ClassifierModel, ModelSummary
 from lekto.core.domain.configuration import ConfigurationView, Setting, SettingValue
 from lekto.core.domain.date_trigger import DateBase, DateRun, DateTrigger
 from lekto.core.domain.dates import UTC_ZONE
@@ -36,7 +36,6 @@ from lekto.core.domain.errors import (
     ValidationError,
 )
 from lekto.core.domain.fields import FieldDefinition, FieldType, Money, Url
-from lekto.core.domain.folder_intake import FolderOrigin
 from lekto.core.domain.hiding import Hidden
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource
 from lekto.core.domain.identity import LoginMethod, Session
@@ -45,10 +44,8 @@ from lekto.core.domain.ids import (
     ContactId,
     DocumentId,
     FieldId,
-    FolderRecordId,
     IntakeFolderId,
     MailboxId,
-    MailRecordId,
     RuleId,
     SpaceId,
     TagId,
@@ -56,7 +53,7 @@ from lekto.core.domain.ids import (
     new_id,
     short_id,
 )
-from lekto.core.domain.mail_intake import MailOrigin, OriginRole
+from lekto.core.domain.mail_intake import MailOrigin
 from lekto.core.domain.mail_message import Address
 from lekto.core.domain.mail_traits import FlagColor, Importance, MailMarks
 from lekto.core.domain.master_data import Assignment, Contact, DocumentType, Tag, TagScope
@@ -113,6 +110,7 @@ from lekto.core.ports.repository import (
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from tests import builders
 from tests.builders import EARLY, FAILED, LATE, NOW, OK, UNCERTAIN, WEST, ZONE
+from tests.conditions import all_, cond
 from tests.contracts import document_queries
 from tests.contracts.document_queries import EVERY, IDS, LIBRARY, names, store_library
 
@@ -125,6 +123,14 @@ async def seed(
             await uow.users.add(user)
         for space in spaces:
             await uow.spaces.add(space)
+        await uow.commit()
+
+
+async def store_documents(uow_factory: UnitOfWorkFactory, *documents: Document) -> None:
+    """Stored directly, in the order given."""
+    async with uow_factory() as uow:
+        for document in documents:
+            await uow.documents.add(document)
         await uow.commit()
 
 
@@ -190,29 +196,14 @@ async def _member_no_user(uow: UnitOfWork, owner: User, space: Space, document: 
 async def _relation_to_no_document(
     uow: UnitOfWork, owner: User, space: Space, document: Document
 ) -> None:
-    relation = Relation(
-        newer=document.id,
-        older=DocumentId(new_id()),
-        origin=RelationOrigin.LEKTO,
-        state=RelationState.SUGGESTED,
-        evidence={},
-        created_at=NOW,
-    )
+    relation = builders.relation(document, DocumentId(new_id()))
     await uow.document_relations.put(relation)
 
 
 async def _log_of_no_document(
     uow: UnitOfWork, owner: User, space: Space, document: Document
 ) -> None:
-    entry = NodeRun(
-        document_id=DocumentId(new_id()),
-        node=Node.RECEIVE,
-        run=1,
-        result=OK,
-        pipeline_version="0.1.0",
-        started_at=NOW,
-        duration=timedelta(0),
-    )
+    entry = builders.node_run(DocumentId(new_id()), Node.RECEIVE, OK)
     await uow.processing_log.append(entry)
 
 
@@ -230,9 +221,7 @@ _DANGLING: dict[str, Dangling] = {
 _RULE_DEFINITION = RuleDefinition(
     name="Tag API uploads",
     priority=100,
-    conditions=Group(
-        mode="all", items=(Condition(field=ConditionField.CHANNEL, op=Operator.IS, value="api"),)
-    ),
+    conditions=all_(cond(ConditionField.CHANNEL, Operator.IS, "api")),
     actions=(AddTags(frozenset({TagId(new_id())})),),
 )
 
@@ -652,8 +641,8 @@ class UnitOfWorkContract:
         """Not only ASCII: "Ärzte" and "ärzte" are the same name, as are "Straße" and "STRASSE"."""
         await seed(uow_factory, builders.user("Jürgen"))
         async with uow_factory() as uow:
-            await uow.tags.add(Tag.create(name="Ärzte", now=NOW))
-            await uow.contacts.add(Contact.create(name="Straße", now=NOW))
+            await uow.tags.add(builders.tag("Ärzte"))
+            await uow.contacts.add(builders.contact("Straße"))
             await uow.commit()
         async with uow_factory() as uow:
             found = await uow.users.find_by_username("JÜRGEN")
@@ -664,8 +653,8 @@ class UnitOfWorkContract:
             assert contact is not None and contact.name == "Straße"
         duplicates: list[User | Tag | Contact] = [
             builders.user("jürgen"),
-            Tag.create(name="ÄRZTE", now=NOW),
-            Contact.create(name="strasse", now=NOW),
+            builders.tag("ÄRZTE"),
+            builders.contact("strasse"),
         ]
         for duplicate in duplicates:
             with pytest.raises(ConflictError):
@@ -698,7 +687,7 @@ class UnitOfWorkContract:
         users = [builders.user() for _ in range(3)]
         await seed(uow_factory, *users)
         async with uow_factory() as uow:
-            assert {user.id for user in await uow.users.list_all()} >= {u.id for u in users}
+            assert {user.id for user in await uow.users.list_all()} == {u.id for u in users}
 
     # --- spaces --------------------------------------------------------------------------------
 
@@ -761,7 +750,7 @@ class UnitOfWorkContract:
             assert accessible == {bob_personal.id, shared.id}
             assert await uow.spaces.list_accessible(carol.id) == []
             every = {space.id for space in await uow.spaces.list_all()}
-            assert every >= {alice_personal.id, bob_personal.id, shared.id}
+            assert every == {alice_personal.id, bob_personal.id, shared.id}
 
     async def test_a_space_goes_with_its_members_and_rules(
         self, uow_factory: UnitOfWorkFactory
@@ -790,9 +779,9 @@ class UnitOfWorkContract:
     # --- master data ----------------------------------------------------------------------------
 
     async def test_master_data_round_trip_and_names(self, uow_factory: UnitOfWorkFactory) -> None:
-        contact = Contact.create(name="Stadtwerke", now=NOW)
-        document_type = DocumentType.create(name="Invoice", now=NOW)
-        tag = Tag.create(name="Tax 2026", now=NOW)
+        contact = builders.contact("Stadtwerke")
+        document_type = builders.document_type("Invoice")
+        tag = builders.tag("Tax 2026")
         async with uow_factory() as uow:
             await uow.contacts.add(contact)
             await uow.document_types.add(document_type)
@@ -804,9 +793,9 @@ class UnitOfWorkContract:
             assert await uow.tags.find_by_name("TAX 2026") == tag
             assert await uow.contacts.find_by_name("Unknown") is None
             # The same name in another kind is fine; in the same kind it is a conflict.
-            await uow.tags.add(Tag.create(name="Stadtwerke", now=NOW))
+            await uow.tags.add(builders.tag("Stadtwerke"))
             with pytest.raises(ConflictError):
-                await uow.contacts.add(Contact.create(name="stadtwerke", now=NOW))
+                await uow.contacts.add(builders.contact("stadtwerke"))
                 await uow.commit()
 
     async def test_proposals_keep_their_documents_one_per_kind_and_name(
@@ -883,12 +872,10 @@ class UnitOfWorkContract:
     async def test_tags_keep_scope_parent_assignment_and_display(
         self, uow_factory: UnitOfWorkFactory
     ) -> None:
-        top = Tag.create(name="Insurance", now=NOW)
-        child = Tag.create(
-            name="Health", now=NOW, parent_id=top.id, assignment=Assignment.MANUAL, shown=False
-        )
-        group = Tag.create(name="Insurance", now=NOW, scope=TagScope.CONTACT)
-        type_group = Tag.create(name="Bills", now=NOW, scope=TagScope.DOCUMENT_TYPE, shown=True)
+        top = builders.tag("Insurance")
+        child = builders.tag("Health", assignment=Assignment.MANUAL, shown=False, parent=top)
+        group = builders.tag("Insurance", scope=TagScope.CONTACT)
+        type_group = builders.tag("Bills", scope=TagScope.DOCUMENT_TYPE, shown=True)
         async with uow_factory() as uow:
             for item in (top, child, group, type_group):
                 await uow.tags.add(item)
@@ -921,19 +908,19 @@ class UnitOfWorkContract:
         # Names are unique per scope.
         with pytest.raises(ConflictError):
             async with uow_factory() as uow:
-                await uow.tags.add(Tag.create(name="insurance", now=NOW, scope=TagScope.CONTACT))
+                await uow.tags.add(builders.tag("insurance", scope=TagScope.CONTACT))
                 await uow.commit()
 
     async def test_master_data_keeps_icons_colours_and_logos(
         self, uow_factory: UnitOfWorkFactory
     ) -> None:
-        tag = Tag.create(name="Health", now=NOW, icon="heart-pulse", color="pink")
-        own = Tag.create(name="Car", now=NOW, scope=TagScope.TOPIC, icon="car", color="#b45309")
-        plain = Tag.create(name="Plain", now=NOW)
-        kind = DocumentType.create(name="Invoice", now=NOW, icon="receipt-euro")
-        uploaded = Contact.create(name="Nord", now=NOW)
+        tag = builders.tag("Health", icon="heart-pulse", color="pink")
+        own = builders.tag("Car", scope=TagScope.TOPIC, icon="car", color="#b45309")
+        plain = builders.tag("Plain")
+        kind = builders.document_type("Invoice", icon="receipt-euro")
+        uploaded = builders.contact("Nord")
         uploaded.set_logo(ContactLogo(source=LogoSource.UPLOADED, stored_at=NOW))
-        failed = Contact.create(name="Süd", now=NOW)
+        failed = builders.contact("Süd")
         failed.note_failed_fetch(["sued.example", "sued-ag.example"], NOW)
         async with uow_factory() as uow:
             for item in (tag, own, plain):
@@ -972,12 +959,12 @@ class UnitOfWorkContract:
     async def test_contacts_and_types_keep_their_groups(
         self, uow_factory: UnitOfWorkFactory
     ) -> None:
-        insurer = Tag.create(name="Insurer", now=NOW, scope=TagScope.CONTACT)
-        employer = Tag.create(name="Employer", now=NOW, scope=TagScope.CONTACT)
-        bills = Tag.create(name="Bills", now=NOW, scope=TagScope.DOCUMENT_TYPE)
-        contact = Contact.create(name="Nord", now=NOW)
+        insurer = builders.tag("Insurer", scope=TagScope.CONTACT)
+        employer = builders.tag("Employer", scope=TagScope.CONTACT)
+        bills = builders.tag("Bills", scope=TagScope.DOCUMENT_TYPE)
+        contact = builders.contact("Nord")
         contact.set_groups([insurer.id, employer.id])
-        kind = DocumentType.create(name="Invoice", now=NOW)
+        kind = builders.document_type("Invoice")
         kind.set_groups([bills.id])
         async with uow_factory() as uow:
             for tag in (insurer, employer, bills):
@@ -999,7 +986,11 @@ class UnitOfWorkContract:
             await uow.commit()
         async with uow_factory() as uow:
             # The groups stay; what was in them went with the contact and the type.
-            assert {tag.id for tag in await uow.tags.list_all()} >= {insurer.id, bills.id}
+            assert {tag.id for tag in await uow.tags.list_all()} == {
+                insurer.id,
+                employer.id,
+                bills.id,
+            }
             await uow.tags.remove(employer.id)
             await uow.commit()
 
@@ -1011,13 +1002,13 @@ class UnitOfWorkContract:
         owner, space = await owner_with_space(uow_factory)
         stranger = builders.user()
         await seed(uow_factory, stranger)
-        insurance = Tag.create(name="Insurance", now=NOW, scope=TagScope.TOPIC)
-        health = Tag.create(name="Health", now=NOW, scope=TagScope.TOPIC, parent_id=insurance.id)
-        work = Tag.create(name="Work", now=NOW, scope=TagScope.TOPIC)
+        insurance = builders.tag("Insurance", scope=TagScope.TOPIC)
+        health = builders.tag("Health", scope=TagScope.TOPIC, parent=insurance)
+        work = builders.tag("Work", scope=TagScope.TOPIC)
         number = Identifier.parse(IdentifierKind.PERSONNEL_NUMBER, "4711", topic_id=work.id)
         policy = Identifier.parse(IdentifierKind.CUSTOMER_NUMBER, "KV-2026-1")
-        contact = Contact.create(
-            name="Nord", now=NOW, topic_ids=[work.id, health.id], identifiers=[number, policy]
+        contact = builders.contact(
+            "Nord", topic_ids=[work.id, health.id], identifiers=[number, policy]
         )
         contact.set_learned(
             [Identifier(IdentifierKind.EMAIL_DOMAIN, "nord.example", topic_id=health.id)]
@@ -1069,12 +1060,11 @@ class UnitOfWorkContract:
     ) -> None:
         """Aliases keep their order, change with the contact and go with it; an alias is unique
         across contacts. A document type keeps its description."""
-        example = Contact.create(
-            name="Nord Versicherungsgruppe",
-            now=NOW,
+        example = builders.contact(
+            "Nord Versicherungsgruppe",
             aliases=["Nord Krankenversicherung AG", "Nord Lebensversicherung AG"],
         )
-        pay = DocumentType.create(name="Pay slip", now=NOW, description="Entgeltbescheinigung")
+        pay = builders.document_type("Pay slip", description="Entgeltbescheinigung")
         async with uow_factory() as uow:
             await uow.contacts.add(example)
             await uow.document_types.add(pay)
@@ -1092,11 +1082,9 @@ class UnitOfWorkContract:
                 "Nord Allgemeine",
             ]
             with pytest.raises(ConflictError):
-                await uow.contacts.add(
-                    Contact.create(name="Other", now=NOW, aliases=["nord allgemeine"])
-                )
+                await uow.contacts.add(builders.contact("Other", aliases=["nord allgemeine"]))
                 await uow.commit()
-        other = Contact.create(name="Other", now=NOW)
+        other = builders.contact("Other")
         async with uow_factory() as uow:
             await uow.contacts.add(other)
             await uow.commit()
@@ -1115,7 +1103,7 @@ class UnitOfWorkContract:
             await uow.commit()
         async with uow_factory() as uow:
             # The aliases went with the contact: they are free again.
-            await uow.contacts.add(Contact.create(name="New", now=NOW, aliases=["Nord Allgemeine"]))
+            await uow.contacts.add(builders.contact("New", aliases=["Nord Allgemeine"]))
             await uow.commit()
 
     async def test_contact_identifiers(self, uow_factory: UnitOfWorkFactory) -> None:
@@ -1123,7 +1111,7 @@ class UnitOfWorkContract:
         value are unique across contacts, also when rejected."""
         iban = Identifier.parse(IdentifierKind.CONTRACT_NUMBER, "V-778899")  # was an IBAN
         domain = Identifier.parse(IdentifierKind.EMAIL_DOMAIN, "stadtwerke.example")
-        contact = Contact.create(name="Stadtwerke", now=NOW, identifiers=[iban])
+        contact = builders.contact("Stadtwerke", identifiers=[iban])
         contact.set_learned([domain])
         async with uow_factory() as uow:
             await uow.contacts.add(contact)
@@ -1144,9 +1132,9 @@ class UnitOfWorkContract:
                 IdentifierKind.EMAIL_DOMAIN, "stadtwerke.example", IdentifierSource.REJECTED
             )
             with pytest.raises(ConflictError):
-                await uow.contacts.add(Contact.create(name="Other", now=NOW, identifiers=[domain]))
+                await uow.contacts.add(builders.contact("Other", identifiers=[domain]))
                 await uow.commit()
-        other = Contact.create(name="Other", now=NOW)
+        other = builders.contact("Other")
         async with uow_factory() as uow:
             await uow.contacts.add(other)
             await uow.commit()
@@ -1164,7 +1152,7 @@ class UnitOfWorkContract:
             await uow.contacts.remove(other.id)
             await uow.commit()
         async with uow_factory() as uow:
-            await uow.contacts.add(Contact.create(name="New", now=NOW, identifiers=[iban, domain]))
+            await uow.contacts.add(builders.contact("New", identifiers=[iban, domain]))
             await uow.commit()
 
     async def test_a_contact_is_found_by_an_identifier(
@@ -1176,10 +1164,10 @@ class UnitOfWorkContract:
             IdentifierKind.EMAIL_DOMAIN, "muster.example", IdentifierSource.LEARNED
         )
         rejected = Identifier(IdentifierKind.CONTRACT_NUMBER, "12345", IdentifierSource.REJECTED)
-        contact = Contact.create(name="Muster Werke", now=NOW, identifiers=[number])
+        contact = builders.contact("Muster Werke", identifiers=[number])
         contact.set_learned([learned])
         contact.set_identifiers([number], rejected=[rejected])
-        other = Contact.create(name="Muster Bäckerei", now=NOW)
+        other = builders.contact("Muster Bäckerei")
         async with uow_factory() as uow:
             await uow.contacts.add(contact)
             await uow.contacts.add(other)
@@ -1214,9 +1202,9 @@ class UnitOfWorkContract:
         )
         bobs = Identifier(IdentifierKind.CUSTOMER_NUMBER, "K0815", user_id=bob.id)
         bobs_too = Identifier(IdentifierKind.CUSTOMER_NUMBER, "K0816", user_id=bob.id)
-        contact = Contact.create(name="Employer", now=NOW, identifiers=[contract, bobs])
+        contact = builders.contact("Employer", identifiers=[contract, bobs])
         contact.set_learned([personnel, iban])
-        other = Contact.create(name="Insurer", now=NOW, identifiers=[bobs_too])
+        other = builders.contact("Insurer", identifiers=[bobs_too])
         async with uow_factory() as uow:
             await uow.contacts.add(contact)
             await uow.contacts.add(other)
@@ -1239,21 +1227,18 @@ class UnitOfWorkContract:
     async def test_field_definition_round_trip(self, uow_factory: UnitOfWorkFactory) -> None:
         """Scope and choices; a field required for some of its types or, global, everywhere.
         A document type keeps its title pattern and whether it is a relation target."""
-        invoice = DocumentType.create(
-            name="Invoice", now=NOW, title_pattern="{document_date:YYYY} {field:Number}"
+        invoice = builders.document_type(
+            "Invoice", title_pattern="{document_date:YYYY} {field:Number}"
         )
-        reminder = DocumentType.create(name="Reminder", now=NOW, relation_target=True)
-        bound = FieldDefinition.create(
-            name="Billing period",
-            data_type=FieldType.CHOICE,
-            now=NOW,
+        reminder = builders.document_type("Reminder", relation_target=True)
+        bound = builders.field(
+            "Billing period",
+            FieldType.CHOICE,
             document_type_ids=[invoice.id, reminder.id],
             choices=["monthly", "yearly"],
             required_types=[invoice.id],
         )
-        global_ = FieldDefinition.create(
-            name="Note", data_type=FieldType.TEXT, now=NOW, required=True
-        )
+        global_ = builders.field("Note", FieldType.TEXT, required=True)
         async with uow_factory() as uow:
             await uow.document_types.add(invoice)
             await uow.document_types.add(reminder)
@@ -1274,10 +1259,9 @@ class UnitOfWorkContract:
             assert not stored.is_required_for(reminder.id)
 
     async def test_a_field_keeps_its_description(self, uow_factory: UnitOfWorkFactory) -> None:
-        gross = FieldDefinition.create(
-            name="LA_Brutto",
-            data_type=FieldType.AMOUNT,
-            now=NOW,
+        gross = builders.field(
+            "LA_Brutto",
+            FieldType.AMOUNT,
             description="Gesamtbrutto des Monats, nicht das Grundgehalt",
         )
         async with uow_factory() as uow:
@@ -1295,9 +1279,7 @@ class UnitOfWorkContract:
     async def test_a_field_keeps_whether_it_is_set_by_hand(
         self, uow_factory: UnitOfWorkFactory
     ) -> None:
-        asn = FieldDefinition.create(
-            name="ASN", data_type=FieldType.NUMBER, now=NOW, assignment=Assignment.MANUAL
-        )
+        asn = builders.field("ASN", FieldType.NUMBER, assignment=Assignment.MANUAL)
         async with uow_factory() as uow:
             await uow.fields.add(asn)
             await uow.commit()
@@ -1311,7 +1293,7 @@ class UnitOfWorkContract:
             assert (await uow.fields.get(asn.id)).is_read
 
     async def test_a_field_keeps_its_position(self, uow_factory: UnitOfWorkFactory) -> None:
-        net = FieldDefinition.create(name="Net", data_type=FieldType.AMOUNT, now=NOW, position=-3)
+        net = builders.field("Net", FieldType.AMOUNT, position=-3)
         async with uow_factory() as uow:
             await uow.fields.add(net)
             await uow.commit()
@@ -1330,14 +1312,13 @@ class UnitOfWorkContract:
         self, uow_factory: UnitOfWorkFactory
     ) -> None:
         owner, space = await owner_with_space(uow_factory)
-        contact = Contact.create(name="Bank", now=NOW)
-        invoice = DocumentType.create(name="Invoice", now=NOW)
-        tags = [Tag.create(name=name, now=NOW) for name in ("a", "b")]
+        contact = builders.contact("Bank")
+        invoice = builders.document_type("Invoice")
+        tags = [builders.tag(name) for name in ("a", "b")]
         definitions = [
-            FieldDefinition.create(
-                name=f"field {data_type}",
-                data_type=data_type,
-                now=NOW,
+            builders.field(
+                f"field {data_type}",
+                data_type,
                 choices=["x", "y"] if data_type is FieldType.CHOICE else (),
             )
             for data_type in FieldType
@@ -1425,10 +1406,7 @@ class UnitOfWorkContract:
             Lane.YELLOW,
             None,
         ]
-        async with uow_factory() as uow:
-            for document in documents:
-                await uow.documents.add(document)
-            await uow.commit()
+        await store_documents(uow_factory, *documents)
         async with uow_factory() as uow:
             for document in documents:
                 assert await uow.documents.get(document.id) == document
@@ -1437,9 +1415,7 @@ class UnitOfWorkContract:
         owner, space = await owner_with_space(uow_factory)
         document = builders.document(owner, space)
         builders.run_pipeline(document)  # events recorded but not pulled
-        async with uow_factory() as uow:
-            await uow.documents.add(document)
-            await uow.commit()
+        await store_documents(uow_factory, document)
         async with uow_factory() as uow:
             assert (await uow.documents.get(document.id)).pull_events() == []
 
@@ -1447,10 +1423,7 @@ class UnitOfWorkContract:
         """The other ends of a document's relations, without a query each."""
         alice, space = await owner_with_space(uow_factory)
         documents = [builders.document(alice, space, content=f"many {n}") for n in range(3)]
-        async with uow_factory() as uow:
-            for document in documents:
-                await uow.documents.add(document)
-            await uow.commit()
+        await store_documents(uow_factory, *documents)
         first, _, third = documents
         missing = DocumentId(new_id())
         async with uow_factory() as uow:
@@ -1463,19 +1436,15 @@ class UnitOfWorkContract:
         alice, alice_space = await owner_with_space(uow_factory)
         bob, bob_space = await owner_with_space(uow_factory)
         first = builders.document(alice, alice_space, content="same")
-        async with uow_factory() as uow:
-            await uow.documents.add(first)
-            await uow.commit()
+        await store_documents(uow_factory, first)
         async with uow_factory() as uow:
             assert await uow.documents.find_by_sha256(first.sha256) == first
             assert await uow.documents.find_by_sha256(builders.sha256()) is None
         with pytest.raises(ConflictError):
-            async with uow_factory() as uow:
-                await uow.documents.add(builders.document(bob, bob_space, content="same"))
-                await uow.commit()
+            await store_documents(uow_factory, builders.document(bob, bob_space, content="same"))
 
     async def test_a_document_in_the_trash_is_out_of_sight(
-        self, uow_factory: UnitOfWorkFactory
+        self, uow_factory: UnitOfWorkFactory, subtests: pytest.Subtests
     ) -> None:
         """Every lookup, list and count sees the documents in use only, unless it asks for the
         trash; the checks before deleting what documents refer to count it."""
@@ -1483,10 +1452,7 @@ class UnitOfWorkContract:
         kept = builders.document(alice, space, content="kept")
         first = builders.document(alice, space, content="first gone")
         second = builders.document(alice, space, content="second gone")
-        async with uow_factory() as uow:
-            for document in (kept, first, second):
-                await uow.documents.add(document)
-            await uow.commit()
+        await store_documents(uow_factory, kept, first, second)
         reasons = {
             first.id: Trash(at=NOW, by=alice.id, reason=TrashReason.DELETED),
             second.id: Trash(
@@ -1504,54 +1470,61 @@ class UnitOfWorkContract:
             await uow.commit()
         everything = DocumentFilter()
         async with uow_factory() as uow:
-            assert await uow.documents.find(first.id) is None
-            with pytest.raises(NotFoundError):
-                await uow.documents.get(first.id)
-            assert await uow.documents.find_by_sha256(first.sha256) is None
-            assert set(await uow.documents.find_many([kept.id, first.id])) == {kept.id}
-            both = await uow.documents.find_many([kept.id, first.id], with_trash=True)
-            assert set(both) == {kept.id, first.id}
-            assert [item.id for item in await uow.documents.query(everything, limit=9)] == [kept.id]
-            visible = await uow.documents.query_visible(alice.id, everything, limit=9)
-            assert [item.id for item in visible] == [kept.id]
-            assert await uow.documents.count(everything, None) == 1
-            assert await uow.documents.count(everything, alice.id) == 1
-            assert await uow.documents.count_all() == 1
-            assert [item.id for item in await uow.documents.list_all()] == [kept.id]
-            # It still refers to its space and file.
-            assert await uow.documents.exists(sha256=first.sha256)
-            assert await uow.documents.exists(space=space.id)
-
             trashed = await uow.documents.find_in_trash(second.id)
             assert trashed is not None
-            assert trashed.trash == reasons[second.id]
-            assert await uow.documents.find_in_trash(kept.id) is None
-            assert await uow.documents.find_with_trash(second.id) == trashed
-            assert await uow.documents.find_with_trash(kept.id) == kept
-            assert await uow.documents.find_in_trash_by_sha256(second.sha256) == trashed
-            assert await uow.documents.find_in_trash_by_sha256(kept.sha256) is None
-            latest = await uow.documents.query_trash(alice.id, limit=1)
-            assert [item.id for item in latest] == [second.id]
-            after = TrashPosition(at=reasons[second.id].at, id=second.id)
-            rest = await uow.documents.query_trash(None, after=after, limit=9)
-            assert [item.id for item in rest] == [first.id]
-            assert await uow.documents.count_trash(None) == 2
-            assert await uow.documents.count_trash(alice.id, space=space.id) == 2
-            assert await uow.documents.count_trash(builders.user().id) == 0
-            of_space = await uow.documents.query_trash(None, space=space.id, limit=9)
-            assert [item.id for item in of_space] == [second.id, first.id]
-            elsewhere = SpaceId(new_id())
-            assert await uow.documents.query_trash(None, space=elsewhere, limit=9) == []
-            second_page = await uow.documents.query_trash(None, offset=1, limit=9)
-            assert [item.id for item in second_page] == [first.id]
-            # By the end of the id, as `DocumentFilter.ids`, or by the whole id.
-            ends = frozenset({short_id(first.id), kept.id.hex})
-            by_end = await uow.documents.query_trash(alice.id, ids=ends, limit=9)
-            assert [item.id for item in by_end] == [first.id]
-            due = await uow.documents.trash_due(NOW, limit=9)
-            assert [item.id for item in due] == [first.id]
-            assert await uow.documents.trash_due(NOW - timedelta(seconds=1), limit=9) == []
-            assert await uow.documents.merged_in_trash() == {second.id: kept.id}
+            with subtests.test("lookups see what is in use"):
+                assert await uow.documents.find(first.id) is None
+                with pytest.raises(NotFoundError):
+                    await uow.documents.get(first.id)
+                assert await uow.documents.find_by_sha256(first.sha256) is None
+                assert set(await uow.documents.find_many([kept.id, first.id])) == {kept.id}
+                both = await uow.documents.find_many([kept.id, first.id], with_trash=True)
+                assert set(both) == {kept.id, first.id}
+            with subtests.test("lists and counts see what is in use"):
+                assert [item.id for item in await uow.documents.query(everything, limit=9)] == [
+                    kept.id
+                ]
+                visible = await uow.documents.query_visible(alice.id, everything, limit=9)
+                assert [item.id for item in visible] == [kept.id]
+                assert await uow.documents.count(everything, None) == 1
+                assert await uow.documents.count(everything, alice.id) == 1
+                assert await uow.documents.count_all() == 1
+                assert [item.id for item in await uow.documents.list_all()] == [kept.id]
+            with subtests.test("it refers to its space and file"):
+                assert await uow.documents.exists(sha256=first.sha256)
+                assert await uow.documents.exists(space=space.id)
+            with subtests.test("looked up in the trash"):
+                assert trashed.trash == reasons[second.id]
+                assert await uow.documents.find_in_trash(kept.id) is None
+                assert await uow.documents.find_with_trash(second.id) == trashed
+                assert await uow.documents.find_with_trash(kept.id) == kept
+                assert await uow.documents.find_in_trash_by_sha256(second.sha256) == trashed
+                assert await uow.documents.find_in_trash_by_sha256(kept.sha256) is None
+            with subtests.test("listed and counted in the trash"):
+                latest = await uow.documents.query_trash(alice.id, limit=1)
+                assert [item.id for item in latest] == [second.id]
+                after = TrashPosition(at=reasons[second.id].at, id=second.id)
+                rest = await uow.documents.query_trash(None, after=after, limit=9)
+                assert [item.id for item in rest] == [first.id]
+                assert await uow.documents.count_trash(None) == 2
+                assert await uow.documents.count_trash(alice.id, space=space.id) == 2
+                assert await uow.documents.count_trash(builders.user().id) == 0
+                of_space = await uow.documents.query_trash(None, space=space.id, limit=9)
+                assert [item.id for item in of_space] == [second.id, first.id]
+                elsewhere = SpaceId(new_id())
+                assert await uow.documents.query_trash(None, space=elsewhere, limit=9) == []
+                second_page = await uow.documents.query_trash(None, offset=1, limit=9)
+                assert [item.id for item in second_page] == [first.id]
+            with subtests.test("asked for by id"):
+                # By the end of the id, as `DocumentFilter.ids`, or by the whole id.
+                ends = frozenset({short_id(first.id), kept.id.hex})
+                by_end = await uow.documents.query_trash(alice.id, ids=ends, limit=9)
+                assert [item.id for item in by_end] == [first.id]
+            with subtests.test("due and merged"):
+                due = await uow.documents.trash_due(NOW, limit=9)
+                assert [item.id for item in due] == [first.id]
+                assert await uow.documents.trash_due(NOW - timedelta(seconds=1), limit=9) == []
+                assert await uow.documents.merged_in_trash() == {second.id: kept.id}
 
             # Out of the trash, it is in sight again.
             trashed.restore(NOW + timedelta(minutes=2))
@@ -1573,16 +1546,7 @@ class UnitOfWorkContract:
         share its file with one that came in again, until it is restored."""
         alice, space = await owner_with_space(uow_factory)
         old = builders.document(alice, space, content="again")
-        version = DocumentVersion(
-            document_id=old.id,
-            number=1,
-            sha256=old.sha256,
-            original_filename="scan.pdf",
-            media_type="application/pdf",
-            kind=VersionKind.RECEIVED,
-            created_at=NOW,
-            created_by=alice.id,
-        )
+        version = builders.version(old)
         async with uow_factory() as uow:
             await uow.documents.add(old)
             await uow.document_versions.add(version)
@@ -1631,7 +1595,7 @@ class UnitOfWorkContract:
     ) -> None:
         """Only confirmed documents with a contact count, and facts not rejected."""
         owner, space = await owner_with_space(uow_factory)
-        utility, bank = (Contact.create(name=name, now=NOW) for name in ("Stadtwerke", "Bank"))
+        utility, bank = (builders.contact(name) for name in ("Stadtwerke", "Bank"))
         own = (IdentifierKind.IBAN, "DE02120300000000202051")
         customer = (IdentifierKind.CUSTOMER_NUMBER, "12345678")
         other = (IdentifierKind.METER_NUMBER, "7654321")
@@ -1669,7 +1633,7 @@ class UnitOfWorkContract:
         """Only confirmed documents with a contact, facts not rejected, of the kinds asked; the
         owner of the personal space they lie in."""
         owner, space = await owner_with_space(uow_factory)
-        utility = Contact.create(name="Stadtwerke", now=NOW)
+        utility = builders.contact("Stadtwerke")
         iban = (IdentifierKind.IBAN, "DE02120300000000202051")
         invoice = (IdentifierKind.INVOICE_NUMBER, "R-4711")
         meter = (IdentifierKind.METER_NUMBER, "7654321")
@@ -1711,7 +1675,7 @@ class UnitOfWorkContract:
     ) -> None:
         """In the zone asked: at 00:30 and at 23:30 by UTC, east and west of it."""
         owner, space = await owner_with_space(uow_factory)
-        utility = Contact.create(name="Stadtwerke", now=NOW)
+        utility = builders.contact("Stadtwerke")
         iban = (IdentifierKind.IBAN, "DE02120300000000202051")
         early, late = (builders.processed(owner, space) for _ in range(2))
         early.created_at, late.created_at = EARLY, LATE
@@ -1815,16 +1779,7 @@ class UnitOfWorkContract:
         versions; a number once per document; gone with their document."""
         owner, space = await owner_with_space(uow_factory)
         document, other = builders.processed(owner, space), builders.processed(owner, space)
-        first = DocumentVersion(
-            document_id=document.id,
-            number=1,
-            sha256=document.sha256,
-            original_filename="stack.pdf",
-            media_type="application/pdf",
-            kind=VersionKind.RECEIVED,
-            created_at=NOW,
-            created_by=owner.id,
-        )
+        first = builders.version(document, original_filename="stack.pdf")
         second = replace(
             first,
             number=2,
@@ -1870,33 +1825,10 @@ class UnitOfWorkContract:
         read changes nothing stored."""
         owner, space = await owner_with_space(uow_factory)
         newer, older = builders.processed(owner, space), builders.processed(owner, space)
-        version = DocumentVersion(
-            document_id=newer.id,
-            number=1,
-            sha256=newer.sha256,
-            original_filename="scan.pdf",
-            media_type="application/pdf",
-            kind=VersionKind.RECEIVED,
-            created_at=NOW,
-            created_by=owner.id,
-            detail={"pages": 1},
-        )
-        relation = Relation(
-            newer=newer.id,
-            older=older.id,
-            origin=RelationOrigin.LEKTO,
-            state=RelationState.SUGGESTED,
-            evidence={"kind": "mail"},
-            created_at=NOW,
-        )
-        run = NodeRun(
-            document_id=newer.id,
-            node=Node.RECEIVE,
-            run=1,
-            result=NodeResult(outcome=Outcome.OK, output={"pages": 1}),
-            pipeline_version="0.1.0",
-            started_at=NOW,
-            duration=timedelta(0),
+        version = builders.version(newer, detail={"pages": 1})
+        relation = builders.relation(newer, older, evidence={"kind": "mail"})
+        run = builders.node_run(
+            newer, Node.RECEIVE, NodeResult(outcome=Outcome.OK, output={"pages": 1})
         )
 
         def change(version: DocumentVersion, relation: Relation, run: NodeRun) -> None:
@@ -1931,16 +1863,7 @@ class UnitOfWorkContract:
         same; not onto a number taken, and only from where it is."""
         owner, space = await owner_with_space(uow_factory)
         source, target = builders.processed(owner, space), builders.processed(owner, space)
-        mine = DocumentVersion(
-            document_id=source.id,
-            number=1,
-            sha256=source.sha256,
-            original_filename="scan.pdf",
-            media_type="application/pdf",
-            kind=VersionKind.RECEIVED,
-            created_at=NOW,
-            created_by=owner.id,
-        )
+        mine = builders.version(source)
         kept = replace(mine, document_id=target.id, sha256=target.sha256)
         moved = replace(mine, document_id=target.id, number=2, detail={"moved": {"version": 1}})
         async with uow_factory() as uow:
@@ -1968,13 +1891,10 @@ class UnitOfWorkContract:
         place, removed, and gone with either document."""
         owner, space = await owner_with_space(uow_factory)
         invoice, reminder, other = (builders.processed(owner, space) for _ in range(3))
-        relation = Relation(
-            newer=reminder.id,
-            older=invoice.id,
-            origin=RelationOrigin.LEKTO,
-            state=RelationState.SUGGESTED,
+        relation = builders.relation(
+            reminder,
+            invoice,
             evidence={"kind": "fact", "fact_kind": "invoice_number", "value": "4711"},
-            created_at=NOW,
         )
         async with uow_factory() as uow:
             for document in (invoice, reminder, other):
@@ -1994,9 +1914,9 @@ class UnitOfWorkContract:
             decided_at=NOW + timedelta(minutes=1),
             decided_via=builders.VIA,
         )
-        later = Relation(
-            newer=other.id,
-            older=invoice.id,
+        later = builders.relation(
+            other,
+            invoice,
             origin=RelationOrigin.PERSON,
             state=RelationState.SET,
             created_at=NOW + timedelta(minutes=2),
@@ -2030,9 +1950,7 @@ class UnitOfWorkContract:
     async def test_remove_document(self, uow_factory: UnitOfWorkFactory) -> None:
         owner, space = await owner_with_space(uow_factory)
         document = builders.document(owner, space)
-        async with uow_factory() as uow:
-            await uow.documents.add(document)
-            await uow.commit()
+        await store_documents(uow_factory, document)
         async with uow_factory() as uow:
             await uow.documents.remove(document.id)
             assert await uow.documents.find(document.id) is None
@@ -2060,10 +1978,7 @@ class UnitOfWorkContract:
             builders.processed(reader, shared, {Node.JUDGE: UNCERTAIN}),
             builders.processed(reader, reader_default),
         ]
-        async with uow_factory() as uow:
-            for document in documents:
-                await uow.documents.add(document)
-            await uow.commit()
+        await store_documents(uow_factory, *documents)
         spaces = {space.id: space for space in (private, shared, reader_default)}
         async with uow_factory() as uow:
             for user in (owner, reader, stranger):
@@ -2086,7 +2001,7 @@ class UnitOfWorkContract:
         assert len(expected) == 0  # the stranger sees nothing
         async with uow_factory() as uow:
             every = await uow.documents.query(DocumentFilter(), limit=100)
-            assert {d.id for d in every} >= {d.id for d in documents}
+            assert {d.id for d in every} == {d.id for d in documents}
             yellow = DocumentFilter(lanes=frozenset({Lane.YELLOW}), spaces=frozenset({shared.id}))
             yellow_ids = {d.id for d in await uow.documents.query(yellow, limit=100)}
             assert yellow_ids == {d.id for d in documents if d.lane is Lane.YELLOW}
@@ -2097,10 +2012,7 @@ class UnitOfWorkContract:
         early, late, never = (builders.processed(owner, space) for _ in range(3))
         early.mark_confirmed(NOW)
         late.mark_confirmed(NOW + timedelta(hours=1))
-        async with uow_factory() as uow:
-            for document in (early, late, never):
-                await uow.documents.add(document)
-            await uow.commit()
+        await store_documents(uow_factory, early, late, never)
         async with uow_factory() as uow:
             assert (await uow.documents.get(late.id)).confirmed_at == NOW + timedelta(hours=1)
             assert (await uow.documents.get(never.id)).confirmed_at is None
@@ -2111,8 +2023,8 @@ class UnitOfWorkContract:
     async def test_the_ages_of_documents(self, uow_factory: UnitOfWorkFactory) -> None:
         """Where the documents of a filter stand in time, read without them."""
         owner, home = await owner_with_space(uow_factory)
-        contact = Contact.create(name="Stadtwerke", now=NOW)
-        kind = DocumentType.create(name="Rechnung", now=NOW)
+        contact = builders.contact("Stadtwerke")
+        kind = builders.document_type("Rechnung")
         full, no_date, no_type, bare = (builders.processed(owner, home) for _ in range(4))
         for document in (full, no_date, no_type):
             document.contact_id = contact.id
@@ -2137,14 +2049,14 @@ class UnitOfWorkContract:
             assert len(await uow.documents.ages(DocumentFilter(), limit=2)) == 2
 
     async def test_a_document_keeps_its_resubmission_retention_and_hidden_state(
-        self, uow_factory: UnitOfWorkFactory
+        self, uow_factory: UnitOfWorkFactory, subtests: pytest.Subtests
     ) -> None:
         """The resubmission, the retention date and the state hidden are stored, and conditions
         ask for the first two; types and tags keep their retention periods."""
         owner, home = await owner_with_space(uow_factory)
-        kind = DocumentType.create(name="Rechnung", now=NOW)
+        kind = builders.document_type("Rechnung")
         kind.set_retention(RetentionPeriod(DateTrigger(base=DateBase.DOCUMENT_DATE)))
-        tag = Tag.create(name="Steuer", now=NOW)
+        tag = builders.tag("Steuer")
         tag.set_retention(RetentionPeriod.never())
         due, ahead, kept, hidden, bare = (builders.processed(owner, home) for _ in range(5))
         due.resubmit(
@@ -2183,41 +2095,39 @@ class UnitOfWorkContract:
                 at=NOW, rule_id=rule, rule_version=2
             )
             assert (await uow.documents.get(bare.id)).hidden is None
-        everyone = {due.id, ahead.id, kept.id, hidden.id, bare.id}
-
-        async def dated(
-            field: ConditionField,
-            op: Operator,
-            value: str | None = None,
-            spaces: frozenset[SpaceId] | None = None,
-        ) -> set[DocumentId]:
-            check = Check(condition=Condition(field=field, op=op, value=value), spaces=spaces)
-            filter = DocumentFilter(checks=Group(mode="all", items=(check,)))
-            async with uow_factory() as uow:
-                return {item.id for item in await uow.documents.query(filter, limit=9)}
-
-        mine = frozenset({home.id})
+        everyone = {"due": due, "ahead": ahead, "kept": kept, "hidden": hidden, "bare": bare}
+        names = {document.id: name for name, document in everyone.items()}
         resubmission, retention = ConditionField.RESUBMISSION, ConditionField.RETENTION
-        # As the rules compare the days: kept for good is set and after every day, before none.
-        assert await dated(retention, Operator.PRESENT) == {due.id, ahead.id, kept.id}
-        assert await dated(retention, Operator.MISSING) == {hidden.id, bare.id}
-        assert await dated(retention, Operator.GT, "2030-01-01") == {ahead.id, kept.id}
-        assert await dated(retention, Operator.LT, "2030-01-01") == {due.id}
-        assert await dated(retention, Operator.IS, "2026-03-15") == {due.id}
-        assert await dated(retention, Operator.GT, "2026-03-15") == {ahead.id, kept.id}
-        assert await dated(retention, Operator.LT, "2026-03-15") == set()
-        # Only a resubmission is seen by the spaces the caller edits, not a retention date.
-        assert await dated(retention, Operator.PRESENT, spaces=frozenset()) == {
-            due.id,
-            ahead.id,
-            kept.id,
-        }
-        assert await dated(resubmission, Operator.IS, "2026-03-01") == {due.id}
-        assert await dated(resubmission, Operator.LT, "2026-03-01") == set()
-        # Outside the spaces the caller edits a document has none.
-        assert await dated(resubmission, Operator.PRESENT, spaces=mine) == {due.id}
-        assert await dated(resubmission, Operator.PRESENT, spaces=frozenset()) == set()
-        assert await dated(resubmission, Operator.MISSING, spaces=frozenset()) == everyone
+        mine, none = frozenset({home.id}), frozenset[SpaceId]()
+        cases: list[tuple[ConditionField, Operator, str | None, frozenset[SpaceId] | None, str]]
+        cases = [
+            # As the rules compare the days: kept for good is set and after every day, before
+            # none.
+            (retention, Operator.PRESENT, None, None, "ahead due kept"),
+            (retention, Operator.MISSING, None, None, "bare hidden"),
+            (retention, Operator.GT, "2030-01-01", None, "ahead kept"),
+            (retention, Operator.LT, "2030-01-01", None, "due"),
+            (retention, Operator.IS, "2026-03-15", None, "due"),
+            (retention, Operator.GT, "2026-03-15", None, "ahead kept"),
+            (retention, Operator.LT, "2026-03-15", None, ""),
+            (resubmission, Operator.IS, "2026-03-01", None, "due"),
+            (resubmission, Operator.LT, "2026-03-01", None, ""),
+            # Only a resubmission is seen by the spaces the caller edits, not a retention date;
+            # outside of them a document has none.
+            (retention, Operator.PRESENT, None, none, "ahead due kept"),
+            (resubmission, Operator.PRESENT, None, mine, "due"),
+            (resubmission, Operator.PRESENT, None, none, ""),
+            (resubmission, Operator.MISSING, None, none, "ahead bare due hidden kept"),
+        ]
+        for field, op, value, spaces, expected in cases:
+            check = Check(condition=cond(field, op, value), spaces=spaces)
+            filter = DocumentFilter(checks=all_(check))
+            with subtests.test(
+                f"{field} {op} {value}", spaces=None if spaces is None else len(spaces)
+            ):
+                async with uow_factory() as uow:
+                    found = await uow.documents.query(filter, limit=9)
+                assert " ".join(sorted(names[item.id] for item in found)) == expected
 
     async def test_a_resubmission_a_rule_set_keeps_its_rule(
         self, uow_factory: UnitOfWorkFactory
@@ -2227,10 +2137,7 @@ class UnitOfWorkContract:
         rule = RuleId(UUID(int=11))
         ruled.resubmit(Resubmission(day=date(2026, 3, 1), at=NOW, rule_id=rule), NOW)
         by_hand.resubmit(Resubmission(day=date(2026, 3, 2), at=NOW, by=owner.id), NOW)
-        async with uow_factory() as uow:
-            await uow.documents.add(ruled)
-            await uow.documents.add(by_hand)
-            await uow.commit()
+        await store_documents(uow_factory, ruled, by_hand)
         async with uow_factory() as uow:
             assert (await uow.documents.get(ruled.id)).resubmission == ruled.resubmission
             assert (await uow.documents.get(ruled.id)).resubmission.rule_id == rule  # type: ignore[union-attr]
@@ -2242,10 +2149,10 @@ class UnitOfWorkContract:
         """By the type, type group or tag; one in the trash does not count."""
         owner, home = await owner_with_space(uow_factory)
         kind, other = (
-            DocumentType.create(name="Rechnung", now=NOW),
-            DocumentType.create(name="Brief", now=NOW),
+            builders.document_type("Rechnung"),
+            builders.document_type("Brief"),
         )
-        tag = Tag.create(name="Steuer", now=NOW)
+        tag = builders.tag("Steuer")
         first, second, trashed, elsewhere, plain = (
             builders.processed(owner, home) for _ in range(5)
         )
@@ -2345,11 +2252,11 @@ class UnitOfWorkContract:
         done (green and out of processing) and whether a person set its date; by id, in pages,
         none in the trash."""
         owner, home = await owner_with_space(uow_factory)
-        kind, other = (DocumentType.create(name=name, now=NOW) for name in ("Rechnung", "Brief"))
-        tax, receipts = (Tag.create(name=name, now=NOW) for name in ("Steuer", "Belege"))
-        due = FieldDefinition.create(name="Due", data_type=FieldType.DATE, now=NOW)
-        term = FieldDefinition.create(name="Term", data_type=FieldType.PERIOD, now=NOW)
-        note = FieldDefinition.create(name="Note", data_type=FieldType.TEXT, now=NOW)
+        kind, other = (builders.document_type(name) for name in ("Rechnung", "Brief"))
+        tax, receipts = (builders.tag(name) for name in ("Steuer", "Belege"))
+        due = builders.field("Due", FieldType.DATE)
+        term = builders.field("Term", FieldType.PERIOD)
+        note = builders.field("Note", FieldType.TEXT)
         done, yellow, processing, by_hand, trashed, elsewhere = (
             builders.processed(owner, home) for _ in range(6)
         )
@@ -2471,9 +2378,7 @@ class UnitOfWorkContract:
         latest, as the SQL schema's foreign keys refuse it."""
         owner, space = await owner_with_space(uow_factory)
         document = builders.processed(owner, space)
-        async with uow_factory() as uow:
-            await uow.documents.add(document)
-            await uow.commit()
+        await store_documents(uow_factory, document)
         with pytest.raises(ConflictError):
             async with uow_factory() as uow:
                 await write(uow, owner, space, document)
@@ -2485,7 +2390,7 @@ class UnitOfWorkContract:
         """One unit removes a contact while another files a document to it: one of them is
         refused, and no document is left with a contact that is gone."""
         owner, space = await owner_with_space(uow_factory)
-        contact = Contact.create(name="Muster Versicherung", now=NOW)
+        contact = builders.contact("Muster Versicherung")
         async with uow_factory() as uow:
             await uow.contacts.add(contact)
             await uow.commit()
@@ -2549,11 +2454,9 @@ class UnitOfWorkContract:
         another owner's."""
         owner, space = await owner_with_space(uow_factory)
         stranger, elsewhere = await owner_with_space(uow_factory)
-        known, other, foreign = (
-            Contact.create(name=name, now=NOW) for name in ("Known", "Other", "Foreign")
-        )
-        kind = DocumentType.create(name="Invoice", now=NOW)
-        tag, untouched = (Tag.create(name=name, now=NOW) for name in ("Energy", "Unused"))
+        known, other, foreign = (builders.contact(name) for name in ("Known", "Other", "Foreign"))
+        kind = builders.document_type("Invoice")
+        tag, untouched = (builders.tag(name) for name in ("Energy", "Unused"))
         confirmed, open_ = builders.processed(owner, space), builders.processed(owner, space)
         theirs = builders.processed(stranger, elsewhere)
         confirmed.apply_changes(
@@ -2597,7 +2500,13 @@ class UnitOfWorkContract:
                 examples=40 * number,
                 examples_until=None if number == 1 else NOW,
                 object_key=f"classifier/model-{number}.npz",
-                summary={"classes": {"contact": number}},
+                summary=ModelSummary(
+                    classes=ClassCounts(contact=number, tags=2),
+                    method="scikit-learn",
+                    learned_identifiers=number,
+                    accuracy=Accuracy(tested=12, contact=0.5, document_type=None),
+                    size={"terms": 40},
+                ),
             )
             for number in (1, 2)
         )
@@ -2612,7 +2521,12 @@ class UnitOfWorkContract:
         async with uow_factory() as uow:
             with pytest.raises(ConflictError):
                 again = ClassifierModel.create(
-                    number=2, now=NOW, examples=1, examples_until=None, object_key="x", summary={}
+                    number=2,
+                    now=NOW,
+                    examples=1,
+                    examples_until=None,
+                    object_key="x",
+                    summary=ModelSummary(),
                 )
                 await uow.classifier_models.add(again)
                 await uow.commit()
@@ -2653,10 +2567,7 @@ class UnitOfWorkContract:
         other = builders.space(owner, "Other")
         await seed(uow_factory, spaces=(other,))
         documents = [builders.processed(owner, other if n == 5 else space) for n in range(7)]
-        async with uow_factory() as uow:
-            for document in documents:
-                await uow.documents.add(document)
-            await uow.commit()
+        await store_documents(uow_factory, *documents)
 
         async with uow_factory() as uow:
             query = uow.documents.query_visible
@@ -2694,9 +2605,9 @@ class UnitOfWorkContract:
         owner, space = await owner_with_space(uow_factory)
         stranger = builders.user()
         await seed(uow_factory, stranger)
-        insurer = Tag.create(name="Insurer", now=NOW, scope=TagScope.CONTACT)
-        tax, paid = Tag.create(name="tax", now=NOW), Tag.create(name="paid", now=NOW)
-        nord = Contact.create(name="Nord", now=NOW)
+        insurer = builders.tag("Insurer", scope=TagScope.CONTACT)
+        tax, paid = builders.tag("tax"), builders.tag("paid")
+        nord = builders.contact("Nord")
         nord.set_groups([insurer.id])
         async with uow_factory() as uow:
             for tag in (insurer, tax, paid):
@@ -2725,7 +2636,7 @@ class UnitOfWorkContract:
         owner, space = await owner_with_space(uow_factory)
         stranger = builders.user()
         await seed(uow_factory, stranger)
-        paid = Tag.create(name="paid", now=NOW)
+        paid = builders.tag("paid")
         tagged, plain, unasked = (builders.processed(owner, space) for _ in range(3))
         tagged.tag_ids = {paid.id}
         async with uow_factory() as uow:
@@ -2743,23 +2654,22 @@ class UnitOfWorkContract:
             assert await uow.documents.matching_ids(left_out, owner.id, []) == set()
 
     async def test_query_asks_the_conditions_of_a_filter(
-        self, uow_factory: UnitOfWorkFactory
+        self, uow_factory: UnitOfWorkFactory, subtests: pytest.Subtests
     ) -> None:
         """Every condition a filter takes, in groups, turned around and as a lens: a document
-        without a value is taken where a criterion on it is turned around."""
+        without a value is taken where a criterion on it is turned around. Each is a subtest: one
+        that fails hides no other."""
         owner, space = await owner_with_space(uow_factory)
         stranger, elsewhere = await owner_with_space(uow_factory)
-        nord = Contact.create(name="Nord", now=NOW)
-        invoice = DocumentType.create(name="Invoice", now=NOW)
-        contract = DocumentType.create(name="Contract", now=NOW)
-        amount = FieldDefinition.create(name="Amount", data_type=FieldType.AMOUNT, now=NOW)
-        number = FieldDefinition.create(name="Number", data_type=FieldType.NUMBER, now=NOW)
-        due = FieldDefinition.create(name="Due", data_type=FieldType.DATE, now=NOW)
-        term = FieldDefinition.create(name="Term", data_type=FieldType.PERIOD, now=NOW)
-        paid = FieldDefinition.create(name="Paid", data_type=FieldType.BOOLEAN, now=NOW)
-        status = FieldDefinition.create(
-            name="Status", data_type=FieldType.CHOICE, choices=("open", "done"), now=NOW
-        )
+        nord = builders.contact("Nord")
+        invoice = builders.document_type("Invoice")
+        contract = builders.document_type("Contract")
+        amount = builders.field("Amount", FieldType.AMOUNT)
+        number = builders.field("Number", FieldType.NUMBER)
+        due = builders.field("Due", FieldType.DATE)
+        term = builders.field("Term", FieldType.PERIOD)
+        paid = builders.field("Paid", FieldType.BOOLEAN)
+        status = builders.field("Status", FieldType.CHOICE, choices=("open", "done"))
         fields = {item.id: item for item in (amount, number, due, term, paid, status)}
         rows: list[tuple[Space, str, Contact | None, DocumentType | None, date, dict[Any, Any]]]
         rows = [
@@ -2819,33 +2729,17 @@ class UnitOfWorkContract:
         mailbox, folder = new_id(), new_id()
 
         def mail(document: Document, marks: MailMarks | None) -> MailOrigin:
-            return MailOrigin(
-                document_id=document.id,
-                record_id=MailRecordId(new_id()),
+            return builders.mail_origin(
+                document,
                 mailbox_id=MailboxId(mailbox if marks is not None else new_id()),
-                mailbox="Household",
-                rule=None,
-                role=OriginRole.COVER,
-                letter=0,
-                message_id=None,
                 sender=(Address("Stadtwerke", "rechnung@stadtwerke.example"),),
-                to=(),
-                cc=(),
-                subject="Rechnung",
-                sent_at=None,
-                arrived_at=NOW,
                 importance=Importance.HIGH if marks is not None else None,
                 marks=marks,
             )
 
         def related(newer: Document, older: Document) -> Relation:
-            return Relation(
-                newer=newer.id,
-                older=older.id,
-                origin=RelationOrigin.PERSON,
-                state=RelationState.SET,
-                evidence={},
-                created_at=NOW,
+            return builders.relation(
+                newer, older, origin=RelationOrigin.PERSON, state=RelationState.SET
             )
 
         async with uow_factory() as uow:
@@ -2868,15 +2762,7 @@ class UnitOfWorkContract:
             )
             await uow.mail_origins.add(mail(third, None))
             await uow.folder_origins.add(
-                FolderOrigin(
-                    document_id=second.id,
-                    record_id=FolderRecordId(new_id()),
-                    folder_id=IntakeFolderId(folder),
-                    folder="Scanner",
-                    rule=None,
-                    path="post/brief.pdf",
-                    read_at=NOW,
-                )
+                builders.folder_origin(second, folder_id=IntakeFolderId(folder))
             )
             # Stored the other way round; by the dates now the second refers to the first.
             await uow.document_relations.put(related(first, second))
@@ -2891,7 +2777,7 @@ class UnitOfWorkContract:
             return Check(condition=condition, field=definition, zone=zone)
 
         def on(field: FieldDefinition, op: Operator, value: Any = None) -> Check:
-            condition = Condition(field=ConditionField.FIELD, op=op, value=value, field_id=field.id)
+            condition = cond(ConditionField.FIELD, op, value, field_id=field.id)
             return Check(condition=condition, field=field)
 
         def tree(*items: Any, mode: Any = "all", negate: bool = False) -> Group[Any]:
@@ -2899,98 +2785,96 @@ class UnitOfWorkContract:
 
         async with uow_factory() as uow:
 
-            async def found_by(
-                *items: Any, user: UserId | None = owner.id, **tree_: Any
-            ) -> set[int]:
+            async def finds(
+                expected: set[int],
+                *items: Any,
+                user: UserId | None = owner.id,
+                **tree_: Any,
+            ) -> None:
                 filter = DocumentFilter(checks=tree(*items, **tree_))
-                if user is None:
-                    listed = await uow.documents.query(filter, limit=9)
-                else:
-                    listed = await uow.documents.query_visible(user, filter, limit=9)
-                assert await uow.documents.count(filter, user) == len(listed)
-                ids = [document.id for document in documents]
-                assert await uow.documents.matching_ids(filter, user, ids) == {
-                    document.id for document in listed
-                }
-                return {numbers[document.id] for document in listed}
+                with subtests.test(checks=filter.checks, user=user):
+                    if user is None:
+                        listed = await uow.documents.query(filter, limit=9)
+                    else:
+                        listed = await uow.documents.query_visible(user, filter, limit=9)
+                    found = {document.id for document in listed}
+                    assert {numbers[id] for id in found} == expected
+                    assert await uow.documents.count(filter, user) == len(listed)
+                    ids = [document.id for document in documents]
+                    assert await uow.documents.matching_ids(filter, user, ids) == found
 
             euros = {"amount": "100.00", "currency": "EUR"}
-            assert await found_by(on(amount, Operator.GT, euros)) == {0}
-            assert await found_by(on(amount, Operator.LT, euros)) == {1}
-            assert await found_by(
-                on(amount, Operator.IS, {"amount": "100", "currency": "USD"})
-            ) == {2}
-            assert await found_by(on(number, Operator.GT, 6)) == {1}
-            assert await found_by(on(number, Operator.IS, "5.0")) == {0}
-            assert await found_by(on(due, Operator.LT, "2026-04-01")) == {0}
-            assert await found_by(on(due, Operator.IS, "2026-03-01")) == {0}
+            await finds({0}, on(amount, Operator.GT, euros))
+            await finds({1}, on(amount, Operator.LT, euros))
+            await finds({2}, on(amount, Operator.IS, {"amount": "100", "currency": "USD"}))
+            await finds({1}, on(number, Operator.GT, 6))
+            await finds({0}, on(number, Operator.IS, "5.0"))
+            await finds({0}, on(due, Operator.LT, "2026-04-01"))
+            await finds({0}, on(due, Operator.IS, "2026-03-01"))
             june = {"start": "2026-06-01", "end": "2026-06-30"}
-            assert await found_by(on(term, Operator.OVERLAPS, june)) == {1}
-            assert await found_by(on(term, Operator.GT, "2025-12-31")) == {1}
-            assert await found_by(on(term, Operator.LT, "2026-12-31")) == set()
-            assert await found_by(on(paid, Operator.IS, True)) == {0}
-            assert await found_by(on(paid, Operator.IS, False)) == {1}
-            assert await found_by(on(status, Operator.IN, ["done"])) == {1}
-            assert await found_by(on(amount, Operator.PRESENT)) == {0, 1, 2}
-            assert await found_by(on(number, Operator.MISSING)) == {2}
+            await finds({1}, on(term, Operator.OVERLAPS, june))
+            await finds({1}, on(term, Operator.GT, "2025-12-31"))
+            await finds(set(), on(term, Operator.LT, "2026-12-31"))
+            await finds({0}, on(paid, Operator.IS, True))
+            await finds({1}, on(paid, Operator.IS, False))
+            await finds({1}, on(status, Operator.IN, ["done"]))
+            await finds({0, 1, 2}, on(amount, Operator.PRESENT))
+            await finds({2}, on(number, Operator.MISSING))
             gone = Check(condition=on(number, Operator.MISSING).condition, field=None)
-            assert await found_by(gone) == set()
+            await finds(set(), gone)
 
             fact = ConditionField.FACT
-            assert await found_by(check(fact, Operator.PRESENT, fact_kind=iban)) == {0}
-            assert await found_by(check(fact, Operator.MISSING, fact_kind=iban)) == {1, 2}
-            assert await found_by(
-                check(fact, Operator.IS, "DE02 1203 0000 0000 2020 51", fact_kind=iban)
-            ) == {0}
+            await finds({0}, check(fact, Operator.PRESENT, fact_kind=iban))
+            await finds({1, 2}, check(fact, Operator.MISSING, fact_kind=iban))
+            await finds(
+                {0}, check(fact, Operator.IS, "DE02 1203 0000 0000 2020 51", fact_kind=iban)
+            )
 
             relation = ConditionField.RELATION
-            assert await found_by(check(relation, Operator.PRESENT)) == {1}
-            assert await found_by(check(relation, Operator.PRESENT), user=None) == {1, 2}
-            assert await found_by(check(relation, Operator.MISSING)) == {0, 2}
-            assert await found_by(check(relation, Operator.IS, str(invoice.id))) == {1}
-            assert await found_by(check(relation, Operator.IN, [str(contract.id)]), user=None) == {
-                2
-            }
+            await finds({1}, check(relation, Operator.PRESENT))
+            await finds({1, 2}, check(relation, Operator.PRESENT), user=None)
+            await finds({0, 2}, check(relation, Operator.MISSING))
+            await finds({1}, check(relation, Operator.IS, str(invoice.id)))
+            await finds({2}, check(relation, Operator.IN, [str(contract.id)]), user=None)
 
-            assert await found_by(check(ConditionField.CHANNEL, Operator.IS, "mail")) == {0}
+            await finds({0}, check(ConditionField.CHANNEL, Operator.IS, "mail"))
             mailboxes = ConditionField.MAIL_MAILBOX
-            assert await found_by(check(mailboxes, Operator.PRESENT)) == {0, 2}
-            assert await found_by(check(mailboxes, Operator.MISSING)) == {1}
-            assert await found_by(check(mailboxes, Operator.IS, str(mailbox))) == {0}
-            assert await found_by(check(ConditionField.MAIL_IMPORTANCE, Operator.IS, "high")) == {0}
+            await finds({0, 2}, check(mailboxes, Operator.PRESENT))
+            await finds({1}, check(mailboxes, Operator.MISSING))
+            await finds({0}, check(mailboxes, Operator.IS, str(mailbox)))
+            await finds({0}, check(ConditionField.MAIL_IMPORTANCE, Operator.IS, "high"))
             flag = ConditionField.MAIL_FLAG
-            assert await found_by(check(flag, Operator.PRESENT)) == {0}
-            assert await found_by(check(flag, Operator.MISSING)) == set()  # marks unknown
-            assert await found_by(check(flag, Operator.IS, "red")) == {0}
+            await finds({0}, check(flag, Operator.PRESENT))
+            await finds(set(), check(flag, Operator.MISSING))  # marks unknown
+            await finds({0}, check(flag, Operator.IS, "red"))
             folders = ConditionField.FOLDER
-            assert await found_by(check(folders, Operator.IS, str(folder))) == {1}
-            assert await found_by(check(folders, Operator.MISSING)) == {0, 2}
-            subject = Condition(field=ConditionField.MAIL_SUBJECT, op=Operator.CONTAINS, value="x")
-            assert await found_by(Check(condition=subject, holders=frozenset({second.id}))) == {1}
-            assert await found_by(Check(condition=subject, holders=frozenset())) == set()
+            await finds({1}, check(folders, Operator.IS, str(folder)))
+            await finds({0, 2}, check(folders, Operator.MISSING))
+            subject = cond(ConditionField.MAIL_SUBJECT, Operator.CONTAINS, "x")
+            await finds({1}, Check(condition=subject, holders=frozenset({second.id})))
+            await finds(set(), Check(condition=subject, holders=frozenset()))
 
-            assert await found_by(
-                on(amount, Operator.GT, euros), on(paid, Operator.IS, False), mode="any"
-            ) == {0, 1}
-            assert await found_by(check(mailboxes, Operator.PRESENT), negate=True) == {1}
-            assert await found_by(
+            await finds(
+                {0, 1}, on(amount, Operator.GT, euros), on(paid, Operator.IS, False), mode="any"
+            )
+            await finds({1}, check(mailboxes, Operator.PRESENT), negate=True)
+            await finds(
+                {2},
                 tree(on(paid, Operator.IS, True), check(folders, Operator.PRESENT), mode="any"),
                 negate=True,
-            ) == {2}
+            )
 
             # A lens: a document without a contact is not in a lens of a contact.
             by_nord = DocumentFilter(contacts=frozenset({nord.id}))
-            assert await found_by(Within(filter=by_nord)) == {0}
-            assert await found_by(Within(filter=by_nord, inside=False)) == {1, 2}
-            assert await found_by(Within(filter=by_nord), negate=True) == {1, 2}
-            assert await found_by(tree(Within(filter=by_nord), negate=True), negate=True) == {0}
-            assert await found_by(Within(filter=None)) == set()
-            assert await found_by(Within(filter=None, inside=False)) == {0, 1, 2}
+            await finds({0}, Within(filter=by_nord))
+            await finds({1, 2}, Within(filter=by_nord, inside=False))
+            await finds({1, 2}, Within(filter=by_nord), negate=True)
+            await finds({0}, tree(Within(filter=by_nord), negate=True), negate=True)
+            await finds(set(), Within(filter=None))
+            await finds({0, 1, 2}, Within(filter=None, inside=False))
             dear = DocumentFilter(checks=tree(on(amount, Operator.GT, euros)))
-            assert await found_by(Within(filter=dear, inside=False)) == {1, 2}
-            assert await found_by(
-                Within(filter=by_nord, inside=False), on(amount, Operator.PRESENT)
-            ) == {1, 2}
+            await finds({1, 2}, Within(filter=dear, inside=False))
+            await finds({1, 2}, Within(filter=by_nord, inside=False), on(amount, Operator.PRESENT))
 
     @pytest.mark.parametrize(
         ("zone", "came", "dated"),
@@ -3019,23 +2903,16 @@ class UnitOfWorkContract:
         for letter, days in ((later, 1), (earlier, -1)):
             letter.document_date = date.fromisoformat(dated)
             letter.created_at = arrived.created_at + timedelta(days=days)
-        async with uow_factory() as uow:
-            for document in (arrived, later, earlier):
-                await uow.documents.add(document)
-            await uow.commit()
+        await store_documents(uow_factory, arrived, later, earlier)
 
-        relation = Condition(field=ConditionField.RELATION, op=Operator.PRESENT)
+        relation = cond(ConditionField.RELATION, Operator.PRESENT)
         check = Check(condition=relation, zone=ZoneInfo(zone))
-        asked = DocumentFilter(checks=Group(mode="all", items=(check,)))
-        lens = DocumentFilter(checks=Group(mode="all", items=(Within(filter=asked),)))
+        asked = DocumentFilter(checks=all_(check))
+        lens = DocumentFilter(checks=all_(Within(filter=asked)))
         for letter in (later, earlier):
             async with uow_factory() as uow:
-                link = Relation(
-                    newer=arrived.id,
-                    older=letter.id,
-                    origin=RelationOrigin.PERSON,
-                    state=RelationState.SET,
-                    created_at=NOW,
+                link = builders.relation(
+                    arrived, letter, origin=RelationOrigin.PERSON, state=RelationState.SET
                 )
                 await uow.document_relations.put(link)
                 newer, _ = ordered(
@@ -3052,8 +2929,8 @@ class UnitOfWorkContract:
     ) -> None:
         owner, space = await owner_with_space(uow_factory)
         stranger, theirs = await owner_with_space(uow_factory)
-        total = FieldDefinition.create(name="Total", data_type=FieldType.AMOUNT, now=NOW)
-        hours = FieldDefinition.create(name="Hours", data_type=FieldType.NUMBER, now=NOW)
+        total = builders.field("Total", FieldType.AMOUNT)
+        hours = builders.field("Hours", FieldType.NUMBER)
         definitions = {total.id: total, hours.id: hours}
         rows = [  # whose, title, total, hours
             (owner, space, "a", Money(Decimal("0.10"), "EUR"), Decimal("1.5")),
@@ -3101,10 +2978,10 @@ class UnitOfWorkContract:
     ) -> None:
         owner, space = await owner_with_space(uow_factory)
         stranger, theirs = await owner_with_space(uow_factory)
-        contact = Contact.create(name="ACME", now=NOW)
-        invoice = DocumentType.create(name="Invoice", now=NOW)
-        tax = Tag.create(name="tax", now=NOW)
-        note = FieldDefinition.create(name="Note", data_type=FieldType.TEXT, now=NOW)
+        contact = builders.contact("ACME")
+        invoice = builders.document_type("Invoice")
+        tax = builders.tag("tax")
+        note = builders.field("Note", FieldType.TEXT)
         documents = []
         for number, (user, place) in enumerate(
             [(owner, space), (owner, space), (stranger, theirs)]
@@ -3142,10 +3019,10 @@ class UnitOfWorkContract:
     ) -> None:
         owner, space = await owner_with_space(uow_factory)
         stranger, theirs = await owner_with_space(uow_factory)
-        contact = Contact.create(name="ACME", now=NOW)
-        invoice = DocumentType.create(name="Invoice", now=NOW)
-        tax, paid = Tag.create(name="tax", now=NOW), Tag.create(name="paid", now=NOW)
-        topic = Tag.create(name="Car", scope=TagScope.TOPIC, now=NOW)
+        contact = builders.contact("ACME")
+        invoice = builders.document_type("Invoice")
+        tax, paid = builders.tag("tax"), builders.tag("paid")
+        topic = builders.tag("Car", scope=TagScope.TOPIC)
         documents = []
         for number, (user, place) in enumerate(
             [(owner, space), (owner, space), (stranger, theirs)]
@@ -3216,15 +3093,7 @@ class UnitOfWorkContract:
     ) -> None:
         owner, space = await owner_with_space(uow_factory)
         document = builders.document(owner, space)
-        entry = NodeRun(
-            document_id=document.id,
-            node=Node.RECEIVE,
-            run=1,
-            result=OK,
-            pipeline_version="0.1.0",
-            started_at=NOW,
-            duration=timedelta(0),
-        )
+        entry = builders.node_run(document, Node.RECEIVE, OK)
         async with uow_factory() as uow:
             await uow.documents.add(document)
             await uow.processing_log.append(entry)
@@ -3242,15 +3111,7 @@ class UnitOfWorkContract:
         owner, space = await owner_with_space(uow_factory)
         document, other = builders.document(owner, space), builders.document(owner, space)
         entries = [
-            NodeRun(
-                document_id=document.id,
-                node=node,
-                run=1,
-                result=result,
-                pipeline_version="0.1.0",
-                started_at=NOW,
-                duration=timedelta(milliseconds=250),
-            )
+            builders.node_run(document, node, result, duration=timedelta(milliseconds=250))
             for node, result in [
                 (Node.RECEIVE, OK),
                 (
@@ -3290,14 +3151,11 @@ class UnitOfWorkContract:
         documents = [builders.document(owner, space) for _ in range(3)]
 
         def entry(document: Document, version: str | None, run: int) -> NodeRun:
-            return NodeRun(
-                document_id=document.id,
-                node=Node.FIELDS,
+            return builders.node_run(
+                document,
+                Node.FIELDS,
+                NodeResult(outcome=Outcome.OK, model_version=version, output={"n": run}),
                 run=run,
-                result=NodeResult(outcome=Outcome.OK, model_version=version, output={"n": run}),
-                pipeline_version="0.1.0",
-                started_at=NOW,
-                duration=timedelta(0),
             )
 
         first, second, gone = documents
@@ -3332,9 +3190,7 @@ class UnitOfWorkContract:
         builds the state anew reads it, the document and the list keep working."""
         owner, space = await owner_with_space(uow_factory)
         document = builders.processed(owner, space, {Node.FILE: builders.FAILED})
-        async with uow_factory() as uow:
-            await uow.documents.add(document)
-            await uow.commit()
+        await store_documents(uow_factory, document)
         async with uow_factory() as uow:
             stored = await uow.documents.get(document.id)
             listed = await uow.documents.query(DocumentFilter(), limit=10)
@@ -3470,7 +3326,7 @@ class UnitOfWorkContract:
             declined=[Identifier(IdentifierKind.IBAN, "DE02120300000000202051")],
             version=1,
         )
-        contact = Contact.create(name="Insurer", now=NOW)
+        contact = builders.contact("Insurer")
         contact.set_identifiers(
             [Identifier(IdentifierKind.CUSTOMER_NUMBER, "K4711", user_id=erika.id)]
         )
@@ -3578,8 +3434,8 @@ class UnitOfWorkContract:
         end); none in the trash."""
         owner, space = await owner_with_space(uow_factory)
         other = builders.space(owner)
-        due = FieldDefinition.create(name="Due", data_type=FieldType.DATE, now=NOW)
-        term = FieldDefinition.create(name="Term", data_type=FieldType.PERIOD, now=NOW)
+        due = builders.field("Due", FieldType.DATE)
+        term = builders.field("Term", FieldType.PERIOD)
         definitions = {due.id: due, term.id: term}
 
         def dated(where: Space, day: date, *, trashed: bool = False) -> Document:
@@ -3644,11 +3500,9 @@ class UnitOfWorkContract:
 
     async def test_field_values_in_use(self, uow_factory: UnitOfWorkFactory) -> None:
         owner, space = await owner_with_space(uow_factory)
-        invoice = DocumentType.create(name="Invoice", now=NOW)
-        letter = DocumentType.create(name="Letter", now=NOW)
-        kind = FieldDefinition.create(
-            name="Kind", data_type=FieldType.CHOICE, now=NOW, choices=["a", "b", "c"]
-        )
+        invoice = builders.document_type("Invoice")
+        letter = builders.document_type("Letter")
+        kind = builders.field("Kind", FieldType.CHOICE, choices=["a", "b", "c"])
         typed, untyped = builders.document(owner, space), builders.document(owner, space)
         definitions = {kind.id: kind}
         typed.apply_changes(
@@ -3675,7 +3529,7 @@ class UnitOfWorkContract:
             assert await in_use(kind.id, values=["b"], outside_types=[invoice.id, letter.id])
 
     async def test_master_data_is_removed(self, uow_factory: UnitOfWorkFactory) -> None:
-        tag, contact = Tag.create(name="old", now=NOW), Contact.create(name="Gone", now=NOW)
+        tag, contact = builders.tag("old"), builders.contact("Gone")
         async with uow_factory() as uow:
             await uow.tags.add(tag)
             await uow.contacts.add(contact)
@@ -3694,21 +3548,16 @@ class UnitOfWorkContract:
         self, uow_factory: UnitOfWorkFactory
     ) -> None:
         owner, space = await owner_with_space(uow_factory)
-        parent = Tag.create(name="parent", now=NOW)
-        child = Tag.create(name="child", now=NOW, parent_id=parent.id)
-        group = Tag.create(name="group", now=NOW, scope=TagScope.CONTACT)
-        grouped = Contact.create(name="Grouped", now=NOW)
+        parent = builders.tag("parent")
+        child = builders.tag("child", parent=parent)
+        group = builders.tag("group", scope=TagScope.CONTACT)
+        grouped = builders.contact("Grouped")
         grouped.group_ids = frozenset({group.id})
-        contact = Contact.create(name="ACME", now=NOW)
-        invoice, scoped = (DocumentType.create(name=name, now=NOW) for name in ("Invoice", "Bill"))
-        tagged = Tag.create(name="tax", now=NOW)
-        note = FieldDefinition.create(name="note", data_type=FieldType.TEXT, now=NOW)
-        typed = FieldDefinition.create(
-            name="amount",
-            data_type=FieldType.TEXT,
-            now=NOW,
-            document_type_ids=frozenset({scoped.id}),
-        )
+        contact = builders.contact("ACME")
+        invoice, scoped = (builders.document_type(name) for name in ("Invoice", "Bill"))
+        tagged = builders.tag("tax")
+        note = builders.field("note", FieldType.TEXT)
+        typed = builders.field("amount", FieldType.TEXT, document_type_ids=frozenset({scoped.id}))
         document = builders.document(owner, space)
         document.apply_changes(
             DocumentChanges(
@@ -3754,10 +3603,10 @@ class UnitOfWorkContract:
     async def test_documents_exist_by_reference(self, uow_factory: UnitOfWorkFactory) -> None:
         owner, space = await owner_with_space(uow_factory)
         stranger, empty = await owner_with_space(uow_factory)
-        contact = Contact.create(name="ACME", now=NOW)
-        document_type = DocumentType.create(name="Invoice", now=NOW)
-        tag = Tag.create(name="tax", now=NOW)
-        field = FieldDefinition.create(name="note", data_type=FieldType.TEXT, now=NOW)
+        contact = builders.contact("ACME")
+        document_type = builders.document_type("Invoice")
+        tag = builders.tag("tax")
+        field = builders.field("note", FieldType.TEXT)
         document = builders.document(owner, space)
         document.apply_changes(
             DocumentChanges(
@@ -3776,7 +3625,7 @@ class UnitOfWorkContract:
             await uow.fields.add(field)
             await uow.documents.add(document)
             await uow.commit()
-        unused_tag = Tag.create(name="unused", now=NOW)
+        unused_tag = builders.tag("unused")
         async with uow_factory() as uow:
             assert await uow.documents.exists(uploaded_by=owner.id)
             assert await uow.documents.exists(space=space.id)

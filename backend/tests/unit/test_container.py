@@ -17,6 +17,7 @@ import httpx2
 import pytest
 
 from lekto.adapters.inbound.rest.paths import MCP_PATH
+from lekto.adapters.inbound.services import Services
 from lekto.adapters.outbound.anthropic import AnthropicLanguageModel
 from lekto.adapters.outbound.crypto import Argon2PasswordHasher, PyotpTotp
 from lekto.adapters.outbound.filesystem import FilesystemObjectStore
@@ -52,7 +53,6 @@ from lekto.composition.container import (
     Closer,
     Opened,
     Persistence,
-    Services,
     build_container,
     build_memory_container,
     build_services,
@@ -74,9 +74,7 @@ from lekto.core.domain.reading import VisionRead
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import (
-    Condition,
     ConditionField,
-    Group,
     Operator,
     Rule,
     RuleDefinition,
@@ -97,7 +95,8 @@ from lekto.core.services.nodes import OcrNode, ParseNode
 from lekto.core.services.pipeline import PipelineService
 from lekto.core.services.rules.nodes import ApplyRulesNode
 from tests import builders, mails
-from tests.builders import NOW, SAMPLES, incoming
+from tests.builders import NOW, SAMPLES, ZONE, incoming, service_settings
+from tests.conditions import all_, cond
 from tests.contracts.language_model import REQUEST
 
 
@@ -561,7 +560,7 @@ def test_the_head_of_a_mail_speaks_the_language_of_the_locale() -> None:
 
 
 async def title_of_a_template(services: Services, admin: User, rule: Rule, id: DocumentId) -> str:
-    shown = await services.rules.preview_template(
+    shown = await services.template_previews.preview(
         Actor(admin.id), "{{ trigger.date }}", document=id, date=rule.definition.date
     )
     return str(shown.rendered)
@@ -597,10 +596,7 @@ async def test_the_rules_name_the_base_of_a_date_in_the_language_of_the_template
         RuleScope.GLOBAL,
         RuleDefinition(
             name="Due",
-            conditions=Group(
-                mode="all",
-                items=(Condition(field=ConditionField.CHANNEL, op=Operator.IS, value="api"),),
-            ),
+            conditions=all_(cond(ConditionField.CHANNEL, Operator.IS, "api")),
             actions=(SetTitle("{{ trigger.date }}"),),
             triggers=frozenset({Trigger.DATE}),
             date=DateTrigger(base=DateBase.DOCUMENT_DATE),
@@ -781,7 +777,7 @@ def test_the_policies_take_each_setting_as_set() -> None:
     assert (thresholds.accept, thresholds.suggest) == (0.95, 0.65)
     assert (thresholds.classifier, thresholds.similarity) == (classifier.thresholds, 0.7)
     assert container.search_policy_of(values).meaning_min_score == 0.4
-    assert container.separators_of(values) == ("PATCHT", "SEP")
+    assert values.items_of("pdf_separator_codes") == ("PATCHT", "SEP")
 
 
 def counting_days() -> set[type]:
@@ -824,11 +820,10 @@ def test_the_services_count_days_in_the_zone_of_tz() -> None:
     date, a relative period of a lens or a search, the older of two related documents, the dates
     read from a document and the day one came in: every service and node that is given a zone. None
     has a zone of its own."""
-    values = settings()
-    values._time_zone = "Europe/Berlin"
+    values = service_settings(zone=ZONE)
     counting = with_a_zone(build_services(build_memory_container(), values))
     assert {type(one) for one in counting} == counting_days()
-    others = {type(one).__name__ for one in counting if one._zone.key != "Europe/Berlin"}  # type: ignore[attr-defined]
+    others = {type(one).__name__ for one in counting if one._zone != ZONE}  # type: ignore[attr-defined]
     assert not others
 
 

@@ -4,6 +4,7 @@
 	import { api } from '#lib/api/client.ts';
 	import { apiError } from '#lib/api/problem.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+	import { VERSION_ACCEPT } from '#lib/intake.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	// "Neue Fassung hochladen" (web/DESIGN.md, Glossary "Fassung"), from the card of the
@@ -53,7 +54,7 @@
 <input
 	bind:this={picker}
 	type="file"
-	accept="application/pdf,image/jpeg,image/png,image/tiff"
+	accept={VERSION_ACCEPT}
 	class="hidden"
 	aria-hidden="true"
 	tabindex="-1"

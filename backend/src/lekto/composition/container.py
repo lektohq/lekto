@@ -5,7 +5,8 @@ a name the settings allow (their `Literal`s) or a fixed one.
 """
 
 import os
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path, PurePosixPath
@@ -17,6 +18,7 @@ from lekto import __version__
 from lekto.adapters.inbound.rest import OIDC_CALLBACK_PATH
 from lekto.adapters.inbound.rest.paths import PREFIX as API_PREFIX
 from lekto.adapters.inbound.rest.ui import UI_PREFIX
+from lekto.adapters.inbound.services import Services
 from lekto.adapters.outbound.anthropic import AnthropicLanguageModel
 from lekto.adapters.outbound.crypto import (
     AesGcmCipher,
@@ -121,6 +123,7 @@ from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from lekto.core.ports.wakeup import Wakeup
 from lekto.core.ports.webhook_sender import WebhookSender
 from lekto.core.ports.yaml_text import YamlText
+from lekto.core.services._executors import NodeExecutor
 from lekto.core.services.auth import AuthService, SessionPolicy
 from lekto.core.services.automation import AutomationService
 from lekto.core.services.bulk import BulkService
@@ -159,7 +162,7 @@ from lekto.core.services.master_data import MasterDataService
 from lekto.core.services.nodes import OcrNode, PagesNode, ParseNode
 from lekto.core.services.oidc import OidcService
 from lekto.core.services.open_identifiers import OpenIdentifierService
-from lekto.core.services.pipeline import NodeExecutor, PipelineService
+from lekto.core.services.pipeline import PipelineService
 from lekto.core.services.presets import PresetService, PresetServices
 from lekto.core.services.profiles import ProfileService
 from lekto.core.services.proposals import ProposalService
@@ -180,6 +183,7 @@ from lekto.core.services.stream import StreamService
 from lekto.core.services.tasks.desk import TaskDesk
 from lekto.core.services.tasks.service import TaskService
 from lekto.core.services.template_fields import TemplateFieldsService
+from lekto.core.services.template_previews import TemplatePreviewService
 from lekto.core.services.trash import TrashService
 from lekto.core.services.updates import UpdateService
 from lekto.core.services.users import UserService
@@ -322,23 +326,32 @@ def _secret(value: SecretStr | None) -> str | None:
     return None if value is None else value.get_secret_value()
 
 
-def meilisearch_index(settings: Settings) -> Opened[MeilisearchIndex]:
+def meilisearch_index(
+    settings: Settings, *, index: str, dimensions: int | None
+) -> MeilisearchIndex:
+    """The index `index` on the configured Meilisearch, with vectors of `dimensions` or none."""
     assert settings.meilisearch_url is not None  # the adapter is only selected with a URL
-    return _closing(
-        MeilisearchIndex(
-            url=str(settings.meilisearch_url),
-            api_key=_secret(settings.meilisearch_api_key),
-            index=settings.meilisearch_index,
-            # Vectors only where there is a model to compute them (settings guarantee the length).
-            dimensions=settings.embedding_dimensions if settings.embedding_base_url else None,
-            locales=settings.search_locales.split("+"),
-            timeout=settings.meilisearch_timeout.total_seconds(),
-            task_timeout=settings.meilisearch_task_timeout.total_seconds(),
-        )
+    return MeilisearchIndex(
+        url=str(settings.meilisearch_url),
+        api_key=_secret(settings.meilisearch_api_key),
+        index=index,
+        dimensions=dimensions,
+        locales=settings.items_of("search_locales"),
+        timeout=settings.meilisearch_timeout.total_seconds(),
+        task_timeout=settings.meilisearch_task_timeout.total_seconds(),
     )
 
 
-SEARCH_INDEXES: dict[str, Factory[Opened[SearchIndex]]] = {"meilisearch": meilisearch_index}
+SEARCH_INDEXES: dict[str, Factory[Opened[SearchIndex]]] = {
+    "meilisearch": lambda settings: _closing(
+        meilisearch_index(
+            settings,
+            index=settings.meilisearch_index,
+            # Vectors only where there is a model to compute them (settings guarantee the length).
+            dimensions=settings.embedding_dimensions if settings.embedding_base_url else None,
+        )
+    )
+}
 LANGUAGE_MODELS: dict[str, Factory[Opened[LanguageModel]]] = {
     "openai-compatible": lambda settings: _closing(openai_language_model(settings)),
     "anthropic": lambda settings: _closing(anthropic_language_model(settings)),
@@ -365,7 +378,7 @@ def ocrmypdf_engine(settings: Settings) -> OcrmypdfEngine:
             timeout=min(VISION_REQUEST_TIMEOUT, settings.vision_timeout),
         )
     return OcrmypdfEngine(
-        languages=settings.ocr_languages.split("+"),
+        languages=settings.items_of("ocr_languages"),
         timeout=settings.ocr_timeout,
         jobs=_cores_per_job(settings),
         vision=vision,
@@ -379,7 +392,7 @@ def layout_parser(settings: Settings) -> LayoutParser:
     return LayoutParser(
         timeout=settings.pdf_timeout,
         memory=int(settings.worker_max_child_memory),
-        languages=settings.ocr_languages.split("+"),
+        languages=settings.items_of("ocr_languages"),
     )
 
 
@@ -393,7 +406,7 @@ def text_locator(settings: Settings) -> PdfiumTextLocator:
     return PdfiumTextLocator(
         timeout=settings.pdf_timeout,
         memory=int(settings.worker_max_child_memory),
-        languages=settings.ocr_languages.split("+"),
+        languages=settings.items_of("ocr_languages"),
     )
 
 
@@ -434,7 +447,7 @@ def oidc_provider(settings: Settings) -> OidcProvider:
         client_id=settings.oidc_client_id,
         client_secret=settings.oidc_client_secret.get_secret_value(),
         redirect_uri=redirect_uri(settings),
-        scopes=settings.oidc_scopes.split(),
+        scopes=settings.items_of("oidc_scopes"),
         username_claim=settings.oidc_username_claim,
         groups_claim=settings.oidc_groups_claim,
     )
@@ -635,62 +648,12 @@ def build_memory_container(
             locale=settings.locale_code, currency=settings.locale_currency
         ),
         oidc=None,
-        search_index=MemorySearchIndex(locales=settings.search_locales.split("+")),
+        search_index=MemorySearchIndex(locales=settings.items_of("search_locales")),
         language_model=None,
         embeddings=None,
         classifier=FakeClassifier(),
         preset_source=FakePresetSource(),
     )
-
-
-@dataclass(frozen=True)
-class Services:
-    """The use cases, wired to the container's adapters."""
-
-    auth: AuthService
-    oidc: OidcService | None  # with a configured provider
-    users: UserService
-    roles: RoleService
-    proposals: ProposalService
-    profiles: ProfileService
-    spaces: SpaceService
-    master_data: MasterDataService
-    open_identifiers: OpenIdentifierService
-    logos: LogoService
-    rules: RuleService
-    rule_applications: RuleApplicationService
-    dates: DateRules
-    bulk: BulkService
-    webhooks: WebhookService
-    webhook_delivery: WebhookDeliveryService
-    push: PushService
-    tasks: TaskService
-    lenses: LensService
-    mailboxes: MailboxService
-    mail_intake: MailIntakeService
-    mail_rules: MailRuleService
-    intake_folders: IntakeFolderService
-    folder_intake: FolderIntakeService
-    folder_rules: FolderRuleService
-    relations: RelationService
-    expected: ExpectedService
-    stream: StreamService
-    documents: DocumentService
-    inbox: InboxService
-    pipeline: PipelineService
-    template_fields: TemplateFieldsService
-    retention: RetentionService
-    editing: EditingService
-    maintenance: MaintenanceService
-    trash: TrashService
-    updates: UpdateService
-    presets: PresetService
-    configuration: ConfigurationService
-    jobs: JobsService
-    automation: AutomationService
-    indexing: IndexingService | None  # with a search index
-    search: SearchService | None  # with a search index
-    classifier: ClassifierService | None  # with a classifier
 
 
 VISION_REQUEST_TIMEOUT = timedelta(minutes=5)
@@ -909,11 +872,6 @@ def classification_nodes(
     }
 
 
-def separators_of(settings: Settings) -> tuple[str, ...]:
-    """The codes of separator sheets (`LEKTO_PDF_SEPARATOR_CODES`); none: stacks are never split."""
-    return tuple(code.strip() for code in settings.pdf_separator_codes.split(",") if code.strip())
-
-
 def own_paths_of(settings: Settings) -> tuple[PurePosixPath, ...]:
     """Where Lekto keeps its own data in the container, which no intake folder or target may
     overlap: the stored files (on the file system), the SQLite database, the configuration file
@@ -962,7 +920,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
             store,
             container.codes,
             container.composer,
-            separators=separators_of(settings),
+            separators=settings.items_of("pdf_separator_codes"),
             pipeline_version=__version__,
         ),
         Node.OCR: OcrNode(
@@ -1033,9 +991,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
             container.templates,
             container.patterns,
             links=links,
-            store=store,
             zone=settings.zone,
-            language=language,
         )
 
     def webhooks_on(unit: UnitOfWorkFactory) -> WebhookService:
@@ -1193,6 +1149,15 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
         template_fields=TemplateFieldsService(
             uow, clock, container.templates, pipeline_version=__version__, zone=settings.zone
         ),
+        template_previews=TemplatePreviewService(
+            uow,
+            clock,
+            container.templates,
+            links=links,
+            store=store,
+            zone=settings.zone,
+            language=language,
+        ),
         retention=RetentionService(uow, clock, zone=settings.zone),
         editing=EditingService(
             uow,
@@ -1248,6 +1213,16 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
         search=search,
         classifier=classifier,
     )
+
+
+@asynccontextmanager
+async def opened(settings: Settings) -> AsyncIterator[tuple[Container, Services]]:
+    """The container of `settings` with its services, closed at the end."""
+    container = build_container(settings)
+    try:
+        yield container, build_services(container, settings)
+    finally:
+        await container.aclose()
 
 
 def _select[T](adapter: str, factories: Mapping[str, Factory[T]], settings: Settings) -> T:

@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query
 
-from lekto.adapters.inbound.rest.auth import PROTECTED, CurrentUser, area
+from lekto.adapters.inbound.rest.auth import PROTECTED, SYSTEM_AREA, CurrentUser
 from lekto.adapters.inbound.rest.context import Context
 from lekto.adapters.inbound.rest.params import needs
 from lekto.adapters.inbound.rest.problems import problem_responses
@@ -24,7 +24,6 @@ from lekto.core.services.jobs import JOBS_PAGE_LIMIT
 
 MAX_JOB_KIND = 100
 """Characters of a job kind to filter by (`kind`, as `contacts.logo`)."""
-SYSTEM_AREA = area(TokenRight.SYSTEM_READ, TokenRight.SYSTEM_WRITE)
 router = APIRouter(route_class=SYSTEM_AREA, prefix="/jobs", tags=["jobs"], dependencies=PROTECTED)
 
 WHO = (
@@ -45,7 +44,7 @@ WHO = (
     responses=problem_responses(401),
 )
 async def summary(user: CurrentUser, context: Context) -> JobsSummaryOut:
-    return JobsSummaryOut.of(await context.jobs.summary(user))
+    return JobsSummaryOut.of(await context.services.jobs.summary(user))
 
 
 @router.get(
@@ -67,7 +66,7 @@ async def list_jobs(
     offset: Annotated[int, Query(ge=0, le=MAX_POSITION)] = 0,
     limit: Annotated[int, Query(ge=1, le=JOBS_PAGE_LIMIT)] = PAGE_SIZE,
 ) -> JobPageOut:
-    page = await context.jobs.list(
+    page = await context.services.jobs.list(
         user,
         states=frozenset(state) if state else OPEN_STATES,
         kind=kind,
@@ -89,7 +88,7 @@ async def list_jobs(
     responses=problem_responses(401),
 )
 async def durations(user: CurrentUser, context: Context) -> JobDurationsOut:
-    return JobDurationsOut.of(await context.jobs.durations(user))
+    return JobDurationsOut.of(await context.services.jobs.durations(user))
 
 
 @router.post(
@@ -106,4 +105,4 @@ async def durations(user: CurrentUser, context: Context) -> JobDurationsOut:
     responses=problem_responses(401, 403, 404, 409, 422),
 )
 async def retry(id: UUID, user: CurrentUser, context: Context) -> JobOut:
-    return JobOut.of(await context.jobs.retry(user, JobId(id)))
+    return JobOut.of(await context.services.jobs.retry(user, JobId(id)))

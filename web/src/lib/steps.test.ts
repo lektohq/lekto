@@ -2,60 +2,28 @@ import { describe, expect, it } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
 import type { Node, NodeState } from '#lib/pipeline.ts';
 import { countsOf, phaseSeconds, phasesOf, stepsOf, stuck } from './steps.ts';
-import { logEntry, nodeState } from '#lib/testing/pipeline.ts';
+import { logEntry, nodeState, stepsAt, confirmedEntry } from '#lib/testing/pipeline.ts';
 
 type LogEntry = components['schemas']['LogEntry'];
 type ProcessingStatus = components['schemas']['ProcessingStatus'];
 
-function state(node: Node, outcome: NodeState['outcome'], status: NodeState['status'] = 'done') {
-	return nodeState(node, outcome, status);
-}
-
-function entry(node: Node, run: number, outcome: LogEntry['outcome'] = 'ok'): LogEntry {
-	return logEntry(node, run, {
-		outcome,
-		reason: outcome === 'ok' ? null : 'why',
-		duration_ms: 4000
-	});
-}
-
 const NODES: Node[] = ['receive', 'ocr', 'signal_llm', 'judge', 'apply_rules', 'file'];
-
-function current(
-	states: NodeState[],
-	log: LogEntry[] = [],
-	run = 1,
-	status: ProcessingStatus = 'processing'
-) {
-	return stepsOf(NODES, log, new Map(states.map((entry) => [entry.node, entry])), {
-		number: run,
-		current: true,
-		again: new Set(),
-		status
-	});
-}
 
 function past(log: LogEntry[], run: number, status: ProcessingStatus) {
 	return stepsOf(NODES, log, new Map(), { number: run, current: false, again: new Set(), status });
 }
 
-/** The entry the inbox writes for a step a person overruled. */
-function confirmation(node: Node, run: number, before: LogEntry['outcome']): LogEntry {
-	return {
-		...entry(node, run),
-		model_version: 'person',
-		output: { confirmed_by: 'user-1', outcome_before: before }
-	};
-}
-
-const judgeOf = (steps: ReturnType<typeof current>) => steps.find((step) => step.node === 'judge');
+const judgeOf = (steps: ReturnType<typeof stepsAt>) => steps.find((step) => step.node === 'judge');
 
 /** A fixed moment: nothing here depends on the clock. */
 const NOW = new Date('2026-10-13T10:00:00Z');
 
 describe('stepsOf and phasesOf', () => {
 	it('puts the steps of a run into the four phases, in graph order', () => {
-		const steps = current(NODES.map((node) => state(node, 'ok')));
+		const steps = stepsAt(
+			NODES,
+			NODES.map((node) => nodeState(node))
+		);
 		expect(phasesOf(steps).map((group) => [group.phase, group.steps.map((s) => s.node)])).toEqual([
 			['read', ['receive', 'ocr']],
 			['recognise', ['signal_llm']],
@@ -66,10 +34,10 @@ describe('stepsOf and phasesOf', () => {
 
 	it('reads a past run from its entries and keeps what it did not start again', () => {
 		const log = [
-			entry('receive', 1),
-			entry('ocr', 1),
-			entry('judge', 1, 'uncertain'),
-			entry('judge', 2)
+			logEntry('receive', 1),
+			logEntry('ocr', 1),
+			logEntry('judge', 1, { outcome: 'uncertain' }),
+			logEntry('judge', 2)
 		];
 		const steps = stepsOf(NODES, log, new Map(), {
 			number: 2,
@@ -89,18 +57,18 @@ describe('phaseSeconds', () => {
 	it('runs from the first start to the last end, without what an earlier run did', () => {
 		const states = [
 			{
-				...state('receive', 'ok'),
+				...nodeState('receive', 'ok'),
 				started_at: '2026-10-14T08:00:00Z',
 				finished_at: '2026-10-14T08:00:01Z'
 			},
 			{
-				...state('ocr', 'ok'),
+				...nodeState('ocr', 'ok'),
 				started_at: '2026-10-14T09:00:00Z',
 				finished_at: '2026-10-14T09:00:04.5Z'
 			}
 		];
 		// Run 2 started at the OCR: the receiving is run 1's.
-		const steps = current([...states], [entry('receive', 1), entry('ocr', 2)], 2);
+		const steps = stepsAt(NODES, [...states], [logEntry('receive', 1), logEntry('ocr', 2)], 2);
 		const read = steps.filter((step) => ['receive', 'ocr'].includes(step.node));
 		expect(phaseSeconds(read, NOW)).toBe(4.5);
 		expect(
@@ -112,7 +80,7 @@ describe('phaseSeconds', () => {
 	});
 
 	it('counts a running step up to now', () => {
-		const steps = current([state('signal_llm', null, 'running')]);
+		const steps = stepsAt(NODES, [nodeState('signal_llm', null, 'running')]);
 		const now = new Date('2026-10-14T08:49:11Z');
 		expect(
 			phaseSeconds(
@@ -126,30 +94,38 @@ describe('phaseSeconds', () => {
 describe('stuck', () => {
 	it('names what failed, else what is uncertain', () => {
 		const all = (overrides: Partial<Record<Node, NodeState>>) =>
-			current(NODES.map((node) => overrides[node] ?? state(node, 'ok')));
+			stepsAt(
+				NODES,
+				NODES.map((node) => overrides[node] ?? nodeState(node))
+			);
 		expect(
-			stuck(all({ judge: state('judge', 'uncertain'), ocr: state('ocr', 'failed') })).map(
+			stuck(all({ judge: nodeState('judge', 'uncertain'), ocr: nodeState('ocr', 'failed') })).map(
 				(step) => step.node
 			)
 		).toEqual(['ocr']);
-		expect(stuck(all({ judge: state('judge', 'uncertain') })).map((step) => step.node)).toEqual([
-			'judge'
-		]);
+		expect(stuck(all({ judge: nodeState('judge', 'uncertain') })).map((step) => step.node)).toEqual(
+			['judge']
+		);
 		expect(stuck(all({}))).toEqual([]);
 	});
 });
 
 describe('countsOf', () => {
 	it('counts how the steps of a run stand, and what it kept from an earlier run', () => {
-		const log = [entry('receive', 1), entry('ocr', 2), entry('judge', 2, 'uncertain')];
-		const steps = current(
+		const log = [
+			logEntry('receive', 1),
+			logEntry('ocr', 2),
+			logEntry('judge', 2, { outcome: 'uncertain' })
+		];
+		const steps = stepsAt(
+			NODES,
 			[
-				state('receive', 'ok'),
-				state('ocr', 'ok'),
-				state('signal_llm', null, 'running'),
-				state('judge', 'uncertain'),
-				state('apply_rules', null, 'skipped'),
-				state('file', null, 'waiting')
+				nodeState('receive', 'ok'),
+				nodeState('ocr', 'ok'),
+				nodeState('signal_llm', null, 'running'),
+				nodeState('judge', 'uncertain'),
+				nodeState('apply_rules', null, 'skipped'),
+				nodeState('file', null, 'waiting')
 			],
 			log,
 			2
@@ -169,9 +145,13 @@ describe('countsOf', () => {
 
 describe('overruled steps', () => {
 	it('tells a step a person confirmed in the inbox', () => {
-		const log = [entry('judge', 1, 'uncertain'), confirmation('judge', 2, 'uncertain')];
-		const steps = current(
-			NODES.map((node) => state(node, 'ok')),
+		const log = [
+			logEntry('judge', 1, { outcome: 'uncertain' }),
+			confirmedEntry('judge', 2, 'uncertain', 'user-1')
+		];
+		const steps = stepsAt(
+			NODES,
+			NODES.map((node) => nodeState(node)),
 			log,
 			2,
 			'completed'
@@ -181,9 +161,14 @@ describe('overruled steps', () => {
 	});
 
 	it('tells a step the rules settled in its run, also once the run is past', () => {
-		const log = [entry('judge', 1, 'uncertain'), entry('apply_rules', 1), entry('file', 1)];
-		const live = current(
-			NODES.map((node) => state(node, 'ok')),
+		const log = [
+			logEntry('judge', 1, { outcome: 'uncertain' }),
+			logEntry('apply_rules', 1),
+			logEntry('file', 1)
+		];
+		const live = stepsAt(
+			NODES,
+			NODES.map((node) => nodeState(node)),
 			log,
 			1,
 			'completed'
@@ -195,12 +180,14 @@ describe('overruled steps', () => {
 	});
 
 	it('leaves a step as it ended where nothing overruled it', () => {
-		const log = [entry('judge', 1, 'uncertain')];
+		const log = [logEntry('judge', 1, { outcome: 'uncertain' })];
 		const stopped = judgeOf(past(log, 1, 'review'));
 		expect(stopped?.state?.outcome).toBe('uncertain');
 		expect(stopped?.overruled).toBeNull();
-		const waiting = current([state('judge', 'uncertain')], log, 1, 'review');
+		const waiting = stepsAt(NODES, [nodeState('judge', 'uncertain')], log, 1, 'review');
 		expect(judgeOf(waiting)?.overruled).toBeNull();
-		expect(judgeOf(current([state('judge', 'ok')], [entry('judge', 1)]))?.overruled).toBeNull();
+		expect(
+			judgeOf(stepsAt(NODES, [nodeState('judge', 'ok')], [logEntry('judge', 1)]))?.overruled
+		).toBeNull();
 	});
 });

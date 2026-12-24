@@ -1,26 +1,33 @@
 """Rules on the services of `World`: a pattern matcher whose patterns can time out, a
 classification that sets values like the model, and builders for rule definitions."""
 
+import dataclasses
 import re
-import uuid
 from collections.abc import Iterable
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
+from datetime import UTC, date, datetime, time
+from typing import Any
 
-from lekto.core.domain.classification import FieldCheck, checks_to_json
-from lekto.core.domain.documents import Channel, Document, DocumentChanges
+from lekto.core.domain.classification import (
+    CONTACT,
+    DOCUMENT_TYPE,
+    TAGS,
+    TITLE,
+    TOPIC,
+)
+from lekto.core.domain.date_trigger import DateTrigger
+from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import PatternTimeoutError, ValidationError
+from lekto.core.domain.fields import FieldDefinition, FieldType
 from lekto.core.domain.ids import ContactId, DocumentTypeId, SpaceId, TagId
-from lekto.core.domain.json_value import JsonObject, JsonValue
+from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.master_data import Contact, DocumentType, Tag
-from lekto.core.domain.pipeline import Node, NodeResult, NodeRun, Outcome
+from lekto.core.domain.pipeline import Node, NodeRun
 from lekto.core.domain.rights import Actor
+from lekto.core.domain.rule_planner import Note
 from lekto.core.domain.rules import (
     Action,
     AddTags,
-    Condition,
-    ConditionField,
-    Group,
-    Operator,
     Rule,
     RuleDefinition,
     RuleScope,
@@ -29,25 +36,26 @@ from lekto.core.domain.rules import (
 )
 from lekto.core.domain.spaces import Space
 from lekto.core.domain.users import Role, User
-from lekto.core.services.documents import DocumentService
-from lekto.core.services.objects import text_key
-from lekto.core.services.pipeline import (
-    IncomingFile,
-    MetadataResult,
-    NodeExecutor,
-    PipelineService,
-)
+from lekto.core.services._executors import NodeExecutor
+from lekto.core.services.documents import DocumentService, MetadataChange
+from lekto.core.services.pipeline import MetadataResult, PipelineService
 from lekto.core.services.rules import RuleService
+from lekto.core.services.rules.dates import DateRules
 from lekto.core.services.rules.retroactive import RuleApplicationService
 from lekto.core.services.users import UserService
 from tests import builders
-from tests.builders import incoming
+from tests.builders import checked, sure
+from tests.conditions import IS_API, definition
 from tests.unit.services.support import World
 
 MAX_TEXT = builders.DEFAULT_SETTINGS.rule_max_text
 MAX_DOCUMENTS = builders.DEFAULT_SETTINGS.rule_max_apply_documents
 ZONE = builders.ZONE
 """The zone of `TZ`: what today is for the rules by date."""
+
+INGEST = (Trigger.INGEST,)
+CHANGE = (Trigger.CHANGE,)
+ON_DATE = (Trigger.DATE,)
 
 
 class FakeMatcher:
@@ -97,38 +105,19 @@ class Classifies:
         self.topic = topic
 
     async def run(self, document: Document) -> MetadataResult:
-        checks: list[FieldCheck] = []
+        checks = []
         changes = DocumentChanges()
         if self.contact is not None:
-            checks.append(
-                FieldCheck(
-                    field="contact", outcome=Outcome.OK, confidence=0.9, value=str(self.contact)
-                )
-            )
+            checks.append(sure(CONTACT, str(self.contact), confidence=0.9))
             changes = DocumentChanges(contact_id=self.contact)
         if self.document_type is not None:
-            checks.append(
-                FieldCheck(
-                    field="document_type",
-                    outcome=Outcome.OK,
-                    confidence=0.9,
-                    value=str(self.document_type),
-                )
-            )
+            checks.append(sure(DOCUMENT_TYPE, str(self.document_type), confidence=0.9))
             changes = replace(changes, document_type_id=self.document_type)
         if self.topic is not None:
-            checks.append(
-                FieldCheck(field="topic", outcome=Outcome.OK, confidence=1, value=str(self.topic))
-            )
+            checks.append(sure(TOPIC, str(self.topic)))
             changes = replace(changes, topic_id=self.topic)
-        tags: list[JsonValue] = [str(tag) for tag in sorted(self.tags)]
-        checks.append(FieldCheck(field="tags", outcome=Outcome.OK, confidence=0.9, value=tags))
-        result = NodeResult(
-            outcome=Outcome.OK,
-            model_version="fake-llm 1",
-            output={"fields": checks_to_json(checks)},
-        )
-        return MetadataResult(result, changes, add_tags=self.tags)
+        checks.append(sure(TAGS, [str(tag) for tag in sorted(self.tags)], confidence=0.9))
+        return MetadataResult(checked(*checks), changes, add_tags=self.tags)
 
 
 class Titles:
@@ -138,62 +127,23 @@ class Titles:
         self.title = title
 
     async def run(self, document: Document) -> MetadataResult:
-        check = FieldCheck(field="title", outcome=Outcome.OK, confidence=1, value=self.title)
-        result = NodeResult(
-            outcome=Outcome.OK,
-            model_version="fake-llm 1",
-            output={"fields": checks_to_json([check])},
-        )
-        return MetadataResult(result, DocumentChanges(title=self.title))
-
-
-# --- rule definitions ---------------------------------------------------------------------------
-
-
-def all_of(*items: Condition | Group[Condition], negate: bool = False) -> Group[Condition]:
-    return Group(mode="all", items=items, negate=negate)
-
-
-def channel_api() -> Condition:
-    """Holds for every document uploaded through the API (the default channel)."""
-    return Condition(field=ConditionField.CHANNEL, op=Operator.IS, value=Channel.API.value)
-
-
-def contact_is(contact: ContactId) -> Condition:
-    return Condition(field=ConditionField.CONTACT, op=Operator.IS, value=str(contact))
+        return MetadataResult(checked(sure(TITLE, self.title)), DocumentChanges(title=self.title))
 
 
 def add_tags(*tags: TagId) -> AddTags:
     return AddTags(frozenset(tags))
 
 
-def has_tag(tag: TagId) -> Condition:
-    return Condition(field=ConditionField.TAGS, op=Operator.CONTAINS, value=str(tag))
-
-
-def text_matches(pattern: str) -> Condition:
-    return Condition(field=ConditionField.TEXT, op=Operator.MATCHES, value=pattern)
-
-
 def files_into(space: Space, name: str = "File") -> RuleDefinition:
     """A rule that files every arrival through the API into `space`."""
-    return definition(name, channel_api(), SetSpace(space.id), triggers=(Trigger.INGEST,))
+    return definition(name, IS_API, SetSpace(space.id), triggers=INGEST)
 
 
-def definition(
-    name: str,
-    conditions: Condition | Group[Condition],
-    *actions: Action,
-    triggers: Iterable[Trigger] = (Trigger.INGEST, Trigger.CHANGE),
-    priority: int = 100,
+def by_date(
+    name: str, trigger: DateTrigger, *actions: Action, triggers: Iterable[Trigger] = ON_DATE
 ) -> RuleDefinition:
-    return RuleDefinition(
-        name=name,
-        conditions=conditions if isinstance(conditions, Group) else all_of(conditions),
-        actions=actions,
-        triggers=frozenset(triggers),
-        priority=priority,
-    )
+    """A rule that runs on the day of `trigger` for every document of the default channel."""
+    return definition(name, IS_API, *actions, triggers=triggers, date=trigger)
 
 
 # --- the world ----------------------------------------------------------------------------------
@@ -206,7 +156,7 @@ class RuleWorld:
 
     world: World
     admin: User
-    matcher: FakeMatcher = field(default_factory=FakeMatcher)
+    matcher: FakeMatcher = dataclasses.field(default_factory=FakeMatcher)
 
     def __post_init__(self) -> None:
         self.world.swap(patterns=self.matcher)
@@ -218,6 +168,22 @@ class RuleWorld:
     @property
     def applications(self) -> RuleApplicationService:
         return self.world.rule_applications
+
+    @property
+    def dates(self) -> DateRules:
+        """The rules by date, run at the shipped time of day."""
+        return self.dates_at(builders.DEFAULT_SETTINGS.rule_date_time)
+
+    def dates_at(self, at: time) -> DateRules:
+        return self.world.wired(settings={"rule_date_time": at}).dates
+
+    async def run_on(self, day: date) -> int:
+        """The run of the dates in the morning of `day`, queued as the worker queues it."""
+        dates = self.dates
+        await dates.schedule()
+        at = builders.DEFAULT_SETTINGS.rule_date_time
+        self.world.clock.set(datetime.combine(day, at, ZONE).astimezone(UTC))
+        return await builders.drain(dates)
 
     @property
     def documents(self) -> DocumentService:
@@ -250,6 +216,11 @@ class RuleWorld:
     async def document_type(self, name: str) -> DocumentType:
         return await self.world.master_data.create_document_type(Actor(self.admin.id), name)
 
+    async def field(
+        self, name: str, kind: FieldType = FieldType.DATE, **more: Any
+    ) -> FieldDefinition:
+        return await self.world.master_data.create_field(Actor(self.admin.id), name, kind, **more)
+
     async def personal_rule(self, owner: User, rule: RuleDefinition) -> Rule:
         """A rule of `owner`'s personal space, where their uploads land."""
         return await self.rules.create(Actor(owner.id), RuleScope.SPACE, rule)
@@ -274,19 +245,34 @@ class RuleWorld:
         """Upload a document, give it `text` as its parsed Markdown, process it; the stored
         document."""
         pipeline = self.pipeline(classify, fields, facts)
-        received = await pipeline.receive(
-            Actor(owner.id), incoming_pdf(), filename=filename, space=space
+        return await self.world.arrive(
+            owner, pipeline=pipeline, text=text, filename=filename, space=space
         )
-        if text is not None:
-            await self.world.object_store.put(
-                text_key(received.id), text.encode(), content_type="text/markdown"
-            )
-        await self.world.drain(pipeline)
-        return await self.stored(received)
 
-    async def stored(self, document: Document) -> Document:
-        async with self.world.uow() as uow:
-            return await uow.documents.get(document.id)
+    async def change(self, user: User, document: Document, **changes: Any) -> MetadataChange:
+        """`user` changes `document`: the fields of `DocumentChanges`."""
+        return await self.documents.change_metadata(
+            Actor(user.id), document.id, DocumentChanges(**changes)
+        )
+
+    async def apply(self, user: User, rule: Rule, *documents: Document) -> None:
+        """`user` applies the rule's first version to documents that are there."""
+        ids = [document.id for document in documents]
+        await self.applications.start(Actor(user.id), rule.id, version=1, documents=ids)
+        await builders.drain(self.applications)
+
+    async def dated(
+        self,
+        owner: User,
+        field: FieldDefinition,
+        value: object,
+        *,
+        space: SpaceId | None = None,
+    ) -> Document:
+        """A document of `owner` (in `space`, else their personal one), processed, whose
+        `field` holds `value`."""
+        document = await self.arrive(owner, space=space)
+        return (await self.change(owner, document, fields={field.id: value})).document
 
     async def log(self, document: Document) -> list[NodeRun]:
         async with self.world.uow() as uow:
@@ -303,13 +289,14 @@ class RuleWorld:
         await self.world.users.update(Actor(self.admin.id), user.id, active=False)
 
 
-def incoming_pdf() -> IncomingFile:
-    """A PDF file with unique content."""
-    return incoming(b"%PDF-1.7\n" + uuid.uuid4().hex.encode())
-
-
 async def rule_world(world: World) -> RuleWorld:
     return RuleWorld(world, await world.user(role=Role.ADMIN))
+
+
+def reported(change: MetadataChange) -> list[Note]:
+    """The notes of the rules `change` ran."""
+    assert change.rules is not None
+    return [note for report in change.rules.plan.reports for note in report.notes]
 
 
 def reports(output: JsonObject) -> list[JsonObject]:

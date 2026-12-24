@@ -3,6 +3,16 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import {
+		intakeFolderHref,
+		mailboxHref,
+		newRuleHref,
+		ruleEditHref,
+		ruleHref,
+		ruleChannelOf,
+		rulesHref,
+		type RuleChannelKind
+	} from '#lib/addresses.ts';
 	import ChannelRulesList from '#lib/components/rules/ChannelRulesList.svelte';
 	import RuleListRow from '#lib/components/rules/RuleListRow.svelte';
 	import Segmented from '#lib/components/Segmented.svelte';
@@ -23,7 +33,6 @@
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
-	import { BASE } from '#lib/base.ts';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import TitlePatternBadge from '#lib/components/rules/TitlePatternBadge.svelte';
@@ -57,20 +66,16 @@
 	// The rules of the documents, and for who manages the intake the rules of the intake channels
 	// beside them: a `Segmented` "Dokumente | Mails | Ordner" with their counts; the choice
 	// stands in the URL.
-	const CHANNEL_KINDS = ['mail', 'folder'] as const;
-	const kind = $derived.by(() => {
-		const wanted = page.url.searchParams.get('kind');
-		return session.may('manage:intake') && CHANNEL_KINDS.some((each) => each === wanted)
-			? (wanted as (typeof CHANNEL_KINDS)[number])
-			: 'documents';
-	});
+	const kind = $derived(
+		(session.may('manage:intake') && ruleChannelOf(page.url.searchParams)) || 'documents'
+	);
 	let mailRules = $state<MailRule[] | null>(null);
 	// What a mail rule names (every space).
 	let mailLookup = $state<MailRuleLookup | null>(null);
 	let folderRules = $state<FolderRule[] | null>(null);
 	let folderLookup = $state<FolderRuleLookup | null>(null);
 
-	// Its own count, as `load`: an answer overtaken by a later load is dropped.
+	// On its own, beside `load`: an answer overtaken by a later load is dropped.
 	const nextChannels = latest();
 
 	async function loadChannels() {
@@ -112,10 +117,10 @@
 	const placeName = (rule: Rule) =>
 		placeLabel(placeOf(rule), spaces, users, session.user?.id, m.rule_global);
 
-	let loads = 0;
+	const nextRules = latest();
 
 	async function load() {
-		const current = ++loads;
+		const current = nextRules();
 		try {
 			const [found, names, known, defined] = await Promise.all([
 				unwrap(
@@ -128,10 +133,10 @@
 				unwrap(api.GET('/api/v1/fields'))
 			]);
 			// An earlier answer arriving late (the toggle switched twice) is dropped.
-			if (current !== loads) return;
+			if (!current()) return;
 			[rules, users, spaces, fields, problem] = [found, names, known, defined, null];
 		} catch (error) {
-			if (current === loads) problem = describeError(error);
+			if (current()) problem = describeError(error);
 		}
 	}
 
@@ -160,13 +165,13 @@
 			{#if kind === 'documents'}
 				<PresetNewMenu
 					label={m.rules_new()}
-					href="{BASE}/rules/new"
+					href={newRuleHref()}
 					kind="rule"
 					title={m.preset_import_rules()}
 					onimported={() => void load()}
 				/>
 			{:else}
-				<a href="{BASE}/rules/{kind}/new" class={cn(buttonVariants())}>
+				<a href={newRuleHref(kind)} class={cn(buttonVariants())}>
 					<Plus aria-hidden="true" />
 					{m.rules_new()}
 				</a>
@@ -183,7 +188,8 @@
 				{ value: 'mail', label: m.rules_kind_mail(), count: mailRules?.length },
 				{ value: 'folder', label: m.rules_kind_folder(), count: folderRules?.length }
 			]}
-			onchange={(value) => goto(value === 'documents' ? '?' : `?kind=${value}`)}
+			onchange={(value) =>
+				goto(rulesHref(value === 'documents' ? null : (value as RuleChannelKind)))}
 			class="self-start"
 		/>
 	{/if}
@@ -198,7 +204,7 @@
 				channels={mailLookup.mailboxes}
 				bind:rules={mailRules}
 				channelOf={(rule) => rule.mailbox_id}
-				channelHref={(mailbox) => `${BASE}/system/mailboxes/${mailbox.id}`}
+				channelHref={(mailbox) => mailboxHref(mailbox.id)}
 				summaryOf={(rule) => mailSummary(rule, names)}
 				userName={names.user}
 				texts={{
@@ -222,7 +228,7 @@
 				channels={folderLookup.folders}
 				bind:rules={folderRules}
 				channelOf={(rule) => rule.folder_id}
-				channelHref={(folder) => `${BASE}/system/folders/${folder.id}`}
+				channelHref={(folder) => intakeFolderHref(folder.id)}
 				summaryOf={(rule) => folderSummary(rule, names)}
 				userName={names.user}
 				texts={{
@@ -244,7 +250,7 @@
 		<EmptyNote>
 			{m.rules_none()}
 			{#snippet action()}
-				<a href="{BASE}/rules/new" class={cn(buttonVariants({ variant: 'outline' }))}>
+				<a href={newRuleHref()} class={cn(buttonVariants({ variant: 'outline' }))}>
 					<Plus aria-hidden="true" />
 					{m.rules_new()}
 				</a>
@@ -254,8 +260,8 @@
 		<ul class="flex flex-col gap-2">
 			{#each rules as rule (rule.id)}
 				<RuleListRow
-					href="{BASE}/rules/{rule.id}"
-					editHref="{BASE}/rules/{rule.id}/edit"
+					href={ruleHref(rule.id)}
+					editHref={ruleEditHref(rule.id)}
 					name={rule.name}
 					enabled={rule.enabled}
 					canChange={canChangeRule(rule, session.user, spaces)}

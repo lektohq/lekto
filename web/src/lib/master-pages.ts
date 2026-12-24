@@ -7,6 +7,7 @@
  * (web/DESIGN.md, "Master data tabs").
  */
 import { m } from '#lib/paraglide/messages.js';
+import { STORED, store, stored } from '#lib/stored.ts';
 
 export const MASTER_SORTS = ['name', 'documents'] as const;
 export type MasterSort = (typeof MASTER_SORTS)[number];
@@ -18,31 +19,17 @@ function isSort(value: string | null): value is MasterSort {
 	return (MASTER_SORTS as readonly (string | null)[]).includes(value);
 }
 
-function key(list: SortedList): string {
-	return `lekto.master-sort.${list}`;
-}
-
 /** The sort of `list`: from the URL, else remembered, else by name. */
 export function masterSortOf(params: Pick<URLSearchParams, 'get'>, list: SortedList): MasterSort {
 	const asked = params.get('sort');
 	if (isSort(asked)) return asked;
-	let found: string | null = null;
-	try {
-		found = globalThis.localStorage?.getItem(key(list)) ?? null;
-	} catch {
-		// Not readable: by name.
-	}
+	const found = stored(STORED.masterSort(list));
 	return isSort(found) ? found : 'name';
 }
 
 /** Remember `sort` for `list`; by name is forgotten rather than stored. */
 export function rememberMasterSort(list: SortedList, sort: MasterSort): void {
-	try {
-		if (sort === 'name') globalThis.localStorage?.removeItem(key(list));
-		else globalThis.localStorage?.setItem(key(list), sort);
-	} catch {
-		// Not remembered: by name next time.
-	}
+	store(STORED.masterSort(list), sort === 'name' ? null : sort);
 }
 
 /** The sorts a list offers, for `SortMenu`. */
@@ -68,17 +55,4 @@ export function sortItems<T extends { document_count?: number | null }>(
 ): T[] {
 	if (sort === 'name') return [...items];
 	return [...items].sort((a, b) => (b.document_count ?? 0) - (a.document_count ?? 0));
-}
-
-/** The page the link asks for, from 1. */
-export function pageOf(params: Pick<URLSearchParams, 'get'>): number {
-	return Math.max(1, Math.floor(Number(params.get('page'))) || 1);
-}
-
-/** The link to `page` of the list at `url`, its other choices kept; the first page has none. */
-export function pageHref(url: Pick<URL, 'search' | 'pathname'>, page: number): string {
-	const params = new URLSearchParams(url.search);
-	if (page > 1) params.set('page', String(page));
-	else params.delete('page');
-	return params.size > 0 ? `?${params}` : url.pathname;
 }

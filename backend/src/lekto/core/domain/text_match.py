@@ -13,15 +13,27 @@ time limit, before the conditions are asked; they look its result up (`PathMatch
 
 import glob
 from collections.abc import Mapping
+from enum import StrEnum
 from pathlib import PurePosixPath
 
 from lekto.core.domain.errors import ValidationError
 
-TEXT_OPERATORS = frozenset({"contains", "is", "starts_with", "ends_with"})
+
+class TextOp(StrEnum):
+    """The operators of a text, whichever kind of rule or filter asks: each has them under the
+    same values in its own operators."""
+
+    CONTAINS = "contains"
+    IS = "is"
+    STARTS_WITH = "starts_with"
+    ENDS_WITH = "ends_with"
+    MATCHES = "matches"
+
+
+PATH_OPERATORS: frozenset[str] = frozenset(TextOp)
+"""The operators of a path or a file name."""
+TEXT_OPERATORS = PATH_OPERATORS - {TextOp.MATCHES}
 """The operators of every text."""
-MATCHES = "matches"
-"""The operator of a path or a file name, beside `TEXT_OPERATORS`."""
-PATH_OPERATORS = TEXT_OPERATORS | {MATCHES}
 MAX_PATH_TEXT = 500
 """The longest text a condition on a subfolder or a file name compares, in every kind of rule."""
 MAX_STARS = 4
@@ -43,13 +55,13 @@ def text_holds(op: str, text: str, wanted: str) -> bool:
     (`PathMatches`)."""
     text, wanted = text.casefold(), wanted.casefold()
     match op:
-        case "is":
+        case TextOp.IS:
             return text == wanted
-        case "starts_with":
+        case TextOp.STARTS_WITH:
             return text.startswith(wanted)
-        case "ends_with":
+        case TextOp.ENDS_WITH:
             return text.endswith(wanted)
-        case "contains":
+        case TextOp.CONTAINS:
             return wanted in text
     raise ValueError(f"no operator of a text: {op!r}")
 

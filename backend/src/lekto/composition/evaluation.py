@@ -39,13 +39,14 @@ from lekto.composition.container import (
     retry_policy_of,
 )
 from lekto.composition.errors import ConfigurationError
-from lekto.composition.settings import Settings, reported
+from lekto.composition.settings import Settings, named, reported
 from lekto.core.domain.documents import Document
 from lekto.core.domain.pipeline import NODES, Node, NodeResult, Outcome
 from lekto.core.ports.llm import LanguageModel
+from lekto.core.services._executors import NodeExecutor
 from lekto.core.services.classification.prompts import EXTRACT_PROMPT, PROPOSE_PROMPT
 from lekto.core.services.classification.signals import FactsSignal
-from lekto.core.services.pipeline import NodeExecutor, PipelineService
+from lekto.core.services.pipeline import PipelineService
 from lekto.core.services.relating import RelateNode
 
 FAKE_MODEL = "fixed answers"
@@ -95,7 +96,7 @@ def evaluation_container(run: Run) -> Container:
     return replace(
         container,
         search_index=MemorySearchIndex(
-            dimensions=EMBEDDING_DIMENSIONS, locales=settings.search_locales.split("+")
+            dimensions=EMBEDDING_DIMENSIONS, locales=settings.items_of("search_locales")
         ),
         embeddings=BagOfWordsEmbeddings(dimensions=EMBEDDING_DIMENSIONS),
         classifier=SklearnClassifier(),
@@ -197,7 +198,7 @@ async def run_evaluation(
     if not fake:
         if settings.llm_base_url is None:
             raise ConfigurationError(
-                "LEKTO_LLM_BASE_URL is not set; configure a model or use --fake"
+                f"{named('llm_base_url')} is not set; configure a model or use --fake"
             )
         model = language_model_of(settings)
     try:
@@ -222,8 +223,10 @@ async def _run(
         return model if not fake else fake_model_for(case)
 
     def report_progress(result: CaseResult) -> None:
-        lane = "none" if result.lane is None else result.lane.value
-        print(f"{result.run}: {result.case.name}: {lane} ({result.seconds:.1f} s)", flush=True)
+        print(
+            f"{result.run}: {result.case.name}: {result.lane_name} ({result.seconds:.1f} s)",
+            flush=True,
+        )
 
     started = datetime.now(UTC)
     results: dict[Run, list[CaseResult]] = {}
@@ -247,14 +250,14 @@ async def _run(
     )
     path = output or cases / "reports" / f"{started:%Y-%m-%d}-{slug(info.model)}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(render(results, info), encoding="utf-8")
-    summaries = [summarise(items, fake=fake) for items in results.values()]
+    summaries = {run: summarise(items, fake=fake) for run, items in results.items()}
+    path.write_text(render(results, summaries, info), encoding="utf-8")
     return Evaluation(
         path,
         [result for items in results.values() for result in items],
-        sum(len(summary.false_green) for summary in summaries),
-        sum(len(summary.green_but_wrong) for summary in summaries),
-        sum(len(summary.violations) for summary in summaries),
+        sum(len(summary.false_green) for summary in summaries.values()),
+        sum(len(summary.green_but_wrong) for summary in summaries.values()),
+        sum(len(summary.violations) for summary in summaries.values()),
     )
 
 

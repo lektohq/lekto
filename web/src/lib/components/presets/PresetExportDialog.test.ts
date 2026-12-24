@@ -3,48 +3,16 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
-import type { PresetPreview, PresetThing } from '#lib/presets.ts';
 import { calls, fakeApi } from '#lib/testing/api.ts';
 import PresetExportDialog from './PresetExportDialog.svelte';
+import { presetPreviewOf, presetThingOf, presetReferenceOf } from '#lib/testing/presets.ts';
 
 const YAML = 'document_types:\n  - name: Fällige Rechnung\nfields:\n  - name: Betrag\n';
 
-function thingOf(given: Pick<PresetThing, 'kind' | 'name'>): PresetThing {
-	return {
-		line: 1,
-		file: null,
-		target: 'create',
-		status: 'new',
-		existing_id: null,
-		differences: [],
-		settings: {},
-		here: null,
-		skipped: [],
-		needs: [],
-		refused: null,
-		overwrite: false,
-		in_preset: true,
-		...given
-	};
-}
-
-const READ: PresetPreview = {
-	things: [
-		thingOf({ kind: 'document_type', name: 'fällige rechnung' }),
-		thingOf({ kind: 'field', name: 'Betrag' })
-	],
-	references: [
-		{
-			kind: 'contact',
-			name: 'Stadtwerke',
-			placeholder: true,
-			existing_id: null,
-			target: null,
-			id: null
-		}
-	],
-	notes: []
-};
+const READ = presetPreviewOf(
+	[presetThingOf({ name: 'fällige rechnung' }), presetThingOf({ kind: 'field', name: 'Betrag' })],
+	[presetReferenceOf()]
+);
 
 describe('the export of a thing as a preset', () => {
 	afterEach(() => vi.restoreAllMocks());

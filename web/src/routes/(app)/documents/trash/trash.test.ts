@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
@@ -8,6 +8,7 @@ import { phone } from '#lib/phone.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, json, masterData } from '#lib/testing/api.ts';
 import { documentOf, OWNER } from '#lib/testing/documents.ts';
+import { takeFromMenu } from '#lib/testing/layers.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { elapse, fakeTime } from '#lib/testing/time.ts';
 import { formatMoment, quoted } from '#lib/i18n.ts';
@@ -328,14 +329,7 @@ describe('the trash', () => {
 		const choose = async (item: string) => {
 			const bar = screen.getByRole('region', { name: /ausgewählt|selected/ });
 			const chooser = within(bar).getByRole('button', { name: m.bulk_mode() });
-			// The menu that just closed takes a moment before it opens again.
-			await waitFor(async () => {
-				if (screen.queryByRole('menu') === null) {
-					await fireEvent.pointerDown(chooser, { button: 0, pointerType: 'mouse' });
-				}
-				expect(screen.getByRole('menu')).toBeTruthy();
-			});
-			await user.click(screen.getByRole('menuitem', { name: item }));
+			await takeFromMenu(chooser, item);
 		};
 		const boxes = ['Werbung', 'Prospekt'].map(
 			(title) =>

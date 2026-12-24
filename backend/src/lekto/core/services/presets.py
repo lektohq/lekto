@@ -44,14 +44,21 @@ from lekto.core.domain.ids import (
 )
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.lenses import LensChanges
+from lekto.core.domain.master_data import Assignment, TagScope
+from lekto.core.domain.presets import DOCUMENT_TYPES as FIELD_TYPES
 from lekto.core.domain.presets import (
+    HEADERS,
     MAX_PRESET_BYTES,
+    REQUIRED_DOCUMENT_TYPES,
     TAG_KINDS,
     Key,
+    Need,
+    Needs,
     Note,
     Preset,
     PresetFile,
     PresetKind,
+    PresetPath,
     PresetThing,
     Section,
     key,
@@ -59,7 +66,7 @@ from lekto.core.domain.presets import (
     write_preset,
 )
 from lekto.core.domain.reasons import Action, Reason, ReasonCode, because
-from lekto.core.domain.rights import Actor, TokenRight
+from lekto.core.domain.rights import DOCUMENT_TYPES, FIELDS, Actor, TokenRight, Upkeep
 from lekto.core.domain.rules import RuleScope
 from lekto.core.domain.templates import unknown_values
 from lekto.core.domain.users import User
@@ -89,22 +96,15 @@ _MASTER_DATA = frozenset(
         PresetKind.FIELD,
     }
 )
-_MANAGES: Mapping[PresetKind, tuple[TokenRight, TokenRight]] = {
-    PresetKind.TAG: (TokenRight.MANAGE_TAGS_CREATE, TokenRight.MANAGE_TAGS),
-    PresetKind.TOPIC: (TokenRight.MANAGE_TAGS_CREATE, TokenRight.MANAGE_TAGS),
-    PresetKind.CONTACT_GROUP: (TokenRight.MANAGE_CONTACTS_CREATE, TokenRight.MANAGE_CONTACTS),
-    PresetKind.DOCUMENT_TYPE_GROUP: (
-        TokenRight.MANAGE_DOCUMENT_TYPES_CREATE,
-        TokenRight.MANAGE_DOCUMENT_TYPES,
-    ),
-    PresetKind.DOCUMENT_TYPE: (
-        TokenRight.MANAGE_DOCUMENT_TYPES_CREATE,
-        TokenRight.MANAGE_DOCUMENT_TYPES,
-    ),
-    PresetKind.FIELD: (TokenRight.MANAGE_FIELDS_CREATE, TokenRight.MANAGE_FIELDS),
+_UPKEEP: Mapping[PresetKind, Upkeep] = {
+    PresetKind.TAG: TagScope.DOCUMENT.upkeep,
+    PresetKind.TOPIC: TagScope.TOPIC.upkeep,
+    PresetKind.CONTACT_GROUP: TagScope.CONTACT.upkeep,
+    PresetKind.DOCUMENT_TYPE_GROUP: TagScope.DOCUMENT_TYPE.upkeep,
+    PresetKind.DOCUMENT_TYPE: DOCUMENT_TYPES,
+    PresetKind.FIELD: FIELDS,
 }
-"""The rights of roles to create and to maintain each kind of master data, as
-`master_data_right` has them."""
+"""The rights of roles over each kind of master data."""
 _WRITES: Mapping[PresetKind, TokenRight] = {
     **dict.fromkeys(_MASTER_DATA, TokenRight.MASTER_DATA_WRITE),
     PresetKind.RULE: TokenRight.RULES_WRITE,
@@ -113,7 +113,7 @@ _WRITES: Mapping[PresetKind, TokenRight] = {
 }
 """The right of an API token an import needs to make or change a thing of the kind."""
 _CREATED_LATER = {
-    PresetKind.DOCUMENT_TYPE: ("retention", "title_pattern"),
+    PresetKind.DOCUMENT_TYPE: (settings_.RETENTION, settings_.TITLE_PATTERN),
     **dict.fromkeys(
         (
             PresetKind.TAG,
@@ -121,9 +121,9 @@ _CREATED_LATER = {
             PresetKind.DOCUMENT_TYPE_GROUP,
             PresetKind.TOPIC,
         ),
-        ("retention",),
+        (settings_.RETENTION,),
     ),
-    PresetKind.FIELD: ("template",),
+    PresetKind.FIELD: (settings_.TEMPLATE,),
 }
 """What a new thing gets once every thing is made: it may name the others."""
 
@@ -183,14 +183,6 @@ class Source:
 
     yaml: str | None = None
     paths: tuple[str, ...] = ()
-
-
-@dataclass(frozen=True)
-class Need:
-    """What a thing names: by kind and name."""
-
-    kind: PresetKind
-    name: str
 
 
 @dataclass(frozen=True)
@@ -331,11 +323,11 @@ class PresetService:
                     for need in _needs(thing)
                     if need.kind.placeholder
                 }
-                description = main.settings.get("description")
+                description = main.settings.get(settings_.DESCRIPTION)
                 entries.append(
                     CatalogEntry(
                         path=file.path,
-                        language=_language(file.path),
+                        language=PresetPath.parse(file.path).language,
                         kind=main.kind,
                         name=main.name,
                         description=description if isinstance(description, str) else None,
@@ -466,7 +458,7 @@ class PresetService:
                         todo.append((named_kind, found.item))
         types = {name_key(thing.name) for thing in things if thing.kind is PresetKind.DOCUMENT_TYPE}
         for thing in along:
-            for setting in ("document_types", "required_document_types"):
+            for setting in (FIELD_TYPES, REQUIRED_DOCUMENT_TYPES):
                 names = thing.settings.get(setting)
                 if isinstance(names, list):
                     thing.settings[setting] = [n for n in names if name_key(str(n)) in types]
@@ -663,28 +655,18 @@ async def _exportable(uow: UnitOfWork, user: User, kind: PresetKind, id: UUID) -
 def _main(path: str, things: Sequence[PresetThing]) -> PresetThing:
     """The thing a preset file is about: the first of the section its folder names
     (`document-types/de/…`), else the first."""
-    folder = path.split("/", 1)[0].replace("-", "_")
+    section = PresetPath.parse(path).section
     return next(
-        (thing for thing in things if thing.kind.section == folder),
+        (thing for thing in things if thing.kind.section == section),
         things[0],
     )
 
 
-def _language(path: str) -> str | None:
-    parts = path.split("/")
-    return parts[1] if len(parts) >= 3 else None
-
-
 def _needs(thing: PresetThing) -> list[Need]:
     """What the thing names, as written."""
-    found: dict[Key, Need] = {}
-
-    def record(kind: PresetKind, name: str) -> str:
-        found.setdefault(key(kind, name), Need(kind, name))
-        return str(uuid4())
-
-    settings_.read(thing.kind, thing.name, thing.settings, record, thing.line)
-    return [need for need_key, need in found.items() if need_key != thing.key]
+    needs = Needs()
+    settings_.read(thing.kind, thing.name, thing.settings, needs, thing.line)
+    return [need for need in needs.found.values() if need.key != thing.key]
 
 
 # --- the plan ---------------------------------------------------------------------------------
@@ -812,17 +794,12 @@ class _Planner:
             thing = PresetThing(
                 thing.kind, thing.name, decision.settings, thing.line, thing.lines, thing.file
             )
-        needs: dict[Key, Need] = {}
-
-        def record(kind: PresetKind, name: str) -> str:
-            needs.setdefault(key(kind, name), Need(kind, name))
-            return str(self._fake_id(kind, name))
-
+        needs = Needs(self._fake_id)
         read = settings_.read(
-            thing.kind, thing.name, thing.settings, record, thing.line, thing.lines
+            thing.kind, thing.name, thing.settings, needs, thing.line, thing.lines
         )
         read = await self._read_templates(thing, read, needs)
-        needs.pop(thing.key, None)
+        needs.found.pop(thing.key, None)
         found = (
             None if thing.kind is PresetKind.RULE else await self._here.find(thing.kind, thing.name)
         )
@@ -837,10 +814,10 @@ class _Planner:
                 raise ValidationError(f"{thing.kind} '{thing.name}': none of the name here")
             if target is PresetTarget.MAP:
                 await self._check_map(decision)
-        return _Planned(thing, target, decision, read, needs, found, refused=read.refused)
+        return _Planned(thing, target, decision, read, needs.found, found, refused=read.refused)
 
     async def _read_templates(
-        self, thing: PresetThing, read: settings_.Read, needs: dict[Key, Need]
+        self, thing: PresetThing, read: settings_.Read, needs: Needs
     ) -> settings_.Read:
         """`read` with the fields its templates name among `needs` (the preset's of that key,
         else the one here, else the key itself: not assigned); a template that is not one is
@@ -878,7 +855,7 @@ class _Planner:
                 if name is None:
                     here = await self._here.field_by_key(field_key)
                     name = field_key if here is None else here.name
-                needs.setdefault(key(PresetKind.FIELD, name), Need(PresetKind.FIELD, name))
+                needs.add(PresetKind.FIELD, name)
         return settings_.Read(settings, tuple(skipped))
 
     async def _reference(self, need: Need) -> PlannedReference:
@@ -915,9 +892,8 @@ class _Planner:
         for item in planned:
             if item.thing.kind is not PresetKind.RULE or item.refused is not None:
                 continue
-            scope_value = item.read.settings.get("scope", RuleScope.GLOBAL.value)
-            scope = RuleScope(str(scope_value))
-            space_name = item.read.settings.get("space")
+            scope = _rule_scope(item)
+            space_name = item.read.settings.get(settings_.SPACE)
             space = None
             if isinstance(space_name, str):
                 space_id = ids.get(key(PresetKind.SPACE, space_name))
@@ -985,7 +961,7 @@ class _Planner:
         for setting, value in item.settings.items():
             if setting in members and isinstance(value, list):
                 held = here.get(setting)
-                if held is None and setting == "document_types":
+                if held is None and setting == FIELD_TYPES:
                     continue  # global: every type
                 if isinstance(held, list) and {name_key(str(v)) for v in value} <= {
                     name_key(str(v)) for v in held
@@ -1007,7 +983,7 @@ class _Planner:
         changed: list[_Planned] = []
         for item in planned:
             thing = item.thing
-            pattern = item.read.settings.get("title_pattern")
+            pattern = item.read.settings.get(settings_.TITLE_PATTERN)
             id = ids.get(thing.key)
             if (
                 thing.kind is not PresetKind.DOCUMENT_TYPE
@@ -1025,15 +1001,15 @@ class _Planner:
             unknown = unknown_values(paths, field_keys)
             if not unknown:
                 continue
-            settings = {k: v for k, v in item.read.settings.items() if k != "title_pattern"}
+            settings = {k: v for k, v in item.read.settings.items() if k != settings_.TITLE_PATTERN}
             detail = because(ReasonCode.TITLE_PATTERN_UNKNOWN, value=unknown[0], type=thing.name)
             reason = because(
                 ReasonCode.PRESET_SETTING_UNREADABLE,
-                line=thing.lines.get("title_pattern", thing.line),
-                setting="title_pattern",
+                line=thing.lines.get(settings_.TITLE_PATTERN, thing.line),
+                setting=settings_.TITLE_PATTERN,
                 detail=detail.text,
             )
-            skipped = (*item.read.skipped, settings_.Skipped("title_pattern", reason))
+            skipped = (*item.read.skipped, settings_.Skipped(settings_.TITLE_PATTERN, reason))
             item.read = settings_.Read(settings, skipped)
             changed.append(item)
         return changed
@@ -1050,7 +1026,7 @@ class _Planner:
         name = self._field_keys.get(field_key)
         item = None if name is None else by_key.get(key(PresetKind.FIELD, name))
         if item is not None and item.refused is None:
-            types = item.read.settings.get("document_types")
+            types = item.read.settings.get(FIELD_TYPES)
             named = types is None or (
                 isinstance(types, list)
                 and any(ids.get(key(PresetKind.DOCUMENT_TYPE, str(n))) == type_id for n in types)
@@ -1058,7 +1034,7 @@ class _Planner:
             if item.target is PresetTarget.CREATE:
                 return named
             if item.target is PresetTarget.EXISTING and item.found is not None:
-                overwritten = _acts(item) and "document_types" in item.differences
+                overwritten = _acts(item) and FIELD_TYPES in item.differences
                 return item.found.item.applies_to(type_id) or (overwritten and named)
         here = await self._here.field_by_key(field_key)
         return here is not None and here.item.applies_to(type_id)
@@ -1111,7 +1087,7 @@ class _Planner:
         self, item: _Planned, place: tuple[RuleScope, SpaceId | None] | None
     ) -> Reason | None:
         """Why the caller may not make or change the thing, as by hand; None: they may. Master
-        data needs the right of a role to create its kind or to maintain it (`_MANAGES`), to
+        data needs the right of a role to create its kind or to maintain it (`_UPKEEP`), to
         maintain it also for a new one with what maintaining covers (`_CREATED_LATER`: a
         retention, a title pattern, a template); a rule of a space an editor of the space
         (`place`: where it goes)."""
@@ -1120,15 +1096,14 @@ class _Planner:
             return because(ReasonCode.TOKEN_LACKS_RIGHT, right=right.value)
         try:
             if item.thing.kind in _MASTER_DATA:
-                create, maintain = _MANAGES[item.thing.kind]
+                create, maintain = _UPKEEP[item.thing.kind]
                 maintained = any(
                     key in item.read.settings for key in _CREATED_LATER.get(item.thing.kind, ())
                 )
                 new = item.target is PresetTarget.CREATE and not maintained
                 check_right(self._user, create if new else maintain)
             elif item.thing.kind is PresetKind.RULE:
-                scope = item.read.settings.get("scope", RuleScope.GLOBAL.value)
-                if scope == RuleScope.GLOBAL.value:
+                if _rule_scope(item) is RuleScope.GLOBAL:
                     admin_only(
                         self._user,
                         Action.MAKE_GLOBAL_RULES
@@ -1140,6 +1115,11 @@ class _Planner:
         except (PermissionDeniedError, NotFoundError) as error:
             return error.reason
         return None
+
+
+def _rule_scope(item: _Planned) -> RuleScope:
+    """Where the rule stands: global, unless its settings say otherwise."""
+    return RuleScope(str(item.read.settings.get(settings_.SCOPE, RuleScope.GLOBAL.value)))
 
 
 def _acts(item: _Planned) -> bool:
@@ -1249,8 +1229,11 @@ class _Import:
         """The settings a new thing is made with: without what may name a new thing."""
         later = _CREATED_LATER.get(item.thing.kind, ())
         settings = {k: v for k, v in item.read.settings.items() if k not in later}
-        if item.thing.kind is PresetKind.FIELD and settings.get("assignment") == "template":
-            del settings["assignment"]
+        if (
+            item.thing.kind is PresetKind.FIELD
+            and settings.get(settings_.ASSIGNMENT) == Assignment.TEMPLATE.value
+        ):
+            del settings[settings_.ASSIGNMENT]
         return settings
 
     async def _create_tag(self, item: _Planned) -> None:
@@ -1273,7 +1256,7 @@ class _Import:
 
     async def _create_field(self, item: _Planned) -> None:
         values = self._values(item, self._first(item))
-        data_type = values.pop("data_type", None)
+        data_type = values.pop(settings_.DATA_TYPE, None)
         if data_type is None:
             raise ValidationError(f"field '{item.thing.name}': data_type is missing")
         definition = await self._master_data.create_field(
@@ -1289,8 +1272,10 @@ class _Import:
         if item.thing.key in self._made:
             later = _CREATED_LATER.get(kind, ())
             settings = {k: v for k, v in item.read.settings.items() if k in later}
-            if kind is PresetKind.FIELD and "template" in settings:
-                settings["assignment"] = item.read.settings.get("assignment", "template")
+            if kind is PresetKind.FIELD and settings_.TEMPLATE in settings:
+                settings[settings_.ASSIGNMENT] = item.read.settings.get(
+                    settings_.ASSIGNMENT, Assignment.TEMPLATE.value
+                )
         elif _acts(item):
             settings = self._overwritten(item)
         else:
@@ -1305,7 +1290,7 @@ class _Import:
                     self._actor, DocumentTypeId(id), **values
                 )
             case PresetKind.FIELD:
-                values.pop("data_type", None)  # a field keeps its type
+                values.pop(settings_.DATA_TYPE, None)  # a field keeps its type
                 await self._master_data.change_field(self._actor, FieldId(id), **values)
             case _:
                 await self._master_data.change_tag(self._actor, TagId(id), **values)
@@ -1333,7 +1318,7 @@ class _Import:
         if item.target is PresetTarget.CREATE:
             assert decision is not None and decision.url is not None
             values = self._values(item, item.read.settings)
-            names = values.pop("headers", ())
+            names = values.pop(HEADERS, ())
             created = await self._webhooks.create(
                 self._actor,
                 name=item.thing.name,
@@ -1348,14 +1333,14 @@ class _Import:
             self._record(item, created.webhook.id, "created")
         elif _acts(item):
             values = self._values(item, self._overwritten(item))
-            names = values.pop("headers", None)
+            names = values.pop(HEADERS, None)
             if names is not None:
                 given = decision.headers if decision is not None else {}
-                held = set(_here_names(item, "headers"))
-                values["headers"] = [
+                held = set(_here_names(item, HEADERS))
+                values[HEADERS] = [
                     (name, None if name in held else given.get(name)) for name in names
                 ]
-            values.pop("signed", None)  # a webhook keeps its secret, or none
+            values.pop(settings_.SIGNED, None)  # a webhook keeps its secret, or none
             id = self._ids[item.thing.key]
             await self._webhooks.update(self._actor, WebhookId(id), **values)
             self._done.append(Imported(item.thing.kind, item.thing.name, id, "changed"))
@@ -1368,15 +1353,17 @@ class _Import:
             rule = await self._rules.create(
                 self._actor,
                 scope,
-                values["definition"],
-                space=values.get("space"),
+                values[settings_.DEFINITION],
+                space=values.get(settings_.SPACE),
                 enabled=enabled,
             )
             self._record(item, rule.id, "created")
         elif _acts(item):
             values = self._values(item, item.read.settings)
             id = self._ids[item.thing.key]
-            await self._rules.change(self._actor, RuleId(id), values["definition"], enabled=enabled)
+            await self._rules.change(
+                self._actor, RuleId(id), values[settings_.DEFINITION], enabled=enabled
+            )
             self._done.append(Imported(item.thing.kind, item.thing.name, id, "changed"))
 
     async def _lens(self, item: _Planned) -> None:
@@ -1399,7 +1386,9 @@ def _here_names(item: _Planned, setting: str) -> list[str]:
 
 def _parents_first(items: list[_Planned]) -> list[_Planned]:
     """Tags, each after the tag above it among them."""
-    return _ordered(items, lambda item: [str(item.read.settings.get("parent") or "")], "tag")
+    return _ordered(
+        items, lambda item: [str(item.read.settings.get(settings_.PARENT) or "")], "tag"
+    )
 
 
 def _lenses_first(items: list[_Planned]) -> list[_Planned]:

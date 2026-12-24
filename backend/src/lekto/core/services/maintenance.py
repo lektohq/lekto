@@ -24,13 +24,13 @@ from lekto.core.domain import folder_intake
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.identity import ACCOUNT_THROTTLE, SOURCE_THROTTLE
 from lekto.core.domain.inbox import DONE_PERIOD
-from lekto.core.domain.jobs import Job, RetryPolicy
+from lekto.core.domain.jobs import Job
 from lekto.core.domain.mail_intake import KEPT_RECORDS
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.event_bus import EventBus
 from lekto.core.ports.object_store import ObjectStore
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
-from lekto.core.services._jobs import LEASE, JobRunner
+from lekto.core.services._jobs import LEASE, RETRY, JobRunner
 from lekto.core.services.objects import (
     REMOVE_FILES_JOB,
     RemoveFiles,
@@ -43,7 +43,6 @@ log = logging.getLogger(__name__)
 
 CLEANUP_JOB = "maintenance.cleanup"
 # Removing the files of a deleted document: five attempts, waiting a minute, doubling.
-_REMOVE_RETRY = RetryPolicy(max_attempts=5, delay=timedelta(minutes=1))
 
 # Failed sign-ins older than this count no more (see the throttle windows).
 _FAILURE_RETENTION = max(ACCOUNT_THROTTLE.window, SOURCE_THROTTLE.window)
@@ -94,9 +93,7 @@ class MaintenanceService:
 
     async def schedule(self) -> None:
         """Make sure a cleanup is queued; due at once unless one is queued already."""
-        async with self._uow() as uow:
-            await uow.jobs.enqueue(CLEANUP_JOB, {}, run_at=self._clock.now(), dedup_key=CLEANUP_JOB)
-            await uow.commit()
+        await self._jobs.schedule(CLEANUP_JOB, self._clock.now())
 
     async def run_next_job(self) -> bool:
         """Run a due housekeeping job. Returns False if none was due."""
@@ -128,11 +125,9 @@ class MaintenanceService:
         except Exception as error:
             if await self._jobs.claim_lost(job, error):
                 return
-            log.warning(
-                "removing files failed", extra={"document_id": str(document)}, exc_info=True
+            await self._jobs.failed(
+                job, error, RETRY, "removing files failed", document_id=str(document)
             )
-            run_at = _REMOVE_RETRY.next_run(job.tries, self._clock.now())
-            await self._jobs.again(job, repr(error), run_at)
             return
         log.info(
             "files of a deleted document removed",
@@ -162,14 +157,10 @@ class MaintenanceService:
                 inbox = await uow.inbox.purge(before=now - DONE_PERIOD)
                 mails = await _forget_old_mails(uow, now)
                 files = await _prune_folder_records(uow)
-                await uow.jobs.complete(job, now=now)
-                await uow.jobs.enqueue(CLEANUP_JOB, {}, run_at=next_run, dedup_key=CLEANUP_JOB)
+                await self._jobs.round_done(uow, job, next_run)
                 await uow.commit()
         except Exception as error:
-            if await self._jobs.claim_lost(job, error):
-                return
-            log.exception("cleanup failed")
-            await self._jobs.again(job, repr(error), next_run)
+            await self._jobs.round_failed(job, error, next_run, "cleanup failed")
             return
         log.info(
             "cleanup done",

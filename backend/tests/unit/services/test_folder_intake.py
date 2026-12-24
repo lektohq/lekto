@@ -15,7 +15,6 @@ from lekto.adapters.outbound.memory.intake_folders import (
     MemoryFolderRecordRepository,
     MemoryFolderRuleRepository,
 )
-from lekto.core.domain.condition_tree import Group
 from lekto.core.domain.documents import Channel
 from lekto.core.domain.events import IntakeFolderScanned
 from lekto.core.domain.folder_intake import (
@@ -34,7 +33,7 @@ from lekto.core.domain.folder_rules import (
 from lekto.core.domain.ids import DocumentId, SpaceId
 from lekto.core.domain.intake import Fallback
 from lekto.core.domain.intake_folders import AfterTaking, IntakeFolder, IntakeFolderChanges
-from lekto.core.domain.jobs import JobState
+from lekto.core.domain.jobs import JobStatus
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.rights import Actor
@@ -45,11 +44,10 @@ from lekto.core.domain.users import Role, User
 from lekto.core.services import _channel as channel_module
 from lekto.core.services._push_queue import PUSH_JOB, queue_push
 from lekto.core.services.folder_intake import SCAN_JOB, FolderIntakeService, scan_key
-from lekto.core.services.rules.management import RuleService
-from lekto.core.services.rules.nodes import ApplyRulesNode
-from tests.builders import TEMPLATES, drain
+from tests.builders import drain
+from tests.conditions import all_, any_, cond, definition
 from tests.unit.services.intake_suite import IntakeSuite
-from tests.unit.services.rules_support import ZONE, FakeMatcher, add_tags, all_of, definition
+from tests.unit.services.rules_support import FakeMatcher, add_tags
 from tests.unit.services.support import World
 
 INBOX = PurePosixPath("/inbox")
@@ -97,14 +95,7 @@ async def _records(world: World, folder: IntakeFolder) -> dict[str, FolderRecord
 
 
 def _pushes(world: World) -> list[Any]:
-    return [job for job in world.database.jobs.values() if job.kind == PUSH_JOB]
-
-
-async def _planned(world: World) -> list[Any]:
-    async with world.uow() as uow:
-        return await uow.jobs.find(
-            now=world.clock.now(), states=[JobState.PLANNED], kind=SCAN_JOB, limit=5
-        )
+    return world.jobs_of(PUSH_JOB)
 
 
 async def test_a_file_that_stands_still_becomes_a_document_and_is_deleted(world: World) -> None:
@@ -114,7 +105,7 @@ async def test_a_file_that_stands_still_becomes_a_document_and_is_deleted(world:
 
     await drain(service)
     assert await world.visible(person.id) == []  # seen once: not yet
-    (job,) = await _planned(world)
+    (job,) = world.jobs_of(SCAN_JOB, status=JobStatus.QUEUED)
     assert job.run_at == world.clock.now() + STABLE_AFTER  # looked at again soon
 
     world.clock.advance(STABLE_AFTER)
@@ -138,7 +129,7 @@ async def test_a_file_that_stands_still_becomes_a_document_and_is_deleted(world:
     assert (stored.status.files, stored.status.documents) == (1, 1)
     assert stored.status.error is None
     assert stored.status.last_success_at is not None
-    (job,) = await _planned(world)
+    (job,) = world.jobs_of(SCAN_JOB, status=JobStatus.QUEUED)
     assert job.run_at == world.clock.now() + folder.interval
     scanned = [event for event in world.events() if isinstance(event, IntakeFolderScanned)]
     assert [event.files for event in scanned] == [0, 1]
@@ -200,9 +191,8 @@ async def test_a_file_no_rule_takes_waits_until_one_does(world: World) -> None:
         person.id,
         FolderRuleChanges(
             name="Post",
-            conditions=Group(
-                mode="all",
-                items=(FolderCondition(FolderField.SUBFOLDER, FolderOperator.MATCHES, "**/post"),),
+            conditions=all_(
+                FolderCondition(FolderField.SUBFOLDER, FolderOperator.MATCHES, "**/post")
             ),
             space_id=space.id,
         ),
@@ -234,11 +224,8 @@ async def test_a_pattern_runs_through_the_pattern_matcher_and_out_of_time_matche
             person.id,
             FolderRuleChanges(
                 name=name,
-                conditions=Group(
-                    mode="all",
-                    items=(
-                        FolderCondition(FolderField.SUBFOLDER, FolderOperator.MATCHES, pattern),
-                    ),
+                conditions=all_(
+                    FolderCondition(FolderField.SUBFOLDER, FolderOperator.MATCHES, pattern)
                 ),
             ),
         )
@@ -451,7 +438,7 @@ async def test_a_missing_folder_shows_at_the_folder_and_the_admins_hear_once(
     assert stored.status.last_success_at is None
     assert len(pushes) == 1
     assert pushes[0].payload["params"]["file"] == ""
-    (job,) = await _planned(world)
+    (job,) = world.jobs_of(SCAN_JOB, status=JobStatus.QUEUED)
     assert job.run_at == world.clock.now() + folder.interval
 
 
@@ -486,32 +473,21 @@ async def test_a_document_rule_on_the_subfolder_takes_no_other_file_and_none_out
     late = await world.master_data.create_tag(Actor(admin.id), "Archiv")
     matcher = FakeMatcher()
     matcher.slow.add(path_regex("archiv/**"))
-    rules = RuleService(world.uow, world.clock, TEMPLATES, matcher, zone=ZONE, language="en")
+    world.swap(patterns=matcher)
     for name, pattern, tagged in (("Post", "**/post", tag), ("Archiv", "archiv/**", late)):
-        await rules.create(
+        await world.rules.create(
             Actor(admin.id),
             RuleScope.GLOBAL,
             definition(
                 name,
-                all_of(
-                    Condition(field=ConditionField.FOLDER, op=Operator.IS, value=str(folder.id)),
-                    Condition(
-                        field=ConditionField.FOLDER_SUBFOLDER, op=Operator.MATCHES, value=pattern
-                    ),
+                all_(
+                    cond(ConditionField.FOLDER, Operator.IS, str(folder.id)),
+                    cond(ConditionField.FOLDER_SUBFOLDER, Operator.MATCHES, pattern),
                 ),
                 add_tags(tagged.id),
             ),
         )
-    step = ApplyRulesNode(
-        world.uow,
-        world.object_store,
-        matcher,
-        TEMPLATES,
-        max_text=200_000,
-        pipeline_version="test",
-        zone=world.zone,
-    )
-    pipeline = world.pipeline({Node.APPLY_RULES: step})
+    pipeline = world.pipeline(keep={Node.APPLY_RULES})
     _drop(world, "kunden/a/post/brief.pdf")
     _drop(world, "archiv/2026/akte.pdf")
     _drop(world, "scan.pdf")
@@ -577,8 +553,8 @@ class TestFolderIntake(IntakeSuite):
 
     def document_rule(self, channel: Any) -> list[Condition]:
         return [
-            Condition(field=ConditionField.FOLDER, op=Operator.IS, value=str(channel.id)),
-            Condition(field=ConditionField.FOLDER_SUBFOLDER, op=Operator.MATCHES, value="**/post"),
+            cond(ConditionField.FOLDER, Operator.IS, str(channel.id)),
+            cond(ConditionField.FOLDER_SUBFOLDER, Operator.MATCHES, "**/post"),
         ]
 
     async def ready(self, world: World, service: Any) -> None:
@@ -632,17 +608,14 @@ class TestFolderIntake(IntakeSuite):
         )
 
     def never(self) -> Any:
-        return Group(
-            mode="all", items=(FolderCondition(FolderField.FILENAME, FolderOperator.IS, "nie"),)
-        )
+        return all_(FolderCondition(FolderField.FILENAME, FolderOperator.IS, "nie"))
 
     def only(self, *numbers: int) -> Any:
-        return Group(
-            mode="any",
-            items=tuple(
+        return any_(
+            *(
                 FolderCondition(FolderField.FILENAME, FolderOperator.IS, f"{number}.pdf")
                 for number in numbers
-            ),
+            )
         )
 
     async def fallback_for(self, world: World, admin: User, channel: Any, person: User) -> None:

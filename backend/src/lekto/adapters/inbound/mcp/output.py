@@ -4,16 +4,15 @@ The text has no indentation and no key whose value is null or empty, at any dept
 key means "none", the instructions say so: no tags, no hits, no further page).
 """
 
-import json
 from typing import Any
 
 from pydantic import BaseModel
 
+from lekto.core.domain.json_value import compact_json
+
 
 def compact(result: BaseModel) -> str:
-    return json.dumps(
-        _pruned(result.model_dump(mode="json")), ensure_ascii=False, separators=(",", ":")
-    )
+    return compact_json(_pruned(result.model_dump(mode="json")))
 
 
 def _pruned(value: Any) -> Any:

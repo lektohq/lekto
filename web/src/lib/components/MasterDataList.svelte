@@ -2,11 +2,12 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { tabLink } from '#lib/addresses.ts';
 	import { without } from '#lib/entries.ts';
+	import { documentsLink } from '#lib/filters.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
-	import { BASE } from '#lib/base.ts';
 	import ContactAvatar from '#lib/components/ContactAvatar.svelte';
 	import type { Fact } from '#lib/components/FactLine.svelte';
 	import { periodLong, periodShort } from '#lib/resubmission.ts';
@@ -209,7 +210,7 @@
 			<Chip
 				variant="selected"
 				removeLabel={m.master_filter_remove({ name: label })}
-				onremove={() => goto(`?tab=${kind}`, { reset: false })}
+				onremove={() => goto(tabLink(kind), { reset: false })}
 			>
 				{label}
 			</Chip>
@@ -241,7 +242,7 @@
 							{viewing}
 							usage={{
 								count: item.document_count,
-								href: `${BASE}/documents?${ops.filter}=${item.id}`
+								href: documentsLink({ [ops.filter]: [item.id] })
 							}}
 							onopen={() => masterDataDialogs.open(kind, item)}
 						>
@@ -260,4 +261,4 @@
 	</PanelState>
 </div>
 
-{#snippet chip(tag: Tag)}<TagChip {tag} group size="sm" />{/snippet}
+{#snippet chip(tag: Tag)}<TagChip {tag} look="group" size="sm" />{/snippet}

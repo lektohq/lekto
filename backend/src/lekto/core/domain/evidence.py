@@ -21,9 +21,13 @@ from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.periods import Period
 from lekto.core.domain.traced import Traced
 from lekto.core.domain.vocabulary import (
+    CURRENCY_ABBREVIATIONS,
+    CURRENCY_SIGNS,
     CURRENCY_WORDS,
     MONTH_NAMES,
     OTHER_MONTH_SPELLINGS,
+    QUARTER_ABBREVIATION,
+    QUARTER_WORDS,
     SPAN_WORDS,
     TRUTH_WORDS,
     WEEK_WORDS,
@@ -161,11 +165,18 @@ _DATE_PATTERNS: tuple[tuple[re.Pattern[str], tuple[str, str, str]], ...] = (
     (re.compile(rf"\b{_MONTH}\s*{_DAY},?\s*(\d{{4}})(?!\d)"), ("m", "d", "y")),
 )
 
+_WORDED_DATES = _DATE_PATTERNS[2:]
+
 
 def dates_in(text: str) -> set[date]:
     """All dates written in the normalised `text`. A two-digit year gives both its readings
     (`12.03.24`: 1924 and 2024): a date is compared, not guessed (`_years`)."""
     return {day for _, _, days in _dated(text) for day in days}
+
+
+def has_worded_date(text: str) -> bool:
+    """Whether the normalised `text` has a date with its month in words (`31. März 2026`)."""
+    return any(pattern.search(text) for pattern, _ in _WORDED_DATES)
 
 
 def _dated(text: str) -> Iterator[tuple[int, int, tuple[date, ...]]]:
@@ -215,6 +226,7 @@ _YEAR = r"((?:19|20)\d{2})"
 _WHOLE_MONTH = rf"(?<![^\W\d_]){_MONTH}(?![^\W\d_])"
 """A month's name as a whole word: "Weimar 2025" is no March, "Mainz" no May."""
 _WEEK_WORD = rf"(?:{_words(WEEK_WORDS)})\.?"
+_QUARTER_WORD = rf"(?:{_words(QUARTER_WORDS)})"
 # A month, week or quarter with its year, or without one (`für September`, `KW 38`).
 _PERIOD_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     # September 2026, Sept. 2026, september, 2026
@@ -231,9 +243,12 @@ _PERIOD_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     # 38. KW 2026
     (re.compile(rf"(?<![\d.])(\d{{1,2}})\.\s*{_WEEK_WORD}(?:\s*[/,]?\s*{_YEAR})?(?![\d])"), "week"),
     # Q3 2026, Q3/2026, 3. Quartal 2026, quarter 3 2026
-    (re.compile(rf"\bq([1-4])(?:\s*[/ ]?\s*{_YEAR})?(?![\d])"), "quarter"),
-    (re.compile(rf"(?<![\d.])([1-4])\.\s*quartal(?:\s*{_YEAR})?(?![\d])"), "quarter"),
-    (re.compile(rf"\b(?:quarter|quartal)\s*([1-4])(?:\s*[/,]?\s*{_YEAR})?(?![\d])"), "quarter"),
+    (
+        re.compile(rf"\b{QUARTER_ABBREVIATION.lower()}([1-4])(?:\s*[/ ]?\s*{_YEAR})?(?![\d])"),
+        "quarter",
+    ),
+    (re.compile(rf"(?<![\d.])([1-4])\.\s*{_QUARTER_WORD}(?:\s*{_YEAR})?(?![\d])"), "quarter"),
+    (re.compile(rf"\b{_QUARTER_WORD}\s*([1-4])(?:\s*[/,]?\s*{_YEAR})?(?![\d])"), "quarter"),
     # a year on its own: Lohnsteuerbescheinigung 2025 (not inside a date or a number)
     (re.compile(rf"(?<![\d.,/-]){_YEAR}(?![\d]|[.,/-]\d)"), "year"),
 )
@@ -475,8 +490,8 @@ def amounts_in(text: str, codes: Collection[str] | None = None) -> set[Decimal]:
     return found
 
 
-_BEFORE = re.compile(r"(?:[^\W\d_]+\.?|[€$£¥]) ?$")
-_AFTER = re.compile(r" ?(?:[^\W\d_]+\.?|[€$£¥])")
+_BEFORE = re.compile(rf"(?:[^\W\d_]+\.?|[{CURRENCY_SIGNS}]) ?$")
+_AFTER = re.compile(rf" ?(?:[^\W\d_]+\.?|[{CURRENCY_SIGNS}])")
 _DASH_AFTER = re.compile(r"[.,][-\u2013]")
 
 
@@ -506,7 +521,7 @@ _ISO_4217_CODES = """
     USD UYU UZS VES VND VUV WST XAF XCD XCG XOF XPF YER ZAR ZMW ZWG
 """
 _ISO_4217 = frozenset(_ISO_4217_CODES.split())
-_WORD = re.compile(r"[^\W\d_]+\.?|[€$£¥]")
+_WORD = re.compile(rf"[^\W\d_]+\.?|[{CURRENCY_SIGNS}]")
 
 
 def is_currency_code(code: str) -> bool:
@@ -525,24 +540,22 @@ def currencies_in(
         word = match.group()
         bare = word.rstrip(".")
         for key in (word, bare):
-            if abbreviations or key not in _ABBREVIATIONS:
+            if abbreviations or key not in CURRENCY_ABBREVIATIONS:
                 found.update(CURRENCY_WORDS.get(key, ()))
         code = bare.upper()
         if code in _ISO_4217 and (codes is None or code in codes):
             found.add(code)
-    if "us$" in text:
-        found.add("USD")
     return found
 
 
-_ABBREVIATIONS = frozenset({"fr.", "sfr", "sfr.", "kr", "kr."})
-"""Currency words that count as a currency only right beside an amount with decimals
-(`Fr. 12.50`, `120,00 kr`)."""
 _CODE = re.compile(r"(?<![^\W\d_])[A-Z]{3}(?![^\W\d_])")
 _DECIMALS = r"\d(?:[\d.,'\u202f ]*\d)?[.,]\d{2}(?!\d)"
+_ABBREVIATION = _words(tuple(CURRENCY_ABBREVIATIONS))
+# An abbreviation counts as a currency only right beside an amount with decimals (`Fr. 12.50`,
+# `120,00 kr`).
 _ABBREVIATED = re.compile(
-    rf"(?<![^\W\d_])(?P<before>sfr\.?|fr\.|kr\.?) ?{_DECIMALS}"
-    rf"|{_DECIMALS} ?(?P<after>sfr\.?|fr\.|kr\.?)(?![^\W\d_])"
+    rf"(?<![^\W\d_])(?P<before>{_ABBREVIATION}) ?{_DECIMALS}"
+    rf"|{_DECIMALS} ?(?P<after>{_ABBREVIATION})(?![^\W\d_])"
 )
 
 
@@ -567,8 +580,8 @@ def text_currencies(raw: str, normalised: str) -> set[str]:
 _SIGNS = "-\u2212\u2013"  # hyphen-minus, minus sign, en dash
 # A minus standing on its own before or after the number (`-12,50`, `€ -5`, `12,50-`), not
 # joined to a word (`R-2026`).
-_SIGN_BEFORE = re.compile(rf"(?:^|[\s(:€$£¥])[{_SIGNS}]\s*$")
-_SIGN_AFTER = re.compile(rf"\s*[{_SIGNS}](?:$|[\s)€$£¥])")
+_SIGN_BEFORE = re.compile(rf"(?:^|[\s(:{CURRENCY_SIGNS}])[{_SIGNS}]\s*$")
+_SIGN_AFTER = re.compile(rf"\s*[{_SIGNS}](?:$|[\s){CURRENCY_SIGNS}])")
 
 
 def read_number(

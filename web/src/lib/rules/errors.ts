@@ -1,7 +1,7 @@
 /**
  * Errors of saving a rule, next to the block they concern. The API names the place in a 422
  * (`conditions.all[1].any[0]: …`, `actions[2]: …`; request validation also names schema parts
- * in between), the missing id in a 404 (`tag <id> not found`) and the space in a 403. A 422
+ * in between), the missing id in a 404 (its reason's `kind` and `id`) and the space in a 403. A 422
  * that names no place gives its reason with a code (an invalid pattern, a tag of the wrong
  * kind): it stands in the user's language, an invalid pattern at the conditions that hold it.
  *
@@ -22,6 +22,8 @@ export interface SaveErrors {
 	general: string | null;
 	/** What the error at `date` is about: the date chosen (`field`) or the shift (`shift`). */
 	dateFault?: DateFault;
+	/** The kind of what is gone (a 404: `user`, `tag`), as the API names it. */
+	missing?: string;
 }
 
 export type DateFault = 'field' | 'shift';
@@ -100,15 +102,16 @@ export function saveErrors(
 ): SaveErrors {
 	const places = rulePlaces(model);
 	const result = saveErrorsAt(error, places, (result) => {
-		const detail = error instanceof ApiError ? (error.problem?.detail ?? '') : '';
 		if (error instanceof ApiError && error.status === 404) {
-			const [, kind, missing] = /^(.+?) ([0-9a-f-]{36}) not found$/i.exec(detail) ?? [];
-			const blocks = missing ? blocksUsing(model, missing) : [];
+			const { kind, id } = error.problem?.reason?.params ?? {};
+			if (typeof kind !== 'string' || typeof id !== 'string') return false;
+			const blocks = blocksUsing(model, id);
 			const text =
-				kind === 'user' && isDeactivated(lookup, missing)
+				kind === 'user' && isDeactivated(lookup, id)
 					? m.rule_error_deactivated()
 					: m.rule_error_missing();
 			for (const key of blocks) result.byKey[key] = text;
+			if (blocks.length > 0) result.missing = kind;
 			return blocks.length > 0;
 		}
 		if (error instanceof ApiError && error.status === 403 && error.problem?.space_id) {

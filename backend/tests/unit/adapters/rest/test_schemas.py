@@ -2,21 +2,23 @@
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
+from dataclasses import fields
 from datetime import date
 from decimal import Decimal
 from typing import get_args
 
 import pytest
 
-from lekto.adapters.inbound.rest.documents import DocumentListSort, DocumentSort, order_of
+from lekto.adapters.inbound.rest.params import DocumentListSort, DocumentSort, order_of
 from lekto.adapters.inbound.rest.schemas.documents import ReprocessNode
 from lekto.adapters.inbound.rest.schemas.inbox import ResumeNode, Signal
+from lekto.adapters.inbound.rest.schemas.lenses import LensFilterBody, LensFilterOut
 from lekto.adapters.inbound.rest.schemas.push import Locale, NoticeKind, PushPreferencesBody
 from lekto.adapters.inbound.schemas import MoneyValue, PeriodValue, field_json
 from lekto.core.domain.documents import REPROCESSABLE_NODES, RESUMABLE_NODES
 from lekto.core.domain.fields import Money, Url
 from lekto.core.domain.ids import UserId, new_id
-from lekto.core.domain.lenses import LensSort
+from lekto.core.domain.lenses import JSON_NAMES, LensFilter, LensSort
 from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import SIGNALS, Node
 from lekto.core.domain.push import DEFAULT_KINDS, LOCALES, PushPreferences
@@ -73,3 +75,10 @@ def test_the_sorts_of_list_and_search_are_a_lens_s() -> None:
     assert [sort.value for sort in DocumentListSort] == lens
     assert [sort.value for sort in DocumentSort] == [key for key in lens if "field" not in key]
     assert order_of("-title").ascending is False
+
+
+def test_the_api_names_the_filters_of_a_lens_as_a_preset_does() -> None:
+    """`JSON_NAMES` says where the API's name is another; no filter of a lens is missing in it."""
+    names = {JSON_NAMES.get(item.name, item.name) for item in fields(LensFilter)}
+    assert set(LensFilterBody.model_fields) == names
+    assert set(LensFilterOut.model_fields) == {*names, "conditions_ref"}

@@ -11,6 +11,7 @@ import {
 	type PresetThing
 } from '#lib/presets.ts';
 import { fakeApi, masterData, problem, recording, type Sent } from '#lib/testing/api.ts';
+import { presetThingOf, presetPreviewOf } from '#lib/testing/presets.ts';
 import { signIn } from '#lib/testing/session.ts';
 import PresetImportDialog from './PresetImportDialog.svelte';
 
@@ -31,23 +32,7 @@ const ENTRIES = [
 	entryOf({ path: 'de/abschlag.yaml', name: 'Abschlag zuordnen', kind: 'rule' })
 ];
 
-const THING: PresetThing = {
-	kind: 'document_type',
-	name: 'Rechnung',
-	line: 1,
-	file: null,
-	target: 'create',
-	status: 'new',
-	existing_id: null,
-	differences: [],
-	settings: { description: 'Eine Rechnung.' },
-	here: null,
-	skipped: [],
-	needs: [],
-	refused: null,
-	overwrite: false,
-	in_preset: true
-};
+const THING = presetThingOf({ settings: { description: 'Eine Rechnung.' } });
 
 const IMPORTED: PresetImport = {
 	things: [{ kind: 'document_type', name: 'Rechnung', id: 'type-1', action: 'created' }],
@@ -55,18 +40,17 @@ const IMPORTED: PresetImport = {
 	secrets: [{ name: 'Home', secret: 'placeholder-secret' }]
 };
 
-/** The preview as the server answers it: a thing left out where the caller said so. */
 /** Opens the row of the thing named so: it starts closed where nothing waits for a hand. */
 async function opened(name: RegExp) {
 	await userEvent.click(await screen.findByRole('button', { name, expanded: false }));
 }
 
-function previewFor(request: Request): Promise<PresetPreview> {
-	return request.json().then((body: { decisions: { target: string }[] }) => ({
-		things: [{ ...THING, target: body.decisions[0]?.target === 'skip' ? 'skip' : 'create' }],
-		references: [],
-		notes: []
-	})) as Promise<PresetPreview>;
+/** The preview as the server answers it: a thing left out where the caller said so. */
+async function previewFor(request: Request): Promise<PresetPreview> {
+	const { decisions } = (await request.json()) as { decisions: PresetDecision[] };
+	return presetPreviewOf([
+		{ ...THING, target: decisions[0]?.target === 'skip' ? 'skip' : 'create' }
+	]);
 }
 
 describe('the import of a preset', () => {
@@ -180,12 +164,10 @@ describe('the import of a preset', () => {
 				'GET /api/v1/presets': () => [],
 				...recording(
 					{
-						'POST /api/v1/presets/preview': (request) =>
-							request.json().then((body: { decisions: PresetDecision[] }) => ({
-								things: [answer(body.decisions[0])],
-								references: [],
-								notes: []
-							}))
+						'POST /api/v1/presets/preview': async (request) => {
+							const { decisions } = (await request.json()) as { decisions: PresetDecision[] };
+							return presetPreviewOf([answer(decisions[0])]);
+						}
 					},
 					sent
 				)

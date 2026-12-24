@@ -17,10 +17,7 @@ def test_new_id_carries_the_current_time_in_milliseconds() -> None:
     assert before <= value.int >> 80 <= after
 
 
-def test_new_ids_are_unique_and_ordered_by_millisecond() -> None:
-    first = new_id()
-    time.sleep(0.002)
-    second = new_id()
-    assert first != second
-    assert first < second
-    assert isinstance(first, UUID)
+def test_new_ids_ascend_within_a_millisecond_too() -> None:
+    ids = [new_id() for _ in range(5_000)]
+    assert ids == sorted(set(ids))
+    assert isinstance(ids[0], UUID)

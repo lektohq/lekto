@@ -9,6 +9,7 @@ from uuid import UUID
 from lekto.core.domain.errors import NotFoundError, ValidationError
 from lekto.core.domain.events import ProposalChanged
 from lekto.core.domain.ids import DocumentId, ProposalId, UserId
+from lekto.core.domain.jobs import optional_id, payload_id
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.proposals import Proposal, ProposalKind, ProposalStatus
 from lekto.core.domain.reasons import ReasonCode, because
@@ -61,7 +62,7 @@ def changed(proposal: Proposal, now: datetime) -> ProposalChanged:
     return ProposalChanged(
         occurred_at=now,
         proposal_id=proposal.id,
-        proposal_kind=proposal.kind.value,
+        proposal_kind=proposal.kind,
         proposers=tuple(sorted(proposal.proposers)),
     )
 
@@ -76,9 +77,9 @@ def settle_payload(proposal: ProposalId, made: UUID, spared: DocumentId | None) 
 
 def payload_settle(payload: JsonObject) -> tuple[ProposalId, UUID, DocumentId | None]:
     """What a `settle_payload` holds; KeyError or ValueError for a payload that is none."""
-    spared = payload.get("spared")
+    spared = optional_id(payload, "spared")
     return (
-        ProposalId(UUID(str(payload["proposal_id"]))),
-        UUID(str(payload["made_id"])),
-        None if spared is None else DocumentId(UUID(str(spared))),
+        ProposalId(payload_id(payload, "proposal_id")),
+        payload_id(payload, "made_id"),
+        None if spared is None else DocumentId(spared),
     )

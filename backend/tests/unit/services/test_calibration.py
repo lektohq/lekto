@@ -15,19 +15,13 @@ from lekto.adapters.inbound.evaluation.calibration_report import (
     suggested_similarity,
 )
 from lekto.adapters.outbound.memory import (
-    BagOfWordsEmbeddings,
     FakeClassifier,
-    MemorySearchIndex,
 )
-from lekto.core.domain.documents import Document, DocumentChanges
+from lekto.core.domain.documents import Document
 from lekto.core.domain.ids import ContactId, DocumentTypeId, TagId, new_id
 from lekto.core.domain.json_value import JsonObject, JsonValue
-from lekto.core.domain.master_data import Contact
 from lekto.core.domain.pipeline import NodeResult, NodeUnavailableError, Outcome
 from lekto.core.domain.reasons import ReasonCode, because
-from lekto.core.domain.search import EmbeddingStamp, IndexDocument
-from lekto.core.domain.spaces import Space
-from lekto.core.domain.users import User
 from lekto.core.domain.verdict import ClassifierThresholds
 from lekto.core.ports.classifier import Prediction, TrainingExample
 from lekto.core.services.calibration import (
@@ -41,13 +35,12 @@ from lekto.core.services.calibration import (
     Target,
     _step,
 )
-from lekto.core.services.classification.signals import NeighboursSignal, abstained
-from lekto.core.services.classifier import ClassifierService, HeldOut
-from lekto.core.services.objects import text_key
+from lekto.core.services.classification.signals import abstained
+from lekto.core.services.classifier import HOLDOUT_EVERY, HOLDOUT_FROM, ClassifierService, HeldOut
 from tests import builders
+from tests.unit.services.search_support import Meanings
 from tests.unit.services.support import World
 
-DIMENSIONS = 256
 A, B = ContactId(new_id()), ContactId(new_id())
 INVOICE = DocumentTypeId(new_id())
 PAID, TAX = TagId(new_id()), TagId(new_id())
@@ -208,7 +201,7 @@ async def test_the_search_stops_when_it_keeps_failing() -> None:
     """One failure costs one document; ten in a row stop the calibration, the index or the
     embeddings being down."""
     near = Near([None, [(A, 0.9), (A, 0.9)], *[None] * GIVE_UP])
-    with pytest.raises(NeighboursFailingError, match="10 times in a row"):
+    with pytest.raises(NeighboursFailingError, match=f"{GIVE_UP} times in a row"):
         await measure([held(A, 0.9) for _ in range(GIVE_UP + 2)], near)
 
 
@@ -358,42 +351,25 @@ async def test_the_report_suggests_the_least_similarity_of_what_the_neighbours_n
 # --- held out by the classifier service -----------------------------------------------------
 
 
-async def confirmed(
-    world: World,
-    contact: Contact,
-    text: str,
-    owner: User | None = None,
-    space: Space | None = None,
-) -> Document:
-    owner = owner or await world.user()
-    space = space or await world.personal_space(owner)
-    document = builders.processed(owner, space, content=text)
-    document.apply_changes(DocumentChanges(contact_id=contact.id), {}, world.clock.now())
-    document.mark_confirmed(world.clock.now())
-    async with world.uow() as uow:
-        await uow.documents.add(document)
-        await uow.commit()
-    await world.object_store.put(text_key(document.id), text.encode(), content_type="text/markdown")
-    return document
-
-
-@pytest.mark.parametrize("count", [49, 60])
+@pytest.mark.parametrize("count", [HOLDOUT_FROM - 1, HOLDOUT_FROM])
 async def test_every_fifth_is_held_out_and_nothing_is_stored(world: World, count: int) -> None:
-    utility = Contact.create(name="Muster Stadtwerke", now=builders.NOW)
-    bank = Contact.create(name="Muster Bank", now=builders.NOW)
-    async with world.uow() as uow:
-        await uow.contacts.add(utility)
-        await uow.contacts.add(bank)
-        await uow.commit()
+    utility = builders.contact("Muster Stadtwerke")
+    bank = builders.contact("Muster Bank")
+    await world.add(utility, bank)
     for index in range(count):
         contact = utility if index % 2 else bank
-        await confirmed(world, contact, f"{contact.name} Rechnung Kundennummer {index}")
+        await world.stored(
+            await world.user(),
+            f"{contact.name} Rechnung Kundennummer {index}",
+            contact=contact,
+            confirmed=True,
+        )
     classifier = ClassifierService(
         world.uow, world.object_store, world.clock, FakeClassifier(), builders.CLASSIFIER
     )
     items, examples = await classifier.held_out()
     assert examples == count
-    assert len(items) == (0 if count < 50 else 12)
+    assert len(items) == (0 if count < HOLDOUT_FROM else HOLDOUT_FROM // HOLDOUT_EVERY)
     assert all(item.prediction.contacts[0][0] == item.example.contact for item in items)
     async with world.uow() as uow:
         assert await uow.classifier_models.latest() is None
@@ -403,53 +379,24 @@ async def test_the_real_signal_looks_for_each_held_out_document_s_neighbours(wor
     """Sixty letters, indexed: each held-out one finds four others of its uploader; two whose
     uploader is deactivated abstain, counted by their reason."""
     owner, gone = await world.user(), await world.user()
-    space = await world.personal_space(owner)
-    utility = Contact.create(name="Muster Stadtwerke", now=builders.NOW)
-    async with world.uow() as uow:
-        await uow.contacts.add(utility)
-        await uow.commit()
-    embeddings = BagOfWordsEmbeddings(dimensions=DIMENSIONS)
-    index = MemorySearchIndex(dimensions=DIMENSIONS)
-    letters = []
+    utility = builders.contact("Muster Stadtwerke")
+    await world.add(utility)
+    meanings, letters = Meanings(world), []
     for number in range(60):
         text = f"Muster Stadtwerke Abschlag Strom Zählerstand {number}"
-        document = await confirmed(world, utility, text, owner, space)
+        document = await world.stored(owner, text, contact=utility, confirmed=True)
         letters.append(document)
-        (vector,) = (await embeddings.embed([text])).vectors
-        await index.upsert(
-            [
-                IndexDocument(
-                    id=document.id,
-                    version=1,
-                    space_id=document.space_id,
-                    lane=document.lane,
-                    title=document.title,
-                    filename="scan.pdf",
-                    created_at=builders.NOW,
-                    contact_id=document.contact_id,
-                    confirmed=True,
-                    vectors=(tuple(vector),),
-                    embedding=EmbeddingStamp(embeddings.model, "x"),
-                )
-            ]
-        )
+        await meanings.add(document, text)
     # Two of those held out (every fifth by id), uploaded by the one deactivated.
     async with world.uow() as uow:
         for document in sorted(letters, key=lambda item: item.id)[:10:5]:
             await uow.documents.update(replace(document, uploaded_by=gone.id))
-        await uow.users.update(replace(await uow.users.get(gone.id), active=False))
         await uow.commit()
+    await world.set_active(gone, False)
     classifier = ClassifierService(
         world.uow, world.object_store, world.clock, FakeClassifier(), builders.CLASSIFIER
     )
-    signal = NeighboursSignal(
-        world.uow,
-        world.object_store,
-        index,
-        embeddings,
-        replace(builders.NEIGHBOURS, dimensions=DIMENSIONS, count=4),
-    )
-    found = await CalibrationService(classifier, signal).measure()
+    found = await CalibrationService(classifier, meanings.signal(count=4)).measure()
     assert found is not None
     assert (found.searched, found.unavailable) == (12, 0)
     assert found.abstained == (("no_uploader", 2),)

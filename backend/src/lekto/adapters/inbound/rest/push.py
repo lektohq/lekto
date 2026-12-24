@@ -4,7 +4,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Response
 
-from lekto.adapters.inbound.rest.auth import PROTECTED, CurrentUser, Via, area
+from lekto.adapters.inbound.rest.auth import PROTECTED, PUSH_AREA, CurrentUser, Via
 from lekto.adapters.inbound.rest.context import Context
 from lekto.adapters.inbound.rest.problems import problem_responses
 from lekto.adapters.inbound.rest.schemas.push import (
@@ -16,9 +16,7 @@ from lekto.adapters.inbound.rest.schemas.push import (
 )
 from lekto.core.domain.ids import PushDeviceId
 from lekto.core.domain.push import MAX_DEVICES
-from lekto.core.domain.rights import TokenRight
 
-PUSH_AREA = area(TokenRight.PUSH_READ, TokenRight.PUSH_WRITE)
 router = APIRouter(route_class=PUSH_AREA, prefix="/push", tags=["push"], dependencies=PROTECTED)
 
 WHO = "Only its owner sees a device; other users' devices are not found (404)."
@@ -33,7 +31,9 @@ OFF = "409 `push_off`: the server sends no notifications (no VAPID key)."
     responses=problem_responses(401),
 )
 async def push_settings(context: Context) -> PushSettingsOut:
-    return PushSettingsOut(enabled=context.push.enabled, public_key=context.push.public_key)
+    return PushSettingsOut(
+        enabled=context.services.push.enabled, public_key=context.services.push.public_key
+    )
 
 
 @router.get(
@@ -44,7 +44,7 @@ async def push_settings(context: Context) -> PushSettingsOut:
     responses=problem_responses(401),
 )
 async def list_devices(user: CurrentUser, context: Context) -> list[PushDeviceOut]:
-    return [PushDeviceOut.of(device) for device in await context.push.devices(user)]
+    return [PushDeviceOut.of(device) for device in await context.services.push.devices(user)]
 
 
 @router.post(
@@ -64,7 +64,7 @@ async def list_devices(user: CurrentUser, context: Context) -> list[PushDeviceOu
 async def register_device(
     body: PushDeviceIn, user: CurrentUser, via: Via, context: Context
 ) -> PushDeviceOut:
-    device = await context.push.register(
+    device = await context.services.push.register(
         user,
         endpoint=body.endpoint,
         p256dh=body.keys.p256dh,
@@ -84,7 +84,7 @@ async def register_device(
     responses=problem_responses(401, 404, 422),
 )
 async def remove_device(id: UUID, user: CurrentUser, context: Context) -> Response:
-    await context.push.remove(user, PushDeviceId(id))
+    await context.services.push.remove(user, PushDeviceId(id))
     return Response(status_code=204)
 
 
@@ -96,7 +96,7 @@ async def remove_device(id: UUID, user: CurrentUser, context: Context) -> Respon
     responses=problem_responses(401, 404, 409, 422),
 )
 async def test_device(id: UUID, user: CurrentUser, context: Context) -> PushTestOut:
-    return PushTestOut.of(await context.push.test(user, PushDeviceId(id)))
+    return PushTestOut.of(await context.services.push.test(user, PushDeviceId(id)))
 
 
 @router.get(
@@ -107,7 +107,7 @@ async def test_device(id: UUID, user: CurrentUser, context: Context) -> PushTest
     responses=problem_responses(401),
 )
 async def get_preferences(user: CurrentUser, context: Context) -> PushPreferencesBody:
-    return PushPreferencesBody.of(await context.push.preferences(user))
+    return PushPreferencesBody.of(await context.services.push.preferences(user))
 
 
 @router.put(
@@ -123,7 +123,7 @@ async def get_preferences(user: CurrentUser, context: Context) -> PushPreference
 async def set_preferences(
     body: PushPreferencesBody, user: CurrentUser, context: Context
 ) -> PushPreferencesBody:
-    preferences = await context.push.set_preferences(
+    preferences = await context.services.push.set_preferences(
         user, kinds=body.kinds_domain(), titles=body.titles
     )
     return PushPreferencesBody.of(preferences)

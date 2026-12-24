@@ -2,8 +2,8 @@
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-document.md`.
 	import { NODE_LABELS } from '#lib/node-labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { stepLook, type Tone } from '#lib/step-look.ts';
-	import { TONE_TEXT } from '#lib/tones.ts';
+	import { stepLook } from '#lib/step-look.ts';
+	import { STEP_CARD, STEP_LIT, TONE_RING, TONE_TEXT } from '#lib/tones.ts';
 	import type { Step } from '#lib/steps.ts';
 	import { cn } from '#lib/utils.ts';
 
@@ -37,29 +37,10 @@
 
 	const look = $derived(stepLook(step.state));
 	const carried = $derived(step.done.from);
-	const cards: Record<Tone, string> = {
-		running: 'bg-card',
-		muted: 'border-dashed bg-card',
-		red: 'border-lane-red-foreground/35 bg-lane-red',
-		yellow: 'border-lane-yellow-foreground/35 bg-lane-yellow',
-		green: 'bg-card hover:bg-secondary/40'
-	};
-	const rings: Record<Tone, string> = {
-		running: 'ring-brand',
-		muted: 'ring-brand',
-		red: 'ring-lane-red-foreground',
-		yellow: 'ring-lane-yellow-foreground',
-		green: 'ring-brand'
-	};
-	// Lit (pointed at, here or at its segment in the band): an edge in its tone and a soft glow
-	// around it, the colours of its chip.
-	const lit: Record<Tone, string> = {
-		running: 'border-muted-foreground bg-secondary/50 ring-4 ring-muted-foreground/15',
-		muted: 'border-muted-foreground bg-secondary/50 ring-4 ring-muted-foreground/15',
-		red: 'border-lane-red-foreground ring-4 ring-lane-red-foreground/20',
-		yellow: 'border-lane-yellow-foreground ring-4 ring-lane-yellow-foreground/20',
-		green: 'border-lane-green-foreground bg-lane-green/40 ring-4 ring-lane-green-foreground/15'
-	};
+	// The ring of the open card: a problem's in its colour, the others' in the accent.
+	const ring = $derived(
+		look.tone === 'red' || look.tone === 'yellow' ? TONE_RING[look.tone] : TONE_RING.primary
+	);
 </script>
 
 <button
@@ -76,9 +57,9 @@
 	onblur={() => onhighlight?.(false)}
 	class={cn(
 		'flex w-full min-w-0 flex-col gap-1 rounded-2xl border px-3 py-2.5 text-left transition-colors max-sm:min-h-11 max-sm:justify-center',
-		cards[look.tone],
-		expanded && ['ring-2', rings[look.tone]],
-		highlighted && !expanded && lit[look.tone]
+		STEP_CARD[look.tone],
+		expanded && ['ring-2', ring],
+		highlighted && !expanded && STEP_LIT[look.tone]
 	)}
 >
 	<!-- The card's width decides where state and time stand (`@container`). -->

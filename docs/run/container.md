@@ -13,9 +13,7 @@ Lekto is one image, `ghcr.io/lektohq/lekto`, that runs the API, the worker or bo
 | `stable` | the newest stable release |
 | `latest` | the newest stable release; while there is none, the newest beta |
 
-The examples use `latest`. To stay on a version, name its tag instead. Releases up to 0.15.4
-were published as `ghcr.io/tb1337/lekto` and `ghcr.io/tb1337/lekto-migration`; those names get no
-new version.
+The examples use `latest`. To stay on a version, name its tag instead.
 
 ## User and volume
 

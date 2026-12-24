@@ -1,15 +1,16 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
 import { render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { beforeNavigate } from '$app/navigation';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi, masterData } from '#lib/testing/api.ts';
+import { fakeApi, masterData, ruleDates } from '#lib/testing/api.ts';
+import { leave } from '#lib/testing/leaving.ts';
 import { testPage } from '#lib/testing/page-state.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
 import Page from './+page.svelte';
+import { previewRoutes } from '#lib/testing/templates.ts';
 
-vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
+vi.mock('$app/navigation', () => import('#lib/testing/leaving.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
 const space = (id: string, name: string, personal_of: string | null = null, role = 'edit') => ({
@@ -36,15 +37,9 @@ beforeEach(() => {
 				],
 				users: [{ id: 'u1', username: 'john', active: true }]
 			}),
-			'GET /api/v1/rules/dates': () => ({ time: '06:00', time_zone: 'Europe/Berlin' }),
+			...ruleDates(),
 			'POST /api/v1/rules/dates/sample': () => null,
-			'POST /api/v1/templates/preview': () => ({
-				used: [],
-				rendered: null,
-				missing: null,
-				error: null,
-				values: null
-			})
+			...previewRoutes()
 		})
 	);
 });
@@ -87,20 +82,10 @@ describe('a new rule', () => {
 
 	it('asks nothing on leaving what was only filled in', async () => {
 		testPage.url = new URL('http://lekto/ui/rules/new?for=resubmission&space=home');
-		vi.mocked(beforeNavigate).mockClear();
 		render(Page);
 		await vi.waitFor(() =>
 			expect(screen.getByLabelText(m.rule_scope()).textContent).toContain('Haushalt')
 		);
-		const cancel = vi.fn();
-		for (const [guard] of vi.mocked(beforeNavigate).mock.calls) {
-			guard({
-				type: 'link',
-				from: { url: testPage.url },
-				to: { url: new URL('http://lekto/ui/rules') },
-				cancel
-			} as never);
-		}
-		expect(cancel).not.toHaveBeenCalled();
+		expect(leave(new URL('http://lekto/ui/rules'), { from: { url: testPage.url } })).toBe(false);
 	});
 });

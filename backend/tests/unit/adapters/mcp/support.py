@@ -4,7 +4,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`.""
 
 import asyncio
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -15,7 +15,9 @@ from mcp.client.streamable_http import streamable_http_client
 from mcp_types import CallToolResult
 
 from lekto.adapters.inbound.rest import PREFIX
-from tests.unit.adapters.rest.support import Api
+from lekto.core.domain.dates import UTC_ZONE
+from tests.builders import service_settings
+from tests.unit.adapters.rest.support import Api, api_with
 
 URL = f"https://lekto{PREFIX}/mcp"
 TEXT = "Strom Rechnung März\n" + "Zeile mit Inhalt\n" * 20
@@ -38,6 +40,15 @@ async def running(app: FastAPI) -> AsyncIterator[None]:
     finally:
         stop.set()
         await asyncio.wait_for(task, timeout=10)
+
+
+@asynccontextmanager
+async def mcp_api(**settings: Any) -> AsyncIterator[Api]:
+    """The API with the MCP endpoint, its lifespan running. A piece of text holds 100 characters
+    (`LEKTO_API_MAX_TEXT`)."""
+    values = service_settings(**{"api_max_text": 100, "zone": UTC_ZONE, **settings})
+    async with api_with(settings=values, mcp=True) as made, running(made.app):
+        yield made
 
 
 @asynccontextmanager
@@ -70,10 +81,12 @@ def error(result: CallToolResult) -> str:
     return "".join(getattr(part, "text", "") for part in result.content)
 
 
-async def listed_tools(api: Api, headers: dict[str, str]) -> list[dict[str, Any]]:
-    """The tool definitions as they go out to a client, unparsed."""
-    response = await api.client.post(
-        f"{PREFIX}/mcp",
+async def ask_for_tools(
+    client: httpx2.AsyncClient, headers: Mapping[str, str], *, path: str = "/mcp"
+) -> httpx2.Response:
+    """The answer to a request for the list of tools, as a client sends it."""
+    return await client.post(
+        f"{PREFIX}{path}",
         json={"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}},
         headers={
             **headers,
@@ -81,6 +94,11 @@ async def listed_tools(api: Api, headers: dict[str, str]) -> list[dict[str, Any]
             "MCP-Protocol-Version": "2025-06-18",
         },
     )
+
+
+async def listed_tools(api: Api, headers: dict[str, str]) -> list[dict[str, Any]]:
+    """The tool definitions as they go out to a client, unparsed."""
+    response = await ask_for_tools(api.client, headers)
     assert response.status_code == 200, response.text
     tools: list[dict[str, Any]] = response.json()["result"]["tools"]
     return tools

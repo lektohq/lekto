@@ -2,18 +2,18 @@
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-master-data.md`.
 	import Ban from '@lucide/svelte/icons/ban';
 	import Check from '@lucide/svelte/icons/check';
-	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import X from '@lucide/svelte/icons/x';
 	import { onMount, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
+	import { coalesced, TYPING_PAUSE_MS } from '#lib/coalesce.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import ContactAvatar from '#lib/components/ContactAvatar.svelte';
-	import EmptyNote from '#lib/components/EmptyNote.svelte';
+	import AdviceBadge from '#lib/components/AdviceBadge.svelte';
 	import InfoHint from '#lib/components/InfoHint.svelte';
-	import Loading from '#lib/components/Loading.svelte';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
+	import MasterRow from '#lib/components/MasterRow.svelte';
+	import PanelState from '#lib/components/PanelState.svelte';
 	import OpenIdentifierDialog from '#lib/components/OpenIdentifierDialog.svelte';
 	import { dropEntry, entryOf, pushEntry } from '#lib/history-state.ts';
 	import Pagination from '#lib/components/Pagination.svelte';
@@ -135,14 +135,15 @@
 	);
 
 	// Again for other words, a moment after the last key.
-	let typed: ReturnType<typeof setTimeout> | undefined;
+	const again = coalesced(() => void list.reload(), TYPING_PAUSE_MS);
 	$effect(() => {
 		void query;
-		clearTimeout(typed);
-		// Not a dependency of the effect.
-		const wait = untrack(() => list.loaded) ? 250 : 0;
-		typed = setTimeout(() => void list.reload(), wait);
-		return () => clearTimeout(typed);
+		again();
+		// The first time at once; the list is no dependency of the effect.
+		untrack(() => {
+			if (!list.loaded) again.flush();
+		});
+		return again.cancel;
 	});
 
 	const selection = $derived(Object.values(chosen));
@@ -241,14 +242,6 @@
 		void list.refresh();
 	}
 
-	function documentsText(count: number): string {
-		return usageLabel(count);
-	}
-
-	function contactText(item: OpenIdentifier): string {
-		return targetName(item);
-	}
-
 	function whereText(item: OpenIdentifier): string {
 		return item.person ? m.open_target_profile() : m.open_target_contact();
 	}
@@ -257,7 +250,7 @@
 	function contactOf(item: OpenIdentifier): { name: string; logo?: Contact['logo'] } {
 		const first = item.contacts[0];
 		const known = !item.person && first ? byId(contacts).get(first.id) : undefined;
-		return known ?? { name: contactText(item), logo: null };
+		return known ?? { name: targetName(item), logo: null };
 	}
 </script>
 
@@ -269,14 +262,6 @@
 	{/if}
 {/snippet}
 
-<!-- What its documents recommend, the reason for a screen reader inside the badge. -->
-{#snippet adviceBadge(advised: NonNullable<OpenIdentifier['recommendation']>)}
-	<Badge variant={advised.action === 'confirm' ? 'green' : 'muted'}>
-		{advised.action === 'confirm' ? m.open_advise_confirm() : m.open_advise_reject()}
-		<span class="sr-only">: {reasonText(advised.reason)}</span>
-	</Badge>
-{/snippet}
-
 <!-- The recommendation; with `tip` the reason on hover and focus (the trigger is a button the
      keyboard reaches; on a phone the dialog says it beside the badge). -->
 {#snippet advice(item: OpenIdentifier, tip: boolean)}
@@ -284,12 +269,12 @@
 	{#if advised && tip}
 		<Tooltip.Root>
 			<Tooltip.Trigger type="button" class="rounded-full">
-				{@render adviceBadge(advised)}
+				<AdviceBadge advice={advised} spoken />
 			</Tooltip.Trigger>
 			<Tooltip.Content>{reasonText(advised.reason)}</Tooltip.Content>
 		</Tooltip.Root>
 	{:else if advised}
-		{@render adviceBadge(advised)}
+		<AdviceBadge advice={advised} spoken />
 	{:else}
 		<span class="text-sm text-muted-foreground" aria-hidden="true">–</span>
 		<span class="sr-only">{m.open_advise_none()}</span>
@@ -367,15 +352,16 @@
 
 	{#if selection.length > 0 && !phone.current}{@render bar()}{/if}
 
-	{#if list.error && !list.loaded}
-		<LoadProblem problem={describeError(list.error)} onretry={() => list.reload()} />
-	{:else if !list.loaded}
-		<Loading />
-	{:else if list.empty}
-		<EmptyNote compact>
-			{openTotal(counts) === 0 && !query.trim() ? m.open_none() : m.open_none_found()}
-		</EmptyNote>
-	{:else}
+	<PanelState
+		problem={list.error && !list.loaded ? describeError(list.error) : null}
+		loading={!list.loaded}
+		empty={!list.empty
+			? null
+			: openTotal(counts) === 0 && !query.trim()
+				? m.open_none()
+				: m.open_none_found()}
+		onretry={() => list.reload()}
+	>
 		{#if phone.current}
 			<Card.Root size="flush" class="overflow-hidden">
 				<div
@@ -392,46 +378,35 @@
 					{#each list.items as item (openKey(item))}
 						{@const key = openKey(item)}
 						{@const value = shown(item)}
-						<li class={cn('flex items-center', key in chosen && 'bg-panel')} data-row>
-							<ChoiceBox
-								class="ml-4 shrink-0"
-								checked={key in chosen}
-								aria-label={m.open_select({ value })}
-								onchange={(event) => toggle(item, event.currentTarget.checked)}
-							/>
-							<!-- The whole row opens the identifier, as the rows of the master data do;
-							     while some are chosen it chooses, as the documents in their mode. -->
-							<button
-								type="button"
-								class="flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2.5 pr-3 pl-3 text-left transition-colors hover:bg-panel focus-visible:bg-panel focus-visible:-outline-offset-2"
-								aria-label={choosing ? m.open_select({ value }) : m.open_open({ value })}
-								aria-pressed={choosing ? key in chosen : undefined}
-								onclick={() => (choosing ? toggle(item, !(key in chosen)) : openItem(item))}
-							>
-								<!-- As a row of the master data (`MasterRow`): the value with the badge of
-								     its source, its kind and contact below, the documents a bare number. -->
-								<span class="flex min-w-0 flex-1 flex-col items-start gap-0.5">
-									<span class="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1">
-										<span class="font-mono text-meta break-all">{value}</span>
-										{@render sourceBadge(item)}
-									</span>
-									<span class="text-meta text-muted-foreground">
-										{kindLabel(item.kind)} · {contactText(item)}{item.source === 'suggested'
-											? ` (${whereText(item)})`
-											: ''}
-									</span>
-									{#if item.recommendation}{@render advice(item, false)}{/if}
-								</span>
-								<span
-									class="shrink-0 text-sm text-muted-foreground tabular-nums"
-									aria-hidden="true"
-								>
-									{formatNumber(item.documents)}
-								</span>
-								<span class="sr-only">{documentsText(item.documents)}</span>
-								<ChevronRight class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-							</button>
-						</li>
+						<!-- The whole row opens the identifier, as the rows of the master data do; while
+						     some are chosen it chooses, as the documents in their mode. The value with
+						     the badge of its source, its kind and contact below. -->
+						<MasterRow
+							class={cn(key in chosen && 'bg-panel')}
+							onopen={() => (choosing ? toggle(item, !(key in chosen)) : openItem(item))}
+							editLabel={choosing ? m.open_select({ value }) : m.open_open({ value })}
+							pressed={choosing ? key in chosen : undefined}
+							usage={[{ count: item.documents, href: documentsHref(item) }]}
+						>
+							{#snippet before()}
+								<ChoiceBox
+									class="mr-2 ml-4 shrink-0"
+									checked={key in chosen}
+									aria-label={m.open_select({ value })}
+									onchange={(event) => toggle(item, event.currentTarget.checked)}
+								/>
+							{/snippet}
+							<span class="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1">
+								<span class="font-mono text-meta break-all">{value}</span>
+								{@render sourceBadge(item)}
+							</span>
+							<span class="text-meta text-muted-foreground">
+								{kindLabel(item.kind)} · {targetName(item)}{item.source === 'suggested'
+									? ` (${whereText(item)})`
+									: ''}
+							</span>
+							{#if item.recommendation}{@render advice(item, false)}{/if}
+						</MasterRow>
 					{/each}
 				</ul>
 			</Card.Root>
@@ -498,7 +473,7 @@
 													item.contacts.length > 1 && 'text-muted-foreground'
 												)}
 											>
-												{contactText(item)}
+												{targetName(item)}
 											</span>
 											{#if item.source === 'suggested'}
 												<span class="truncate text-xs text-muted-foreground">
@@ -514,7 +489,7 @@
 											class="inline-flex min-h-6 items-center text-sm text-brand tabular-nums hover:underline"
 											href={documentsHref(item)}
 										>
-											{documentsText(item.documents)}
+											{usageLabel(item.documents)}
 										</a>
 										{#if item.last}
 											<span class="text-xs text-muted-foreground">
@@ -537,7 +512,7 @@
 			size={list.size}
 			onchange={(page) => list.go(page)}
 		/>
-	{/if}
+	</PanelState>
 
 	{#if selection.length > 0 && phone.current}{@render bar()}{/if}
 </div>

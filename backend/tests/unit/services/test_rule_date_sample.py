@@ -9,7 +9,6 @@ import pytest
 
 from lekto.core.domain.date_trigger import Bound, DateBase, DateTrigger
 from lekto.core.domain.dates import End, Shift, Unit
-from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import NotFoundError, ValidationError
 from lekto.core.domain.fields import FieldDefinition, FieldType
 from lekto.core.domain.ids import DocumentId, FieldId, SpaceId
@@ -19,17 +18,12 @@ from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import User
 from lekto.core.services.rules import RuleService
-from tests.builders import TEMPLATES
 from tests.unit.services.rules_support import ZONE, RuleWorld, rule_world
 from tests.unit.services.support import World
 
 
 def rules_in(r: RuleWorld, zone: ZoneInfo) -> RuleService:
-    return RuleService(r.world.uow, r.world.clock, TEMPLATES, r.matcher, zone=zone, language="en")
-
-
-async def field(r: RuleWorld, name: str, kind: FieldType = FieldType.DATE) -> FieldDefinition:
-    return await r.world.master_data.create_field(Actor(r.admin.id), name, kind)
+    return r.world.wired(settings={"zone": zone}).rules
 
 
 def on(field: FieldDefinition, bound: Bound | None = None, days: int = 0) -> DateTrigger:
@@ -40,17 +34,6 @@ def on(field: FieldDefinition, bound: Bound | None = None, days: int = 0) -> Dat
         bound=bound,
         shift=Shift(days, Unit.DAYS) if days else None,
     )
-
-
-async def holding(
-    r: RuleWorld, owner: User, field: FieldDefinition, value: object, space: SpaceId | None = None
-) -> Document:
-    """A document of `owner` (in `space`, else their personal one) whose `field` holds `value`."""
-    document = await r.arrive(owner, space=space)
-    await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(fields={field.id: value})
-    )
-    return await r.stored(document)
 
 
 async def sample(
@@ -76,10 +59,10 @@ async def test_a_shift_before_shows_the_document_whose_day_comes_not_one_already
 ) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    notice = await field(r, "Cancellable by")
-    await holding(r, owner, notice, date(2026, 10, 15))  # reached 1 October: passed
-    later = await holding(r, owner, notice, date(2026, 11, 10))  # reaches 27 October
-    await holding(r, owner, notice, date(2027, 1, 10))
+    notice = await r.field("Cancellable by")
+    await r.dated(owner, notice, date(2026, 10, 15))  # reached 1 October: passed
+    later = await r.dated(owner, notice, date(2026, 11, 10))  # reaches 27 October
+    await r.dated(owner, notice, date(2027, 1, 10))
 
     found = await sample(r, owner, on(notice, days=-14))
 
@@ -89,10 +72,10 @@ async def test_a_shift_before_shows_the_document_whose_day_comes_not_one_already
 async def test_a_period_shows_the_next_start_or_the_next_end(world: World) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    term = await field(r, "Term", FieldType.PERIOD)
-    running = await holding(r, owner, term, Period(date(2025, 1, 1), date(2027, 6, 30)))
-    starting = await holding(r, owner, term, Period(date(2026, 12, 1), date(2027, 1, 31)))
-    ending = await holding(r, owner, term, Period(date(2026, 1, 1), date(2026, 11, 30)))
+    term = await r.field("Term", FieldType.PERIOD)
+    running = await r.dated(owner, term, Period(date(2025, 1, 1), date(2027, 6, 30)))
+    starting = await r.dated(owner, term, Period(date(2026, 12, 1), date(2027, 1, 31)))
+    ending = await r.dated(owner, term, Period(date(2026, 1, 1), date(2026, 11, 30)))
 
     # The next start, not the one running since long ago.
     assert await sample(r, owner, on(term, Bound.START)) == (
@@ -141,8 +124,8 @@ async def test_today_is_the_day_in_the_zone_of_tz(world: World) -> None:
     """At 23:30 on 6 October in UTC it is 7 October in Berlin: a day of the 6th has passed."""
     r = await rule_world(world)
     owner = await world.user()
-    notice = await field(r, "Cancellable by")
-    today = await holding(r, owner, notice, date(2026, 10, 6))
+    notice = await r.field("Cancellable by")
+    today = await r.dated(owner, notice, date(2026, 10, 6))
     world.clock.set(datetime(2026, 10, 6, 23, 30, tzinfo=UTC))
 
     berlin = await rules_in(r, ZONE).date_sample(Actor(owner.id), on(notice), space=None)
@@ -157,10 +140,10 @@ async def test_without_a_day_to_come_the_one_passed_last_and_without_any_none(
 ) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    notice, empty = await field(r, "Cancellable by"), await field(r, "Never set")
-    await holding(r, owner, notice, date(2026, 9, 25))  # reached 11 September
-    last = await holding(r, owner, notice, date(2026, 10, 10))  # reached 26 September
-    await holding(r, owner, notice, date(2026, 9, 1))
+    notice, empty = await r.field("Cancellable by"), await r.field("Never set")
+    await r.dated(owner, notice, date(2026, 9, 25))  # reached 11 September
+    last = await r.dated(owner, notice, date(2026, 10, 10))  # reached 26 September
+    await r.dated(owner, notice, date(2026, 9, 1))
 
     assert await sample(r, owner, on(notice, days=-14)) == (
         last.id,
@@ -174,24 +157,22 @@ async def test_without_a_day_to_come_the_one_passed_last_and_without_any_none(
 async def test_it_looks_a_hundred_years_ahead_and_back(world: World) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    notice = await field(r, "Cancellable by")
-    await holding(r, owner, notice, date(2127, 1, 1))
-    await holding(r, owner, notice, date(1926, 10, 1))
+    notice = await r.field("Cancellable by")
+    await r.dated(owner, notice, date(2127, 1, 1))
+    await r.dated(owner, notice, date(1926, 10, 1))
     assert await sample(r, owner, on(notice)) is None
     # Base dates beyond the calendar's end reach days within it: nothing came in after today.
     ages = DateTrigger(base=DateBase.ADDED, shift=Shift(-7900, Unit.YEARS))
     assert await sample(r, owner, ages) is None
 
-    far = await holding(r, owner, notice, date(2061, 3, 15))
+    far = await r.dated(owner, notice, date(2061, 3, 15))
     assert await sample(r, owner, on(notice)) == (
         far.id,
         date(2061, 3, 15),
         date(2061, 3, 15),
         False,
     )
-    await r.documents.change_metadata(
-        Actor(owner.id), far.id, DocumentChanges(document_date=date(1960, 3, 15))
-    )
+    await r.change(owner, far, document_date=date(1960, 3, 15))
     # A day at the end of a year: the windows before it reach none.
     retention = DateTrigger(
         base=DateBase.DOCUMENT_DATE, shift=Shift(10, Unit.YEARS), end_of=End.YEAR
@@ -209,18 +190,18 @@ async def test_only_documents_within_the_caller_s_reach_and_of_the_rule_s_space(
 ) -> None:
     r = await rule_world(world)
     owner, reader, stranger = await world.user(), await world.user(), await world.user()
-    notice = await field(r, "Cancellable by")
+    notice = await r.field("Cancellable by")
     shared = await world.spaces.create(Actor(owner.id), "Haushalt")
     await world.spaces.set_member(Actor(owner.id), shared.id, reader.id, SpaceRole.READ)
-    await holding(r, stranger, notice, date(2026, 10, 10))
-    waiting = await holding(r, owner, notice, date(2026, 10, 12), shared.id)
+    await r.dated(stranger, notice, date(2026, 10, 10))
+    waiting = await r.dated(owner, notice, date(2026, 10, 12), space=shared.id)
     async with world.uow() as uow:
         stored = await uow.documents.get(waiting.id)
         stored.lane = Lane.YELLOW
         await uow.documents.update(stored)
         await uow.commit()
-    green = await holding(r, owner, notice, date(2026, 10, 14), shared.id)
-    own = await holding(r, reader, notice, date(2026, 10, 16))
+    green = await r.dated(owner, notice, date(2026, 10, 14), space=shared.id)
+    own = await r.dated(reader, notice, date(2026, 10, 16))
     personal = (await world.personal_space(owner)).id
 
     # A reader: the green documents of the space only, never another user's.
@@ -233,14 +214,14 @@ async def test_only_documents_within_the_caller_s_reach_and_of_the_rule_s_space(
     with pytest.raises(NotFoundError):
         await sample(r, reader, on(notice), personal)
     with pytest.raises(NotFoundError):
-        await sample(r, stranger, on(notice), shared.id)
+        await sample(r, stranger, on(notice), space=shared.id)
 
 
 async def test_the_field_must_exist_and_hold_a_date(world: World) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    note = await field(r, "Note", FieldType.TEXT)
-    term = await field(r, "Term", FieldType.PERIOD)
+    note = await r.field("Note", FieldType.TEXT)
+    term = await r.field("Term", FieldType.PERIOD)
 
     with pytest.raises(ValidationError, match="holds no date"):
         await sample(r, owner, on(note))

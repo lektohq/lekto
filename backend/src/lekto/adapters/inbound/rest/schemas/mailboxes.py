@@ -1,6 +1,5 @@
 """Mailboxes Lekto fetches from."""
 
-from collections.abc import Callable
 from dataclasses import replace
 from datetime import date, datetime
 from typing import Annotated
@@ -20,7 +19,7 @@ from lekto.adapters.inbound.rest.schemas.intake import (
     minutes,
     status_head,
 )
-from lekto.adapters.inbound.schemas import DocumentRefOut, ReasonOut, RequestBody
+from lekto.adapters.inbound.schemas import DocumentRefOut, ReasonOut, RequestBody, maybe
 from lekto.core.domain.changes import UNSET
 from lekto.core.domain.ids import DocumentTypeId
 from lekto.core.domain.intake import Fallback
@@ -92,20 +91,13 @@ class _Settings(ChannelSettings):
 
     def settings(self) -> MailboxChanges:
         """The settings given; nullable ones also when given as null."""
-        given = self.model_fields_set
         return MailboxChanges(
             **self.shared_changes(),
             folders=UNSET if self.folders is None else tuple(self.folders),
             start=UNSET if self.start is None else self.start,
-            since=self.since if "since" in given else UNSET,
-            body_type_id=(
-                _optional(DocumentTypeId, self.body_type_id) if "body_type_id" in given else UNSET
-            ),
+            since=self.given("since", self.since),
+            body_type_id=self.given("body_type_id", self.body_type_id, DocumentTypeId),
         )
-
-
-def _optional[T](kind: Callable[[UUID], T], value: UUID | None) -> T | None:
-    return None if value is None else kind(value)
 
 
 class MailboxCreate(_Settings):
@@ -224,9 +216,7 @@ class MailboxOut(BaseModel):
             since=mailbox.since,
             fallback=mailbox.fallback,
             fallback_user_id=mailbox.fallback_user_id,
-            fallback_reason=(
-                None if mailbox.fallback_reason is None else ReasonOut.of(mailbox.fallback_reason)
-            ),
+            fallback_reason=(maybe(ReasonOut.of, mailbox.fallback_reason)),
             body_type_id=mailbox.body_type_id,
             enabled=mailbox.enabled,
             status=MailboxStatusOut(
@@ -234,11 +224,9 @@ class MailboxOut(BaseModel):
                 mails=status.mails,
                 documents=status.documents,
                 skipped_at=status.skipped_at,
-                skipped=None if status.skipped is None else ReasonOut.of(status.skipped),
+                skipped=maybe(ReasonOut.of, status.skipped),
                 step_failed_at=status.step_failed_at,
-                step_failed=(
-                    None if status.step_failed is None else ReasonOut.of(status.step_failed)
-                ),
+                step_failed=(maybe(ReasonOut.of, status.step_failed)),
                 keywords=list(status.keywords),
                 own_keywords=status.own_keywords,
             ),
@@ -295,7 +283,7 @@ class ConnectionTestOut(BaseModel):
             folders=list(test.folders),
             keywords=list(test.keywords),
             own_keywords=test.own_keywords,
-            error=None if test.error is None else ReasonOut.of(test.error),
+            error=maybe(ReasonOut.of, test.error),
         )
 
 
@@ -309,7 +297,7 @@ class MailStepOut(BaseModel):
         return cls(
             action=item.step.action,
             value=item.step.value,
-            failed=None if item.failed is None else ReasonOut.of(item.failed),
+            failed=maybe(ReasonOut.of, item.failed),
         )
 
 
@@ -363,7 +351,7 @@ class MailOut(BaseModel):
             fetched_at=record.fetched_at,
             size=record.size,
             outcome=record.outcome,
-            reason=None if record.reason is None else ReasonOut.of(record.reason),
+            reason=maybe(ReasonOut.of, record.reason),
             rule=record.rule,
             rule_id=record.rule_id,
             decided_at=record.decided_at,
@@ -374,7 +362,7 @@ class MailOut(BaseModel):
             gone_at=record.gone_at,
             forgotten=record.forgotten_at is not None,
             waiting=record.waiting,
-            next_rule=None if view.next_rule is None else IntakeRuleRefOut.of(view.next_rule),
+            next_rule=maybe(IntakeRuleRefOut.of, view.next_rule),
         )
 
 

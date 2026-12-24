@@ -6,16 +6,15 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter
 
-from lekto.adapters.inbound.rest.auth import PROTECTED, CurrentUser, area
-from lekto.adapters.inbound.rest.automation import Zone
+from lekto.adapters.inbound.rest.auth import DOCUMENTS_AREA, PROTECTED, CurrentUser
 from lekto.adapters.inbound.rest.context import Context
-from lekto.adapters.inbound.rest.params import AllDocuments
+from lekto.adapters.inbound.rest.params import AllDocuments, Zone
 from lekto.adapters.inbound.rest.problems import problem_responses
 from lekto.adapters.inbound.rest.schemas.expected import ExpectedOut, SeriesPlaceOut
+from lekto.adapters.inbound.schemas import maybe
+from lekto.adapters.inbound.series import SERIES
 from lekto.core.domain.ids import DocumentId
-from lekto.core.domain.rights import TokenRight
 
-DOCUMENTS_AREA = area(TokenRight.DOCUMENTS_READ, TokenRight.DOCUMENTS_WRITE)
 router = APIRouter(
     route_class=DOCUMENTS_AREA, prefix="/expected", tags=["expected"], dependencies=PROTECTED
 )
@@ -29,8 +28,7 @@ series_router = APIRouter(
     summary="The documents expected next",
     description=(
         "The series among the documents the caller may read (with `all_users`, an admin's, "
-        "every user's; others 403): documents of one contact and type, and of one contract or "
-        "customer number where they show one, at least three at a steady interval. Each with "
+        f"every user's; others 403): documents of {SERIES}. Each with "
         "its next date and where that stands today; the overdue first, then by date. Derived "
         "on each call, nothing stored; today as it is in `tz`."
     ),
@@ -40,7 +38,7 @@ series_router = APIRouter(
 async def expected(
     user: CurrentUser, context: Context, all_users: AllDocuments = False, tz: Zone = "UTC"
 ) -> list[ExpectedOut]:
-    found = await context.expected.expected(user, all_users=all_users, zone=ZoneInfo(tz))
+    found = await context.services.expected.expected(user, all_users=all_users, zone=ZoneInfo(tz))
     return [ExpectedOut.of(item) for item in found]
 
 
@@ -59,5 +57,5 @@ async def expected(
 async def series(
     id: UUID, user: CurrentUser, context: Context, tz: Zone = "UTC"
 ) -> SeriesPlaceOut | None:
-    place = await context.expected.place(user, DocumentId(id), zone=ZoneInfo(tz))
-    return None if place is None else SeriesPlaceOut.of(place)
+    place = await context.services.expected.place(user, DocumentId(id), zone=ZoneInfo(tz))
+    return maybe(SeriesPlaceOut.of, place)

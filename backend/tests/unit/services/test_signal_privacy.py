@@ -4,14 +4,22 @@ the document's space, or who received it, sees only those they may read themselv
 from functools import partial
 from typing import Any
 
-from lekto.core.domain.classification import Candidate, CandidateSource, FieldCheck, checks_to_json
+from lekto.core.domain.classification import (
+    CONTACT,
+    KNOWN,
+    NEIGHBOUR_DOCUMENT,
+    NEIGHBOURS,
+    Candidate,
+    CandidateSource,
+    checks_to_json,
+)
 from lekto.core.domain.documents import Document
-from lekto.core.domain.pipeline import Node, NodeRun, Outcome
-from lekto.core.domain.reasons import written
+from lekto.core.domain.pipeline import Node, NodeRun
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role, User
 from tests import builders
+from tests.builders import unsure
 from tests.unit.services.support import World, node_run
 
 _run = partial(node_run, why="contact")
@@ -28,7 +36,7 @@ async def _scene(world: World) -> tuple[User, User, Document, Document, Document
     common = builders.processed(john, shared, content="common")
     new = builders.processed(john, shared, content="new")
     found: list[dict[str, object]] = [
-        {"document_id": str(item.id), "score": 0.9, "contact_id": None, "tag_ids": []}
+        {NEIGHBOUR_DOCUMENT: str(item.id), "score": 0.9, "contact_id": None, "tag_ids": []}
         for item in (private, common)
     ]
     sources = CandidateSource(
@@ -38,18 +46,13 @@ async def _scene(world: World) -> tuple[User, User, Document, Document, Document
         of=2,
         documents=(str(private.id), str(common.id)),
     )
-    check = FieldCheck(
-        field="contact",
-        outcome=Outcome.UNCERTAIN,
-        confidence=0.5,
-        reasons=(written("unsure"),),
-        candidates=(Candidate(value=None, label="Dr. Private", sources=(sources,)),),
-    )
+    candidate = Candidate(value=None, label="Dr. Private", sources=(sources,))
+    check = unsure(CONTACT, candidates=(candidate,))
     async with world.uow() as uow:
         for document in (private, common, new):
             await uow.documents.add(document)
         await uow.processing_log.append(
-            _run(new, Node.SIGNAL_NEIGHBOURS, {"neighbours": found, "known": {"contacts": []}})
+            _run(new, Node.SIGNAL_NEIGHBOURS, {NEIGHBOURS: found, KNOWN: {"contacts": []}})
         )
         await uow.processing_log.append(_run(new, Node.JUDGE, {"fields": checks_to_json([check])}))
         await uow.commit()
@@ -59,9 +62,9 @@ async def _scene(world: World) -> tuple[User, User, Document, Document, Document
 def _neighbours(log: list[NodeRun]) -> tuple[list[object], bool]:
     (entry,) = [run for run in log if run.node is Node.SIGNAL_NEIGHBOURS]
     output = entry.result.output
-    found = output["neighbours"]
+    found = output[NEIGHBOURS]
     assert isinstance(found, list)
-    return [item["document_id"] for item in found if isinstance(item, dict)], "known" in output
+    return [item[NEIGHBOUR_DOCUMENT] for item in found if isinstance(item, dict)], KNOWN in output
 
 
 def _sources(log: list[NodeRun]) -> Any:

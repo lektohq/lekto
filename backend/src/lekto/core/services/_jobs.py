@@ -15,12 +15,11 @@ from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Self
-from uuid import UUID
 
 from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import ConcurrencyError
 from lekto.core.domain.ids import DocumentId, JobId
-from lekto.core.domain.jobs import Job, JobStatus, RetryPolicy
+from lekto.core.domain.jobs import Job, JobKey, JobStatus, RetryPolicy, payload_id
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.push import PushKind
@@ -32,6 +31,8 @@ log = logging.getLogger(__name__)
 
 LEASE = timedelta(minutes=10)
 """Lease of a job that takes seconds to minutes; one that may take longer has its own."""
+RETRY = RetryPolicy(max_attempts=5, delay=timedelta(minutes=1))
+"""How a job whose attempt failed runs again, unless it has its own way."""
 STOPPED = "interrupted: the worker stopped"
 """The error a job given back when the worker stops carries."""
 CONFLICT_ATTEMPTS = 5
@@ -44,6 +45,8 @@ up to `STORE_BACKOFF` seconds times the attempt, at random."""
 
 type Step = Callable[[UnitOfWork], Awaitable[None]]
 """More to do in the commit that ends a job."""
+type Compute = Callable[[UnitOfWork, DocumentId], Awaitable[JsonObject]]
+"""What a job does to a document, in the commit that ends it; what the job reports."""
 
 
 NODE_JOB = "pipeline.node"
@@ -59,7 +62,7 @@ class NodeJob:
     run: int
 
     def to_json(self) -> JsonObject:
-        return document_payload(self.document_id) | {"node": self.node.value, "run": self.run}
+        return document_payload(self.document_id) | {JobKey.NODE: self.node.value, "run": self.run}
 
     @classmethod
     def from_json(cls, payload: JsonObject) -> Self:
@@ -67,7 +70,7 @@ class NodeJob:
         run = payload["run"]
         if not isinstance(run, int):
             raise ValueError(f"invalid node job payload {payload!r}")
-        return cls(payload_document(payload), Node(str(payload["node"])), run)
+        return cls(payload_document(payload), Node(str(payload[JobKey.NODE])), run)
 
 
 async def enqueue_nodes(
@@ -90,13 +93,13 @@ async def enqueue_nodes(
 
 def document_payload(id: DocumentId) -> JsonObject:
     """The payload of a job about one document."""
-    return {"document_id": str(id)}
+    return {JobKey.DOCUMENT: str(id)}
 
 
 def payload_document(payload: JsonObject) -> DocumentId:
     """The document of a `document_payload`; KeyError or ValueError for a payload that is
     none."""
-    return DocumentId(UUID(str(payload["document_id"])))
+    return DocumentId(payload_id(payload, JobKey.DOCUMENT))
 
 
 class JobRunner:
@@ -188,6 +191,29 @@ class JobRunner:
                 "could not release an interrupted job", extra={"job_id": str(job.id)}, exc_info=True
             )
 
+    async def document_job(
+        self, job: Job, compute: Compute, message: str, *, policy: RetryPolicy = RETRY
+    ) -> None:
+        """Do a job about one document (`document_payload`): `compute` and completing the job
+        with its result commit together, again while a row changed meanwhile (`storing`); an
+        attempt that raised runs again as `policy` says (`failed`, with `message`)."""
+        try:
+            id = payload_document(job.payload)
+        except (KeyError, ValueError) as error:
+            await self.invalid(job, error)
+            return
+
+        async def store() -> None:
+            async with self._uow() as uow:
+                result = await compute(uow, id)
+                await uow.jobs.complete(job, now=self._clock.now(), result=result)
+                await uow.commit()
+
+        try:
+            await self.storing(job, store)
+        except Exception as error:
+            await self.failed(job, error, policy, message, document_id=str(id))
+
     async def failed(
         self, job: Job, error: Exception, policy: RetryPolicy, message: str, **extra: str
     ) -> None:
@@ -199,6 +225,29 @@ class JobRunner:
             exc_info=error,
         )
         await self.again(job, reason_of(error), policy.next_run(job.tries, self._clock.now()))
+
+    async def schedule(self, kind: str, run_at: datetime) -> None:
+        """Make sure the recurring job `kind` is queued: due at `run_at`, unless one is queued
+        already."""
+        async with self._uow() as uow:
+            await uow.jobs.enqueue(kind, {}, run_at=run_at, dedup_key=kind)
+            await uow.commit()
+
+    async def round_done(self, uow: UnitOfWork, job: Job, next_run: datetime) -> None:
+        """Complete a round of a recurring job and queue the next one, in the transaction of
+        what it did."""
+        await uow.jobs.complete(job, now=self._clock.now())
+        await uow.jobs.enqueue(job.kind, {}, run_at=next_run, dedup_key=job.kind)
+
+    async def round_failed(
+        self, job: Job, error: Exception, next_run: datetime, message: str
+    ) -> None:
+        """A round of a recurring job raised `error`: logged, and the job runs again at
+        `next_run`, unless its claim was lost."""
+        if await self.claim_lost(job, error):
+            return
+        log.error(message, extra={"job_id": str(job.id), "kind": job.kind}, exc_info=error)
+        await self.again(job, reason_of(error), next_run)
 
     async def still_claimed(self, job: Job) -> bool:
         async with self._uow() as uow:

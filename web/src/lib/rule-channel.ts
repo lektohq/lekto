@@ -6,6 +6,7 @@
  * once (`ChannelRulePage`, `ChannelRuleView`, `ChannelRuleDetail`, `ChannelRuleApply`).
  */
 import type { Component } from 'svelte';
+import type { RuleChannelKind } from '#lib/addresses.ts';
 import type { DryRunItem, DryRunTexts } from '#lib/components/rules/ChannelDryRun.svelte';
 import type { Space, UserName } from '#lib/masterdata.svelte.ts';
 import type { Reason } from '#lib/reasons.ts';
@@ -55,7 +56,7 @@ export interface RuleChannel<
 	X extends object
 > {
 	/** The kind in the UI's addresses: `rules/<kind>/<id>`, `rules?kind=<kind>`. */
-	kind: string;
+	kind: RuleChannelKind;
 	/** The parameter of a new rule's address that names its channel (`?mailbox=`). */
 	query: string;
 	/** The master data. */

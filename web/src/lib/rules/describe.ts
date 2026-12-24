@@ -31,11 +31,13 @@ import type {
 } from '#lib/rules/model.ts';
 import {
 	dateFromApi,
+	comparedKind,
+	mailPart,
 	isTagField,
 	isTemplated,
 	LIMITS,
-	PATH_FIELDS,
-	type Source
+	type Source,
+	isDateBase
 } from '#lib/rules/model.ts';
 import { session } from '#lib/session.svelte.ts';
 import { pathLabel } from '#lib/tags.ts';
@@ -91,22 +93,10 @@ export const SOURCE_PART_LABELS: Record<Source, () => string> = {
 	folder: m.rule_condition_folder_part
 };
 
-/** The part of the mail a document rule's condition looks at, by the mail rules' name of it. */
-const MAIL_PART: Partial<Record<ConditionField, MailField>> = {
-	mail_sender: 'sender',
-	mail_recipient: 'recipient',
-	mail_to: 'to',
-	mail_cc: 'cc',
-	mail_subject: 'subject',
-	mail_importance: 'importance',
-	mail_keyword: 'keyword',
-	mail_flag: 'flag'
-};
-
 /** A part of a source as the second choice after it names it ("Absender" after "Mail",
  * "Eingangsordner" after "Ordner"); a rule's text keeps "Mail: Absender" (`fieldLabel`). */
 export function partLabel(field: ConditionField): string {
-	const part = MAIL_PART[field];
+	const part = mailPart(field);
 	if (part) return MAIL_FIELD_LABELS[part]();
 	switch (field) {
 		case 'mail_mailbox':
@@ -171,17 +161,70 @@ const ENDS_OF: Record<End, (when: string) => string> = {
 	year: (when) => m.rule_date_at_end_year({ when })
 };
 
+/** What a date is counted for: the trigger of a rule, a retention period, or the day of a step
+ * that sets the resubmission. */
+export type DatePurpose = 'rule' | 'retention' | 'resubmission';
+
+type FixedBase = Exclude<DateNode['base'], 'field'>;
+
+/** The bases besides the date fields: their names, and what may count from each. A period counts
+ * from no date a person or a period sets, and the day a rule runs is known to its steps alone. */
+const DATE_BASES: Record<FixedBase, { label: () => string; purposes: readonly DatePurpose[] }> = {
+	document_date: {
+		label: m.rule_date_base_document_date,
+		purposes: ['rule', 'retention', 'resubmission']
+	},
+	added: { label: m.rule_date_base_added, purposes: ['rule', 'retention', 'resubmission'] },
+	resubmission: { label: m.rule_date_base_resubmission, purposes: ['rule', 'resubmission'] },
+	retention: { label: m.rule_date_base_retention, purposes: ['rule', 'resubmission'] },
+	run_day: { label: m.rule_date_base_run_day, purposes: ['resubmission'] }
+};
+
+type ChosenBase = Pick<DateNode, 'base' | 'fieldId' | 'bound'>;
+
+/** A base as the value of an option: its name, a date field's `field:<id>`, a period's
+ * `field:<id>:start` or `:end`. */
+export function baseOption({ base, fieldId, bound }: ChosenBase): string {
+	if (base !== 'field') return base;
+	return `field:${fieldId ?? ''}${bound ? `:${bound}` : ''}`;
+}
+
+/** The base an option stands for (`baseOption`). */
+export function readBaseOption(value: string): ChosenBase {
+	if (value in DATE_BASES) return { base: value as FixedBase, fieldId: null, bound: null };
+	const [, fieldId, bound] = value.split(':');
+	return { base: 'field', fieldId, bound: bound === 'start' || bound === 'end' ? bound : null };
+}
+
+/** The bases to choose from for `purpose`: the fixed ones, each date field, each period's start
+ * and end. */
+export function baseOptions(
+	purpose: DatePurpose,
+	lookup: { fields: readonly FieldDefinition[] }
+): { value: string; label: string }[] {
+	const fixed = (Object.keys(DATE_BASES) as FixedBase[])
+		.filter((base) => DATE_BASES[base].purposes.includes(purpose))
+		.map((base): ChosenBase => ({ base, fieldId: null, bound: null }));
+	const ofFields = lookup.fields
+		.filter(isDateBase)
+		.flatMap((field) =>
+			(field.data_type === 'period' ? (['start', 'end'] as const) : [null]).map(
+				(bound): ChosenBase => ({ base: 'field', fieldId: field.id, bound })
+			)
+		);
+	return [...fixed, ...ofFields].map((base) => ({
+		value: baseOption(base),
+		label: dateBaseLabel(base, lookup)
+	}));
+}
+
 /** The base of the trigger `date` by name: "Document date", a field's name, of a period
  * "Term · end". */
 export function dateBaseLabel(
 	date: Pick<DateNode, 'base' | 'fieldId' | 'bound'>,
 	lookup: { fields: readonly FieldDefinition[] } | null
 ): string {
-	if (date.base === 'document_date') return m.rule_date_base_document_date();
-	if (date.base === 'added') return m.rule_date_base_added();
-	if (date.base === 'resubmission') return m.rule_date_base_resubmission();
-	if (date.base === 'retention') return m.rule_date_base_retention();
-	if (date.base === 'run_day') return m.rule_date_base_run_day();
+	if (date.base !== 'field') return DATE_BASES[date.base].label();
 	const field = fieldOf(date.fieldId, lookup)?.name ?? m.rule_unknown();
 	if (date.bound === 'start') return m.rule_date_base_start({ field });
 	if (date.bound === 'end') return m.rule_date_base_end({ field });
@@ -287,24 +330,22 @@ const PATH_OPERATORS: Partial<Record<Operator, () => string>> = {
 	matches: m.rule_op_path_matches
 };
 
-/** The dates of a document a condition compares with a day. */
-const DATED_FIELDS: readonly ConditionField[] = ['document_date', 'resubmission', 'retention'];
-
 /** The operator in the words of the field: tags "has", dates "after", numbers "greater". */
 export function operatorLabel(
 	field: ConditionField,
 	op: Operator,
 	type: FieldType | null = null
 ): string {
-	const part = MAIL_PART[field];
+	const part = mailPart(field);
 	if (part) return mailOperatorLabel(part, op as MailOperator);
+	const kind = comparedKind(field);
 	let special: Partial<Record<Operator, () => string>> = {};
 	if (isTagField(field)) special = TAG_OPERATORS;
 	else if (field === 'relation') special = RELATION_OPERATORS;
-	else if (DATED_FIELDS.includes(field) || type === 'date') special = DATE_OPERATORS;
+	else if (kind === 'day' || type === 'date') special = DATE_OPERATORS;
 	else if (type === 'number' || type === 'amount') special = NUMBER_OPERATORS;
 	else if (type === 'period') special = PERIOD_OPERATORS;
-	else if (PATH_FIELDS.includes(field)) special = PATH_OPERATORS;
+	else if (kind === 'path') special = PATH_OPERATORS;
 	return (special[op] ?? OPERATORS[op])();
 }
 
@@ -403,21 +444,32 @@ function describeConditionValue(
 	value: unknown,
 	lookup: Lookup | null
 ): string {
-	if (typeof value === 'string') {
-		if (condition.field === 'contact') return nameOf(value, lookup?.contacts ?? []);
-		if (condition.field === 'document_type' || condition.field === 'relation')
+	if (typeof value !== 'string') return describeValue(value, null);
+	switch (comparedKind(condition.field)) {
+		case 'contact':
+			return nameOf(value, lookup?.contacts ?? []);
+		case 'document_type':
 			return nameOf(value, lookup?.documentTypes ?? []);
-		if (isTagField(condition.field) || condition.field === 'topic') return tagName(value, lookup);
-		if (condition.field === 'channel') return CHANNEL_LABELS[value as Channel]?.() ?? value;
-		if (condition.field === 'mail_mailbox') return nameOf(value, lookup?.mailboxes ?? []);
-		if (condition.field === 'folder') return nameOf(value, lookup?.folders ?? []);
-		if (condition.field === 'mail_importance') return importanceLabel(value);
-		if (condition.field === 'mail_flag') return flagLabel(value);
-		if (condition.field === 'text' || condition.field === 'fact') return value;
-		if (condition.op === 'contains' || condition.op === 'matches') return value;
-		if (condition.field.startsWith('mail_') || PATH_FIELDS.includes(condition.field)) return value;
+		case 'tag':
+			return tagName(value, lookup);
+		case 'mailbox':
+			return nameOf(value, lookup?.mailboxes ?? []);
+		case 'folder':
+			return nameOf(value, lookup?.folders ?? []);
+		case 'channel':
+			return CHANNEL_LABELS[value as Channel]?.() ?? value;
+		case 'importance':
+			return importanceLabel(value);
+		case 'flag':
+			return flagLabel(value);
+		case 'keyword':
+		case 'text':
+		case 'path':
+			return value;
+		default:
+			if (condition.op === 'contains' || condition.op === 'matches') return value;
+			return describeValue(value, null);
 	}
-	return describeValue(value, null);
 }
 
 /** The template of an action (a title, a field's value given as a template, a review's reason)

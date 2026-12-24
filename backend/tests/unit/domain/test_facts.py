@@ -13,9 +13,8 @@ from lekto.core.domain.facts import (
 from lekto.core.domain.identifiers import Identifier, IdentifierKind
 from lekto.core.domain.labels import grid_layout, layout_words
 from lekto.core.domain.locations import Box, Location
-from lekto.core.domain.master_data import Contact
 from lekto.core.domain.text_places import TextPlaces
-from tests.builders import NOW
+from tests import builders
 
 TEXT = """\
 Stadtwerke   Müllheim-Süd GmbH
@@ -67,10 +66,10 @@ def test_an_identifier_is_found_as_it_is_written() -> None:
 def test_facts_of_text_and_codes_with_their_places() -> None:
     customer = Identifier.parse(IdentifierKind.CUSTOMER_NUMBER, "1234-5678")
     rejected = Identifier.parse(IdentifierKind.EMAIL_DOMAIN, "stadtwerke-muellheim.example")
-    utility = Contact.create(name="Stadtwerke Müllheim-Süd", now=NOW, identifiers=[customer])
-    bank = Contact.create(name="Bank", now=NOW)
+    utility = builders.contact("Stadtwerke Müllheim-Süd", identifiers=[customer])
+    bank = builders.contact("Bank")
     bank.set_identifiers([], rejected=[rejected])
-    club = Contact.create(name="Kasse Süd", now=NOW)
+    club = builders.contact("Kasse Süd")
     facts = facts_in(TEXT, [utility, bank, club], [GIRO], places=True)
     assert facts.named == (
         NamedContact(
@@ -105,7 +104,7 @@ def test_facts_of_text_and_codes_with_their_places() -> None:
 
 
 def test_on_the_pages_each_span_has_its_places() -> None:
-    utility = Contact.create(name="Stadtwerke Müllheim-Süd", now=NOW)
+    utility = builders.contact("Stadtwerke Müllheim-Süd")
     pages = layout_words(grid_layout(TEXT))
     assert pages is not None
     facts = on_pages(facts_in(TEXT, [utility], places=True), TextPlaces(TEXT, pages))
@@ -126,10 +125,8 @@ def test_an_identifier_read_elsewhere_counts_as_one_found() -> None:
     contact's is evidence for it, one of no contact is unknown; it is not in the text's
     patterns, and where its kind writes it, it stands."""
     torn = "K" + " " * 32 + "K-77881\nIhr Zeichen 0815\n"
-    utility = Contact.create(
-        name="Muster Werke",
-        now=NOW,
-        identifiers=[Identifier.parse(IdentifierKind.CUSTOMER_NUMBER, "K-77881")],
+    utility = builders.contact(
+        "Muster Werke", identifiers=[Identifier.parse(IdentifierKind.CUSTOMER_NUMBER, "K-77881")]
     )
     read = [(IdentifierKind.CUSTOMER_NUMBER, "K77881"), (IdentifierKind.CUSTOMER_NUMBER, "0815")]
     assert facts_in(torn, [utility]).identifiers == ()

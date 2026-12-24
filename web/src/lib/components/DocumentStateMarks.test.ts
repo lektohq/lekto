@@ -1,25 +1,14 @@
 import { render, screen } from '@testing-library/svelte';
-import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { formatDate } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { serverDay } from '#lib/server-day.svelte.ts';
 import DocumentStateMarks from './DocumentStateMarks.svelte';
+import { resubmissionOf, retentionOf } from '#lib/testing/documents.ts';
+import { fixedDate, FAR_EAST } from '#lib/testing/time.ts';
 
-const resubmission = (day: string) => ({
-	day,
-	note: '',
-	set_at: '2026-01-08T09:00:00Z',
-	set_by: null,
-	rule_id: null
-});
-const retention = (until: string) => ({
-	until,
-	kept_for_good: false,
-	origin: 'manual' as const,
-	source_id: null,
-	set_by: null,
-	set_at: null
-});
+const resubmission = (day: string) => resubmissionOf({ day });
+const retention = (until: string) => retentionOf({ until });
 
 describe('DocumentStateMarks', () => {
 	it('shows nothing for a document without a state', () => {
@@ -52,11 +41,7 @@ describe('DocumentStateMarks', () => {
 
 	it('marks by the server’s day, not by the browser’s', () => {
 		// 11:00 UTC on 15 December: the 16th on Kiritimati, still the 15th on the server (Berlin).
-		vi.stubEnv('TZ', 'Pacific/Kiritimati');
-		vi.useFakeTimers({ now: new Date('2026-12-15T11:00:00Z'), toFake: ['Date'] });
-		onTestFinished(() => {
-			vi.useRealTimers();
-		});
+		fixedDate('2026-12-15T11:00:00Z', FAR_EAST);
 		render(DocumentStateMarks, {
 			document: {
 				resubmission: resubmission('2026-12-16'),

@@ -39,7 +39,7 @@ import logging
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from lekto.adapters.inbound.backoff import backoff
 from lekto.adapters.inbound.waiting import (
@@ -52,35 +52,24 @@ from lekto.core.ports.clock import Clock
 from lekto.core.ports.event_bus import EventBus
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from lekto.core.ports.wakeup import Channel, Wakeup
-from lekto.core.services.bulk import BulkService
-from lekto.core.services.classifier import ClassifierService
-from lekto.core.services.folder_intake import FolderIntakeService
-from lekto.core.services.indexing import IndexingService
-from lekto.core.services.logos import LogoService
-from lekto.core.services.mail_intake import MailIntakeService
-from lekto.core.services.maintenance import MaintenanceService
-from lekto.core.services.master_data import MasterDataService
-from lekto.core.services.pipeline import PipelineService
-from lekto.core.services.proposals import ProposalService
-from lekto.core.services.push import PushService
-from lekto.core.services.retention import RetentionService
-from lekto.core.services.rules.dates import DateRules
-from lekto.core.services.rules.retroactive import RuleApplicationService
-from lekto.core.services.tasks.service import TaskService
-from lekto.core.services.template_fields import TemplateFieldsService
-from lekto.core.services.updates import UpdateService
-from lekto.core.services.webhooks import WebhookDeliveryService
 
 log = logging.getLogger(__name__)
 
 
-class _JobRunner(Protocol):
+class RunsJobs(Protocol):
     """A service whose jobs the worker runs."""
 
     @property
     def job_kinds(self) -> tuple[str, ...]: ...
 
     async def run_next_job(self) -> bool: ...
+
+
+@runtime_checkable
+class _Schedules(Protocol):
+    """A service that queues its first job itself, at the start of the worker."""
+
+    async def schedule(self) -> None: ...
 
 
 @dataclass
@@ -108,11 +97,14 @@ class _Group:
 
 
 class Worker:
+    """Runs the `jobs` of the services, which a free loop asks in their order, and the
+    `webhooks` in loops of their own."""
+
     def __init__(
         self,
         *,
-        pipeline: PipelineService,
-        maintenance: MaintenanceService,
+        jobs: Sequence[RunsJobs],
+        webhooks: RunsJobs | None,
         event_bus: EventBus,
         unit_of_work: UnitOfWorkFactory,
         clock: Clock,
@@ -121,42 +113,10 @@ class Worker:
         poll_interval: timedelta,
         dispatch_interval: timedelta,
         shutdown_timeout: timedelta,
-        indexing: IndexingService | None = None,
-        rules: RuleApplicationService | None = None,
-        dates: DateRules | None = None,
-        bulk: BulkService | None = None,
-        webhooks: WebhookDeliveryService | None = None,
-        tasks: TaskService | None = None,
         webhook_concurrency: int,
-        classifier: ClassifierService | None = None,
-        logos: LogoService | None = None,
-        master_data: MasterDataService | None = None,
-        proposals: ProposalService | None = None,
-        mail: MailIntakeService | None = None,
-        folders: FolderIntakeService | None = None,
-        push: PushService | None = None,
-        updates: UpdateService | None = None,
-        template_fields: TemplateFieldsService | None = None,
-        retention: RetentionService | None = None,
     ) -> None:
-        self._pipeline = pipeline
-        self._template_fields = template_fields
-        self._retention = retention
-        self._master_data = master_data
-        self._proposals = proposals
-        self._mail = mail
-        self._folders = folders
-        self._push = push
-        self._updates = updates
-        self._logos = logos
-        self._classifier = classifier
-        self._rules = rules
-        self._dates = dates
-        self._bulk = bulk
-        self._maintenance = maintenance
-        self._indexing = indexing
+        self._jobs = tuple(jobs)
         self._webhooks = webhooks
-        self._tasks = tasks
         self._webhook_concurrency = webhook_concurrency
         self._bus = event_bus
         self._uow = unit_of_work
@@ -177,19 +137,9 @@ class Worker:
     async def run(self) -> None:
         """Run until `stop()`."""
         log.info("worker started", extra={"concurrency": self._concurrency})
-        await self._maintenance.schedule()
-        if self._updates is not None:
-            await self._updates.schedule()
-        if self._dates is not None:
-            await self._dates.schedule()
-        if self._indexing is not None:
-            await self._indexing.schedule()
-        if self._classifier is not None:
-            await self._classifier.schedule()
-        if self._mail is not None:
-            await self._mail.schedule()
-        if self._folders is not None:
-            await self._folders.schedule()
+        for service in self._jobs:
+            if isinstance(service, _Schedules):
+                await service.schedule()
         groups = self._groups()
         events = self._wakeup.subscribe(Channel.EVENTS)
         loops = [
@@ -318,7 +268,8 @@ class Worker:
 
     def _groups(self) -> list[_Group]:
         """The groups of loops: the jobs', and the webhooks' where there are webhooks."""
-        groups = [_group("jobs", self._run_job, self._job_kinds(), self._concurrency)]
+        kinds = tuple(kind for service in self._jobs for kind in service.job_kinds)
+        groups = [_group("jobs", self._run_job, kinds, self._concurrency)]
         if self._webhooks is not None:
             groups.append(
                 _group(
@@ -327,38 +278,8 @@ class Worker:
             )
         return groups
 
-    def _job_services(self) -> tuple[_JobRunner, ...]:
-        """The services that run jobs, in the order a free worker loop asks them (one list for
-        `_job_kinds` and `_run_job`): the cleanup first, a mailbox's fetch and a folder's run
-        before the pipeline, the pipeline, the template fields and the retention dates, rule
-        applications and changes of many documents before the index (the daily run of the
-        dates with the rule applications), training late, the look for a newer Lekto last."""
-        services: tuple[_JobRunner | None, ...] = (
-            self._maintenance,
-            self._tasks,
-            self._mail,
-            self._folders,
-            self._push,
-            self._pipeline,
-            self._template_fields,
-            self._retention,
-            self._dates,
-            self._rules,
-            self._bulk,
-            self._indexing,
-            self._master_data,
-            self._proposals,
-            self._logos,
-            self._classifier,
-            self._updates,
-        )
-        return tuple(service for service in services if service is not None)
-
-    def _job_kinds(self) -> tuple[str, ...]:
-        return tuple(kind for service in self._job_services() for kind in service.job_kinds)
-
     async def _run_job(self) -> bool:
-        for service in self._job_services():
+        for service in self._jobs:
             if await service.run_next_job():
                 return True
         return False

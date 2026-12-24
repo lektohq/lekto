@@ -7,7 +7,6 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 import json
 from collections.abc import Callable
 from datetime import UTC, datetime
-from pathlib import Path
 from uuid import UUID
 
 import pytest
@@ -15,9 +14,11 @@ import pytest
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.fields import FieldDefinition, FieldType
 from lekto.core.domain.ids import FieldId
-from lekto.core.domain.rules import Condition, ConditionField, Operator, condition_value
+from lekto.core.domain.rules import ConditionField, Operator, condition_value
+from tests.conditions import cond
+from tests.repository import WEB_LIB
 
-CASES = Path(__file__).resolve().parents[3] / "web" / "src" / "lib" / "rules" / "check-cases.json"
+CASES = WEB_LIB / "rules" / "check-cases.json"
 NUMBER = FieldDefinition(
     id=FieldId(UUID(int=1)),
     name="Number",
@@ -27,7 +28,7 @@ NUMBER = FieldDefinition(
 
 
 def _pattern(value: str) -> None:
-    Condition(field=ConditionField.FOLDER_SUBFOLDER, op=Operator.MATCHES, value=value)
+    cond(ConditionField.FOLDER_SUBFOLDER, Operator.MATCHES, value)
 
 
 def _number(value: str) -> None:
@@ -35,7 +36,7 @@ def _number(value: str) -> None:
 
 
 def _day(value: str) -> None:
-    Condition(field=ConditionField.DOCUMENT_DATE, op=Operator.GT, value=value)
+    cond(ConditionField.DOCUMENT_DATE, Operator.GT, value)
 
 
 CHECKS: dict[str, Callable[[str], None]] = {

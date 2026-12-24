@@ -23,6 +23,7 @@ from lekto.adapters.inbound.schemas import (
     RequestBody,
     RuleReportOut,
     field_json,
+    maybe,
 )
 from lekto.core.domain.aggregates import FieldSum
 from lekto.core.domain.documents import (
@@ -52,7 +53,9 @@ from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.trash import Trash, TrashReason
 from lekto.core.services.classification.prompts import FACTS_SCHEMA
 from lekto.core.services.documents import DocumentFacets
+from lekto.core.services.documents import ListedDocument as Listed
 from lekto.core.services.objects import EXCHANGE_NODES
+from lekto.core.services.search import SearchItem
 
 ReprocessNode = StrEnum(  # type: ignore[misc]
     "ReprocessNode", {node.name: node.value for node in REPROCESSABLE_NODES}
@@ -224,7 +227,7 @@ class TrashOut(BaseModel):
             reason=trash.reason,
             merged_into=named[0] if trash.reason is TrashReason.MERGED and named else None,
             split_into=named if trash.reason is TrashReason.SPLIT else [],
-            purge_at=trash.at + kept,
+            purge_at=trash.purged_at(kept),
         )
 
 
@@ -424,8 +427,8 @@ class DocumentDetails(BaseModel):
             resubmission=None
             if document.resubmission is None or access is not SpaceRole.EDIT
             else ResubmissionOut.of(document.resubmission),
-            retention=None if document.retention is None else RetentionOut.of(document.retention),
-            hidden=None if document.hidden is None else HiddenOut.of(document.hidden),
+            retention=maybe(RetentionOut.of, document.retention),
+            hidden=maybe(HiddenOut.of, document.hidden),
             trash=None if trash is None or kept is None else TrashOut.of(trash, kept, into or {}),
             created_at=document.created_at,
             updated_at=document.updated_at,
@@ -450,14 +453,11 @@ class ListedDocument(DocumentDetails):
 
     @classmethod
     def listed(
-        cls,
-        document: Document,
-        access: SpaceRole,
-        in_inbox: bool,
-        *,
-        by_resubmission: Collection[RuleId],
+        cls, item: Listed | SearchItem, by_resubmission: Collection[RuleId]
     ) -> ListedDocument:
-        return cls.of(document, access, by_resubmission=by_resubmission, in_inbox=in_inbox)
+        return cls.of(
+            item.document, item.access, by_resubmission=by_resubmission, in_inbox=item.in_inbox
+        )
 
 
 class DocumentPage(BaseModel):

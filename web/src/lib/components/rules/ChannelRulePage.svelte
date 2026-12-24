@@ -6,7 +6,7 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { BASE } from '#lib/base.ts';
+	import { ruleHref, rulesHref, savedRuleHref } from '#lib/addresses.ts';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import Loading from '#lib/components/Loading.svelte';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
@@ -40,11 +40,7 @@
 
 	const changed = $derived(form !== null && JSON.stringify(form) !== initial);
 	// To the rule, or to the list where there is none (a new one, one that is not there).
-	const back = $derived(
-		id && !loader.final
-			? `${BASE}/rules/${channel.kind}/${id}`
-			: `${BASE}/rules?kind=${channel.kind}`
-	);
+	const back = $derived(id && !loader.final ? ruleHref(id, channel.kind) : rulesHref(channel.kind));
 
 	onMount(() =>
 		loader.load(
@@ -66,7 +62,7 @@
 		);
 		if (!saved) return;
 		leaving = true;
-		await goto(`${BASE}/rules/${channel.kind}/${saved.id}/apply?saved=1`);
+		await goto(savedRuleHref(saved.id, channel.kind));
 	}
 
 	const title = $derived(

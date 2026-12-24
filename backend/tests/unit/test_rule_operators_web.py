@@ -4,15 +4,13 @@
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import re
-from pathlib import Path
 
 from lekto.core.domain.rules import (
     _FIELD_OPERATORS,  # the table the core checks a condition against
     FIELD_TYPE_OPERATORS,
     ConditionField,
 )
-
-WEB = Path(__file__).resolve().parents[3] / "web" / "src" / "lib"
+from tests.repository import WEB_LIB
 
 
 def _constants(source: str) -> dict[str, list[str]]:
@@ -38,13 +36,13 @@ def _record(source: str, name: str, known: dict[str, list[str]]) -> dict[str, se
 
 def _shared(file: str, name: str) -> dict[str, list[str]]:
     """The entries of another file's table, as `model.ts` names them (`NAME.field`)."""
-    source = (WEB / file).read_text(encoding="utf-8")
+    source = (WEB_LIB / file).read_text(encoding="utf-8")
     table = _record(source, name, _constants(source))
     return {f"{name}.{field}": sorted(ops) for field, ops in table.items()}
 
 
 def _web_tables() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
-    model = (WEB / "rules" / "model.ts").read_text(encoding="utf-8")
+    model = (WEB_LIB / "rules" / "model.ts").read_text(encoding="utf-8")
     known = (
         _constants(model)
         | _shared("mail-traits.ts", "MAIL_FIELD_OPERATORS")

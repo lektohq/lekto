@@ -5,6 +5,7 @@ import { BASE } from '#lib/base.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { pdfjsAssets } from '../../../vite-pdfjs.js';
 import PdfViewer from './PdfViewer.svelte';
+import { type Route, fakeApi, held, offline } from '#lib/testing/api.ts';
 
 // pdf.js replaced: the test watches only how a document is opened and dropped.
 const pdfjs = vi.hoisted(() => ({
@@ -14,23 +15,25 @@ const pdfjs = vi.hoisted(() => ({
 vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => pdfjs);
 vi.mock('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url', () => ({ default: 'worker.js' }));
 
-function deferred<T>() {
-	let resolve!: (value: T) => void;
-	const promise = new Promise<T>((done) => (resolve = done));
-	return { promise, resolve };
-}
-
 function task() {
-	const opened = deferred<{ numPages: number }>();
+	const { promise, resolve } = Promise.withResolvers<{ numPages: number }>();
 	return {
-		promise: opened.promise,
+		promise,
 		destroy: vi.fn(async () => {}),
-		open: () => opened.resolve({ numPages: 0 })
+		open: () => resolve({ numPages: 0 })
 	};
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const SOURCES = ['/api/v1/documents/d1/archive'];
+
+/** The API whose archived file of the document is `answer`. */
+function serve(answer: Route) {
+	const api = fakeApi({ 'GET /api/v1/documents/d1/archive': answer });
+	vi.stubGlobal('fetch', api);
+	return api;
+}
+const bytes = () => new Response(new Uint8Array([1, 2, 3]));
 
 /** The files the build serves under `pdfjs/` (`vite-pdfjs.js`). */
 function servedFiles(): string[] {
@@ -48,23 +51,18 @@ beforeEach(() => {
 
 describe('PdfViewer', () => {
 	it('opens no document when the viewer closed while the file was on its way', async () => {
-		const download = deferred<Response>();
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(() => download.promise)
-		);
+		const download = held();
+		serve(download.route);
 		const { unmount } = render(PdfViewer, { sources: SOURCES, label: 'PDF' });
+		await vi.waitFor(() => expect(download.asked).toBe(1));
 		unmount();
-		download.resolve(new Response(new Uint8Array([1, 2, 3])));
+		download.answer(bytes());
 		await settle();
 		expect(pdfjs.getDocument).not.toHaveBeenCalled();
 	});
 
 	it('drops a document that finished opening after the viewer closed', async () => {
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async () => new Response(new Uint8Array([1, 2, 3])))
-		);
+		serve(bytes);
 		const loading = task();
 		pdfjs.getDocument.mockReturnValue(loading);
 		const { unmount } = render(PdfViewer, { sources: SOURCES, label: 'PDF' });
@@ -76,10 +74,7 @@ describe('PdfViewer', () => {
 	});
 
 	it('hands pdf.js the CMYK profile with the decoders, fonts and maps, each one served', async () => {
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async () => new Response(new Uint8Array([1, 2, 3])))
-		);
+		serve(bytes);
 		pdfjs.getDocument.mockReturnValue(task());
 		render(PdfViewer, { sources: SOURCES, label: 'PDF' });
 		await vi.waitFor(() => expect(pdfjs.getDocument).toHaveBeenCalledOnce());
@@ -98,8 +93,7 @@ describe('PdfViewer', () => {
 	});
 
 	it('says in the reader’s language that a file cannot be shown, and reads it again on request', async () => {
-		const fetchMock = vi.fn(async () => new Response(new Uint8Array([1, 2, 3])));
-		vi.stubGlobal('fetch', fetchMock);
+		const fetchMock = serve(bytes);
 		// What pdf.js says of a file that is no PDF.
 		pdfjs.getDocument.mockReturnValue({
 			promise: Promise.reject(new Error('Invalid PDF structure.')),
@@ -113,20 +107,12 @@ describe('PdfViewer', () => {
 	});
 
 	it('says that the server is not reached as everywhere, and that no file is there', async () => {
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async () => {
-				throw new TypeError('Failed to fetch');
-			})
-		);
+		serve(offline);
 		const lost = render(PdfViewer, { sources: SOURCES, label: 'PDF' });
 		expect(await screen.findByText(m.error_network())).toBeTruthy();
 		expect(screen.queryByText(/Failed to fetch/)).toBeNull();
 		lost.unmount();
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async () => new Response(null, { status: 404 }))
-		);
+		serve(() => new Response(null, { status: 404 }));
 		render(PdfViewer, { sources: SOURCES, label: 'PDF' });
 		expect(await screen.findByText(m.pdf_missing())).toBeTruthy();
 	});

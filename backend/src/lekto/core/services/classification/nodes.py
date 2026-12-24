@@ -37,9 +37,7 @@ from lekto.core.domain.classification import (
     field_key,
     node_reasons,
 )
-from lekto.core.domain.document_facts import (
-    ReadFact,
-)
+from lekto.core.domain.document_facts import ReadFact, quote_reason
 from lekto.core.domain.documents import UNSET, Document, DocumentChanges, Unset
 from lekto.core.domain.errors import (
     ImagesRefusedError,
@@ -56,7 +54,7 @@ from lekto.core.domain.evidence import (
     read_period,
     truth_value,
 )
-from lekto.core.domain.exchanges import ModelCall, SentImage, retry_note, tokens_of
+from lekto.core.domain.exchanges import TOKENS, ModelCall, SentImage, retry_note, tokens_of
 from lekto.core.domain.facts import Strength
 from lekto.core.domain.fields import (
     FieldDefinition,
@@ -84,7 +82,6 @@ from lekto.core.domain.pipeline import (
     ENDPOINT,
     MODEL,
     MODEL_RUN,
-    TRUNCATED,
     Node,
     NodeResult,
     NodeRun,
@@ -160,6 +157,7 @@ from lekto.core.services.classification.external import (
     propose_context,
     values_of,
 )
+from lekto.core.services.classification.inputs import FIELDS, SPACES, ids_by_key, text_input
 from lekto.core.services.classification.kept_facts import READ_FACTS, TextFacts, keep_facts
 from lekto.core.services.classification.prompts import (
     EXTRACT_PROMPT,
@@ -200,7 +198,6 @@ from lekto.core.services.objects import (
     load_text,
     page_key,
     reading_key,
-    text_key,
 )
 from lekto.core.services.pipeline import MetadataResult
 from lekto.core.services.profiles import matching_persons
@@ -462,11 +459,7 @@ class _ModelStep:
 
     def _input(self, document: Document, text: str, sent: Shortened, prompt: str) -> JsonObject:
         assert self._model is not None
-        return {
-            "text": text_key(document.id),
-            "characters": len(text),
-            "sent": len(sent.text),
-            TRUNCATED: sent.omitted > 0,
+        return text_input(document, text, sent=len(sent.text), truncated=sent.omitted > 0) | {
             "prompt": prompt,
             MODEL: self._model.model,
             ENDPOINT: self._model.endpoint,
@@ -600,8 +593,8 @@ class LlmSignal(_ModelStep):
                 "tags": offer.tags,
                 "tags_listed": offer.listed_tags,
                 "topics_listed": len(offer.topic_names),
-                "fields": {key: str(definition.id) for key, definition in offer.keys.items()},
-                "spaces": {key: str(space.id) for key, space in offer.spaces.items()},
+                FIELDS: ids_by_key(offer.keys),
+                SPACES: ids_by_key(offer.spaces),
             }
         )
         try:
@@ -630,7 +623,7 @@ class LlmSignal(_ModelStep):
         chosen = {key: space.id for key, space in offer.spaces.items()}
         facts = await self._facts(document, sent, calls, images)
         output = _answered(answers, answer.raw) | facts.output
-        output["tokens"] = [
+        output[TOKENS] = [
             *tokens_of(item.usage for item in answers),
             *tokens_of((item.usage for item in facts.answers), request=FACTS_SCHEMA),
         ]
@@ -663,11 +656,10 @@ class LlmSignal(_ModelStep):
             types = sorted(
                 await uow.document_types.list_all(), key=lambda item: sort_key(item.name)
             )
-            every = await uow.tags.list_all()
-            # Only the tags the classification sets: document tags, not those set by hand,
-            # nor closed ones.
-            tags = sorted(TagTree.of(every).targets(), key=lambda item: sort_key(item.name))
-            topics = {item.id: item.name for item in every if item.is_topic_target}
+            # Only the tags and topics the classification sets.
+            tree = TagTree.of(await uow.tags.list_all())
+            tags = sorted(tree.targets(), key=lambda item: sort_key(item.name))
+            topics = {item.id: item.name for item in tree.topic_targets()}
             definitions = sorted(
                 (item for item in await uow.fields.list_all() if item.is_read),
                 key=lambda item: item.name,
@@ -1166,7 +1158,7 @@ class FieldsNode(_ModelStep):
             sent = shorten(text, self._policy.input_budget)
             images = await self._page_images(document)
             input |= self._input(document, text, sent, EXTRACT_PROMPT) | images.logged()
-            input |= {"fields": {key: str(definition.id) for key, definition in keys.items()}}
+            input |= {FIELDS: ids_by_key(keys)}
             try:
                 proposals, answers = await self._ask(
                     document,
@@ -1832,12 +1824,11 @@ def _verified(
     """The check of a value read from the text: the quoted passage must appear in it, and the
     text must show the value (`shown`; why not: `unshown`). A `literal` value (an amount,
     number, date, text or link) also needs a quoted passage that shows it."""
-    if proposal.evidence is not None and not facts.contains(proposal.evidence):
-        reason = because(ReasonCode.QUOTE_NOT_IN_TEXT)
-    elif literal and common["quote_shows_value"] is None:
-        reason = because(ReasonCode.QUOTE_MISSING)
-    elif literal and not common["quote_shows_value"]:
-        reason = because(ReasonCode.QUOTE_WITHOUT_VALUE)
+    quoted = quote_reason(
+        proposal.evidence, facts.contains, lambda _: bool(common["quote_shows_value"])
+    )
+    if quoted is not None and (literal or quoted.code is ReasonCode.QUOTE_NOT_IN_TEXT):
+        reason = quoted
     elif not shown:
         reason = unshown
     else:
@@ -1995,5 +1986,5 @@ def _answered(answers: Sequence[StructuredAnswer], answer: JsonValue) -> JsonObj
     return {
         "attempts": len(answers),
         "answer": answer,
-        "tokens": tokens_of(item.usage for item in answers),
+        TOKENS: tokens_of(item.usage for item in answers),
     }

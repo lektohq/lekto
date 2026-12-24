@@ -63,9 +63,7 @@ function shipped(): Set<string> {
 	for (const source of Object.values(sources)) specifiers(source).forEach(add);
 	for (const [, specifier] of appCss.matchAll(/^@import\s+['"]([^'"]+)['"]/gm)) add(specifier);
 	for (const source of Object.values(plugins)) {
-		for (const [, name] of source.matchAll(/\bresolve\(\s*'([^']+)\/package\.json'\s*\)/g)) {
-			add(name);
-		}
+		for (const [, name] of source.matchAll(/^\s*package: '([^']+)'/gm)) add(name);
 	}
 	return names;
 }

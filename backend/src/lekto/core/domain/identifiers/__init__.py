@@ -48,8 +48,7 @@ from lekto.core.domain.identifiers.base import (
     Key,
 )
 from lekto.core.domain.identifiers.email_domain import FREE_MAIL
-from lekto.core.domain.identifiers.health_insurance_number import health_insurance_number_valid
-from lekto.core.domain.identifiers.iban import iban_valid, ibans_written
+from lekto.core.domain.identifiers.iban import ibans_written
 from lekto.core.domain.identifiers.identifier import (
     MAX_IDENTIFIERS,
     Identifier,
@@ -58,7 +57,7 @@ from lekto.core.domain.identifiers.identifier import (
     matches,
     related_keys,
 )
-from lekto.core.domain.identifiers.learning import LEARN_FROM, Confirmed, mine_identifiers
+from lekto.core.domain.identifiers.learning import Confirmed, mine_identifiers
 from lekto.core.domain.identifiers.reading import (
     candidates_in,
     identifiers_from,
@@ -71,8 +70,6 @@ from lekto.core.domain.identifiers.registry import (
     CONTACT_KINDS,
     DATING_KINDS,
     HOLDER_KINDS,
-    LEARNED_KINDS,
-    MERGED_KINDS,
     MODEL_HOLDER_KINDS,
     NAMING_KINDS,
     PERSON_KINDS,
@@ -86,8 +83,6 @@ from lekto.core.domain.identifiers.registry import (
     normalise_identifier,
     type_of,
 )
-from lekto.core.domain.identifiers.social_security_number import social_security_number_valid
-from lekto.core.domain.identifiers.tax_id import tax_id_valid
 from lekto.core.domain.identifiers.visibility import seen_by
 
 __all__ = [
@@ -96,11 +91,8 @@ __all__ = [
     "DATING_KINDS",
     "FREE_MAIL",
     "HOLDER_KINDS",
-    "LEARNED_KINDS",
-    "LEARN_FROM",
     "MAX_IDENTIFIERS",
     "MAX_IDENTIFIER_VALUE",
-    "MERGED_KINDS",
     "MODEL_HOLDER_KINDS",
     "NAMING_KINDS",
     "PERSON_KINDS",
@@ -120,8 +112,6 @@ __all__ = [
     "KeyIndex",
     "candidates_in",
     "catalog",
-    "health_insurance_number_valid",
-    "iban_valid",
     "ibans_written",
     "identifiers_from",
     "identifiers_in",
@@ -134,7 +124,5 @@ __all__ = [
     "places_in",
     "related_keys",
     "seen_by",
-    "social_security_number_valid",
-    "tax_id_valid",
     "type_of",
 ]

@@ -1,6 +1,6 @@
 /**
  * Toasts above a dialog or a sheet (web/DESIGN.md, "Alerts"): a toast takes the pointer back from
- * an open layer (`TOAST_CLASS`), and a tap on it is none on the page behind the layer (`inToast`).
+ * an open layer (`TOAST_CLASS`), and a tap on it is none on the page behind the layer (`keepOnToast`).
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
  */
@@ -15,4 +15,13 @@ export const TOAST_CLOSE_CLASS = 'after:absolute after:-inset-0.5 max-sm:after:-
 /** Whether `target` lies in a toast. */
 export function inToast(target: EventTarget | null): boolean {
 	return target instanceof Element && target.closest('[data-sonner-toaster]') !== null;
+}
+
+/** What a layer does with a click beside it: a tap on a toast above is none on the page behind, the
+ * layer stays; for any other `outside` decides. */
+export function keepOnToast<E extends Event>(outside?: (event: E) => void): (event: E) => void {
+	return (event) => {
+		if (inToast(event.target)) event.preventDefault();
+		else outside?.(event);
+	};
 }

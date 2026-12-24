@@ -3,6 +3,7 @@
  * and path.
  */
 import type { components } from '#lib/api/schema.ts';
+import { nodeState } from '#lib/testing/pipeline.ts';
 
 type Document = components['schemas']['DocumentDetails'];
 type Listed = components['schemas']['ListedDocument'];
@@ -13,23 +14,26 @@ type Processing = components['schemas']['Processing'];
 
 export const OWNER = 'user-1';
 
-/** Processing ended (`run` 1, every node done) or, with `running`, at the text recognition. */
-export function processingOf(running = false): Processing {
+/** The state of a document's processing; without `nodes`, received and at the text recognition:
+ * that one runs where `status` is `processing`, else it is done. */
+export function processingOf({
+	status = 'completed',
+	run = 1,
+	vision = false,
+	nodes
+}: Partial<Processing> = {}): Processing {
+	const untimed = { started_at: null, finished_at: null };
 	return {
-		status: running ? 'processing' : 'completed',
-		run: 1,
-		vision: false,
-		nodes: [
-			{ node: 'receive', status: 'done', outcome: 'ok', started_at: null, finished_at: null },
-			{
-				node: 'ocr',
-				status: running ? 'running' : 'done',
-				outcome: running ? null : 'ok',
-				started_at: null,
-				finished_at: null
-			}
+		status,
+		run,
+		vision,
+		nodes: nodes ?? [
+			nodeState('receive', 'ok', 'done', untimed),
+			status === 'processing'
+				? nodeState('ocr', null, 'running', untimed)
+				: nodeState('ocr', 'ok', 'done', untimed)
 		]
-	} as Processing;
+	};
 }
 
 export function documentOf(changes: Partial<Document> = {}): Document {
@@ -53,7 +57,7 @@ export function documentOf(changes: Partial<Document> = {}): Document {
 		first_lane: null,
 		page_count: 1,
 		confirmed_at: null,
-		processing: processingOf(changes.lane === null),
+		processing: processingOf({ status: changes.lane === null ? 'processing' : 'completed' }),
 		reviews: [],
 		created_at: '2026-10-18T08:00:00Z',
 		updated_at: '2026-10-18T08:00:00Z',
@@ -110,7 +114,85 @@ export function summaryOf(counts: Partial<Summary> = {}): Summary {
 	};
 }
 
+type Resubmission = components['schemas']['ResubmissionOut'];
+type Retention = components['schemas']['RetentionOut'];
+type RuleReview = components['schemas']['RuleReviewOut'];
+
+/** A resubmission on 15 January 2026, set by the owner a week before, with a note. */
+export function resubmissionOf(changes: Partial<Resubmission> = {}): Resubmission {
+	return {
+		day: '2026-01-15',
+		note: 'Zahlung prüfen',
+		set_at: '2026-01-08T09:00:00Z',
+		set_by: OWNER,
+		rule_id: null,
+		...changes
+	};
+}
+
+/** A retention date from the period of the document type `invoice`. */
+export function retentionOf(changes: Partial<Retention> = {}): Retention {
+	return {
+		until: '2036-12-31',
+		kept_for_good: false,
+		origin: 'document_type',
+		source_id: 'invoice',
+		set_by: null,
+		set_at: null,
+		...changes
+	};
+}
+
+/** The review the rule `Frist` asked for with a text of its own: "Kündigungsfrist endet". */
+export function ruleReviewOf({
+	text = 'Kündigungsfrist endet',
+	rule = 'Frist',
+	...changes
+}: { text?: string; rule?: string } & Partial<RuleReview> = {}): RuleReview {
+	return {
+		reason: { code: 'text', params: { text }, rule },
+		rule_id: 'r1',
+		version: 3,
+		since: '2027-03-17T06:00:00Z',
+		by_resubmission: false,
+		...changes
+	};
+}
+
 type Files = components['schemas']['DocumentFilesOut'];
+type Version = Files['versions'][number];
+type Metadata = components['schemas']['FileMetadataOut'];
+
+/** The version `number` of a document's file: a PDF, as received, the current one. */
+export function versionOf(number = 1, changes: Partial<Version> = {}): Version {
+	return {
+		number,
+		current: true,
+		original_filename: 'scan.pdf',
+		media_type: 'application/pdf',
+		kind: 'received',
+		created_at: '2026-10-15T08:00:00Z',
+		created_by: null,
+		detail: {},
+		origin: null,
+		...changes
+	};
+}
+
+/** What a PDF of one page says about itself: no entries, no conformance to PDF/A. */
+export function metadataOf(changes: Partial<Metadata> = {}): Metadata {
+	return {
+		format: 'PDF',
+		pdf_version: '1.7',
+		pdfa: null,
+		pages: 1,
+		width: null,
+		height: null,
+		dpi: null,
+		entries: [],
+		...changes
+	};
+}
 
 /** The files of a document as received: one PDF, its first version, no archive copy. */
 export function filesOf(overrides: Partial<Files> = {}): Files {
@@ -122,19 +204,7 @@ export function filesOf(overrides: Partial<Files> = {}): Files {
 		page_count: 1,
 		original: { size: 12345, sha256: '0'.repeat(64), metadata: null },
 		archive: null,
-		versions: [
-			{
-				number: 1,
-				current: true,
-				original_filename: 'scan.pdf',
-				media_type: 'application/pdf',
-				kind: 'received',
-				created_at: '2026-10-15T08:00:00Z',
-				created_by: null,
-				detail: {},
-				origin: null
-			}
-		],
+		versions: [versionOf()],
 		...overrides
 	};
 }
@@ -199,33 +269,96 @@ export function lensOf(
 type OpenNode = InboxItem['open'][number];
 type FieldCheck = OpenNode['fields'][number];
 
-/** An uncertain check of `field`, which asks `question` in the inbox, with its reason in
- * words. */
-export function openCheck(
-	field: string,
-	question: FieldCheck['question'],
-	reason: string
-): FieldCheck {
+type Candidate = components['schemas']['CandidateOut'];
+type CandidateSource = Candidate['sources'][number];
+
+/** What `signal` says about a value: it names it, without a score or a quote. */
+export function sourceOf(
+	signal: CandidateSource['signal'],
+	changes: Partial<CandidateSource> = {}
+): CandidateSource {
+	return { signal, names: true, named_in_text: false, recipient: false, ...changes };
+}
+
+/** A value the signals propose, contradicted only where `changes` says so. */
+export function candidateOf(
+	value: unknown,
+	label: string,
+	sources: CandidateSource[] = [],
+	changes: Partial<Candidate> = {}
+): Candidate {
+	return { value, label, contradicted: false, sources, ...changes };
+}
+
+/** The question a check of `field` asks in the inbox (`question_of` in `domain/inbox.py`). */
+function questionOf(field: string): FieldCheck['question'] {
+	if (field.startsWith('field:')) return 'fields';
+	const own = ['document_date', 'contact', 'topic', 'document_type', 'space', 'title', 'review'];
+	return own.includes(field) ? (field as FieldCheck['question']) : 'other';
+}
+
+/** The check of `field` when nothing is open: sure, without a quote, a suggestion or another
+ * candidate. */
+export function checkOf(field: string, changes: Partial<FieldCheck> = {}): FieldCheck {
 	return {
 		field,
-		question,
-		outcome: 'uncertain',
-		confidence: 0.4,
-		reason,
+		question: questionOf(field),
+		outcome: 'ok',
+		confidence: 1,
+		reason: null,
 		proposed: null,
 		evidence: null,
 		value: null,
 		suggestion: null,
-		new_name: null
+		new_name: null,
+		quote_shows_value: null,
+		locations: [],
+		candidates: [],
+		...changes
 	};
 }
 
-/** An open node: uncertain with `fields`, or failed. */
+/** An uncertain check of `field` with its reason in words. */
+export function openCheck(
+	field: string,
+	reason: string | null,
+	changes: Partial<FieldCheck> = {}
+): FieldCheck {
+	return checkOf(field, { outcome: 'uncertain', confidence: 0.4, reason, ...changes });
+}
+
+/** An open node: uncertain with `fields`, unless `changes` says that it failed. */
 export function openNode(
 	node: OpenNode['node'],
-	reason: string,
+	reason: string | null,
 	fields: FieldCheck[] = [],
-	outcome: OpenNode['outcome'] = 'uncertain'
+	changes: Partial<OpenNode> = {}
 ): OpenNode {
-	return { node, outcome, reason, fields };
+	return { node, outcome: 'uncertain', reason, fields, ...changes };
+}
+
+type Review = components['schemas']['ReviewOut'];
+type NodeReview = Review['nodes'][number];
+
+/** What `node` checked in its latest run, all of it sure. */
+export function nodeReviewOf(
+	node: NodeReview['node'],
+	fields: FieldCheck[] = [],
+	changes: Partial<NodeReview> = {}
+): NodeReview {
+	return {
+		node,
+		run: 1,
+		outcome: 'ok',
+		reason: null,
+		model_version: 'qwen3:8b',
+		truncated: false,
+		fields,
+		...changes
+	};
+}
+
+/** The review of a document: nothing open, nothing checked. */
+export function reviewOf(changes: Partial<Review> = {}): Review {
+	return { document: documentOf(), open: [], nodes: [], ...changes };
 }

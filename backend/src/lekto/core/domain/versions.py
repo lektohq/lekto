@@ -9,12 +9,44 @@ pages) are the current version's."""
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
+from uuid import UUID
 
 from lekto.core.domain.documents import Sha256
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.ids import DocumentId, UserId
-from lekto.core.domain.json_value import JsonObject
+from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.validation import require_name, require_utc
+
+MADE_OF = "pages"
+"""Key of the pages a version was made of, in its detail: each `domain.editing.PagePick`."""
+ADDED = "added"
+"""Key of the names of the files added in an edit there."""
+MADE_FROM = "from"
+"""Key of the version of the same document it was made from there."""
+SOURCES = "documents"
+"""Key of the documents merged into it there, each an `origin`."""
+SPLIT_OFF = "split_off"
+"""Key of the documents made of the other parts there."""
+MOVED = "moved"
+"""Key of where a version of a merged document came from there, an `origin`."""
+SHEETS = "sheets"
+"""Key of the pages of the stack that were separator sheets there."""
+STACK_PAGES = "stack_pages"
+"""Key of how many pages the stack had there."""
+ORIGIN_ID, ORIGIN_TITLE, ORIGIN_VERSION = "document", "title", "version"
+"""Keys of an `origin`; the detail of a version split off holds one itself."""
+
+
+def origin(id: DocumentId, title: str, version: int) -> JsonObject:
+    """A document something of a version came from: its id, its title then and which of its
+    versions."""
+    return {ORIGIN_ID: str(id), ORIGIN_TITLE: title, ORIGIN_VERSION: version}
+
+
+def origin_id(detail: JsonValue) -> DocumentId | None:
+    """The document an `origin` names; None if `detail` holds none."""
+    named = detail.get(ORIGIN_ID) if isinstance(detail, dict) else None
+    return DocumentId(UUID(named)) if isinstance(named, str) else None
 
 
 class VersionKind(StrEnum):

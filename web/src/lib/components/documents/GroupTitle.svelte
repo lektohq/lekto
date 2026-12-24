@@ -1,8 +1,8 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { LANE_ICONS } from '#lib/components/LaneBadge.svelte';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
 	import { Separator } from '#lib/components/ui/separator/index.ts';
+	import { TONE_ICONS } from '#lib/tones.ts';
 
 	// The title of a group of the documents list: a month, a contact, how soon a deadline is,
 	// with how many it holds and what they add up to (a lens);
@@ -43,10 +43,10 @@
 >
 	{#if tone === 'new'}
 		<span class="-mr-1 flex shrink-0 items-center">
-			<span class="size-2 rounded-full bg-primary" aria-hidden="true"></span>
+			<span class="size-2 rounded-full bg-primary" aria-hidden="true" data-dot></span>
 		</span>
 	{:else if tone === 'intervene' || tone === 'review' || tone === 'processing'}
-		{@const Mark = LANE_ICONS[LANES[tone]]}
+		{@const Mark = TONE_ICONS[LANES[tone]]}
 		<span class="-mr-1 flex shrink-0 items-center">
 			{#if tone === 'processing'}
 				<Mark class="size-4.5 text-muted-foreground" aria-hidden="true" />

@@ -13,6 +13,7 @@ from lekto.core.domain.master_data import (
     Tag,
     TagScope,
 )
+from tests import builders
 from tests.builders import NOW
 
 
@@ -29,7 +30,7 @@ def test_master_data_has_a_name(kind: type[Contact | DocumentType | Tag]) -> Non
 
 
 def test_contact_aliases() -> None:
-    contact = Contact.create(name="Nord", now=NOW, aliases=[" Nord AG ", "nord ag", "Nord\n\x00KV"])
+    contact = builders.contact("Nord", aliases=[" Nord AG ", "nord ag", "Nord\n\x00KV"])
     assert contact.aliases == ["Nord AG", "Nord KV"]
     assert contact.is_named("nord kv") and not contact.is_named("Nord Leben")
     with pytest.raises(ValidationError):
@@ -43,7 +44,7 @@ def test_contact_aliases() -> None:
 
 
 def test_document_type_description() -> None:
-    kind = DocumentType.create(name="Pay slip", now=NOW, description="  ")
+    kind = builders.document_type("Pay slip", description="  ")
     assert kind.description is None
     kind.describe(" Entgeltbescheinigung ")
     assert kind.description == "Entgeltbescheinigung"
@@ -52,25 +53,25 @@ def test_document_type_description() -> None:
 
 
 def test_a_tag_has_a_fixed_scope_and_defaults_by_scope() -> None:
-    document = Tag.create(name="Paid", now=NOW)
+    document = builders.tag("Paid")
     assert (document.scope, document.assignment, document.shown) == (
         TagScope.DOCUMENT,
         Assignment.AUTO,
         True,
     )
     assert document.is_target
-    status = Tag.create(name="To pay", now=NOW, assignment=Assignment.MANUAL)
+    status = builders.tag("To pay", assignment=Assignment.MANUAL)
     assert not status.is_target
-    group = Tag.create(name="Insurance", now=NOW, scope=TagScope.CONTACT)
+    group = builders.tag("Insurance", scope=TagScope.CONTACT)
     assert (group.assignment, group.shown, group.is_target) == (Assignment.MANUAL, False, False)
-    shown = Tag.create(name="Invoice", now=NOW, scope=TagScope.DOCUMENT_TYPE, shown=True)
+    shown = builders.tag("Invoice", scope=TagScope.DOCUMENT_TYPE, shown=True)
     assert shown.shown
 
 
 def test_groups_are_set_by_hand_and_no_tag_is_its_own_parent() -> None:
     with pytest.raises(ValidationError, match="by hand"):
-        Tag.create(name="Insurance", now=NOW, scope=TagScope.CONTACT, assignment=Assignment.AUTO)
-    group = Tag.create(name="Insurance", now=NOW, scope=TagScope.CONTACT)
+        builders.tag("Insurance", scope=TagScope.CONTACT, assignment=Assignment.AUTO)
+    group = builders.tag("Insurance", scope=TagScope.CONTACT)
     with pytest.raises(ValidationError, match="by hand"):
         group.assign(Assignment.AUTO)
     with pytest.raises(ValidationError, match="own parent"):
@@ -78,35 +79,33 @@ def test_groups_are_set_by_hand_and_no_tag_is_its_own_parent() -> None:
 
 
 def test_contacts_and_types_are_in_groups() -> None:
-    group = Tag.create(name="Insurance", now=NOW, scope=TagScope.CONTACT)
-    contact = Contact.create(name="Nord", now=NOW)
+    group = builders.tag("Insurance", scope=TagScope.CONTACT)
+    contact = builders.contact("Nord")
     assert contact.group_ids == frozenset()
     contact.set_groups([group.id, group.id])
     assert contact.group_ids == {group.id}
-    kind = DocumentType.create(name="Invoice", now=NOW)
+    kind = builders.document_type("Invoice")
     kind.set_groups([group.id])
     assert kind.group_ids == {group.id}
     with pytest.raises(ValidationError, match="groups"):
-        kind.set_groups(Tag.create(name=str(n), now=NOW).id for n in range(MAX_GROUPS + 1))
+        kind.set_groups(builders.tag(str(n)).id for n in range(MAX_GROUPS + 1))
 
 
 def test_a_topic_is_proposed_and_shown_unless_set_by_hand() -> None:
-    topic = Tag.create(name="Work", now=NOW, scope=TagScope.TOPIC)
+    topic = builders.tag("Work", scope=TagScope.TOPIC)
     assert (topic.assignment, topic.shown) == (Assignment.AUTO, True)
     assert topic.is_topic_target and not topic.is_target
-    by_hand = Tag.create(
-        name="Private", now=NOW, scope=TagScope.TOPIC, assignment=Assignment.MANUAL
-    )
+    by_hand = builders.tag("Private", scope=TagScope.TOPIC, assignment=Assignment.MANUAL)
     assert not by_hand.is_topic_target
-    assert not Tag.create(name="Paid", now=NOW).is_topic_target
+    assert not builders.tag("Paid").is_topic_target
 
 
 def test_a_contact_enables_topics_and_its_identifiers_point_to_them() -> None:
-    work, health = (Tag.create(name=name, now=NOW, scope=TagScope.TOPIC) for name in "WH")
+    work, health = (builders.tag(name, scope=TagScope.TOPIC) for name in "WH")
     number = Identifier(IdentifierKind.PERSONNEL_NUMBER, "4711", topic_id=work.id)
     with pytest.raises(ValidationError, match="topic"):
-        Contact.create(name="Nord", now=NOW, identifiers=[number])
-    contact = Contact.create(name="Nord", now=NOW, topic_ids=[work.id], identifiers=[number])
+        builders.contact("Nord", identifiers=[number])
+    contact = builders.contact("Nord", topic_ids=[work.id], identifiers=[number])
     assert contact.identifiers == [number]
     policy = Identifier(IdentifierKind.CUSTOMER_NUMBER, "KV1", topic_id=health.id)
     with pytest.raises(ValidationError, match="topic"):
@@ -114,7 +113,7 @@ def test_a_contact_enables_topics_and_its_identifiers_point_to_them() -> None:
     assert contact.enable_topic(health.id) and not contact.enable_topic(health.id)
     contact.set_identifiers([number, policy])
     # A learned one keeps a topic the contact enables, and loses one it does not.
-    other = Tag.create(name="Other", now=NOW, scope=TagScope.TOPIC)
+    other = builders.tag("Other", scope=TagScope.TOPIC)
     contact.set_learned(
         [
             Identifier(IdentifierKind.EMAIL_DOMAIN, "nord.example", topic_id=health.id),
@@ -127,4 +126,4 @@ def test_a_contact_enables_topics_and_its_identifiers_point_to_them() -> None:
     assert contact.set_topics([work.id]) == {health.id}
     assert [item.topic_id for item in contact.identifiers] == [None, work.id, None, None]
     with pytest.raises(ValidationError, match="topics"):
-        contact.set_topics(Tag.create(name=str(n), now=NOW).id for n in range(MAX_TOPICS + 1))
+        contact.set_topics(builders.tag(str(n)).id for n in range(MAX_TOPICS + 1))

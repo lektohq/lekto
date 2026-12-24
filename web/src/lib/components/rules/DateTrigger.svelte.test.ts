@@ -1,12 +1,21 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
 import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { formatDate } from '#lib/i18n.ts';
-import { fakeApi, problem, recording, type Sent } from '#lib/testing/api.ts';
-import { settled } from '#lib/testing/time.ts';
+import {
+	fakeApi,
+	problem,
+	recording,
+	type Sent,
+	ruleDates,
+	held,
+	inTurn
+} from '#lib/testing/api.ts';
+import { optionsOf, choose } from '#lib/testing/select.ts';
+import { settled, fixedDate } from '#lib/testing/time.ts';
 import { fieldOf, lookupOf } from '#lib/testing/master-data.ts';
 import { newDate, type DateNode } from '#lib/rules/model.ts';
 import { dateBaseLabel, describeDate } from '#lib/rules/describe.ts';
@@ -37,7 +46,7 @@ function serve(sample: Sample | null | ((date: { base: string }) => Sample | nul
 	const api = fakeApi(
 		recording(
 			{
-				'GET /api/v1/rules/dates': () => ({ time: '07:00', time_zone: 'Europe/Berlin' }),
+				...ruleDates('07:00'),
 				'POST /api/v1/rules/dates/sample': async (request) =>
 					typeof sample === 'function' ? sample((await request.json()).date) : sample
 			},
@@ -49,28 +58,13 @@ function serve(sample: Sample | null | ((date: { base: string }) => Sample | nul
 }
 
 beforeEach(() => {
-	vi.useFakeTimers({ toFake: ['Date'] });
-	vi.setSystemTime(new Date('2026-12-13T10:00:00'));
-});
-
-afterEach(() => {
-	vi.useRealTimers();
+	fixedDate('2026-12-13T10:00:00');
 });
 
 describe('the trigger date in the rule builder', () => {
-	/** The bases the open choice of the date offers. */
-	async function bases(): Promise<(string | null)[]> {
-		const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-		await user.click(screen.getByRole('combobox', { name: m.rule_date_base() }));
-		const list = await waitFor(() => {
-			const found = document.querySelector<HTMLElement>('[role="listbox"]');
-			expect(found).not.toBeNull();
-			return found!;
-		});
-		return [...list.querySelectorAll('[data-select-item]')].map((item) =>
-			item.getAttribute('data-label')
-		);
-	}
+	const base = () => screen.getByRole('combobox', { name: m.rule_date_base() });
+	/** The bases the choice of the date offers. */
+	const bases = async () => (await optionsOf(base())).map((option) => option.label);
 
 	it('offers the dates of a document, each date field and the start and end of a period', async () => {
 		serve();
@@ -92,15 +86,7 @@ describe('the trigger date in the rule builder', () => {
 		render(DateTrigger, { date, lookup, purpose: 'resubmission' });
 		expect(await bases()).toContain(m.rule_date_base_run_day());
 		const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-		await user.click(
-			await waitFor(() => {
-				const found = [...document.querySelectorAll<HTMLElement>('[data-select-item]')].find(
-					(item) => item.getAttribute('data-label') === m.rule_date_base_run_day()
-				);
-				expect(found).toBeDefined();
-				return found!;
-			})
-		);
+		await choose(user, base(), m.rule_date_base_run_day());
 		expect(date).toMatchObject({ base: 'run_day', fieldId: null, bound: null });
 	});
 
@@ -241,46 +227,40 @@ describe('the trigger date in the rule builder', () => {
 		expect(asked()).toHaveLength(1);
 	});
 
-	/** The API, which answers the first ask only when `release` is called, the later ones at
-	 * once with `later` (an answer, or null for an error). */
-	function serveLate(later: Sample | null) {
-		let release: (answer: Sample | Response) => void = () => {};
-		let asks = 0;
+	/** The API, which holds its answer to the first ask, and gives the later ones `later`. */
+	function serveLate(later: Sample) {
+		const first = held();
 		const api = fakeApi({
-			'GET /api/v1/rules/dates': () => ({ time: '07:00', time_zone: 'Europe/Berlin' }),
-			'POST /api/v1/rules/dates/sample': () => {
-				asks++;
-				if (asks > 1) return later ?? problem(500);
-				return new Promise<Sample | Response>((resolve) => (release = resolve));
-			}
+			...ruleDates('07:00'),
+			'POST /api/v1/rules/dates/sample': inTurn(first.route, () => later)
 		});
 		vi.stubGlobal('fetch', api);
-		return { release: (answer: Sample | Response) => release(answer), asks: () => asks };
+		return first;
 	}
 
 	it('drops the late answer for a trigger changed since', async () => {
-		const { release, asks } = serveLate({ ...contract, title: 'Neuer Vertrag' });
+		const first = serveLate({ ...contract, title: 'Neuer Vertrag' });
 		const date = $state({ ...newDate(), base: 'field' as const, fieldId: 'due' });
 		render(DateTrigger, { date, lookup });
 		const status = screen.getByRole('status');
-		await waitFor(() => expect(asks()).toBe(1));
+		await waitFor(() => expect(first.asked).toBe(1));
 		date.count = 7;
 		await waitFor(() => expect(status.textContent).toContain('Neuer Vertrag'));
-		release({ ...contract, title: 'Alter Vertrag' });
+		first.answer({ ...contract, title: 'Alter Vertrag' });
 		await settled();
 		expect(status.textContent).toContain('Neuer Vertrag');
 		expect(status.textContent).not.toContain('Alter Vertrag');
 	});
 
 	it('drops the late error for a trigger changed since', async () => {
-		const { release, asks } = serveLate({ ...contract, title: 'Neuer Vertrag' });
+		const first = serveLate({ ...contract, title: 'Neuer Vertrag' });
 		const date = $state({ ...newDate(), base: 'field' as const, fieldId: 'due' });
 		render(DateTrigger, { date, lookup });
 		const status = screen.getByRole('status');
-		await waitFor(() => expect(asks()).toBe(1));
+		await waitFor(() => expect(first.asked).toBe(1));
 		date.count = 7;
 		await waitFor(() => expect(status.textContent).toContain('Neuer Vertrag'));
-		release(problem(500));
+		first.answer(problem(500));
 		await settled();
 		expect(status.textContent).toContain('Neuer Vertrag');
 	});
@@ -290,7 +270,7 @@ describe('the trigger date in the rule builder', () => {
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
-				'GET /api/v1/rules/dates': () => ({ time: '07:00', time_zone: 'Europe/Berlin' }),
+				...ruleDates('07:00'),
 				'POST /api/v1/rules/dates/sample': () => (failing ? problem(500) : contract)
 			})
 		);
@@ -310,23 +290,11 @@ describe('the trigger date in the rule builder', () => {
 		const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 		const date = $state(newDate());
 		render(DateTrigger, { date, lookup });
-		const choose = async (label: string) => {
-			await user.click(screen.getByRole('combobox', { name: m.rule_date_base() }));
-			await user.click(
-				await waitFor(() => {
-					const found = [...document.querySelectorAll<HTMLElement>('[data-select-item]')].find(
-						(item) => item.getAttribute('data-label') === label
-					);
-					expect(found).toBeDefined();
-					return found!;
-				})
-			);
-		};
-		await choose(m.rule_date_base_end({ field: 'Laufzeit' }));
+		await choose(user, base(), m.rule_date_base_end({ field: 'Laufzeit' }));
 		expect(date).toMatchObject({ base: 'field', fieldId: 'term', bound: 'end' });
-		await choose(m.rule_date_base_start({ field: 'Laufzeit' }));
+		await choose(user, base(), m.rule_date_base_start({ field: 'Laufzeit' }));
 		expect(date).toMatchObject({ fieldId: 'term', bound: 'start' });
-		await choose('Kündbar bis');
+		await choose(user, base(), 'Kündbar bis');
 		expect(date).toMatchObject({ fieldId: 'due', bound: null });
 		const count = screen.getByLabelText(m.rule_date_count());
 		await user.clear(count);

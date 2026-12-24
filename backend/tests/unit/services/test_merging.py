@@ -18,20 +18,18 @@ from lekto.core.domain.errors import (
     UnsupportedMediaTypeError,
     ValidationError,
 )
-from lekto.core.domain.events import DocumentUpdated
-from lekto.core.domain.first_runs import RELATIONS
 from lekto.core.domain.ids import DocumentId
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.reasons import ReasonCode, because
-from lekto.core.domain.relations import Relation, RelationOrigin, RelationState
+from lekto.core.domain.relations import RelationOrigin, RelationState
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.trash import TrashReason
 from lekto.core.domain.users import User
-from lekto.core.domain.versions import VersionKind
+from lekto.core.domain.versions import MOVED, VersionKind
 from lekto.core.services import editing
-from lekto.core.services.editing import MOVED
 from lekto.core.services.objects import archive_key, derivative_keys, original_key, page_key
-from tests.builders import HOUR, NOW, incoming
+from tests import builders
+from tests.builders import HOUR, incoming
 from tests.unit.services.support import STACK, TRASH_DAYS, World, part, received
 
 SCAN = fake_pdf(2, "the forgotten page and its blank back")
@@ -40,33 +38,23 @@ SCAN = fake_pdf(2, "the forgotten page and its blank back")
 async def two(world: World) -> tuple[User, Document, Document]:
     """A user's stack of three pages and their scan of two, both processed."""
     owner, stack = await received(world)
-    scan = await world.pipeline().receive(Actor(owner.id), incoming(SCAN), filename="scan_0412.pdf")
-    await world.drain()
+    scan = await world.arrive(owner, SCAN, filename="scan_0412.pdf")
     return owner, stack, scan
 
 
 async def relation(world: World, newer: Document, older: Document) -> None:
     async with world.uow() as uow:
         await uow.document_relations.put(
-            Relation(
-                newer=newer.id,
-                older=older.id,
-                origin=RelationOrigin.PERSON,
-                state=RelationState.SET,
-                created_at=NOW,
-            )
+            builders.relation(newer, older, origin=RelationOrigin.PERSON, state=RelationState.SET)
         )
         await uow.commit()
 
 
 async def test_a_merge_that_makes_a_document_too_long_leaves_both_as_they_are(world: World) -> None:
     owner, stack = await received(world)
-    long = await world.pipeline().receive(
-        Actor(owner.id),
-        incoming(fake_pdf(MAX_DOCUMENT_PAGES - 2, "nearly the longest")),
-        filename="long.pdf",
+    long = await world.arrive(
+        owner, fake_pdf(MAX_DOCUMENT_PAGES - 2, "nearly the longest"), filename="long.pdf"
     )
-    await world.drain()
     before = world.object_store.keys()
     every = [(1, page) for page in range(1, MAX_DOCUMENT_PAGES - 1)]
     with pytest.raises(ValidationError) as refused:
@@ -122,8 +110,7 @@ async def test_merging_makes_one_document_of_two(world: World) -> None:
     service = world.maintenance()
     await service.schedule()
     world.clock.advance(timedelta(days=TRASH_DAYS, hours=1))
-    while await service.run_next_job():
-        pass
+    await builders.drain(service)
     assert await world.object_store.exists(original_key(scan.sha256))
     assert not await world.object_store.exists(page_key(scan.id, 1))
     with pytest.raises(DuplicateDocumentError) as duplicate:
@@ -243,12 +230,7 @@ async def test_the_relations_of_a_merged_document_name_the_target(world: World) 
         [(reply.id, stack.id), (stack.id, letter.id)]
     )
     # Both ends of the relation that moved hear of it, as of any change of relations.
-    told = {
-        (event.document_id, event.related)
-        for event in world.events()
-        if isinstance(event, DocumentUpdated) and event.fields == (RELATIONS,)
-    }
-    assert told == {(reply.id, stack.id), (stack.id, reply.id)}
+    assert world.relations_told() == {(reply.id, stack.id), (stack.id, reply.id)}
 
 
 async def test_who_may_merge_and_what(world: World) -> None:
@@ -258,8 +240,7 @@ async def test_who_may_merge_and_what(world: World) -> None:
         Actor(stranger.id), incoming(fake_pdf(1, "theirs")), filename="theirs.pdf"
     )
     mail = b"From: a@example.org\r\nSubject: Hi\r\n\r\nHello\r\n"
-    letter = await world.pipeline().receive(Actor(owner.id), incoming(mail), filename="m.eml")
-    await world.drain()
+    letter = await world.arrive(owner, mail, filename="m.eml")
     merge = [part(1, (1, 1), replaces=True)]
     with pytest.raises(NotFoundError):  # every document needs the right to edit its pages
         await world.editing.edit(Actor(owner.id), stack.id, merge, documents=[theirs.id])

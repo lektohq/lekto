@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { formatNumber } from '#lib/i18n.ts';
@@ -6,12 +6,13 @@ import { usageLabel } from '#lib/components/UsageCount.svelte';
 import { NODE_LABELS } from '#lib/node-labels.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { forgetPipeline } from '#lib/pipeline.ts';
+import { lookupOf } from '#lib/testing/master-data.ts';
 import { choose } from '#lib/testing/select.ts';
-import { fakeApi } from '#lib/testing/api.ts';
+import { fakeApi, ruleDates } from '#lib/testing/api.ts';
 import { BulkRun } from '#lib/bulk.svelte.ts';
 import { MAX_CHOSEN } from '#lib/bulk.ts';
 import DocumentsBulkBar from './DocumentsBulkBar.svelte';
-import { left } from '#lib/testing/layers.ts';
+import { takeFromMenu, openMenu } from '#lib/testing/layers.ts';
 import { presetDay } from '#lib/resubmission.ts';
 import { serverDay } from '#lib/server-day.svelte.ts';
 
@@ -48,13 +49,27 @@ function renderBar(
 		capped: null,
 		selection: () => ({ ids: ['d1'], query: {} }),
 		run,
-		lookup: { contacts: [], documentTypes: [], tags: [], fields: [], spaces: [], users: [] },
+		lookup: lookupOf(),
 		onpage: vi.fn(),
 		onall: vi.fn(),
 		onclear: vi.fn(),
 		onend: vi.fn()
 	});
 	return { ...rendered, run };
+}
+
+/** What opens the menu of further actions. */
+const more = () => screen.getByRole('button', { name: m.bulk_more() });
+
+/** The dialog "Neu verarbeiten" of `count` documents, opened from the menu, and its choice of the
+ * step to start from. */
+async function reprocessDialog(count: number) {
+	await takeFromMenu(more(), m.bulk_reprocess());
+	const dialog = await screen.findByRole('dialog', {
+		name: m.bulk_reprocess_title({ documents: usageLabel(count) })
+	});
+	const step = within(dialog).getByRole('combobox', { name: m.reprocess_from() });
+	return { dialog, step };
 }
 
 describe('the selection bar of the documents', () => {
@@ -98,16 +113,10 @@ describe('the selection bar of the documents', () => {
 			})
 		);
 		renderBar(40);
-		const more = screen.getByRole('button', { name: m.bulk_more() });
-		await fireEvent.pointerDown(more, { button: 0, pointerType: 'mouse' });
-		await userEvent.click(await screen.findByRole('menuitem', { name: m.bulk_reprocess() }));
-		const dialog = await screen.findByRole('dialog', {
-			name: m.bulk_reprocess_title({ documents: usageLabel(40) })
-		});
+		const { dialog, step } = await reprocessDialog(40);
 		const warning = m.bulk_reprocess_model({ calls: formatNumber(80) });
 		// From the text recognition on, the model is asked too.
 		await vi.waitFor(() => expect(dialog.textContent).toContain(warning));
-		const step = within(dialog).getByRole('combobox', { name: m.reprocess_from() });
 		await vi.waitFor(() => expect(step.textContent).toContain(NODE_LABELS.ocr()));
 		await choose(userEvent.setup(), step, 'judge');
 		expect(dialog.textContent).not.toContain(warning);
@@ -123,16 +132,10 @@ describe('the selection bar of the documents', () => {
 		const vision = { model: 'vlm', endpoint: 'vlm.example:443', read: 'primary' };
 		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/pipeline': () => ({ nodes: GRAPH, vision }) }));
 		renderBar(3);
-		await fireEvent.pointerDown(screen.getByRole('button', { name: m.bulk_more() }), {
-			button: 0,
-			pointerType: 'mouse'
-		});
-		await userEvent.click(await screen.findByRole('menuitem', { name: m.bulk_reprocess() }));
-		const dialog = await screen.findByRole('dialog');
+		const { dialog, step } = await reprocessDialog(3);
 		const warning = m.reprocess_vision_primary({ endpoint: vision.endpoint, model: 'vlm' });
 		await vi.waitFor(() => expect(dialog.textContent).toContain(warning));
 		expect(dialog.textContent).not.toContain(m.bulk_reprocess_vision());
-		const step = within(dialog).getByRole('combobox', { name: m.reprocess_from() });
 		await choose(userEvent.setup(), step, 'judge');
 		expect(dialog.textContent).not.toContain(warning);
 	});
@@ -143,13 +146,7 @@ describe('the selection bar of the documents', () => {
 			fakeApi({ 'GET /api/v1/pipeline': () => ({ nodes: GRAPH, vision: null }) })
 		);
 		renderBar(3);
-		await fireEvent.pointerDown(screen.getByRole('button', { name: m.bulk_more() }), {
-			button: 0,
-			pointerType: 'mouse'
-		});
-		await userEvent.click(await screen.findByRole('menuitem', { name: m.bulk_reprocess() }));
-		const dialog = await screen.findByRole('dialog');
-		const step = within(dialog).getByRole('combobox', { name: m.reprocess_from() });
+		const { dialog, step } = await reprocessDialog(3);
 		await vi.waitFor(() => expect(step.textContent).toContain(NODE_LABELS.ocr()));
 		expect(dialog.textContent).not.toContain(m.bulk_reprocess_model({ calls: '6' }));
 	});
@@ -179,13 +176,10 @@ describe('the selection bar of the documents', () => {
 		vi.stubGlobal('fetch', fakeApi({}));
 		const start = vi.fn();
 		const { rerender } = renderBar(2, { blocked: null, start });
-		const more = screen.getByRole('button', { name: m.bulk_more() });
-		await fireEvent.pointerDown(more, { button: 0, pointerType: 'mouse' });
-		await userEvent.click(await screen.findByRole('menuitem', { name: m.bulk_merge() }));
+		await takeFromMenu(more(), m.bulk_merge());
 		expect(start).toHaveBeenCalled();
-		await left('menu');
 		await rerender({ merge: { blocked: m.bulk_merge_two(), start } });
-		await fireEvent.pointerDown(more, { button: 0, pointerType: 'mouse' });
+		await openMenu(more());
 		const item = await screen.findByRole('menuitem', { name: new RegExp(m.bulk_merge()) });
 		expect(item.getAttribute('aria-disabled')).toBe('true');
 		expect(item.textContent).toContain(m.bulk_merge_two());
@@ -198,7 +192,7 @@ describe('the selection bar of the documents', () => {
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
-				'GET /api/v1/rules/dates': () => ({ time: '06:00', time_zone: 'Europe/Berlin' }),
+				...ruleDates(),
 				'POST /api/v1/documents/bulk': async (request) => {
 					sent.push(await request.json());
 					return { ...op, status: 'queued', done: 0 };
@@ -212,11 +206,7 @@ describe('the selection bar of the documents', () => {
 
 	it('resubmits the chosen documents', async () => {
 		const sent = serveBulk(2);
-		const more = screen.getByRole('button', { name: m.bulk_more() });
-		await fireEvent.pointerDown(more, { button: 0, pointerType: 'mouse' });
-		await userEvent.click(
-			await screen.findByRole('menuitem', { name: m.document_resubmit_more() })
-		);
+		await takeFromMenu(more(), m.document_resubmit_more());
 		const dialog = await screen.findByRole('dialog', {
 			name: m.bulk_resubmit_title({ documents: usageLabel(2) })
 		});
@@ -234,9 +224,7 @@ describe('the selection bar of the documents', () => {
 
 	it('hides the chosen documents', async () => {
 		const sent = serveBulk(2);
-		const more = screen.getByRole('button', { name: m.bulk_more() });
-		await fireEvent.pointerDown(more, { button: 0, pointerType: 'mouse' });
-		await userEvent.click(await screen.findByRole('menuitem', { name: m.document_hide() }));
+		await takeFromMenu(more(), m.document_hide());
 		await vi.waitFor(() =>
 			expect(sent).toEqual([{ document_ids: ['d1'], action: { kind: 'hide' } }])
 		);
@@ -244,9 +232,7 @@ describe('the selection bar of the documents', () => {
 
 	it('shows the chosen documents again', async () => {
 		const sent = serveBulk(2);
-		const more = screen.getByRole('button', { name: m.bulk_more() });
-		await fireEvent.pointerDown(more, { button: 0, pointerType: 'mouse' });
-		await userEvent.click(await screen.findByRole('menuitem', { name: m.document_unhide() }));
+		await takeFromMenu(more(), m.document_unhide());
 		await vi.waitFor(() =>
 			expect(sent).toEqual([{ document_ids: ['d1'], action: { kind: 'unhide' } }])
 		);
@@ -257,16 +243,13 @@ describe('the selection bar of the documents', () => {
 		['unhide', () => m.document_unhide(), (documents: string) => m.bulk_unhide_title({ documents })]
 	])('asks, with the count, before it does %s to every hit', async (kind, label, title) => {
 		const sent = serveBulk(5, true);
-		const more = screen.getByRole('button', { name: m.bulk_more() });
-		await fireEvent.pointerDown(more, { button: 0, pointerType: 'mouse' });
-		await userEvent.click(await screen.findByRole('menuitem', { name: label() }));
+		await takeFromMenu(more(), label());
 		const dialog = await screen.findByRole('alertdialog', { name: title(usageLabel(5)) });
 		expect(sent).toEqual([]);
 		await userEvent.click(within(dialog).getByRole('button', { name: m.cancel() }));
 		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
 		expect(sent).toEqual([]);
-		await fireEvent.pointerDown(more, { button: 0, pointerType: 'mouse' });
-		await userEvent.click(await screen.findByRole('menuitem', { name: label() }));
+		await takeFromMenu(more(), label());
 		await userEvent.click(
 			within(await screen.findByRole('alertdialog', { name: title(usageLabel(5)) })).getByRole(
 				'button',

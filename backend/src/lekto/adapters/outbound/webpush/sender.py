@@ -12,7 +12,6 @@ Why it is built so: `.knowledge/architecture/pwa-and-push.md`.
 """
 
 import asyncio
-import json
 import logging
 import os
 import time
@@ -27,6 +26,7 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from lekto.adapters.outbound.http_client import async_client, failure_text
 from lekto.core.domain.encoding import base64url, from_base64url
+from lekto.core.domain.json_value import compact_json
 from lekto.core.domain.push import PushDevice, PushMessage
 from lekto.core.ports.push import PushOutcome, PushResult, PushSender
 
@@ -95,8 +95,8 @@ def vapid_header(endpoint: str, key: ec.EllipticCurvePrivateKey, subject: str, n
         "exp": int(now) + JWT_LIFETIME,
         "sub": subject,
     }
-    head = base64url(json.dumps({"typ": "JWT", "alg": "ES256"}, separators=(",", ":")).encode())
-    body = base64url(json.dumps(claims, separators=(",", ":")).encode())
+    head = base64url(compact_json({"typ": "JWT", "alg": "ES256"}).encode())
+    body = base64url(compact_json(claims).encode())
     signing_input = f"{head}.{body}".encode("ascii")
     r, s = decode_dss_signature(key.sign(signing_input, ec.ECDSA(hashes.SHA256())))
     signature = base64url(r.to_bytes(32, "big") + s.to_bytes(32, "big"))
@@ -123,7 +123,7 @@ class WebPushSender(PushSender):
         return base64url(public_bytes(self._key))
 
     async def send(self, device: PushDevice, message: PushMessage) -> PushResult:
-        payload = json.dumps(message.payload(device.locale), separators=(",", ":")).encode()
+        payload = compact_json(message.payload(device.locale)).encode()
         headers = {
             "User-Agent": self._user_agent,
             "Authorization": vapid_header(device.endpoint, self._key, self._subject, time.time()),

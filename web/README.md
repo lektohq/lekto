@@ -18,7 +18,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-web-build.md`.
 
 ## Commands
 
-Run in `web/` (Node 24, pnpm as pinned in `package.json`):
+Run in `web/` (Node and pnpm as `package.json` names them):
 
 ```sh
 pnpm install
@@ -39,7 +39,9 @@ value as the positive one beside it, a number through `formatNumber` (a number w
 `'1.724'` under any key in the arguments of a message never stands in an English run:
 `tests/design-system.test.ts` fails on it).
 
-The specs (`tests/e2e`) run against the API serving the built UI. `smoke.spec.ts` creates a
+The specs (`tests/e2e`) run against the API serving the built UI; the admin at the API and in the
+UI, and documents out of processing, come from `fixtures.ts`, and what a spec makes it deletes
+again. `smoke.spec.ts` creates a
 user through the admin of the environment, signs in with password and TOTP, navigates, reloads and
 signs out. `areas.spec.ts` signs in as that admin (without a second factor), opens every area
 without a console error (a CSP violation is one) and creates and removes a contact, a space, a
@@ -134,7 +136,7 @@ until a person saw it or decided.
   the page uploads them at once as well; an overlay shows
   while files are dragged over it (not on a phone). A drop may hold folders, read in full
   and recursively through the browser's entries (`lib/intake.ts`, batched `readEntries`),
-  without their structure; files of other types (only PDF, JPEG, PNG, TIFF go) and hidden
+  without their structure; files of other types (`lib/intake.ts` lists those the API takes) and hidden
   ones (`.DS_Store`, hidden folders as one) are skipped. Three requests at a time
   (`lib/upload.svelte.ts`). The result (`UploadSummary`: uploaded, duplicates with a link to
   the document already there from the 409's `existing_document_id`, skipped with the reason,
@@ -235,7 +237,7 @@ stands in. Where the documents tell, a row carries a recommendation with its rea
 
 Icons come from Lucide in the own build, each its own file loaded when it is shown. Chips and
 type icons draw the 170 offered first from a small map (`lib/icons/curated-modules.ts`, which a
-test keeps equal to `curated.ts`); the map of all 1,866 (about 43 KB gzip) loads only with the
+test keeps equal to `curated.ts`); the map of all of Lucide's loads only with the
 icon picker's panel (`IconPickerPanel`, with the search and its words) or for an icon beyond
 those (`lib/icons/load.ts`).
 
@@ -340,11 +342,12 @@ processing (`nextDecision`); without one, back to the inbox.
 
 ## Intake channels and mail rules
 
-The tab "Eingangskanäle" of the page "System" (`IntakeTab`, admins only) lists the mailboxes
+The tab "Eingangskanäle" of the page "System" (`IntakeTab`, with `manage:intake`) lists the mailboxes
 with the state of their fetches; `MailboxDialog` (`EditorShell`, the parts "Verbindung" and
 "Abruf") creates and changes one, tests the connection (`POST /mailboxes/test`, with
 `mailbox_id` in place of a stored password) and brings a fetch forward. The page "Regeln" shows
-admins the mail rules beside the document rules (`?kind=mail`; `MailRulesList`: one section per
+who manages the intake (`manage:intake`) the mail rules beside the document rules (`?kind=mail`;
+`ChannelRulesList`: one section per
 mailbox, the rules in the order they are asked, the mailbox's fallback below). A mail rule has a
 page (`ChannelRuleDetail`, with `ChannelRuleView` to read it), an editor (`ChannelRulePage`)
 and a dry run (`ChannelRuleApply`, `rules/mail/[id]/apply`) over the mailbox's latest fetched
@@ -372,6 +375,19 @@ cd backend && uv run python -m lekto.composition.openapi ../web/openapi.json
 cd web && pnpm gen:api   # writes src/lib/api/schema.ts
 ```
 
+## Tests
+
+A test stands beside its module or component; `tests/` holds those over many files and the
+Playwright specs (`tests/e2e`). The tests over files read the sources through `tests/sources.ts`,
+which says once what counts as a component, a module or a test. `tests/test-hygiene.test.ts` and
+`tests/own-fetch.test.ts` hold how a test is written:
+
+- It waits for a signal or on fake time (`lib/testing/time.ts`), never a fixed while.
+- It answers the API through `fakeApi` (`lib/testing/api.ts`), route by route: a request without a
+  route fails the test. A problem is built with `problem()`, as the API builds it.
+- It takes what every test needs from `lib/testing` (below), never from a copy.
+- It writes a number it looks for through `formatNumber`, so that the language does not matter.
+
 ## Layout
 
 | Path                           | Content                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
@@ -397,7 +413,7 @@ cd web && pnpm gen:api   # writes src/lib/api/schema.ts
 | `src/lib/rules/tree.ts`        | The tree of conditions every rule has: groups of all or any, turned around or not                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `src/routes`                   | `login`, the app pages in `(app)`; `(app)/dev/components` in development only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `messages/{en,de}.json`        | All texts; a test fails on raw text in markup and on missing keys                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `tests/`                       | Tests across files (messages, raw text); `e2e/` the Playwright specs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `tests/`                       | Tests over many files and the way they read the sources (`sources.ts`); `e2e/` the Playwright specs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `src/lib/testing`              | What every test needs, once: `signIn` (`session.ts`), the fake API (`api.ts`: routes by method and path, problems as the API builds them, the master data), documents and their files (`documents.ts`), master data typed as the API sends it (`master-data.ts`: `lookupOf` and a builder per kind), the processing (`pipeline.ts`: graph, node state, log entry), the browser without storage or as a device (`browser.ts`), mailboxes, webhooks and the jobs (`system.ts`), lenses (`documents.ts`), the event stream (`events.ts`), what references name (`refs.ts`), stand-ins for `$app/navigation` and `$app/state` (`navigation.ts`, `app-navigation.ts`, `app-state.ts`, `page-state.svelte.ts`). `tests/setup.ts` gives the pointer back after each test and fails one that sent a request the fake has no route for; `vite.config.ts` restores replaced globals and the zone `Europe/Berlin` |
 
 Imports use `#lib/…` (package `imports`) with the file extension.

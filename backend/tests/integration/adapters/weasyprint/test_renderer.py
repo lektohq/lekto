@@ -2,7 +2,7 @@
 "E-Mail", sender, recipients, date, subject and attachments, then the HTML or the text. It
 loads nothing from the network or the file system.
 
-Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-contracts.md`."""
 
 from datetime import timedelta
 from email.message import EmailMessage

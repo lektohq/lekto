@@ -4,6 +4,7 @@
 	import Lock from '@lucide/svelte/icons/lock';
 	import ShieldCheck from '@lucide/svelte/icons/shield-check';
 	import { page } from '$app/state';
+	import { tabFrom, tabLink } from '#lib/addresses.ts';
 	import { PROFILE_LIMITS } from '#lib/profile.ts';
 	import Plus from '@lucide/svelte/icons/plus';
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
@@ -16,6 +17,7 @@
 	import type { components } from '#lib/api/schema.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import FoldedGroup from '#lib/components/FoldedGroup.svelte';
+	import ListRow from '#lib/components/ListRow.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import EditButton from '#lib/components/EditButton.svelte';
 	import RoleDialog from '#lib/components/RoleDialog.svelte';
@@ -26,7 +28,6 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
-	import * as Card from '#lib/components/ui/card/index.ts';
 	import { withChanged, without } from '#lib/entries.ts';
 	import { formatDate, formatNumber } from '#lib/i18n.ts';
 	import { loader } from '#lib/loader.svelte.ts';
@@ -45,7 +46,7 @@
 	let users = $state<User[] | null>(null);
 	let roles = $state<CustomRole[]>([]);
 	// The users, or the roles (`?tab=roles`).
-	const tab = $derived(page.url.searchParams.get('tab') === 'roles' ? 'roles' : 'users');
+	const tab = $derived(tabFrom(page.url.searchParams, ['users', 'roles'], 'users'));
 	// The role in its dialog: one to change, or `null` for a new one; closed, `undefined`.
 	let editing = $state<CustomRole | null | undefined>(undefined);
 	let managing = $state<string | null>(null);
@@ -197,8 +198,8 @@
 		<TabBar
 			label={m.nav_users()}
 			tabs={[
-				{ key: 'users', href: '?tab=users', label: m.nav_users(), count: kept.length },
-				{ key: 'roles', href: '?tab=roles', label: m.user_roles(), count: roles.length + 1 }
+				{ key: 'users', href: tabLink('users'), label: m.nav_users(), count: kept.length },
+				{ key: 'roles', href: tabLink('roles'), label: m.user_roles(), count: roles.length + 1 }
 			]}
 			current={tab}
 		/>
@@ -206,38 +207,33 @@
 			<div class="flex flex-col gap-3">
 				<ul class="flex flex-col gap-2">
 					<!-- Admin, built in: nobody changes it; who has it, each user's dialog says. -->
-					<Card.Root as="li" size="row" class="flex items-center gap-3">
-						<ShieldCheck class="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-						<div class="flex min-w-0 flex-1 flex-col gap-1">
-							<span class="flex flex-wrap items-center gap-2">
-								<span class="truncate font-medium">{m.role_admin()}</span>
-								<Badge variant="muted"><Lock aria-hidden="true" />{m.role_builtin()}</Badge>
-							</span>
+					<ListRow name={m.role_admin()}>
+						{#snippet lead()}
+							<ShieldCheck class="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+						{/snippet}
+						{#snippet badges()}
+							<Badge variant="muted"><Lock aria-hidden="true" />{m.role_builtin()}</Badge>
+						{/snippet}
+						{#snippet lines()}
 							<span class="text-sm break-words text-muted-foreground">
 								{m.role_admin_line()} · {membersCount(admins)}
 							</span>
-						</div>
-					</Card.Root>
+						{/snippet}
+					</ListRow>
 					{#each roles as role (role.id)}
-						<Card.Root as="li" size="row" class="relative flex flex-wrap items-center gap-3">
-							<div class="flex min-w-0 flex-1 flex-col gap-1">
-								<button
-									type="button"
-									class="truncate text-left font-medium after:absolute after:inset-0 hover:underline"
-									onclick={() => (editing = role)}
-								>
-									{role.name}
-								</button>
+						<ListRow name={role.name} onclick={() => (editing = role)}>
+							{#snippet lines()}
 								<span class="text-sm break-words text-muted-foreground">
 									{roleSummary(role.rights)} · {membersCount(role.members.length)}
 								</span>
-							</div>
-							<EditButton
-								class="relative z-10"
-								label={m.role_edit_named({ name: role.name })}
-								onclick={() => (editing = role)}
-							/>
-						</Card.Root>
+							{/snippet}
+							{#snippet controls()}
+								<EditButton
+									label={m.role_edit_named({ name: role.name })}
+									onclick={() => (editing = role)}
+								/>
+							{/snippet}
+						</ListRow>
 					{/each}
 				</ul>
 				<p class="text-sm text-muted-foreground">{m.roles_without()}</p>
@@ -245,24 +241,18 @@
 		{:else}
 			<ul class="flex flex-col gap-2">
 				{#each kept as user (user.id)}
-					<!-- The name opens the account's editor and takes the whole row; the pencil stands
-				above it (web/DESIGN.md, "Lists"). -->
-					<Card.Root as="li" size="row" class="relative flex flex-wrap items-center gap-3">
-						<div class="flex min-w-0 flex-1 flex-col gap-1">
-							<span class="flex flex-wrap items-center gap-2">
-								<button
-									bind:this={names[user.id]}
-									type="button"
-									class="truncate text-left font-medium after:absolute after:inset-0 hover:underline"
-									onclick={() => (managing = user.id)}
-								>
-									{userLabel(user)}
-								</button>
-								<Badge variant={user.active ? 'green' : 'muted'}>
-									{#if user.active}<Check aria-hidden="true" />{/if}
-									{user.active ? m.user_active() : m.user_inactive()}
-								</Badge>
-							</span>
+					<ListRow
+						name={userLabel(user)}
+						bind:opener={names[user.id]}
+						onclick={() => (managing = user.id)}
+					>
+						{#snippet badges()}
+							<Badge variant={user.active ? 'green' : 'muted'}>
+								{#if user.active}<Check aria-hidden="true" />{/if}
+								{user.active ? m.user_active() : m.user_inactive()}
+							</Badge>
+						{/snippet}
+						{#snippet lines()}
 							<!-- Wraps rather than cuts: on a phone the role and the date stay. -->
 							<span class="text-sm break-words text-muted-foreground">
 								{[
@@ -273,13 +263,14 @@
 									.filter(Boolean)
 									.join(' · ')}
 							</span>
-						</div>
-						<EditButton
-							class="relative z-10"
-							label={m.user_manage_named({ name: userLabel(user) })}
-							onclick={() => (managing = user.id)}
-						/>
-					</Card.Root>
+						{/snippet}
+						{#snippet controls()}
+							<EditButton
+								label={m.user_manage_named({ name: userLabel(user) })}
+								onclick={() => (managing = user.id)}
+							/>
+						{/snippet}
+					</ListRow>
 				{/each}
 			</ul>
 			{#if deleted.length > 0}
@@ -294,14 +285,11 @@
 					<ul class="flex flex-col gap-2 pt-2">
 						{#each deleted as user (user.id)}
 							<!-- No editor: restoring is all there is to do. -->
-							<Card.Root as="li" size="row" class="flex flex-wrap items-center gap-3 bg-surface">
-								<div class="flex min-w-0 flex-1 flex-col gap-1">
-									<span class="flex flex-wrap items-center gap-2">
-										<span class="truncate font-medium">{plainName(user)}</span>
-										<Badge variant="muted">
-											{m.user_deleted_badge()}
-										</Badge>
-									</span>
+							<ListRow name={plainName(user)} class="bg-surface">
+								{#snippet badges()}
+									<Badge variant="muted">{m.user_deleted_badge()}</Badge>
+								{/snippet}
+								{#snippet lines()}
 									<!-- Wraps rather than cuts: on a phone the role and the date stay. -->
 									<span class="text-sm break-words text-muted-foreground">
 										{[
@@ -314,19 +302,21 @@
 											.filter(Boolean)
 											.join(' · ')}
 									</span>
-								</div>
-								<!-- On a phone only the icon, its name for a screen reader (as in the trash). -->
-								<Button
-									variant="outline"
-									size="sm-phone-icon"
-									class="shrink-0"
-									aria-label={m.user_restore_named({ name: plainName(user) })}
-									onclick={() => askRestore(user)}
-								>
-									<RotateCcw aria-hidden="true" />
-									<span class="max-sm:sr-only">{m.user_restore()}</span>
-								</Button>
-							</Card.Root>
+								{/snippet}
+								{#snippet controls()}
+									<!-- On a phone only the icon, its name for a screen reader (as in the trash). -->
+									<Button
+										variant="outline"
+										size="sm-phone-icon"
+										class="shrink-0"
+										aria-label={m.user_restore_named({ name: plainName(user) })}
+										onclick={() => askRestore(user)}
+									>
+										<RotateCcw aria-hidden="true" />
+										<span class="max-sm:sr-only">{m.user_restore()}</span>
+									</Button>
+								{/snippet}
+							</ListRow>
 						{/each}
 					</ul>
 				</FoldedGroup>

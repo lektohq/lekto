@@ -1,7 +1,7 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { toast } from 'svelte-sonner';
-import { fakeApi, notFound, problem } from '#lib/testing/api.ts';
+import { fakeApi, notFound, problem, held } from '#lib/testing/api.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { BulkRun, POLL } from './bulk.svelte.ts';
 
@@ -229,28 +229,24 @@ describe('an action on many documents, as the page follows it', () => {
 
 	it('changes nothing after it is stopped, even by a poll that was in flight', async () => {
 		vi.useFakeTimers();
-		let answer: (value: unknown) => void = () => {};
-		const polls: string[] = [];
+		const poll = held();
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
 				'POST /api/v1/documents/bulk': () => operation('queued'),
-				'GET /api/v1/documents/bulk/op-1': (_request, url) => {
-					polls.push(url.pathname);
-					return new Promise((resolve) => (answer = resolve));
-				}
+				'GET /api/v1/documents/bulk/op-1': poll.route
 			})
 		);
 		const ondone = vi.fn();
 		const run = new BulkRun(ondone);
 		await run.start({ ids: ['d1'], query: {} }, { kind: 'confirm' });
 		await vi.advanceTimersByTimeAsync(POLL);
-		expect(polls).toHaveLength(1);
+		expect(poll.asked).toBe(1);
 		// The page is left while the answer is on its way.
 		run.stop();
-		answer(operation('done', 1));
+		poll.answer(operation('done', 1));
 		await vi.advanceTimersByTimeAsync(POLL * 3);
-		expect(polls).toHaveLength(1);
+		expect(poll.asked).toBe(1);
 		expect(run.operation?.status).toBe('queued');
 		expect(ondone).not.toHaveBeenCalled();
 	});

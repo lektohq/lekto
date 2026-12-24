@@ -1,13 +1,12 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-document.md`.
 	import { untrack } from 'svelte';
-	import { api } from '#lib/api/client.ts';
-	import { unwrap } from '#lib/api/call.ts';
 	import FormDialog from '#lib/components/FormDialog.svelte';
 	import SearchField from '#lib/components/SearchField.svelte';
 	import { Choice } from '#lib/components/ui/choice/index.ts';
-	import { searchTyped } from '#lib/document-search.ts';
+	import { newestDocuments, searchTyped } from '#lib/document-search.ts';
 	import { formatDate, formatNumber } from '#lib/i18n.ts';
+	import { latest } from '#lib/latest.ts';
 	import { mergeBlock, type Candidate } from '#lib/merge.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { session } from '#lib/session.svelte.ts';
@@ -33,6 +32,7 @@
 	let found = $state<Candidate[] | null>(null);
 	let picked = $state<string | null>(null);
 
+	const begin = latest();
 	let shown = false;
 	$effect(() => {
 		if (open && !shown) untrack(start);
@@ -43,10 +43,12 @@
 		query = '';
 		found = null;
 		picked = null;
-		void unwrap(api.GET('/api/v1/documents', { params: { query: { limit: 50 } } })).then(
-			(page) => (recent = page.items),
-			() => (recent = [])
-		);
+		const current = begin();
+		void newestDocuments()
+			.catch(() => [])
+			.then((documents) => {
+				if (current()) recent = documents;
+			});
 	}
 
 	$effect(() =>

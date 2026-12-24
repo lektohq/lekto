@@ -3,18 +3,15 @@
  * running, or muted). A lane is never told by colour alone: the icon and the label carry it.
  */
 import Circle from '@lucide/svelte/icons/circle';
-import CircleCheck from '@lucide/svelte/icons/circle-check';
 import CircleDashed from '@lucide/svelte/icons/circle-dashed';
 import Hourglass from '@lucide/svelte/icons/hourglass';
 import LoaderCircle from '@lucide/svelte/icons/loader-circle';
-import OctagonX from '@lucide/svelte/icons/octagon-x';
-import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point';
 import type { Snippet } from 'svelte';
 import { formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { Node, NodeState } from '#lib/pipeline.ts';
 import type { Phase, Step } from '#lib/steps.ts';
-import type { Tone as UiTone } from '#lib/tones.ts';
+import { TONE_ICONS, type Tone as UiTone } from '#lib/tones.ts';
 
 /** The tones a step can have, of the UI's (`tones.ts`, which draws them). */
 export type Tone = Extract<UiTone, 'green' | 'yellow' | 'red' | 'running' | 'muted'>;
@@ -54,10 +51,10 @@ export function stepLook(state: NodeState | null): Look {
 	if (state.status === 'waiting')
 		return { icon: Circle, label: m.node_status_waiting(), tone: 'muted', spin: false };
 	if (state.outcome === 'failed')
-		return { icon: OctagonX, label: m.outcome_failed(), tone: 'red', spin: false };
+		return { icon: TONE_ICONS.red, label: m.outcome_failed(), tone: 'red', spin: false };
 	if (state.outcome === 'uncertain')
-		return { icon: TriangleAlert, label: m.outcome_uncertain(), tone: 'yellow', spin: false };
-	return { icon: CircleCheck, label: m.outcome_ok(), tone: 'green', spin: false };
+		return { icon: TONE_ICONS.yellow, label: m.outcome_uncertain(), tone: 'yellow', spin: false };
+	return { icon: TONE_ICONS.green, label: m.outcome_ok(), tone: 'green', spin: false };
 }
 
 /** A node that waits for the answers to its tasks: running externally, with the minutes left

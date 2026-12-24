@@ -6,12 +6,11 @@ import { NODE_LABELS } from '#lib/node-labels.ts';
 import type { components } from '#lib/api/schema.ts';
 import { desktop, wideDesktop } from '#lib/desktop.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
-import type { GraphNode } from '#lib/pipeline.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import DocumentProcessing from './DocumentProcessing.svelte';
 import { fakeApi } from '#lib/testing/api.ts';
-import { documentOf, filesOf } from '#lib/testing/documents.ts';
-import { logEntry } from '#lib/testing/pipeline.ts';
+import { documentOf, filesOf, processingOf } from '#lib/testing/documents.ts';
+import { graphOf, logEntry, confirmedEntry } from '#lib/testing/pipeline.ts';
 
 type Document = components['schemas']['DocumentDetails'];
 
@@ -25,15 +24,15 @@ vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
 let fetchMock: ReturnType<typeof fakeApi>;
 
-const graph: GraphNode[] = [
-	{ node: 'receive', requires: [], waits_for: [] },
-	{ node: 'ocr', requires: ['receive'], waits_for: [] },
-	{ node: 'pages', requires: ['receive'], waits_for: [] },
-	{ node: 'signal_llm', requires: ['ocr'], waits_for: [] },
-	{ node: 'signal_neighbours', requires: ['ocr'], waits_for: [] },
-	{ node: 'judge', requires: ['signal_llm', 'signal_neighbours'], waits_for: [] },
-	{ node: 'file', requires: ['judge'], waits_for: [] }
-];
+const graph = graphOf({
+	receive: [],
+	ocr: ['receive'],
+	pages: ['receive'],
+	signal_llm: ['ocr'],
+	signal_neighbours: ['ocr'],
+	judge: ['signal_llm', 'signal_neighbours'],
+	file: ['judge']
+});
 
 type NodeState = Document['processing']['nodes'][number];
 
@@ -56,7 +55,7 @@ function documentAt(
 	status: Document['processing']['status'],
 	nodes: Document['processing']['nodes']
 ): Document {
-	return documentOf({ space_id: 's-mine', processing: { status, run, vision: false, nodes } });
+	return documentOf({ space_id: 's-mine', processing: processingOf({ status, run, nodes }) });
 }
 
 /** The details of the step open beside the cards, once they are there. */
@@ -419,8 +418,7 @@ describe('DocumentProcessing', () => {
 			output: { values: {}, empty: {} }
 		});
 		serve([proposed, judged, read, computed], { signal_llm: [exchange] });
-		const fields: GraphNode = { node: 'fields', requires: ['judge'], waits_for: [] };
-		const { container } = show({ graph: [...graph, fields] });
+		const { container } = show({ graph: [...graph, ...graphOf({ fields: ['judge'] })] });
 		await userEvent.click(card(container, 'fields'));
 		const panel = await details(container);
 		// The fields the model read have their prompt; what Lekto computed beside them has none.
@@ -438,7 +436,6 @@ describe('DocumentProcessing', () => {
 			output: { values: {}, empty: {} }
 		});
 		serve([proposed, { ...judged, outcome: 'ok', reason: null }, read, computed]);
-		const fields: GraphNode = { node: 'fields', requires: ['judge'], waits_for: [] };
 		const filed = documentAt(1, 'completed', [
 			...(['receive', 'ocr', 'pages', 'signal_llm', 'signal_neighbours', 'judge'] as const).map(
 				(node) => state(node, 'ok')
@@ -446,7 +443,10 @@ describe('DocumentProcessing', () => {
 			state('fields', 'ok'),
 			state('file', 'ok')
 		]);
-		const { container } = show({ document: filed, graph: [...graph, fields] });
+		const { container } = show({
+			document: filed,
+			graph: [...graph, ...graphOf({ fields: ['judge'] })]
+		});
 		await userEvent.click(card(container, 'fields'));
 		const panel = await details(container);
 		const said = await within(panel).findByText(m.processing_overruled_settled());
@@ -455,20 +455,11 @@ describe('DocumentProcessing', () => {
 	});
 
 	it('tells a step a person confirmed as it was', async () => {
-		const confirmed = {
-			...judged,
-			run: 2,
-			outcome: 'ok',
-			reason: null,
-			model_version: 'person',
-			output: {
-				confirmed_by: 'u-john',
-				outcome_before: 'uncertain',
-				accepted: [],
-				entered: ['contact'],
-				kept: []
-			}
-		};
+		const confirmed = confirmedEntry('judge', 2, 'uncertain', 'u-john', {
+			accepted: [],
+			entered: ['contact'],
+			kept: []
+		});
 		serve([proposed, judged, confirmed]);
 		const current = finishedRun();
 		current.contact_id = 'c-musterverein';

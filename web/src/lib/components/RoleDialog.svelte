@@ -18,6 +18,8 @@
 		KIND_LABEL,
 		LEVEL_LABEL,
 		LEVELS,
+		OPERATION_LABEL,
+		OPERATION_LINE,
 		ROLE_NAME_MAX,
 		levelOf,
 		withLevel,
@@ -25,7 +27,7 @@
 		type Level,
 		type Role
 	} from '#lib/roles.ts';
-	import { MANAGED_KINDS, type Operation, type Right } from '#lib/token-rights.ts';
+	import { MANAGED_KINDS, OPERATIONS, type Operation, type Right } from '#lib/token-rights.ts';
 
 	// A role: its name, how far it reaches into each kind of master data (nothing, creating,
 	// maintaining), what it gives of the operation, and who has it. One save stores it all;
@@ -139,25 +141,13 @@
 
 		<fieldset class="flex flex-col gap-3">
 			<legend class="mb-3 text-sm font-medium">{m.role_operations()}</legend>
-			<!-- Each names the message of its line, whose length a guard checks
-			     (`tests/design-system.test.ts`). -->
-			<SwitchRow
-				label={m.role_op_intake()}
-				line={m.role_op_intake_line()}
-				bind:checked={() => gives('manage:intake'), (on) => give('manage:intake', on)}
-			/>
-			<SwitchRow
-				label={m.role_op_system()}
-				line={m.role_op_system_line()}
-				bind:checked={() => gives('manage:system'), (on) => give('manage:system', on)}
-			/>
-			<SwitchRow
-				label={m.role_op_private_webhooks()}
-				line={m.role_op_private_webhooks_line()}
-				bind:checked={
-					() => gives('manage:private_webhooks'), (on) => give('manage:private_webhooks', on)
-				}
-			/>
+			{#each OPERATIONS as operation (operation)}
+				<SwitchRow
+					label={OPERATION_LABEL[operation]()}
+					line={OPERATION_LINE[operation]()}
+					bind:checked={() => gives(operation), (on) => give(operation, on)}
+				/>
+			{/each}
 		</fieldset>
 
 		<div class="flex flex-col gap-2">
@@ -179,7 +169,7 @@
 			{/if}
 		</div>
 
-		<Alert.Root role="note">
+		<Alert.Root>
 			<Lock aria-hidden="true" />
 			<Alert.Description>{m.role_admins_only()}</Alert.Description>
 		</Alert.Root>

@@ -18,12 +18,15 @@ export class RuleForm {
 	general = $state<string | null>(null);
 	/** What the problem at `date` is about, as it arose (not as the date is now). */
 	dateFault = $state<DateFault>('field');
+	/** The kind of what the API did not find (`user`), at the blocks that name it. */
+	missing = $state<string | null>(null);
 	/** While a save is on its way. */
 	busy = $state(false);
 
 	/** Whether the form holds: `problems` in words, by key; any are shown. */
 	show(problems: Record<string, string>): boolean {
 		this.errors = problems;
+		this.missing = null;
 		this.general = Object.keys(problems).length > 0 ? m.rule_form_invalid() : null;
 		return this.general === null;
 	}
@@ -58,9 +61,10 @@ export class RuleForm {
 			toast.success(m.rule_saved());
 			return saved;
 		} catch (error) {
-			const { byKey, general, dateFault } = placed(error);
+			const { byKey, general, dateFault, missing } = placed(error);
 			this.errors = byKey;
 			this.dateFault = dateFault ?? 'field';
+			this.missing = missing ?? null;
 			this.general = general ?? (Object.keys(byKey).length > 0 ? m.rule_form_invalid() : null);
 			return null;
 		} finally {

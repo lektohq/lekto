@@ -9,6 +9,7 @@ import WebhookForm from './WebhookForm.svelte';
 import { fakeApi, json, recording, type Routes, type Sent } from '#lib/testing/api.ts';
 import { leave } from '#lib/testing/leaving.ts';
 import { webhookOf } from '#lib/testing/system.ts';
+import { WEBHOOK_LIMITS } from '#lib/webhooks.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/leaving.ts'));
 
@@ -174,7 +175,7 @@ describe('WebhookForm', () => {
 		render(WebhookForm, { webhook: stored, cancelHref: '/ui/webhooks/hook', ondone: () => {} });
 		const field = await screen.findByLabelText(m.webhook_open_tasks());
 		await userEvent.clear(field);
-		await userEvent.type(field, '65');
+		await userEvent.type(field, String(WEBHOOK_LIMITS.openTasks.max + 1));
 		expect(field.getAttribute('aria-invalid')).toBe('true');
 		const save = screen.getByRole('button', { name: m.save() });
 		await userEvent.click(save);

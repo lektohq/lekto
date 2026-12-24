@@ -1,10 +1,8 @@
 """Identifiers: UUIDv7 (time-ordered), one distinct type per entity."""
 
-import os
 import re
-import time
 from typing import NewType
-from uuid import UUID
+from uuid import UUID, uuid7
 
 UserId = NewType("UserId", UUID)
 SpaceId = NewType("SpaceId", UUID)
@@ -37,9 +35,6 @@ PushDeviceId = NewType("PushDeviceId", UUID)
 RoleId = NewType("RoleId", UUID)
 ProposalId = NewType("ProposalId", UUID)
 
-_TIMESTAMP_BITS = 48
-_RANDOM_BITS = 80
-
 SHORT_ID = 8
 """Characters of a short id: the end of the id, its random bits
 (`.knowledge/decisions/2026-11-01-mcp.md`, decision 8)."""
@@ -64,13 +59,8 @@ def ends_with(id: UUID, references: frozenset[str]) -> bool:
 
 
 def new_id() -> UUID:
-    """A new UUIDv7 (RFC 9562): Unix time in milliseconds, then random bits.
+    """A new UUIDv7 (RFC 9562): Unix time in milliseconds, a counter, then random bits.
 
-    IDs sort by creation time to the millisecond; within a millisecond the order is random.
+    The IDs of one process sort by creation, those of several to the millisecond.
     """
-    milliseconds = time.time_ns() // 1_000_000 & ((1 << _TIMESTAMP_BITS) - 1)
-    random = int.from_bytes(os.urandom(_RANDOM_BITS // 8))
-    value = milliseconds << _RANDOM_BITS | random
-    value = value & ~(0xF << 76) | 0x7 << 76  # version 7
-    value = value & ~(0x3 << 62) | 0x2 << 62  # variant RFC 9562
-    return UUID(int=value)
+    return uuid7()

@@ -21,6 +21,7 @@ import io
 
 from PIL import BmpImagePlugin, Image, ImageOps
 
+from lekto.adapters.outbound.imaging import decoders
 from lekto.core.domain import media_types
 from lekto.core.domain.errors import ImageError, UnsupportedMediaTypeError
 from lekto.core.domain.reasons import ReasonCode, because
@@ -28,8 +29,7 @@ from lekto.core.ports.images import LOGO_SIZE, MAX_ICON_ENTRIES, MAX_PIXELS, Ima
 
 MAX_JPEG_SCANS = 64
 """Scans of a progressive JPEG at most."""
-_FORMATS = ("PNG", "JPEG", "WEBP", "ICO")
-_PNG = b"\x89PNG\r\n\x1a\n"
+_FORMATS = decoders(media_types.LOGO_IMAGES)
 
 _QUALITY = 90
 
@@ -91,8 +91,8 @@ class PillowImageNormaliser(ImageNormaliser):
             if size < 24 or offset + size > len(data):
                 raise ImageError("the image cannot be read")
             picture = io.BytesIO(data[offset : offset + size])
-            if data.startswith(_PNG, offset):
-                with Image.open(picture, formats=["PNG"]) as frame:
+            if media_types.detect_image(data[offset : offset + 12]) == media_types.PNG:
+                with Image.open(picture, formats=decoders([media_types.PNG])) as frame:
                     width, height = frame.size
             else:  # a bitmap's height counts its mask too
                 with BmpImagePlugin.DibImageFile(picture) as frame:

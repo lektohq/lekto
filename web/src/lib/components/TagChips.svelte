@@ -1,7 +1,7 @@
 <script lang="ts">
 	import TagChip from '#lib/components/TagChip.svelte';
 	import type { Lookup } from '#lib/masterdata.svelte.ts';
-	import { shownChips } from '#lib/tags.ts';
+	import { documentChips } from '#lib/tags.ts';
 	import { cn } from '#lib/utils.ts';
 
 	// The shown topic and tags of a document, each by its own name with the path as tooltip
@@ -21,15 +21,11 @@
 		class?: string;
 	} = $props();
 
-	const tags = $derived(lookup ? shownChips(lookup.tags, document.tag_ids) : []);
-	const topics = $derived(
-		lookup && document.topic_id ? shownChips(lookup.tags, [document.topic_id]) : []
-	);
+	const chips = $derived(lookup ? documentChips(lookup.tags, document) : []);
 </script>
 
-{#if tags.length > 0 || topics.length > 0}
+{#if chips.length > 0}
 	<span class={cn('flex min-w-0 flex-wrap gap-1', className)}>
-		{#each topics as tag (tag.id)}<TagChip {tag} topic {interactive} {size} />{/each}
-		{#each tags as tag (tag.id)}<TagChip {tag} {interactive} {size} />{/each}
+		{#each chips as { tag, look } (tag.id)}<TagChip {tag} {look} {interactive} {size} />{/each}
 	</span>
 {/if}

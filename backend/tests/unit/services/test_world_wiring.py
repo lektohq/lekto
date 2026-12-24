@@ -10,14 +10,16 @@ from pathlib import Path
 from types import FunctionType, MethodType
 from typing import Any
 
+from lekto.adapters.inbound.services import Services
 from lekto.adapters.outbound.memory import FakeOidcProvider, ManualClock
-from lekto.composition.container import Services, build_memory_container, build_services
+from lekto.composition.container import build_memory_container, build_services
 from lekto.core.domain.pipeline import NODES, Node
 from tests import builders, service_suite
 from tests.unit.services import rules_support, support
 from tests.unit.services.support import World
 
-EXECUTORS = "PipelineService._executors"
+EXECUTORS = "AsideJobs._executors"
+"""The executors of the pipeline, met first in its jobs beside processing."""
 REPLACED = {
     EXECUTORS: "a node no test names does nothing and passes; `keep` leaves the container's",
 }

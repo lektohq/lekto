@@ -12,6 +12,7 @@ function looked(splitOff: string[]): Separation {
 		sheets: [3],
 		separators: ['PATCH T'],
 		codes: [],
+		parts: 2,
 		version: 2,
 		splitOff
 	};

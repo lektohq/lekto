@@ -13,6 +13,7 @@ from lekto.core.domain.documents import Document
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.labels import LabelCheck, LabelOutcome, grid_layout
 from lekto.core.domain.pipeline import Node, Outcome
+from lekto.core.domain.reasons import ReasonCode
 from lekto.core.services.classification import nodes
 from lekto.core.services.objects import structure_key
 from lekto.core.services.pipeline import MetadataResult
@@ -26,6 +27,7 @@ from tests.unit.services.classification_support import (
     judge,
     model,
     proposal,
+    read_fields,
     record,
     seed,
 )
@@ -63,8 +65,7 @@ async def read(
     world: World, answer: JsonObject, structure: object = None, seeded: Seeded | None = None
 ) -> tuple[Seeded, MetadataResult]:
     seeded, document = await invoice(world, structure, seeded)
-    result = await fields_step(world, model(answer)).run(document)
-    assert isinstance(result, MetadataResult)
+    result = await read_fields(world, document, answer)
     return seeded, result
 
 
@@ -102,7 +103,7 @@ async def test_a_value_apart_from_its_label_is_only_suggested(world: World) -> N
     assert amount.label == LabelCheck("Arbeitspreis", LabelOutcome.APART)
     assert (amount.outcome, amount.value, amount.confidence) == (Outcome.UNCERTAIN, None, 0)
     assert amount.suggestion == {"amount": "84.20", "currency": "EUR"}
-    assert [reason.code.value for reason in amount.reasons] == ["label_apart"]
+    assert [reason.code for reason in amount.reasons] == [ReasonCode.LABEL_APART]
     assert amount.reasons[0].params["label"] == "Arbeitspreis"
     assert seeded.fields["Rechnungsbetrag"].id not in result.changes.fields
     others = [check for key, check in checks.items() if check is not amount]
@@ -145,8 +146,7 @@ async def test_without_the_words_of_the_parsed_text_nothing_is_found(world: Worl
     )
     _, document = await invoice(world, seeded=seeded)
     await world.object_store.delete(structure_key(document.id))
-    again = await fields_step(world, model(labelled())).run(document)
-    assert isinstance(again, MetadataResult)
+    again = await read_fields(world, document, labelled())
     assert label(seeded, again, "Fällig am") == LabelCheck("Zahlbar bis", LabelOutcome.UNKNOWN)
     assert again.result.outcome is Outcome.OK
 
@@ -154,8 +154,7 @@ async def test_without_the_words_of_the_parsed_text_nothing_is_found(world: Worl
 async def test_an_unreadable_structure_is_skipped(world: World) -> None:
     seeded, document = await invoice(world)
     await world.object_store.put(structure_key(document.id), b"{", content_type="application/json")
-    result = await fields_step(world, model(labelled())).run(document)
-    assert isinstance(result, MetadataResult)
+    result = await read_fields(world, document, labelled())
     assert label(seeded, result, "Rechnungsbetrag") == LabelCheck(
         "Gesamtbetrag", LabelOutcome.UNKNOWN
     )
@@ -175,8 +174,7 @@ async def test_a_failing_label_check_does_not_fail_the_node(
         return await get(key)
 
     monkeypatch.setattr(world.object_store, "get", failing)
-    result = await fields_step(world, model(labelled())).run(document)
-    assert isinstance(result, MetadataResult)
+    result = await read_fields(world, document, labelled())
     assert result.result.outcome is Outcome.OK
     assert label(seeded, result, "Rechnungsbetrag") == LabelCheck(
         "Gesamtbetrag", LabelOutcome.UNKNOWN
@@ -188,8 +186,7 @@ async def test_a_failing_label_check_does_not_fail_the_node(
 
     monkeypatch.setattr(nodes, "check_label", broken)
     _, document = await invoice(world, seeded=seeded)
-    result = await fields_step(world, model(labelled())).run(document)
-    assert isinstance(result, MetadataResult)
+    result = await read_fields(world, document, labelled())
     assert result.result.outcome is Outcome.OK
     assert label(seeded, result, "Rechnungsbetrag") is None
 
@@ -220,10 +217,10 @@ async def test_the_labels_of_the_model_s_proposal_are_taken_over(world: World) -
 
 async def test_a_value_only_suggested_keeps_its_suggestion_and_reasons_apart_from_its_label(
     world: World,
+    seeded: Seeded,
 ) -> None:
     """Only a value that passed every other check is turned into a suggestion by its label: one
     already only suggested keeps what it suggests and why, its label apart or beside."""
-    seeded = await seed(world)
     found: dict[str, FieldCheck] = {}
     for given in ("Gesamtbetrag", "Arbeitspreis"):  # beside, the line above
         answer: Any = labelled()
@@ -241,5 +238,5 @@ async def test_a_value_only_suggested_keeps_its_suggestion_and_reasons_apart_fro
     assert (apart.ok, apart.value) == (False, None)
     assert apart.suggestion == beside.suggestion == {"amount": "84.20", "currency": "EUR"}
     assert apart.reasons == beside.reasons
-    assert "label_apart" not in [reason.code.value for reason in apart.reasons]
+    assert ReasonCode.LABEL_APART not in [reason.code for reason in apart.reasons]
     assert replace(apart, label=None) == replace(beside, label=None)
