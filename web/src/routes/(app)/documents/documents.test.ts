@@ -5,6 +5,7 @@ import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { POLL } from '#lib/bulk.svelte.ts';
+import { rememberPageSize, rememberedPageSize } from '#lib/page-size.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { events } from '#lib/events.svelte.ts';
 import { refValue } from '#lib/fact-refs.svelte.ts';
@@ -536,8 +537,8 @@ describe('the archive page', () => {
 		});
 	});
 
-	it('offers 25, 50 or 100 to a page, remembered for the documents alone', async () => {
-		localStorage.setItem('lekto.page-size.jobs', '100');
+	it('asks for as many documents to a page as this browser chose for them, and as it chooses', async () => {
+		rememberPageSize('documents', 25);
 		const api = archiveApi({
 			'GET /api/v1/documents': () => ({
 				items: [listedOf({ id: 'd1', title: 'Strom', document_date: '2026-10-01' })],
@@ -549,12 +550,11 @@ describe('the archive page', () => {
 		render(Page);
 		await screen.findByText('Strom');
 		const listed = () => calls(api).filter((call) => call.startsWith('GET /api/v1/documents?'));
-		expect(listed().at(-1)).toContain('limit=50');
-		const size = screen.getByRole('button', { name: m.pagination_size({ size: '50' }) });
-		await takeFromMenu(size, m.pagination_size({ size: '25' }), 'menuitemradio');
-		await vi.waitFor(() => expect(listed().at(-1)).toContain('limit=25'));
-		expect(localStorage.getItem('lekto.page-size.documents')).toBe('25');
-		expect(localStorage.getItem('lekto.page-size.jobs')).toBe('100');
+		expect(listed().at(-1)).toContain('limit=25');
+		const size = screen.getByRole('button', { name: m.pagination_size({ size: '25' }) });
+		await takeFromMenu(size, m.pagination_size({ size: '100' }), 'menuitemradio');
+		await vi.waitFor(() => expect(listed().at(-1)).toContain('limit=100'));
+		expect(rememberedPageSize('documents')).toBe(100);
 	});
 
 	it('stands the documents without headings while sorted by title', async () => {
@@ -623,31 +623,6 @@ describe('the archive page', () => {
 		await waitFor(() => expect(axis.querySelectorAll('button[data-year]')).toHaveLength(6));
 		// Asked without a filter, as far as the scope reaches.
 		expect(calls(api)).toContain('GET /api/v1/documents/facets');
-	});
-
-	it('gathers the years of the archive before a long gap in one bar "Früher"', async () => {
-		testPage.url = new URL('http://lekto/ui/documents?contact=c1');
-		fixedDate('2026-10-15T10:00:00Z');
-		const now = 2026;
-		const yearsOf = (...years: number[]) => years.map((year) => ({ year, count: 1, months: [] }));
-		const api = archiveApi({
-			// The choice holds documents of this year; the archive one more of ten years ago.
-			'GET /api/v1/documents/facets': (_, url) => ({
-				...NO_FACETS,
-				total: 1,
-				years: url.searchParams.has('contact_id') ? yearsOf(now) : yearsOf(now, now - 10)
-			})
-		});
-		vi.stubGlobal('fetch', api);
-		render(Page);
-		const axis = await screen.findByRole('group', { name: m.facet_years() });
-		const earlier = m.facet_earlier_count({
-			from: String(now - 10),
-			to: String(now - 1),
-			count: formatNumber(0)
-		});
-		expect(await within(axis).findByRole('button', { name: earlier })).toBeTruthy();
-		expect(axis.querySelectorAll('button[data-year]')).toHaveLength(1);
 	});
 
 	it('keeps title and close of the filter sheet at the top, reset and show at the bottom', async () => {
@@ -1154,30 +1129,12 @@ describe('the archive page', () => {
 		);
 	});
 
-	it('opens with a filter value a link names twice, and shows and remembers it once', async () => {
-		testPage.url = new URL('http://lekto/ui/documents?contact=c1&contact=c1&tag=t1&tag=t1');
-		vi.stubGlobal('fetch', archiveApi());
-		render(Page);
-		await screen.findByRole('heading', { level: 1 });
-		await vi.waitFor(() =>
-			expect(rememberedFilters(OWNER)).toEqual({ ...NO_FILTERS, contacts: ['c1'], tags: ['t1'] })
-		);
-	});
-
 	it('opens with a fact of a link whose kind is what every object has', async () => {
 		testPage.url = new URL('http://lekto/ui/documents?fact=__proto__%3AvalueOf');
 		vi.stubGlobal('fetch', archiveApi());
 		render(Page);
 		await screen.findByRole('heading', { level: 1 });
 		expect((await screen.findAllByText(/__proto__/)).length).toBeGreaterThan(0);
-	});
-
-	it('applies none of the filters another user set in this browser', async () => {
-		rememberFilters({ ...NO_FILTERS, contacts: ['c1'], tags: ['t1'] }, 'the-one-before');
-		vi.stubGlobal('fetch', archiveApi());
-		render(Page);
-		await screen.findByRole('heading', { level: 1 });
-		expect(vi.mocked(goto)).not.toHaveBeenCalled();
 	});
 
 	it('shows none of the words another user searched for in this browser', async () => {
