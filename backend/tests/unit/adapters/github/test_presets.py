@@ -11,6 +11,7 @@ from lekto.adapters.outbound.github.presets import MAX_ARCHIVE_BYTES, URL, GitHu
 from lekto.core.domain.presets import PresetFile
 from lekto.core.ports.preset_source import PresetSource, PresetSourceError
 from tests.contracts.preset_source import FILES, PresetSourceContract
+from tests.http_stubs import answering, unreachable
 
 TOP = "lekto-presets-main"
 
@@ -29,15 +30,12 @@ def _archive(files: list[PresetFile]) -> bytes:
     return buffer.getvalue()
 
 
-def _answering(
-    status: int, body: bytes, seen: list[httpx2.Request] | None = None
-) -> GitHubPresetSource:
-    def handle(request: httpx2.Request) -> httpx2.Response:
-        if seen is not None:
-            seen.append(request)
-        return httpx2.Response(status, content=body)
+def source(transport: httpx2.AsyncBaseTransport) -> GitHubPresetSource:
+    return GitHubPresetSource(user_agent="Lekto/0.24.0", transport=transport)
 
-    return GitHubPresetSource(user_agent="Lekto/0.24.0", transport=httpx2.MockTransport(handle))
+
+def _answering(status: int, body: bytes) -> GitHubPresetSource:
+    return source(answering(status, content=body))
 
 
 class TestGitHubPresetSource(PresetSourceContract):
@@ -50,7 +48,7 @@ class TestGitHubPresetSource(PresetSourceContract):
 
 async def test_asks_for_the_archive_of_main_with_the_user_agent_only() -> None:
     seen: list[httpx2.Request] = []
-    await _answering(200, _archive(FILES), seen).files()
+    await source(answering(seen=seen, content=_archive(FILES))).files()
     [request] = seen
     assert str(request.url) == URL
     assert request.headers["User-Agent"] == "Lekto/0.24.0"
@@ -99,15 +97,11 @@ async def test_too_many_entries_are_refused(monkeypatch: pytest.MonkeyPatch) -> 
         await _answering(200, _archive(FILES)).files()
 
 
-async def test_a_redirect_is_not_followed() -> None:
+async def test_a_redirect_is_no_answer() -> None:
     with pytest.raises(PresetSourceError, match="302"):
         await _answering(302, b"").files()
 
 
-async def test_no_network_is_a_preset_source_error() -> None:
-    def handle(request: httpx2.Request) -> httpx2.Response:
-        raise httpx2.ConnectError("unreachable", request=request)
-
-    source = GitHubPresetSource(user_agent="Lekto/0.24.0", transport=httpx2.MockTransport(handle))
-    with pytest.raises(PresetSourceError):
-        await source.files()
+async def test_no_network_is_an_error() -> None:
+    with pytest.raises(PresetSourceError, match="cannot connect"):
+        await source(unreachable()).files()

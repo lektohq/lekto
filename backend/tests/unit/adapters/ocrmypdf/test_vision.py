@@ -45,6 +45,7 @@ from lekto.core.domain.exchanges import answer_json, retry_note
 from lekto.core.domain.locations import Box
 from lekto.core.domain.reading import ReadWord
 from lekto.core.ports.llm import MODEL_IMAGE_PIXELS
+from tests.http_stubs import answering_in_turn, unreachable
 
 SETTINGS = VisionSettings(
     base_url="https://vlm.example/v1",
@@ -250,10 +251,8 @@ def test_anthropic_s_effort_goes_where_it_is_set(page: Path) -> None:
 
 
 def test_an_answer_of_anthropic_s_api_cut_off_is_asked_for_once_more(page: Path) -> None:
-    answers = iter(
-        [messages_answer('{"lines": [{"text": "Rech', stop="max_tokens"), messages_answer([])]
-    )
-    record = read_page(page, ANTHROPIC, 1, transport=httpx2.MockTransport(lambda _: next(answers)))
+    answers = [messages_answer('{"lines": [{"text": "Rech', stop="max_tokens"), messages_answer([])]
+    record = read_page(page, ANTHROPIC, 1, transport=answering_in_turn(answers))
     assert record.lines == ()
     _, second = record.calls
     assert retry_note("the answer is not JSON") in second.user
@@ -318,8 +317,8 @@ def test_an_answer_with_words_around_its_json_is_asked_for_once(page: Path) -> N
 
 
 def test_an_answer_that_does_not_fit_is_asked_for_once_more(page: Path) -> None:
-    answers = iter([answer("Sure! The page says: Rechnung"), answer([])])
-    record = read_page(page, SETTINGS, 1, transport=httpx2.MockTransport(lambda _: next(answers)))
+    answers = [answer("Sure! The page says: Rechnung"), answer([])]
+    record = read_page(page, SETTINGS, 1, transport=answering_in_turn(answers))
     assert record.lines == ()
     _, second = record.calls
     assert retry_note("the answer is not JSON") in second.user
@@ -345,11 +344,8 @@ def test_an_endpoint_that_fails(page: Path, response: httpx2.Response, message: 
 
 
 def test_an_endpoint_that_cannot_be_reached(page: Path) -> None:
-    def fail(request: httpx2.Request) -> httpx2.Response:
-        raise httpx2.ConnectError("refused", request=request)
-
     with pytest.raises(VisionError, match=r"cannot reach .* model: cannot connect"):
-        read_page(page, SETTINGS, 1, transport=httpx2.MockTransport(fail))
+        read_page(page, SETTINGS, 1, transport=unreachable())
 
 
 def test_the_configuration_goes_through_the_environment(
