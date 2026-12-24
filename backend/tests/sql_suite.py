@@ -8,6 +8,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`.
 
 import asyncio
 import logging
+import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
@@ -470,8 +471,7 @@ class SqlAdapterSuite(ServicesOverPersistence):
             async with uow_factory() as uow:
                 return await uow.instance.worker_configuration()
 
-        for other in others:
-            assert await kept(other) is None, other
+        assert [other for other in others if await kept(other) is not None] == []
         assert await kept({**view, "time_zone": 1}) is None
         more = await kept({**view, "pid": 7, "settings": [{**setting, "note": "new"}]})
         assert more is not None
@@ -5235,25 +5235,18 @@ class MigrationSuite:
         async with empty_database.reading() as connection:
             assert "NOT NULL" not in await _index_definition(connection, empty_database)
 
-    async def test_resubmission_retention_and_hidden_from_revision_0105(
+    async def test_documents_get_two_days_and_the_state_hidden_from_revision_0105(
         self, empty_database: Database
     ) -> None:
-        """Revision 0105: the resubmission, retention date and state hidden of a document, the
-        retention period of a type and a tag, all null. The downgrade refuses while a rule
-        counts from one of the dates or hides, has a version with one of the new conditions,
-        steps, bases or the trash; then the documents a rule put into the trash are deleted
-        ones, the marks of the two dates, the states of the lenses and the two events of the
-        webhooks and the outbox, the jobs of the retention dates and the subscription that
-        follows the documents to them are gone."""
+        """Revision 0105: the resubmission, the retention date and the state hidden of a
+        document, all null, each with its index; the downgrade drops them."""
         start = await _at(empty_database, "0104")
-        names = ("user", "space", "document", "rule", "lens", "hook")
-        ids = {name: new_id() for name in names}
+        space = new_id()
         await _insert(
             empty_database,
             [
-                (t.users, _user(ids["user"])),
-                (t.spaces, {"id": ids["space"], "name": "A", "name_key": "a"}),
-                (_before("0105", t.documents), {"id": ids["document"], "space_id": ids["space"]}),
+                (t.spaces, {"id": space, "name": "A", "name_key": "a"}),
+                (_before("0105", t.documents), {"id": new_id(), "space_id": space}),
             ],
         )
         await migrate(empty_database, "0105")
@@ -5274,20 +5267,60 @@ class MigrationSuite:
             "ix_documents_retain_until",
             "ix_documents_hidden_at",
         } <= indexes
+        await start.back()
+
+    async def test_the_downgrade_of_revision_0105_refuses_while_a_rule_uses_what_is_new(
+        self, empty_database: Database
+    ) -> None:
+        """A rule that counts from one of the new dates, hides, puts into the trash or asks for
+        the state hidden, in its conditions or in a step, stops the downgrade until it is
+        deleted."""
+        await migrate(empty_database, "0105")
+        hidden = {"field": "hidden", "op": "is", "value": True}
+        refused = {}
+        for name, version in (
+            ("condition", {"conditions": {"all": [hidden]}}),
+            ("nested-condition", {"conditions": {"all": [{"any": [hidden]}]}}),
+            ("step", {"actions": [{"type": "condition", "conditions": {"all": [hidden]}}]}),
+            ("hide", {"actions": [{"type": "hide"}]}),
+            ("trash", {"actions": [{"type": "trash"}]}),
+            ("resubmission", {"date": {"base": "resubmission"}}),
+            ("retention", {"date": {"base": "retention"}}),
+        ):
+            # Each has one new thing and nothing else.
+            rule = new_id()
+            old = {"name": name, "actions": [], "conditions": {"all": []}}
+            await _insert(empty_database, _rule_rows(rule, old | version))
+            refused[name] = await _refusal(empty_database, "0104", "0105")
+            async with empty_database.writing() as connection:
+                await connection.execute(
+                    t.rules.update().where(t.rules.c.id == rule).values(deleted_at=NOW)
+                )
+        assert [
+            name
+            for name, reason in refused.items()
+            if not (reason or "").endswith(f"delete them first: {name}")
+        ] == []
+
+    async def test_the_downgrade_of_revision_0105_leaves_nothing_of_what_is_new(
+        self, empty_database: Database
+    ) -> None:
+        """The documents a rule put into the trash are deleted ones; the marks of the two dates,
+        the states of the lenses, the two events of the webhooks and the outbox, the jobs of the
+        retention dates and the subscription that follows the documents to them are gone."""
+        start = await _at(empty_database, "0104")
+        await migrate(empty_database, "0105")
+        ids = {name: new_id() for name in ("user", "space", "document", "lens", "hook")}
+        documents = t.documents
         await _insert(
             empty_database,
             [
-                (t.rules, {"id": ids["rule"], "scope": "global", "current_version": 1}),
+                (t.users, _user(ids["user"])),
+                (t.spaces, {"id": ids["space"], "name": "A", "name_key": "a"}),
                 (
-                    t.rule_versions,
-                    {
-                        "rule_id": ids["rule"],
-                        "number": 1,
-                        "name": "Abgelaufen",
-                        "conditions": {"all": []},
-                        "actions": [{"type": "hide"}],
-                        "date": {"base": "retention"},
-                    },
+                    documents,
+                    {"id": ids["document"], "space_id": ids["space"], "hidden_at": NOW}
+                    | {"trashed_at": NOW, "trash_reason": "rule"},
                 ),
                 (
                     t.lenses,
@@ -5371,37 +5404,6 @@ class MigrationSuite:
                 for name in ("retention", "index")
             ],
         )
-        async with empty_database.writing() as connection:
-            await connection.execute(
-                documents.update()
-                .where(documents.c.id == ids["document"])
-                .values(trashed_at=NOW, trash_reason="rule", hidden_at=NOW)
-            )
-        with pytest.raises(RuntimeError, match="delete them first: Abgelaufen"):
-            await downgrade(empty_database, "0104")
-        async with empty_database.writing() as connection:
-            await connection.execute(
-                t.rules.update().where(t.rules.c.id == ids["rule"]).values(deleted_at=NOW)
-            )
-        # Each of these has one new thing and nothing else: the downgrade refuses every one.
-        trash = {"type": "trash"}
-        hidden = {"field": "hidden", "op": "is", "value": True}
-        for name, version in (
-            ("conditions", {"conditions": {"all": [{"any": [hidden]}]}}),
-            ("step", {"actions": [{"type": "condition", "conditions": {"all": [hidden]}}]}),
-            ("trash", {"actions": [trash]}),
-            ("base", {"date": {"base": "resubmission"}}),
-            ("hidden-condition", {"conditions": {"all": [hidden]}}),
-        ):
-            rule = new_id()
-            old = {"name": name, "actions": [], "conditions": {"all": []}}
-            await _insert(empty_database, _rule_rows(rule, old | version))
-            with pytest.raises(RuntimeError, match=f"delete them first: {name}$"):
-                await downgrade(empty_database, "0104")
-            async with empty_database.writing() as connection:
-                await connection.execute(
-                    t.rules.update().where(t.rules.c.id == rule).values(deleted_at=NOW)
-                )
         await start.back()
         async with empty_database.reading() as connection:
             (lens,) = (await connection.execute(select(t.lenses.c.filter))).one()
@@ -5564,14 +5566,19 @@ class MigrationSuite:
 
         kept = [await add("confirm", "queued"), await add("hide", "done")]
         gone = [await add("resubmit", "failed"), await add("unhide", "done")]
+        refused = {}
         for status in ("queued", "running"):
             running = await add("hide", status)
-            with pytest.raises(RuntimeError, match=r"1 bulk actions .* wait for them to finish"):
-                await downgrade(empty_database, "0104")
+            refused[status] = await _refusal(empty_database, "0104", "0105")
             async with empty_database.writing() as connection:
                 await connection.execute(
                     t.bulk_operations.delete().where(t.bulk_operations.c.id == running)
                 )
+        assert [
+            status
+            for status, reason in refused.items()
+            if not re.search(r"1 bulk actions .* wait for them to finish", reason or "")
+        ] == []
         async with empty_database.writing() as connection:
             await connection.execute(
                 t.bulk_operations.update()
@@ -6384,11 +6391,12 @@ class MigrationSuite:
                     for table in ("api_tokens", "bulk_operations", "rule_applications")
                 }
             )
-        for (owner, scope), id in scopes.items():
-            held = ADMIN_RIGHTS | ROLE_RIGHTS if owner == admin else frozenset()
-            assert frozenset(TokenRight(item) for item in rights[id]) == scope.rights(held=held), (
-                scope
+        assert {key: {TokenRight(item) for item in rights[id]} for key, id in scopes.items()} == {
+            (owner, scope): scope.rights(
+                held=ADMIN_RIGHTS | ROLE_RIGHTS if owner == admin else frozenset()
             )
+            for owner, scope in scopes
+        }
         assert "scope" not in columns["api_tokens"]
         assert "rights" in columns["bulk_operations"] & columns["rule_applications"]
         await start.back()
@@ -6867,6 +6875,17 @@ async def _at(database: Database, revision: str) -> _Start:
     """Migrate `database` to `revision`."""
     await migrate(database, revision)
     return _Start(database, revision, await _schema_of(database))
+
+
+async def _refusal(database: Database, before: str, after: str) -> str | None:
+    """Why the downgrade from `after` to `before` refuses; None if it went through (then the
+    database is at `after` again, for the next case)."""
+    try:
+        await downgrade(database, before)
+    except RuntimeError as error:
+        return str(error)
+    await migrate(database, after)
+    return None
 
 
 async def _schema_of(database: Database) -> set[tuple[Any, ...]]:
