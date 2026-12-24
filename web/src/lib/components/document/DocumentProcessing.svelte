@@ -3,6 +3,7 @@
 	import { tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { isCheckField } from '#lib/check-fields.ts';
 	import { scrollBehavior } from '#lib/motion.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
@@ -421,7 +422,7 @@
 		if (!waiting) return null;
 		const open = list(object(verdict?.output).fields)
 			.map(object)
-			.some((check) => check.field === 'space' && check.outcome === 'uncertain');
+			.some((check) => isCheckField(check.field, 'space') && check.outcome === 'uncertain');
 		return open ? reviewHref : null;
 	});
 </script>

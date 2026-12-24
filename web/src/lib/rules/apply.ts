@@ -4,6 +4,7 @@
  * `accept_conflicts`), how often the progress is asked for, what a queued application
  * waits for and what a finished one did.
  */
+import { isCheckField } from '#lib/check-fields.ts';
 import type { components } from '#lib/api/schema.ts';
 import { describeValue, fieldLabel } from '#lib/describe.ts';
 import { isPassing } from '#lib/errors.ts';
@@ -209,7 +210,7 @@ export function chainLines(
 		const here = name(step.space_id);
 		for (const report of step.rules) {
 			for (const effect of report.applied) {
-				if (effect.field === 'space') continue; // the move, below
+				if (isCheckField(effect.field, 'space')) continue; // the move, below
 				const change = `${fieldLabel(effect.field, lookup)} ${describeValue(effect.new, lookup)}`;
 				lines.push(m.rule_chain_then({ change, rule: report.name, space: here }));
 			}
@@ -224,7 +225,7 @@ export function chainLines(
 		}
 		if (step.moved_to !== null) {
 			const mover = step.rules.find((report) =>
-				report.applied.some((effect) => effect.field === 'space')
+				report.applied.some((effect) => isCheckField(effect.field, 'space'))
 			);
 			lines.push(
 				m.rule_chain_moved({ space: name(step.moved_to), rule: mover?.name ?? '', from: here })

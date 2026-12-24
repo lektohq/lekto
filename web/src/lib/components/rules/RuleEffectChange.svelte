@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
+	import { isCheckField } from '#lib/check-fields.ts';
 	import TagChip from '#lib/components/TagChip.svelte';
 	import { describeValue, fieldLabel } from '#lib/describe.ts';
 	import type { Lookup, Tag } from '#lib/masterdata.svelte.ts';
@@ -27,12 +28,14 @@
 	const list = (value: unknown): unknown[] =>
 		Array.isArray(value) ? value : value === null || value === undefined ? [] : [value];
 
-	const chips = $derived(field === 'tags' || field === 'topic');
+	const chips = $derived(isCheckField(field, 'tags', 'topic'));
 	const added = $derived(
-		field === 'tags' ? list(next).filter((id) => !list(old).includes(id)) : list(next)
+		isCheckField(field, 'tags') ? list(next).filter((id) => !list(old).includes(id)) : list(next)
 	);
 	const removed = $derived(
-		field === 'tags' && old !== undefined ? list(old).filter((id) => !list(next).includes(id)) : []
+		isCheckField(field, 'tags') && old !== undefined
+			? list(old).filter((id) => !list(next).includes(id))
+			: []
 	);
 </script>
 
@@ -47,7 +50,7 @@
 
 <span class="inline-flex max-w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
 	<span class="text-muted-foreground">{fieldLabel(field, lookup)}</span>
-	{#if chips && field === 'tags'}
+	{#if chips && isCheckField(field, 'tags')}
 		{#each added as id (id)}
 			<span class="sr-only">{m.rule_change_added()}</span>
 			<span class="text-muted-foreground" aria-hidden="true">+</span>{@render chip(id)}

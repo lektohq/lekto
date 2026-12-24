@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Braces from '@lucide/svelte/icons/braces';
 	import Lock from '@lucide/svelte/icons/lock';
+	import { fieldKey } from '#lib/check-fields.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
@@ -48,7 +49,7 @@
 	// Asked as it opens: what the template reads, and the newest computation of the field.
 	$effect(() => {
 		if (!open) return;
-		const [document, template, key] = [documentId, field.template ?? '', `field:${field.id}`];
+		const [document, template, key] = [documentId, field.template ?? '', fieldKey(field.id)];
 		// What an earlier opening found stays out of sight until this one has its own.
 		preview = null;
 		last = null;

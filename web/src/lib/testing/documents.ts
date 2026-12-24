@@ -2,6 +2,7 @@
  * Builders for tests of documents and the inbox, and a fake of the API that answers by method
  * and path.
  */
+import { fieldId } from '#lib/check-fields.ts';
 import type { components } from '#lib/api/schema.ts';
 import { nodeState } from '#lib/testing/pipeline.ts';
 
@@ -294,7 +295,7 @@ export function candidateOf(
 
 /** The question a check of `field` asks in the inbox (`question_of` in `domain/inbox.py`). */
 function questionOf(field: string): FieldCheck['question'] {
-	if (field.startsWith('field:')) return 'fields';
+	if (fieldId(field) !== null) return 'fields';
 	const own = ['document_date', 'contact', 'topic', 'document_type', 'space', 'title', 'review'];
 	return own.includes(field) ? (field as FieldCheck['question']) : 'other';
 }

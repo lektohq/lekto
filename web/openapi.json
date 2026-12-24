@@ -43740,7 +43740,7 @@
           "field": {
             "type": "string",
             "title": "Field",
-            "description": "`contact`, `document_type`, `topic`, `tags`, `document_date`, or `field:<id>`. The topic, as the tags, is never uncertain: one not set comes as a `suggestion`."
+            "description": "`contact`, `document_type`, `topic`, `tags`, `document_date`, `title`, `space`, `review` (the document's `x-check-fields`), or `field:<id>`. The topic, as the tags, is never uncertain: one not set comes as a `suggestion`."
           },
           "question": {
             "$ref": "#/components/schemas/Question",
@@ -44620,7 +44620,7 @@
           "field": {
             "type": "string",
             "title": "Field",
-            "description": "The field as checks name it: `contact`, `document_type`, `topic`, `document_date`, `space`, `tags`, or `field:<id>` for a custom field.",
+            "description": "The field as checks name it (`x-check-fields`): `contact`, `document_type`, `topic`, `document_date`, `space`, `tags`, or `field:<id>` for a custom field.",
             "examples": [
               "contact"
             ]
@@ -59550,7 +59550,7 @@
           "field": {
             "type": "string",
             "title": "Field",
-            "description": "The field as checks name it: `contact`, `document_type`, `topic`, `document_date`, `space`, `tags`, or `field:<id>` for a custom field.",
+            "description": "The field as checks name it (`x-check-fields`): `contact`, `document_type`, `topic`, `document_date`, `space`, `tags`, or `field:<id>` for a custom field.",
             "examples": [
               "contact"
             ]
@@ -64663,6 +64663,16 @@
     "denied",
     "failed",
     "provider"
+  ],
+  "x-check-fields": [
+    "contact",
+    "document_date",
+    "document_type",
+    "review",
+    "space",
+    "tags",
+    "title",
+    "topic"
   ],
   "x-identifier-kinds": {
     "iban": {

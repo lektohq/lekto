@@ -28,6 +28,7 @@ from lekto.adapters.inbound.rest.schemas.documents import ImportedMetadataIn
 from lekto.adapters.inbound.rest.schemas.events import EventMessage
 from lekto.adapters.inbound.rest.schemas.external import TaskAnswer
 from lekto.core.domain.bulk import MAX_DOCUMENTS
+from lekto.core.domain.classification import CheckField
 from lekto.core.domain.condition_tree import MAX_DEPTH
 from lekto.core.domain.fields import SORTABLE_TYPES
 from lekto.core.domain.folder_rules import OPERATORS as FOLDER_OPERATORS
@@ -129,6 +130,8 @@ EXTENSIONS: dict[str, Callable[[], object]] = {
     "x-things": lambda: sorted(thing.value for thing in Thing),
     # The `error` a failed sign-in at the identity provider puts in the address of the web UI.
     "x-oidc-errors": lambda: sorted(OidcFailure),
+    # The names of a document's fields in checks and rule reports; `field:<id>` besides.
+    "x-check-fields": lambda: sorted(CheckField),
     # The kinds of identifiers and whose they are (clients offer them by these).
     "x-identifier-kinds": identifier_kinds,
     # The legal forms a name is compared without (clients leave them out of initials).

@@ -5,6 +5,7 @@
 	import X from '@lucide/svelte/icons/x';
 	import { toast } from 'svelte-sonner';
 	import { page } from '$app/state';
+	import { fieldId } from '#lib/check-fields.ts';
 	import { documentHref } from '#lib/addresses.ts';
 	import { TEXT_HINT, type TextHint } from '#lib/viewer/text-hint.ts';
 	import { api } from '#lib/api/client.ts';
@@ -241,7 +242,7 @@
 				api.GET('/api/v1/documents/{id}/review', { params: { path: { id: wanted } } })
 			);
 			const checks = found.open.flatMap((node) => node.fields);
-			if (checks.some((check) => check.field.startsWith('field:')) && fields === null) {
+			if (checks.some((check) => fieldId(check.field) !== null) && fields === null) {
 				fields = await unwrap(api.GET('/api/v1/fields'));
 			}
 			if (current()) ownMarks = { id: wanted, source: from, place: null, checks, hits: [] };

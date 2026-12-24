@@ -7450,7 +7450,7 @@ export interface components {
 		FieldCheckOut: {
 			/**
 			 * Field
-			 * @description `contact`, `document_type`, `topic`, `tags`, `document_date`, or `field:<id>`. The topic, as the tags, is never uncertain: one not set comes as a `suggestion`.
+			 * @description `contact`, `document_type`, `topic`, `tags`, `document_date`, `title`, `space`, `review` (the document's `x-check-fields`), or `field:<id>`. The topic, as the tags, is never uncertain: one not set comes as a `suggestion`.
 			 */
 			field: string;
 			/** @description The question the field asks where its check is open: the group a yellow document stands in for it in the inbox (`group` of `GET /inbox`; `document_date`, `contact`, `topic`, `document_type`, `fields`, `space`, `title`, `review`, `other`). A custom field asks `fields`, a field no group names (the tags) `other`. */
@@ -7861,7 +7861,7 @@ export interface components {
 		FieldVerdictsOut: {
 			/**
 			 * Field
-			 * @description The field as checks name it: `contact`, `document_type`, `topic`, `document_date`, `space`, `tags`, or `field:<id>` for a custom field.
+			 * @description The field as checks name it (`x-check-fields`): `contact`, `document_type`, `topic`, `document_date`, `space`, `tags`, or `field:<id>` for a custom field.
 			 * @example contact
 			 */
 			field: string;
@@ -15413,7 +15413,7 @@ export interface components {
 		SignalHitsOut: {
 			/**
 			 * Field
-			 * @description The field as checks name it: `contact`, `document_type`, `topic`, `document_date`, `space`, `tags`, or `field:<id>` for a custom field.
+			 * @description The field as checks name it (`x-check-fields`): `contact`, `document_type`, `topic`, `document_date`, `space`, `tags`, or `field:<id>` for a custom field.
 			 * @example contact
 			 */
 			field: string;

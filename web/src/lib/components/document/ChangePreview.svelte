@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fieldId, isCheckField } from '#lib/check-fields.ts';
 	import type { components } from '#lib/api/schema.ts';
 	import { fieldText } from '#lib/card-fields.ts';
 	import DetailList, { type DetailRow } from '#lib/components/DetailList.svelte';
@@ -33,15 +34,15 @@
 	/** A field's value as the document shows it, null when it has none. */
 	function shown(document: Document | null, key: string): string | null {
 		if (!document) return null;
-		if (key === 'title') return document.title;
-		if (key === 'document_date')
+		if (isCheckField(key, 'title')) return document.title;
+		if (isCheckField(key, 'document_date'))
 			return document.document_date ? formatDate(document.document_date) : null;
 		if (isBasicField(key)) {
 			const value = storedValue(document, key);
 			return value?.length ? describeValue(value, lookup) : null;
 		}
-		if (key.startsWith('field:')) {
-			const id = key.slice('field:'.length);
+		const id = fieldId(key);
+		if (id !== null) {
 			const value = (document.fields as Record<string, unknown> | undefined)?.[id];
 			if (value === null || value === undefined || value === '') return null;
 			const field = lookup?.fields.find((entry) => entry.id === id);
@@ -64,7 +65,7 @@
 	// Each changed field but the space: that one is said with who sees it.
 	const rows = $derived(
 		preview.changed
-			.filter((key) => key !== 'space')
+			.filter((key) => !isCheckField(key, 'space'))
 			.map((key): DetailRow => [fieldLabel(key, lookup), fieldChange, key])
 	);
 
@@ -114,7 +115,7 @@
 {/snippet}
 
 {#snippet fieldChange(key: string)}
-	{#if key === 'tags'}
+	{#if isCheckField(key, 'tags')}
 		{@render tagsChange()}
 	{:else}
 		{@render change(shown(before, key), shown(after, key))}

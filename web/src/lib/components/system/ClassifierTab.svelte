@@ -3,6 +3,7 @@
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import { LineChart, Spline } from 'layerchart';
 	import { onMount, untrack } from 'svelte';
+	import { type CheckField } from '#lib/check-fields.ts';
 	import { Progress } from '#lib/components/ui/progress/index.ts';
 	import { latest } from '#lib/latest.ts';
 	import { toast } from 'svelte-sonner';
@@ -42,7 +43,13 @@
 	type Signals = components['schemas']['SignalsOut'];
 	type Node = components['schemas']['Node'];
 
-	const FIELDS = ['contact', 'document_type', 'topic', 'space', 'document_date'];
+	const FIELDS: readonly CheckField[] = [
+		'contact',
+		'document_type',
+		'topic',
+		'space',
+		'document_date'
+	];
 	const chartConfig = {
 		contact: { label: m.field_contact(), color: 'var(--primary)' },
 		document_type: { label: m.field_document_type(), color: 'var(--chart-4)' }

@@ -7,6 +7,7 @@
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-rules.md`.
  */
+import { fieldKey } from '#lib/check-fields.ts';
 import type { components } from '#lib/api/schema.ts';
 import { everyOf } from '#lib/every-of.ts';
 import {
@@ -765,7 +766,7 @@ export function canAddGroup(model: RuleModel, group: GroupNode): boolean {
 
 /** The field an action sets alone; two such actions contradict each other. */
 function singleKey(action: ApiAction | ActionNode): string | null {
-	if (action.type === 'set_field') return `field:${action.field_id}`;
+	if (action.type === 'set_field') return fieldKey(action.field_id);
 	if (action.type === 'send_webhook') return `send_webhook:${action.webhook_id}`;
 	if (action.type === 'ask_webhook') return `step:${action.name}`;
 	if (action.type === 'add_tags' || action.type === 'remove_tags') return null;

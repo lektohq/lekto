@@ -5,6 +5,7 @@
  * it by the text, suggests it (while it is open), names another value (against it, or without
  * evidence that would count), or is silent.
  */
+import { type CheckField } from '#lib/check-fields.ts';
 import { formatNumber } from '#lib/i18n.ts';
 import type { components } from '#lib/api/schema.ts';
 import { sourceChips, type CandidateSource } from '#lib/candidates.ts';
@@ -44,7 +45,12 @@ export interface MatrixRow {
 }
 
 /** The properties the matrix shows, in its order; tags are left out. */
-const FIELDS = ['contact', 'document_type', 'topic', 'space'] as const;
+const FIELDS = [
+	'contact',
+	'document_type',
+	'topic',
+	'space'
+] as const satisfies readonly CheckField[];
 
 interface Candidate {
 	value: unknown;

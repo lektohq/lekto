@@ -5,6 +5,7 @@
  * whether each value stands by its label; for the rules, the spaces a document went through and
  * the space whose rules ran when it arrived there.
  */
+import { fieldKey, isCheckField } from '#lib/check-fields.ts';
 import type { components } from '#lib/api/schema.ts';
 import { fieldText } from '#lib/card-fields.ts';
 import { causeText, emptyText } from '#lib/computed.ts';
@@ -179,7 +180,7 @@ export function person(id: unknown, lookup: Lookup | null): string {
 function judged(output: Json, lookup: Lookup | null): SummaryRow[] {
 	const space = list(output.fields)
 		.map(object)
-		.find((check) => check.field === 'space');
+		.find((check) => isCheckField(check.field, 'space'));
 	if (!space) return [];
 	const rows: SummaryRow[] = [];
 	if ('persons' in output) rows.push(row(m.facts_persons(), persons(output.persons, lookup)));
@@ -222,7 +223,7 @@ function computedRows(entry: LogEntry, lookup: Lookup | null): SummaryRow[] {
 	return [
 		row(m.computed_cause_label(), [{ text: cause }]),
 		...Object.entries(object(output.values)).map(([key, value]) => {
-			const field = lookup?.fields.find((entry) => `field:${entry.id}` === key);
+			const field = lookup?.fields.find((entry) => fieldKey(entry.id) === key);
 			const shown =
 				value === null || value === undefined
 					? (emptyText(empty[key] as Parameters<typeof emptyText>[0]) ?? m.computed_empty())

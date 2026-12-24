@@ -3,6 +3,7 @@
  * (`POST /documents/{id}/confirm`) is built by the document form.
  */
 import type { components } from '#lib/api/schema.ts';
+import { fieldId, isCheckField, type CheckField } from '#lib/check-fields.ts';
 import { emptyValue, toInput, type ApiValue, type InputValue } from '#lib/fields.ts';
 import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
 
@@ -20,7 +21,9 @@ export const BASIC_FIELDS = {
 	document_type: 'document_type_id',
 	document_date: 'document_date',
 	tags: 'tag_ids'
-} as const satisfies Record<string, keyof Document & keyof components['schemas']['DocumentPatch']>;
+} as const satisfies Partial<
+	Record<CheckField, keyof Document & keyof components['schemas']['DocumentPatch']>
+>;
 
 export type BasicField = keyof typeof BASIC_FIELDS;
 
@@ -36,11 +39,10 @@ export function storedValue(
 	return document[BASIC_FIELDS[field]] ?? null;
 }
 
-/** Fields of the rules that need no input of their own: confirming keeps their value. */
-export const RULE_FIELDS = ['space', 'title', 'review'] as const;
-
+/** Whether it is a field of the rules that needs no input of its own: confirming keeps its
+ * value. */
 export function isRuleField(field: string): boolean {
-	return (RULE_FIELDS as readonly string[]).includes(field);
+	return isCheckField(field, 'space', 'title', 'review');
 }
 
 /** What a new version of the file reads where a person confirmed something else (the reason
@@ -49,10 +51,6 @@ export function isRuleField(field: string): boolean {
 export function readAnew(check: Check): unknown {
 	const differs = check.reasons?.some((reason) => reason.code === 'new_version_differs');
 	return differs ? (check.suggestion ?? null) : null;
-}
-
-export function fieldId(field: string): string | null {
-	return field.startsWith('field:') ? field.slice('field:'.length) : null;
 }
 
 /** The value a field starts with: what the document has, else the suggestion, else empty. */

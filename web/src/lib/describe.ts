@@ -10,7 +10,7 @@ import {
 } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { writePeriod } from '#lib/periods.ts';
-import { fieldId } from '#lib/review.ts';
+import { fieldId } from '#lib/check-fields.ts';
 import { session } from '#lib/session.svelte.ts';
 import { own } from '#lib/utils.ts';
 

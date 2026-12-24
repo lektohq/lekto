@@ -1,5 +1,6 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-app.md`.
 import { toast } from 'svelte-sonner';
+import { fieldKey } from '#lib/check-fields.ts';
 import { formatNumber } from '#lib/i18n.ts';
 import { ApiError } from '#lib/api/problem.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -131,7 +132,7 @@ export function fieldErrors(error: unknown): Record<string, string> {
 	const parts = error.problem?.errors;
 	if (parts?.length) {
 		for (const part of parts) {
-			const name = part.field.replace(/^fields\./, 'field:');
+			const name = part.field.replace(/^fields\./, fieldKey(''));
 			found[name] = reasonsText([part.reason], part.message) ?? part.message;
 		}
 		return found;
@@ -139,7 +140,7 @@ export function fieldErrors(error: unknown): Record<string, string> {
 	for (const part of (error.problem?.detail ?? '').split('; ')) {
 		const match = /^([\w-]+(?:\.[\w-]+)*): (.+)$/.exec(part);
 		if (!match) continue;
-		const name = match[1].replace(/^fields\./, 'field:');
+		const name = match[1].replace(/^fields\./, fieldKey(''));
 		found[name] = match[2];
 	}
 	return found;

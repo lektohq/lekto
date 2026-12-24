@@ -32,8 +32,8 @@ from lekto.core.services.automation import (
 )
 
 FIELD = Field(
-    description="The field as checks name it: `contact`, `document_type`, `topic`, "
-    "`document_date`, `space`, `tags`, or `field:<id>` for a custom field.",
+    description="The field as checks name it (`x-check-fields`): `contact`, `document_type`, "
+    "`topic`, `document_date`, `space`, `tags`, or `field:<id>` for a custom field.",
     examples=["contact"],
 )
 

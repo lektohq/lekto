@@ -4,6 +4,7 @@
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
+import { fieldId, isCheckField } from '#lib/check-fields.ts';
 import type { components } from '#lib/api/schema.ts';
 import { describeValue, fieldLabel } from '#lib/describe.ts';
 import { formatList, formatMoment, formatNumber } from '#lib/i18n.ts';
@@ -249,8 +250,8 @@ function judged(output: Json, open: boolean, lookup: Lookup | null): string {
 	);
 	if (unsure.length > 0) {
 		const fields = formatList(unsure.map((check) => fieldLabel(String(check.field), lookup)));
-		const unseen = list(checks.find((check) => check.field === 'space')?.unseen_by).map((id) =>
-			person(id, lookup)
+		const unseen = list(checks.find((check) => isCheckField(check.field, 'space'))?.unseen_by).map(
+			(id) => person(id, lookup)
 		);
 		return [
 			open ? m.summary_open({ fields }) : m.summary_unsure({ fields }),
@@ -275,7 +276,7 @@ function judged(output: Json, open: boolean, lookup: Lookup | null): string {
 function read(output: Json): string {
 	const checks = list(output.fields)
 		.map(object)
-		.filter((check) => String(check.field).startsWith('field:'));
+		.filter((check) => fieldId(String(check.field)) !== null);
 	if (checks.length === 0) return m.summary_fields_none();
 	const found = checks.filter((check) => check.value !== null && check.value !== undefined).length;
 	if (found === checks.length) {
