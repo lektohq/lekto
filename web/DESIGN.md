@@ -619,9 +619,8 @@ cards in a column. Each row has:
 
 1. **Leading** (optional): avatar, icon or thumbnail.
 2. **Title**: a link to the detail page, or the opener of the editor where there is no detail page.
-   Where the row has a detail page, the title's link takes the whole row (on the link
-   `after:absolute after:inset-0`, the row `relative`); the controls of the row stand above it
-   (`relative z-10`).
+   It takes the whole row, and the controls of the row stand above it. A card in a column is
+   `ListRow`, which does both.
 3. **Secondary line**: `text-sm text-muted-foreground`, with badges at the title. The contacts
    and the types of the master data put their groups and what else they hold in columns of their
    own on a desktop (`MasterRow` with `columns`, see

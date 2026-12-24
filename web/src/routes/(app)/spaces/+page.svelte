@@ -9,6 +9,7 @@
 	import { focusAfterDelete } from '#lib/after-delete.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
+	import ListRow from '#lib/components/ListRow.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import EditButton from '#lib/components/EditButton.svelte';
@@ -30,7 +31,6 @@
 	import { scope } from '#lib/scope.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
-	import * as Card from '#lib/components/ui/card/index.ts';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import Loading from '#lib/components/Loading.svelte';
@@ -183,60 +183,52 @@
 	{@const Icon = space.personal_of === null ? Archive : UserRound}
 	{@const members = memberLine(space)}
 	{@const editable = canDescribeSpace(space, session.user)}
-	<!-- Where the space can be edited, its name opens the editor and takes the whole row; the
-	buttons stand above it (web/DESIGN.md, "Lists"). -->
-	<Card.Root as="li" size="row" class="relative flex flex-wrap items-center gap-3">
-		<Icon class="size-5 text-muted-foreground" aria-hidden="true" />
-		<div class="flex min-w-0 flex-1 flex-col gap-1">
-			<span class="flex flex-wrap items-center gap-2 font-medium">
-				{#if editable}
-					<button
-						type="button"
-						class="truncate text-left after:absolute after:inset-0 hover:underline"
-						onclick={() => (editing = space)}
-					>
-						{label(space)}
-					</button>
-				{:else}
-					<span class="truncate">{label(space)}</span>
-				{/if}
-				{#if space.personal_of !== null && space.personal_of !== me}
-					<Badge variant="note">{m.space_personal()}</Badge>
-				{/if}
-				{#if isMember(space) && space.role === 'read'}
-					<Badge variant="muted">{m.space_role_read()}</Badge>
-				{/if}
-			</span>
+	<!-- Where the space can be edited, its name opens the editor. -->
+	<ListRow name={label(space)} onclick={editable ? () => (editing = space) : undefined}>
+		{#snippet lead()}<Icon class="size-5 text-muted-foreground" aria-hidden="true" />{/snippet}
+		{#snippet badges()}
+			{#if space.personal_of !== null && space.personal_of !== me}
+				<Badge variant="note">{m.space_personal()}</Badge>
+			{/if}
+			{#if isMember(space) && space.role === 'read'}
+				<Badge variant="muted">{m.space_role_read()}</Badge>
+			{/if}
+		{/snippet}
+		{#snippet lines()}
 			{#if space.description}
 				<span class="text-sm break-words">{space.description}</span>
 			{/if}
 			<span class="text-sm text-muted-foreground">
 				{members ? m.space_members_line({ names: members }) : m.space_only_you()}
 			</span>
-		</div>
-		<div class="relative z-10 flex gap-1">
-			{#if canChooseMembers(space, session.user)}
-				<IconButton
-					label={m.space_members({ name: label(space) })}
-					onclick={() => (choosing = space.id)}
-				>
-					<Users aria-hidden="true" />
-				</IconButton>
+		{/snippet}
+		{#snippet controls()}
+			<div class="flex gap-1">
+				{#if canChooseMembers(space, session.user)}
+					<IconButton
+						label={m.space_members({ name: label(space) })}
+						onclick={() => (choosing = space.id)}
+					>
+						<Users aria-hidden="true" />
+					</IconButton>
+				{/if}
+				{#if canLeaveSpace(space, session.user)}
+					<IconButton
+						label={m.space_leave({ name: label(space) })}
+						onclick={() => (leaving = space)}
+					>
+						<LogOut aria-hidden="true" />
+					</IconButton>
+				{/if}
+			</div>
+			{#if editable}
+				<EditButton
+					label={m.space_edit({ name: label(space) })}
+					onclick={() => (editing = space)}
+				/>
 			{/if}
-			{#if canLeaveSpace(space, session.user)}
-				<IconButton label={m.space_leave({ name: label(space) })} onclick={() => (leaving = space)}>
-					<LogOut aria-hidden="true" />
-				</IconButton>
-			{/if}
-		</div>
-		{#if editable}
-			<EditButton
-				class="relative z-10"
-				label={m.space_edit({ name: label(space) })}
-				onclick={() => (editing = space)}
-			/>
-		{/if}
-	</Card.Root>
+		{/snippet}
+	</ListRow>
 {/snippet}
 
 <SpaceDialog

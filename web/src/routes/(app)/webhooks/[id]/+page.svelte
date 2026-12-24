@@ -32,6 +32,7 @@
 	import type { Tone } from '#lib/tones.ts';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
+	import WebhookMarks from '#lib/components/WebhookMarks.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import Loading from '#lib/components/Loading.svelte';
 
@@ -198,16 +199,7 @@
 			{#if webhook}
 				{#if !webhook.signed || webhook.model_call}
 					<span class="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-						{#if !webhook.signed}
-							<Badge variant="yellow">{m.webhook_unsigned()}</Badge>
-						{/if}
-						{#if webhook.model_call}
-							<Badge variant="note">
-								{webhook.model_call.kind === 'propose'
-									? m.webhook_model_call_propose()
-									: m.webhook_model_call_extract()}
-							</Badge>
-						{/if}
+						<WebhookMarks {webhook} />
 					</span>
 				{/if}
 				<span class="font-mono text-sm break-all text-muted-foreground">{webhook.url}</span>

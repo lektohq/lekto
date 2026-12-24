@@ -919,6 +919,17 @@ describe('the design system (web/DESIGN.md)', () => {
 		).toEqual([]);
 	});
 
+	it('lets a name take its whole row only in a ListRow', () => {
+		// A card in a column of cards (DESIGN.md, "Lists"). The access tokens are rows inside one
+		// card, with an arrow and no controls of their own.
+		const OWN = ['/ListRow.svelte', '/TokensCard.svelte'];
+		expect(
+			offenders((source, path) =>
+				OWN.some((own) => path.endsWith(own)) ? null : line(source, /after:absolute after:inset-0/)
+			)
+		).toEqual([]);
+	});
+
 	it('describes a switch only in a SwitchRow', () => {
 		// A switch with a line that says what it does is a row of its own (DESIGN.md, "Fields"): its
 		// label, the line, the info button, the switch at the end.

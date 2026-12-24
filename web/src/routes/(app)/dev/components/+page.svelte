@@ -20,6 +20,7 @@
 	import DocumentRowMenu from '#lib/components/DocumentRowMenu.svelte';
 	import DocumentStateMarks from '#lib/components/DocumentStateMarks.svelte';
 	import EditButton from '#lib/components/EditButton.svelte';
+	import ListRow from '#lib/components/ListRow.svelte';
 	import InfoHint from '#lib/components/InfoHint.svelte';
 	import Lenses from '#lib/components/Lenses.svelte';
 	import OrderList from '#lib/components/OrderList.svelte';
@@ -1291,6 +1292,25 @@
 				contacts={SAMPLE_CONTACTS}
 			/>
 		</div>
+	</section>
+
+	<section class="flex flex-col gap-3" aria-labelledby="dev-rows">
+		<SectionTitle id="dev-rows">{m.dev_section_rows()}</SectionTitle>
+		<ul class="flex flex-col gap-2">
+			<ListRow name={m.dev_sample_button()} onclick={() => {}}>
+				{#snippet lead()}
+					<Tag class="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+				{/snippet}
+				{#snippet badges()}<Badge variant="note">{m.dev_sample_secondary()}</Badge>{/snippet}
+				{#snippet lines()}
+					<span class="text-sm text-muted-foreground">{m.dev_sample_dialog_text()}</span>
+				{/snippet}
+				{#snippet controls()}
+					<Switch bind:checked={on} aria-label={m.dev_sample_option()} />
+					<EditButton label={m.dev_sample_button()} onclick={() => {}} />
+				{/snippet}
+			</ListRow>
+		</ul>
 	</section>
 
 	<section class="flex flex-col gap-3" aria-labelledby="dev-selection">

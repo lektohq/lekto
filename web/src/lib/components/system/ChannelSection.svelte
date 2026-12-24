@@ -20,13 +20,13 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import EditButton from '#lib/components/EditButton.svelte';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
+	import ListRow from '#lib/components/ListRow.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import Loading from '#lib/components/Loading.svelte';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
 	import ChannelLines from '#lib/components/system/ChannelLines.svelte';
 	import ChannelStatus from '#lib/components/system/ChannelStatus.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as Card from '#lib/components/ui/card/index.ts';
 	import { Switch } from '#lib/components/ui/switch/index.ts';
 
 	// One kind of intake channel in the tab "Eingangskanäle" (mailboxes, folders): its title
@@ -92,32 +92,20 @@
 		<ul class="flex flex-col gap-2">
 			{#each channels as channel (channel.id)}
 				{@const texts = row(channel)}
-				<Card.Root as="li" size="row" class="relative flex flex-wrap items-center gap-3">
-					<div class="flex min-w-0 flex-1 flex-col gap-1">
-						<span class="flex flex-wrap items-center gap-2">
-							<a
-								href={texts.href}
-								class="truncate font-medium after:absolute after:inset-0 hover:underline"
-								aria-label={texts.openLabel}
-							>
-								{channel.name}
-							</a>
-							<ChannelStatus status={texts.status} />
-						</span>
+				<ListRow name={channel.name} href={texts.href} label={texts.openLabel}>
+					{#snippet badges()}<ChannelStatus status={texts.status} />{/snippet}
+					{#snippet lines()}
 						<ChannelLines summary={texts.summary} error={texts.error} cautions={texts.cautions} />
-					</div>
-					<Switch
-						bind:checked={() => channel.enabled, (enabled) => onswitch(channel, enabled)}
-						disabled={busy === channel.id}
-						class="relative z-10"
-						aria-label={texts.switchLabel}
-					/>
-					<EditButton
-						class="relative z-10"
-						label={texts.editLabel}
-						onclick={() => onedit(channel)}
-					/>
-				</Card.Root>
+					{/snippet}
+					{#snippet controls()}
+						<Switch
+							bind:checked={() => channel.enabled, (enabled) => onswitch(channel, enabled)}
+							disabled={busy === channel.id}
+							aria-label={texts.switchLabel}
+						/>
+						<EditButton label={texts.editLabel} onclick={() => onedit(channel)} />
+					{/snippet}
+				</ListRow>
 			{/each}
 		</ul>
 	{/if}

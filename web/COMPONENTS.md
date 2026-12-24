@@ -142,6 +142,7 @@ the building blocks.
 | `ui/table`         | Every table                                                        | [Tables](DESIGN.md#tables)                                   |
 | `ui/separator`     | Every divider                                                      | [Radius, borders, shadows](DESIGN.md#radius-borders-shadows) |
 | `DetailList`       | A few facts of one thing, each a label and a value                 | [Lists](DESIGN.md#lists)                                     |
+| `ListRow`          | The row of an item in a column of cards                            | [Lists](DESIGN.md#lists)                                     |
 | `FoldedGroup`      | Rows that rarely matter, folded away at the end of a card or list  | [Lists](DESIGN.md#lists)                                     |
 | `SelectionBar`     | The bar of a list whose items are chosen many at once              | [Lists](DESIGN.md#lists)                                     |
 | `SelectionMode`    | "Auswählen" beside a list: its selection mode on and off           | [Lists](DESIGN.md#lists)                                     |
@@ -430,6 +431,7 @@ the building blocks.
 | `system/ChannelSchedule`      | How often and the fallback, in a channel's dialog      | [Intake channels](DESIGN.md#intake-channels) |
 | `LogCard`                     | The log of a webhook or a channel, page by page        | [Intake channels](DESIGN.md#intake-channels) |
 | `WebhookForm`                 | The form of a webhook                                  | [Intake channels](DESIGN.md#intake-channels) |
+| `WebhookMarks`                | What stands out about a webhook, beside its name       | [Intake channels](DESIGN.md#intake-channels) |
 
 ### Settings, account, spaces, users
 

@@ -3828,6 +3828,7 @@
 	"dev_sample_info_text": "A short explanation of the field.",
 	"dev_sample_option": "Option",
 	"dev_section_selection": "Choosing many",
+	"dev_section_rows": "The row of a list",
 	"dev_section_tiles": "Overview tiles",
 	"dev_sample_search_select": "One of many",
 	"dev_sample_hint": "A hint in words.",
