@@ -5,7 +5,6 @@ import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { POLL } from '#lib/bulk.svelte.ts';
-import { DAY_MS } from '#lib/dates.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { events } from '#lib/events.svelte.ts';
 import { refValue } from '#lib/fact-refs.svelte.ts';
@@ -30,7 +29,7 @@ import { calls, fakeApi, holdReads, masterData, noContent, held } from '#lib/tes
 import Page from './+page.svelte';
 import { FakeEventSource } from '#lib/testing/events.ts';
 import { testPage } from '#lib/testing/page-state.svelte.ts';
-import { elapse, fakeTime, settled as answered } from '#lib/testing/time.ts';
+import { elapse, fakeTime, fixedDate, settled as answered } from '#lib/testing/time.ts';
 import { left, takeFromMenu, openMenu } from '#lib/testing/layers.ts';
 import { optionsOf } from '#lib/testing/select.ts';
 
@@ -607,7 +606,8 @@ describe('the archive page', () => {
 
 	it('spans the axis of the period over the whole archive, whatever is chosen', async () => {
 		testPage.url = new URL('http://lekto/ui/documents?contact=c1');
-		const now = new Date().getFullYear();
+		fixedDate('2026-10-15T10:00:00Z');
+		const now = 2026;
 		const yearsOf = (...years: number[]) => years.map((year) => ({ year, count: 1, months: [] }));
 		const api = archiveApi({
 			// The choice holds documents of this year; the archive goes back five years.
@@ -627,7 +627,8 @@ describe('the archive page', () => {
 
 	it('gathers the years of the archive before a long gap in one bar "Früher"', async () => {
 		testPage.url = new URL('http://lekto/ui/documents?contact=c1');
-		const now = new Date().getFullYear();
+		fixedDate('2026-10-15T10:00:00Z');
+		const now = 2026;
 		const yearsOf = (...years: number[]) => years.map((year) => ({ year, count: 1, months: [] }));
 		const api = archiveApi({
 			// The choice holds documents of this year; the archive one more of ten years ago.
@@ -823,8 +824,7 @@ describe('the archive page', () => {
 
 	it('groups a lens by its deadline and shows its fields on the cards', async () => {
 		testPage.url = new URL('http://lekto/ui/documents?lens=l1');
-		const yesterday = new Date(Date.now() - DAY_MS);
-		const due = `${yesterday.getFullYear()}-${String(yesterday.getMonth() + 1).padStart(2, '0')}-${String(yesterday.getDate()).padStart(2, '0')}`;
+		fixedDate('2026-10-15T10:00:00Z');
 		vi.stubGlobal(
 			'fetch',
 			archiveApi({
@@ -833,7 +833,7 @@ describe('the archive page', () => {
 						listedOf({
 							id: 'd1',
 							title: 'Strom',
-							fields: { f1: due, f2: { amount: '89.00', currency: 'EUR' } }
+							fields: { f1: '2026-10-14', f2: { amount: '89.00', currency: 'EUR' } }
 						}),
 						listedOf({ id: 'd2', title: 'Brief' })
 					],

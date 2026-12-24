@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import type { ComponentProps } from 'svelte';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { monthPeriod, NO_FILTERS, yearPeriod } from '#lib/filters.ts';
 import { formatDate, formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -11,6 +11,11 @@ import { monthName, panel, section } from '#lib/testing/filter-bar.ts';
 import { fixedDate } from '#lib/testing/time.ts';
 import { tooltipOf } from '#lib/testing/tooltip.ts';
 import PeriodFacet from './PeriodFacet.svelte';
+
+/** The year it is in these tests. */
+const YEAR = 2026;
+
+beforeEach(() => fixedDate('2026-10-15T10:00:00Z'));
 
 afterEach(() => {
 	vi.restoreAllMocks();
@@ -72,25 +77,24 @@ describe('PeriodFacet', () => {
 
 describe('PeriodFacet while words search', () => {
 	it('names and draws the months as it does the years, without their counts', () => {
-		const year = new Date().getFullYear();
 		render(PeriodFacet, {
 			years: [
 				{
-					year,
+					year: YEAR,
 					count: 9,
 					months: [
-						{ month: `${year}-03`, count: 7 },
-						{ month: `${year}-05`, count: 2 }
+						{ month: `${YEAR}-03`, count: 7 },
+						{ month: `${YEAR}-05`, count: 2 }
 					]
 				}
 			],
 			undated: 4,
-			period: { ...yearPeriod(year), period: null },
+			period: { ...yearPeriod(YEAR), period: null },
 			showCounts: false,
 			onchange: vi.fn()
 		});
 		const name = (month: number) =>
-			formatDate(new Date(year, month, 1), { month: 'long', year: 'numeric' });
+			formatDate(new Date(YEAR, month, 1), { month: 'long', year: 'numeric' });
 		const height = (button: HTMLElement) =>
 			button.querySelector<HTMLElement>('span[aria-hidden="true"]')!.style.height;
 		const march = screen.getByRole('button', { name: name(2) });
@@ -107,15 +111,14 @@ describe('PeriodFacet while words search', () => {
 describe('the name of a year', () => {
 	it('shows the year and its count as a tooltip, never as a title of its button', async () => {
 		const user = userEvent.setup();
-		const now = new Date().getFullYear();
 		render(PeriodFacet, {
-			years: [{ year: now, count: 12345, months: [] }],
+			years: [{ year: YEAR, count: 12345, months: [] }],
 			undated: 0,
 			period: NO_PERIOD,
 			showCounts: true,
 			onchange: vi.fn()
 		});
-		const label = m.facet_year_count({ year: String(now), count: formatNumber(12345) });
+		const label = m.facet_year_count({ year: String(YEAR), count: formatNumber(12345) });
 		const bar = screen.getByRole('button', { name: label });
 		expect(bar.hasAttribute('title')).toBe(false);
 		expect(bar.hasAttribute('data-tooltip-trigger')).toBe(true);
@@ -124,9 +127,8 @@ describe('the name of a year', () => {
 });
 
 describe('the axis of the years', () => {
-	const now = new Date().getFullYear();
 	const years = (count: number) =>
-		Array.from({ length: count }, (_, index) => ({ year: now - index, count: 1, months: [] }));
+		Array.from({ length: count }, (_, index) => ({ year: YEAR - index, count: 1, months: [] }));
 	const bars = () =>
 		screen
 			.getByRole('group', { name: m.facet_years() })
@@ -146,22 +148,21 @@ describe('the axis of the years', () => {
 		// years without documents in the choice a line.
 		await rerender({ years: years(2) });
 		expect(bars()).toHaveLength(20);
-		expect(bars()[0].dataset.year).toBe(String(now - 19));
+		expect(bars()[0].dataset.year).toBe(String(YEAR - 19));
 		expect(bars()[0].querySelector('span')?.getAttribute('style')).toContain('height: 2px');
 	});
 });
 
 describe('the bar "Früher" before a long gap', () => {
-	const now = new Date().getFullYear();
 	/** The years `of`, each with one document, or with `count` where it names one. */
 	const yearsOf = (of: number[], count: Record<number, number> = {}) =>
 		of.map((year) => ({ year, count: count[year] ?? 1, months: [] }));
 	/** The years from `from` to this one. */
 	const upToNow = (from: number) =>
-		Array.from({ length: now - from + 1 }, (_, index) => from + index);
+		Array.from({ length: YEAR - from + 1 }, (_, index) => from + index);
 	/** Twenty years up to this one, before them a gap of nine empty years, two years, nine empty
 	 * years, a year: "Früher" from forty years ago to the year before the twenty. */
-	const ARCHIVE = [now - 40, now - 30, now - 29, ...upToNow(now - 19)];
+	const ARCHIVE = [YEAR - 40, YEAR - 30, YEAR - 29, ...upToNow(YEAR - 19)];
 	const group = () => screen.getByRole('group', { name: m.facet_years() });
 	const earlier = () => group().querySelector<HTMLButtonElement>('button[data-earlier]');
 	const years = () => [...group().querySelectorAll<HTMLButtonElement>('button[data-year]')];
@@ -188,59 +189,59 @@ describe('the bar "Früher" before a long gap', () => {
 
 	it('stands only before a gap of five years or more without documents', () => {
 		// No gap: every year a bar.
-		const none = facet(upToNow(now - 9));
+		const none = facet(upToNow(YEAR - 9));
 		expect(earlier()).toBeNull();
 		expect(years()).toHaveLength(10);
 		none.unmount();
 		// Four empty years: still every year a bar.
-		const four = facet([now - 10, ...upToNow(now - 5)]);
+		const four = facet([YEAR - 10, ...upToNow(YEAR - 5)]);
 		expect(earlier()).toBeNull();
 		expect(years()).toHaveLength(11);
 		four.unmount();
 		// Five: the axis begins after them, the year before them in "Früher".
-		facet([now - 11, ...upToNow(now - 5)]);
-		expect(earlier()?.getAttribute('aria-label')).toBe(name(now - 11, now - 6, 1));
-		expect(years().map((bar) => Number(bar.dataset.year))).toEqual(upToNow(now - 5));
+		facet([YEAR - 11, ...upToNow(YEAR - 5)]);
+		expect(earlier()?.getAttribute('aria-label')).toBe(name(YEAR - 11, YEAR - 6, 1));
+		expect(years().map((bar) => Number(bar.dataset.year))).toEqual(upToNow(YEAR - 5));
 	});
 
 	it('gathers every year before the last gap, the earlier ones too, and their documents', async () => {
 		const { rerender } = facet(
 			ARCHIVE,
 			NO_PERIOD,
-			yearsOf(ARCHIVE, { [now - 40]: 1, [now - 30]: 2, [now - 29]: 3, [now]: 12 })
+			yearsOf(ARCHIVE, { [YEAR - 40]: 1, [YEAR - 30]: 2, [YEAR - 29]: 3, [YEAR]: 12 })
 		);
 		const bar = () => earlier()!.querySelector('span')!.getAttribute('style');
-		expect(earlier()!.getAttribute('aria-label')).toBe(name(now - 40, now - 20, 6));
+		expect(earlier()!.getAttribute('aria-label')).toBe(name(YEAR - 40, YEAR - 20, 6));
 		expect(bar()).toContain('height: 50%');
 		expect(years()).toHaveLength(20);
-		expect(years()[0].dataset.year).toBe(String(now - 19));
+		expect(years()[0].dataset.year).toBe(String(YEAR - 19));
 		// The marks name years of the axis.
-		expect(screen.getByText(String(now - 19))).toBeTruthy();
-		expect(screen.queryByText(String(now - 40))).toBeNull();
+		expect(screen.getByText(String(YEAR - 19))).toBeTruthy();
+		expect(screen.queryByText(String(YEAR - 40))).toBeNull();
 		// Another filter leaves no document of those years: a line, as a year without any.
-		await rerender({ years: yearsOf([now]) });
-		expect(earlier()!.getAttribute('aria-label')).toBe(name(now - 40, now - 20, 0));
+		await rerender({ years: yearsOf([YEAR]) });
+		expect(earlier()!.getAttribute('aria-label')).toBe(name(YEAR - 40, YEAR - 20, 0));
 		expect(bar()).toContain('height: 2px');
 	});
 
 	it('gathers the years beyond the last twenty, without a gap too', () => {
 		// Twenty-seven years without a gap: the oldest seven in "Früher".
-		const dense = facet(upToNow(now - 26));
-		expect(earlier()?.getAttribute('aria-label')).toBe(name(now - 26, now - 20, 7));
-		expect(years().map((bar) => Number(bar.dataset.year))).toEqual(upToNow(now - 19));
+		const dense = facet(upToNow(YEAR - 26));
+		expect(earlier()?.getAttribute('aria-label')).toBe(name(YEAR - 26, YEAR - 20, 7));
+		expect(years().map((bar) => Number(bar.dataset.year))).toEqual(upToNow(YEAR - 19));
 		dense.unmount();
 		// After a gap still more than twenty: "Früher" reaches over the gap to the twenty.
-		facet([now - 40, ...upToNow(now - 24)]);
-		expect(earlier()?.getAttribute('aria-label')).toBe(name(now - 40, now - 20, 6));
+		facet([YEAR - 40, ...upToNow(YEAR - 24)]);
+		expect(earlier()?.getAttribute('aria-label')).toBe(name(YEAR - 40, YEAR - 20, 6));
 		expect(years()).toHaveLength(20);
 	});
 
 	it('stands no higher than the highest year, and sets no scale of the years', () => {
 		// Thirty years of one document, this one of two: "Früher" holds ten.
-		const archive = upToNow(now - 29);
-		facet(archive, NO_PERIOD, yearsOf(archive, { [now]: 2 }));
+		const archive = upToNow(YEAR - 29);
+		facet(archive, NO_PERIOD, yearsOf(archive, { [YEAR]: 2 }));
 		const height = (bar: HTMLButtonElement) => bar.querySelector('span')!.getAttribute('style');
-		expect(earlier()!.getAttribute('aria-label')).toBe(name(now - 29, now - 20, 10));
+		expect(earlier()!.getAttribute('aria-label')).toBe(name(YEAR - 29, YEAR - 20, 10));
 		expect(height(earlier()!)).toContain('height: 100%');
 		expect(height(years().at(-1)!)).toContain('height: 100%');
 		expect(height(years()[0])).toContain('height: 50%');
@@ -253,13 +254,13 @@ describe('the bar "Früher" before a long gap', () => {
 			const word = screen.getByText(m.facet_earlier_mark());
 			// The first year of the axis follows the word in its row: a word wider than its bar
 			// and the gap after it moves the year on.
-			expect(word.nextElementSibling?.textContent).toBe(String(now - 19));
+			expect(word.nextElementSibling?.textContent).toBe(String(YEAR - 19));
 			expect(word.getAttribute('style')).toContain('min-width');
 			view.unmount();
 			// Without the bar no word, and the first year at the start.
-			const none = facet(upToNow(now - 9));
+			const none = facet(upToNow(YEAR - 9));
 			expect(screen.queryByText(m.facet_earlier_mark())).toBeNull();
-			expect(screen.getByText(String(now - 9))).toBeTruthy();
+			expect(screen.getByText(String(YEAR - 9))).toBeTruthy();
 			none.unmount();
 		}
 	});
@@ -268,32 +269,32 @@ describe('the bar "Früher" before a long gap', () => {
 		const user = userEvent.setup();
 		const first = facet(ARCHIVE);
 		await user.click(earlier()!);
-		expect(first.onchange).toHaveBeenLastCalledWith(span(now - 40, now - 20));
+		expect(first.onchange).toHaveBeenLastCalledWith(span(YEAR - 40, YEAR - 20));
 		first.unmount();
-		const chosen = facet(ARCHIVE, span(now - 40, now - 20));
+		const chosen = facet(ARCHIVE, span(YEAR - 40, YEAR - 20));
 		expect(earlier()!.getAttribute('aria-pressed')).toBe('true');
 		expect(years().filter((bar) => bar.getAttribute('aria-pressed') === 'true')).toEqual([]);
 		await user.click(earlier()!);
 		expect(chosen.onchange).toHaveBeenLastCalledWith(NO_PERIOD);
 		await user.click(years()[3]);
-		expect(chosen.onchange).toHaveBeenLastCalledWith({ ...yearPeriod(now - 16), period: null });
+		expect(chosen.onchange).toHaveBeenLastCalledWith({ ...yearPeriod(YEAR - 16), period: null });
 	});
 
 	it('stands chosen for a year of an old address before the axis, nothing else does', async () => {
 		const user = userEvent.setup();
-		const { onchange } = facet(ARCHIVE, { ...yearPeriod(now - 35), period: null });
+		const { onchange } = facet(ARCHIVE, { ...yearPeriod(YEAR - 35), period: null });
 		expect(earlier()!.getAttribute('aria-pressed')).toBe('true');
 		expect(years().filter((bar) => bar.getAttribute('aria-pressed') === 'true')).toEqual([]);
 		// A year then is that year alone, not the years from the old one to it.
 		await user.click(years()[0]);
-		expect(onchange).toHaveBeenLastCalledWith({ ...yearPeriod(now - 19), period: null });
+		expect(onchange).toHaveBeenLastCalledWith({ ...yearPeriod(YEAR - 19), period: null });
 		await user.click(earlier()!);
-		expect(onchange).toHaveBeenLastCalledWith(span(now - 40, now - 20));
+		expect(onchange).toHaveBeenLastCalledWith(span(YEAR - 40, YEAR - 20));
 	});
 
 	it('is the first stop of the arrows, before the first year', async () => {
 		const user = userEvent.setup();
-		facet(ARCHIVE, span(now - 40, now - 20));
+		facet(ARCHIVE, span(YEAR - 40, YEAR - 20));
 		expect(earlier()!.tabIndex).toBe(0);
 		years()[0].focus();
 		await user.keyboard('{ArrowLeft}');
@@ -308,7 +309,7 @@ describe('the bar "Früher" before a long gap', () => {
 
 	describe('under the handles of a phone', () => {
 		/** "Früher" from ten years ago to five, then five years up to this one. */
-		const SHORT = [now - 10, ...upToNow(now - 4)];
+		const SHORT = [YEAR - 10, ...upToNow(YEAR - 4)];
 		/** The track: 500 px, "Früher" 82 px, a gap of 8, then 82 px a year. */
 		const middle = (place: number) => (place === 0 ? 41 : 8 + (place + 0.5) * 82);
 
@@ -318,47 +319,46 @@ describe('the bar "Früher" before a long gap', () => {
 		it('stands at its start, which a tap without a move leaves, the axis after it', async () => {
 			const { onchange, from, to } = handles(NO_PERIOD);
 			expect(from.getAttribute('aria-valuetext')).toBe(
-				m.facet_earlier({ from: String(now - 10), to: String(now - 5) })
+				m.facet_earlier({ from: String(YEAR - 10), to: String(YEAR - 5) })
 			);
-			expect(to.getAttribute('aria-valuenow')).toBe(String(now));
+			expect(to.getAttribute('aria-valuenow')).toBe(String(YEAR));
 			await drag(from, []);
 			await drag(to, []);
 			expect(onchange).not.toHaveBeenCalled();
 			// One place on: the first year of the axis.
 			await drag(from, [1]);
-			expect(onchange).toHaveBeenLastCalledWith(span(now - 4, now));
+			expect(onchange).toHaveBeenLastCalledWith(span(YEAR - 4, YEAR));
 		});
 
 		it('means from the oldest year as the start, up to the year before the axis as the end', async () => {
-			const year = handles({ ...yearPeriod(now - 2), period: null });
+			const year = handles({ ...yearPeriod(YEAR - 2), period: null });
 			// Both on one year: a move to "Früher" moves the start.
 			await drag(year.from, [0]);
-			expect(year.onchange).toHaveBeenLastCalledWith(span(now - 10, now - 2));
+			expect(year.onchange).toHaveBeenLastCalledWith(span(YEAR - 10, YEAR - 2));
 			year.from.focus();
 			await userEvent.setup().keyboard('{Home}');
-			expect(year.onchange).toHaveBeenLastCalledWith(span(now - 10, now - 2));
+			expect(year.onchange).toHaveBeenLastCalledWith(span(YEAR - 10, YEAR - 2));
 			cleanup();
 			const all = handles(NO_PERIOD);
 			await drag(all.to, [3, 0]);
-			expect(all.onchange).toHaveBeenLastCalledWith(span(now - 10, now - 5));
+			expect(all.onchange).toHaveBeenLastCalledWith(span(YEAR - 10, YEAR - 5));
 		});
 
 		it('keeps the start of an old address while the end moves', async () => {
-			const { onchange, from, to } = handles(span(now - 8, now - 2));
-			expect(from.getAttribute('aria-valuenow')).toBe(String(now - 5));
+			const { onchange, from, to } = handles(span(YEAR - 8, YEAR - 2));
+			expect(from.getAttribute('aria-valuenow')).toBe(String(YEAR - 5));
 			to.focus();
 			await userEvent.setup().keyboard('{ArrowLeft}');
-			expect(onchange).toHaveBeenLastCalledWith(span(now - 8, now - 3));
+			expect(onchange).toHaveBeenLastCalledWith(span(YEAR - 8, YEAR - 3));
 		});
 	});
 });
 
 describe('the handles of a phone', () => {
-	const now = new Date().getFullYear();
 	/** Five years, from four years ago to this one. */
 	const years = [
-		{ year: now, count: 3, months: [{ month: `${now}-09`, count: 3 }] },
-		{ year: now - 4, count: 1, months: [] }
+		{ year: YEAR, count: 3, months: [{ month: `${YEAR}-09`, count: 3 }] },
+		{ year: YEAR - 4, count: 1, months: [] }
 	];
 
 	/** The handles over these years, 100 px a year. */
@@ -373,14 +373,14 @@ describe('the handles of a phone', () => {
 	it('choose the years, every year at both ends', async () => {
 		const { onchange, from, to } = handles(NO_PERIOD);
 		expect([from.getAttribute('aria-valuenow'), to.getAttribute('aria-valuenow')]).toEqual([
-			String(now - 4),
-			String(now)
+			String(YEAR - 4),
+			String(YEAR)
 		]);
 		from.focus();
 		await userEvent.setup().keyboard('{ArrowRight}');
 		expect(onchange).toHaveBeenLastCalledWith({
-			dateFrom: yearPeriod(now - 3).dateFrom,
-			dateTo: yearPeriod(now).dateTo,
+			dateFrom: yearPeriod(YEAR - 3).dateFrom,
+			dateTo: yearPeriod(YEAR).dateTo,
 			period: null
 		});
 		// No bar to tap: a finger's handles choose.
@@ -390,12 +390,12 @@ describe('the handles of a phone', () => {
 	});
 
 	it('keeps a quick pick or a month on a tap without a move', async () => {
-		const quick = handles({ ...yearPeriod(now - 1), period: 'last_year' });
+		const quick = handles({ ...yearPeriod(YEAR - 1), period: 'last_year' });
 		await drag(quick.to, []);
 		await drag(quick.from, []);
 		expect(quick.onchange).not.toHaveBeenCalled();
 		quick.unmount();
-		const month = handles({ dateFrom: `${now}-09-01`, dateTo: `${now}-09-30`, period: null });
+		const month = handles({ dateFrom: `${YEAR}-09-01`, dateTo: `${YEAR}-09-30`, period: null });
 		await drag(month.from, []);
 		// Nor a move that comes back to where it started.
 		await drag(month.to, [2, 4]);
@@ -403,12 +403,12 @@ describe('the handles of a phone', () => {
 	});
 
 	it('moves the start or the end of one year, as the finger goes', async () => {
-		const { onchange, to } = handles({ ...yearPeriod(now), period: null });
+		const { onchange, to } = handles({ ...yearPeriod(YEAR), period: null });
 		// Both on this year, at the right end: the one on top goes to the left as the start.
 		await drag(to, [2]);
 		expect(onchange).toHaveBeenLastCalledWith({
-			dateFrom: yearPeriod(now - 2).dateFrom,
-			dateTo: yearPeriod(now).dateTo,
+			dateFrom: yearPeriod(YEAR - 2).dateFrom,
+			dateTo: yearPeriod(YEAR).dateTo,
 			period: null
 		});
 	});
@@ -422,7 +422,7 @@ describe('the handles of a phone', () => {
 		await fireEvent.pointerMove(to, { pointerId: 1, clientX: 50 });
 		await fireEvent.pointerUp(to, { pointerId: 1 });
 		expect(onchange).toHaveBeenCalledTimes(1);
-		expect(to.getAttribute('aria-valuenow')).toBe(String(now));
+		expect(to.getAttribute('aria-valuenow')).toBe(String(YEAR));
 	});
 });
 
@@ -436,7 +436,7 @@ describe('PeriodFacet in the filter bar', () => {
 		await user.click(within(period).getByRole('button', { name: m.facet_this_year() }));
 		expect(onchange).toHaveBeenLastCalledWith({
 			...NO_FILTERS,
-			...yearPeriod(new Date().getFullYear()),
+			...yearPeriod(YEAR),
 			period: 'this_year'
 		});
 		expect(within(period).getByText(m.facet_undated({ count: '2' }))).toBeTruthy();
@@ -520,11 +520,11 @@ describe('PeriodFacet in the filter bar', () => {
 });
 
 describe('the bars of the years', () => {
-	const years = [{ year: new Date().getFullYear() - 1, count: 3, months: [] }];
-	const last = new Date().getFullYear() - 1;
+	const years = [{ year: YEAR - 1, count: 3, months: [] }];
+	const last = YEAR - 1;
 	const span = (count: number) =>
 		Array.from({ length: count }, (_, index) => ({
-			year: new Date().getFullYear() - index,
+			year: YEAR - index,
 			count: index + 1,
 			months: []
 		}));
@@ -567,9 +567,8 @@ describe('the bars of the years', () => {
 		);
 		// The year without documents stands too.
 		expect(bars).toHaveLength(12);
-		const now = new Date().getFullYear();
 		expect(bars.filter((bar) => bar.tabIndex === 0).map((bar) => bar.dataset.year)).toEqual([
-			String(now)
+			String(YEAR)
 		]);
 		bars[11].focus();
 		await user.keyboard('{ArrowLeft}');
@@ -579,7 +578,6 @@ describe('the bars of the years', () => {
 	});
 
 	it('stands with documents of this year alone, the year named once', () => {
-		const now = new Date().getFullYear();
 		const props = {
 			years: span(1),
 			undated: 0,
@@ -591,7 +589,7 @@ describe('the bars of the years', () => {
 			phone.override(onPhone);
 			try {
 				const { unmount } = render(PeriodFacet, props);
-				expect(screen.getAllByText(String(now))).toHaveLength(1);
+				expect(screen.getAllByText(String(YEAR))).toHaveLength(1);
 				unmount();
 			} finally {
 				phone.override(null);
