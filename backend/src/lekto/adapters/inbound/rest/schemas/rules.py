@@ -434,7 +434,7 @@ class ConditionStepOut(BaseModel):
     )
 
 
-ActionSchema = Annotated[
+_Plain = (
     SetSpaceAction
     | SetContactAction
     | SetDocumentTypeAction
@@ -450,28 +450,11 @@ ActionSchema = Annotated[
     | SetResubmissionAction
     | HideAction
     | TrashAction
-    | ConditionStepAction,
-    Field(discriminator="type"),
-]
-ActionOutSchema = Annotated[
-    SetSpaceAction
-    | SetContactAction
-    | SetDocumentTypeAction
-    | SetTopicAction
-    | SetTitleAction
-    | AddTagsAction
-    | RemoveTagsAction
-    | SetFieldAction
-    | ForceReviewAction
-    | SendWebhookAction
-    | NotifyAction
-    | AskWebhookAction
-    | SetResubmissionAction
-    | HideAction
-    | TrashAction
-    | ConditionStepOut,
-    Field(discriminator="type"),
-]
+)
+"""The actions the API takes and gives in the same form: all but the condition step."""
+
+ActionSchema = Annotated[_Plain | ConditionStepAction, Field(discriminator="type")]
+ActionOutSchema = Annotated[_Plain | ConditionStepOut, Field(discriminator="type")]
 """An action as Lekto answers with it: a condition step may have no conditions left."""
 
 
