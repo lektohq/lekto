@@ -457,7 +457,7 @@
 	"pagination_size": "{size} per page",
 	"pagination_size_label": "Items per page",
 	"jobs_open_info": "Running jobs first, then the due ones by due time, then the planned ones (retries after a failure, recurring jobs). Each worker loop takes jobs of its own kinds, so there is no fixed position.",
-	"jobs_failed_info": "A job has failed once all its attempts are used up. Admins and users whose role allows it try it again; a failed processing step is repeated at its document. Failed jobs stay until the end of the retention period.",
+	"jobs_failed_info": "A job has failed once all its attempts are used up. Who maintains the system tries it again; a failed processing step is repeated at its document. Failed jobs stay until the end of the retention period.",
 	"jobs_done_info": "Waited: from due to started. Ran: from started to done. Done jobs stay until the end of the retention period (cleanup.retention, seven days by default); then Lekto removes them.",
 	"jobs_durations_title": "Time per kind",
 	"jobs_durations_info": "Median and 90th percentile of the done jobs per kind within the retention period. A long wait: too few workers or a backlog. A long run: the step itself (OCR, language model, embedding).",
