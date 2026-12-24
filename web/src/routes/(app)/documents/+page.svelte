@@ -14,7 +14,7 @@
 	import ListChecks from '@lucide/svelte/icons/list-checks';
 	import X from '@lucide/svelte/icons/x';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
-	import { MediaQuery, SvelteMap } from 'svelte/reactivity';
+	import { SvelteMap } from 'svelte/reactivity';
 	import { toast } from 'svelte-sonner';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -39,7 +39,7 @@
 	import { BulkRun, type BulkSelection } from '#lib/bulk.svelte.ts';
 	import { MAX_DOCUMENTS, MAX_HITS } from '#lib/bulk.ts';
 	import { phone } from '#lib/phone.svelte.ts';
-	import { desktop } from '#lib/desktop.svelte.ts';
+	import { desktop, wideDesktop } from '#lib/desktop.svelte.ts';
 	import { offerPageSearch } from '#lib/page-search.ts';
 	import { aside, HEADER, type Aside } from '#lib/sticky-head.ts';
 	import { SELECTION_TOP } from '#lib/components/SelectionBar.svelte';
@@ -900,7 +900,6 @@
 	// line, or below the row; while the selection bar of a desktop stands, it owns the line and
 	// the titles stick below it.
 	// Below `xl` the sort and "Lens bearbeiten" are icons.
-	const roomy = new MediaQuery('(width >= 80rem)');
 	let pageHead = $state<HTMLElement | null>(null);
 	let toolRow = $state<HTMLElement | null>(null);
 	let toolsWidth = $state(0);
@@ -1207,7 +1206,7 @@ is its own. -->
 			bind:clientWidth={toolsWidth}
 			class="absolute top-0 right-0 flex items-center gap-2 bg-background pl-3"
 		>
-			{#if !streaming}{@render sortMenu(!roomy.current)}{@render selectButton(false)}{/if}
+			{#if !streaming}{@render sortMenu(!wideDesktop.current)}{@render selectButton(false)}{/if}
 			<Segmented
 				names="hidden"
 				label={m.layout_label()}
@@ -1219,7 +1218,7 @@ is its own. -->
 				}))}
 				onchange={(next) => show(next as Layout)}
 			/>
-			{#if lens && lookup && roomy.current}
+			{#if lens && lookup && wideDesktop.current}
 				<Button variant="outline" onclick={() => edit(lens)}>
 					<Pencil aria-hidden="true" />
 					{m.lens_edit()}

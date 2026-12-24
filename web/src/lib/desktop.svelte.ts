@@ -11,8 +11,8 @@ export const DESKTOP_QUERY = '(width >= 64rem)';
 
 export const desktop = new ScreenQuery(DESKTOP_QUERY);
 
-/** From Tailwind's `xl` (80rem) on, where the processing tab sets the runs beside the steps;
- * narrower, above them. */
+/** From Tailwind's `xl` (80rem) on, where the processing tab sets the runs beside the steps
+ * (narrower, above them) and the tools of the document list have their words. */
 export const WIDE_DESKTOP_QUERY = '(width >= 80rem)';
 
 export const wideDesktop = new ScreenQuery(WIDE_DESKTOP_QUERY);
