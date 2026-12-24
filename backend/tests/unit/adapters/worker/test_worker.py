@@ -251,8 +251,9 @@ async def test_the_cleanup_is_scheduled_at_start() -> None:
 async def test_the_worker_the_composition_builds_runs_the_dates_every_day() -> None:
     """Queued at the start for the next 07:00 in the zone of `TZ`, run when it is due, and
     queued again for the next morning."""
-    settings = builders.settings_of(worker_poll_interval=FAST, event_poll_interval=FAST)
-    settings._time_zone = "Europe/Berlin"
+    settings = builders.service_settings(
+        worker_poll_interval=FAST, event_poll_interval=FAST, zone=builders.ZONE
+    )
     clock = ManualClock(datetime(2026, 12, 14, 12, 0, tzinfo=UTC))
     container = build_memory_container(clock)
     services = build_all_services(container, settings)

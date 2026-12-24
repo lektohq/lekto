@@ -7,6 +7,7 @@ import shutil
 from collections.abc import Mapping
 from functools import partial
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -23,7 +24,7 @@ from lekto.composition.__main__ import main
 from lekto.composition.errors import ConfigurationError
 from lekto.composition.search_evaluation import parse_ratios, run_search_evaluation
 from lekto.composition.settings import Settings
-from tests.builders import settings_of
+from tests.builders import service_settings, settings_of
 
 SET = Path(__file__).parents[2] / "evaluation"
 EXAMPLES = Path(__file__).parents[3] / "examples" / "documents"
@@ -310,8 +311,7 @@ async def test_the_run_counts_days_in_the_zone_of_tz(
         raise RuntimeError("noted")
 
     monkeypatch.setattr(search_evaluation_module, "evaluate_search", noting)
-    settings = settings_of()
-    settings._time_zone = "Asia/Tokyo"
+    settings = service_settings(zone=ZoneInfo("Asia/Tokyo"))
     with pytest.raises(RuntimeError, match="noted"):
         await run_search_evaluation(settings, cases=SET, fake=True, output=tmp_path / "r.md")
     (services,) = built

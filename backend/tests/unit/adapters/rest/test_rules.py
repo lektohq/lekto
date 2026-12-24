@@ -954,8 +954,7 @@ async def test_the_preview_shows_the_day_a_rule_by_date_reaches_in_each_document
 
 async def test_the_preview_counts_the_day_a_document_came_in_in_the_zone_of_tz() -> None:
     """A document that came in just before midnight UTC came in the next day in Berlin."""
-    settings = builders.settings_of()
-    settings._time_zone = "Europe/Berlin"
+    settings = builders.service_settings(zone=builders.ZONE)
     async with api_with(settings=settings) as api:
         api.clock.set(datetime(2026, 12, 14, 23, 10, tzinfo=UTC))
         owner = await api.user()
@@ -1046,8 +1045,7 @@ async def test_everyone_who_reads_rules_sees_when_the_rules_by_date_run(api: Api
 
     assert answer.status_code == 200
     assert answer.json() == {"time": "07:00", "time_zone": "UTC"}
-    settings = builders.settings_of(rule_date_time=time(6, 30))
-    settings._time_zone = "Europe/Berlin"
+    settings = builders.service_settings(rule_date_time=time(6, 30), zone=builders.ZONE)
     async with api_with(settings=settings) as other:
         reader = await other.user()
         shown = await other.client.get(f"{PREFIX}/rules/dates", headers=auth(reader))
@@ -1056,8 +1054,7 @@ async def test_everyone_who_reads_rules_sees_when_the_rules_by_date_run(api: Api
 
 async def test_the_editor_learns_the_document_a_trigger_date_reaches_next() -> None:
     """Counted in the zone of `TZ`, only in the caller's reach; `null` without one."""
-    settings = builders.settings_of()
-    settings._time_zone = "Europe/Berlin"
+    settings = builders.service_settings(zone=builders.ZONE)
     async with api_with(settings=settings) as api:
         api.clock.set(datetime(2026, 12, 13, 23, 30, tzinfo=UTC))  # 00:30 on 14 December there
         admin, owner, other = await api.admin(), await api.user(), await api.user()

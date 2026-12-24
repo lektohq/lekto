@@ -103,8 +103,7 @@ async def test_the_outlook_counts_the_documents_of_a_type_or_tag_and_those_it_ex
 async def test_the_outlook_counts_the_day_in_the_zone_of_tz() -> None:
     """Just after midnight in Berlin, a document kept until that day is expired there, though
     UTC still has the day before."""
-    settings = builders.settings_of()
-    settings._time_zone = "Europe/Berlin"
+    settings = builders.service_settings(zone=builders.ZONE)
     async with api_with(settings=settings) as api:
         admin, owner = auth(await api.admin()), auth(await api.user())
         kind = await post(api, "/document-types", {"name": "Rechnung"}, admin)

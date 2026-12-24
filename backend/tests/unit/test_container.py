@@ -97,7 +97,7 @@ from lekto.core.services.nodes import OcrNode, ParseNode
 from lekto.core.services.pipeline import PipelineService
 from lekto.core.services.rules.nodes import ApplyRulesNode
 from tests import builders, mails
-from tests.builders import NOW, SAMPLES, incoming
+from tests.builders import NOW, SAMPLES, ZONE, incoming, service_settings
 from tests.contracts.language_model import REQUEST
 
 
@@ -824,11 +824,10 @@ def test_the_services_count_days_in_the_zone_of_tz() -> None:
     date, a relative period of a lens or a search, the older of two related documents, the dates
     read from a document and the day one came in: every service and node that is given a zone. None
     has a zone of its own."""
-    values = settings()
-    values._time_zone = "Europe/Berlin"
+    values = service_settings(zone=ZONE)
     counting = with_a_zone(build_services(build_memory_container(), values))
     assert {type(one) for one in counting} == counting_days()
-    others = {type(one).__name__ for one in counting if one._zone.key != "Europe/Berlin"}  # type: ignore[attr-defined]
+    others = {type(one).__name__ for one in counting if one._zone != ZONE}  # type: ignore[attr-defined]
     assert not others
 
 

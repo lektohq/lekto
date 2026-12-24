@@ -19,7 +19,6 @@ from lekto.adapters.outbound.memory.mail_records import (
 )
 from lekto.adapters.outbound.memory.mail_rules import MemoryMailRuleRepository
 from lekto.adapters.outbound.memory.mail_server import MemoryMailAccount, MemoryMailSession
-from lekto.composition.container import build_services
 from lekto.core.domain import mail_intake as intake_domain
 from lekto.core.domain import mail_message
 from lekto.core.domain.condition_tree import Group
@@ -1195,16 +1194,13 @@ async def test_the_day_a_mailbox_starts_from_counts_in_the_zone_of_tz(
     last of the day before are not."""
     world.clock.set(datetime(2026, 12, 7, 12, tzinfo=UTC))
     _, person, _ = await _setup(world, start=FetchStart.SINCE_DATE, since=date(2026, 12, 1))
-    settings = builders.service_settings()
-    settings._time_zone = zone
+    there = ZoneInfo(zone)
     account = _account(world)
-    begins = datetime(2026, 12, 1, tzinfo=ZoneInfo(zone)).astimezone(
-        timezone(timedelta(hours=server))
-    )
+    begins = datetime(2026, 12, 1, tzinfo=there).astimezone(timezone(timedelta(hours=server)))
     for name, minutes in (("Vorabend", -1), ("Nacht", 0), ("Mittag", 720)):
         arrived = begins + timedelta(minutes=minutes)
         account.deliver("INBOX", mails.plain_mail(name), arrived_at=arrived)
-    await _fetch(world, build_services(world.container, settings).mail_intake)
+    await _fetch(world, world.mail_intake(zone=there))
     names = {document.original_filename for document in await world.visible(person.id)}
     assert names == {"Nacht.eml", "Mittag.eml"}
 

@@ -72,8 +72,7 @@ async def test_editors_set_a_resubmission_readers_do_not_see_it(api: Api) -> Non
 async def test_the_day_of_a_resubmission_is_the_one_in_the_zone_of_tz() -> None:
     """Just after midnight in Berlin: setting and putting off a resubmission, confirming and the
     rules that set one count the day there, not in UTC."""
-    settings = builders.settings_of()
-    settings._time_zone = "Europe/Berlin"
+    settings = builders.service_settings(zone=builders.ZONE)
     async with api_with(settings=settings) as api:
         scene = await build_scene(api)
         owner = scene.headers["owner"]
@@ -121,8 +120,7 @@ async def test_a_document_kept_until_today_is_expired_on_the_day_in_the_zone_of_
     """Just after midnight in Berlin, a document kept until that day is expired in the list, its
     count, its sums and facets, the search and the stream, though UTC still has the day
     before."""
-    settings = builders.settings_of()
-    settings._time_zone = "Europe/Berlin"
+    settings = builders.service_settings(zone=builders.ZONE)
     async with api_with(settings=settings) as api:
         scene = await indexed_scene(api)
         owner = scene.headers["owner"]

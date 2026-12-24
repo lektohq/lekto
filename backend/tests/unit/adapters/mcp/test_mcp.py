@@ -39,7 +39,7 @@ from lekto.core.services.objects import page_key, text_key
 from lekto.core.services.pipeline import MetadataResult
 from tests import builders
 from tests.api import auth, bearer, serving
-from tests.builders import SAMPLES, settings_of
+from tests.builders import SAMPLES, service_settings
 from tests.unit.adapters.mcp.support import TEXT, call, connected, data, error, running
 from tests.unit.adapters.rest.support import (
     Api,
@@ -1038,8 +1038,7 @@ async def test_the_tools_keep_until_a_day_and_filter_by_the_states(api: Api, sce
 async def test_a_document_kept_until_today_is_counted_expired_in_the_zone_of_tz() -> None:
     """Just after midnight in Berlin, a document kept until that day is expired for a grouped
     count, though UTC still has the day before."""
-    settings = settings_of(api_max_text=100)
-    settings._time_zone = "Europe/Berlin"
+    settings = service_settings(api_max_text=100, zone=builders.ZONE)
     async with api_with(settings=settings, mcp=True) as api, running(api.app):
         scene = await indexed_scene(api)
         owner = scene.headers["owner"]
