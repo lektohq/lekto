@@ -1279,6 +1279,18 @@ describe('the design system (web/DESIGN.md)', () => {
 		).toEqual([]);
 	});
 
+	it('draws the text of a machine with CodeBlock', () => {
+		// "Code blocks": the text of a document alone fills a pane of its own.
+		expect(
+			offenders((source) => line(source, /<pre\b/), {
+				except: [
+					'/src/lib/components/CodeBlock.svelte',
+					'/src/lib/components/document/DocumentText.svelte'
+				]
+			})
+		).toEqual([]);
+	});
+
 	it('draws a lane with LaneBadge, never with a bare badge in its tone', () => {
 		// "Badges": a lane is its icon and its word; `LaneBadge` alone hands a lane to `Badge`.
 		const bare = /<Badge\b[^>]*\bvariant=\{[^}]*\blane\b[^}]*\}/i;

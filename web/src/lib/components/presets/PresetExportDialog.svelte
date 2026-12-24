@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { toast } from 'svelte-sonner';
+	import CodeBlock from '#lib/components/CodeBlock.svelte';
 	import FormDialog from '#lib/components/FormDialog.svelte';
 	import Loading from '#lib/components/Loading.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
@@ -112,12 +113,7 @@
 			</div>
 		{/if}
 		<!-- It scrolls: a region the keyboard reaches, named by its file. -->
-		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-		<pre
-			role="region"
-			tabindex="0"
-			aria-label={name}
-			class="max-h-80 overflow-auto rounded-xl border bg-surface px-4 py-3.5 font-mono text-meta leading-relaxed whitespace-pre-wrap">{yaml}</pre>
+		<CodeBlock label={name} class="max-h-80">{yaml}</CodeBlock>
 		<p class="text-meta text-muted-foreground">
 			<span class="font-mono">{name}</span> · {size}
 		</p>

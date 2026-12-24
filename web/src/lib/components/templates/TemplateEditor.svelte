@@ -3,6 +3,7 @@
 	import { untrack } from 'svelte';
 	import type { components } from '#lib/api/schema.ts';
 	import { coalesced } from '#lib/coalesce.ts';
+	import CodeBlock from '#lib/components/CodeBlock.svelte';
 	import CodeEditor from '#lib/components/templates/CodeEditor.svelte';
 	import PreviewLine from '#lib/components/templates/PreviewLine.svelte';
 	import ReferencePicker, {
@@ -372,8 +373,7 @@
 					<PreviewLine {preview} title={reference.title} {date} {fields}>
 						{#snippet children(rendered)}
 							{#if purpose === 'webhook'}
-								<pre
-									class="mt-1 max-h-48 overflow-auto rounded-lg border bg-secondary p-2 font-mono text-xs whitespace-pre-wrap">{rendered}</pre>
+								<CodeBlock class="mt-1 max-h-48">{rendered}</CodeBlock>
 							{:else}
 								<span class="font-medium">{rendered}</span>
 							{/if}

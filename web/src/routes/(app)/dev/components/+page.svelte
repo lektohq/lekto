@@ -16,6 +16,7 @@
 	import ResubmitDialog from '#lib/components/document/ResubmitDialog.svelte';
 	import TrashBanner from '#lib/components/document/TrashBanner.svelte';
 	import TrashTwin from '#lib/components/document/TrashTwin.svelte';
+	import CodeBlock from '#lib/components/CodeBlock.svelte';
 	import DateTrigger from '#lib/components/rules/DateTrigger.svelte';
 	import DocumentRowMenu from '#lib/components/DocumentRowMenu.svelte';
 	import DocumentStateMarks from '#lib/components/DocumentStateMarks.svelte';
@@ -405,6 +406,8 @@
 	let folders = $state<string[]>(['INBOX']);
 	const FOLDERS = ['INBOX', 'Archiv', 'Rechnungen'].map((value) => ({ value, label: value }));
 	const DIALOGS = ['sm', 'md', 'lg', 'xl'] as const;
+	const SAMPLE_SECRET = 'lekto_example_0000000000';
+	const SAMPLE_CODE = '{\n  "title": "{{ title }}",\n  "day": "{{ document_date }}"\n}';
 	const ALERTS = ['default', 'note', 'tip', 'warning', 'caution'] as const;
 	/** The toggle chip, named by its prop. */
 	const PRESSED = 'pressed';
@@ -1140,6 +1143,11 @@
 				<p class="text-sm">{m.dev_sample_text()}</p>
 			</Card.Root>
 		{/each}
+		<!-- What a machine reads or writes; a secret is selected by one click. -->
+		<div class="flex max-w-xl flex-col gap-3">
+			<CodeBlock label={m.dev_section_cards()} class="max-h-24">{SAMPLE_CODE}</CodeBlock>
+			<CodeBlock secret>{SAMPLE_SECRET}</CodeBlock>
+		</div>
 		<Card.Root size="sm" class="flex max-w-xl flex-col gap-1">
 			<p class="px-1 text-sm">{m.dev_sample_text()}</p>
 			<FoldedGroup
@@ -1540,7 +1548,7 @@
 				{/snippet}
 				<p class="p-4 text-sm">{m.dev_sample_text()}</p>
 			</PhoneSheet>
-			<Button variant="outline" onclick={() => (secret = 'lekto_example_0000000000')}>
+			<Button variant="outline" onclick={() => (secret = SAMPLE_SECRET)}>
 				{m.dev_sample_button()}
 			</Button>
 			<SecretDialog

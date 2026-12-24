@@ -2,6 +2,7 @@
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import { untrack } from 'svelte';
+	import CodeBlock from '#lib/components/CodeBlock.svelte';
 	import PresetTargetPicker from '#lib/components/presets/PresetTargetPicker.svelte';
 	import Segmented from '#lib/components/Segmented.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
@@ -374,12 +375,7 @@
 								{m.preset_webhook_body()}
 							</span>
 							<!-- It scrolls: a region the keyboard reaches. -->
-							<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-							<pre
-								role="region"
-								tabindex="0"
-								aria-label={m.preset_webhook_body()}
-								class="max-h-40 overflow-auto rounded-xl border bg-surface px-3 py-2 font-mono text-meta whitespace-pre-wrap">{bodyTemplate}</pre>
+							<CodeBlock label={m.preset_webhook_body()} class="max-h-40">{bodyTemplate}</CodeBlock>
 						</div>
 					{/if}
 					<p class="text-meta text-muted-foreground">{m.preset_webhook_note()}</p>

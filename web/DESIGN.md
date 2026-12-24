@@ -612,6 +612,15 @@ hint. `tone="quiet"` puts it on the surface (a tile inside a card, a figure of w
 lane's tone (`green`, `yellow`, `red`) says how the figure stands, with ground, text and edge
 from `tones.ts`. A tab of the system page draws no box of its own.
 
+### Code blocks
+
+Text as a machine reads or writes it (a prompt, a file, a template, a secret) stands in
+`CodeBlock`: `font-mono text-meta` in a box on the surface, wrapped, never cut. A block that scrolls
+gets its height by `class` and a `label`: it is then a region of that name, which the keyboard
+reaches. `secret` is a value to take over by hand: a click selects all of it. No other `<pre>` is
+drawn but the text of a document, which fills its own pane. A name or a key within a
+sentence is `font-mono` alone, without a box.
+
 ### Lists
 
 Lists of items (rules, webhooks, spaces, users, master data, mailboxes) are rows in one card, or

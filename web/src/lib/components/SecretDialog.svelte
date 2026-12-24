@@ -3,6 +3,7 @@
 	import Check from '@lucide/svelte/icons/check';
 	import Copy from '@lucide/svelte/icons/copy';
 	import type { Snippet } from 'svelte';
+	import CodeBlock from '#lib/components/CodeBlock.svelte';
 	import SecretField from '#lib/components/SecretField.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
@@ -69,9 +70,7 @@
 			{#if field}
 				<SecretField {...field} value={secret} />
 			{:else}
-				<pre
-					class="rounded-xl border bg-secondary p-3 font-mono text-sm break-all whitespace-pre-wrap select-all"
-					data-testid="secret">{secret}</pre>
+				<CodeBlock secret data-testid="secret">{secret}</CodeBlock>
 			{/if}
 			{@render extra?.()}
 			<Dialog.Footer>

@@ -6,6 +6,7 @@
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
 	import { fieldText } from '#lib/card-fields.ts';
+	import CodeBlock from '#lib/components/CodeBlock.svelte';
 	import PickerShell from '#lib/components/PickerShell.svelte';
 	import TemplateText from '#lib/components/templates/TemplateText.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -116,10 +117,7 @@
 			<Braces class="size-4 shrink-0 text-note-foreground" aria-hidden="true" />
 			{m.computed_info_title({ name: field.name })}
 		</p>
-		<TemplateText
-			text={field.template ?? ''}
-			class="block rounded-lg bg-secondary px-2.5 py-2 font-mono text-xs break-all"
-		/>
+		<CodeBlock><TemplateText text={field.template ?? ''} /></CodeBlock>
 		<dl class="flex flex-col gap-2">
 			{#if inputs.length > 0}
 				<div class="flex flex-col gap-0.5">
