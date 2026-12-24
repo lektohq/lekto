@@ -9,7 +9,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`.
 import asyncio
 import logging
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from itertools import batched
@@ -1584,9 +1584,7 @@ class MigrationSuite:
     async def test_drawers_become_spaces_and_back(self, empty_database: Database) -> None:
         """Revision 0024 renames the tables and the names Lekto stores; the rows that refer to
         a document stay, and so does text a person wrote. The downgrade restores all of it."""
-        await migrate(empty_database, "0023")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0023")
         ids = {
             name: new_id()
             for name in ("user", "other", "default", "shared", "document", "type", "rule")
@@ -1792,10 +1790,8 @@ class MigrationSuite:
             ),
         }
 
-        await downgrade(empty_database, "0023")
+        await start.back()
         assert await stored(old=True) == before
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
 
     async def test_a_template_that_uses_space_stops_revision_0024(
         self, empty_database: Database
@@ -1811,9 +1807,7 @@ class MigrationSuite:
         """Revision 0026 keeps every tag (a document tag, proposed, shown, at the top) and every
         row that refers to one; the downgrade drops the groups and the nesting, and the schema
         is that of 0025 again."""
-        await migrate(empty_database, "0025")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0025")
         ids = {name: new_id() for name in ("user", "space", "first", "second", "tax", "paid")}
         ids |= {name: new_id() for name in ("contact", "type", "group", "type_group", "child")}
         rows: list[tuple[sa.TableClause | sa.Table, dict[str, Any]]] = [
@@ -1875,22 +1869,18 @@ class MigrationSuite:
         with pytest.raises(sa.exc.IntegrityError):
             await _insert(empty_database, [(t.tags, same)])
 
-        await downgrade(empty_database, "0025")
+        await start.back()
         child = (ids["child"], "C", "c", NOW, 1)
         assert await stored(flat) == {
             "tags": sorted([*before["tags"], child]),
             "document_tags": sorted([*before["document_tags"], (ids["second"], ids["child"])]),
         }
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
 
     async def test_topics_come_and_go_with_revision_0027(self, empty_database: Database) -> None:
         """Revision 0027 keeps every document, identifier and the rows that refer to them,
         without a topic; the downgrade drops the topics and the columns again, and the schema is
         that of 0026."""
-        await migrate(empty_database, "0026")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0026")
         ids = {name: new_id() for name in ("user", "space", "first", "second", "tax", "contact")}
         ids |= {name: new_id() for name in ("insurance", "health", "type")}
         rows: list[tuple[sa.TableClause | sa.Table, dict[str, Any]]] = [
@@ -1982,19 +1972,15 @@ class MigrationSuite:
                     .values(topic_id=new_id())
                 )
 
-        await downgrade(empty_database, "0026")
+        await start.back()
         assert await stored() == before
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
 
     async def test_icons_colours_and_logos_come_and_go_with_revision_0028(
         self, empty_database: Database
     ) -> None:
         """Revision 0028 keeps every tag, document type and contact as it is, without icon,
         colour or logo; the downgrade drops them again, and the schema is that of 0027."""
-        await migrate(empty_database, "0027")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0027")
         ids = {name: new_id() for name in ("tag", "topic", "type", "contact", "other")}
         rows: list[tuple[sa.Table, dict[str, Any]]] = [
             (t.tags, {"id": ids["tag"], "name": "Tax", "name_key": "tax"}),
@@ -2057,33 +2043,67 @@ class MigrationSuite:
                 .values(logo_failed_domains="sued.example a.example", logo_failed_at=NOW)
             )
 
-        await downgrade(empty_database, "0027")
+        await start.back()
         assert await stored() == before
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
 
-    async def test_the_indexes_of_revision_0029_come_and_go(self, empty_database: Database) -> None:
-        await migrate(empty_database, "0028")
+    @pytest.mark.parametrize(
+        ("before", "table", "names"),
+        [
+            pytest.param(
+                "0028",
+                "documents",
+                {"ix_documents_lane", "ix_documents_contact_id"},
+                id="0029: the indexes of the lanes and of the contact",
+            ),
+            pytest.param(
+                "0037",
+                "processing_log",
+                {"reasons"},
+                id="0038: the reasons of a log entry with their codes",
+            ),
+            pytest.param(
+                "0038",
+                "rules",
+                {"disabled_reasons"},
+                id="0039: why a rule was disabled automatically",
+            ),
+            pytest.param(
+                "0075",
+                "webhook_deliveries",
+                {"reason"},
+                id="0076: why Lekto did not send a delivery",
+            ),
+            pytest.param(
+                "0081",
+                "webhooks",
+                {"api_token_id"},
+                id="0082: the API token a webhook was created through",
+            ),
+            pytest.param("0087", "tags", {"closed_at"}, id="0088: when a tag was closed"),
+        ],
+    )
+    async def test_what_a_revision_adds_to_a_table_comes_and_goes(
+        self, empty_database: Database, before: str, table: str, names: set[str]
+    ) -> None:
+        def added(sync: Connection) -> set[str | None]:
+            inspector = inspect(sync)
+            items = [*inspector.get_columns(table), *inspector.get_indexes(table)]
+            return {item["name"] for item in items}
+
+        start = await _at(empty_database, before)
         async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+            assert not names & await connection.run_sync(added)
         await migrate(empty_database)
         async with empty_database.reading() as connection:
-            indexes = await connection.run_sync(
-                lambda sync: {item["name"] for item in sa.inspect(sync).get_indexes("documents")}
-            )
-        assert {"ix_documents_lane", "ix_documents_contact_id"} <= indexes
-        await downgrade(empty_database, "0028")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
+            assert names <= await connection.run_sync(added)
+        await start.back()
 
     async def test_nothing_is_new_after_revision_0030_and_back(
         self, empty_database: Database
     ) -> None:
         """Revision 0030 leaves every document as it is and new for no one; the downgrade
         drops what the inbox keeps, and the schema is that of 0029."""
-        await migrate(empty_database, "0029")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0029")
         ids = {name: new_id() for name in ("user", "space", "green", "yellow")}
         rows: list[tuple[sa.TableClause, dict[str, Any]]] = [
             (t.users, {"id": ids["user"], "username": "u", "username_key": "u", "role": "user"}),
@@ -2141,19 +2161,15 @@ class MigrationSuite:
                 )
             )
 
-        await downgrade(empty_database, "0029")
+        await start.back()
         assert await stored() == before
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
 
     async def test_spaces_get_members_and_back(self, empty_database: Database) -> None:
         """Revision 0033: default spaces become personal ones (a user without one gets one),
         owners and shares become members, names collide no more, the owner of a document is
         who uploaded it, user rules belong to their owner's personal space, and `owner` in templates
         is `uploaded_by`. The downgrade restores owners, shares and names."""
-        await migrate(empty_database, "0032")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0032")
         names = ("alice", "bob", "carol", "alice_home", "bob_home", "taxes", "bobs_taxes")
         ids = {name: new_id() for name in names}
         ids |= {name: new_id() for name in ("kept", "rule", "global", "type")}
@@ -2314,9 +2330,8 @@ class MigrationSuite:
             (output,) = (await connection.execute(select(t.processing_log.c.output))).scalars()
         assert output["rules"][0]["scope"] == "space"
 
-        await downgrade(empty_database, "0032")
+        await start.back()
         async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
             owned = {
                 row.id: (row.owner_id, row.name, row.is_default)
                 for row in await connection.execute(select(spaces))
@@ -2540,9 +2555,7 @@ class MigrationSuite:
         space, at the latest decision; a metadata confirmation alone decides nothing, and
         rules that filed the document after the decision make it undecided again. Spaces get
         a description. The downgrade drops both columns."""
-        await migrate(empty_database, "0033")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0033")
         names = ("user", "home", "confirmed", "inbox", "moved", "migrated", "refiled", "kept")
         ids = {name: new_id() for name in (*names, "plain")}
         documents = _before("0034", t.documents)
@@ -2638,16 +2651,12 @@ class MigrationSuite:
         }
         assert described == [None]
 
-        await downgrade(empty_database, "0033")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
+        await start.back()
 
     async def test_users_get_profiles_and_back(self, empty_database: Database) -> None:
         """Revision 0035: users get display names and profiles, a contact's identifier may name
         a user; the identifiers of contacts stay. The downgrade drops all of it."""
-        await migrate(empty_database, "0034")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0034")
         ids = {name: new_id() for name in ("erika", "bob", "contact", "topic")}
         await _insert(
             empty_database,
@@ -2723,9 +2732,8 @@ class MigrationSuite:
             )
         assert identifiers == [("K4711", ids["topic"], ids["erika"])]
 
-        await downgrade(empty_database, "0034")
+        await start.back()
         async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
             before = _before("0035", t.contact_identifiers)
             kept = await _read_all(connection, select(before.c.value, before.c.topic_id))
         assert kept == [("K4711", ids["topic"])]
@@ -2738,9 +2746,7 @@ class MigrationSuite:
         before all else, then failed, uncertain), without what a person or a change set off and
         without a text read again; where it tells nothing, the first lane stays unknown. The
         downgrade drops it."""
-        await migrate(empty_database, "0035")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0035")
         states = {
             "running": (1, "processing", None),
             "green": (1, "completed", "green"),
@@ -2847,18 +2853,14 @@ class MigrationSuite:
             ids["unknown"]: None,
         }
 
-        await downgrade(empty_database, "0035")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
+        await start.back()
 
     async def test_the_coalesce_key_of_revision_0037_comes_and_goes(
         self, empty_database: Database
     ) -> None:
         """Revision 0037: jobs get a coalesce key; those queued before have none. The
         downgrade drops it and keeps the jobs."""
-        await migrate(empty_database, "0036")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0036")
         job = new_id()
         await _insert(
             empty_database,
@@ -2868,47 +2870,11 @@ class MigrationSuite:
         async with empty_database.reading() as connection:
             keys = (await connection.execute(select(t.jobs.c.id, t.jobs.c.coalesce_key))).all()
         assert [tuple(row) for row in keys] == [(job, None)]
-        await downgrade(empty_database, "0036")
+        await start.back()
         async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
             assert (
                 await connection.execute(select(_before("0037", t.jobs).c.id))
             ).scalars().all() == [job]
-
-    async def test_the_reasons_of_revision_0038_come_and_go(self, empty_database: Database) -> None:
-        """Revision 0038: log entries get their reasons with codes; the downgrade drops them."""
-        await migrate(empty_database, "0037")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
-        await migrate(empty_database)
-        async with empty_database.reading() as connection:
-            columns = await connection.run_sync(
-                lambda sync: {
-                    item["name"] for item in sa.inspect(sync).get_columns("processing_log")
-                }
-            )
-        assert {"reason", "reasons"} <= columns
-        await downgrade(empty_database, "0037")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
-
-    async def test_the_reasons_of_disabled_rules_of_revision_0039_come_and_go(
-        self, empty_database: Database
-    ) -> None:
-        """Revision 0039: a rule disabled automatically keeps why with its code; the downgrade
-        drops it."""
-        await migrate(empty_database, "0038")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
-        await migrate(empty_database)
-        async with empty_database.reading() as connection:
-            columns = await connection.run_sync(
-                lambda sync: {item["name"] for item in sa.inspect(sync).get_columns("rules")}
-            )
-        assert {"disabled_reason", "disabled_reasons"} <= columns
-        await downgrade(empty_database, "0038")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
 
     async def test_private_identifiers_of_revision_0040_come_and_go(
         self, empty_database: Database
@@ -2916,9 +2882,7 @@ class MigrationSuite:
         """Revision 0040: identifiers keep their rows, a learned one without the spaces it was
         learned in until the next training; a user's numbers go with them. The downgrade drops
         the spaces and lets a deleted user's numbers name nobody again."""
-        await migrate(empty_database, "0039")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0039")
         ids = {name: new_id() for name in ("erika", "bob", "contact")}
         before = _before("0040", t.contact_identifiers)
         number = {"contact_id": ids["contact"], "kind": "customer_number", "source": "manual"}
@@ -2956,9 +2920,7 @@ class MigrationSuite:
             kept = await _read_all(connection, select(identifiers.c.value))
         assert sorted(kept) == [("K0815",), ("K1",)]
 
-        await downgrade(empty_database, "0039")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
+        await start.back()
         async with empty_database.writing() as connection:
             await connection.execute(sa.delete(t.users).where(t.users.c.id == ids["bob"]))
         async with empty_database.reading() as connection:
@@ -2970,9 +2932,7 @@ class MigrationSuite:
     ) -> None:
         """Revision 0041: jobs keep when they started and finished and what they did; those
         from before have none. The downgrade drops the three and keeps the jobs."""
-        await migrate(empty_database, "0040")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0040")
         job = new_id()
         await _insert(
             empty_database,
@@ -2998,9 +2958,8 @@ class MigrationSuite:
                 select(jobs.c.id, jobs.c.started_at, jobs.c.finished_at, jobs.c.result),
             )
         assert rows == [(job, None, None, None)]
-        await downgrade(empty_database, "0040")
+        await start.back()
         async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
             assert (
                 await connection.execute(select(_before("0041", t.jobs).c.id))
             ).scalars().all() == [job]
@@ -3011,9 +2970,7 @@ class MigrationSuite:
         """Revision 0042: the first run of each document whose first lane is known, from the
         log of its run 1 up to its stop; the verdicts of people on documents of the web and the
         API, by the log and the values the documents hold now. The downgrade drops both."""
-        await migrate(empty_database, "0041")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0041")
         names: tuple[str, ...] = ("green", "yellow", "red", "unknown", "unreceived")
         names += ("confirmed", "reprocessed", "moved", "uploaded", "early", "migrated", "tagged")
         names += ("kept", "stays", "topical", "ruled", "asked", "stale", "catching", "running")
@@ -3537,9 +3494,7 @@ class MigrationSuite:
             (ids["running"], "document_date"): ("early", "change", None, None),
         }
 
-        await downgrade(empty_database, "0041")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
+        await start.back()
 
     async def test_webhook_headers_of_revision_0043_come_and_go(
         self, empty_database: Database
@@ -3547,9 +3502,7 @@ class MigrationSuite:
         """Revision 0043: webhooks keep their secret and get no headers; a webhook may go
         unsigned. The downgrade drops the headers and the unsigned webhooks with their
         deliveries."""
-        await migrate(empty_database, "0042")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0042")
         ids = {name: new_id() for name in ("user", "signed", "unsigned")}
         webhook = {
             "owner_id": ids["user"],
@@ -3614,9 +3567,8 @@ class MigrationSuite:
             ],
         )
 
-        await downgrade(empty_database, "0042")
+        await start.back()
         async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
             kept = await _read_all(connection, select(_before("0043", webhooks).c.id))
             delivered = await _read_all(connection, select(t.webhook_deliveries.c.webhook_id))
         assert kept == [(ids["signed"],)]
@@ -3626,9 +3578,7 @@ class MigrationSuite:
         self, empty_database: Database
     ) -> None:
         """Revision 0044: webhooks stay thin; the downgrade drops the body and its template."""
-        await migrate(empty_database, "0043")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0043")
         ids = {name: new_id() for name in ("user", "webhook")}
         await _insert(
             empty_database,
@@ -3667,16 +3617,12 @@ class MigrationSuite:
                 connection, select(webhooks.c.id, webhooks.c.body, webhooks.c.body_template)
             )
         assert rows == [(ids["webhook"], "thin", None)]
-        await downgrade(empty_database, "0043")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
+        await start.back()
 
     async def test_tasks_of_revision_0045_come_and_go(self, empty_database: Database) -> None:
         """Revision 0045: existing webhooks take 4 tasks at a time; the tasks have a table of
         their own; the downgrade drops both."""
-        await migrate(empty_database, "0044")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0044")
         ids = {name: new_id() for name in ("user", "webhook")}
         await _insert(
             empty_database,
@@ -3714,16 +3660,12 @@ class MigrationSuite:
             rows = await _read_all(connection, select(t.webhooks.c.id, t.webhooks.c.max_open_tasks))
             tasks = await _read_all(connection, select(t.tasks.c.id))
         assert (rows, tasks) == ([(ids["webhook"], 4)], [])
-        await downgrade(empty_database, "0044")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
+        await start.back()
 
     async def test_model_calls_of_revision_0046_come_and_go(self, empty_database: Database) -> None:
         """Revision 0046: existing webhooks serve as no model call; existing tasks keep an empty
         context; the downgrade drops the columns."""
-        await migrate(empty_database, "0045")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0045")
         ids = {name: new_id() for name in ("user", "webhook", "task")}
         await _insert(
             empty_database,
@@ -3782,9 +3724,7 @@ class MigrationSuite:
             )
             contexts = await _read_all(connection, select(tasks.c.context))
         assert (rows, contexts) == ([(None, None)], [({},)])
-        await downgrade(empty_database, "0045")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
+        await start.back()
 
     async def test_document_identifiers_become_facts_with_revision_0047_and_back(
         self, empty_database: Database
@@ -3792,9 +3732,7 @@ class MigrationSuite:
         """Revision 0047: each identifier a document showed becomes its fact, with the role of
         its kind, as found by the patterns of the text; the downgrade keeps kind and value of
         every fact but those a person rejected."""
-        await migrate(empty_database, "0046")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0046")
         ids = {name: new_id() for name in ("user", "space", "document")}
         await _insert(
             empty_database,
@@ -3856,9 +3794,8 @@ class MigrationSuite:
             await connection.execute(
                 sa.update(facts).where(facts.c.kind == "tax_id").values(state="rejected")
             )
-        await downgrade(empty_database, "0046")
+        await start.back()
         async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
             kept = await _read_all(
                 connection, select(_DOCUMENT_IDENTIFIERS.c.kind, _DOCUMENT_IDENTIFIERS.c.value)
             )
@@ -4356,15 +4293,10 @@ class MigrationSuite:
         for a number the document refers to is disabled; templates write `facts.<kind>`; a
         lens's criterion with only a role goes; `thread` evidence becomes `fact`. The downgrade
         gives the column back."""
-        await migrate(empty_database, "0095")
-        async with empty_database.reading() as connection:
-            before = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0095")
         await migrate(empty_database, "0096")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
-        await downgrade(empty_database, "0095")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == before
+        schema = await _schema_of(empty_database)
+        await start.back()
         names = ("erika", "space", "a", "b", "referring", "owning", "lens")
         ids = {name: new_id() for name in names}
 
@@ -4439,7 +4371,6 @@ class MigrationSuite:
         )
         await migrate(empty_database, "0096")
         async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
             facts = await _read_all(
                 connection, select(t.document_facts.c.kind, t.document_facts.c.value)
             )
@@ -4459,6 +4390,7 @@ class MigrationSuite:
             ).one()
             (lens,) = (await connection.execute(select(t.lenses.c.filter))).one()
             (evidence,) = (await connection.execute(select(t.document_relations.c.evidence))).one()
+        assert await _schema_of(empty_database) == schema
         assert facts == [("invoice_number", "R1")]
         assert rules == {ids["referring"]: False, ids["owning"]: True}
         condition = {"field": "fact", "op": "present", "fact_kind": "invoice_number"}
@@ -4466,7 +4398,7 @@ class MigrationSuite:
         assert actions == [{"type": "set_title", "template": "{{ facts.invoice_number }}"}]
         assert lens["facts"] == [{"kind": "invoice_number", "value": "R1"}]
         assert evidence == {"kind": "fact", "fact_kind": "file_reference"}
-        await downgrade(empty_database, "0095")
+        await start.back()
         async with empty_database.reading() as connection:
             roles = await _read_all(connection, select(_FACTS_UNTIL_0096.c.role))
         assert roles == [("own",)]
@@ -5061,9 +4993,7 @@ class MigrationSuite:
     async def test_users_stay_deleted_from_revision_0100(self, empty_database: Database) -> None:
         """Revision 0100: `users.deleted_at`, null for every user there is; the downgrade drops
         it and keeps a deleted user as a deactivated one, with an empty personal space."""
-        await migrate(empty_database, "0099")
-        async with empty_database.reading() as connection:
-            before = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0099")
         erika, inactive = new_id(), new_id()
         await _insert(
             empty_database,
@@ -5086,9 +5016,8 @@ class MigrationSuite:
             await connection.execute(
                 sa.update(t.users).where(t.users.c.id == erika).values(active=False, deleted_at=NOW)
             )
-        await downgrade(empty_database, "0099")
+        await start.back()
         async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == before
             users = _before("0100", t.users)
             assert await _read_all(
                 connection, select(users.c.id, users.c.active).order_by(users.c.username)
@@ -5109,9 +5038,7 @@ class MigrationSuite:
     async def test_template_fields_from_revision_0101(self, empty_database: Database) -> None:
         """Revision 0101: `field_definitions.template`, null for every field there is; the
         downgrade drops it and keeps a template field as one set by hand."""
-        await migrate(empty_database, "0100")
-        async with empty_database.reading() as connection:
-            before = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0100")
         read, computed = new_id(), new_id()
         await _insert(
             empty_database,
@@ -5135,9 +5062,8 @@ class MigrationSuite:
                 .where(fields.c.id == computed)
                 .values(assignment="template", template="{{ field.brutto }}")
             )
-        await downgrade(empty_database, "0100")
+        await start.back()
         async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == before
             old = _before("0101", t.field_definitions)
             assert await _read_all(
                 connection, select(old.c.name, old.c.assignment).order_by(old.c.name)
@@ -5150,9 +5076,7 @@ class MigrationSuite:
         dates, the marks, the reviews of documents and the notices of people; none for what
         there is (`notices` empty). The kind `rule` is on for whoever saved preferences with a kind
         on. The downgrade drops them, and the kind."""
-        await migrate(empty_database, "0101")
-        async with empty_database.reading() as connection:
-            before = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0101")
         user, silent = new_id(), new_id()
         old = _before("0102", t.push_preferences)
         await _insert(
@@ -5209,9 +5133,8 @@ class MigrationSuite:
                 },
             ),
         )
-        await downgrade(empty_database, "0101")
+        await start.back()
         async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == before
             rows = await _read_all(connection, select(old.c.user_id, old.c.kinds))
             kept = await _read_all(
                 connection,
@@ -5228,9 +5151,7 @@ class MigrationSuite:
         """Revision 0103: the marks of deleted rules go, the others stay; no index on their day.
         The marks of `document.date_reached`, none yet. The downgrade drops them and puts the
         index back."""
-        await migrate(empty_database, "0102")
-        async with empty_database.reading() as connection:
-            before = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0102")
         names = ("user", "space", "document", "deleted", "kept")
         ids = {name: new_id() for name in names}
         day = date(2026, 10, 7)
@@ -5282,9 +5203,7 @@ class MigrationSuite:
             empty_database,
             [(events, {"document_id": ids["document"], "source": "document_date", "day": day})],
         )
-        await downgrade(empty_database, "0102")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == before
+        await start.back()
 
     async def test_the_index_of_the_trash_covers_only_the_trash_from_revision_0104(
         self, empty_database: Database
@@ -5292,9 +5211,8 @@ class MigrationSuite:
         """Revision 0104: `ix_documents_trashed_at` is partial, so a search among the documents
         in use goes by the index of what it searches for, and the trash still by its own. The
         downgrade puts the index over all documents back."""
-        await migrate(empty_database, "0103")
+        start = await _at(empty_database, "0103")
         async with empty_database.reading() as connection:
-            before = await connection.run_sync(_schema)
             assert "NOT NULL" not in await _index_definition(connection, empty_database)
         await migrate(empty_database, "0104")
         async with empty_database.reading() as connection:
@@ -5313,9 +5231,8 @@ class MigrationSuite:
                 assert "ix_documents_document_date_id" in plans["dated"]
                 assert "ix_documents_created_at_id" in plans["added"]
                 assert "ix_documents_trashed_at" in plans["trash"]
-        await downgrade(empty_database, "0103")
+        await start.back()
         async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == before
             assert "NOT NULL" not in await _index_definition(connection, empty_database)
 
     async def test_resubmission_retention_and_hidden_from_revision_0105(
@@ -5328,9 +5245,7 @@ class MigrationSuite:
         ones, the marks of the two dates, the states of the lenses and the two events of the
         webhooks and the outbox, the jobs of the retention dates and the subscription that
         follows the documents to them are gone."""
-        await migrate(empty_database, "0104")
-        async with empty_database.reading() as connection:
-            before = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0104")
         names = ("user", "space", "document", "rule", "lens", "hook")
         ids = {name: new_id() for name in names}
         await _insert(
@@ -5487,9 +5402,8 @@ class MigrationSuite:
                 await connection.execute(
                     t.rules.update().where(t.rules.c.id == rule).values(deleted_at=NOW)
                 )
-        await downgrade(empty_database, "0104")
+        await start.back()
         async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == before
             (lens,) = (await connection.execute(select(t.lenses.c.filter))).one()
             (kinds,) = (await connection.execute(select(t.webhooks.c.event_types))).one()
             (reason,) = (await connection.execute(select(documents.c.trash_reason))).one()
@@ -5919,9 +5833,7 @@ class MigrationSuite:
         with `admin:manage` gets every right of a role but `manage:private_webhooks`; none
         (every right) stays none. The downgrade takes the rights of roles out again and drops
         the tables."""
-        await migrate(empty_database, "0106")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0106")
         user = new_id()
         stored = {
             new_id(): ["documents:read", "admin:mailboxes"],
@@ -5986,7 +5898,7 @@ class MigrationSuite:
         async with SqlUnitOfWorkFactory(empty_database)() as uow:
             assert await uow.roles.list_all() == []
             assert (await uow.users.get(UserId(user))).roles == frozenset()
-        await downgrade(empty_database, "0106")
+        await start.back()
         tokens, bulk, applied = await rights()
         assert applied == [(["admin:mailboxes", "documents:read"],)]
         assert tokens == {
@@ -5995,8 +5907,6 @@ class MigrationSuite:
             ids[2]: ["admin:mailboxes", "admin:manage", "master_data:write"],
             ids[3]: ["documents:upload"],
         }
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
 
     async def test_revision_0108_keeps_proposals_and_tells_of_them_and_back(
         self, empty_database: Database
@@ -6004,9 +5914,7 @@ class MigrationSuite:
         """Revision 0108: tables for proposals and their documents, none made; the kind
         `proposals` is on for whoever saved preferences with a kind on. The downgrade drops the
         tables, and the kind."""
-        await migrate(empty_database, "0107")
-        async with empty_database.reading() as connection:
-            before = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0107")
         user, silent = new_id(), new_id()
         preferences = t.push_preferences
         await _insert(
@@ -6036,10 +5944,8 @@ class MigrationSuite:
         assert await kinds() == {user: ["proposals", "rule", "waiting"], silent: []}
         async with SqlUnitOfWorkFactory(empty_database)() as uow:
             assert await uow.proposals.list_by_status(ProposalStatus.OPEN) == []
-        await downgrade(empty_database, "0107")
+        await start.back()
         assert await kinds() == {user: ["rule", "waiting"], silent: []}
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == before
 
     async def test_mail_rules_get_the_tree_with_revision_0062_and_back(
         self, empty_database: Database
@@ -6186,9 +6092,7 @@ class MigrationSuite:
         """Revision 0075: the word `failing` of a webhook Lekto switched off becomes a reason
         with its code; one switched by a person keeps none. The downgrade
         writes the word back and restores the schema."""
-        await migrate(empty_database, "0074")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0074")
         user, failing, active = new_id(), new_id(), new_id()
         old = _before("0075", t.webhooks)
         hook = {
@@ -6211,32 +6115,11 @@ class MigrationSuite:
             rows = await connection.execute(select(t.webhooks.c.id, t.webhooks.c.disabled_reason))
             found = {id: reason for id, reason in rows.all()}
         assert found == {failing: {"code": "webhook_failing", "params": {}}, active: None}
-        await downgrade(empty_database, "0074")
+        await start.back()
         async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
             rows = await connection.execute(select(old.c.id, old.c.disabled_reason))
             back = {id: reason for id, reason in rows.all()}
         assert back == {failing: "failing", active: None}
-
-    async def test_the_reasons_of_deliveries_of_revision_0076_come_and_go(
-        self, empty_database: Database
-    ) -> None:
-        """Revision 0076: a delivery Lekto did not send keeps why with its code; the downgrade
-        drops it."""
-        await migrate(empty_database, "0075")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
-        await migrate(empty_database)
-        async with empty_database.reading() as connection:
-            columns = await connection.run_sync(
-                lambda sync: {
-                    item["name"] for item in sa.inspect(sync).get_columns("webhook_deliveries")
-                }
-            )
-        assert "reason" in columns
-        await downgrade(empty_database, "0075")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
 
     async def test_revision_0077_gives_every_document_its_first_version_and_back(
         self, empty_database: Database
@@ -6453,9 +6336,7 @@ class MigrationSuite:
         """Revision 0079: sessions, API tokens, known devices, external identities and failed
         sign-ins lose their `version`, keeping their rows; the downgrade gives it back at 1, on
         SQLite by copying the table, as the earlier revisions made it."""
-        await migrate(empty_database, "0078")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0078")
         async with empty_database.writing() as connection:
             await connection.exec_driver_sql(
                 "INSERT INTO login_failures (key, failures, first_failure_at, version) "
@@ -6472,9 +6353,8 @@ class MigrationSuite:
             kept = await _read_all(connection, sa.text("SELECT key, failures FROM login_failures"))
         assert "version" not in columns["sessions"] | columns["login_failures"]
         assert kept == [("account:jane", 2)]
-        await downgrade(empty_database, "0078")
+        await start.back()
         async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
             back = await _read_all(
                 connection, sa.text("SELECT key, failures, version FROM login_failures")
             )
@@ -6487,9 +6367,7 @@ class MigrationSuite:
         now (an admin's with the admin rights, but for uploading); bulk operations and rule
         applications get room for the rights they start with. The downgrade gives each token the
         scope whose rights it holds."""
-        await migrate(empty_database, "0080")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0080")
         tokens = _before("0081", t.api_tokens)
         admin, user = new_id(), new_id()
         scopes = {(admin, scope): new_id() for scope in TokenScope} | {
@@ -6533,54 +6411,30 @@ class MigrationSuite:
             )
         assert "scope" not in columns["api_tokens"]
         assert "rights" in columns["bulk_operations"] & columns["rule_applications"]
-        await downgrade(empty_database, "0080")
+        await start.back()
         async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
             back = dict(await _read_all(connection, sa.select(tokens.c.id, tokens.c.scope)))
         assert back == {id: scope.value for (_, scope), id in scopes.items()}
-
-    async def test_revision_0082_gives_webhooks_their_token_and_back(
-        self, empty_database: Database
-    ) -> None:
-        """Revision 0082: a webhook gets the API token it was created through (none for those
-        before); the downgrade drops it."""
-        await migrate(empty_database, "0081")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
-        await migrate(empty_database)
-        async with empty_database.reading() as connection:
-            columns = await connection.run_sync(
-                lambda sync: {item["name"] for item in sa.inspect(sync).get_columns("webhooks")}
-            )
-        assert "api_token_id" in columns
-        await downgrade(empty_database, "0081")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
 
     async def test_revision_0083_makes_the_instance_id_and_back(
         self, empty_database: Database
     ) -> None:
         """Revision 0083: the instance gets one random id; the downgrade drops it."""
-        await migrate(empty_database, "0082")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
+        start = await _at(empty_database, "0082")
         await migrate(empty_database)
         async with empty_database.reading() as connection:
             rows = await _read_all(connection, sa.select(t.instance.c.key, t.instance.c.id))
         assert len(rows) == 1 and rows[0][0] == 1
         assert UUID(str(rows[0][1])).version == 4
-        await downgrade(empty_database, "0082")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
+        await start.back()
 
     async def test_revision_0084_keeps_the_last_update_check_and_back(
         self, empty_database: Database
     ) -> None:
         """Revision 0084: the instance's row gets room for the last look at the releases; the
         id stays; the downgrade drops the room."""
-        await migrate(empty_database, "0083")
+        start = await _at(empty_database, "0083")
         async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
             before = await _read_all(connection, sa.text("SELECT id FROM instance"))
         await migrate(empty_database)
         async with empty_database.reading() as connection:
@@ -6597,9 +6451,7 @@ class MigrationSuite:
         assert [str(row[0]).replace("-", "") for row in after] == [
             str(row[0]).replace("-", "") for row in before
         ]
-        await downgrade(empty_database, "0083")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
+        await start.back()
 
     async def test_revision_0087_keeps_the_questions_of_yellow_documents_and_back(
         self, empty_database: Database
@@ -6610,7 +6462,7 @@ class MigrationSuite:
         processing (a person changed the document afterwards) is not the node's latest. A
         document that is not yellow gets none. The downgrade drops the table and the open
         fields."""
-        await migrate(empty_database, "0086")
+        start = await _at(empty_database, "0086")
         names = ("user", "space", "yellow", "bare", "ruled", "green")
         ids = {name: new_id() for name in names}
 
@@ -6718,8 +6570,6 @@ class MigrationSuite:
                 ),
             ],
         )
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
 
         async def stored() -> dict[Any, Any]:
             async with empty_database.reading() as connection:
@@ -6750,53 +6600,29 @@ class MigrationSuite:
         assert after[ids["ruled"]]["apply_rules"]["open_fields"] == ["review"]
         assert after[ids["green"]] == graphs["green"]
 
-        await downgrade(empty_database, "0086")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
+        await start.back()
         assert await stored() == {ids[name]: graph for name, graph in graphs.items()}
-
-    async def test_revision_0088_keeps_when_a_tag_was_closed_and_back(
-        self, empty_database: Database
-    ) -> None:
-        """Revision 0088: tags get room for when they were closed, every tag open; the
-        downgrade drops it."""
-        await migrate(empty_database, "0087")
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
-        await migrate(empty_database)
-        async with empty_database.reading() as connection:
-            columns = await connection.run_sync(
-                lambda sync: {item["name"] for item in sa.inspect(sync).get_columns("tags")}
-            )
-        assert "closed_at" in columns
-        await downgrade(empty_database, "0087")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
 
     async def test_revision_0090_turns_the_shortcuts_of_one_key_on_for_every_user_and_back(
         self, empty_database: Database
     ) -> None:
         """Revision 0090: every user has the web UI's shortcuts of a single character key on;
         the downgrade drops the choice."""
-        await migrate(empty_database, "0089")
+        start = await _at(empty_database, "0089")
         user = new_id()
         await _insert(empty_database, [(_before("0090", t.users), _user(user))])
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
         await migrate(empty_database)
         async with empty_database.reading() as connection:
             rows = await connection.execute(select(t.users.c.id, t.users.c.character_keys))
             assert rows.all() == [(user, True)]
-        await downgrade(empty_database, "0089")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
+        await start.back()
 
     async def test_revision_0089_lets_every_run_but_a_migration_s_read_by_setting_and_back(
         self, empty_database: Database
     ) -> None:
         """Revision 0089: the run of every document may have the vision model read as the
         setting says, but that of a migrated one; the downgrade drops it."""
-        await migrate(empty_database, "0088")
+        start = await _at(empty_database, "0088")
         names = ("user", "space", "web", "migration")
         ids = {name: new_id() for name in names}
         await _insert(
@@ -6821,8 +6647,6 @@ class MigrationSuite:
                 ),
             ],
         )
-        async with empty_database.reading() as connection:
-            schema = await connection.run_sync(_schema)
         await migrate(empty_database)
         async with empty_database.reading() as connection:
             rows = await connection.execute(
@@ -6830,9 +6654,7 @@ class MigrationSuite:
             )
             by_setting = {id: value for id, value in rows.all()}
         assert by_setting == {ids["web"]: True, ids["migration"]: False}
-        await downgrade(empty_database, "0088")
-        async with empty_database.reading() as connection:
-            assert await connection.run_sync(_schema) == schema
+        await start.back()
 
     async def test_revision_0067_turns_the_json_null_into_null(
         self, empty_database: Database
@@ -7045,6 +6867,31 @@ _DEFAULTS: dict[str, Any] = {
     "attempts": 0,
     "releases": 0,
 }
+
+
+@dataclass(frozen=True)
+class _Start:
+    """A database at the revision an upgrade starts from, with the schema it has there."""
+
+    database: Database
+    revision: str
+    schema: set[tuple[Any, ...]]
+
+    async def back(self) -> None:
+        """Downgrade to the revision; the schema is the one the upgrade started from."""
+        await downgrade(self.database, self.revision)
+        assert await _schema_of(self.database) == self.schema
+
+
+async def _at(database: Database, revision: str) -> _Start:
+    """Migrate `database` to `revision`."""
+    await migrate(database, revision)
+    return _Start(database, revision, await _schema_of(database))
+
+
+async def _schema_of(database: Database) -> set[tuple[Any, ...]]:
+    async with database.reading() as connection:
+        return await connection.run_sync(_schema)
 
 
 def _json_null_before_0067(table: sa.Table) -> sa.TableClause:
