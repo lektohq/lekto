@@ -134,7 +134,7 @@ until a person saw it or decided.
   the page uploads them at once as well; an overlay shows
   while files are dragged over it (not on a phone). A drop may hold folders, read in full
   and recursively through the browser's entries (`lib/intake.ts`, batched `readEntries`),
-  without their structure; files of other types (only PDF, JPEG, PNG, TIFF go) and hidden
+  without their structure; files of other types (`lib/intake.ts` lists those the API takes) and hidden
   ones (`.DS_Store`, hidden folders as one) are skipped. Three requests at a time
   (`lib/upload.svelte.ts`). The result (`UploadSummary`: uploaded, duplicates with a link to
   the document already there from the 409's `existing_document_id`, skipped with the reason,
@@ -235,7 +235,7 @@ stands in. Where the documents tell, a row carries a recommendation with its rea
 
 Icons come from Lucide in the own build, each its own file loaded when it is shown. Chips and
 type icons draw the 170 offered first from a small map (`lib/icons/curated-modules.ts`, which a
-test keeps equal to `curated.ts`); the map of all 1,866 (about 43 KB gzip) loads only with the
+test keeps equal to `curated.ts`); the map of all of Lucide's loads only with the
 icon picker's panel (`IconPickerPanel`, with the search and its words) or for an icon beyond
 those (`lib/icons/load.ts`).
 
@@ -340,11 +340,12 @@ processing (`nextDecision`); without one, back to the inbox.
 
 ## Intake channels and mail rules
 
-The tab "Eingangskanäle" of the page "System" (`IntakeTab`, admins only) lists the mailboxes
+The tab "Eingangskanäle" of the page "System" (`IntakeTab`, with `manage:intake`) lists the mailboxes
 with the state of their fetches; `MailboxDialog` (`EditorShell`, the parts "Verbindung" and
 "Abruf") creates and changes one, tests the connection (`POST /mailboxes/test`, with
 `mailbox_id` in place of a stored password) and brings a fetch forward. The page "Regeln" shows
-admins the mail rules beside the document rules (`?kind=mail`; `MailRulesList`: one section per
+who manages the intake (`manage:intake`) the mail rules beside the document rules (`?kind=mail`;
+`ChannelRulesList`: one section per
 mailbox, the rules in the order they are asked, the mailbox's fallback below). A mail rule has a
 page (`ChannelRuleDetail`, with `ChannelRuleView` to read it), an editor (`ChannelRulePage`)
 and a dry run (`ChannelRuleApply`, `rules/mail/[id]/apply`) over the mailbox's latest fetched

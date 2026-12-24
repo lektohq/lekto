@@ -191,7 +191,7 @@ SQLAlchemy 2 Core (async; aiosqlite, asyncpg); the domain classes are not ORM-ma
   events commit one at a time: `outbox.seq` follows commit order, and a subscriber's position
   never skips a late commit. The event bus is polled (`dispatch`); handlers run outside of
   transactions; failed deliveries are kept per subscriber in `event_retries` and repeated with
-  growing delay (`DeliveryRetry`) until they are given up. `purge` removes events every
+  growing delay (`RetryPolicy`) until they are given up. `purge` removes events every
   subscription has handled; `JobQueue.purge` removes finished jobs; `JobQueue.release` gives a
   job back unfinished without counting the attempt (`Job.tries`).
 - Claiming jobs uses `FOR UPDATE SKIP LOCKED` on Postgres and the write lock on SQLite.
@@ -1678,7 +1678,7 @@ environment's. The development instance in the devcontainer runs with
 ## Tests
 
 - `tests/unit` (marker `unit`): no external services.
-- `tests/integration` (marker `integration`): need Postgres, Garage or Meilisearch or the OCR
+- `tests/integration` (marker `integration`): need Postgres, Garage, Meilisearch, GreenMail or the OCR
   programs (Tesseract, Ghostscript). Which services apply follows the
   `LEKTO_` variables; a test skips itself if what it needs is not configured or not reachable.
   The devcontainer provides all of them.
@@ -1695,7 +1695,7 @@ container's, field by field.
 `tests/contracts` holds the contract suites (classes such as `UnitOfWorkContract`). An adapter's
 test module subclasses each suite as `Test...` and provides the adapter fixture
 (`uow_factory`, `event_bus_factory`, `object_store`, `clock`, `ocr`, `parser`,
-`preview_renderer`, `webhook_sender`); see
+`page_renderer`); see
 `tests/unit/adapters/memory/test_contracts.py`.
 
 The SQL adapter runs the contract suites and `tests/sql_suite.py` (types, concurrency,
