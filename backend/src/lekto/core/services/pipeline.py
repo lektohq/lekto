@@ -574,19 +574,15 @@ class PipelineService:
             held = ProcessingHistory(await uow.processing_log.list_for(id)).latest(Node.RECEIVE)
             document.take_in(now)
             await uow.processing_log.append(
-                NodeRun(
-                    document_id=document.id,
+                NodeRun.beside(
+                    document.id,
+                    document.processing.run,
                     node=Node.RECEIVE,
-                    run=document.processing.run,
-                    result=NodeResult(
-                        outcome=Outcome.OK,
-                        model_version=PERSON,
-                        input={ACTOR: str(user.id)},
-                        output={} if held is None else held.result.output,
-                    ),
-                    pipeline_version=self._version,
-                    started_at=now,
-                    duration=timedelta(0),
+                    model_version=PERSON,
+                    input={ACTOR: str(user.id)},
+                    output={} if held is None else held.result.output,
+                    version=self._version,
+                    now=now,
                 )
             )
             await self._restart(uow, document)

@@ -11,7 +11,7 @@ before (`.knowledge/plans/template-fields.md`, decision 10)."""
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -34,9 +34,7 @@ from lekto.core.domain.pipeline import (
     TEMPLATE_FIELDS,
     Lane,
     Node,
-    NodeResult,
     NodeRun,
-    Outcome,
 )
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.relations import Aged, RelationState, age
@@ -478,22 +476,16 @@ async def log_computed(
     names = sorted(set(changed))
     if names:
         input[CHANGED] = list(names)
-    # Beside processing, as `rules.running.entry_beside` writes one: in the current run, at
-    # `now`, taking no time.
     await uow.processing_log.append(
-        NodeRun(
-            document_id=document.id,
+        NodeRun.beside(
+            document.id,
+            document.processing.run,
             node=Node.FIELDS,
-            run=document.processing.run,
-            result=NodeResult(
-                outcome=Outcome.OK,
-                model_version=TEMPLATE_FIELDS,
-                input=input,
-                output=computed_entry(computed, document.fields, ids),
-            ),
-            pipeline_version=version,
-            started_at=now,
-            duration=timedelta(0),
+            model_version=TEMPLATE_FIELDS,
+            input=input,
+            output=computed_entry(computed, document.fields, ids),
+            version=version,
+            now=now,
         )
     )
 

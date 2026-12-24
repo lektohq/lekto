@@ -7,6 +7,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import StrEnum
+from typing import Self
 from uuid import UUID
 
 from lekto.core.domain.errors import ValidationError
@@ -204,6 +205,33 @@ class NodeRun:
             raise ValidationError("duration must not be negative")
         if self.run < 1:
             raise ValidationError("run starts at 1")
+
+    @classmethod
+    def beside(
+        cls,
+        document: DocumentId,
+        run: int,
+        *,
+        node: Node,
+        model_version: str,
+        input: JsonObject,
+        output: JsonObject,
+        version: str,
+        now: datetime,
+    ) -> Self:
+        """An entry a person or the rules write beside processing, in the document's current `run`:
+        at `now`, taking no time."""
+        return cls(
+            document_id=document,
+            node=node,
+            run=run,
+            result=NodeResult(
+                outcome=Outcome.OK, model_version=model_version, input=input, output=output
+            ),
+            pipeline_version=version,
+            started_at=now,
+            duration=timedelta(0),
+        )
 
     @property
     def of_processing(self) -> bool:

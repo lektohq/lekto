@@ -57,7 +57,6 @@ from lekto.core.services.rules.running import (
     active_rules,
     checked_rules,
     corrected_fields,
-    entry_beside,
     field_patterns,
     following_rules,
     looped,
@@ -258,8 +257,9 @@ class ChangeRules:
         if not rules:
             if log:
                 await uow.processing_log.append(
-                    entry_beside(
-                        document,
+                    NodeRun.beside(
+                        document.id,
+                        document.processing.run,
                         node=Node.APPLY_RULES,
                         model_version=RULES_CHANGE,
                         input=input,

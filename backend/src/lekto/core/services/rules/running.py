@@ -13,7 +13,7 @@ import logging
 import time
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -72,7 +72,6 @@ from lekto.core.domain.pipeline import (
     TAGS_REMOVED,
     TRIGGER,
     Node,
-    NodeResult,
     NodeRun,
     Outcome,
     via_entry,
@@ -506,31 +505,6 @@ def corrected_fields(
     return frozenset(names)
 
 
-def entry_beside(
-    document: Document,
-    *,
-    node: Node,
-    model_version: str,
-    input: JsonObject,
-    output: JsonObject,
-    version: str,
-    now: datetime,
-) -> NodeRun:
-    """A log entry written beside processing, by a person or the rules (`OUTSIDE_PIPELINE`):
-    in the document's current run, at `now`, taking no time."""
-    return NodeRun(
-        document_id=document.id,
-        node=node,
-        run=document.processing.run,
-        result=NodeResult(
-            outcome=Outcome.OK, model_version=model_version, input=input, output=output
-        ),
-        pipeline_version=version,
-        started_at=now,
-        duration=timedelta(0),
-    )
-
-
 def space_choice(
     document: Document,
     *,
@@ -543,8 +517,9 @@ def space_choice(
 ) -> NodeRun:
     """The log entry of a person choosing the document's space outside the inbox (through the
     API token `via`)."""
-    return entry_beside(
-        document,
+    return NodeRun.beside(
+        document.id,
+        document.processing.run,
         node=node,
         model_version=PERSON_SPACE,
         input={
@@ -1147,8 +1122,9 @@ async def settle(
         output |= problem_output(problem)
     if input is not None and (problem is None or log_unfit):
         await uow.processing_log.append(
-            entry_beside(
-                document,
+            NodeRun.beside(
+                document.id,
+                document.processing.run,
                 node=Node.APPLY_RULES,
                 model_version=model_version,
                 input=input,
