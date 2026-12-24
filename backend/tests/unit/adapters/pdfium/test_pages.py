@@ -15,7 +15,7 @@ from lekto.core.domain import media_types
 from lekto.core.ports.llm import model_image_size
 from tests.builders import SAMPLES
 from tests.contracts.processing import PageRendererContract
-from tests.images import stated_png, too_large_on_page_two
+from tests.images import bomb_on_page_two, stated_png, too_large_on_page_two
 
 
 @pytest.fixture
@@ -76,14 +76,7 @@ async def test_a_later_frame_over_the_limit_is_unprocessable(
 ) -> None:
     from lekto.core.domain.errors import UnprocessableDocumentError
 
-    source = tmp_path / "bomb.tiff"
-    Image.new("L", (100, 100), 255).save(
-        source,
-        save_all=True,
-        append_images=[Image.new("L", (300, 300), 255)],
-        compression="tiff_lzw",  # a compressed page, which Pillow checks
-    )
-    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 20_000)  # page two is over it
+    source = bomb_on_page_two(tmp_path / "bomb.tiff", monkeypatch)
     target = tmp_path / "pages"
     target.mkdir()
     # Beyond Pillow's limit (lowered here): too large, as beyond Lekto's.

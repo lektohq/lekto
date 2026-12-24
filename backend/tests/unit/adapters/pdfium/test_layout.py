@@ -32,9 +32,7 @@ def at(x: float, y: float, text: str, *, size: float = 10, up: bool = False) -> 
 
 
 async def parse(tmp_path: Path, content: str | bytes, page: str = "") -> tuple[str, dict[str, Any]]:
-    data = pdf(content) if isinstance(content, str) else content
-    if page:
-        data = data.replace(b"/MediaBox [0 0 595 842]", f"/MediaBox [0 0 595 842] {page}".encode())
+    data = pdf(content, page=page) if isinstance(content, str) else content
     source = tmp_path / "source.pdf"
     source.write_bytes(data)
     text, structure = tmp_path / "content.txt", tmp_path / "content.json"
@@ -147,10 +145,7 @@ async def test_the_structure_has_pages_lines_and_words_with_boxes(tmp_path: Path
 
 async def test_a_page_without_area_keeps_its_text_without_boxes(tmp_path: Path) -> None:
     """A box is a fraction of the page: a page of no width has none."""
-    data = pdf(at(60, 700, "Rechnung 4711")).replace(
-        b"/MediaBox [0 0 595 842]", b"/MediaBox [0 0 0 842]"
-    )
-    text, structure = await parse(tmp_path, data)
+    text, structure = await parse(tmp_path, pdf(at(60, 700, "Rechnung 4711"), size=(0, 842)))
     assert text == "Rechnung 4711"
     assert structure["pages"][0]["lines"] == []
 

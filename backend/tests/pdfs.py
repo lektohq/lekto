@@ -100,6 +100,16 @@ def _plain(pages: int) -> bytes:
     return buffer.getvalue()
 
 
+def locked(pdf: pikepdf.Pdf | None = None) -> bytes:
+    """`pdf` (else one empty page) encrypted: it opens with a password alone."""
+    if pdf is None:
+        pdf = pikepdf.new()
+        pdf.add_blank_page()
+    buffer = io.BytesIO()
+    pdf.save(buffer, encryption=pikepdf.Encryption(owner="owner", user="user"))
+    return buffer.getvalue()
+
+
 def broken_pages_tree() -> bytes:
     """A PDF whose page tree and first page cannot be parsed: qpdf rebuilds it and raises
     `RuntimeError` ("/Count is wrong after flattening pages tree")."""

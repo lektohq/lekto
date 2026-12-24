@@ -52,11 +52,7 @@ async def test_boxes_follow_the_rotation_of_the_page(
     tmp_path: Path, rotation: int, expected: tuple[float, float, float, float]
 ) -> None:
     pdf = tmp_path / "rotated.pdf"
-    pdf.write_bytes(
-        text_pdf(LINES).replace(
-            b"/MediaBox [0 0 595 842]", f"/MediaBox [0 0 595 842] /Rotate {rotation}".encode()
-        )
-    )
+    pdf.write_bytes(text_pdf(LINES, page=f"/Rotate {rotation}"))
     (places,) = await PdfiumTextLocator().locate(pdf, ["123,45"])
     assert near(places[0].boxes[0], *expected)
 

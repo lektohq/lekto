@@ -20,6 +20,7 @@ from lekto.composition.container import USER_AGENT
 from lekto.core.domain.errors import LogoFetchError
 from tests.contracts.images import LOGO_PNG, image
 from tests.contracts.logos import LogoFetcherContract
+from tests.images import icon_of
 from tests.unit.adapters.logos.web import (
     CHUNK,
     OTHER_PUBLIC,
@@ -413,10 +414,7 @@ async def test_a_favicon_is_measured_by_its_directory_not_decoded(web: Web) -> N
     assert _pixels(out.getvalue()) == 256
     big = io.BytesIO()
     Image.new("L", (4000, 4000)).save(big, "PNG")  # one picture larger than its directory says
-    directory = struct.pack("<HHH", 0, 1, 1) + struct.pack(
-        "<BBBBHHII", 0, 0, 0, 0, 1, 32, len(big.getvalue()), 22
-    )
-    assert _pixels(directory + big.getvalue()) == 256
+    assert _pixels(icon_of(big.getvalue(), side=256)) == 256
     assert time.monotonic() - started < 0.5
     assert _pixels(struct.pack("<HHH", 0, 1, 70) + bytes(70 * 16)) is None  # too many pictures
     assert _pixels(png(5000)) is None  # larger than a logo is made from

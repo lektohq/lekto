@@ -22,7 +22,7 @@ from lekto.core.ports.composer import PageSource
 from tests.builders import SAMPLES
 from tests.contracts.processing import PageComposerContract
 from tests.images import stated_png, too_large_on_page_two
-from tests.pdfs import broken_pages_tree
+from tests.pdfs import broken_pages_tree, locked
 
 
 @pytest.fixture
@@ -264,11 +264,7 @@ async def test_a_pdf_damaged_beyond_opening_is_unprocessable(
 async def test_an_encrypted_pdf_is_unprocessable(
     page_composer: PikepdfPageComposer, tmp_path: Path
 ) -> None:
-    pdf = pikepdf.new()
-    pdf.add_blank_page()
-    out = io.BytesIO()
-    pdf.save(out, encryption=pikepdf.Encryption(owner="owner", user="user"))
     path = tmp_path / "locked.pdf"
-    path.write_bytes(out.getvalue())
+    path.write_bytes(locked())
     with pytest.raises(UnprocessableDocumentError, match="encrypted"):
         await page_composer.count_pages(PageSource(path, media_types.PDF))

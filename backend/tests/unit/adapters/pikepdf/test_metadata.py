@@ -17,7 +17,7 @@ from tests.builders import SAMPLES
 from tests.contracts.processing import MetadataReaderContract
 from tests.images import stated_png
 from tests.mails import rich_mail
-from tests.pdfs import broken_pages_tree, metadata_not_a_stream
+from tests.pdfs import broken_pages_tree, locked, metadata_not_a_stream
 
 
 @pytest.fixture
@@ -40,9 +40,10 @@ def pdf_a(*, encrypted: bool = False) -> bytes:
         xmp["pdfaid:conformance"] = "B"
     pdf.docinfo["/Title"] = "Stromrechnung"
     pdf.docinfo["/Producer"] = "Lekto Test 1.0"
+    if encrypted:
+        return locked(pdf)
     out = io.BytesIO()
-    encryption = pikepdf.Encryption(owner="owner", user="user") if encrypted else False
-    pdf.save(out, encryption=encryption)
+    pdf.save(out)
     return out.getvalue()
 
 
