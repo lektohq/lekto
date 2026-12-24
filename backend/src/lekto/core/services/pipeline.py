@@ -103,7 +103,13 @@ from lekto.core.services._access import (
     visible_space,
 )
 from lekto.core.services._first_runs import keep_first_run, keep_verdicts
-from lekto.core.services._intake import delete_derivatives, store_new_version, store_received
+from lekto.core.services._intake import (
+    Originals,
+    delete_derivatives,
+    store_new_version,
+    store_received,
+    storing_originals,
+)
 from lekto.core.services._jobs import (
     LEASE,
     NODE_JOB,
@@ -140,7 +146,7 @@ from lekto.core.services.inbox import (
 )
 from lekto.core.services.master_data import learn_alias
 from lekto.core.services.nodes import has_text
-from lekto.core.services.objects import load_text, original_key, remove_unnamed
+from lekto.core.services.objects import load_text, original_key
 from lekto.core.services.relating import RELATE_JOB, queue_relate, relate
 from lekto.core.services.relations import RELATIONS_LOCK, relation_events
 from lekto.core.services.rules.running import (
@@ -305,6 +311,27 @@ class IncomingFile:
         return cls(path=path, sha256=Sha256(digest.hexdigest()), size=size)
 
 
+@dataclass(frozen=True, kw_only=True)
+class _Receipt:
+    """A file that comes in as a document (`PipelineService.receive`). `space`: where it goes,
+    `chosen` by the person (through the API token `via`; rules leave it then) or not; `received`:
+    when it came in, if not now (taken over from the source system)."""
+
+    actor: Actor
+    uploader: UserId
+    space: SpaceId
+    chosen: bool
+    file: IncomingFile
+    filename: str
+    media_type: str
+    channel: Channel
+    result: NodeResult
+    started: datetime
+    received: datetime | None
+    via: ViaToken | None
+    also: AlsoReceived | None
+
+
 class PipelineService:
     job_kinds = (
         NODE_JOB,
@@ -426,35 +453,32 @@ class PipelineService:
                 await _check_imported(uow, imported)
                 if imported.created_at is not None:
                     received_at(imported.created_at, started)  # before anything is stored
-        key = original_key(sha256)
-        stored = not await self._store.exists(key)
-        if stored:
-            await self._store.upload(key, file.path, content_type=media_type)
-
         output: JsonObject = {"sha256": sha256.hex, "size": file.size, "media_type": media_type}
         if uploader != actor.id:
             output["uploaded_by"] = str(actor.id)
         if imported is not None:
             output[IMPORTED] = imported.to_json()
         result = NodeResult(outcome=Outcome.OK, output=output)
-        try:
+        receipt = _Receipt(
+            actor=actor,
+            uploader=uploader,
+            space=target,
+            chosen=space is not None,
+            file=file,
+            filename=filename,
+            media_type=media_type,
+            channel=channel,
+            result=result,
+            started=started,
+            received=None if imported is None else imported.created_at,
+            via=via,
+            also=also,
+        )
+        async with storing_originals(self._uow, self._store) as originals:
+            if not await self._store.exists(original_key(sha256)):
+                await originals.put(sha256, file.path, media_type)
             try:
-                return await self._create(
-                    actor,
-                    uploader,
-                    target,
-                    sha256,
-                    file.path,
-                    filename,
-                    media_type,
-                    channel,
-                    result,
-                    started,
-                    chosen=space is not None,
-                    received=None if imported is None else imported.created_at,
-                    via=via,
-                    also=also,
-                )
+                return await self._create(receipt, originals)
             except ConflictError:
                 # The same file arrived twice at the same moment; the other upload won.
                 async with self._uow() as uow:
@@ -462,59 +486,35 @@ class PipelineService:
                 if error is None:
                     raise
                 raise error from None
-        except BaseException:
-            # As a new version's: the original stored for this upload goes if no document names
-            # it; out of the unit of work, whose lock of the key the removal takes.
-            if stored:
-                await asyncio.shield(remove_unnamed(self._uow, self._store, [sha256]))
-            raise
 
-    async def _create(
-        self,
-        actor: Actor,
-        uploader: UserId,
-        target: SpaceId,
-        sha256: Sha256,
-        path: Path,
-        filename: str,
-        media_type: str,
-        channel: Channel,
-        result: NodeResult,
-        started: datetime,
-        *,
-        chosen: bool,
-        received: datetime | None = None,
-        via: ViaToken | None = None,
-        also: AlsoReceived | None = None,
-    ) -> Document:
-        """`chosen`: the person chose the space (through the API token `via`); rules leave it.
-        `received`: when it came in, if not now (taken over from the source system). `also`: as
-        in `receive`."""
+    async def _create(self, receipt: _Receipt, originals: Originals) -> Document:
+        """The document of `receipt`, stored."""
         now = self._clock.now()
+        actor, sha256, result = receipt.actor, receipt.file.sha256, receipt.result
         key = original_key(sha256)
         async with self._uow() as uow:
             # The removal of a deleted document's files may have taken the original meanwhile;
             # under the lock of its key, store it again if so.
             await uow.lock(key)
             if not await self._store.exists(key):
-                await self._store.upload(key, path, content_type=media_type)
+                await originals.put(sha256, receipt.file.path, receipt.media_type)
             # Rights and duplicates are checked again, after the file was stored.
-            await self._target_space(uow, actor, uploader, target, sha256)
+            await self._target_space(uow, actor, receipt.uploader, receipt.space, sha256)
             # A file in the trash comes in red, held before any model reads it (`trash.holds`).
             held = await trash_twin(uow, await load_actor(uow, actor), sha256)
             if held is not None:
                 result = NodeResult(outcome=Outcome.FAILED, output=result.output, reasons=(held,))
             document = Document.receive(
-                uploaded_by=uploader,
-                space_id=target,
+                uploaded_by=receipt.uploader,
+                space_id=receipt.space,
                 sha256=sha256,
-                original_filename=filename,
-                media_type=media_type,
+                original_filename=receipt.filename,
+                media_type=receipt.media_type,
                 result=result,
                 now=now,
-                channel=channel,
-                received=received,
-                space_chosen=chosen,
+                channel=receipt.channel,
+                received=receipt.received,
+                space_chosen=receipt.chosen,
             )
             await store_received(
                 uow,
@@ -522,13 +522,13 @@ class PipelineService:
                 first_version(document, now),
                 result,
                 pipeline_version=self._version,
-                started=started,
+                started=receipt.started,
                 now=now,
-                chooser=actor.id if chosen else None,
-                via=via,
+                chooser=actor.id if receipt.chosen else None,
+                via=receipt.via,
             )
-            if also is not None:
-                await also(uow, document)
+            if receipt.also is not None:
+                await receipt.also(uow, document)
             await uow.commit()
         return document
 
@@ -666,40 +666,31 @@ class PipelineService:
                 raise error
         key = original_key(sha256)
         now = self._clock.now()
-        stored = False
-        try:
-            async with self._uow() as uow:
-                await uow.lock(key)
-                # A file there already may be another's (a deleted document's, its files not
-                # removed yet); one this call stores goes again if no version names it.
-                stored = not await self._store.exists(key)
-                if stored:
-                    await self._store.upload(key, file.path, content_type=media_type)
-                # Rights, duplicates and its processing are checked again.
-                user = await load_actor(uow, actor)
-                document, _ = await controllable_document(uow, user, id, Action.CONTROL_PROCESSING)
-                access = await access_to(uow, user, document)
-                if (error := await duplicate_of(uow, user, sha256)) is not None:
-                    raise error
-                stale = await store_new_version(
-                    uow,
-                    document,
-                    sha256,
-                    filename=filename,
-                    media_type=media_type,
-                    kind=VersionKind.REPLACED,
-                    created_by=actor.id,
-                    detail={},
-                    now=now,
-                )
-                await delete_derivatives(self._store, stale)
-                await uow.commit()
-        except BaseException:
-            # Perhaps committed after all (cancelled while the database answered); out of the
-            # unit of work, whose lock of the key the removal takes.
-            if stored:
-                await asyncio.shield(remove_unnamed(self._uow, self._store, [sha256]))
-            raise
+        async with storing_originals(self._uow, self._store) as originals, self._uow() as uow:
+            await uow.lock(key)
+            # A file there already may be another's (a deleted document's, its files not
+            # removed yet).
+            if not await self._store.exists(key):
+                await originals.put(sha256, file.path, media_type)
+            # Rights, duplicates and its processing are checked again.
+            user = await load_actor(uow, actor)
+            document, _ = await controllable_document(uow, user, id, Action.CONTROL_PROCESSING)
+            access = await access_to(uow, user, document)
+            if (error := await duplicate_of(uow, user, sha256)) is not None:
+                raise error
+            stale = await store_new_version(
+                uow,
+                document,
+                sha256,
+                filename=filename,
+                media_type=media_type,
+                kind=VersionKind.REPLACED,
+                created_by=actor.id,
+                detail={},
+                now=now,
+            )
+            await delete_derivatives(self._store, stale)
+            await uow.commit()
         return DocumentView(document, access)
 
     async def read_with_vision(self, actor: Actor, id: DocumentId) -> DocumentView:

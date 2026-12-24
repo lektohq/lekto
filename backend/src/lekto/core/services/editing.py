@@ -61,11 +61,17 @@ from lekto.core.ports.object_store import ObjectStore
 from lekto.core.ports.pages import PageRenderer
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import access_to, controllable_document, load_actor
-from lekto.core.services._intake import delete_derivatives, store_new_version, store_part
+from lekto.core.services._intake import (
+    delete_derivatives,
+    store_new_version,
+    store_part,
+    storing_originals,
+)
+from lekto.core.services._parts import compose_parts
 from lekto.core.services._trash import put_in_trash
 from lekto.core.services.documents import DocumentView
 from lekto.core.services.nodes import work_directory
-from lekto.core.services.objects import original_key, remove_unnamed
+from lekto.core.services.objects import original_key
 from lekto.core.services.pipeline import VERSION_MEDIA_TYPES, IncomingFile
 from lekto.core.services.relations import RELATIONS_LOCK, find_pair, relation_events
 
@@ -200,18 +206,13 @@ class EditingService:
             with _readable():
                 counts = [await self._composer.count_pages(source) for source in sources]
                 check_parts(parts, counts, merged=len(documents))
-                files = [work / f"part-{number}.pdf" for number in range(1, len(parts) + 1)]
-                await self._composer.compose(
-                    sources, {file: part.pages for file, part in zip(files, parts, strict=True)}
+                files = await compose_parts(
+                    self._composer, sources, [part.pages for part in parts], work
                 )
-                made = [
-                    _Part(part, await asyncio.to_thread(IncomingFile.of, file))
-                    for file, part in zip(files, parts, strict=True)
-                ]
-            try:
-                for item in made:
-                    key = original_key(item.file.sha256)
-                    await self._store.upload(key, item.file.path, content_type=media_types.PDF)
+            made = [_Part(part, file) for file, part in zip(files, parts, strict=True)]
+            async with storing_originals(self._uow, self._store) as storing:
+                for file in files:
+                    await storing.put(file.sha256, file.path, media_types.PDF)
                 result = await self._store_parts(
                     actor,
                     {document.id: document.sha256 for document in found},
@@ -219,11 +220,6 @@ class EditingService:
                     made,
                     [item.filename for item in added],
                 )
-            except BaseException:
-                # A part's file goes only if no document names it.
-                stored = [item.file.sha256 for item in made]
-                await asyncio.shield(remove_unnamed(self._uow, self._store, stored))
-                raise
         log.info(
             "pages edited",
             extra={

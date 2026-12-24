@@ -21,7 +21,6 @@ in the inbox. If the stack is deleted before the result is stored, the parts' fi
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-documents.md`.
 """
 
-import asyncio
 import logging
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass
@@ -52,7 +51,8 @@ from lekto.core.ports.codes import CodeReader
 from lekto.core.ports.composer import PageComposer, PageSource
 from lekto.core.ports.object_store import ObjectStore
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
-from lekto.core.services._intake import store_part
+from lekto.core.services._intake import store_part, storing_originals
+from lekto.core.services._parts import compose_parts
 from lekto.core.services.nodes import ORIGINAL_FILE, work_directory
 from lekto.core.services.objects import original_key, remove_unnamed
 from lekto.core.services.pipeline import VERSION_MEDIA_TYPES, IncomingFile
@@ -155,13 +155,9 @@ class SeparateNode:
                     model_version=reading.reader,
                     output=found,
                 )
-            files = [work / f"part-{number}.pdf" for number in range(1, len(pieces) + 1)]
             picks = [[PagePick(ORIGINAL, page) for page in piece] for piece in pieces]
-            await self._composer.compose([source], dict(zip(files, picks, strict=True)))
-            parts = [
-                _Part(piece, await asyncio.to_thread(IncomingFile.of, file))
-                for file, piece in zip(files, pieces, strict=True)
-            ]
+            files = await compose_parts(self._composer, [source], picks, work)
+            parts = [_Part(piece, file) for file, piece in zip(files, pieces, strict=True)]
             separation = Separation(
                 uow=self._uow,
                 store=self._store,
@@ -172,13 +168,9 @@ class SeparateNode:
                 parts=tuple(parts),
                 found=found,
             )
-            try:
-                for part in parts:
-                    key = original_key(part.file.sha256)
-                    await self._store.upload(key, part.file.path, content_type=media_types.PDF)
-            except BaseException:
-                await asyncio.shield(separation.discard())
-                raise
+            async with storing_originals(self._uow, self._store) as originals:
+                for file in files:
+                    await originals.put(file.sha256, file.path, media_types.PDF)
         return separation
 
     async def _not_looked(self, document: Document) -> JsonObject | None:

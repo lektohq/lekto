@@ -5,9 +5,12 @@ off and merges documents, `services.separating` splits a stack at its sheets).
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-pipeline.md`.
 """
 
-from collections.abc import Sequence
-from dataclasses import replace
+import asyncio
+from collections.abc import AsyncIterator, Sequence
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field, replace
 from datetime import datetime
+from pathlib import Path
 
 from lekto.core.domain import media_types
 from lekto.core.domain.documents import Document, Sha256
@@ -17,11 +20,38 @@ from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.pipeline import TRIGGER_UPLOAD, Node, NodeResult, NodeRun, Outcome
 from lekto.core.domain.versions import DocumentVersion, VersionKind
 from lekto.core.ports.object_store import ObjectStore
-from lekto.core.ports.unit_of_work import UnitOfWork
+from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._jobs import enqueue_nodes
-from lekto.core.services.objects import derivative_keys
+from lekto.core.services.objects import derivative_keys, original_key, remove_unnamed
 from lekto.core.services.rules.running import space_choice
 from lekto.core.services.tasks.settling import cancel_tasks
+
+
+@dataclass(frozen=True)
+class Originals:
+    """The originals `storing_originals` puts into the store."""
+
+    store: ObjectStore
+    stored: list[Sha256] = field(default_factory=list)
+
+    async def put(self, sha256: Sha256, path: Path, media_type: str) -> None:
+        self.stored.append(sha256)
+        await self.store.upload(original_key(sha256), path, content_type=media_type)
+
+
+@asynccontextmanager
+async def storing_originals(uow: UnitOfWorkFactory, store: ObjectStore) -> AsyncIterator[Originals]:
+    """Where a file's bytes go to the store before a document names them: should the block break
+    off, those it put go again, but one that a document names after all (a commit cancelled while
+    the database answered it). Around the unit of work that stores the document: the removal
+    takes the lock of the key, which an upload may hold there."""
+    originals = Originals(store)
+    try:
+        yield originals
+    except BaseException:
+        await asyncio.shield(remove_unnamed(uow, store, originals.stored))
+        raise
+
 
 SPLIT_FROM = "split_from"
 """Key of the document a part was split off, in the output of its receive node."""
