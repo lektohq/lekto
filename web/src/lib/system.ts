@@ -1,4 +1,5 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
+import { tabFrom, type Params } from '#lib/addresses.ts';
 import { formatDate } from '#lib/i18n.ts';
 import type { Right } from '#lib/session.svelte.ts';
 
@@ -29,13 +30,9 @@ export function systemTabs(may: (right: Right) => boolean): readonly SystemTab[]
 	});
 }
 
-export function systemTab(
-	params: Pick<URLSearchParams, 'get'>,
-	may: (right: Right) => boolean
-): SystemTab {
-	const tab = params.get('tab') ?? '';
+export function systemTab(params: Params, may: (right: Right) => boolean): SystemTab {
 	const tabs = systemTabs(may);
-	return (tabs as readonly string[]).includes(tab) ? (tab as SystemTab) : tabs[0];
+	return tabFrom(params, tabs, tabs[0]);
 }
 
 /**

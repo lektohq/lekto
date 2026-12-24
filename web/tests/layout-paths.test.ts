@@ -60,7 +60,7 @@ const TABBED: { page: string; param: string; tabs: readonly string[] }[] = [
 	{
 		page: '/ui/admin/users',
 		param: 'tab',
-		tabs: [...source('/ui/admin/users').matchAll(/href: '\?tab=([\w-]+)'/g)].map(([, tab]) => tab)
+		tabs: [...source('/ui/admin/users').matchAll(/tabLink\('([\w-]+)'\)/g)].map(([, tab]) => tab)
 	},
 	{
 		page: '/ui/rules',

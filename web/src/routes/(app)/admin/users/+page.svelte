@@ -4,6 +4,7 @@
 	import Lock from '@lucide/svelte/icons/lock';
 	import ShieldCheck from '@lucide/svelte/icons/shield-check';
 	import { page } from '$app/state';
+	import { tabFrom, tabLink } from '#lib/addresses.ts';
 	import { PROFILE_LIMITS } from '#lib/profile.ts';
 	import Plus from '@lucide/svelte/icons/plus';
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
@@ -45,7 +46,7 @@
 	let users = $state<User[] | null>(null);
 	let roles = $state<CustomRole[]>([]);
 	// The users, or the roles (`?tab=roles`).
-	const tab = $derived(page.url.searchParams.get('tab') === 'roles' ? 'roles' : 'users');
+	const tab = $derived(tabFrom(page.url.searchParams, ['users', 'roles'], 'users'));
 	// The role in its dialog: one to change, or `null` for a new one; closed, `undefined`.
 	let editing = $state<CustomRole | null | undefined>(undefined);
 	let managing = $state<string | null>(null);
@@ -197,8 +198,8 @@
 		<TabBar
 			label={m.nav_users()}
 			tabs={[
-				{ key: 'users', href: '?tab=users', label: m.nav_users(), count: kept.length },
-				{ key: 'roles', href: '?tab=roles', label: m.user_roles(), count: roles.length + 1 }
+				{ key: 'users', href: tabLink('users'), label: m.nav_users(), count: kept.length },
+				{ key: 'roles', href: tabLink('roles'), label: m.user_roles(), count: roles.length + 1 }
 			]}
 			current={tab}
 		/>

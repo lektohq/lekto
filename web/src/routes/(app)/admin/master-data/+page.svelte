@@ -4,6 +4,7 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { tabLink } from '#lib/addresses.ts';
 	import { focusAfterDelete } from '#lib/after-delete.ts';
 	import FieldsPanel from '#lib/components/FieldsPanel.svelte';
 	import IdentifiersPanel from '#lib/components/IdentifiersPanel.svelte';
@@ -202,7 +203,7 @@
 				label={m.nav_master_data()}
 				tabs={tabs.map((value) => ({
 					key: value,
-					href: `?tab=${value}`,
+					href: tabLink(value),
 					label:
 						value === 'document-types' && phone.current ? m.master_types_short() : LABEL[value](),
 					count: value === 'proposals' ? proposals : undefined

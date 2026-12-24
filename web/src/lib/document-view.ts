@@ -4,6 +4,7 @@
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
+import { tabFrom, type Params } from '#lib/addresses.ts';
 import type { Turn } from '#lib/page-edit.ts';
 import type { components } from '#lib/api/schema.ts';
 import { BASE_API } from '#lib/api/base.ts';
@@ -26,7 +27,7 @@ export function outOfReach<T extends { id: string }>(
 }
 
 /** What the tabs read of a URL. */
-type Address = { pathname: string; search: string; searchParams: Pick<URLSearchParams, 'get'> };
+type Address = { pathname: string; search: string; searchParams: Params };
 
 /** The tabs of before 0.6 by the names they have now. */
 const RENAMED: Record<string, Tab> = { metadata: 'properties', log: 'processing' };
@@ -36,7 +37,7 @@ const RENAMED: Record<string, Tab> = { metadata: 'properties', log: 'processing'
 export function tabOf(url: Address): Tab {
 	const tab = url.searchParams.get('tab') ?? '';
 	if (Object.hasOwn(RENAMED, tab)) return RENAMED[tab];
-	return (TABS as readonly string[]).includes(tab) ? (tab as Tab) : 'document';
+	return tabFrom(url.searchParams, TABS, 'document');
 }
 
 /** Whether going from `from` to `to` keeps the document tab of the same document, and with it

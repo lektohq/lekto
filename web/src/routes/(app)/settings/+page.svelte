@@ -3,7 +3,7 @@
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { page } from '$app/state';
-	import { settingsHref } from '#lib/addresses.ts';
+	import { settingsHref, tabLink } from '#lib/addresses.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
@@ -148,7 +148,7 @@
 			label={m.settings_tabs()}
 			tabs={SETTINGS_TABS.map((value) => ({
 				key: value,
-				href: `?tab=${value}`,
+				href: tabLink(value),
 				label: LABELS[value](),
 				count: value === 'identifiers' ? profile?.profile.numbers.length : undefined
 			}))}

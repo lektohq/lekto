@@ -1402,7 +1402,8 @@ describe('the design system (web/DESIGN.md)', () => {
 
 	it('takes the address of a page from the one module of addresses', () => {
 		// What a page writes into a link another reads: both stand in `lib/addresses.ts`.
-		const written = /BASE\}\/(?:inbox|documents|rules|webhooks|system|settings|admin)\b/;
+		const written =
+			/BASE\}\/(?:inbox|documents|rules|webhooks|system|settings|admin)\b|['"]\?tab=|`\?tab=\$\{/;
 		const elsewhere = Object.entries({ ...sources, ...scripts })
 			.filter(([path]) => path !== '/src/lib/addresses.ts' && !path.endsWith('.test.ts'))
 			.filter(([, source]) => written.test(source))
