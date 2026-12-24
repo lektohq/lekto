@@ -21,6 +21,7 @@ from zoneinfo import ZoneInfo
 from lekto.core.domain.dates import End, Shift, end_of
 from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import ValidationError
+from lekto.core.domain.fields import FieldDefinition
 from lekto.core.domain.ids import DocumentId, FieldId, RuleId
 from lekto.core.domain.periods import Period, local_day
 from lekto.core.domain.retention import KEPT_FOR_GOOD
@@ -178,6 +179,26 @@ class DateTrigger:
             retention=document.retain_until,
             today=today,
         )
+
+    def day_of(self, document: Document, zone: ZoneInfo) -> tuple[date, date] | None:
+        """The base date of `document` and the day it reaches; None where it has no such date, or
+        one that reaches beyond the calendar."""
+        base = self.base_of_document(document, zone)
+        reached = None if base is None else self.reached(base)
+        return None if base is None or reached is None else (base, reached)
+
+    def trigger_values(
+        self,
+        base: date,
+        reached: date,
+        definitions: Mapping[FieldId, FieldDefinition],
+        language: str,
+    ) -> dict[str, TemplateValue]:
+        """What the rule's templates see as `trigger` when its base date `base` reaches `reached`
+        (`values`); `language`: in which a base that is no field is named."""
+        field = None if self.field_id is None else definitions.get(self.field_id)
+        label = self.label(None if field is None else field.name, language)
+        return self.values(label, base, reached)
 
     def values(self, label: str, base: date, reached: date) -> dict[str, TemplateValue]:
         """What the rule's templates see as `trigger` when the day is reached: the base by

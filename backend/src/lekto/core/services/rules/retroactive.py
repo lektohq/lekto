@@ -89,7 +89,12 @@ from lekto.core.services._tags import tag_tree
 from lekto.core.services.objects import load_layout, load_text
 from lekto.core.services.relating import queue_relate, relates_between
 from lekto.core.services.rules.changes import ChangeRules
-from lekto.core.services.rules.dates import DATES, date_reached, dates_entry, trigger_values
+from lekto.core.services.rules.dates import (
+    DATES,
+    date_reached,
+    dates_entry,
+    ran_for,
+)
 from lekto.core.services.rules.management import visible_rule
 from lekto.core.services.rules.prefilter import prefilter
 from lekto.core.services.rules.running import (
@@ -692,10 +697,11 @@ class RuleApplicationService:
         """The rule on the document; None if it does not hold. `day`: the base date and the
         day it reached, for a rule with the trigger `date`."""
         definitions = await field_definitions(uow)
+        trigger = rule.definition.date
         triggers = (
             None
-            if day is None
-            else {rule.id: trigger_values(rule, *day, definitions, self._language)}
+            if day is None or trigger is None
+            else {rule.id: trigger.trigger_values(*day, definitions, self._language)}
         )
         run = await run_rules(
             uow,
@@ -724,8 +730,7 @@ class RuleApplicationService:
         day = date_reached(rule, document, self._zone)
         if day is None or day[1] > local_day(self._clock.now(), self._zone):
             return False
-        marks = await uow.rules.date_marks(rule.id, [document.id])
-        return not any(mark.day == day[1] and not mark.pending for mark in marks)
+        return not await ran_for(uow, rule, document, day[1])
 
 
 async def _applicable_rule(uow: UnitOfWork, user: User, id: RuleId) -> Rule:

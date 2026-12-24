@@ -430,12 +430,11 @@ class RuleService:
     ) -> dict[str, TemplateValue]:
         """What the templates of a rule with `date` see of `document` as `trigger`: its base
         date and the day it reaches; nothing where it has no such date."""
-        base = date.base_of_document(document, self._zone)
-        reached = None if base is None else date.reached(base)
-        if base is None or reached is None:
+        day = date.day_of(document, self._zone)
+        if day is None:
             return {}
-        name = next((field.name for field in fields if field.id == date.field_id), None)
-        return {TRIGGER: date.values(date.label(name, self._language), base, reached)}
+        definitions = {field.id: field for field in fields}
+        return {TRIGGER: date.trigger_values(*day, definitions, self._language)}
 
     def _paths(self, template: str) -> frozenset[str]:
         """The values `template` uses; none if it is no template (the check says so later)."""
