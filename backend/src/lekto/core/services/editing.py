@@ -27,7 +27,6 @@ from collections.abc import Collection, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime
-from pathlib import Path
 
 from lekto.core.domain import media_types
 from lekto.core.domain.documents import Document, Sha256
@@ -63,6 +62,7 @@ from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import access_to, controllable_document, load_actor
 from lekto.core.services._intake import (
     delete_derivatives,
+    media_type_of,
     store_new_version,
     store_part,
     storing_originals,
@@ -133,7 +133,7 @@ class EditingService:
         WebP images as large as a document's page images, in their order; nothing is stored.
         UnsupportedMediaTypeError unless a PDF or an image; ValidationError if it is empty or its
         pages cannot be read (`_readable`) or it has more than `MAX_PREVIEW_PAGES`."""
-        kind = await _kind(file.path)
+        kind = await media_type_of(file.path, VERSION_MEDIA_TYPES)
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             await controllable_document(uow, user, id, Action.EDIT_PAGES)
@@ -185,7 +185,7 @@ class EditingService:
         goal = id if target is None else target
         if goal not in involved:
             raise ValidationError("target: the document edited or one of `documents`")
-        kinds = [await _kind(item.file.path) for item in added]
+        kinds = [await media_type_of(item.file.path, VERSION_MEDIA_TYPES) for item in added]
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             found = [await _editable(uow, user, each) for each in involved]
@@ -468,17 +468,6 @@ def _readable() -> Iterator[None]:
         yield
     except UnprocessableDocumentError as error:
         raise ValidationError(error.reason) from None
-
-
-async def _kind(path: Path) -> str:
-    """The media type of an added file; ValidationError if it is empty,
-    UnsupportedMediaTypeError unless a PDF or an image."""
-    return media_types.of_upload(await asyncio.to_thread(_head, path), VERSION_MEDIA_TYPES)
-
-
-def _head(path: Path) -> bytes:
-    with path.open("rb") as file:
-        return file.read(media_types.SNIFF_SIZE)
 
 
 def _pages(part: EditPart, added: Sequence[str]) -> JsonObject:

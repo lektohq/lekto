@@ -53,6 +53,17 @@ async def storing_originals(uow: UnitOfWorkFactory, store: ObjectStore) -> Async
         raise
 
 
+async def media_type_of(path: Path, accepted: tuple[str, ...] = media_types.SUPPORTED) -> str:
+    """The media type of a received file by how it starts (`media_types.of_upload`, with its
+    errors)."""
+
+    def head() -> bytes:
+        with path.open("rb") as file:
+            return file.read(media_types.SNIFF_SIZE)
+
+    return media_types.of_upload(await asyncio.to_thread(head), accepted)
+
+
 SPLIT_FROM = "split_from"
 """Key of the document a part was split off, in the output of its receive node."""
 

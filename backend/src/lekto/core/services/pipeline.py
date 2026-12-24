@@ -104,6 +104,7 @@ from lekto.core.services._intake import (
     Originals,
     delete_derivatives,
     log_run,
+    media_type_of,
     start_run,
     store_new_version,
     store_received,
@@ -406,7 +407,7 @@ class PipelineService:
         """
         started = self._clock.now()
         sha256 = file.sha256
-        media_type = media_types.of_upload(await asyncio.to_thread(_head, file.path))
+        media_type = await media_type_of(file.path)
         async with self._uow() as uow:
             uploader = await self._uploader(uow, actor, uploaded_by, channel, imported)
             target = await self._target_space(uow, actor, uploader, space, sha256)
@@ -615,8 +616,7 @@ class PipelineService:
         document), InvalidTransitionError while it is processed."""
         sha256 = file.sha256
         # A mail is no version of a document's original (`VERSION_MEDIA_TYPES`).
-        head = await asyncio.to_thread(_head, file.path)
-        media_type = media_types.of_upload(head, VERSION_MEDIA_TYPES)
+        media_type = await media_type_of(file.path, VERSION_MEDIA_TYPES)
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             document, _ = await controllable_document(uow, user, id, Action.CONTROL_PROCESSING)
@@ -1309,8 +1309,3 @@ async def _check_imported(uow: UnitOfWork, imported: ImportedMetadata) -> None:
         checked_fields(changes, await field_definitions(uow), imported.document_type_id)
     except NotFoundError as error:
         raise ValidationError(f"metadata: {error}") from None
-
-
-def _head(path: Path) -> bytes:
-    with path.open("rb") as file:
-        return file.read(media_types.SNIFF_SIZE)
