@@ -25,6 +25,7 @@ from sqlalchemy import (
 
 from lekto.adapters.outbound.sql import tables as t
 from lekto.adapters.outbound.sql.documents import SqlDocumentRepository
+from lekto.adapters.outbound.sql.inbox_tabs import open_tabs, reviewed, under_review
 from lekto.adapters.outbound.sql.purging import delete_in_batches
 from lekto.adapters.outbound.sql.repositories import chunks, via_columns
 from lekto.adapters.outbound.sql.spaces import member_space_ids
@@ -173,7 +174,9 @@ class SqlInboxRepository(InboxRepository):
         self, viewer: UserId, *, editor: UserId | None, at: datetime, via: ViaToken | None = None
     ) -> int:
         statement = (
-            select(_documents.c.id).select_from(_joined(viewer)).where(_new(), *_whose(editor))
+            select(_documents.c.id)
+            .select_from(_joined(viewer))
+            .where(_open_conditions()[InboxTab.NEW], *_whose(editor))
         )
         new = [DocumentId(row.id) for row in await self._tx.read(statement)]
         for chunk in chunks(new):
@@ -294,7 +297,7 @@ def _entry_rows(viewer: UserId) -> Select[Any]:
 def _with_questions(viewer: UserId) -> FromClause:
     """`_joined` with the questions of the documents under review, one row for each."""
     return _joined(viewer).outerjoin(
-        _questions, and_(_questions.c.document_id == _documents.c.id, _under_review())
+        _questions, and_(_questions.c.document_id == _documents.c.id, under_review())
     )
 
 
@@ -313,7 +316,7 @@ def _group() -> ColumnElement[Any]:
         (lane == Lane.RED.value, InboxGroup.INTERVENE.value),
         (lane == Lane.YELLOW.value, func.coalesce(_questions.c.question, InboxGroup.OTHER.value)),
         (lane.is_(None), InboxGroup.PROCESSING.value),
-        (_reviewed(), InboxGroup.REVIEW.value),
+        (reviewed(), InboxGroup.REVIEW.value),
         else_=InboxGroup.NEW.value,
     )
 
@@ -332,37 +335,10 @@ def _left_at() -> ColumnElement[Any]:
     )
 
 
-def _reviewed() -> ColumnElement[bool]:
-    """Green under a review a rule asked for (`Document.under_review`)."""
-    return and_(_documents.c.lane == Lane.GREEN.value, _documents.c.reviews.is_not(None))
-
-
-def _under_review() -> ColumnElement[bool]:
-    """The tab review: yellow, or green under a review a rule asked for."""
-    return or_(_documents.c.lane == Lane.YELLOW.value, _reviewed())
-
-
-def _new() -> ColumnElement[bool]:
-    """The tab new on `_joined`: green without a review, new, and not seen by the viewer since
-    (`domain.inbox.is_unseen`)."""
-    new_at, seen_at = _documents.c.new_at, _seen.c.seen_at
-    return and_(
-        _documents.c.lane == Lane.GREEN.value,
-        _documents.c.reviews.is_(None),
-        new_at.is_not(None),
-        or_(seen_at.is_(None), seen_at < new_at),
-    )
-
-
 def _open_conditions() -> dict[InboxTab, ColumnElement[bool]]:
-    """Each open tab as a condition on `_joined` (`domain.inbox.open_tab`)."""
-    lane = _documents.c.lane
-    return {
-        InboxTab.NEW: _new(),
-        InboxTab.REVIEW: _under_review(),
-        InboxTab.INTERVENE: lane == Lane.RED.value,
-        InboxTab.PROCESSING: lane.is_(None),
-    }
+    """Each open tab as a condition on `_joined`."""
+    seen_at = _seen.c.seen_at
+    return open_tabs(or_(seen_at.is_(None), seen_at < _documents.c.new_at))
 
 
 def _open() -> ColumnElement[bool]:

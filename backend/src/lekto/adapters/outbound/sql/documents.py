@@ -31,6 +31,7 @@ from sqlalchemy import (
 from lekto.adapters.outbound.sql import tables as t
 from lekto.adapters.outbound.sql.conditions import among as among_ids
 from lekto.adapters.outbound.sql.conditions import checks_criterion
+from lekto.adapters.outbound.sql.inbox_tabs import open_tabs
 from lekto.adapters.outbound.sql.repositories import (
     SqlRepository,
     Values,
@@ -1183,28 +1184,20 @@ def _one_of(
 
 
 def _open_in_inbox(criterion: InboxCriterion) -> ColumnElement[bool]:
-    """Whether the document stands open in the criterion's inbox, on the documents table
-    (`domain.inbox.open_tab`, as `inbox._conditions` has the open tabs on its join): no lane
-    yet, yellow, red, or green under review or new without a seen mark of the viewer since;
-    without `everyone` only in the spaces the viewer edits. Never NULL: its negation holds for
-    every other document."""
+    """Whether the document stands open in the criterion's inbox (`inbox_tabs.open_tabs`), on the
+    documents table; without `everyone` only in the spaces the viewer edits. Never NULL: its
+    negation holds for every other document."""
     documents, seen = t.documents, t.inbox_seen
-    lane, new_at = documents.c.lane, documents.c.new_at
     seen_since_new = (
         select(seen.c.document_id)
         .where(
             seen.c.document_id == documents.c.id,
             seen.c.user_id == criterion.viewer,
-            seen.c.seen_at >= new_at,
+            seen.c.seen_at >= documents.c.new_at,
         )
         .exists()
     )
-    in_inbox = or_(
-        lane.is_(None),
-        lane.in_([Lane.YELLOW.value, Lane.RED.value]),
-        and_(lane == Lane.GREEN.value, documents.c.reviews.is_not(None)),
-        and_(lane == Lane.GREEN.value, new_at.is_not(None), not_(seen_since_new)),
-    )
+    in_inbox = or_(*open_tabs(not_(seen_since_new)).values())
     if criterion.everyone:
         return in_inbox
     edited = member_space_ids(criterion.viewer, SpaceRole.EDIT)
