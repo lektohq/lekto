@@ -302,8 +302,8 @@ class WebhookDeliveryService:
             webhook = await manageable_webhook(uow, await load_actor(uow, actor), id)
             now = self._clock.now()
             self._count_test_request(actor, now)
-            event_id = EventId(new_id())
-            body = await self._body(uow, webhook, event_id, TEST_EVENT, now, None)
+            test = Delivery(webhook.id, EventId(new_id()), TEST_EVENT, now, None)
+            body = await self._body(uow, webhook, test)
             private = await self._private(uow, webhook)
         try:
             secrets, own = self._decrypt(webhook, now)
@@ -313,7 +313,7 @@ class WebhookDeliveryService:
             response = (
                 body
                 if isinstance(body, WebhookResponse)
-                else await self._send(webhook, secrets, own, event_id, body, private=private)
+                else await self._send(webhook, secrets, own, test.event_id, body, private=private)
             )
         outcome = (
             DeliveryOutcome.DELIVERED
@@ -322,7 +322,7 @@ class WebhookDeliveryService:
             if response.refused
             else DeliveryOutcome.GAVE_UP
         )
-        delivery = _row(webhook, event_id, TEST_EVENT, None, 1, now, response, outcome)
+        delivery = _row(test, 1, now, response, outcome)
         async with self._uow() as uow:
             await uow.webhooks.add_delivery(delivery)
             await uow.commit()
@@ -347,125 +347,65 @@ class WebhookDeliveryService:
             return
         try:
             if delivery.task_id is not None:
-                await self._attempt_task(
-                    job,
-                    delivery.webhook_id,
-                    delivery.task_id,
-                    delivery.type,
-                    delivery.document_id,
-                )
+                await self._attempt_task(job, delivery, delivery.task_id)
             else:
-                await self._attempt(
-                    job,
-                    delivery.webhook_id,
-                    delivery.event_id,
-                    delivery.type,
-                    delivery.occurred_at,
-                    delivery.document_id,
-                    delivery.rule,
-                    delivery.related_id,
-                    delivery.details,
-                    editors=delivery.editors,
-                )
+                await self._attempt(job, delivery)
         except Exception as error:
             if not await self._jobs.claim_lost(job, error):
                 await self._jobs.failed(job, error, self._retry, "webhook job failed")
 
-    async def _attempt(
-        self,
-        job: Job,
-        webhook_id: WebhookId,
-        event_id: EventId,
-        event_type: str,
-        occurred_at: datetime,
-        document_id: DocumentId | None,
-        rule: JsonObject | None = None,
-        related: DocumentId | None = None,
-        details: JsonObject | None = None,
-        *,
-        editors: bool = False,
-    ) -> None:
-        codes = await self._codes(webhook_id, document_id)
+    async def _attempt(self, job: Job, delivery: Delivery) -> None:
+        codes = await self._codes(delivery)
         now = self._clock.now()
         async with self._uow() as uow:
-            webhook = await uow.webhooks.find(webhook_id)
+            webhook = await uow.webhooks.find(delivery.webhook_id)
             if webhook is None:
                 # Deleted since: the job ends without a log row.
                 await uow.jobs.complete(job, now=now)
                 await uow.commit()
                 return
-            reason = await _reason_to_drop(uow, webhook, event_type, document_id, editors=editors)
-            if reason is None and related is not None:
-                reason = await _reason_to_drop(uow, webhook, event_type, related)
-            body = (
-                None
-                if reason is not None
-                else await self._body(
-                    uow,
-                    webhook,
-                    event_id,
-                    event_type,
-                    occurred_at,
-                    document_id,
-                    rule,
-                    codes,
-                    details,
-                )
+            reason = await _reason_to_drop(
+                uow, webhook, delivery.type, delivery.document_id, editors=delivery.editors
             )
+            if reason is None and delivery.related_id is not None:
+                reason = await _reason_to_drop(uow, webhook, delivery.type, delivery.related_id)
+            body = None if reason is not None else await self._body(uow, webhook, delivery, codes)
             private = await self._private(uow, webhook)
-        attempt = job.tries
         if reason is not None:
-            response = _not_sent(reason)
             await self._settle_attempt(
-                job,
-                webhook_id,
-                event_id,
-                event_type,
-                document_id,
-                attempt,
-                now,
-                response,
-                DeliveryOutcome.DROPPED,
+                job, delivery, now, _not_sent(reason), DeliveryOutcome.DROPPED
             )
             return
         assert body is not None
         try:
             secrets, own = self._decrypt(webhook, now)
         except DecryptionError, ValueError:
-            response = _unusable_secret(webhook_id)
-            outcome = DeliveryOutcome.GAVE_UP
+            response, outcome = _unusable_secret(webhook.id), DeliveryOutcome.GAVE_UP
         else:
             if isinstance(body, WebhookResponse):
                 response, outcome = body, DeliveryOutcome.GAVE_UP
             else:
-                response = await self._send(webhook, secrets, own, event_id, body, private=private)
-                outcome = self._outcome(response, attempt)
-        await self._settle_attempt(
-            job, webhook_id, event_id, event_type, document_id, attempt, now, response, outcome
-        )
+                response = await self._send(
+                    webhook, secrets, own, delivery.event_id, body, private=private
+                )
+                outcome = self._outcome(response, job.tries)
+        await self._settle_attempt(job, delivery, now, response, outcome)
 
-    async def _attempt_task(
-        self,
-        job: Job,
-        webhook_id: WebhookId,
-        task_id: TaskId,
-        event_type: str,
-        document_id: DocumentId | None,
-    ) -> None:
+    async def _attempt_task(self, job: Job, delivery: Delivery, task_id: TaskId) -> None:
         """One attempt of a task's request: its webhook's headers, the task's and the body
         made when it was sent. A task that ended or was delivered meanwhile needs nothing."""
         now = self._clock.now()
         async with self._uow() as uow:
             task = await uow.tasks.find(task_id)
-            webhook = await uow.webhooks.find(webhook_id)
+            webhook = await uow.webhooks.find(delivery.webhook_id)
             reason = (
                 None
                 if webhook is None or task is None
                 else await _reason_to_drop(
                     uow,
                     webhook,
-                    event_type,
-                    document_id,
+                    delivery.type,
+                    delivery.document_id,
                     asked_in=None if task.step is None else task.step.space_id,
                 )
             )
@@ -473,7 +413,6 @@ class WebhookDeliveryService:
         if task is None or task.status is not TaskStatus.OPEN or task.encrypted_request is None:
             await self._jobs.end(job)
             return
-        attempt = job.tries
         if webhook is None:
             response = _not_sent(because(ReasonCode.DELIVERY_WEBHOOK_DELETED))
             outcome = DeliveryOutcome.GAVE_UP
@@ -485,18 +424,18 @@ class WebhookDeliveryService:
                 secrets, own = self._decrypt(webhook, now)
                 request = TaskRequestText.decrypt(self._cipher, task)
             except DecryptionError, ValueError:
-                response, outcome = _unusable_secret(webhook_id), DeliveryOutcome.GAVE_UP
+                response, outcome = _unusable_secret(webhook.id), DeliveryOutcome.GAVE_UP
             else:
                 response = await self._send(
                     webhook,
                     secrets,
                     {**own, **request.headers(task)},
-                    EventId(task.id),
+                    delivery.event_id,
                     request.body,
                     private=private,
                 )
-                outcome = self._task_outcome(response, attempt, task)
-        await self._settle_task_attempt(job, task, event_type, attempt, now, response, outcome)
+                outcome = self._task_outcome(response, job.tries, task)
+        await self._settle_task_attempt(job, delivery, task, now, response, outcome)
 
     def _task_outcome(self, response: WebhookResponse, attempt: int, task: Task) -> DeliveryOutcome:
         if _is_success(response):
@@ -516,9 +455,8 @@ class WebhookDeliveryService:
     async def _settle_task_attempt(
         self,
         job: Job,
+        delivery: Delivery,
         task: Task,
-        event_type: str,
-        attempt: int,
         started: datetime,
         response: WebhookResponse,
         outcome: DeliveryOutcome,
@@ -530,23 +468,13 @@ class WebhookDeliveryService:
         async def store() -> None:
             now = self._clock.now()
             next_attempt = (
-                TASK_RETRY.next_run(attempt, now) if outcome is DeliveryOutcome.RETRYING else None
+                TASK_RETRY.next_run(job.tries, now) if outcome is DeliveryOutcome.RETRYING else None
             )
             async with self._uow() as uow:
                 webhook = await uow.webhooks.find(task.webhook_id)
                 if webhook is not None:
                     await uow.webhooks.add_delivery(
-                        _row(
-                            webhook,
-                            EventId(task.id),
-                            event_type,
-                            task.document_id,
-                            attempt,
-                            started,
-                            response,
-                            outcome,
-                            next_attempt,
-                        )
+                        _row(delivery, job.tries, started, response, outcome, next_attempt)
                     )
                 current = await uow.tasks.find(task.id)
                 if current is not None and current.status is TaskStatus.OPEN:
@@ -570,17 +498,17 @@ class WebhookDeliveryService:
 
         await self._jobs.storing(job, store)
 
-    async def _codes(self, id: WebhookId, document: DocumentId | None) -> tuple[Code, ...]:
+    async def _codes(self, delivery: Delivery) -> tuple[Code, ...]:
         """The codes on the document's pages for a template that writes facts: read from the
         store before the transaction that sends, not within it (as `running.prepare`)."""
-        if document is None or self._store is None:
+        if delivery.document_id is None or self._store is None:
             return ()
         async with self._uow() as uow:
-            webhook = await uow.webhooks.find(id)
+            webhook = await uow.webhooks.find(delivery.webhook_id)
         template = None if webhook is None else webhook.body_template
         if template is None or "fact" not in template:
             return ()
-        return await load_codes(self._store, document) or ()
+        return await load_codes(self._store, delivery.document_id) or ()
 
     def _outcome(self, response: WebhookResponse, attempt: int) -> DeliveryOutcome:
         if _is_success(response):
@@ -595,21 +523,15 @@ class WebhookDeliveryService:
         self,
         uow: UnitOfWork,
         webhook: Webhook,
-        event_id: EventId,
-        event_type: str,
-        occurred_at: datetime,
-        document_id: DocumentId | None,
-        rule: JsonObject | None = None,
+        delivery: Delivery,
         codes: tuple[Code, ...] = (),
-        details: JsonObject | None = None,
     ) -> bytes | WebhookResponse:
-        """The body of the request, made with the document as it is now (and `rule`, the rule
-        that sends it, `codes`, those on its pages: `_codes`, and `details`, what the event says
-        beyond its document); for a template that cannot be rendered into JSON the answer that
-        gives up (without sending), naming why."""
+        """The body of the request, made with the document as it is now (`codes`: those on its
+        pages, `_codes`); for a template that cannot be rendered into JSON the answer that gives
+        up (without sending), naming why."""
         document = None
-        if webhook.body is not BodyFormat.THIN and document_id is not None:
-            document = await uow.documents.find(document_id)
+        if webhook.body is not BodyFormat.THIN and delivery.document_id is not None:
+            document = await uow.documents.find(delivery.document_id)
         match webhook.body:
             case BodyFormat.THIN | BodyFormat.FULL:
                 data = (
@@ -620,23 +542,25 @@ class WebhookDeliveryService:
                     )
                 )
                 return event_body(
-                    event_id=event_id,
-                    type=event_type,
-                    occurred_at=occurred_at,
-                    document_id=document_id,
+                    event_id=delivery.event_id,
+                    type=delivery.type,
+                    occurred_at=delivery.occurred_at,
+                    document_id=delivery.document_id,
                     document=data,
                     full=webhook.body is BodyFormat.FULL,
-                    rule=rule,
-                    details=details,
+                    rule=delivery.rule,
+                    details=delivery.details,
                 )
-        values = event_values(event_id, event_type, occurred_at, details)
+        values = event_values(
+            delivery.event_id, delivery.type, delivery.occurred_at, delivery.details
+        )
         if document is not None:
             values |= await owner_values(
                 await Names.load(uow), webhook, document, self._links, codes, zone=self._zone
             )
-        elif document_id is not None:
-            values[DOCUMENT_ID] = str(document_id)
-        body = webhook_body(self._templates, webhook, values, rule)
+        elif delivery.document_id is not None:
+            values[DOCUMENT_ID] = str(delivery.document_id)
+        body = webhook_body(self._templates, webhook, values, delivery.rule)
         if isinstance(body, bytes):
             return body
         return WebhookResponse(status_code=None, duration_ms=0, error=body)
@@ -689,11 +613,7 @@ class WebhookDeliveryService:
     async def _settle_attempt(
         self,
         job: Job,
-        webhook_id: WebhookId,
-        event_id: EventId,
-        event_type: str,
-        document_id: DocumentId | None,
-        attempt: int,
+        delivery: Delivery,
         started: datetime,
         response: WebhookResponse,
         outcome: DeliveryOutcome,
@@ -707,24 +627,16 @@ class WebhookDeliveryService:
             nonlocal switched_off, owner
             now = self._clock.now()
             next_attempt = (
-                self._retry.next_run(attempt, now) if outcome is DeliveryOutcome.RETRYING else None
+                self._retry.next_run(job.tries, now)
+                if outcome is DeliveryOutcome.RETRYING
+                else None
             )
             off: bool | None = None
             async with self._uow() as uow:
-                webhook = await uow.webhooks.find(webhook_id)
+                webhook = await uow.webhooks.find(delivery.webhook_id)
                 if webhook is not None:
-                    delivery = _row(
-                        webhook,
-                        event_id,
-                        event_type,
-                        document_id,
-                        attempt,
-                        started,
-                        response,
-                        outcome,
-                        next_attempt,
-                    )
-                    await uow.webhooks.add_delivery(delivery)
+                    row = _row(delivery, job.tries, started, response, outcome, next_attempt)
+                    await uow.webhooks.add_delivery(row)
                     off = await self._count(uow, webhook, outcome, now)
                     if off is not None:
                         await uow.webhooks.update(webhook)
@@ -750,7 +662,7 @@ class WebhookDeliveryService:
         if switched_off:
             log.warning(
                 "webhook switched off after repeated failures",
-                extra={"webhook_id": str(webhook_id), "owner_id": str(owner)},
+                extra={"webhook_id": str(delivery.webhook_id), "owner_id": str(owner)},
             )
 
     async def _count(
@@ -956,21 +868,19 @@ def _status_text(response: WebhookResponse) -> str:
 
 
 def _row(
-    webhook: Webhook,
-    event_id: EventId,
-    event_type: str,
-    document_id: DocumentId | None,
+    delivery: Delivery,
     attempt: int,
     started: datetime,
     response: WebhookResponse,
     outcome: DeliveryOutcome,
     next_attempt: datetime | None = None,
 ) -> WebhookDelivery:
+    """The log row of an attempt."""
     return WebhookDelivery.record(
-        webhook_id=webhook.id,
-        event_id=event_id,
-        event_type=event_type,
-        document_id=document_id,
+        webhook_id=delivery.webhook_id,
+        event_id=delivery.event_id,
+        event_type=delivery.type,
+        document_id=delivery.document_id,
         attempt=attempt,
         started_at=started,
         duration_ms=response.duration_ms,
