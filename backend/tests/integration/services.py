@@ -19,9 +19,11 @@ from lekto.adapters.outbound.ocrmypdf import OcrmypdfEngine
 from lekto.adapters.outbound.pdfium import LayoutParser, PdfiumPageRenderer, PdfiumTextLocator
 from lekto.adapters.outbound.s3 import S3ObjectStore
 from lekto.adapters.outbound.sql import Database, migrate
+from lekto.adapters.outbound.weasyprint import WeasyPrintMailRenderer
 from lekto.composition.container import (
     filesystem_store,
     layout_parser,
+    mail_renderer,
     meilisearch_index,
     ocrmypdf_engine,
     page_renderer,
@@ -205,6 +207,11 @@ def ocr_engine(vision: VisionStub | None = None, **values: Any) -> OcrmypdfEngin
 def default_parser() -> LayoutParser:
     """The layout parser as the composition builds it from the shipped defaults."""
     return layout_parser(DEFAULT_SETTINGS)
+
+
+def default_mail_renderer(locale: str) -> WeasyPrintMailRenderer:
+    """The mail renderer as the composition builds it, in the language of `locale`."""
+    return mail_renderer(settings_of(locale_code=locale))
 
 
 # --- PDFium -------------------------------------------------------------------------------------

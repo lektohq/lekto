@@ -16,8 +16,8 @@ from lekto.adapters.outbound.weasyprint.renderer import _fetcher
 from lekto.core.domain.errors import UnprocessableDocumentError
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.ports.mail_renderer import MailRenderer
-from tests.builders import DEFAULT_SETTINGS
 from tests.contracts.mail_renderer import MailRendererContract
+from tests.integration.services import default_mail_renderer
 from tests.mails import PDF, PNG, plain_mail, rich_mail
 from tests.webhook_receiver import LocalReceiver
 
@@ -25,11 +25,7 @@ from tests.webhook_receiver import LocalReceiver
 class TestWeasyPrintMailRenderer(MailRendererContract):
     @pytest.fixture
     def renderer(self) -> MailRenderer:
-        return WeasyPrintMailRenderer(
-            "de",
-            timeout=DEFAULT_SETTINGS.mail_render_timeout,
-            memory=int(DEFAULT_SETTINGS.worker_max_child_memory),
-        )
+        return default_mail_renderer("de")
 
 
 def _text(pdf: Path) -> str:
@@ -43,9 +39,7 @@ def _text(pdf: Path) -> str:
 async def _render(data: bytes, tmp_path: Path, locale: str = "de") -> str:
     mail, target = tmp_path / "mail.eml", tmp_path / "mail.pdf"
     mail.write_bytes(data)
-    await WeasyPrintMailRenderer(locale, timeout=DEFAULT_SETTINGS.mail_render_timeout).render(
-        mail, target
-    )
+    await default_mail_renderer(locale).render(mail, target)
     return _text(target)
 
 
