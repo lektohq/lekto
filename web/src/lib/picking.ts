@@ -94,31 +94,3 @@ export function matchesAllWords(
 		searchWords(query)
 	);
 }
-
-/**
- * `items` by name under their first letter, as `locale` sorts them. Letters the language files
- * as one (A, a and Ä in German; not Ä in Swedish, which comes after Z) share a group under the
- * plain one: sorting and grouping follow the same rule.
- */
-export function byLetter<T extends { label: string }>(
-	items: readonly T[],
-	locale: string
-): { letter: string; items: T[] }[] {
-	const collator = new Intl.Collator(locale, { sensitivity: 'base' });
-	// Space around a name counts for neither.
-	const name = (item: T) => item.label.trim();
-	const first = (item: T) => (Array.from(name(item))[0] ?? '').toLocaleUpperCase(locale);
-	const groups: { letter: string; items: T[] }[] = [];
-	for (const item of items.toSorted((a, b) => collator.compare(name(a), name(b)))) {
-		const letter = first(item);
-		const last = groups.at(-1);
-		if (last && collator.compare(last.letter, letter) === 0) {
-			last.items.push(item);
-			// "A" before "Ä": the group is named by the plain letter.
-			if (letter < last.letter) last.letter = letter;
-		} else {
-			groups.push({ letter, items: [item] });
-		}
-	}
-	return groups;
-}

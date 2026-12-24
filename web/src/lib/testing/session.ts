@@ -1,9 +1,12 @@
 import type { components } from '#lib/api/schema.ts';
 import { session, type Right } from '#lib/session.svelte.ts';
-import { ADMIN_RIGHTS, AREA_RIGHTS, ROLE_RIGHTS } from '#lib/token-rights.ts';
+import { ADMIN_RIGHTS, AREAS, ROLE_RIGHTS } from '#lib/token-rights.ts';
 
 type Role = components['schemas']['SessionOut']['user']['role'];
 type Me = components['schemas']['Me'];
+
+/** Every right of the areas: what each user has. */
+const AREA_RIGHTS: readonly Right[] = AREAS.flatMap(({ rights }) => rights.map(([right]) => right));
 
 /**
  * Signs a user in for a test, as the answer of a sign-in with a password does: John Doe with the
