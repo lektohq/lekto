@@ -43,8 +43,7 @@ async def _viewer(world: World, role: Role = Role.USER) -> User:
     """A user who may maintain contacts."""
     admin = await world.user("admin", role=Role.ADMIN)
     viewer = await world.user("viewer", role=role)
-    rights = [TokenRight.MANAGE_CONTACTS]
-    await world.roles.create(Actor(admin.id), "Master data", rights, [viewer.id])
+    await world.give(admin, viewer, TokenRight.MANAGE_CONTACTS)
     return viewer
 
 

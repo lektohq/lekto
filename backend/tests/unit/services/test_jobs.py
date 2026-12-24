@@ -115,7 +115,7 @@ async def test_errors_and_retries_are_for_who_manages_the_system(world: World) -
     assert document.uploaded_by is not None
 
     keeper = await world.user("keeper")
-    await world.roles.create(Actor(admin.id), "System", [TokenRight.MANAGE_SYSTEM], [keeper.id])
+    await world.give(admin, keeper, TokenRight.MANAGE_SYSTEM)
     seen = await world.jobs.list(Actor(admin.id), states=[JobState.FAILED])
     by_role = await world.jobs.list(Actor(keeper.id), states=[JobState.FAILED])
     by_user = await world.jobs.list(Actor(document.uploaded_by), states=[JobState.FAILED])
@@ -149,7 +149,6 @@ async def test_an_admin_queues_a_failed_job_again(world: World) -> None:
         await world.jobs.retry(Actor(document.uploaded_by), logo)
     with pytest.raises(ConflictError) as raised:
         await world.jobs.retry(Actor(admin.id), failed)
-    assert raised.value.reason is not None
     assert raised.value.reason.code is ReasonCode.JOB_RETRY_IN_DOCUMENT
     retried = await world.jobs.retry(Actor(admin.id), logo)
 

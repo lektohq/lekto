@@ -530,8 +530,8 @@ async def test_who_manages_the_system_has_the_missing_logos_fetched(world: World
     who manages the system; not who maintains the contacts, and without fetching nobody."""
     admin, user = await world.user(role=Role.ADMIN), await world.user()
     keeper, clerk = await world.user("keeper"), await world.user("clerk")
-    await world.roles.create(Actor(admin.id), "System", [TokenRight.MANAGE_SYSTEM], [keeper.id])
-    await world.roles.create(Actor(admin.id), "Contacts", [TokenRight.MANAGE_CONTACTS], [clerk.id])
+    await world.give(admin, keeper, TokenRight.MANAGE_SYSTEM)
+    await world.give(admin, clerk, TokenRight.MANAGE_CONTACTS)
     contact = await world.master_data.create_contact(Actor(admin.id), "Nord", identifiers=[DOMAIN])
     with pytest.raises(LogoFetchDisabledError):
         await world.logos.request_fetch_all(Actor(admin.id))

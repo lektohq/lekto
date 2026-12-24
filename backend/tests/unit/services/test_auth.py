@@ -840,7 +840,6 @@ async def test_a_code_cannot_be_checked_once_the_secret_key_changed(
         caplog.clear()
         with pytest.raises(ConflictError) as refused:
             await attempt
-        assert refused.value.reason is not None
         assert refused.value.reason.code is ReasonCode.TOTP_SECRET_UNREADABLE
         [record] = [each for each in caplog.records if each.levelno == logging.WARNING]
         assert record.__dict__["user_id"] == str(user.id) and code not in record.getMessage()
@@ -869,7 +868,6 @@ async def test_a_setup_begun_with_another_key_is_set_up_again(world: World) -> N
     auth, actor = with_another_key(world), Actor(user.id)
     with pytest.raises(ConflictError) as refused:
         await auth.confirm_totp(actor, world.totp.code(setup.secret, world.clock.now()))
-    assert refused.value.reason is not None
     assert refused.value.reason.code is ReasonCode.TOTP_SECRET_UNREADABLE
     again = await auth.begin_totp(actor, PASSWORD)
     await auth.confirm_totp(actor, world.totp.code(again.secret, world.clock.now()))

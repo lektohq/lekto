@@ -346,14 +346,12 @@ async def test_a_template_field_naming_the_resubmission_is_refused(setup: Setup)
     ):
         with pytest.raises(ValidationError) as refused:
             await setup.field("Erinnerung", template, data_type=FieldType.TEXT)
-        assert refused.value.reason is not None
         assert refused.value.reason.code is ReasonCode.TEMPLATE_UNKNOWN_VALUE
     reminder = await setup.field("Erinnerung", "{{ title }}", data_type=FieldType.TEXT)
     with pytest.raises(ValidationError) as changed:
         await setup.world.master_data.change_field(
             setup.admin, reminder.id, template="{{ resubmission_note }}"
         )
-    assert changed.value.reason is not None
     assert changed.value.reason.code is ReasonCode.TEMPLATE_UNKNOWN_VALUE
 
 

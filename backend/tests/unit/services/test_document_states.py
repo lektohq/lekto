@@ -92,7 +92,6 @@ async def test_today_is_the_day_in_the_zone_of_tz(world: World) -> None:
     assert await world.documents.count(actor, expired) == 1
     with pytest.raises(ValidationError) as past:
         await world.documents.resubmit(actor, document.id, date(2026, 10, 6))
-    assert past.value.reason is not None
     assert past.value.reason.code is ReasonCode.RESUBMISSION_IN_PAST
     resubmitted = await world.documents.resubmit(actor, document.id, date(2026, 10, 7))
     assert resubmitted.resubmission is not None

@@ -17,7 +17,7 @@ from lekto.core.domain.lenses import Grouping, LensChanges, LensFilter
 from lekto.core.domain.master_data import Assignment, TagScope
 from lekto.core.domain.presets import MAX_PRESET_BYTES, MAX_THINGS, PresetFile, PresetKind
 from lekto.core.domain.proposals import ProposalKind
-from lekto.core.domain.reasons import ReasonCode
+from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.retention_periods import RetentionPeriod
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.rules import RuleScope
@@ -595,14 +595,13 @@ async def test_a_new_tag_with_a_retention_needs_the_right_to_maintain_tags(world
     untaxed = await world.presets.export(admin, PresetKind.TAG, plain.id)
 
     other = World()
-    other_admin = Actor((await other.user(role=Role.ADMIN)).id)
+    other_admin = await other.user(role=Role.ADMIN)
     creator = await other.user("creator")
-    await other.roles.create(other_admin, "Tags", [TokenRight.MANAGE_TAGS_CREATE], [creator.id])
+    await other.give(other_admin, creator, TokenRight.MANAGE_TAGS_CREATE)
     result = await other.presets.import_(Actor(creator.id), Source(yaml=taxed), [])
     (refused,) = result.refused
     assert refused.refused is not None
-    assert refused.refused.code is ReasonCode.RIGHT_MISSING
-    assert refused.refused.params == {"right": TokenRight.MANAGE_TAGS.value}
+    assert refused.refused == because(ReasonCode.RIGHT_MISSING, right=TokenRight.MANAGE_TAGS)
     result = await other.presets.import_(Actor(creator.id), Source(yaml=untaxed), [])
     assert [(thing.name, thing.action) for thing in result.things] == [("Plain", "created")]
 
@@ -613,13 +612,10 @@ async def test_a_new_field_of_a_preset_needs_the_right_to_create_fields(world: W
     text = await world.presets.export(admin, PresetKind.FIELD, field.id)
 
     other = World()
-    other_admin = Actor((await other.user(role=Role.ADMIN)).id)
+    other_admin = await other.user(role=Role.ADMIN)
     creator, clerk = await other.user("creator"), await other.user("clerk")
-    for name, right, user in (
-        ("Fields", TokenRight.MANAGE_FIELDS_CREATE, creator),
-        ("Tags", TokenRight.MANAGE_TAGS, clerk),
-    ):
-        await other.roles.create(other_admin, name, [right], [user.id])
+    await other.give(other_admin, creator, TokenRight.MANAGE_FIELDS_CREATE)
+    await other.give(other_admin, clerk, TokenRight.MANAGE_TAGS)
     (refused,) = (await other.presets.import_(Actor(clerk.id), Source(yaml=text), [])).refused
     assert refused.refused is not None
     assert refused.refused.params == {"right": TokenRight.MANAGE_FIELDS_CREATE.value}

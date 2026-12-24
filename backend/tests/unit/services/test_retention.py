@@ -402,7 +402,6 @@ async def test_a_period_counts_from_a_field_that_holds_a_date_and_keeps_it(setup
     assert contract.retention == from_field(ends)
     with pytest.raises(ConflictError) as refused:
         await master.delete_field(admin, ends.id)
-    assert refused.value.reason is not None
     assert refused.value.reason.code is ReasonCode.FIELD_USED_BY_RETENTION
 
 

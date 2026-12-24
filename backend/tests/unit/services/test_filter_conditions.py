@@ -160,7 +160,6 @@ async def test_lenses_may_not_go_round_nor_deeper_than_three(scene: Scene) -> No
         changes = LensChanges(filter=LensFilter(conditions=tree(within(second))))
         with pytest.raises(ValidationError) as refused:
             await world.lenses.update(scene.actor, lens.id, changes)
-        assert refused.value.reason is not None
         assert refused.value.reason.code is ReasonCode.LENS_CONDITION_CYCLE
     third = await scene.lens("Third", within(second))
     everyone = {scene.mailed.id, scene.filed.id, scene.plain.id}
@@ -241,7 +240,6 @@ async def test_what_a_filter_of_conditions_refuses(scene: Scene, world: World) -
     searching = await scene.lens("Searching", query="Strom")
     with pytest.raises(ValidationError) as words:
         await world.documents.check_conditions(scene.actor, tree(within(searching)))
-    assert words.value.reason is not None
     assert words.value.reason.code is ReasonCode.LENS_CONDITION_WORDS
     plain = await scene.lens("Plain")
     await scene.lens("Holding", within(plain))

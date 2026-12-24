@@ -624,7 +624,6 @@ async def test_resubmit_hide_and_unhide_go_through_the_services(world: World) ->
             ids(first),
             BulkAction(BulkKind.RESUBMIT, day=today - timedelta(days=1)),
         )
-    assert refused.value.reason is not None
     assert refused.value.reason.code is ReasonCode.RESUBMISSION_IN_PAST
     with pytest.raises(ValidationError, match="name the day"):
         BulkAction(BulkKind.RESUBMIT)

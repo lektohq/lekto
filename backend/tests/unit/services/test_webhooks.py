@@ -83,7 +83,6 @@ async def test_only_an_admins_webhook_names_an_address_in_the_own_network(
     user, admin = await world.user(), await world.user(role=Role.ADMIN)
     with pytest.raises(ValidationError) as refused:
         await world.webhooks.create(Actor(user.id), name="x", url=url, event_types=["*"])
-    assert refused.value.reason is not None
     assert refused.value.reason.code is ReasonCode.WEBHOOK_PRIVATE_ADMINS
     created = await world.webhooks.create(Actor(admin.id), name="x", url=url, event_types=["*"])
     assert created.webhook.url == url
@@ -107,7 +106,6 @@ async def test_with_none_no_webhook_names_an_address_in_the_own_network(world: W
     service = world.wired(settings={"webhook_private_targets": "none"}).webhooks
     with pytest.raises(ValidationError) as refused:
         await service.create(Actor(admin.id), name="x", url="http://127.0.0.1/", event_types=["*"])
-    assert refused.value.reason is not None
     assert refused.value.reason.code is ReasonCode.WEBHOOK_PRIVATE_NONE
     everyone = world.wired(settings={"webhook_private_targets": "all"}).webhooks
     user = await world.user()

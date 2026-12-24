@@ -91,7 +91,7 @@ async def test_renaming_a_field_renames_it_in_the_pattern_and_its_rule(world: Wo
     # Who maintains fields through a role renames it again: the rule's new version keeps the
     # author of the pattern.
     clerk = await world.user("clerk")
-    await world.roles.create(Actor(r.admin.id), "Fields", [TokenRight.MANAGE_FIELDS], [clerk.id])
+    await world.give(r.admin, clerk, TokenRight.MANAGE_FIELDS)
     await service.change_field(Actor(clerk.id), gross.id, name="Brutto")
     (rule,) = await title_rules(r)
     assert rule.definition.actions == (SetTitle("Lohn {{ field.brutto }}"),)

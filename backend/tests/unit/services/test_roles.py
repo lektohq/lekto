@@ -29,11 +29,6 @@ CREATE = TokenRight.MANAGE_CONTACTS_CREATE
 MAINTAIN = TokenRight.MANAGE_CONTACTS
 
 
-def _code(error: pytest.ExceptionInfo[Exception]) -> ReasonCode | None:
-    reason = getattr(error.value, "reason", None)
-    return None if reason is None else reason.code
-
-
 async def _rights(world: World, user: User) -> frozenset[TokenRight]:
     async with world.uow() as uow:
         found = await uow.users.get(user.id)
@@ -44,7 +39,7 @@ async def test_a_role_gives_its_rights_at_once_and_takes_them_at_once(world: Wor
     admin, clerk = await world.user("admin", role=Role.ADMIN), await world.user("clerk")
     with pytest.raises(PermissionDeniedError) as refused:
         await world.master_data.create_contact(Actor(clerk.id), "ACME")
-    assert _code(refused) is ReasonCode.RIGHT_MISSING
+    assert refused.value.reason.code is ReasonCode.RIGHT_MISSING
 
     made = await world.roles.create(Actor(admin.id), "Master data", [CREATE], [clerk.id])
     assert made.members == {clerk.id}
@@ -53,7 +48,7 @@ async def test_a_role_gives_its_rights_at_once_and_takes_them_at_once(world: Wor
     acme = await world.master_data.create_contact(Actor(clerk.id), "ACME")
     with pytest.raises(PermissionDeniedError) as refused:
         await world.master_data.change_contact(Actor(clerk.id), acme.id, name="ACME Ltd")
-    assert _code(refused) is ReasonCode.RIGHT_MISSING
+    assert refused.value.reason.code is ReasonCode.RIGHT_MISSING
 
     # Maintaining includes creating.
     await world.roles.change(Actor(admin.id), made.role.id, rights=[MAINTAIN])
@@ -78,7 +73,7 @@ async def test_only_admins_manage_roles(world: World) -> None:
     ):
         with pytest.raises(PermissionDeniedError) as refused:
             await attempt
-        assert _code(refused) is ReasonCode.ADMINS_ONLY
+        assert refused.value.reason.code is ReasonCode.ADMINS_ONLY
     assert [view.role.name for view in await world.roles.list_roles(Actor(admin.id))] == ["Intake"]
 
 
@@ -90,11 +85,11 @@ async def test_a_role_has_a_free_name_and_rights_of_roles_alone(world: World) ->
     other = await world.roles.create(Actor(admin.id), "System", [TokenRight.MANAGE_SYSTEM])
     with pytest.raises(ConflictError) as taken:
         await world.roles.change(Actor(admin.id), other.role.id, name="intake")
-    assert _code(taken) is ReasonCode.NAME_TAKEN
+    assert taken.value.reason.code is ReasonCode.NAME_TAKEN
     for right in (TokenRight.ADMIN_MANAGE, TokenRight.DOCUMENTS_READ):
         with pytest.raises(ValidationError) as refused:
             await world.roles.create(Actor(admin.id), "More", [right])
-        assert _code(refused) is ReasonCode.ROLE_RIGHT_INVALID
+        assert refused.value.reason.code is ReasonCode.ROLE_RIGHT_INVALID
     renamed = await world.roles.change(Actor(admin.id), made.role.id, name="Eingang")
     assert renamed.role.name == "Eingang" and renamed.role.rights == {TokenRight.MANAGE_INTAKE}
 
@@ -126,7 +121,7 @@ async def test_an_admin_gives_roles_at_the_user_too(world: World) -> None:
         await world.users.update(
             Actor(admin.id, frozenset(TokenRight)), clerk.id, roles=frozenset()
         )
-    assert _code(refused) is ReasonCode.SESSION_NEEDED_ROLE
+    assert refused.value.reason.code is ReasonCode.SESSION_NEEDED_ROLE
     assert (await world.users.update(Actor(admin.id), clerk.id, roles=frozenset())).roles == set()
 
 
@@ -141,7 +136,7 @@ async def test_a_token_carries_only_role_rights_its_user_holds(world: World) -> 
         await world.auth.create_api_token(
             Actor(clerk.id), "script", frozenset({TokenRight.MASTER_DATA_WRITE, MAINTAIN})
         )
-    assert _code(refused) is ReasonCode.TOKEN_RIGHT_NOT_HELD
+    assert refused.value.reason.code is ReasonCode.TOKEN_RIGHT_NOT_HELD
 
     made = await world.roles.create(Actor(admin.id), "Master data", [MAINTAIN], [clerk.id])
     _, secret = await world.auth.create_api_token(
@@ -154,7 +149,7 @@ async def test_a_token_carries_only_role_rights_its_user_holds(world: World) -> 
     assert not principal.may(MAINTAIN)
     with pytest.raises(PermissionDeniedError) as lacking:
         await world.master_data.create_contact(principal.actor, "ACME")
-    assert _code(lacking) is ReasonCode.RIGHT_MISSING
+    assert lacking.value.reason.code is ReasonCode.RIGHT_MISSING
 
 
 GROUPS = ProviderGroups(claim="groups", admin_group="lekto-admins")
@@ -188,7 +183,7 @@ async def test_the_identity_provider_s_groups_give_roles_at_sign_in() -> None:
     # Lekto leaves them to the provider then.
     with pytest.raises(ConflictError) as refused:
         await world.users.update(Actor(admin.id), clerk.id, roles=frozenset())
-    assert _code(refused) is ReasonCode.ROLES_FROM_PROVIDER
+    assert refused.value.reason.code is ReasonCode.ROLES_FROM_PROVIDER
     with pytest.raises(ConflictError):
         await world.users.update(Actor(admin.id), clerk.id, role=Role.USER)
     with pytest.raises(ConflictError):

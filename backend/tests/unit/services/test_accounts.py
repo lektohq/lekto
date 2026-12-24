@@ -444,7 +444,6 @@ async def test_a_birth_date_is_past_or_today_in_the_zone_of_tz(world: World) -> 
         await profiles.update(
             Actor(alice.id), alice.id, ProfileChanges(birth_date=today + timedelta(days=1))
         )
-    assert future.value.reason is not None
     assert future.value.reason.code is ReasonCode.BIRTH_DATE_IN_FUTURE
 
 

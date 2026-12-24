@@ -42,7 +42,7 @@ from lekto.core.domain.master_data import Contact, DocumentType, Tag
 from lekto.core.domain.pipeline import NODES, Node, NodeResult, NodeRun, Outcome, ProcessingHistory
 from lekto.core.domain.push import PushKind
 from lekto.core.domain.reasons import ReasonCode, written
-from lekto.core.domain.rights import Actor
+from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.spaces import Space
 from lekto.core.domain.users import Role, User
 from lekto.core.ports.composer import PageComposer
@@ -84,7 +84,7 @@ from lekto.core.services.proposals import ProposalService
 from lekto.core.services.push import PushService
 from lekto.core.services.relations import RelationService
 from lekto.core.services.retention import RetentionService
-from lekto.core.services.roles import RoleService
+from lekto.core.services.roles import RoleService, RoleView
 from lekto.core.services.rules import RuleService
 from lekto.core.services.rules.dates import DateRules
 from lekto.core.services.rules.retroactive import RuleApplicationService
@@ -511,6 +511,11 @@ class World:
             stored.active = active
             await uow.users.update(stored)
             await uow.commit()
+
+    async def give(self, admin: User, member: User, *rights: TokenRight) -> RoleView:
+        """`admin` gives `member` a role with `rights`."""
+        name = f"{member.username} {rights[0]}"
+        return await self.roles.create(Actor(admin.id), name, rights, [member.id])
 
     async def add(
         self, *items: Contact | DocumentType | Tag | FieldDefinition | Space | Document

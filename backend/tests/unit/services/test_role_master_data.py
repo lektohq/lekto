@@ -11,7 +11,7 @@ from lekto.core.domain.fields import FieldType
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource
 from lekto.core.domain.master_data import Assignment, TagScope
 from lekto.core.domain.presets import PresetKind
-from lekto.core.domain.reasons import ReasonCode
+from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.retention_periods import RetentionPeriod
 from lekto.core.domain.rights import (
     CONTACTS,
@@ -34,8 +34,7 @@ UPKEEP = (CONTACTS, DOCUMENT_TYPES, TAGS, FIELDS)
 async def _maintainer(world: World, *rights: TokenRight) -> tuple[User, User]:
     """An admin, and a clerk with a role of `rights` (default: maintaining contacts)."""
     admin, clerk = await world.user("admin", role=Role.ADMIN), await world.user("clerk")
-    given = list(rights) or [TokenRight.MANAGE_CONTACTS]
-    await world.roles.create(Actor(admin.id), "Master data", given, [clerk.id])
+    await world.give(admin, clerk, *(rights or [TokenRight.MANAGE_CONTACTS]))
     return admin, clerk
 
 
@@ -108,9 +107,7 @@ async def test_a_maintainer_s_save_keeps_the_identifiers_they_do_not_see(world: 
 async def test_who_maintains_contacts_enables_a_topic_by_choosing_it(world: World) -> None:
     admin, clerk = await _maintainer(world)
     creator = await world.user("creator")
-    await world.roles.create(
-        Actor(admin.id), "New contacts", [TokenRight.MANAGE_CONTACTS_CREATE], [creator.id]
-    )
+    await world.give(admin, creator, TokenRight.MANAGE_CONTACTS_CREATE)
     work = await world.master_data.create_tag(Actor(admin.id), "Work", scope=TagScope.TOPIC)
     nord = await world.master_data.create_contact(Actor(admin.id), "Nord")
 
@@ -139,34 +136,23 @@ async def test_a_type_comes_with_its_fields_only_from_who_maintains_the_fields(
     assert not await world.master_data.list_document_types(Actor(admin.id))
     await world.master_data.create_document_type(Actor(clerk.id), "Payslip", fields={})
 
-    await world.roles.create(Actor(admin.id), "Fields", [TokenRight.MANAGE_FIELDS], [clerk.id])
+    await world.give(admin, clerk, TokenRight.MANAGE_FIELDS)
     made = await world.master_data.create_document_type(
         Actor(clerk.id), "Invoice", fields={gross.id: False}
     )
     assert made.name == "Invoice"
 
 
-def _missing(error: pytest.ExceptionInfo[PermissionDeniedError], right: TokenRight) -> bool:
-    reason = error.value.reason
-    return reason is not None and (reason.code, reason.params.get("right")) == (
-        ReasonCode.RIGHT_MISSING,
-        right.value,
-    )
-
-
 async def test_what_maintaining_covers_needs_its_right_also_when_creating(world: World) -> None:
     admin = await world.user("admin", role=Role.ADMIN)
     creator = await world.user("creator")
-    await world.roles.create(
-        Actor(admin.id),
-        "Create",
-        [
-            TokenRight.MANAGE_CONTACTS_CREATE,
-            TokenRight.MANAGE_DOCUMENT_TYPES_CREATE,
-            TokenRight.MANAGE_TAGS_CREATE,
-            TokenRight.MANAGE_FIELDS_CREATE,
-        ],
-        [creator.id],
+    await world.give(
+        admin,
+        creator,
+        TokenRight.MANAGE_CONTACTS_CREATE,
+        TokenRight.MANAGE_DOCUMENT_TYPES_CREATE,
+        TokenRight.MANAGE_TAGS_CREATE,
+        TokenRight.MANAGE_FIELDS_CREATE,
     )
     work = await world.master_data.create_tag(Actor(admin.id), "Work", scope=TagScope.TOPIC)
     number = Identifier(IdentifierKind.CUSTOMER_NUMBER, "4711")
@@ -203,7 +189,7 @@ async def test_what_maintaining_covers_needs_its_right_also_when_creating(world:
     for call, right in refused:
         with pytest.raises(PermissionDeniedError) as error:
             await call
-        assert _missing(error, right)
+        assert error.value.reason == because(ReasonCode.RIGHT_MISSING, right=right)
     assert not await data.list_contacts(Actor(admin.id))
     # The rest of each they create.
     assert (await data.create_contact(me, "Nord", aliases=["N"])).aliases == ["N"]
@@ -283,4 +269,6 @@ async def test_a_right_reaches_its_own_kind_of_master_data_alone(
             continue
         with pytest.raises(PermissionDeniedError) as error:
             await call
-        assert _missing(error, upkeep.create if creating else upkeep.maintain)
+        assert error.value.reason == because(
+            ReasonCode.RIGHT_MISSING, right=upkeep.create if creating else upkeep.maintain
+        )

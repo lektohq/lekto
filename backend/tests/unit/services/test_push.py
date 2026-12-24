@@ -213,8 +213,8 @@ async def test_a_given_up_job_reaches_who_manages_the_system_but_not_a_notificat
     admin = await world.user(role=Role.ADMIN)
     await world.user()
     system, intake = await world.user(), await world.user()
-    await world.roles.create(Actor(admin.id), "System", [TokenRight.MANAGE_SYSTEM], [system.id])
-    await world.roles.create(Actor(admin.id), "Intake", [TokenRight.MANAGE_INTAKE], [intake.id])
+    await world.give(admin, system, TokenRight.MANAGE_SYSTEM)
+    await world.give(admin, intake, TokenRight.MANAGE_INTAKE)
     runner = JobRunner(world.uow, world.clock)
 
     async def give_up(kind: str) -> None:
@@ -240,8 +240,8 @@ async def test_a_notice_names_what_it_is_about_to_who_holds_its_right(world: Wor
     service = push(world, sender)
     admin = await world.user("admin", role=Role.ADMIN)
     intake, system = await world.user("intake"), await world.user("system")
-    await world.roles.create(Actor(admin.id), "Intake", [TokenRight.MANAGE_INTAKE], [intake.id])
-    await world.roles.create(Actor(admin.id), "System", [TokenRight.MANAGE_SYSTEM], [system.id])
+    await world.give(admin, intake, TokenRight.MANAGE_INTAKE)
+    await world.give(admin, system, TokenRight.MANAGE_SYSTEM)
     for number, user in enumerate((admin, intake, system)):
         await with_device(world, service, user, number)
     async with world.uow() as uow:
@@ -270,9 +270,7 @@ async def test_a_proposal_is_told_to_who_may_still_create_its_kind(world: World)
     sender = FakePushSender()
     service = push(world, sender)
     admin, clerk, kim = await world.user(role=Role.ADMIN), await world.user(), await world.user()
-    role = await world.roles.create(
-        Actor(admin.id), "Types", [TokenRight.MANAGE_DOCUMENT_TYPES_CREATE], [clerk.id]
-    )
+    role = await world.give(admin, clerk, TokenRight.MANAGE_DOCUMENT_TYPES_CREATE)
     for user in (admin, clerk):
         await with_device(world, service, user)
     document = await world.stored(kim)

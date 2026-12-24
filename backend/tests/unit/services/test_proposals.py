@@ -42,11 +42,6 @@ CONTACT, TYPE, TAG = ProposalKind.CONTACT, ProposalKind.DOCUMENT_TYPE, ProposalK
 NAME = "Muster Verkehrsbetriebe"
 
 
-def _code(error: pytest.ExceptionInfo[Exception]) -> ReasonCode | None:
-    reason = getattr(error.value, "reason", None)
-    return None if reason is None else reason.code
-
-
 async def _pushed(world: World) -> list[tuple[str, dict[str, object]]]:
     """Who is told of which proposal (`user_id`, `params`), in the order queued."""
     return [
@@ -59,9 +54,7 @@ async def _pushed(world: World) -> list[tuple[str, dict[str, object]]]:
 async def _deciders(world: World) -> tuple[User, User]:
     """An admin, and a clerk who may create document types alone (a role gives it)."""
     admin, clerk = await world.user("admin", role=Role.ADMIN), await world.user("clerk")
-    await world.roles.create(
-        Actor(admin.id), "Types", [TokenRight.MANAGE_DOCUMENT_TYPES_CREATE], [clerk.id]
-    )
+    await world.give(admin, clerk, TokenRight.MANAGE_DOCUMENT_TYPES_CREATE)
     return admin, clerk
 
 
@@ -290,7 +283,7 @@ async def test_a_name_that_exists_is_not_proposed(world: World) -> None:
     ):
         with pytest.raises(ConflictError) as refused:
             await world.proposals.propose(Actor(kim.id), document.id, kind, name)
-        assert _code(refused) is code
+        assert refused.value.reason.code is code
     # A topic of the name is no document tag.
     proposed = await world.proposals.propose(Actor(kim.id), document.id, TAG, "Energie")
     assert proposed.proposal.status is ProposalStatus.OPEN
@@ -310,11 +303,11 @@ async def test_a_name_is_one_proposal_regardless_of_runs_of_white_space(world: W
     await world.master_data.create_document_type(Actor(admin.id), "Monats  Karte")
     with pytest.raises(ConflictError) as refused:
         await world.proposals.propose(Actor(kim.id), mine.id, TYPE, "Monats  Karte")
-    assert _code(refused) is ReasonCode.NAME_TAKEN
+    assert refused.value.reason.code is ReasonCode.NAME_TAKEN
     await world.master_data.create_contact(Actor(admin.id), "Stadt Werke")
     with pytest.raises(ConflictError) as refused:
         await world.proposals.propose(Actor(kim.id), mine.id, CONTACT, "Stadt   Werke")
-    assert _code(refused) is ReasonCode.NAME_OF_CONTACT
+    assert refused.value.reason.code is ReasonCode.NAME_OF_CONTACT
 
     made = await world.master_data.create_contact(Actor(admin.id), "Muster  Verkehr")
     await builders.drain(world.proposals)
@@ -338,7 +331,7 @@ async def test_a_stored_run_of_white_space_is_caught_as_existing(world: World) -
     ):
         with pytest.raises(ConflictError) as refused:
             await world.proposals.propose(Actor(kim.id), document.id, kind, name)
-        assert _code(refused) is code
+        assert refused.value.reason.code is code
 
 
 async def test_a_proposal_whose_name_came_to_exist_says_what_it_is(world: World) -> None:
@@ -402,7 +395,7 @@ async def test_a_rejection_tells_its_note_and_a_new_proposal_opens_it_again(worl
     # told so; anyone else learns nothing of it, as of none.
     with pytest.raises(PermissionDeniedError) as refused:
         await world.proposals.reject(Actor(kim.id), id, "No")
-    assert _code(refused) is ReasonCode.RIGHT_MISSING
+    assert refused.value.reason.code is ReasonCode.RIGHT_MISSING
     for unknown in (id, ProposalId(new_id())):
         with pytest.raises(NotFoundError):
             await world.proposals.reject(Actor(clerk.id), unknown, "No")
@@ -414,7 +407,7 @@ async def test_a_rejection_tells_its_note_and_a_new_proposal_opens_it_again(worl
     assert await world.proposals.list_proposals(Actor(admin.id)) == []
     with pytest.raises(ConflictError) as decided:
         await world.proposals.reject(Actor(admin.id), id, "")
-    assert _code(decided) is ReasonCode.PROPOSAL_DECIDED
+    assert decided.value.reason.code is ReasonCode.PROPOSAL_DECIDED
 
     other = await world.stored(kim)
     again = await world.proposals.propose(Actor(kim.id), other.id, CONTACT, NAME)
@@ -445,7 +438,7 @@ async def test_a_token_rejects_only_with_the_right_of_the_kind(world: World) -> 
     writes = frozenset({TokenRight.MASTER_DATA_WRITE})
     with pytest.raises(PermissionDeniedError) as refused:
         await world.proposals.reject(Actor(admin.id, writes), id, "No")
-    assert _code(refused) is ReasonCode.TOKEN_LACKS_RIGHT
+    assert refused.value.reason.code is ReasonCode.TOKEN_LACKS_RIGHT
     allowed = Actor(admin.id, writes | {TokenRight.MANAGE_CONTACTS_CREATE})
     assert (await world.proposals.reject(allowed, id, "No")).proposal.note == "No"
 
@@ -528,21 +521,19 @@ async def test_creating_from_a_proposal_checks_it(world: World) -> None:
     id = proposed.proposal.id
     with pytest.raises(ValidationError) as refused:
         await world.master_data.create_document_type(Actor(admin.id), NAME, from_proposal=id)
-    assert _code(refused) is ReasonCode.PROPOSAL_OF_OTHER_KIND
+    assert refused.value.reason.code is ReasonCode.PROPOSAL_OF_OTHER_KIND
     with pytest.raises(ValidationError) as refused:
         await world.master_data.create_tag(
             Actor(admin.id), NAME, scope=TagScope.TOPIC, from_proposal=id
         )
-    assert _code(refused) is ReasonCode.PROPOSAL_OF_OTHER_KIND
+    assert refused.value.reason.code is ReasonCode.PROPOSAL_OF_OTHER_KIND
     with pytest.raises(NotFoundError):
         await world.master_data.create_contact(
             Actor(admin.id), NAME, from_proposal=ProposalId(new_id())
         )
     # Who may not create contacts learns nothing of a contact's proposal, as of none.
     clerk = await world.user("clerk")
-    await world.roles.create(
-        Actor(admin.id), "Types", [TokenRight.MANAGE_DOCUMENT_TYPES_CREATE], [clerk.id]
-    )
+    await world.give(admin, clerk, TokenRight.MANAGE_DOCUMENT_TYPES_CREATE)
     with pytest.raises(NotFoundError):
         await world.master_data.create_document_type(Actor(clerk.id), NAME, from_proposal=id)
     # Nothing was created by the refused ones.
@@ -557,7 +548,7 @@ async def test_creating_from_a_proposal_checks_it(world: World) -> None:
     )
     with pytest.raises(ConflictError) as decided:
         await world.master_data.create_contact(Actor(admin.id), "Other", from_proposal=id)
-    assert _code(decided) is ReasonCode.PROPOSAL_DECIDED
+    assert decided.value.reason.code is ReasonCode.PROPOSAL_DECIDED
     await builders.drain(world.proposals)
     assert (await world.reload(document)).contact_id == made.id
 

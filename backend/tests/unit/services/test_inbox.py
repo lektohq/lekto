@@ -623,7 +623,6 @@ async def test_a_field_of_neither_type_is_refused(world: World) -> None:
     s = await typed(world, None)
     with pytest.raises(ValidationError) as error:
         await s.confirm(None, {"old auto": "entered"})
-    assert error.value.reason is not None
     assert error.value.reason.code is ReasonCode.FIELD_NOT_FOR_TYPE
 
 

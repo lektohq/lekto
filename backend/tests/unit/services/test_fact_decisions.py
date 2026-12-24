@@ -260,10 +260,8 @@ async def test_who_maintains_contacts_corrects_a_number_at_the_contact_too(world
     bank = await bank_with(world, Identifier(K.CUSTOMER_NUMBER, "12345678"))
     admin = await world.user(role=Role.ADMIN)
     clerk, helper = await world.user("clerk"), await world.user("helper")
-    await world.roles.create(Actor(admin.id), "Contacts", [TokenRight.MANAGE_CONTACTS], [clerk.id])
-    await world.roles.create(
-        Actor(admin.id), "New contacts", [TokenRight.MANAGE_CONTACTS_CREATE], [helper.id]
-    )
+    await world.give(admin, clerk, TokenRight.MANAGE_CONTACTS)
+    await world.give(admin, helper, TokenRight.MANAGE_CONTACTS_CREATE)
     refused = await with_facts(world, helper, bank)
     with pytest.raises(PermissionDeniedError) as error:
         await world.documents.decide_fact(Actor(helper.id), refused.id, AT_CONTACT)

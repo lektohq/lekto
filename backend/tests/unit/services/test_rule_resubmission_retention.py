@@ -14,9 +14,9 @@ from lekto.core.domain.documents import Document, DocumentChanges, RuleReview
 from lekto.core.domain.errors import InvalidTransitionError, ValidationError
 from lekto.core.domain.events import DocumentHidden
 from lekto.core.domain.ids import RuleId, new_id
-from lekto.core.domain.json_value import JsonValue
+from lekto.core.domain.json_value import JsonValue, as_list
 from lekto.core.domain.pipeline import RULES_CHANGE, Lane, Node
-from lekto.core.domain.reasons import ReasonCode, written
+from lekto.core.domain.reasons import ReasonCode, because, reasons_from_json, written
 from lekto.core.domain.retention import Retention, RetentionOrigin
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rule_conditions import Facts, holds
@@ -48,6 +48,7 @@ from tests.unit.services.rules_support import (
     contact_is,
     definition,
     notes,
+    reports,
     rule_world,
 )
 from tests.unit.services.support import World
@@ -233,7 +234,13 @@ async def test_a_rule_without_its_base_sets_no_resubmission(world: World) -> Non
     document = (await r.change(owner, await r.arrive(owner), contact_id=acme.id)).document
     assert document.resubmission is None
     entry = (await r.rule_entries(document, RULES_CHANGE))[-1]
-    assert ReasonCode.RESUBMISSION_WITHOUT_BASE.value in str(entry.result.output)
+    assert notes(entry.result.output) == [("resubmission", NoteKind.SKIPPED)]
+    (report,) = reports(entry.result.output)
+    (note,) = as_list(report["notes"])
+    assert isinstance(note, dict)
+    assert reasons_from_json(note["reasons"], None) == (
+        because(ReasonCode.RESUBMISSION_WITHOUT_BASE),
+    )
 
 
 # --- later, confirming and the hint ---------------------------------------------------------------
@@ -282,13 +289,11 @@ async def test_later_takes_a_new_note_and_refuses_the_past_and_a_day_not_yet_due
     await r.documents.resubmit(Actor(owner.id), document.id, tomorrow, "alt")
     with pytest.raises(InvalidTransitionError) as early:
         await r.documents.later(Actor(owner.id), document.id, TODAY + timedelta(days=5))
-    assert early.value.reason is not None
     assert early.value.reason.code is ReasonCode.RESUBMISSION_NOT_DUE
 
     world.clock.set(world.clock.now() + timedelta(days=1))
     with pytest.raises(ValidationError) as past:
         await r.documents.later(Actor(owner.id), document.id, TODAY)
-    assert past.value.reason is not None
     assert past.value.reason.code is ReasonCode.RESUBMISSION_IN_PAST
     assert (await r.world.reload(document)).resubmission is not None
     assert (await r.world.reload(document)).resubmission.day == tomorrow  # type: ignore[union-attr]
