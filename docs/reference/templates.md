@@ -18,8 +18,8 @@ The template editor writes them with you and shows the result on a document you 
 ```
 
 `{{ … }}` writes a value. `{% if … %}…{% endif %}` writes a part only under a condition.
-`|` passes a value through a filter. Everything else is text as written. Single braces
-(`{contact}`, as before 0.2.0) are text too.
+`|` passes a value through a filter. Everything else is text as written, single braces
+(`{contact}`) too.
 
 The examples below were rendered with `LEKTO_LOCALE_CODE=de` and
 `LEKTO_LOCALE_CURRENCY=EUR`.
@@ -44,7 +44,7 @@ template field's, see [Template fields](#template-fields)), no attributes of obj
 | `contact_groups` | the groups the contact is in, a list | as `tags` |
 | `document_type_groups` | the groups the type is in, a list | as `tags` |
 | `space` | the space's name; a personal space by its user's name | `Haushalt` |
-| `uploaded_by` | who uploaded it, by display name (else user name; no rights come with it; until 0.5 `owner`) | `John Doe` |
+| `uploaded_by` | who uploaded it, by display name (else user name; no rights come with it) | `John Doe` |
 | `channel` | how the document came: `web` (uploaded in the web UI), `api` (with an API token), `migration` (taken over from another system with its metadata), `mail` (fetched from a mailbox), `folder` (read from an intake folder) | `web` |
 | `pages` | the number of pages | `2` |
 | `resubmission`, `resubmission_note` | the day of the document's resubmission and its note, for its editors only: missing without one, in a webhook whose owner does not edit the document and in the preview of who only reads it; a [template field](#template-fields) cannot use them. A rule reads them as an editor does: if it writes them into a title, a field or a note, everyone who reads the document sees them there, as its author chose | `2027-01-15` |
@@ -160,12 +160,11 @@ optional:
 ```
 
 A value that is missing tests as false in `{% if %}`, and `default` takes its place. It stays
-missing through every filter: `{{ field.brutto | times: 2 }}` without a gross sets nothing (up to
-0.22 arithmetic counted it as 0, and `date` wrote nothing), and
+missing through every filter: `{{ field.brutto | times: 2 }}` without a gross sets nothing, and
 `{{ field.brutto | times: 2 | default: 0 }}` writes `0`.
 
 Comparing a missing value can set nothing too: `{% if field.stunden > 40 %}` without hours stops
-the template with the note "field.stunden has no value" (up to 0.23 it tested as false). Ask for
+the template with the note "field.stunden has no value". Ask for
 the value first, then it is only compared where there is one:
 
 ```liquid
