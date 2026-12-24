@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GAP, pageCount, pageSlots } from './pagination.ts';
+import { GAP, pageCount, pageHref, pageOf, pageSlots } from './pagination.ts';
 
 describe('the page slots', () => {
 	it('show every page while they are few', () => {
@@ -22,5 +22,24 @@ describe('the page slots', () => {
 		expect(pageCount(0, 50)).toBe(1);
 		expect(pageCount(50, 50)).toBe(1);
 		expect(pageCount(51, 50)).toBe(2);
+	});
+});
+
+describe('the page of a list', () => {
+	it('is the one the link names, else the first', () => {
+		expect(pageOf(new URLSearchParams('page=3'))).toBe(3);
+		expect(pageOf(new URLSearchParams())).toBe(1);
+		expect(pageOf(new URLSearchParams('page=0'))).toBe(1);
+		expect(pageOf(new URLSearchParams('page=x'))).toBe(1);
+		expect(pageOf(new URLSearchParams('page=2.5'))).toBe(2);
+	});
+
+	it('links to a page with the other choices kept, the first without a number', () => {
+		const url = new URL('http://lekto/ui/admin/master-data?tab=contacts&sort=documents&page=2');
+		expect(pageHref(url, 3)).toBe('?tab=contacts&sort=documents&page=3');
+		expect(pageHref(url, 1)).toBe('?tab=contacts&sort=documents');
+		expect(pageHref(new URL('http://lekto/ui/admin/master-data?page=2'), 1)).toBe(
+			'/ui/admin/master-data'
+		);
 	});
 });

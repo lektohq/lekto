@@ -118,6 +118,7 @@
 	import { ListPlace, type Place } from '#lib/list-place.svelte.ts';
 	import { Pager } from '#lib/paging.svelte.ts';
 	import { rememberedPageSize } from '#lib/page-size.ts';
+	import { pageHref, pageOf } from '#lib/pagination.ts';
 	import Pagination from '#lib/components/Pagination.svelte';
 	import { reasonText } from '#lib/reasons.ts';
 	import { SearchNote } from '#lib/search-note.svelte.ts';
@@ -468,16 +469,11 @@
 		};
 	}, rememberedPageSize('documents'));
 
-	/** The page the link asks for, from 1. */
-	const pageNumber = $derived(Math.max(1, Number(page.url.searchParams.get('page')) || 1));
+	const pageNumber = $derived(pageOf(page.url.searchParams));
 
 	/** Show another page: a new entry in the history (`replace`: none, the list changed). */
 	function goToPage(next: number, replace = false) {
-		// eslint-disable-next-line svelte/prefer-svelte-reactivity
-		const params = new URLSearchParams(page.url.search);
-		if (next > 1) params.set('page', String(next));
-		else params.delete('page');
-		void gotoSearching(params.size > 0 ? `?${params}` : page.url.pathname, query, { replace });
+		void gotoSearching(pageHref(page.url, next), query, { replace });
 	}
 
 	/** Show `size` documents per page, on the page that holds the first one shown so far; that

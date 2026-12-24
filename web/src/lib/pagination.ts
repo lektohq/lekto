@@ -32,3 +32,16 @@ export function pageSlots(current: number, last: number): PageSlot[] {
 export function pageCount(total: number, size: number): number {
 	return Math.max(1, Math.ceil(total / size));
 }
+
+/** The page the link asks for, from 1. */
+export function pageOf(params: Pick<URLSearchParams, 'get'>): number {
+	return Math.max(1, Math.floor(Number(params.get('page'))) || 1);
+}
+
+/** The link to `page` of the list at `url`, its other choices kept; the first page has none. */
+export function pageHref(url: Pick<URL, 'search' | 'pathname'>, page: number): string {
+	const params = new URLSearchParams(url.search);
+	if (page > 1) params.set('page', String(page));
+	else params.delete('page');
+	return params.size > 0 ? `?${params}` : url.pathname;
+}
