@@ -15,7 +15,7 @@ from pathlib import Path
 from lekto.core.domain import media_types
 from lekto.core.domain.documents import Document, Sha256
 from lekto.core.domain.identity import ViaToken
-from lekto.core.domain.ids import UserId
+from lekto.core.domain.ids import DocumentId, UserId
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.pipeline import TRIGGER_UPLOAD, Node, NodeResult, NodeRun, Outcome
 from lekto.core.domain.versions import DocumentVersion, VersionKind
@@ -76,16 +76,15 @@ async def store_received(
     first run and its events."""
     await uow.documents.add(document)
     await uow.document_versions.add(version)
-    await uow.processing_log.append(
-        NodeRun(
-            document_id=document.id,
-            node=Node.RECEIVE,
-            run=1,
-            result=result,
-            pipeline_version=pipeline_version,
-            started_at=started,
-            duration=now - started,
-        )
+    await log_run(
+        uow,
+        document.id,
+        Node.RECEIVE,
+        1,
+        result,
+        version=pipeline_version,
+        started=started,
+        now=now,
     )
     if chooser is not None:
         await uow.processing_log.append(
@@ -210,11 +209,42 @@ async def store_new_version(
             detail=detail,
         )
     )
+    await start_run(uow, document, now)
+    return derivative_keys(document.id, pages)
+
+
+async def start_run(uow: UnitOfWork, document: Document, now: datetime) -> None:
+    """Store the document with its new run: the tasks of the runs before end (a late answer is
+    refused), the nodes due are queued."""
     await cancel_tasks(uow, document.id, now)
     await uow.documents.update(document)
     await enqueue_nodes(uow, document, document.processing.due(), now)
     await uow.outbox.add(document.pull_events())
-    return derivative_keys(document.id, pages)
+
+
+async def log_run(
+    uow: UnitOfWork,
+    document: DocumentId,
+    node: Node,
+    run: int,
+    result: NodeResult,
+    *,
+    version: str,
+    started: datetime,
+    now: datetime,
+) -> None:
+    """Append what `node` did from `started` to `now` to the document's processing log."""
+    await uow.processing_log.append(
+        NodeRun(
+            document_id=document,
+            node=node,
+            run=run,
+            result=result,
+            pipeline_version=version,
+            started_at=started,
+            duration=now - started,
+        )
+    )
 
 
 async def delete_derivatives(store: ObjectStore, keys: Sequence[str]) -> None:

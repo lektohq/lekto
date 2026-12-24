@@ -20,6 +20,7 @@ from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import RuleScope
 from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.users import User
+from lekto.core.services._executors import NodeExecutor
 from lekto.core.services._spaces import SpaceCandidates
 from lekto.core.services.classification.nodes import JudgeNode
 from lekto.core.services.classification.prompts import SPACES_HEADING
@@ -31,7 +32,7 @@ from lekto.core.services.classification.signals import (
 )
 from lekto.core.services.inbox import open_nodes
 from lekto.core.services.objects import text_key
-from lekto.core.services.pipeline import MetadataResult, NodeExecutor
+from lekto.core.services.pipeline import MetadataResult
 from lekto.core.services.rules import RuleService
 from tests import builders, person_numbers
 from tests.builders import incoming

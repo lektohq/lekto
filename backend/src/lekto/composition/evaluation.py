@@ -43,9 +43,10 @@ from lekto.composition.settings import Settings, named, reported
 from lekto.core.domain.documents import Document
 from lekto.core.domain.pipeline import NODES, Node, NodeResult, Outcome
 from lekto.core.ports.llm import LanguageModel
+from lekto.core.services._executors import NodeExecutor
 from lekto.core.services.classification.prompts import EXTRACT_PROMPT, PROPOSE_PROMPT
 from lekto.core.services.classification.signals import FactsSignal
-from lekto.core.services.pipeline import NodeExecutor, PipelineService
+from lekto.core.services.pipeline import PipelineService
 from lekto.core.services.relating import RelateNode
 
 FAKE_MODEL = "fixed answers"

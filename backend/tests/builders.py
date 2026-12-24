@@ -47,11 +47,8 @@ from lekto.core.domain.users import Role, User
 from lekto.core.ports.identity import PasswordHasher
 from lekto.core.ports.search_index import SearchQuery
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
-from lekto.core.services.pipeline import (
-    DeferredResult,
-    IncomingFile,
-    PipelineService,
-)
+from lekto.core.services._executors import DeferredResult
+from lekto.core.services.pipeline import IncomingFile, PipelineService
 
 RELEASE = "1.0.0"
 """A version of a release, for the composition to run as."""

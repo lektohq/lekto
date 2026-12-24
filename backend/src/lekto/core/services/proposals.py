@@ -53,12 +53,12 @@ from lekto.core.services._access import (
     load_actor,
     readable_document,
 )
-from lekto.core.services._jobs import LEASE, STORE_ATTEMPTS, JobRunner, enqueue_nodes, retrying
+from lekto.core.services._intake import start_run
+from lekto.core.services._jobs import LEASE, STORE_ATTEMPTS, JobRunner, retrying
 from lekto.core.services._proposals import SETTLE_JOB, changed, payload_settle
 from lekto.core.services._push_queue import queue_push
 from lekto.core.services.documents import DocumentService
 from lekto.core.services.master_data import MASTER_DATA_LOCK
-from lekto.core.services.tasks.settling import cancel_tasks
 
 log = logging.getLogger(__name__)
 
@@ -312,10 +312,7 @@ class ProposalService:
                     document.reprocess_from(Node.FIELDS, now)
                 except InvalidTransitionError:
                     return
-                await cancel_tasks(uow, document.id, now)
-                await uow.documents.update(document)
-                await enqueue_nodes(uow, document, document.processing.due(), now)
-                await uow.outbox.add(document.pull_events())
+                await start_run(uow, document, now)
                 await uow.commit()
             log.info("fields read again for a type set", extra={"document_id": str(id)})
 

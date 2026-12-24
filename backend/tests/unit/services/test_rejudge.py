@@ -7,15 +7,16 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services-judgin
 
 import json
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import date, timedelta
 
 import pytest
 
+from lekto.adapters.outbound.memory.facts import MemoryDocumentFactRepository
 from lekto.adapters.outbound.memory.master_data import MemoryContactRepository
 from lekto.core.domain.classification import CONTACT, FieldCheck, checks_to_json
 from lekto.core.domain.classification import DOCUMENT_TYPE as TYPE
-from lekto.core.domain.document_facts import rejected
+from lekto.core.domain.document_facts import DocumentFact, rejected
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource, Key
 from lekto.core.domain.ids import DocumentId, new_id
@@ -342,14 +343,17 @@ async def test_a_document_that_is_processed_meanwhile_is_left_alone(
     contact = await world.master_data.create_contact(Actor(admin.id), "Muster Bank")
     await world.drain(pipeline)
     document = documents["number.pdf"]
-    listed = pipeline._showing
+    read = MemoryDocumentFactRepository.of_documents
 
-    async def reprocessed(page: list[Document], held: list[Identifier]) -> set[DocumentId]:
+    async def reprocessed(
+        self: MemoryDocumentFactRepository, ids: Sequence[DocumentId]
+    ) -> dict[DocumentId, list[DocumentFact]]:
+        monkeypatch.setattr(MemoryDocumentFactRepository, "of_documents", read)
         await pipeline.reprocess_from(Actor(admin.id), document.id, Node.JUDGE)
-        return await listed(page, held)
+        return await read(self, ids)
 
-    monkeypatch.setattr(pipeline, "_showing", reprocessed)
     await world.master_data.add_identifier(Actor(admin.id), contact.id, Identifier(*NUMBER))
+    monkeypatch.setattr(MemoryDocumentFactRepository, "of_documents", reprocessed)
     await world.drain(pipeline)
     results = [job.result for job in world.database.jobs.values() if job.kind == REJUDGE_JOB]
     assert results[-1] == {"judged_again": 0}

@@ -19,7 +19,7 @@ from lekto.core.domain.identity import TokenScope
 from lekto.core.domain.pipeline import Node, NodeResult
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.users import User
-from lekto.core.services.pipeline import DeferredResult, NodeExecutor
+from lekto.core.services._executors import DeferredResult, NodeExecutor
 from tests.api import auth, bearer
 from tests.builders import SAMPLES
 from tests.unit.adapters.rest.support import DOCUMENTS, Api, imported_nodes, post, sample_file

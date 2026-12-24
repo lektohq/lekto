@@ -123,6 +123,7 @@ from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from lekto.core.ports.wakeup import Wakeup
 from lekto.core.ports.webhook_sender import WebhookSender
 from lekto.core.ports.yaml_text import YamlText
+from lekto.core.services._executors import NodeExecutor
 from lekto.core.services.auth import AuthService, SessionPolicy
 from lekto.core.services.automation import AutomationService
 from lekto.core.services.bulk import BulkService
@@ -161,7 +162,7 @@ from lekto.core.services.master_data import MasterDataService
 from lekto.core.services.nodes import OcrNode, PagesNode, ParseNode
 from lekto.core.services.oidc import OidcService
 from lekto.core.services.open_identifiers import OpenIdentifierService
-from lekto.core.services.pipeline import NodeExecutor, PipelineService
+from lekto.core.services.pipeline import PipelineService
 from lekto.core.services.presets import PresetService, PresetServices
 from lekto.core.services.profiles import ProfileService
 from lekto.core.services.proposals import ProposalService

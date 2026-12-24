@@ -29,14 +29,10 @@ from lekto.core.domain.rules import (
 )
 from lekto.core.domain.spaces import Space
 from lekto.core.domain.users import Role, User
+from lekto.core.services._executors import NodeExecutor
 from lekto.core.services.documents import DocumentService
 from lekto.core.services.objects import text_key
-from lekto.core.services.pipeline import (
-    IncomingFile,
-    MetadataResult,
-    NodeExecutor,
-    PipelineService,
-)
+from lekto.core.services.pipeline import IncomingFile, MetadataResult, PipelineService
 from lekto.core.services.rules import RuleService
 from lekto.core.services.rules.retroactive import RuleApplicationService
 from lekto.core.services.users import UserService

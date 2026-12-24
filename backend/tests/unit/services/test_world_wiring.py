@@ -18,7 +18,8 @@ from tests import builders, service_suite
 from tests.unit.services import rules_support, support
 from tests.unit.services.support import World
 
-EXECUTORS = "PipelineService._executors"
+EXECUTORS = "AsideJobs._executors"
+"""The executors of the pipeline, met first in its jobs beside processing."""
 REPLACED = {
     EXECUTORS: "a node no test names does nothing and passes; `keep` leaves the container's",
 }

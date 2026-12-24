@@ -69,6 +69,7 @@ from lekto.core.domain.users import Role
 from lekto.core.domain.verdict import FactsView, judge_contact
 from lekto.core.domain.webhooks import ModelCallKind, ModelCallRole
 from lekto.core.ports.llm import StructuredRequest
+from lekto.core.services._executors import NodeExecutor
 from lekto.core.services._rejudge import RejudgeJob, rejudge_entry
 from lekto.core.services.classification import nodes
 from lekto.core.services.classification.answers import Proposal
@@ -96,7 +97,7 @@ from lekto.core.services.objects import (
     reading_key,
     text_key,
 )
-from lekto.core.services.pipeline import MetadataResult, NodeExecutor, PipelineService
+from lekto.core.services.pipeline import MetadataResult, PipelineService
 from tests import builders
 from tests.builders import FAILED, NOW, SAMPLES, PlaceholderNode, Returns, incoming
 from tests.scans import BAD_TABLE, PAYSLIP, PAYSLIP_TEXT, ScanLine, hocr, scan

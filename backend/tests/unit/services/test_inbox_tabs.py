@@ -18,8 +18,9 @@ from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role, User
 from lekto.core.ports.repository import DocumentFilter
+from lekto.core.services._executors import NodeExecutor
 from lekto.core.services.inbox import InboxItem
-from lekto.core.services.pipeline import MetadataResult, NodeExecutor
+from lekto.core.services.pipeline import MetadataResult
 from tests.builders import FAILED, NOW, OK, UNCERTAIN, Returns, incoming
 from tests.unit.services.rules_support import Classifies
 from tests.unit.services.support import World

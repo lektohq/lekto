@@ -27,8 +27,9 @@ from lekto.core.domain.pipeline import NodeResult, Outcome
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from lekto.core.services._access import field_definitions
+from lekto.core.services._executors import DeferredResult, NodeExecutor
 from lekto.core.services.classification.signals import abstained
-from lekto.core.services.pipeline import DeferredResult, MetadataResult, NodeExecutor
+from lekto.core.services.pipeline import MetadataResult
 
 TAKEN_OVER = because(ReasonCode.TAKEN_OVER)
 MISSING: dict[str, ReasonCode] = {

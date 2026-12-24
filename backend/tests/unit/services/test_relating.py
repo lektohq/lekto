@@ -30,8 +30,7 @@ from lekto.core.domain.pipeline import Node, NodeResult, NodeRun, Outcome
 from lekto.core.domain.relations import Relation, RelationOrigin, RelationState
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import AddTags, Condition, ConditionField, Operator
-from lekto.core.services import pipeline as pipeline_module
-from lekto.core.services import relating
+from lekto.core.services import _aside, relating
 from lekto.core.services import relation_sources as relating_sources
 from lekto.core.services._jobs import document_payload
 from lekto.core.services.classification.signals import FactsSignal
@@ -983,7 +982,7 @@ async def test_a_conflict_while_relating_aside_is_tried_again(
             raise conflicts.pop()
         return await relate(*args, **named)
 
-    monkeypatch.setattr(pipeline_module, "relate", relating)
+    monkeypatch.setattr(_aside, "relate", relating)
     await world.drain(pipeline)
     assert not conflicts
     assert len(await stored_relations(world, reminder)) == 1

@@ -51,15 +51,10 @@ from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role, User
 from lekto.core.ports.unit_of_work import UnitOfWork
+from lekto.core.services._aside import FACTS_JOB, REPARSE_JOB
 from lekto.core.services._jobs import NODE_JOB
 from lekto.core.services.objects import original_key
-from lekto.core.services.pipeline import (
-    CATCH_UP_JOB,
-    FACTS_JOB,
-    REPARSE_JOB,
-    MetadataResult,
-    PipelineService,
-)
+from lekto.core.services.pipeline import CATCH_UP_JOB, MetadataResult, PipelineService
 from lekto.core.services.relating import RELATE_JOB
 from tests import builders
 from tests.builders import FAILED, NOW, SAMPLES, UNCERTAIN, PlaceholderNode, Returns, incoming

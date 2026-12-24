@@ -47,6 +47,7 @@ from lekto.core.ports.images import ImageNormaliser
 from lekto.core.ports.logos import LogoFetcher
 from lekto.core.ports.patterns import PatternMatcher
 from lekto.core.ports.repository import PAGE_LIMIT, DocumentFilter
+from lekto.core.services._executors import NodeExecutor
 from lekto.core.services.auth import AuthService
 from lekto.core.services.automation import AutomationService
 from lekto.core.services.bulk import BulkService
@@ -70,7 +71,7 @@ from lekto.core.services.maintenance import MaintenanceService
 from lekto.core.services.master_data import MasterDataService
 from lekto.core.services.oidc import OidcService
 from lekto.core.services.open_identifiers import OpenIdentifierService
-from lekto.core.services.pipeline import NodeExecutor, PipelineService
+from lekto.core.services.pipeline import PipelineService
 from lekto.core.services.presets import PresetService
 from lekto.core.services.profiles import ProfileService
 from lekto.core.services.proposals import ProposalService
