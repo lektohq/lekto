@@ -123,8 +123,8 @@ def fit(examples: list[TrainingExample]) -> TrainedModel:
         space=count(space),
         tags=len(tags),
     )
-    summary: JsonObject = {"format": FORMAT, "examples": len(examples), "terms": len(terms)}
-    return TrainedModel(buffer.getvalue(), classes, summary)
+    size: JsonObject = {"format": FORMAT, "examples": len(examples), "terms": len(terms)}
+    return TrainedModel(buffer.getvalue(), classes, size)
 
 
 def fitted(examples: list[TrainingExample]) -> Fitted:

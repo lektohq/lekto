@@ -16,7 +16,7 @@ import pytest
 
 from lekto.core.domain.appearance import ContactLogo, FailedLogoFetch, LogoSource
 from lekto.core.domain.bulk import BulkAction, BulkKind, BulkOperation
-from lekto.core.domain.classifier import ClassifierModel
+from lekto.core.domain.classifier import Accuracy, ClassCounts, ClassifierModel, ModelSummary
 from lekto.core.domain.configuration import ConfigurationView, Setting, SettingValue
 from lekto.core.domain.date_trigger import DateBase, DateRun, DateTrigger
 from lekto.core.domain.dates import UTC_ZONE
@@ -2597,7 +2597,13 @@ class UnitOfWorkContract:
                 examples=40 * number,
                 examples_until=None if number == 1 else NOW,
                 object_key=f"classifier/model-{number}.npz",
-                summary={"classes": {"contact": number}},
+                summary=ModelSummary(
+                    classes=ClassCounts(contact=number, tags=2),
+                    method="scikit-learn",
+                    learned_identifiers=number,
+                    accuracy=Accuracy(tested=12, contact=0.5, document_type=None),
+                    size={"terms": 40},
+                ),
             )
             for number in (1, 2)
         )
@@ -2612,7 +2618,12 @@ class UnitOfWorkContract:
         async with uow_factory() as uow:
             with pytest.raises(ConflictError):
                 again = ClassifierModel.create(
-                    number=2, now=NOW, examples=1, examples_until=None, object_key="x", summary={}
+                    number=2,
+                    now=NOW,
+                    examples=1,
+                    examples_until=None,
+                    object_key="x",
+                    summary=ModelSummary(),
                 )
                 await uow.classifier_models.add(again)
                 await uow.commit()

@@ -13,10 +13,16 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-judge.md`.
 import asyncio
 import logging
 from collections.abc import Callable, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from lekto.core.domain.classifier import CLASSES, KEPT_MODELS, OWN_SPACE, ClassifierModel
+from lekto.core.domain.classifier import (
+    KEPT_MODELS,
+    OWN_SPACE,
+    Accuracy,
+    ClassifierModel,
+    ModelSummary,
+)
 from lekto.core.domain.document_facts import FactState, HolderKind
 from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import (
@@ -38,7 +44,6 @@ from lekto.core.domain.identifiers import (
 )
 from lekto.core.domain.ids import ClassifierModelId, UserId
 from lekto.core.domain.jobs import Job, RetryPolicy
-from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.profiles import Person
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
@@ -66,7 +71,7 @@ TRAIN_JOB = "classifier.train"
 _TRAIN_RETRY = RetryPolicy(max_attempts=3, delay=timedelta(minutes=5))
 _COMMIT_ATTEMPTS = 3  # a contact changed while the learned identifiers were written: again
 HOLDOUT_FROM = 50  # examples from which a share is held out to measure the model
-_HOLDOUT_EVERY = 5  # every fifth example: a fifth held out
+HOLDOUT_EVERY = 5  # one example in so many is held out
 _MODEL_TYPE = "application/octet-stream"
 
 
@@ -275,7 +280,7 @@ class ClassifierService:
         self,
         trained: TrainedModel,
         found: list[Confirmed],
-        accuracy: JsonObject | None,
+        accuracy: Accuracy | None,
         examples: int,
         until: datetime | None,
     ) -> tuple[ClassifierModel, int, list[ClassifierModel]]:
@@ -302,13 +307,13 @@ class ClassifierService:
             learned = await replace_learned_identifiers(
                 uow, mine_identifiers(found, taken, personal), now=self._clock.now()
             )
-            summary: JsonObject = {
-                **trained.summary,
-                CLASSES: asdict(trained.classes),
-                "method": self._classifier.name,
-                "learned_identifiers": learned,
-                "accuracy": accuracy,
-            }
+            summary = ModelSummary(
+                classes=trained.classes,
+                method=self._classifier.name,
+                learned_identifiers=learned,
+                accuracy=accuracy,
+                size=trained.size,
+            )
             now = self._clock.now()
             model = ClassifierModel.create(
                 number=number,
@@ -404,8 +409,8 @@ class ClassifierService:
         if len(examples) < HOLDOUT_FROM:
             return []
         ordered = sorted(examples, key=lambda item: item.document.id)
-        held = ordered[::_HOLDOUT_EVERY]
-        rest = [item for index, item in enumerate(ordered) if index % _HOLDOUT_EVERY]
+        held = ordered[::HOLDOUT_EVERY]
+        rest = [item for index, item in enumerate(ordered) if index % HOLDOUT_EVERY]
         model = await self._classifier.train([item.example for item in rest])
         return [
             HeldOut(
@@ -416,7 +421,7 @@ class ClassifierService:
             for item in held
         ]
 
-    async def _accuracy(self, examples: Sequence[_Example]) -> JsonObject | None:
+    async def _accuracy(self, examples: Sequence[_Example]) -> Accuracy | None:
         """The share of held-out confirmed examples whose contact and type the model trained on
         the rest names first; None with too few examples to tell."""
         try:
@@ -428,21 +433,21 @@ class ClassifierService:
             return None
         examples_held = [item.example for item in held]
         predictions = [item.prediction for item in held]
-        return {
-            "tested": len(held),
-            "contact": _hits(
+        return Accuracy(
+            tested=len(held),
+            contact=_hits(
                 examples_held,
                 predictions,
                 lambda e: e.contact if e.labelled else None,
                 _first_contact,
             ),
-            "document_type": _hits(
+            document_type=_hits(
                 examples_held,
                 predictions,
                 lambda e: e.document_type if e.labelled else None,
                 _first_type,
             ),
-        }
+        )
 
     async def _forget(self, key: str) -> None:
         try:

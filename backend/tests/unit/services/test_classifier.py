@@ -12,7 +12,7 @@ import pytest
 
 from lekto.adapters.outbound.memory import FakeClassifier
 from lekto.adapters.outbound.memory.facts import MemoryDocumentFactRepository
-from lekto.core.domain.classifier import KEPT_MODELS
+from lekto.core.domain.classifier import KEPT_MODELS, Accuracy
 from lekto.core.domain.document_facts import (
     DocumentFact,
     FactOrigin,
@@ -105,7 +105,7 @@ async def test_training_learns_from_the_confirmed_documents(world: World) -> Non
     assert model.examples_until == world.clock.now()
     trained = [event for event in world.events() if isinstance(event, ClassifierTrained)]
     assert [(event.number, event.examples) for event in trained] == [(1, 4)]
-    assert model.summary["learned_identifiers"] == 1
+    assert model.summary.learned_identifiers == 1
     assert await world.object_store.get(classifier_key(1))
     async with world.uow() as uow:
         learned = (await uow.contacts.get(utility.id)).identifiers
@@ -130,7 +130,7 @@ async def test_from_fifty_examples_a_fifth_held_out_measures_the_model(
         await confirmed(world, owner, contact, f"{contact.name} Schreiben {number}")
     model = await service(world).train()
     assert model.examples == 60
-    assert model.summary["accuracy"] == {"tested": 12, "contact": 1.0, "document_type": None}
+    assert model.summary.accuracy == Accuracy(tested=12, contact=1.0, document_type=None)
 
     class Unmeasurable(FakeClassifier):
         async def train(self, examples: Sequence[TrainingExample]) -> TrainedModel:
@@ -141,7 +141,7 @@ async def test_from_fifty_examples_a_fifth_held_out_measures_the_model(
     measured = ClassifierService(
         world.uow, world.object_store, world.clock, Unmeasurable(), builders.CLASSIFIER
     )
-    assert (await measured.train()).summary["accuracy"] is None
+    assert (await measured.train()).summary.accuracy is None
     assert "the classifier could not be measured" in caplog.text
 
 

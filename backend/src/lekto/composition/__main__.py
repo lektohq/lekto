@@ -384,7 +384,7 @@ def _train(settings: Settings, arguments: argparse.Namespace) -> int:
         fields=lambda model: {
             "number": model.number,
             "examples": model.examples,
-            "summary": model.summary,
+            "summary": model.summary.to_json(),
         },
     )
 

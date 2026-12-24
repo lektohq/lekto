@@ -37574,7 +37574,7 @@
           "tested": {
             "type": "integer",
             "title": "Tested",
-            "description": "Examples held out (a fifth) to measure the model."
+            "description": "Examples held out (one in 5) to measure the model."
           },
           "contact": {
             "anyOf": [
@@ -39237,7 +39237,7 @@
                 "type": "null"
               }
             ],
-            "description": "Measured from 50 examples on: trained on four fifths, tested on the rest."
+            "description": "Measured from 50 examples on: one in 5 is held out, and a model trained on the rest names them."
           },
           "method": {
             "anyOf": [

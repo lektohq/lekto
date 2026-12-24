@@ -6,7 +6,7 @@ from sqlalchemy import Row, select
 
 from lekto.adapters.outbound.sql import tables as t
 from lekto.adapters.outbound.sql.repositories import SqlRepository, Values
-from lekto.core.domain.classifier import ClassifierModel
+from lekto.core.domain.classifier import ClassifierModel, ModelSummary
 from lekto.core.domain.ids import ClassifierModelId
 from lekto.core.ports.repository import ClassifierModelRepository
 
@@ -35,7 +35,7 @@ class SqlClassifierModelRepository(
             examples=row.examples,
             examples_until=row.examples_until,
             object_key=row.object_key,
-            summary=row.summary,
+            summary=ModelSummary.from_json(row.summary),
             version=row.version,
         )
 
@@ -47,6 +47,6 @@ class SqlClassifierModelRepository(
             "examples": entity.examples,
             "examples_until": entity.examples_until,
             "object_key": entity.object_key,
-            "summary": entity.summary,
+            "summary": entity.summary.to_json(),
             "version": entity.version,
         }

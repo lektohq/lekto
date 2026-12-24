@@ -4319,7 +4319,7 @@ export interface components {
 		AccuracyOut: {
 			/**
 			 * Tested
-			 * @description Examples held out (a fifth) to measure the model.
+			 * @description Examples held out (one in 5) to measure the model.
 			 */
 			tested: number;
 			/**
@@ -5196,7 +5196,7 @@ export interface components {
 			 * @description Identifiers of contacts training learned from the same documents.
 			 */
 			learned_identifiers: number;
-			/** @description Measured from 50 examples on: trained on four fifths, tested on the rest. */
+			/** @description Measured from 50 examples on: one in 5 is held out, and a model trained on the rest names them. */
 			accuracy: components['schemas']['AccuracyOut'] | null;
 			/**
 			 * Method

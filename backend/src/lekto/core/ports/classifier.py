@@ -33,7 +33,7 @@ class TrainingExample:
 class TrainedModel:
     data: bytes
     classes: ClassCounts
-    summary: JsonObject = field(default_factory=dict)  # more of what it learned: its size
+    size: JsonObject = field(default_factory=dict)  # `ModelSummary.size`
 
 
 @dataclass(frozen=True)
