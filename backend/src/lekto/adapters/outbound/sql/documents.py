@@ -13,6 +13,7 @@ from sqlalchemy import (
     Float,
     FromClause,
     Row,
+    Select,
     String,
     Table,
     and_,
@@ -1036,85 +1037,105 @@ def _matching(filter: DocumentFilter, user: UserId | None) -> list[ColumnElement
         or filter.resubmitted is not None
     ):
         raise ValueError("the core prepares a filter's conditions before it asks")
-    documents = t.documents
-    criteria: list[ColumnElement[bool]] = []
-    without = filter.without
-    for column, chosen, kind, excluded in (
-        (documents.c.contact_id, filter.contacts, Without.CONTACT, filter.not_contacts),
-        (
+    criteria = [
+        *_of_ids(filter),
+        *_of_master_data(filter),
+        *_of_tags(filter),
+        *_of_groups(filter),
+        *_of_states(filter),
+        *_of_days(filter),
+        *_of_values(filter),
+    ]
+    if filter.checks is not None:
+        criteria.append(checks_criterion(filter.checks, user, lambda inner: _matching(inner, user)))
+    return criteria
+
+
+def _of_ids(filter: DocumentFilter) -> list[ColumnElement[bool]]:
+    """The documents by their ids, or the ends of them."""
+    if filter.ids is None:
+        return []
+    id_ = t.documents.c.id
+    # The id as 32 hex digits on both databases.
+    hex = func.replace(cast(id_, String), "-", "")
+    whole = [UUID(hex=reference) for reference in filter.ids if len(reference) == 32]
+    ends = [hex.like(f"%{reference}") for reference in sorted(filter.ids) if len(reference) < 32]
+    return [or_(id_.in_(sorted(whole)), *ends)]
+
+
+def _of_master_data(filter: DocumentFilter) -> list[ColumnElement[bool]]:
+    """The contact, the document type, the topic and the space."""
+    documents, without = t.documents, filter.without
+    criteria = [
+        *_one_of(
+            documents.c.contact_id, filter.contacts, Without.CONTACT in without, filter.not_contacts
+        ),
+        *_one_of(
             documents.c.document_type_id,
             filter.document_types,
-            Without.DOCUMENT_TYPE,
+            Without.DOCUMENT_TYPE in without,
             filter.not_document_types,
         ),
-        (documents.c.topic_id, filter.topics, Without.TOPIC, filter.not_topics),
-    ):
-        criteria += _one_of(column, chosen, kind in without, excluded)
+        *_one_of(documents.c.topic_id, filter.topics, Without.TOPIC in without, filter.not_topics),
+    ]
     if filter.not_spaces:
         criteria.append(documents.c.space_id.not_in(sorted(filter.not_spaces)))
-    tags = t.document_tags
-    if filter.not_tags:
-        tagged = select(tags.c.document_id).where(tags.c.tag_id.in_(sorted(filter.not_tags)))
-        criteria.append(documents.c.id.not_in(tagged))
     if filter.spaces is not None:
         criteria.append(documents.c.space_id.in_(sorted(filter.spaces)))
-    if filter.ids is not None:
-        # The id as 32 hex digits on both databases.
-        hex = func.replace(cast(documents.c.id, String), "-", "")
-        whole = [UUID(hex=reference) for reference in filter.ids if len(reference) == 32]
-        ends = [
-            hex.like(f"%{reference}") for reference in sorted(filter.ids) if len(reference) < 32
-        ]
-        criteria.append(or_(documents.c.id.in_(sorted(whole)), *ends))
-    if filter.document_dates is not None:
-        criteria.append(
-            documents.c.document_date.between(
-                filter.document_dates.start, filter.document_dates.end
-            )
-        )
-    held = [
-        documents.c.id.in_(select(tags.c.document_id).where(tags.c.tag_id.in_(sorted(tag_set))))
-        for tag_set in filter.tags
-    ]
-    if Without.TAGS in without:
-        untagged = documents.c.id.not_in(select(tags.c.document_id))
-        criteria.append(or_(and_(*held), untagged) if held else untagged)
-    else:
-        criteria += held
-    for criterion in filter.facts:
-        facts = t.document_facts
-        wanted = [
-            t.fact_counts,
-            facts.c.kind == criterion.kind.value,
-        ]
-        if criterion.value is not None:
-            wanted.append(facts.c.value == criterion.value)
-        criteria.append(documents.c.id.in_(select(facts.c.document_id).where(*wanted)))
-    for column, groups, owner in (
-        (documents.c.contact_id, filter.contact_groups, t.contact_groups.c.contact_id),
+    return criteria
+
+
+def _of_tags(filter: DocumentFilter) -> list[ColumnElement[bool]]:
+    """One tag of each set, or none at all with `Without.TAGS`; none of `not_tags`."""
+    id_, tags = t.documents.c.id, t.document_tags
+
+    def tagged(chosen: Collection[TagId]) -> Select[Any]:
+        return select(tags.c.document_id).where(tags.c.tag_id.in_(sorted(chosen)))
+
+    criteria: list[ColumnElement[bool]] = []
+    if filter.not_tags:
+        criteria.append(id_.not_in(tagged(filter.not_tags)))
+    held = [id_.in_(tagged(tag_set)) for tag_set in filter.tags]
+    if Without.TAGS not in filter.without:
+        return [*criteria, *held]
+    untagged = id_.not_in(select(tags.c.document_id))
+    return [*criteria, or_(and_(*held), untagged) if held else untagged]
+
+
+def _of_groups(filter: DocumentFilter) -> list[ColumnElement[bool]]:
+    """The groups the contact and the document type are in."""
+    documents = t.documents
+    criteria: list[ColumnElement[bool]] = []
+    for column, chosen, excluded, owner in (
+        (
+            documents.c.contact_id,
+            filter.contact_groups,
+            filter.not_contact_groups,
+            t.contact_groups.c.contact_id,
+        ),
         (
             documents.c.document_type_id,
             filter.document_type_groups,
-            t.document_type_groups.c.document_type_id,
-        ),
-    ):
-        for group_set in groups:
-            in_groups = owner.table.c.tag_id.in_(sorted(group_set))
-            criteria.append(column.in_(select(owner).where(in_groups)))
-    for column, excluded, owner in (
-        (documents.c.contact_id, filter.not_contact_groups, t.contact_groups.c.contact_id),
-        (
-            documents.c.document_type_id,
             filter.not_document_type_groups,
             t.document_type_groups.c.document_type_id,
         ),
     ):
+        group = owner.table.c.tag_id
+        for group_set in chosen:
+            criteria.append(column.in_(select(owner).where(group.in_(sorted(group_set)))))
         if excluded:
-            in_groups = owner.table.c.tag_id.in_(sorted(excluded))
-            criteria.append(or_(column.is_(None), column.not_in(select(owner).where(in_groups))))
+            outside = column.not_in(select(owner).where(group.in_(sorted(excluded))))
+            criteria.append(or_(column.is_(None), outside))
+    return criteria
+
+
+def _of_states(filter: DocumentFilter) -> list[ColumnElement[bool]]:
+    """What stands of a document: confirmed, dated, labelled, its lane, open in an inbox,
+    hidden."""
+    documents = t.documents
+    criteria: list[ColumnElement[bool]] = []
     if filter.confirmed is not None:
-        confirmed = documents.c.confirmed_at
-        criteria.append(confirmed.is_not(None) if filter.confirmed else confirmed.is_(None))
+        criteria.append(_present(documents.c.confirmed_at, filter.confirmed))
     if filter.dated:
         criteria += [
             documents.c.contact_id.is_not(None),
@@ -1127,17 +1148,29 @@ def _matching(filter: DocumentFilter, user: UserId | None) -> list[ColumnElement
         )
         criteria.append(labelled if filter.labelled else not_(labelled))
     if filter.lanes is not None:
-        values = [lane.value for lane in filter.lanes if lane is not None]
-        lane_criteria = [documents.c.lane.in_(values)]
+        lanes = [documents.c.lane.in_([lane.value for lane in filter.lanes if lane is not None])]
         if None in filter.lanes:
-            lane_criteria.append(documents.c.lane.is_(None))
-        criteria.append(or_(*lane_criteria))
+            lanes.append(documents.c.lane.is_(None))
+        criteria.append(or_(*lanes))
     if filter.inbox is not None:
         in_inbox = _open_in_inbox(filter.inbox)
         criteria.append(in_inbox if filter.inbox.open else not_(in_inbox))
     if filter.hidden is not None:
-        hidden = documents.c.hidden_at
-        criteria.append(hidden.is_not(None) if filter.hidden else hidden.is_(None))
+        criteria.append(_present(documents.c.hidden_at, filter.hidden))
+    return criteria
+
+
+def _present(column: ColumnElement[Any], wanted: bool) -> ColumnElement[bool]:
+    """Whether `column` has a value, or (not `wanted`) none."""
+    return column.is_not(None) if wanted else column.is_(None)
+
+
+def _of_days(filter: DocumentFilter) -> list[ColumnElement[bool]]:
+    """The document date, the end of the retention and the resubmission."""
+    documents = t.documents
+    criteria: list[ColumnElement[bool]] = []
+    if (dates := filter.document_dates) is not None:
+        criteria.append(documents.c.document_date.between(dates.start, dates.end))
     if filter.expiry is not None:
         until = documents.c.retain_until
         expired = and_(until.is_not(None), until <= filter.expiry.day)
@@ -1147,20 +1180,28 @@ def _matching(filter: DocumentFilter, user: UserId | None) -> list[ColumnElement
         if filter.resubmission.spaces is not None:
             seen.append(documents.c.space_id.in_(sorted(filter.resubmission.spaces)))
         criteria.append(and_(*seen) if filter.resubmission.set else not_(and_(*seen)))
+    return criteria
+
+
+def _of_values(filter: DocumentFilter) -> list[ColumnElement[bool]]:
+    """The facts found on a document and the value of a field."""
+    id_, facts, fields = t.documents.c.id, t.document_facts, t.document_fields
+    criteria: list[ColumnElement[bool]] = []
+    for criterion in filter.facts:
+        wanted = [t.fact_counts, facts.c.kind == criterion.kind.value]
+        if criterion.value is not None:
+            wanted.append(facts.c.value == criterion.value)
+        criteria.append(id_.in_(select(facts.c.document_id).where(*wanted)))
     if filter.field is not None:
-        fields = t.document_fields
         wanted = [fields.c.field_id == filter.field]
-        if filter.field_values is not None:
+        if (days := filter.field_values) is not None:
             # A date is its day: its end is its start.
             wanted += [
                 fields.c.kind.in_([ValueKind.DATE.value, ValueKind.PERIOD.value]),
-                fields.c.value_date <= filter.field_values.end,
-                func.coalesce(fields.c.value_date_end, fields.c.value_date)
-                >= filter.field_values.start,
+                fields.c.value_date <= days.end,
+                func.coalesce(fields.c.value_date_end, fields.c.value_date) >= days.start,
             ]
-        criteria.append(documents.c.id.in_(select(fields.c.document_id).where(*wanted)))
-    if filter.checks is not None:
-        criteria.append(checks_criterion(filter.checks, user, lambda inner: _matching(inner, user)))
+        criteria.append(id_.in_(select(fields.c.document_id).where(*wanted)))
     return criteria
 
 
@@ -1221,52 +1262,40 @@ def _sorting(
     def direction(column: ColumnElement[Any]) -> ColumnElement[Any]:
         return column.asc() if ascending else column.desc()
 
+    def past(column: ColumnElement[Any], value: object, id: DocumentId) -> ColumnElement[bool]:
+        return or_(beyond(column, value), and_(column == value, beyond(id_, id)))
+
+    def of_each(
+        column: ColumnElement[Any],
+    ) -> tuple[list[ColumnElement[Any]], ColumnElement[bool] | None]:
+        """By a column every document has a value in."""
+        behind = None if after is None else past(column, after.value, after.id)
+        return [direction(column), direction(id_)], behind
+
+    def of_some(
+        column: ColumnElement[Any], mark: object
+    ) -> tuple[list[ColumnElement[Any]], ColumnElement[bool] | None]:
+        """By a column a document may have no value in; `mark`: the value of `after`."""
+        behind = None
+        if after is not None and after.value is None:
+            behind = and_(column.is_(None), beyond(id_, after.id))
+        elif after is not None:
+            behind = or_(past(column, mark, after.id), column.is_(None))
+        return [column.is_(None).asc(), direction(column), direction(id_)], behind
+
     match order.key:
         case SortKey.ARRIVAL:
-            behind = None if after is None else beyond(id_, after.id)
-            return [direction(id_)], behind
+            return [direction(id_)], None if after is None else beyond(id_, after.id)
         case SortKey.CREATED:
-            at = documents.c.created_at
-            behind = None
-            if after is not None:
-                behind = or_(
-                    beyond(at, after.value), and_(at == after.value, beyond(id_, after.id))
-                )
-            return [direction(at), direction(id_)], behind
+            return of_each(documents.c.created_at)
         case SortKey.TITLE:
-            key = documents.c.title_key
-            behind = None
-            if after is not None:
-                behind = or_(
-                    beyond(key, after.value), and_(key == after.value, beyond(id_, after.id))
-                )
-            return [direction(key), direction(id_)], behind
+            return of_each(documents.c.title_key)
         case SortKey.DOCUMENT_DATE:
-            day = documents.c.document_date
-            behind = None
-            if after is not None and after.value is None:
-                behind = and_(day.is_(None), beyond(id_, after.id))
-            elif after is not None:
-                behind = or_(
-                    beyond(day, after.value),
-                    and_(day == after.value, beyond(id_, after.id)),
-                    day.is_(None),
-                )
-            return [day.is_(None).asc(), direction(day), direction(id_)], behind
+            return of_some(documents.c.document_date, None if after is None else after.value)
         case SortKey.FIELD:
-            value = _sort_value(order.field, documents.c.id, numeric=numeric)
-            behind = None
-            if after is not None and after.value is None:
-                behind = and_(value.is_(None), beyond(id_, after.id))
-            elif after is not None:
-                # The cursor's value as the database reads it: a tie compares equal.
-                mark = _sort_value(order.field, after.id, numeric=numeric)
-                behind = or_(
-                    beyond(value, mark),
-                    and_(value == mark, beyond(id_, after.id)),
-                    value.is_(None),
-                )
-            return [value.is_(None).asc(), direction(value), direction(id_)], behind
+            # The cursor's value as the database reads it: a tie compares equal.
+            mark = None if after is None else _sort_value(order.field, after.id, numeric=numeric)
+            return of_some(_sort_value(order.field, id_, numeric=numeric), mark)
 
 
 def _sort_value(
