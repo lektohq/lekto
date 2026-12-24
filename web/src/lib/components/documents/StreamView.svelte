@@ -245,7 +245,7 @@
 				{/each}
 			</ul>
 		{:else}
-			<Card.Root size="flush" class="overflow-x-auto" bind:ref={scroller}>
+			<Card.Root size="flush" class="overflow-x-auto" bind:ref={scroller} data-stream-scroller>
 				<div
 					class="grid"
 					style:grid-template-columns={columns}

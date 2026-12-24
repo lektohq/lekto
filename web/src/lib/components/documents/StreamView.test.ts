@@ -110,7 +110,7 @@ describe('StreamView', () => {
 		);
 		render(StreamView, { props: { query: apiQuery(NO_FILTERS), lookup: null } });
 		const table = await screen.findByRole('table', { name: m.stream_lanes() });
-		const scroller = table.closest('.overflow-x-auto')!;
+		const scroller = table.closest('[data-stream-scroller]')!;
 		await vi.waitFor(() => expect(scroller.scrollLeft).toBe(200));
 	});
 
@@ -196,7 +196,7 @@ describe('StreamView', () => {
 		const table = () => screen.getByRole('table', { name: m.stream_lanes() });
 		await screen.findByRole('table', { name: m.stream_lanes() });
 		await fireEvent.click(within(table()).getByRole('button', { name: m.stream_more_one() }));
-		const scroller = table().closest('.overflow-x-auto')!;
+		const scroller = table().closest('[data-stream-scroller]')!;
 		scroller.scrollLeft = 120;
 
 		await rerender({ query, lookup: null, version: 1 });

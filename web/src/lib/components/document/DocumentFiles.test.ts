@@ -52,6 +52,14 @@ beforeEach(() => {
 });
 afterEach(() => session.clear());
 
+/** That the life of the document shows `names` as its steps, in this order. */
+function expectSteps(steps: HTMLElement[], names: string[]) {
+	expect(steps).toHaveLength(names.length);
+	for (const [index, name] of names.entries()) {
+		expect(within(steps[index]).getByText(name)).toBeTruthy();
+	}
+}
+
 describe('DocumentFiles', () => {
 	it('tells the life of the file and shows the original’s passport, without an archive yet', async () => {
 		const original = {
@@ -69,11 +77,11 @@ describe('DocumentFiles', () => {
 		const life = within(await screen.findByRole('region', { name: m.files_life() })).getByRole(
 			'list'
 		);
-		expect(
-			within(life)
-				.getAllByRole('listitem')
-				.map((step) => step.querySelector('.font-semibold')?.textContent?.trim())
-		).toEqual([m.files_step_created(), m.files_step_added(), m.files_step_modified()]);
+		expectSteps(within(life).getAllByRole('listitem'), [
+			m.files_step_created(),
+			m.files_step_added(),
+			m.files_step_modified()
+		]);
 		expect(within(life).getByText(m.files_step_sender())).toBeTruthy();
 		const passport = screen.getByRole('article', { name: m.files_original() });
 		expect(within(passport).getByText(/10[.,]8\s?MB/)).toBeTruthy();
@@ -131,11 +139,7 @@ describe('DocumentFiles', () => {
 			'list'
 		);
 		const steps = within(life).getAllByRole('listitem');
-		expect(steps.map((step) => step.querySelector('.font-semibold')?.textContent?.trim())).toEqual([
-			m.files_step_added(),
-			m.files_step_modified(),
-			m.files_step_confirmed()
-		]);
+		expectSteps(steps, [m.files_step_added(), m.files_step_modified(), m.files_step_confirmed()]);
 		const review = steps.at(-1)!;
 		expect(within(review).getByText(m.files_step_pending())).toBeTruthy();
 		expect(review.querySelector('time')).toBeNull();

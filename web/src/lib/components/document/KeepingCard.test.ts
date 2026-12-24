@@ -315,7 +315,8 @@ describe('KeepingCard', () => {
 		// The same state, a new object.
 		await rerender({ ...given, document: { ...document } });
 		expect(screen.getByText(weekdayDate('2026-01-15'))).toBeTruthy();
-		expect(screen.getByText(formatDate('2036-12-31'), { selector: '.font-medium' })).toBeTruthy();
+		const kept = screen.getByText(m.rule_field_retention()).nextElementSibling;
+		expect(kept?.textContent?.trim().startsWith(formatDate('2036-12-31'))).toBe(true);
 		await settled();
 		expect(screen.getByText(weekdayDate('2026-01-15'))).toBeTruthy();
 	});

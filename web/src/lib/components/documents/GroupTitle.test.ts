@@ -10,7 +10,7 @@ function marks(tone: 'overdue' | 'intervene' | 'review' | 'new' | 'processing' |
 	const { container, unmount } = render(GroupTitle, { tone, children });
 	const found = {
 		icon: container.querySelector('svg')?.getAttribute('class') ?? null,
-		dot: container.querySelector('span.rounded-full') !== null,
+		dot: container.querySelector('[data-dot]') !== null,
 		heading: container.querySelector('h1, h2, h3, h4')?.className ?? ''
 	};
 	unmount();

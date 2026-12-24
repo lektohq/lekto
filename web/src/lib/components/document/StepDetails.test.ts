@@ -89,7 +89,7 @@ describe('StepDetails', () => {
 		expect(container.querySelector('[title]')).toBeNull();
 		// What a bar says on hover, a screen reader reads in it, with the poor reading.
 		const tip = await tooltipOf(userEvent.setup(), bars[1]);
-		expect(bars[1].querySelector('.sr-only')?.textContent).toBe(`${tip} (${m.details_poor()})`);
+		expect(within(bars[1]).getByText(`${tip} (${m.details_poor()})`)).toBeTruthy();
 	});
 
 	it('leaves the files out for a reading of an earlier run', () => {

@@ -43,7 +43,7 @@
 >
 	{#if tone === 'new'}
 		<span class="-mr-1 flex shrink-0 items-center">
-			<span class="size-2 rounded-full bg-primary" aria-hidden="true"></span>
+			<span class="size-2 rounded-full bg-primary" aria-hidden="true" data-dot></span>
 		</span>
 	{:else if tone === 'intervene' || tone === 'review' || tone === 'processing'}
 		{@const Mark = TONE_ICONS[LANES[tone]]}
