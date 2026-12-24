@@ -27,7 +27,6 @@ import {
 	actionTexts as folderActionTexts,
 	canAddCondition as folderCanAddCondition,
 	canAddGroup as folderCanAddGroup,
-	complete as folderComplete,
 	conditionText as folderConditionText,
 	createBody as folderCreateBody,
 	dryRunBody as folderDryRunBody,
@@ -55,7 +54,6 @@ import {
 	actionTexts as mailActionTexts,
 	canAddCondition as mailCanAddCondition,
 	canAddGroup as mailCanAddGroup,
-	complete as mailComplete,
 	conditionText as mailConditionText,
 	createBody as mailCreateBody,
 	dryRunBody as mailDryRunBody,
@@ -264,7 +262,6 @@ interface FormChannel {
 	showSpace: (form: Form, shown: boolean) => void;
 	newCondition: () => TreeCondition & { value: string };
 	validate: (form: Form, spaces?: Spaces) => Record<string, string>;
-	complete: (form: Form) => boolean;
 	canAddCondition: (form: Form) => boolean;
 	canAddGroup: (form: Form, group: Form['conditions']) => boolean;
 	createBody: (form: Form) => Record<string, unknown>;
@@ -293,7 +290,6 @@ const FORM_CHANNELS: FormChannel[] = [
 		},
 		newCondition: () => mailNewCondition(),
 		validate: (form, spaces) => mailValidate(asMail(form), spaces),
-		complete: (form) => mailComplete(asMail(form)),
 		canAddCondition: (form) => mailCanAddCondition(asMail(form)),
 		canAddGroup: (form, group) => mailCanAddGroup(asMail(form), group as never),
 		createBody: (form) => mailCreateBody(asMail(form)),
@@ -317,7 +313,6 @@ const FORM_CHANNELS: FormChannel[] = [
 		},
 		newCondition: () => folderNewCondition(),
 		validate: (form, spaces) => folderValidate(asFolder(form), spaces),
-		complete: (form) => folderComplete(asFolder(form)),
 		canAddCondition: (form) => folderCanAddCondition(asFolder(form)),
 		canAddGroup: (form, group) => folderCanAddGroup(asFolder(form), group as never),
 		createBody: (form) => folderCreateBody(asFolder(form)),
@@ -361,17 +356,16 @@ describe.each(FORM_CHANNELS)('the form of a $name rule', (channel) => {
 		}
 	});
 
-	it('refuses an empty group, takes an empty root, and is complete without a problem', () => {
+	it('refuses an empty group and a missing name, and takes an empty root', () => {
 		const form = channel.formOf(true);
-		expect(channel.complete(form)).toBe(true);
+		expect(channel.validate(form)).toEqual({});
 		const group = newGroup<TreeCondition & { value: string }>('any', []);
 		form.conditions.items.push(group);
 		expect(channel.validate(form)).toEqual({ [group.key]: m.rule_error_group_empty() });
-		expect(channel.complete(form)).toBe(false);
 		form.conditions.items = [];
-		expect(channel.complete(form)).toBe(true);
+		expect(channel.validate(form)).toEqual({});
 		form.name = '';
-		expect(channel.complete(form)).toBe(false);
+		expect(channel.validate(form)).not.toEqual({});
 	});
 
 	it('checks the space only where it was added and the spaces are known', () => {

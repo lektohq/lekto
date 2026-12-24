@@ -10,7 +10,6 @@ import {
 	stateOf,
 	stepped,
 	withWithout,
-	fieldValues,
 	FILTER_KINDS,
 	ID_LISTS,
 	isFiltered,
@@ -211,15 +210,6 @@ describe('filters in the URL', () => {
 		expect(withField(dated, 'f2')).toEqual({ ...NO_FILTERS, field: 'f2' });
 		expect(withField(dated, null)).toEqual(NO_FILTERS);
 		expect(apiQuery(withField(dated, 'f2')).field_from).toBeUndefined();
-	});
-
-	it("takes the days of a field's value open or the right way round", () => {
-		expect(fieldValues('2026-09-30', '2026-07-01')).toEqual({
-			fieldFrom: '2026-07-01',
-			fieldTo: '2026-09-30'
-		});
-		expect(fieldValues('', '2026-09-30')).toEqual({ fieldFrom: null, fieldTo: '2026-09-30' });
-		expect(fieldValues('', '')).toEqual({ fieldFrom: null, fieldTo: null });
 	});
 
 	it('takes a value given twice once, in the order it first came', () => {

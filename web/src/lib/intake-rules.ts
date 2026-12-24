@@ -112,12 +112,6 @@ export function headProblems<C extends TreeCondition>(
 	return problems;
 }
 
-/** Whether a form whose problems `validate` names can be saved. */
-export const completeBy =
-	<F>(validate: (form: F) => Record<string, string>) =>
-	(form: F): boolean =>
-		Object.keys(validate(form)).length === 0;
-
 /** Where the places the API names for an intake rule lie in its form, for the errors of a save
  * (`rules/errors.ts`): the key of the field, the condition or the group; `more` names the
  * channel's other places and the key at one. */

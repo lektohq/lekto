@@ -18,7 +18,6 @@ import { quoted, formatNumber } from '#lib/i18n.ts';
 import { folderLabel } from '#lib/mailboxes.ts';
 import { m } from '#lib/paraglide/messages.js';
 import {
-	completeBy,
 	conditionTree,
 	dryRunHead,
 	headBody,
@@ -296,9 +295,6 @@ export function mailRulePlaces(form: MailRuleForm): Places {
 		keyAt: (head, rest) => (head === 'after' ? (form.steps[Number(rest[0])]?.key ?? null) : null)
 	});
 }
-
-/** Whether the form can be saved. */
-export const complete = completeBy(validate);
 
 function body(form: MailRuleForm) {
 	const head = headOf(form);

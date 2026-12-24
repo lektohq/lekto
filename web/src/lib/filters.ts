@@ -390,16 +390,6 @@ export function withField(filters: Filters, field: string | null): Filters {
 	return { ...filters, field, fieldFrom: null, fieldTo: null };
 }
 
-/** The period of a field's values from what a `PeriodInput` gives: an empty day is open, days
- * the wrong way round are taken the right way. */
-export function fieldValues(start: string, end: string): Pick<Filters, 'fieldFrom' | 'fieldTo'> {
-	const from = day(start);
-	const to = day(end);
-	return from && to && to < from
-		? { fieldFrom: to, fieldTo: from }
-		: { fieldFrom: from, fieldTo: to };
-}
-
 /** A whole year or month of the document date, as the filters hold it. */
 export function yearPeriod(year: number): Pick<Filters, 'dateFrom' | 'dateTo'> {
 	return { dateFrom: `${year}-01-01`, dateTo: `${year}-12-31` };

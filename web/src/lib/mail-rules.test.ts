@@ -5,7 +5,6 @@ import { m } from '#lib/paraglide/messages.js';
 import {
 	addableSteps,
 	changeField,
-	complete,
 	conditionText,
 	createBody,
 	dryRunBody,
@@ -56,6 +55,9 @@ const RULE: MailRule = {
 };
 
 const names = { user: () => 'John', space: () => 'Haushalt', type: () => 'E-Mail' };
+
+/** Whether the form can be saved. */
+const complete = (form: Parameters<typeof validate>[0]) => Object.keys(validate(form)).length === 0;
 
 describe('the form of a mail rule', () => {
 	it('starts for a mailbox with its type of the mail text', () => {
