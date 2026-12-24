@@ -404,7 +404,7 @@ async def test_query_pages_newest_first(world: World, scene: Scene) -> None:
             filename=f"{number}.pdf",
         )
         arrived.append(received.id)
-    newest = max(arrived)  # by id: within a millisecond the ids do not follow the calls
+    newest = arrived[-1]
     async with world.uow() as uow:
         stored = await uow.documents.get(newest)
         stored.created_at = builders.NOW - timedelta(days=400)
@@ -412,7 +412,7 @@ async def test_query_pages_newest_first(world: World, scene: Scene) -> None:
         await uow.commit()
     everything = await world.documents.query(Actor(scene.owner.id), DocumentFilter(), limit=500)
     ids = [view.document.id for view in everything]
-    assert ids == sorted(arrived, reverse=True)
+    assert ids == arrived[::-1]
     first = await world.documents.query(Actor(scene.owner.id), DocumentFilter(), limit=2)
     rest = await world.documents.query(
         Actor(scene.owner.id), DocumentFilter(), after=first[-1].document.id, limit=200
