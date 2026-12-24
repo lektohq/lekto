@@ -11,6 +11,7 @@ from lekto.adapters.inbound.rest.context import Context
 from lekto.adapters.inbound.rest.params import AllDocuments, Zone
 from lekto.adapters.inbound.rest.problems import problem_responses
 from lekto.adapters.inbound.rest.schemas.expected import ExpectedOut, SeriesPlaceOut
+from lekto.adapters.inbound.series import SERIES
 from lekto.core.domain.ids import DocumentId
 from lekto.core.domain.rights import TokenRight
 
@@ -28,8 +29,7 @@ series_router = APIRouter(
     summary="The documents expected next",
     description=(
         "The series among the documents the caller may read (with `all_users`, an admin's, "
-        "every user's; others 403): documents of one contact and type, and of one contract or "
-        "customer number where they show one, at least three at a steady interval. Each with "
+        f"every user's; others 403): documents of {SERIES}. Each with "
         "its next date and where that stands today; the overdue first, then by date. Derived "
         "on each call, nothing stored; today as it is in `tz`."
     ),

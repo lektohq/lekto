@@ -3,7 +3,7 @@
 
 from collections.abc import Callable, Mapping
 from datetime import timedelta
-from typing import Annotated, ClassVar
+from typing import Annotated, ClassVar, Self
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, WithJsonSchema, field_validator
@@ -77,6 +77,10 @@ class IdentifierKeyOut(BaseModel):
 
     kind: IdentifierKind
     value: str = Field(description="Normalised, as Lekto compares it.")
+
+    @classmethod
+    def of(cls, key: tuple[IdentifierKind, str] | None) -> Self | None:
+        return None if key is None else cls(kind=key[0], value=key[1])
 
 
 def following_offset(offset: int, count: int, total: int) -> int | None:

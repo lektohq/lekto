@@ -16332,7 +16332,7 @@
           "documents"
         ],
         "summary": "The documents in a stream",
-        "description": "The documents the filters of `GET /documents` find among those the caller reads (with `all_users`, an admin's, every user's), `in_inbox` too, in lanes: a series (one contact and type, and one contract or customer number, at a steady interval) with the relation target its documents refer to at its start and the document it expects next; branches (documents that refer to one of a series or to its target, with the chain of theirs); chains of documents related only among themselves; and the rest in one lane. At most the 500 newest documents (`truncated`); beyond 24 lanes of series and chains the rest come folded.",
+        "description": "The documents the filters of `GET /documents` find among those the caller reads (with `all_users`, an admin's, every user's), `in_inbox` too, in lanes: a series (one contact and type, and one contract or customer number where they show one, at least three at a steady interval (four where it is no calendar step)) with the relation target its documents refer to at its start and the document it expects next; branches (documents that refer to one of a series or to its target, with the chain of theirs); chains of documents related only among themselves; and the rest in one lane. At most the 500 newest documents (`truncated`); beyond 24 lanes of series and chains the rest come folded.",
         "operationId": "stream_api_v1_documents_stream_get",
         "parameters": [
           {
@@ -35327,7 +35327,7 @@
           "expected"
         ],
         "summary": "The documents expected next",
-        "description": "The series among the documents the caller may read (with `all_users`, an admin's, every user's; others 403): documents of one contact and type, and of one contract or customer number where they show one, at least three at a steady interval. Each with its next date and where that stands today; the overdue first, then by date. Derived on each call, nothing stored; today as it is in `tz`.",
+        "description": "The series among the documents the caller may read (with `all_users`, an admin's, every user's; others 403): documents of one contact and type, and one contract or customer number where they show one, at least three at a steady interval (four where it is no calendar step). Each with its next date and where that stands today; the overdue first, then by date. Derived on each call, nothing stored; today as it is in `tz`.",
         "operationId": "expected_api_v1_expected_get",
         "parameters": [
           {

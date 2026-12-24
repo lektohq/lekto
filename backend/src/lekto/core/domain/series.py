@@ -124,6 +124,11 @@ class Series:
     def last(self) -> Dated:
         return self.documents[-1]
 
+    @property
+    def next_notation(self) -> str | None:
+        """`next_period` as it is written (`Period.notation`)."""
+        return None if self.next_period is None else self.next_period.notation
+
     def state(self, today: date) -> SeriesState:
         """Where the next document stands on `today`."""
         tolerance = timedelta(days=self.spread)
