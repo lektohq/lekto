@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { signIn } from '#lib/testing/session.ts';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi, json, problem } from '#lib/testing/api.ts';
+import { fakeApi, json, problem, noAnswer } from '#lib/testing/api.ts';
 import { uploads } from '#lib/upload.svelte.ts';
 import UploadSummary from './UploadSummary.svelte';
 import { elapse, fakeTime } from '#lib/testing/time.ts';
@@ -97,10 +97,7 @@ describe('UploadSummary', () => {
 	});
 
 	it('shows the progress while files are on their way', async () => {
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(() => new Promise<Response>(() => {}))
-		);
+		vi.stubGlobal('fetch', vi.fn(noAnswer));
 		render(UploadSummary);
 		uploads.add({ files: [pdf('a.pdf'), pdf('b.pdf')], skipped: [] });
 		const summary = await screen.findByRole('region', { name: m.upload_summary_label() });

@@ -9,7 +9,16 @@ import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 import WithDialogs from '#lib/testing/WithDialogs.svelte';
-import { fakeApi, json, masterData, noContent, problem, type Routes } from '#lib/testing/api.ts';
+import {
+	fakeApi,
+	json,
+	masterData,
+	noContent,
+	problem,
+	type Routes,
+	held,
+	inTurn
+} from '#lib/testing/api.ts';
 import { left } from '#lib/testing/layers.ts';
 import { fieldOf } from '#lib/testing/master-data.ts';
 import { optionsOf } from '#lib/testing/select.ts';
@@ -783,14 +792,12 @@ describe('looks', () => {
 	});
 
 	it('drops the late outlook of a period changed since', async () => {
-		let release: (answer: { documents: number; expired: number }) => void = () => {};
-		let asks = 0;
+		const late = held();
 		serve({
-			[`POST /api/v1/document-types/${PAYSLIP}/retention-outlook`]: () => {
-				asks++;
-				if (asks > 1) return { documents: 2, expired: 0 };
-				return new Promise((resolve) => (release = resolve));
-			}
+			[`POST /api/v1/document-types/${PAYSLIP}/retention-outlook`]: inTurn(late.route, () => ({
+				documents: 2,
+				expired: 0
+			}))
 		});
 		const user = userEvent.setup();
 		render(WithDialogs);
@@ -798,10 +805,10 @@ describe('looks', () => {
 		expect(await screen.findByDisplayValue('Lohnabrechnung')).toBeTruthy();
 		const modes = screen.getByRole('group', { name: m.retention_section() });
 		await user.click(within(modes).getByRole('button', { name: m.retention_mode_period() }));
-		await waitFor(() => expect(asks).toBe(1));
+		await waitFor(() => expect(late.asked).toBe(1));
 		await user.type(screen.getByLabelText(m.rule_date_count()), '5');
 		expect(await screen.findByText(m.retention_outlook({ documents: usageLabel(2) }))).toBeTruthy();
-		release({ documents: 1, expired: 0 });
+		late.answer({ documents: 1, expired: 0 });
 		await settled();
 		expect(screen.getByText(m.retention_outlook({ documents: usageLabel(2) }))).toBeTruthy();
 		expect(screen.queryByText(m.retention_outlook({ documents: usageLabel(1) }))).toBeNull();

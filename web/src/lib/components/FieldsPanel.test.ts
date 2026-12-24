@@ -11,7 +11,7 @@ import { session } from '#lib/session.svelte.ts';
 import WithDialogs from '#lib/testing/WithDialogs.svelte';
 import FieldsPanel from './FieldsPanel.svelte';
 import { formatMoney } from '#lib/i18n.ts';
-import { type Routes, fakeApi, holdReads, json, noContent, problem } from '#lib/testing/api.ts';
+import { type Routes, fakeApi, holdReads, json, noContent, problem, held } from '#lib/testing/api.ts';
 import { fieldOf } from '#lib/testing/master-data.ts';
 import { settled } from '#lib/testing/time.ts';
 import { testPage } from '#lib/testing/page-state.svelte.ts';
@@ -326,40 +326,36 @@ describe('FieldsPanel', () => {
 
 	it('shows the values of the field the editor is open for, not of an earlier one', async () => {
 		const user = userEvent.setup();
-		const late: ((answer: Response) => void)[] = [];
-		serve({
-			'GET /api/v1/fields/f1/values': () => new Promise<Response>((resolve) => late.push(resolve))
-		});
+		const late = held();
+		serve({ 'GET /api/v1/fields/f1/values': late.route });
 		render(WithDialogs, { component: FieldsPanel });
 		await user.click(
 			await screen.findByRole('button', { name: m.master_edit({ name: 'Rechnungsnummer' }) })
 		);
-		await vi.waitFor(() => expect(late).toHaveLength(1));
+		await vi.waitFor(() => expect(late.asked).toBeGreaterThan(0));
 		// Another field opens while the values of the first are on their way.
 		masterDataDialogs.open('fields', FIELDS[1]);
 		await screen.findByDisplayValue('Betrag');
 		const dialog = await screen.findByRole('dialog');
-		for (const answer of late)
-			answer(json({ since: '2026-09-08T00:00:00Z', counts: { taken: 7 }, latest: [] }));
+		const values = { since: '2026-09-08T00:00:00Z', counts: { taken: 7 }, latest: [] };
+		for (let nth = 0; nth < late.asked; nth++) late.answer(values, nth);
 		await settled();
 		expect(within(dialog).queryByText(m.master_tab_values())).toBeNull();
 	});
 
 	it('shows the answer of the newest load, not of the slowest', async () => {
 		const field = (name: string) => fieldOf({ id: name, name, key: name.toLowerCase() });
-		let slow!: (answer: Response) => void;
+		const slow = held();
 		serve({
 			// The own fields take their time; those of all users, asked for later, come first.
 			'GET /api/v1/fields': (_, url) =>
-				url.searchParams.has('all_users')
-					? [field('Betrag')]
-					: new Promise<Response>((resolve) => (slow = resolve))
+				url.searchParams.has('all_users') ? [field('Betrag')] : slow.route()
 		});
 		render(FieldsPanel);
 		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
 		scope.set(true);
 		expect(await screen.findByText('Betrag')).toBeTruthy();
-		slow(json([field('Rechnungsnummer')]));
+		slow.answer([field('Rechnungsnummer')]);
 		await settled();
 		expect(screen.queryByText('Rechnungsnummer')).toBeNull();
 		expect(screen.getByText('Betrag')).toBeTruthy();

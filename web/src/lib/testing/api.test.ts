@@ -1,6 +1,6 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
-import { describe, expect, it } from 'vitest';
-import { fakeApi, masterData, notFound, problem, takeUnrouted } from './api.ts';
+import { describe, expect, it, vi } from 'vitest';
+import { fakeApi, held, inTurn, masterData, notFound, problem, takeUnrouted } from './api.ts';
 
 describe('the fake API of the tests', () => {
 	it('answers nothing it has no route for, and tells the setup so', async () => {
@@ -20,6 +20,18 @@ describe('the fake API of the tests', () => {
 			(await api(new Request(`http://lekto/api/v1/${path}`))).json();
 		expect(await read('tags')).toEqual([{ id: 't1' }]);
 		expect(await read('document-types')).toEqual([]);
+	});
+
+	it('holds answers until the test gives them, in turn with others', async () => {
+		const late = held();
+		const api = fakeApi({ 'GET /api/v1/tags': inTurn(() => ['first'], late.route) });
+		const read = async () => (await api(new Request('http://lekto/api/v1/tags'))).json();
+		expect(await read()).toEqual(['first']);
+		const [second, third] = [read(), read()];
+		await vi.waitFor(() => expect(late.asked).toBe(2));
+		late.answer(['third'], 1);
+		late.answer(['second']);
+		expect(await Promise.all([second, third])).toEqual([['second'], ['third']]);
 	});
 
 	it('builds a problem as the API sends it: no null, the reason with its code', async () => {

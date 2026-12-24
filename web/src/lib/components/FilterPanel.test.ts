@@ -8,7 +8,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { lookupOf } from '#lib/testing/master-data.ts';
 import { tooltipOf } from '#lib/testing/tooltip.ts';
 import { knowConditions } from '#lib/testing/refs.ts';
-import { fakeApi, problem } from '#lib/testing/api.ts';
+import { fakeApi, problem, held } from '#lib/testing/api.ts';
 import { dialog, facets, lookup, panel, row, rows, tag } from '#lib/testing/filter-bar.ts';
 import { choose, optionsOf } from '#lib/testing/select.ts';
 import { settled } from '#lib/testing/time.ts';
@@ -581,8 +581,7 @@ describe('FilterPanel', () => {
 
 	it('applies the conditions as they stand, whatever answer of a seal comes last', async () => {
 		const user = userEvent.setup();
-		let release: () => void = () => {};
-		const held = new Promise<void>((resolve) => (release = resolve));
+		const first = held();
 		let calls = 0;
 		vi.stubGlobal(
 			'fetch',
@@ -591,7 +590,7 @@ describe('FilterPanel', () => {
 					const { conditions } = (await request.json()) as { conditions: unknown };
 					calls += 1;
 					const ref = `r${calls}`;
-					if (calls === 1) await held; // the first answer is slow
+					if (calls === 1) await first.route(); // the first answer is slow
 					return { ref, conditions };
 				}
 			})
@@ -606,7 +605,7 @@ describe('FilterPanel', () => {
 		await waitFor(() =>
 			expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, conditions: 'r2' })
 		);
-		release(); // the answer for `present` comes now
+		first.answer(); // the one for `present` comes now
 		await settled();
 		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, conditions: 'r2' });
 	});
@@ -614,7 +613,7 @@ describe('FilterPanel', () => {
 	describe('clearing the conditions', () => {
 		const fact = { field: 'fact' as const, op: 'present' as const, fact_kind: 'iban' as const };
 
-		async function changedThenCleared(held?: Promise<void>) {
+		async function changedThenCleared(seal: () => unknown = () => null) {
 			const user = userEvent.setup();
 			const sealed: unknown[] = [];
 			vi.stubGlobal(
@@ -623,7 +622,7 @@ describe('FilterPanel', () => {
 					'POST /api/v1/documents/conditions': async (request) => {
 						const { conditions } = (await request.json()) as { conditions: unknown };
 						sealed.push(conditions);
-						if (held) await held;
+						await seal();
 						return { ref: 'r1', conditions };
 					}
 				})
@@ -645,12 +644,11 @@ describe('FilterPanel', () => {
 		});
 
 		it('stays cleared when the seal of a change was asked but not answered yet', async () => {
-			let release: () => void = () => {};
-			const held = new Promise<void>((resolve) => (release = resolve));
-			const { user, sealed, onchange, conditions } = await changedThenCleared(held);
+			const seal = held();
+			const { user, sealed, onchange, conditions } = await changedThenCleared(seal.route);
 			await waitFor(() => expect(sealed.length).toBe(1));
 			await user.click(within(conditions).getByRole('button', { name: m.filter_dialog_clear() }));
-			release();
+			seal.answer();
 			await settled();
 			await settled();
 			expect(onchange.mock.calls.map(([filters]) => filters.conditions)).toEqual([null]);
@@ -664,16 +662,13 @@ describe('FilterPanel', () => {
 		// changes the filters elsewhere; the answer comes after that.
 		async function closedThenChanged(changed: Filters) {
 			const user = userEvent.setup();
-			let release: () => void = () => {};
-			const held = new Promise<void>((resolve) => (release = resolve));
-			let asked = 0;
+			const seal = held();
 			vi.stubGlobal(
 				'fetch',
 				fakeApi({
 					'POST /api/v1/documents/conditions': async (request) => {
 						const { conditions } = (await request.json()) as { conditions: unknown };
-						asked += 1;
-						await held;
+						await seal.route();
 						return { ref: 'r1', conditions };
 					}
 				})
@@ -694,9 +689,9 @@ describe('FilterPanel', () => {
 			const conditions = await dialog(user, m.facet_conditions());
 			await choose(user, within(conditions).getByLabelText(m.rule_condition_operator()), 'missing');
 			await user.keyboard('{Escape}');
-			await waitFor(() => expect(asked).toBe(1));
+			await waitFor(() => expect(seal.asked).toBe(1));
 			await rerender({ filters: changed });
-			release();
+			seal.answer();
 			await settled();
 			await settled();
 			return onchange;

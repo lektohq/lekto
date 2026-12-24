@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { events } from '#lib/events.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi, problem } from '#lib/testing/api.ts';
+import { calls, fakeApi, problem, noAnswer } from '#lib/testing/api.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { webhookOf } from '#lib/testing/system.ts';
@@ -84,7 +84,7 @@ describe('the page that changes a webhook', () => {
 			'fetch',
 			fakeApi({
 				[`GET ${HOOK}`]: () => webhookOf({ name: 'Archiv' }),
-				'GET /api/v1/webhooks/other': () => new Promise(() => {})
+				'GET /api/v1/webhooks/other': noAnswer
 			})
 		);
 		render(Page);

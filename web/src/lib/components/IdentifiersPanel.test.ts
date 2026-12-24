@@ -9,7 +9,7 @@ import { phone } from '#lib/phone.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 import { fakeBack, goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import IdentifiersPanel from './IdentifiersPanel.svelte';
-import { type Routes, fakeApi, holdReads, problem } from '#lib/testing/api.ts';
+import { type Routes, fakeApi, holdReads, problem, held } from '#lib/testing/api.ts';
 import { settled } from '#lib/testing/time.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/app-navigation.ts'));
@@ -393,20 +393,11 @@ describe('IdentifiersPanel', () => {
 	});
 
 	it('keeps the numbers of the newest request when an older answer comes late', async () => {
-		let late: (() => void) | null = null;
+		const late = held();
 		serve({
-			'GET /api/v1/identifiers/open': async (request, url) => {
-				if (url.searchParams.get('source') !== 'learned') return openPage(request, url);
+			'GET /api/v1/identifiers/open': (request, url) => {
 				// The learned ones answer late, with numbers of their own.
-				await new Promise<void>((resolve) => (late = resolve));
-				return {
-					items: [CUSTOMER],
-					total: 1,
-					counts: { learned: 100, suggested: 200 },
-					kinds: { customer_number: 90 },
-					recommended: 50,
-					to_confirm: 50
-				};
+				return url.searchParams.get('source') === 'learned' ? late.route() : openPage(request, url);
 			}
 		});
 		const user = userEvent.setup();
@@ -414,10 +405,17 @@ describe('IdentifiersPanel', () => {
 		await rows();
 		const learned = () => screen.getByRole('button', { name: new RegExp(`^${m.open_learned()}`) });
 		await user.click(learned());
-		await vi.waitFor(() => expect(late).not.toBeNull());
+		await vi.waitFor(() => expect(late.asked).toBe(1));
 		await user.click(screen.getByRole('button', { name: new RegExp(`^${m.open_suggested()}`) }));
 		await vi.waitFor(async () => expect(await rows()).toHaveLength(1));
-		late!();
+		late.answer({
+			items: [CUSTOMER],
+			total: 1,
+			counts: { learned: 100, suggested: 200 },
+			kinds: { customer_number: 90 },
+			recommended: 50,
+			to_confirm: 50
+		});
 		await settled();
 		// The late answer's 100 would stand beside the list of the suggestions.
 		expect(learned().textContent).not.toContain('100');

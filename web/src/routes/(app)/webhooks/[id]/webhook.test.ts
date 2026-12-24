@@ -10,7 +10,7 @@ import type { components } from '#lib/api/schema.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi } from '#lib/testing/api.ts';
+import { calls, fakeApi, held } from '#lib/testing/api.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { choose } from '#lib/testing/select.ts';
 import Page from './+page.svelte';
@@ -203,7 +203,7 @@ describe('the page of a webhook', () => {
 
 	it('shows a new secret with the webhook it was made for, though the page shows another', async () => {
 		const other = webhookOf({ id: 'other', name: 'Archiv' });
-		let answer: (made: unknown) => void = () => {};
+		const secret = held();
 		const api = fakeApi({
 			...Object.fromEntries(
 				[webhook, other].flatMap((each) => [
@@ -212,7 +212,7 @@ describe('the page of a webhook', () => {
 					[`GET /api/v1/webhooks/${each.id}/deliveries`, () => page([], 0)]
 				])
 			),
-			'POST /api/v1/webhooks/hook/secret': () => new Promise((resolve) => (answer = resolve))
+			'POST /api/v1/webhooks/hook/secret': secret.route
 		});
 		vi.stubGlobal('fetch', api);
 		const user = userEvent.setup();
@@ -224,7 +224,7 @@ describe('the page of a webhook', () => {
 		await waitFor(() => expect(calls(api)).toContain('POST /api/v1/webhooks/hook/secret'));
 		goTo('/ui/webhooks/other', { id: 'other' });
 		await waitFor(() => expect(document.querySelector('h1')?.textContent).toContain('Archiv'));
-		answer({ secret: 'whsec_beispiel' });
+		secret.answer({ secret: 'whsec_beispiel' });
 		const shown = await screen.findByRole('dialog', {
 			name: m.webhook_secret_title({ name: 'Test' })
 		});

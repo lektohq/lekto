@@ -26,7 +26,7 @@ import { returnTo } from '#lib/return-to.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 import { OWNER, lensOf, listedOf } from '#lib/testing/documents.ts';
 import { contactOf } from '#lib/testing/master-data.ts';
-import { calls, fakeApi, holdReads, json, masterData, noContent } from '#lib/testing/api.ts';
+import { calls, fakeApi, holdReads, masterData, noContent, held } from '#lib/testing/api.ts';
 import Page from './+page.svelte';
 import { FakeEventSource } from '#lib/testing/events.ts';
 import { testPage } from '#lib/testing/page-state.svelte.ts';
@@ -169,19 +169,13 @@ describe('the archive page', () => {
 		});
 
 		function serve() {
-			let answer: (() => void) | null = null;
+			const list = held();
 			const scrolled: { y: number; rows: number }[] = [];
 			vi.stubGlobal('scrollTo', (_x: number, y: number) =>
 				scrolled.push({ y, rows: screen.queryAllByText(/^(Eins|Zwei)$/).length })
 			);
-			vi.stubGlobal(
-				'fetch',
-				archiveApi({
-					'GET /api/v1/documents': () =>
-						new Promise((resolve) => (answer = () => resolve(listed())))
-				})
-			);
-			return { scrolled, answer: () => answer?.() };
+			vi.stubGlobal('fetch', archiveApi({ 'GET /api/v1/documents': list.route }));
+			return { scrolled, answer: () => list.answer(listed()) };
 		}
 
 		it('by the way back of a document: the place in its history entry', async () => {
@@ -769,19 +763,19 @@ describe('the archive page', () => {
 			lensOf({ id: 'l1', name: 'Zu bezahlen' }),
 			lensOf({ id: 'l2', name: 'Steuer' })
 		];
-		const reads: ((found: unknown) => void)[] = [];
+		const reads = held();
 		vi.stubGlobal(
 			'fetch',
 			archiveApi({
-				'GET /api/v1/lenses': () => new Promise((resolve) => reads.push(resolve)),
+				'GET /api/v1/lenses': reads.route,
 				'DELETE /api/v1/lenses/l1': () => noContent(),
 				'DELETE /api/v1/lenses/l2': () => noContent()
 			})
 		);
 		testPage.url = new URL('http://lekto/ui/documents?lens=l1');
 		render(Page);
-		await waitFor(() => expect(reads).toHaveLength(1));
-		reads[0]([first, second]);
+		await waitFor(() => expect(reads.asked).toBe(1));
+		reads.answer([first, second]);
 		for (const { id, name } of [first, second]) {
 			testPage.url = new URL(`http://lekto/ui/documents?lens=${id}`);
 			await screen.findByRole('heading', { level: 1, name });
@@ -791,9 +785,9 @@ describe('the archive page', () => {
 			await user.click(within(ask).getByRole('button', { name: m.delete_title() }));
 			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 		}
-		await waitFor(() => expect(reads).toHaveLength(3));
-		reads[2]([]);
-		reads[1]([second]); // read before the second was deleted
+		await waitFor(() => expect(reads.asked).toBe(3));
+		reads.answer([], 2);
+		reads.answer([second], 1); // read before the second was deleted
 		await answered();
 		expect(screen.queryAllByRole('link', { name: 'Steuer' })).toEqual([]);
 	});
@@ -1539,20 +1533,18 @@ describe('the sums of a lens', () => {
 
 	it('show the answer of the newest request, not of the slowest', async () => {
 		testPage.url = new URL('http://lekto/ui/documents?lens=l1');
-		let slow!: (answer: Response) => void;
+		const slow = held();
 		const api = archiveApi({
 			...LENS_ROUTES,
 			'GET /api/v1/documents/sums': (_, url) =>
-				url.searchParams.has('tag_id')
-					? EUROS('10.00')
-					: new Promise<Response>((resolve) => (slow = resolve))
+				url.searchParams.has('tag_id') ? EUROS('10.00') : slow.route()
 		});
 		vi.stubGlobal('fetch', api);
 		render(Page);
 		await vi.waitFor(() => expect(sumRequests(api)).toHaveLength(1));
 		testPage.url = new URL('http://lekto/ui/documents?lens=l1&tag=t1');
 		expect(await screen.findByText(formatMoney('10.00', 'EUR'))).toBeTruthy();
-		slow(json(EUROS('1204.80')));
+		slow.answer(EUROS('1204.80'));
 		await answered(api);
 		expect(screen.queryByText(formatMoney('1204.80', 'EUR'))).toBeNull();
 		expect(screen.getByText(formatMoney('10.00', 'EUR'))).toBeTruthy();

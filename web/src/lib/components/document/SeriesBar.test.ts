@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { events } from '#lib/events.svelte.ts';
 import { formatDate } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { fakeApi } from '#lib/testing/api.ts';
+import { fakeApi, type Route, held, inTurn } from '#lib/testing/api.ts';
 import { streamEvents } from '#lib/testing/events.ts';
 import { goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import { settled } from '#lib/testing/time.ts';
@@ -19,8 +19,8 @@ const neighbour = (id: string, day: string) => ({
 	document_date: day
 });
 
-function serve(place: unknown) {
-	vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/documents/d2/series': () => place }));
+function serve(series: Route) {
+	vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/documents/d2/series': series }));
 }
 
 describe('SeriesBar', () => {
@@ -28,7 +28,7 @@ describe('SeriesBar', () => {
 
 	it('steps to the documents before and after it, each in the Beam', async () => {
 		goTo('/ui/documents/d2');
-		serve({
+		serve(() => ({
 			number: null,
 			cadence: 'monthly',
 			documents: 3,
@@ -37,7 +37,7 @@ describe('SeriesBar', () => {
 			next_date: null,
 			next_period: null,
 			state: null
-		});
+		}));
 		render(SeriesBar, { props: { documentId: 'd2', documentTitle: 'Abschlag August' } });
 		const previous = await screen.findByRole('button', { name: m.series_previous() });
 		expect(screen.getByText(m.series_title())).toBeTruthy();
@@ -48,7 +48,7 @@ describe('SeriesBar', () => {
 	});
 
 	it('says for the newest when the next is due, and nothing for one in no series', async () => {
-		serve({
+		serve(() => ({
 			number: null,
 			cadence: 'monthly',
 			documents: 3,
@@ -57,7 +57,7 @@ describe('SeriesBar', () => {
 			next_date: '2026-10-15',
 			next_period: null,
 			state: 'soon'
-		});
+		}));
 		const { unmount } = render(SeriesBar, { props: { documentId: 'd2', documentTitle: 'x' } });
 		expect(
 			await screen.findByText(m.series_expected({ date: formatDate('2026-10-15') }))
@@ -66,7 +66,7 @@ describe('SeriesBar', () => {
 			true
 		);
 		unmount();
-		serve(null);
+		serve(() => null);
 		const { container } = render(SeriesBar, { props: { documentId: 'd2', documentTitle: 'x' } });
 		await settled();
 		expect(container.textContent?.trim()).toBe('');
@@ -83,18 +83,13 @@ describe('SeriesBar', () => {
 			next_period: null,
 			state: 'soon'
 		});
-		const slow: ((value: unknown) => void)[] = [];
-		let reads = 0;
-		vi.stubGlobal(
-			'fetch',
-			fakeApi({
-				'GET /api/v1/documents/d2/series': () => {
-					reads += 1;
-					// The first read answers at once, the second waits, the third answers at once.
-					if (reads === 2) return new Promise((resolve) => slow.push(resolve));
-					return place(reads === 1 ? '2026-10-15' : '2026-12-15');
-				}
-			})
+		const late = held();
+		serve(
+			inTurn(
+				() => place('2026-10-15'),
+				late.route,
+				() => place('2026-12-15')
+			)
 		);
 		const emit = streamEvents();
 		render(SeriesBar, { props: { documentId: 'd2', documentTitle: 'x' } });
@@ -102,7 +97,7 @@ describe('SeriesBar', () => {
 		emit('document.updated', { document_id: 'd2', fields: ['title'] });
 		emit('document.updated', { document_id: 'd2', fields: ['contact_id'] });
 		await screen.findByText(m.series_expected({ date: formatDate('2026-12-15') }));
-		slow[0](place('2026-11-15'));
+		late.answer(place('2026-11-15'));
 		await settled();
 		expect(screen.getByText(m.series_expected({ date: formatDate('2026-12-15') }))).toBeTruthy();
 		expect(screen.queryByText(m.series_expected({ date: formatDate('2026-11-15') }))).toBeNull();

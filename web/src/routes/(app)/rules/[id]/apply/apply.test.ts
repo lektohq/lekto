@@ -9,7 +9,7 @@ import { formatDate } from '#lib/i18n.ts';
 import type { components } from '#lib/api/schema.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi, json, masterData, problem } from '#lib/testing/api.ts';
+import { calls, fakeApi, masterData, problem, held } from '#lib/testing/api.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import Page from './+page.svelte';
 import { signIn } from '#lib/testing/session.ts';
@@ -74,23 +74,20 @@ const application = (status: Application['status']): Application => ({
 });
 
 /** A fake API whose preview pages answer only when `release` is called, one each. */
-function held(pages: Preview[], routes: Parameters<typeof fakeApi>[0] = {}) {
-	const waiting: (() => void)[] = [];
+function heldPages(pages: Preview[], routes: Parameters<typeof fakeApi>[0] = {}) {
+	const previewed = held();
+	let released = 0;
 	const api = fakeApi({
 		...masterData(),
 		'GET /api/v1/rules/r1': () => rule,
-		'POST /api/v1/rules/r1/apply/preview': async () => {
-			const page = pages.shift();
-			await new Promise<void>((resolve) => waiting.push(resolve));
-			return json(page);
-		},
+		'POST /api/v1/rules/r1/apply/preview': previewed.route,
 		...routes
 	});
 	vi.stubGlobal('fetch', api);
 	const previews = () => calls(api).filter((call) => call.endsWith('/apply/preview')).length;
 	const release = async () => {
-		await waitFor(() => expect(waiting.length).toBeGreaterThan(0));
-		waiting.shift()?.();
+		await waitFor(() => expect(previewed.asked).toBeGreaterThan(released));
+		previewed.answer(pages[released], released++);
 	};
 	return { api, previews, release };
 }
@@ -112,7 +109,7 @@ describe("a rule's dry run", () => {
 	it('names for a rule by date the day each date was reached', async () => {
 		const page = preview(['a'], null);
 		page.items[0].reached = '2026-12-01';
-		const { release } = held([page], {
+		const { release } = heldPages([page], {
 			'GET /api/v1/rules/r1': () => ({ ...rule, triggers: ['date'] })
 		});
 		render(Page);
@@ -124,7 +121,7 @@ describe("a rule's dry run", () => {
 	});
 
 	it('shows how far it has come while pages without a hit go by', async () => {
-		const { release } = held([
+		const { release } = heldPages([
 			preview([], 'c1'),
 			preview([], 'c2'),
 			preview(['a'], 'c3'),
@@ -151,7 +148,11 @@ describe("a rule's dry run", () => {
 	});
 
 	it('stops after the page in flight, also before any hit, and goes on when asked', async () => {
-		const { previews, release } = held([preview([], 'c1'), preview([], 'c2'), preview([], null)]);
+		const { previews, release } = heldPages([
+			preview([], 'c1'),
+			preview([], 'c2'),
+			preview([], null)
+		]);
 		const user = userEvent.setup();
 		render(Page);
 
@@ -170,7 +171,7 @@ describe("a rule's dry run", () => {
 	});
 
 	it('shows documents changed alike in one card, chosen and folded as one', async () => {
-		const { release } = held([preview(['a', 'b'], null)]);
+		const { release } = heldPages([preview(['a', 'b'], null)]);
 		const user = userEvent.setup();
 		render(Page);
 		await release();
@@ -195,7 +196,7 @@ describe("a rule's dry run", () => {
 	});
 
 	it('keeps the application in the link and says what it waits for', async () => {
-		const { release } = held([preview(['a'], null)], {
+		const { release } = heldPages([preview(['a'], null)], {
 			'POST /api/v1/rules/r1/apply': () => application('queued'),
 			'GET /api/v1/rule-applications/a1': () => application('queued'),
 			'GET /api/v1/jobs/summary': () =>
@@ -222,7 +223,7 @@ describe("a rule's dry run", () => {
 	});
 
 	it('chooses no more documents than one application takes, and says so', async () => {
-		const { api, release } = held(
+		const { api, release } = heldPages(
 			[preview(['a', 'b'], 'next', 3), preview(['c', 'd', 'e'], null, 3)],
 			{
 				'POST /api/v1/rules/r1/apply': () => application('queued'),
@@ -256,7 +257,7 @@ describe("a rule's dry run", () => {
 	});
 
 	it('switches a paused rule on only once applying is taken', async () => {
-		const { api, release } = held([preview(['a'], null)], {
+		const { api, release } = heldPages([preview(['a'], null)], {
 			'POST /api/v1/rules/r1/apply': () =>
 				problem(422, {
 					detail: 'select at most 2 documents',
@@ -279,7 +280,7 @@ describe("a rule's dry run", () => {
 	});
 
 	it('shows an application it comes back to, not a new dry run', async () => {
-		const { previews } = held([], {
+		const { previews } = heldPages([], {
 			'GET /api/v1/rule-applications/a1': () => ({
 				...application('done'),
 				done: 1,

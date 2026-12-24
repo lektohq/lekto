@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { calls, fakeApi, holdReads, noContent } from '#lib/testing/api.ts';
+import { calls, fakeApi, holdReads, noContent, held } from '#lib/testing/api.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
@@ -187,9 +187,9 @@ describe('IntakeTab', () => {
 	});
 
 	it('shows the answer of the newest load, not of the slowest', async () => {
-		const reads: ((found: unknown) => void)[] = [];
+		const reads = held();
 		const api = fakeApi({
-			'GET /api/v1/mailboxes': () => new Promise((resolve) => reads.push(resolve)),
+			'GET /api/v1/mailboxes': reads.route,
 			'GET /api/v1/intake-folders': () => [],
 			'GET /api/v1/users': () => [],
 			'GET /api/v1/document-types': () => [],
@@ -200,8 +200,8 @@ describe('IntakeTab', () => {
 		const user = userEvent.setup();
 		render(IntakeTab);
 		const other = mailboxOf({ id: 'm2', name: 'Verein' });
-		await waitFor(() => expect(reads).toHaveLength(1));
-		reads[0]([MAILBOX, other]);
+		await waitFor(() => expect(reads.asked).toBe(1));
+		reads.answer([MAILBOX, other]);
 		for (const name of ['Haushalt', 'Verein']) {
 			await user.click(await screen.findByRole('button', { name: m.mailbox_edit_title({ name }) }));
 			await user.click(
@@ -211,9 +211,9 @@ describe('IntakeTab', () => {
 			await user.click(within(ask).getByRole('button', { name: m.delete_title() }));
 			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 		}
-		await waitFor(() => expect(reads).toHaveLength(3));
-		reads[2]([]);
-		reads[1]([other]); // read before the second was deleted
+		await waitFor(() => expect(reads.asked).toBe(3));
+		reads.answer([], 2);
+		reads.answer([other], 1); // read before the second was deleted
 		await settled();
 		expect(screen.queryByText('Verein')).toBeNull();
 	});

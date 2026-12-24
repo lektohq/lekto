@@ -2,7 +2,16 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/sve
 import userEvent from '@testing-library/user-event';
 import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { calls, fakeApi, json, noContent, type Routes, ruleDates } from '#lib/testing/api.ts';
+import {
+	calls,
+	fakeApi,
+	json,
+	noContent,
+	type Routes,
+	ruleDates,
+	held,
+	inTurn
+} from '#lib/testing/api.ts';
 import {
 	documentOf as documentWith,
 	processingOf,
@@ -1884,29 +1893,20 @@ describe('proposals of the document', () => {
 	it('keeps the answer of the newest load of the proposals when an older one comes late', async () => {
 		const open = proposalOf({ id: 'p-late', name: 'Muster Netz', status: 'open' });
 		const rejected = { ...open, status: 'rejected' as const, note: 'Nein.', decided_by: 'u-x' };
-		const answers: ((value: Proposal[]) => void)[] = [];
-		let first = true;
-		serve({
-			'GET /api/v1/proposals': () => {
-				// The load when the form opens answers at once (open); the next two wait.
-				if (first) {
-					first = false;
-					return [open];
-				}
-				return new Promise<Proposal[]>((resolve) => answers.push(resolve));
-			}
-		});
+		const later = held();
+		// The load when the form opens answers at once (open); the next two wait.
+		serve({ 'GET /api/v1/proposals': inTurn(() => [open], later.route) });
 		const send = streamEvents();
 		render(DocumentForm, props({ review: unknown }));
 		const card = screen.getByRole('group', { name: m.field_contact() });
 		expect(await within(card).findByText(m.proposal_state_open())).toBeTruthy();
 		send('proposal.changed', { proposal_id: 'p-late', proposal_kind: 'contact' });
 		send('proposal.changed', { proposal_id: 'p-late', proposal_kind: 'contact' });
-		await waitFor(() => expect(answers).toHaveLength(2));
+		await waitFor(() => expect(later.asked).toBe(2));
 		// The second load (rejected) answers first, the first (still open) after it.
-		answers[1]([rejected]);
+		later.answer([rejected], 1);
 		await within(card).findByText(m.proposal_state_rejected());
-		answers[0]([open]);
+		later.answer([open]);
 		await settled();
 		expect(within(card).queryByText(m.proposal_state_rejected())).toBeTruthy();
 		expect(within(card).queryByText(m.proposal_state_open())).toBeNull();

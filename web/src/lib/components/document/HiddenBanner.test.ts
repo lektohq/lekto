@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatDate, quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { fakeApi, noContent, notFound, recording, type Sent } from '#lib/testing/api.ts';
+import { fakeApi, noContent, notFound, recording, type Sent, held } from '#lib/testing/api.ts';
 import { settled } from '#lib/testing/time.ts';
 import HiddenBanner from './HiddenBanner.svelte';
 
@@ -73,14 +73,11 @@ describe('HiddenBanner', () => {
 	});
 
 	it('drops the late answer for a rule replaced since', async () => {
-		let release = () => {};
+		const late = held();
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
-				'GET /api/v1/rules/old': () =>
-					new Promise((resolve) => {
-						release = () => resolve({ id: 'old', name: 'Alte Belege' });
-					}),
+				'GET /api/v1/rules/old': late.route,
 				'GET /api/v1/rules/new': () => ({ id: 'new', name: 'Neue Belege' })
 			})
 		);
@@ -89,21 +86,18 @@ describe('HiddenBanner', () => {
 		await rerender({ ...given, hidden: { ...given.hidden, rule_id: 'new', rule_version: 1 } });
 		const named = m.hidden_by_rule({ rule: quoted('Neue Belege') });
 		expect(await screen.findByText(named, { exact: false })).toBeTruthy();
-		release();
+		late.answer({ id: 'old', name: 'Alte Belege' });
 		await settled();
 		expect(screen.getByText(named, { exact: false })).toBeTruthy();
 	});
 
 	it('does not name the rule it knew while it asks for the one that replaced it', async () => {
-		let asked = false;
+		const next = held();
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
 				'GET /api/v1/rules/old': () => ({ id: 'old', name: 'Alte Belege' }),
-				'GET /api/v1/rules/new': () => {
-					asked = true;
-					return new Promise(() => {});
-				}
+				'GET /api/v1/rules/new': next.route
 			})
 		);
 		const given = props({ rule_id: 'old', rule_version: 2 });
@@ -112,7 +106,7 @@ describe('HiddenBanner', () => {
 			await screen.findByText(m.hidden_by_rule({ rule: quoted('Alte Belege') }), { exact: false })
 		).toBeTruthy();
 		await rerender({ ...given, hidden: { ...given.hidden, rule_id: 'new', rule_version: 1 } });
-		await vi.waitFor(() => expect(asked).toBe(true));
+		await vi.waitFor(() => expect(next.asked).toBe(1));
 		expect(screen.queryByText(quoted('Alte Belege'), { exact: false })).toBeNull();
 		expect(screen.getByText(m.hidden_by_some_rule(), { exact: false })).toBeTruthy();
 	});

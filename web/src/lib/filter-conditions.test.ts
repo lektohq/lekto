@@ -5,7 +5,7 @@ import {
 	sealConditions
 } from '#lib/filter-conditions.svelte.ts';
 import { knowConditions } from '#lib/testing/refs.ts';
-import { fakeApi, problem } from '#lib/testing/api.ts';
+import { fakeApi, problem, held, noAnswer } from '#lib/testing/api.ts';
 
 const EMPTY = { all: [], not: false };
 
@@ -47,14 +47,13 @@ describe('the conditions behind their references', () => {
 	});
 
 	it('forgets every reference, and drops an answer that comes after', async () => {
-		let answer: (value: unknown) => void = () => {};
-		const never = () => new Promise<Response>(() => {});
+		const late = held();
 		const api = fakeApi(
 			{
-				'GET /api/v1/documents/conditions/r2': () => new Promise((resolve) => (answer = resolve)),
+				'GET /api/v1/documents/conditions/r2': late.route,
 				'POST /api/v1/documents/conditions': () => ({ ref: 'r3', conditions: EMPTY })
 			},
-			never
+			noAnswer
 		);
 		vi.stubGlobal('fetch', api);
 		await knowConditions('r1', EMPTY);
@@ -63,7 +62,7 @@ describe('the conditions behind their references', () => {
 		await vi.waitFor(() => expect(api).toHaveBeenCalledTimes(1));
 		forgetConditions();
 		expect(conditionsOfRef('r1')).toBeUndefined();
-		answer({ ref: 'r2', conditions: EMPTY });
+		late.answer({ ref: 'r2', conditions: EMPTY });
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		// The answer was for the person before: it is not kept (and r2 is asked again).
 		expect(conditionsOfRef('r2')).toBeUndefined();

@@ -19,7 +19,15 @@ import type { MailItem } from '#lib/mail-log.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { type Reason, reasonText } from '#lib/reasons.ts';
 import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi, holdReads, noContent, problem, type Routes } from '#lib/testing/api.ts';
+import {
+	calls,
+	fakeApi,
+	holdReads,
+	noContent,
+	problem,
+	type Routes,
+	noAnswer
+} from '#lib/testing/api.ts';
 import { streamEvents } from '#lib/testing/events.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { choose } from '#lib/testing/select.ts';
@@ -464,7 +472,7 @@ describe.each(INTAKE)('the page of $name, which runs', (page) => {
 	});
 
 	it('has no tip while the summary is not there', async () => {
-		serve(page, { [`GET ${page.api}/c1/${page.items}/summary`]: () => new Promise(() => {}) });
+		serve(page, { [`GET ${page.api}/c1/${page.items}/summary`]: noAnswer });
 		render(Page);
 		expect(await screen.findByText(page.logTitle())).toBeTruthy();
 		expect(tip()).toBeNull();

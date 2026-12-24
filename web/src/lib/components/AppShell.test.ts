@@ -6,7 +6,7 @@ import { signIn } from '#lib/testing/session.ts';
 import { conditionsOfRef } from '#lib/filter-conditions.svelte.ts';
 import { knowConditions, knowRef } from '#lib/testing/refs.ts';
 import { refValue } from '#lib/fact-refs.svelte.ts';
-import { fakeApi } from '#lib/testing/api.ts';
+import { fakeApi, noAnswer } from '#lib/testing/api.ts';
 import { NO_FILTERS } from '#lib/filters.ts';
 import { inbox } from '#lib/inbox.svelte.ts';
 import { rememberedFilters, rememberFilters } from '#lib/listing.ts';
@@ -237,10 +237,7 @@ describe('AppShell', () => {
 	it('forgets what the page knows of the filters, the conditions and facts, on signing out', async () => {
 		phone.override(false);
 		signIn('user');
-		vi.stubGlobal(
-			'fetch',
-			fakeApi({}, () => new Promise<Response>(() => {}))
-		);
+		vi.stubGlobal('fetch', fakeApi({}, noAnswer));
 		await knowConditions('ref-1', { all: [], not: false });
 		await knowRef('iban', 'ref-2', 'DE89 3704 0044 0532 0130 00');
 		const logout = vi.spyOn(session, 'logout').mockResolvedValue();

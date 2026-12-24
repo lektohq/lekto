@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi } from '#lib/testing/api.ts';
+import { fakeApi, inTurn, noAnswer } from '#lib/testing/api.ts';
 import { fieldOf, lookupOf } from '#lib/testing/master-data.ts';
 import { logEntry } from '#lib/testing/pipeline.ts';
 import { signIn } from '#lib/testing/session.ts';
@@ -31,33 +31,31 @@ afterEach(() => session.clear());
 
 describe('ComputedField', () => {
 	it('shows nothing an earlier opening found until the next has its own', async () => {
-		let [previews, logs] = [0, 0];
 		// The first opening is answered, the next not yet.
-		const pending = () => new Promise<never>(() => {});
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
-				'POST /api/v1/templates/preview': () =>
-					previews++ === 0
-						? {
-								used: ['document_date'],
-								rendered: '2026-03-26',
-								read: '2026-03-26',
-								missing: null,
-								error: null,
-								values: { document_date: '12.03.2026' }
-							}
-						: pending(),
-				'GET /api/v1/documents/doc-1/log': () =>
-					logs++ > 0
-						? pending()
-						: [
-								logEntry('fields', 1, {
-									model_version: 'fields:template',
-									input: { cause: 'intake', changed: [] },
-									output: { values: { [`field:${DUE}`]: '2026-03-26' } }
-								})
-							]
+				'POST /api/v1/templates/preview': inTurn(
+					() => ({
+						used: ['document_date'],
+						rendered: '2026-03-26',
+						read: '2026-03-26',
+						missing: null,
+						error: null,
+						values: { document_date: '12.03.2026' }
+					}),
+					noAnswer
+				),
+				'GET /api/v1/documents/doc-1/log': inTurn(
+					() => [
+						logEntry('fields', 1, {
+							model_version: 'fields:template',
+							input: { cause: 'intake', changed: [] },
+							output: { values: { [`field:${DUE}`]: '2026-03-26' } }
+						})
+					],
+					noAnswer
+				)
 			})
 		);
 		render(ComputedField, {

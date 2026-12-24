@@ -15,7 +15,8 @@ import {
 	masterData,
 	noContent,
 	problem,
-	recording
+	recording,
+	held
 } from '#lib/testing/api.ts';
 import type { Role } from '#lib/roles.ts';
 import { settled } from '#lib/testing/time.ts';
@@ -411,9 +412,9 @@ describe('UserManage', () => {
 
 	it('keeps the account of the newest read when an earlier answer comes last', async () => {
 		const user = userEvent.setup();
-		const reads: ((found: unknown) => void)[] = [];
+		const reads = held();
 		serve({
-			'GET /api/v1/users/john': () => new Promise((resolve) => reads.push(resolve)),
+			'GET /api/v1/users/john': reads.route,
 			'DELETE /api/v1/users/john/totp': () => noContent(),
 			'DELETE /api/v1/users/john/oidc': () => ({ removed: 1 })
 		});
@@ -425,8 +426,8 @@ describe('UserManage', () => {
 			ondeleted: vi.fn()
 		});
 		const linked = { ...account, linked_accounts: [{ issuer: 'i' }] };
-		await vi.waitFor(() => expect(reads).toHaveLength(1));
-		reads[0]({ ...linked, totp_enabled: true });
+		await vi.waitFor(() => expect(reads.asked).toBe(1));
+		reads.answer({ ...linked, totp_enabled: true });
 		for (const [open, confirm] of [
 			[m.user_totp_remove(), m.user_totp_remove_do()],
 			[m.user_oidc_remove(), m.user_oidc_remove_do()]
@@ -436,9 +437,9 @@ describe('UserManage', () => {
 			await user.click(within(ask).getByRole('button', { name: confirm }));
 			await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
 		}
-		await vi.waitFor(() => expect(reads).toHaveLength(3));
-		reads[2](account);
-		reads[1](linked); // read before the link was removed
+		await vi.waitFor(() => expect(reads.asked).toBe(3));
+		reads.answer(account, 2);
+		reads.answer(linked, 1); // read before the link was removed
 		await settled();
 		expect(screen.queryByRole('button', { name: m.user_oidc_remove() })).toBeNull();
 	});

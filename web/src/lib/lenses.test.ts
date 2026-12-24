@@ -14,7 +14,7 @@ import { forgetRefs, refValue } from './fact-refs.svelte.ts';
 import { conditionsOfRef, forgetConditions } from './filter-conditions.svelte.ts';
 import { knowConditions } from '#lib/testing/refs.ts';
 import { factFilterLabel } from './facts.ts';
-import { fakeApi, problem } from '#lib/testing/api.ts';
+import { fakeApi, problem, noAnswer } from '#lib/testing/api.ts';
 import { lensOf } from '#lib/testing/documents.ts';
 
 const TODAY = new Date(2026, 9, 20); // 20 October 2026
@@ -157,10 +157,7 @@ describe('the facts of a lens', () => {
 
 describe('what lenses name by reference', () => {
 	it('is not kept for the next person when they come after signing out', async () => {
-		vi.stubGlobal(
-			'fetch',
-			fakeApi({}, () => new Promise<Response>(() => {}))
-		);
+		vi.stubGlobal('fetch', fakeApi({}, noAnswer));
 		const kept = lensOf({
 			filter: {
 				facts: [{ kind: 'iban', ref: 'late', value: 'DE89370400440532013000' }],
@@ -248,10 +245,7 @@ describe('the conditions and the status of a lens', () => {
 
 	it('waits for conditions the page does not know yet', async () => {
 		// The page asks the API about them; its answer is still to come.
-		vi.stubGlobal(
-			'fetch',
-			fakeApi({ 'GET /api/v1/documents/conditions/ref-unknown': () => new Promise(() => {}) })
-		);
+		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/documents/conditions/ref-unknown': noAnswer }));
 		const filters = { ...NO_FILTERS, conditions: 'ref-unknown' };
 		await knowConditions('ref-known', { all: [], not: false });
 		expect(lensReady({ ...NO_FILTERS, conditions: 'ref-known' })).toBe(true);

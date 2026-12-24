@@ -15,7 +15,9 @@ import {
 	problem,
 	recording,
 	type Sent,
-	ruleDates
+	ruleDates,
+	held,
+	inTurn
 } from '#lib/testing/api.ts';
 import { settled, fixedDate, FAR_EAST } from '#lib/testing/time.ts';
 import KeepingCard from './KeepingCard.svelte';
@@ -322,46 +324,31 @@ describe('KeepingCard', () => {
 	});
 
 	it('drops the late answer of an earlier read', async () => {
-		let release = () => {};
-		let asked = 0;
+		const late = held();
 		serve({
-			'GET /api/v1/documents/doc-1/retention': () => {
-				asked += 1;
-				if (asked > 1) return retention;
-				return new Promise((resolve) => {
-					release = () =>
-						resolve({ ...retention, retention: { ...retention.retention, until: '2030-12-31' } });
-				});
-			}
+			'GET /api/v1/documents/doc-1/retention': inTurn(late.route, () => retention)
 		});
 		const given = { document, lookup, editable: false, onchanged: vi.fn() };
 		const { rerender } = render(KeepingCard, given);
-		await vi.waitFor(() => expect(asked).toBe(1));
+		await vi.waitFor(() => expect(late.asked).toBe(1));
 		await rerender({ ...given, document: { ...document } });
 		expect(await screen.findByText(m.retention_sources())).toBeTruthy();
-		release();
+		late.answer({ ...retention, retention: { ...retention.retention, until: '2030-12-31' } });
 		await settled();
 		expect(screen.queryByText(formatDate('2030-12-31'))).toBeNull();
 	});
 
 	it('drops the late failure of an earlier read', async () => {
-		let fail = () => {};
-		let asked = 0;
+		const late = held();
 		serve({
-			'GET /api/v1/documents/doc-1/retention': () => {
-				asked += 1;
-				if (asked > 1) return retention;
-				return new Promise((resolve) => {
-					fail = () => resolve(problem(500));
-				});
-			}
+			'GET /api/v1/documents/doc-1/retention': inTurn(late.route, () => retention)
 		});
 		const given = { document, lookup, editable: false, onchanged: vi.fn() };
 		const { rerender } = render(KeepingCard, given);
-		await vi.waitFor(() => expect(asked).toBe(1));
+		await vi.waitFor(() => expect(late.asked).toBe(1));
 		await rerender({ ...given, document: { ...document } });
 		expect(await screen.findByText(m.retention_sources())).toBeTruthy();
-		fail();
+		late.answer(problem(500));
 		await settled();
 		expect(screen.queryByRole('alert')).toBeNull();
 		expect(screen.getByText(m.retention_sources())).toBeTruthy();

@@ -2,7 +2,15 @@ import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { events } from '#lib/events.svelte.ts';
-import { type Route, type Routes, calls, fakeApi, problem } from '#lib/testing/api.ts';
+import {
+	type Route,
+	type Routes,
+	calls,
+	fakeApi,
+	problem,
+	held,
+	inTurn
+} from '#lib/testing/api.ts';
 import type { components } from '#lib/api/schema.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { formatDate } from '#lib/i18n.ts';
@@ -97,20 +105,20 @@ describe('RelationsCard', () => {
 
 	it('keeps the newest read when the answer of an older one comes late', async () => {
 		const emit = streamEvents();
-		const slow: ((value: Relations) => void)[] = [];
-		let reads = 0;
-		serve(() => {
-			reads += 1;
-			// The first read answers at once, the second waits, the third answers at once.
-			if (reads === 2) return new Promise<Relations>((resolve) => slow.push(resolve));
-			return reads === 1 ? suggested : accepted;
-		});
+		const late = held();
+		serve(
+			inTurn(
+				() => suggested,
+				late.route,
+				() => accepted
+			)
+		);
 		render(RelationsCard, { props: { documentId: 'reminder', lookup: null } });
 		expect(await screen.findByText(m.relations_suggested())).toBeTruthy();
 		emit('document.updated', { document_id: 'reminder', fields: ['relations'] });
 		emit('document.updated', { document_id: 'reminder', fields: ['relations'] });
 		expect(await screen.findByText(m.relations_refers_to())).toBeTruthy();
-		slow[0](suggested);
+		late.answer(suggested);
 		await settled();
 		expect(screen.getByText(m.relations_refers_to())).toBeTruthy();
 		expect(screen.queryByText(m.relations_suggested())).toBeNull();
@@ -120,28 +128,22 @@ describe('RelationsCard', () => {
 		const user = userEvent.setup();
 		const emit = streamEvents();
 		const removed: Relations = { ...accepted, refers_to: [] };
-		let finish: (value: Relations) => void = () => {};
-		let reads = 0;
+		const accepting = held();
 		serve(
-			() => {
-				reads += 1;
-				return reads === 1 ? suggested : removed;
-			},
-			{
-				'POST /api/v1/documents/reminder/relations': () =>
-					new Promise<Relations>((resolve) => (finish = resolve))
-			}
+			inTurn(
+				() => suggested,
+				() => removed
+			),
+			{ 'POST /api/v1/documents/reminder/relations': accepting.route }
 		);
 		render(RelationsCard, { props: { documentId: 'reminder', lookup: null } });
 		await user.click(
 			await screen.findByRole('button', { name: m.relations_accept({ title: 'Rechnung 4711' }) })
 		);
-		await waitFor(() =>
-			expect(calls(fetchMock).some((call) => call.startsWith('POST'))).toBe(true)
-		);
+		await waitFor(() => expect(accepting.asked).toBe(1));
 		emit('document.updated', { document_id: 'reminder', fields: ['relations'] });
 		await waitFor(() => expect(screen.queryByText(m.relations_suggested())).toBeNull());
-		finish(accepted);
+		accepting.answer(accepted);
 		await settled();
 		expect(screen.queryByText(m.relations_refers_to())).toBeNull();
 	});
@@ -240,18 +242,18 @@ describe('RelationsCard', () => {
 	it.each([
 		['removed, after asking', accepted, m.relations_remove({ title: 'Rechnung 4711' })],
 		['rejected, at once', suggested, m.relations_reject({ title: 'Rechnung 4711' })]
-	])('goes on at the picker once a relation is %s', async (_, held, press) => {
+	])('goes on at the picker once a relation is %s', async (_, relations, press) => {
 		const user = userEvent.setup();
-		serve(() => held, {
+		serve(() => relations, {
 			'DELETE /api/v1/documents/reminder/relations/invoice': () => ({
-				...held,
+				...relations,
 				refers_to: [],
 				suggested: []
 			})
 		});
 		render(RelationsCard, { props: { documentId: 'reminder', lookup: null } });
 		await user.click(await screen.findByRole('button', { name: press }));
-		if (held === accepted) {
+		if (relations === accepted) {
 			await user.click(await screen.findByRole('button', { name: m.relations_remove_short() }));
 		}
 		expect(await screen.findByText(m.relations_none())).toBeTruthy();
@@ -264,17 +266,17 @@ describe('RelationsCard', () => {
 		['rejected, at once', suggested, m.relations_reject({ title: 'Rechnung 4711' })]
 	])(
 		'goes on at the picker, too, where the relation %s is gone already',
-		async (_, held, press) => {
+		async (_, relations, press) => {
 			const user = userEvent.setup();
 			let gone = false;
-			serve(() => (gone ? { ...held, refers_to: [], suggested: [] } : held), {
+			serve(() => (gone ? { ...relations, refers_to: [], suggested: [] } : relations), {
 				'DELETE /api/v1/documents/reminder/relations/invoice': () => problem(404)
 			});
 			render(RelationsCard, { props: { documentId: 'reminder', lookup: null } });
 			const button = await screen.findByRole('button', { name: press });
 			gone = true; // in another tab
 			await user.click(button);
-			if (held === accepted) {
+			if (relations === accepted) {
 				await user.click(await screen.findByRole('button', { name: m.relations_remove_short() }));
 			}
 			expect(await screen.findByText(m.relations_none())).toBeTruthy();
@@ -287,27 +289,29 @@ describe('RelationsCard', () => {
 		['remove', accepted, m.relations_remove({ title: 'Rechnung 4711' })],
 		['reject', suggested, m.relations_reject({ title: 'Rechnung 4711' })],
 		['accept', suggested, m.relations_accept({ title: 'Rechnung 4711' })]
-	])('goes back to the button to %s where the answer leaves the row', async (_, held, press) => {
-		const user = userEvent.setup();
-		let refuse: () => void = () => {};
-		const refused = () => new Promise<Response>((done) => (refuse = () => done(problem(503))));
-		serve(() => held, {
-			'POST /api/v1/documents/reminder/relations': refused,
-			'DELETE /api/v1/documents/reminder/relations/invoice': refused
-		});
-		render(RelationsCard, { props: { documentId: 'reminder', lookup: null } });
-		const button = await screen.findByRole<HTMLButtonElement>('button', { name: press });
-		await user.click(button);
-		if (held === accepted) {
-			await user.click(await screen.findByRole('button', { name: m.relations_remove_short() }));
+	])(
+		'goes back to the button to %s where the answer leaves the row',
+		async (_, relations, press) => {
+			const user = userEvent.setup();
+			const change = held();
+			serve(() => relations, {
+				'POST /api/v1/documents/reminder/relations': change.route,
+				'DELETE /api/v1/documents/reminder/relations/invoice': change.route
+			});
+			render(RelationsCard, { props: { documentId: 'reminder', lookup: null } });
+			const button = await screen.findByRole<HTMLButtonElement>('button', { name: press });
+			await user.click(button);
+			if (relations === accepted) {
+				await user.click(await screen.findByRole('button', { name: m.relations_remove_short() }));
+			}
+			await waitFor(() => expect(button.disabled).toBe(true));
+			button.blur(); // as a browser takes the focus from a disabled button
+			change.answer(problem(503));
+			await waitFor(() => expect(document.activeElement).toBe(button));
+			await settled();
+			expect(document.activeElement).toBe(button);
 		}
-		await waitFor(() => expect(button.disabled).toBe(true));
-		button.blur(); // as a browser takes the focus from a disabled button
-		refuse();
-		await waitFor(() => expect(document.activeElement).toBe(button));
-		await settled();
-		expect(document.activeElement).toBe(button);
-	});
+	);
 
 	it('goes on at the title where nothing can be added any more', async () => {
 		const user = userEvent.setup();
@@ -327,10 +331,9 @@ describe('RelationsCard', () => {
 
 	it('leaves the focus with someone who types elsewhere by the time of the answer', async () => {
 		const user = userEvent.setup();
-		let finish: () => void = () => {};
+		const accepting = held();
 		serve(() => suggested, {
-			'POST /api/v1/documents/reminder/relations': () =>
-				new Promise<Relations>((done) => (finish = () => done(accepted)))
+			'POST /api/v1/documents/reminder/relations': accepting.route
 		});
 		const field = document.body.appendChild(document.createElement('input'));
 		render(RelationsCard, { props: { documentId: 'reminder', lookup: null } });
@@ -339,7 +342,7 @@ describe('RelationsCard', () => {
 		);
 		await user.click(field);
 		await user.keyboard('Rech');
-		finish();
+		accepting.answer(accepted);
 		await screen.findByText(m.relations_refers_to());
 		await settled();
 		await user.keyboard('nung');
@@ -349,13 +352,12 @@ describe('RelationsCard', () => {
 
 	it('relates a document picked while another change runs, once that is done', async () => {
 		const user = userEvent.setup();
-		let finish: () => void = () => {};
+		const first = held();
 		const posted: unknown[] = [];
 		serve(() => suggested, {
 			'POST /api/v1/documents/reminder/relations': async (request) => {
 				posted.push(await request.clone().json());
-				if (posted.length === 1) await new Promise<void>((resolve) => (finish = resolve));
-				return accepted;
+				return posted.length === 1 ? first.route() : accepted;
 			},
 			'GET /api/v1/documents': () => ({
 				items: [documentOf({ id: 'later', title: 'Mahnung 2' })],
@@ -369,7 +371,7 @@ describe('RelationsCard', () => {
 		await waitFor(() => expect(posted).toHaveLength(1));
 		await user.click(screen.getByRole('button', { name: m.relations_add() }));
 		await user.click(await screen.findByText('Mahnung 2'));
-		finish();
+		first.answer(accepted);
 		await waitFor(() =>
 			expect(posted).toEqual([{ document_id: 'invoice' }, { document_id: 'later' }])
 		);

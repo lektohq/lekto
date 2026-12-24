@@ -9,7 +9,7 @@ import { formatPercent } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import Page from './ClassifierTab.svelte';
-import { fakeApi, problem, type Route, type Routes } from '#lib/testing/api.ts';
+import { fakeApi, problem, type Route, type Routes, held, inTurn } from '#lib/testing/api.ts';
 import { streamEvents } from '#lib/testing/events.ts';
 import { settled } from '#lib/testing/time.ts';
 
@@ -142,12 +142,13 @@ describe('the classifier tab', () => {
 
 	it('keeps the newest answer when an earlier one comes last', async () => {
 		const emit = streamEvents();
-		let first: (() => void) | null = null;
+		const newest = () => ({ ...trained, model: { ...trained.model, number: 3 } });
+		const late = held();
 		let asked = 0;
-		serve(async () => {
-			const mine = ++asked;
-			if (mine === 2) await new Promise<void>((resolve) => (first = resolve));
-			return mine === 2 ? trained : { ...trained, model: { ...trained.model, number: 3 } };
+		const turns = inTurn(newest, late.route, newest);
+		serve((request, url) => {
+			asked += 1;
+			return turns(request, url);
 		});
 		render(Page);
 		await screen.findByRole('heading', { name: m.classifier_model_title({ number: 3 }) });
@@ -155,7 +156,7 @@ describe('the classifier tab', () => {
 		await waitFor(() => expect(asked).toBe(2));
 		emit('classifier.trained', { number: 3 }); // and again: this one comes first
 		await waitFor(() => expect(asked).toBe(3));
-		first!();
+		late.answer(trained);
 		await settled();
 		expect(
 			screen.getByRole('heading', { name: m.classifier_model_title({ number: 3 }) })
@@ -266,23 +267,19 @@ describe('the choice of decisions', () => {
 
 	it('shows the rates of the choice, not those of a reload asked before it', async () => {
 		const emit = streamEvents();
-		let release: (() => void) | null = null;
-		let all = 0;
+		const reload = held();
+		const all = inTurn(() => rates(400), reload.route);
 		serve(undefined, {
-			'GET /api/v1/automation/signals': async (_request, url) => {
-				if (url.searchParams.get('via') === 'token') return rates(7);
-				all += 1;
-				if (all === 2) await new Promise<void>((resolve) => (release = resolve));
-				return rates(400);
-			}
+			'GET /api/v1/automation/signals': (request, url) =>
+				url.searchParams.get('via') === 'token' ? rates(7) : all(request, url)
 		});
 		render(Page);
 		await screen.findByText(counted(400));
 		emit('classifier.trained', { number: 2 }); // the tab loads again; its answer waits
-		await waitFor(() => expect(release).not.toBeNull());
+		await waitFor(() => expect(reload.asked).toBe(1));
 		await userEvent.click(screen.getByRole('button', { name: m.decided_by_token() }));
 		await screen.findByText(counted(7));
-		release!(); // the reload's answer, for all decisions, comes last
+		reload.answer(rates(400)); // the reload's answer, for all decisions, comes last
 		await settled();
 		expect(pressed(m.decided_by_token())).toBe('true');
 		expect(screen.getByText(counted(7))).toBeTruthy();

@@ -229,6 +229,29 @@ export function fakeApi(routes: Routes = {}, otherwise?: Route) {
 	});
 }
 
+/** A route that never answers: what asks it is still waiting when the test ends. */
+export const noAnswer: Route = () => new Promise(() => {});
+
+/** A route whose answers wait for the test, to let an earlier one come last: `answer` gives the
+ * request `nth` (0 the first) its own; `asked` counts the requests so far. */
+export function held() {
+	const waiting: ((answer: unknown) => void)[] = [];
+	return {
+		route: (): Promise<unknown> => new Promise((resolve) => waiting.push(resolve)),
+		answer: (answer?: unknown, nth = 0): void => waiting[nth](answer),
+		get asked(): number {
+			return waiting.length;
+		}
+	};
+}
+
+/** A route that answers each request with the next of `routes`, and every later one with the
+ * last. */
+export function inTurn(...routes: Route[]): Route {
+	let asked = 0;
+	return (request, url) => routes[Math.min(asked++, routes.length - 1)](request, url);
+}
+
 /** From now on `api` answers no GET, as while a list loads: what stands meanwhile stays. */
 export function holdReads(api: ReturnType<typeof fakeApi>): void {
 	const answer = api.getMockImplementation()!;
