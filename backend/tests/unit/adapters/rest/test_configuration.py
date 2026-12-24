@@ -4,6 +4,7 @@ from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
+from pydantic import TypeAdapter
 
 from lekto.adapters.inbound.rest import PREFIX
 from lekto.composition.configuration import configuration_view
@@ -80,25 +81,26 @@ async def test_a_worker_that_runs_the_rules_by_date_at_another_time_differs(api:
     shown = (await api.client.get(f"{PREFIX}/rules/dates", headers=auth(admin))).json()
     body = (await api.client.get(URL, headers=auth(admin))).json()
 
-    assert shown["time"] == "07:00"
+    own = builders.DEFAULT_SETTINGS.rule_date_time
+    assert shown["time"] == f"{own:%H:%M}"
     (row,) = [row for row in body["settings"] if row["name"] == "rule_date_time"]
     assert (row["role"], row["api"]["value"], row["worker"]["value"]) == (
         "both",
-        "07:00:00",
+        own.isoformat(),
         "05:00:00",
     )
     assert row["differs"]
 
 
 @pytest.mark.parametrize(
-    ("name", "value", "shown", "own"),
+    ("name", "value", "shown"),
     [
-        ("cleanup_retention", timedelta(days=3), "P3D", "P7D"),
-        ("webhook_timeout", timedelta(seconds=30), "PT30S", "PT10S"),
+        ("cleanup_retention", timedelta(days=3), "P3D"),
+        ("webhook_timeout", timedelta(seconds=30), "PT30S"),
     ],
 )
 async def test_a_worker_with_another_value_of_a_setting_both_read_differs(
-    api: Api, name: str, value: timedelta, shown: str, own: str
+    api: Api, name: str, value: timedelta, shown: str
 ) -> None:
     """The API reads them for the summaries of jobs and deliveries and for the test send of a
     webhook; the worker for the cleanup and the deliveries."""
@@ -111,6 +113,7 @@ async def test_a_worker_with_another_value_of_a_setting_both_read_differs(
     body = (await api.client.get(URL, headers=auth(admin))).json()
 
     (row,) = [row for row in body["settings"] if row["name"] == name]
+    own = TypeAdapter(timedelta).dump_python(getattr(builders.DEFAULT_SETTINGS, name), mode="json")
     assert (row["role"], row["api"]["value"], row["worker"]["value"]) == ("both", own, shown)
     assert row["differs"]
 

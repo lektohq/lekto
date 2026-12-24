@@ -1,7 +1,7 @@
 """The classifier's status (every user) and training on request (admins), 503 without a
 classifier."""
 
-from dataclasses import replace
+from dataclasses import asdict, replace
 
 from lekto.adapters.inbound.rest import PREFIX
 from lekto.core.domain.documents import DocumentChanges
@@ -18,25 +18,22 @@ async def test_status_and_training(api: Api) -> None:
     assert (await api.client.get(f"{PREFIX}/classifier", headers=auth(admin))).json() == (
         response.json()
     )
+    policy = builders.CLASSIFIER
     assert response.json() == {
         "model": None,
         "confirmed": 0,
         "since": 0,
-        "min_examples": 20,
-        "retrain_after": 25,
-        "thresholds": {
-            "contact": 0.65,
-            "document_type": 0.65,
-            "topic": 0.65,
-            "space": 0.8,
-            "tags": 0.8,
-        },
+        "min_examples": policy.min_examples,
+        "retrain_after": policy.retrain_after,
+        "thresholds": asdict(policy.thresholds),
     }
     train = f"{PREFIX}/classifier/train"
     assert (await api.client.post(train, headers=auth(user))).status_code == 403
     too_few = await api.client.post(train, headers=auth(admin))
     assert too_few.status_code == 409
-    assert too_few.json()["detail"] == "0 confirmed documents or decided spaces; training needs 20"
+    assert too_few.json()["detail"] == (
+        f"0 confirmed documents or decided spaces; training needs {policy.min_examples}"
+    )
 
 
 async def test_without_a_classifier_the_endpoints_answer_503(api: Api) -> None:

@@ -16,8 +16,14 @@ from lekto.adapters.inbound.rest.app import DOCS_PATH
 from lekto.adapters.inbound.rest.auth import CSRF_HEADER, READS_KEY
 from lekto.adapters.inbound.rest.version import API_VERSION
 from lekto.core.domain.errors import AuthenticationError
-from lekto.core.domain.identity import PASSWORD_MAX_LENGTH, TokenScope
+from lekto.core.domain.identity import (
+    KNOWN_DEVICE_LIFETIME,
+    PASSWORD_MAX_LENGTH,
+    RECOVERY_CODE_COUNT,
+    TokenScope,
+)
 from lekto.core.domain.rights import Actor
+from tests import builders
 from tests.api import auth, bearer
 from tests.builders import PASSWORD, SAMPLES
 from tests.unit.adapters.rest.support import Api, api_with
@@ -106,7 +112,8 @@ async def test_login_sets_a_secure_cookie(api: Api) -> None:
     assert body["user"]["id"] == str(user.id) and body["method"] == "password"
     cookie = response.headers["set-cookie"]
     assert cookie.startswith("__Host-lekto_session=")
-    for attribute in ("HttpOnly", "Secure", "SameSite=lax", "Path=/", "Max-Age=2592000"):
+    lasts = f"Max-Age={builders.SESSIONS.max_age.total_seconds():.0f}"
+    for attribute in ("HttpOnly", "Secure", "SameSite=lax", "Path=/", lasts):
         assert attribute.lower() in cookie.lower(), attribute
     assert "Domain" not in cookie
     token = cookie.split(";")[0].split("=", 1)[1]
@@ -174,7 +181,8 @@ async def test_a_known_browser_signs_in_while_guesses_block_the_account(api: Api
     first = await api.client.post(login, json={"username": "alice", "password": PASSWORD})
     [cookie] = [c for c in first.headers.get_list("set-cookie") if "lekto_device" in c]
     assert cookie.startswith("__Secure-lekto_device=")
-    for attribute in ("HttpOnly", "Secure", "SameSite=strict", f"Path={login}", "Max-Age=31536000"):
+    lasts = f"Max-Age={KNOWN_DEVICE_LIFETIME.total_seconds():.0f}"
+    for attribute in ("HttpOnly", "Secure", "SameSite=strict", f"Path={login}", lasts):
         assert attribute.lower() in cookie.lower(), attribute
     device = cookie.split(";")[0].split("=", 1)[1]
     async with api.new_client() as elsewhere:
@@ -237,7 +245,7 @@ async def test_signing_in_again_ends_the_former_session(api: Api) -> None:
 async def test_sessions_expire(api: Api) -> None:
     async with api.sign_in(await api.user()) as session:
         client = session.client
-        api.clock.advance(timedelta(days=1))
+        api.clock.advance(builders.SESSIONS.idle)
         assert (await client.get(f"{PREFIX}/auth/me")).status_code == 401
 
 
@@ -254,7 +262,7 @@ async def test_second_factor_over_http(api: Api) -> None:
         confirmed = await client.post(
             f"{PREFIX}/auth/totp/confirm", json={"code": code}, headers=session.headers
         )
-        assert len(confirmed.json()["recovery_codes"]) == 10
+        assert len(confirmed.json()["recovery_codes"]) == RECOVERY_CODE_COUNT
     login = {"username": "alice", "password": PASSWORD}
     response = await api.client.post(f"{PREFIX}/auth/login", json=login)
     assert response.status_code == 401
