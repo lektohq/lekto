@@ -3,12 +3,11 @@
 	import Copy from '@lucide/svelte/icons/copy';
 	import { tick, untrack, type Snippet } from 'svelte';
 	import { toast } from 'svelte-sonner';
-	import { api } from '#lib/api/client.ts';
-	import { unwrap } from '#lib/api/call.ts';
 	import { ApiError } from '#lib/api/problem.ts';
 	import { copyText } from '#lib/clipboard.ts';
 	import PaneHead from '#lib/components/document/PaneHead.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import { readText } from '#lib/document-text.ts';
 	import { describeError } from '#lib/errors.ts';
 	import { events, onNodesOf } from '#lib/events.svelte.ts';
 	import { latest } from '#lib/latest.ts';
@@ -56,27 +55,6 @@
 	let problem = $state<string | null>(null);
 	let loading = $state(true);
 
-	type Piece = { text: string; total_length: number; next_offset: number | null };
-
-	/** The text from the start, up to `most` characters, in pieces as large as the API gives
-	 * them; with the total length. */
-	async function readText(id: string, most: number): Promise<{ text: string; total: number }> {
-		let offset: number | null = 0;
-		let collected = '';
-		let length = 0;
-		while (offset !== null && collected.length < most) {
-			const piece: Piece = await unwrap(
-				api.GET('/api/v1/documents/{id}/text', {
-					params: { path: { id }, query: { offset } }
-				})
-			);
-			collected += piece.text;
-			length = piece.total_length;
-			offset = piece.next_offset;
-		}
-		return { text: collected, total: length };
-	}
-
 	// An answer overtaken by a later request (several events at once) must not replace the
 	// current text.
 	const begin = latest();
@@ -122,8 +100,8 @@
 	});
 
 	// The pages of the text: a form feed on a line of its own separates them.
-	const pages = $derived((text ?? '').split(/\n?\f\n?/));
 	const ranges = $derived(pageRanges(text ?? ''));
+	const pages = $derived(ranges.map(({ start, end }) => (text ?? '').slice(start, end)));
 	const marked = $derived.by(() => {
 		if (text === null) return [];
 		const whole = text;
