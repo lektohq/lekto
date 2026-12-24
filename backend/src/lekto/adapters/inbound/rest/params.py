@@ -1,15 +1,19 @@
 """Query parameters that routes share: the filter of documents (`GET /documents`,
 `POST /documents/search`), the switches to every user's documents and rules (`all_users`),
-document counts and the page of an intake channel's log; and how their descriptions say who may
-call them (`.knowledge/architecture/lekto-reasons-rest.md`)."""
+document counts, the page of an intake channel's log, the order of a list and the time zone;
+and how their descriptions say who may call them
+(`.knowledge/architecture/lekto-reasons-rest.md`)."""
 
 from dataclasses import replace
 from datetime import date
+from enum import StrEnum
 from typing import Annotated
 from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import Depends, Query
 from fastapi.exceptions import RequestValidationError
+from pydantic import AfterValidator
 
 from lekto.adapters.inbound.lanes import LANES, LaneFilter
 from lekto.adapters.inbound.limits import MAX_SELECTED
@@ -23,14 +27,15 @@ from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.filters import Without
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import ContactId, DocumentTypeId, FieldId, SpaceId, TagId, id_reference
-from lekto.core.domain.lenses import MAX_FILTER_FACTS, MAX_FILTER_VALUES, HiddenFilter
+from lekto.core.domain.lenses import MAX_FILTER_FACTS, MAX_FILTER_VALUES, HiddenFilter, LensSort
 from lekto.core.domain.periods import Period
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import TokenRight
 from lekto.core.ports.identity import RefCipher
-from lekto.core.ports.repository import PAGE_LIMIT, DocumentFilter
+from lekto.core.ports.repository import PAGE_LIMIT, DocumentFilter, DocumentOrder, SortKey
 
 ADMINS_ONLY = "Admins only."
+DOCUMENT_EDITORS = "Editors of the document's space and admins."
 
 
 def needs(right: TokenRight) -> str:
@@ -52,6 +57,8 @@ MAX_IDS = MAX_FILTER_VALUES
 """Ids of one kind a filter names at most: as many as a lens holds."""
 MAX_FACTS = MAX_FILTER_FACTS
 """Facts a filter names at most: as many as a lens holds."""
+MAX_ZONE = 64
+"""Characters of an IANA time zone name."""
 
 
 type Ids = Annotated[list[UUID] | None, Query(max_length=MAX_IDS)]
@@ -308,3 +315,52 @@ LogOffset = Annotated[int, Query(ge=0, le=MAX_POSITION)]
 """Where a page of an intake channel's log (mails, files) starts."""
 LogLimit = Annotated[int, Query(ge=1, le=PAGE_LIMIT)]
 """How many entries a page of an intake channel's log holds at most."""
+
+
+DocumentListSort = StrEnum(  # type: ignore[misc]
+    "DocumentListSort",
+    {sort.name: sort.value for sort in LensSort if sort is not LensSort.RELEVANCE},
+)
+DocumentListSort.__doc__ = (
+    "The keys of `DocumentSort`, and `field`: by the value of the field `sort_field_id`.\n"
+    "Only the list sorts by a field."
+)
+DocumentSort = StrEnum(  # type: ignore[misc]
+    "DocumentSort",
+    {
+        sort.name: sort.value
+        for sort in LensSort
+        if sort is not LensSort.RELEVANCE and not sort.by_field
+    },
+)
+DocumentSort.__doc__ = (
+    "A key to sort by, descending with a `-` before it. Documents without a date come last\n"
+    "either way."
+)
+# Both are a lens's sorts (`LensSort`) without `relevance`, the search's without `field` too:
+# a key the lenses gain reaches the list and the search.
+
+
+def order_of(sort: str, field: FieldId | None = None) -> DocumentOrder:
+    """A key of `DocumentListSort` or `DocumentSort` as an order; ValidationError unless
+    `field` is given exactly for `field` and `-field`."""
+    return DocumentOrder(SortKey(sort.lstrip("-")), ascending=not sort.startswith("-"), field=field)
+
+
+def _zone(name: str) -> str:
+    try:
+        ZoneInfo(name)
+    except ZoneInfoNotFoundError, ValueError:
+        raise ValueError(f"unknown time zone: {name!r:.80}") from None
+    return name
+
+
+Zone = Annotated[
+    str,
+    Query(
+        max_length=MAX_ZONE,
+        description="The IANA time zone the days and months are counted in.",
+        examples=["Europe/Berlin"],
+    ),
+    AfterValidator(_zone),
+]

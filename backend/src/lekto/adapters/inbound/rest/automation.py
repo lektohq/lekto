@@ -2,15 +2,14 @@
 (`.knowledge/architecture/lekto-reasons-rest.md`)."""
 
 from typing import Annotated, Literal
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Query
-from pydantic import AfterValidator
 
 from lekto.adapters.inbound.limits import in_words, listed
 from lekto.adapters.inbound.rest.auth import PROTECTED, CurrentUser, area
 from lekto.adapters.inbound.rest.context import Context
-from lekto.adapters.inbound.rest.params import ADMINS_ONLY
+from lekto.adapters.inbound.rest.params import ADMINS_ONLY, Zone
 from lekto.adapters.inbound.rest.problems import problem_responses
 from lekto.adapters.inbound.rest.schemas.automation import (
     AutomationOut,
@@ -25,8 +24,6 @@ from lekto.core.domain.rights import TokenRight
 from lekto.core.ports.repository import DecidedVia
 from lekto.core.services.automation import ALL_MONTHS, DEFAULT_CHANNELS, MAX_CASES, Period
 
-MAX_ZONE = 64
-"""Characters of an IANA time zone name."""
 SYSTEM_AREA = area(TokenRight.SYSTEM_READ, TokenRight.SYSTEM_WRITE)
 router = APIRouter(
     route_class=SYSTEM_AREA, prefix="/automation", tags=["automation"], dependencies=PROTECTED
@@ -42,25 +39,8 @@ SCOPE = (
 )
 
 
-def _zone(name: str) -> str:
-    try:
-        ZoneInfo(name)
-    except ZoneInfoNotFoundError, ValueError:
-        raise ValueError(f"unknown time zone: {name!r:.80}") from None
-    return name
-
-
 Channels = Annotated[
     list[Channel] | None, Query(alias="channel", description="Repeat for several.")
-]
-Zone = Annotated[
-    str,
-    Query(
-        max_length=MAX_ZONE,
-        description="The IANA time zone the months begin in.",
-        examples=["Europe/Berlin"],
-    ),
-    AfterValidator(_zone),
 ]
 
 

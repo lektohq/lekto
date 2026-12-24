@@ -12,7 +12,6 @@ import base64
 import os
 import tempfile
 from collections.abc import Awaitable, Callable, Mapping
-from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
 from uuid import UUID
@@ -43,7 +42,15 @@ from lekto.adapters.inbound.rest.cursors import (
     encode_inbox_cursor,
     encode_trash_cursor,
 )
-from lekto.adapters.inbound.rest.params import AllDocuments, AllInboxes, InInbox, Listed
+from lekto.adapters.inbound.rest.params import (
+    DOCUMENT_EDITORS,
+    AllDocuments,
+    AllInboxes,
+    DocumentListSort,
+    InInbox,
+    Listed,
+    order_of,
+)
 from lekto.adapters.inbound.rest.problems import problem_responses
 from lekto.adapters.inbound.rest.schemas.common import NoFields
 from lekto.adapters.inbound.rest.schemas.conditions import (
@@ -134,14 +141,13 @@ from lekto.core.domain.ids import (
 )
 from lekto.core.domain.imports import ImportedMetadata, ImportedReview
 from lekto.core.domain.inbox import DONE_PERIOD, InboxTab
-from lekto.core.domain.lenses import LensSort
 from lekto.core.domain.media_types import PDF
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.validation import to_utc
 from lekto.core.ports.pages import PAGE_MEDIA_TYPE
-from lekto.core.ports.repository import PAGE_LIMIT, PAGE_SIZE, DocumentOrder, SortKey
+from lekto.core.ports.repository import PAGE_LIMIT, PAGE_SIZE
 from lekto.core.services.documents import DocumentFile, DocumentView, FileInfo, MetadataChange
 from lekto.core.services.editing import AddedFile
 from lekto.core.services.rules.running import RuleRun
@@ -154,38 +160,6 @@ router = APIRouter(
 inbox = APIRouter(
     route_class=DOCUMENTS_AREA, prefix="/inbox", tags=["inbox"], dependencies=PROTECTED
 )
-
-EDITORS = "Editors of the document's space and admins"
-
-
-DocumentListSort = StrEnum(  # type: ignore[misc]
-    "DocumentListSort",
-    {sort.name: sort.value for sort in LensSort if sort is not LensSort.RELEVANCE},
-)
-DocumentListSort.__doc__ = (
-    "The keys of `DocumentSort`, and `field`: by the value of the field `sort_field_id`.\n"
-    "Only the list sorts by a field."
-)
-DocumentSort = StrEnum(  # type: ignore[misc]
-    "DocumentSort",
-    {
-        sort.name: sort.value
-        for sort in LensSort
-        if sort is not LensSort.RELEVANCE and not sort.by_field
-    },
-)
-DocumentSort.__doc__ = (
-    "A key to sort by, descending with a `-` before it. Documents without a date come last\n"
-    "either way."
-)
-# Both are a lens's sorts (`LensSort`) without `relevance`, the search's without `field` too:
-# a key the lenses gain reaches the list and the search.
-
-
-def order_of(sort: str, field: FieldId | None = None) -> DocumentOrder:
-    """A key of `DocumentListSort` or `DocumentSort` as an order; ValidationError unless
-    `field` is given exactly for `field` and `-field`."""
-    return DocumentOrder(SortKey(sort.lstrip("-")), ascending=not sort.startswith("-"), field=field)
 
 
 _UPLOAD_BODY = upload_body(
@@ -276,7 +250,8 @@ _VERSION_BODY = upload_body("PDF, JPEG, PNG or TIFF; recognised by content.", No
     status_code=202,
     summary="Replace a document's file with a new version",
     description=(
-        EDITORS + ". The file becomes the next version of the document's original; the earlier "
+        DOCUMENT_EDITORS
+        + " The file becomes the next version of the document's original; the earlier "
         "ones stay (`GET /documents/{id}/files`). Processing runs again from OCR: what a person "
         "confirmed stays, what the new version reads differently is suggested, and the "
         "document waits in the inbox for a review. 409 for a file in Lekto already (any "
@@ -308,7 +283,7 @@ _PREVIEW_BODY = upload_body("PDF, JPEG, PNG or TIFF; recognised by content.", No
     "/{id}/edit/pages",
     summary="Show the pages of a file to add to an edit",
     description=(
-        EDITORS + ", before they add a file to an edit of the document's pages (`POST "
+        DOCUMENT_EDITORS + " Before they add a file to an edit of the document's pages (`POST "
         "/documents/{id}/edit`): its pages as images, as large as a document's page images "
         "(`GET /documents/{id}/pages/{number}`). Nothing is stored. 415 for a file "
         "that is no PDF or image; 422 for an empty one, one whose pages cannot be read, or "
@@ -356,7 +331,8 @@ _EDIT_BODY = form_body(
     status_code=202,
     summary="Edit a document's pages",
     description=(
-        EDITORS + ". Puts parts together from the pages of the document's original and of the "
+        DOCUMENT_EDITORS
+        + " Puts parts together from the pages of the document's original and of the "
         "files sent along: turned, in another order, without some, split into several. The "
         "part that `replaces` the document becomes its next version (as `POST "
         "/documents/{id}/versions`); every other part becomes a new document in its space, "
@@ -746,7 +722,7 @@ Confirm = Annotated[
     "/{id}",
     summary="Change a document's metadata",
     description=(
-        "Editors of the document's space and admins. Referenced contact, type, tags and "
+        DOCUMENT_EDITORS + " Referenced contact, type, tags and "
         "fields must exist; field values must fit their type and apply to the document type. "
         "On a filed document, the change sets off the rules of its space and the global ones "
         "with trigger `change` that hold after it and did not before; fields set in the "
@@ -838,7 +814,7 @@ async def move_document(
     status_code=204,
     summary="Delete a document",
     description=(
-        "Editors of the document's space and admins. The document goes to the trash: read "
+        DOCUMENT_EDITORS + " The document goes to the trash: read "
         "only there, out of lists, searches, counts, the inbox and rules, until it is "
         "restored (`POST /documents/{id}/restore`) or its time is up (`LEKTO_TRASH_DAYS`); "
         "then Lekto deletes it for good. One in the trash already: 409 `in_trash`."
@@ -864,7 +840,7 @@ Replacing = Annotated[
     "/{id}/restore",
     summary="Restore a document from the trash",
     description=(
-        EDITORS + ". The document is back as it was when it went to the trash; processing "
+        DOCUMENT_EDITORS + " The document is back as it was when it went to the trash; processing "
         "that ran then starts again. One merged into another takes its versions back with "
         "their old numbers (where the other was merged on, from the document that holds them "
         "now), which takes editing that one too; the other keeps its pages and current "
@@ -893,7 +869,8 @@ async def restore_document(
     status_code=202,
     summary="Take in a document whose file lies in the trash",
     description=(
-        EDITORS + ". A document that came in red because its file lies in the trash (receive "
+        DOCUMENT_EDITORS
+        + " A document that came in red because its file lies in the trash (receive "
         "failed with `file_in_trash`) is processed from the nodes after receiving; the one in "
         "the trash stays there. Any other document: 409 `no_trashed_twin`."
     ),
@@ -909,7 +886,8 @@ async def accept_document(id: UUID, user: CurrentUser, context: Context) -> Docu
     status_code=204,
     summary="Discard a document whose file lies in the trash",
     description=(
-        EDITORS + ". A document that came in red because its file lies in the trash (receive "
+        DOCUMENT_EDITORS
+        + " A document that came in red because its file lies in the trash (receive "
         "failed with `file_in_trash`) is deleted for good, without the trash: the file lies "
         "there already. Any other document: 409 `no_trashed_twin`."
     ),
@@ -1097,7 +1075,7 @@ async def document_structure(id: UUID, user: CurrentUser, context: Context) -> R
     "/{id}/exchanges/{node}",
     summary="What a node sent to the language model",
     description=(
-        EDITORS + ", as the log. The messages, the answer and the usage report of "
+        DOCUMENT_EDITORS + " As the log. The messages, the answer and the usage report of "
         "every call of `node` to the language model, per processing run, oldest first; empty "
         "if it never asked one (also for runs from before the messages were kept). For `ocr`, "
         "the vision language model's calls, one per page; the page image stands in the "
@@ -1116,7 +1094,7 @@ async def model_exchanges(
 @router.get(
     "/{id}/log",
     summary="Processing log of a document",
-    description=EDITORS + ". Every execution of every node, oldest first.",
+    description=DOCUMENT_EDITORS + " Every execution of every node, oldest first.",
     response_model=list[LogEntry],
     responses=problem_responses(401, 403, 404, 422),
 )
@@ -1131,7 +1109,7 @@ async def processing_log(id: UUID, user: CurrentUser, context: Context) -> list[
     "/{id}/retry",
     status_code=202,
     summary="Repeat the failed node",
-    description=EDITORS + ". Processing continues with the following nodes.",
+    description=DOCUMENT_EDITORS + " Processing continues with the following nodes.",
     response_model=DocumentDetails,
     responses=problem_responses(401, 403, 404, 409, 422),
 )
@@ -1144,7 +1122,7 @@ async def retry(id: UUID, user: CurrentUser, context: Context) -> DocumentDetail
     status_code=202,
     summary="Read the document with the vision language model",
     description=(
-        EDITORS + ". Sends every page as an image to the vision language model "
+        DOCUMENT_EDITORS + " Sends every page as an image to the vision language model "
         "(`LEKTO_VISION_*`, named in `GET /pipeline`) and processes the document again from "
         "`ocr`: the model's text becomes the archive's text layer and is checked like any "
         "other OCR. Every page, also one with text of its own, is read only when a person asks "
@@ -1208,7 +1186,7 @@ async def document_place(
     "/{id}/facts/decisions",
     summary="Decide about a fact of a document",
     description=(
-        "Editors of the document's space and admins add a fact, correct its value or role, "
+        DOCUMENT_EDITORS + " They add a fact, correct its value or role, "
         "reject it or withdraw a decision; a person's kinds of facts only admins. A decision "
         "outlasts a new processing. The first decision about a document's facts counts as a "
         "verdict on them. Answers the facts as `GET /documents/{id}/facts`. 404 for a fact the "
@@ -1249,7 +1227,7 @@ async def document_files(id: UUID, user: CurrentUser, context: Context) -> Docum
     "/{id}/reading",
     summary="How the text of a document was read",
     description=(
-        EDITORS + ", as the log. Whether the archive's text is the vision language "
+        DOCUMENT_EDITORS + " As the log. Whether the archive's text is the vision language "
         "model's, the words and unsure words of each page its latest OCR recognised, and "
         "whether reading it with the model is advised."
     ),
@@ -1265,7 +1243,7 @@ async def reading(id: UUID, user: CurrentUser, context: Context) -> ReadingOut:
     status_code=202,
     summary="Process again from a node",
     description=(
-        EDITORS + ". Discards the results from `from_node` on, e.g. after a model "
+        DOCUMENT_EDITORS + " Discards the results from `from_node` on, e.g. after a model "
         "change. Not while processing runs, not past a failed node, and not from `file` while "
         "uncertain fields wait for confirmation. From `ocr`, the vision language model reads "
         "pages by itself where `LEKTO_VISION_READ` says so (`read` in `GET /pipeline`), a "
@@ -1322,7 +1300,7 @@ async def mark_unseen(id: UUID, user: CurrentUser, context: Context) -> None:
     "/{id}/review",
     summary="What the model proposed for a document",
     description=(
-        EDITORS + ". The open nodes and fields, and the latest classification and "
+        DOCUMENT_EDITORS + " The open nodes and fields, and the latest classification and "
         "field extraction by the model: each field as proposed, checked and applied."
     ),
     response_model=ReviewOut,
@@ -1340,7 +1318,7 @@ async def review(id: UUID, user: CurrentUser, context: Context) -> ReviewOut:
     status_code=202,
     summary="Confirm a document from the inbox",
     description=(
-        "Editors of the document's space and admins, for yellow and red documents that are "
+        DOCUMENT_EDITORS + " For yellow and red documents that are "
         "not being processed, and for green ones under a review rules asked for (`reviews`): "
         "such a one is confirmed as it is, without `changes` or `space_id` (422 otherwise); "
         "the review ends and nothing runs again. `space_id` moves the document as "

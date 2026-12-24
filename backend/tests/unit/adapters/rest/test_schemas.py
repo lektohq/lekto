@@ -9,7 +9,7 @@ from typing import get_args
 
 import pytest
 
-from lekto.adapters.inbound.rest.documents import DocumentListSort, DocumentSort, order_of
+from lekto.adapters.inbound.rest.params import DocumentListSort, DocumentSort, order_of
 from lekto.adapters.inbound.rest.schemas.documents import ReprocessNode
 from lekto.adapters.inbound.rest.schemas.inbox import ResumeNode, Signal
 from lekto.adapters.inbound.rest.schemas.lenses import LensFilterBody, LensFilterOut

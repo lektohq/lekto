@@ -7,8 +7,14 @@ from fastapi import APIRouter, Query, Response
 
 from lekto.adapters.inbound.rest.auth import PROTECTED, READS, CurrentUser, area, right
 from lekto.adapters.inbound.rest.context import Context, Indexing, Search
-from lekto.adapters.inbound.rest.documents import DocumentSort, order_of
-from lekto.adapters.inbound.rest.params import AllDocuments, Filter, InInbox, needs
+from lekto.adapters.inbound.rest.params import (
+    AllDocuments,
+    DocumentSort,
+    Filter,
+    InInbox,
+    needs,
+    order_of,
+)
 from lekto.adapters.inbound.rest.problems import problem_responses
 from lekto.adapters.inbound.rest.schemas.documents import ListedDocument
 from lekto.adapters.inbound.rest.schemas.search import (
