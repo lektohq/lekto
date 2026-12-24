@@ -67,8 +67,7 @@ async def test_a_green_document_reaches_the_receiver_signed_after_a_failed_try()
             event_types=["document.lane_changed"],
         )
         worker = Worker(
-            pipeline=services.pipeline,
-            maintenance=services.maintenance,
+            jobs=[services.maintenance, services.pipeline],
             event_bus=container.event_bus,
             unit_of_work=container.unit_of_work,
             clock=container.clock,

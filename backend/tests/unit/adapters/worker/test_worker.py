@@ -3,7 +3,7 @@
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import fields, replace
 from datetime import UTC, date, datetime, timedelta
@@ -12,13 +12,13 @@ from typing import Any
 import pytest
 
 from lekto.adapters.inbound.services import Services
-from lekto.adapters.inbound.worker import Worker
+from lekto.adapters.inbound.worker import RunsJobs, Worker
 from lekto.adapters.outbound.memory import MemoryEventBus, MemorySearchIndex
 from lekto.adapters.outbound.memory.clock import ManualClock
 from lekto.adapters.outbound.memory.unit_of_work import MemoryJobQueue
 from lekto.composition.container import Container, build_memory_container
 from lekto.composition.container import build_services as build_all_services
-from lekto.composition.worker import build_worker
+from lekto.composition.worker import build_worker, jobs_of
 from lekto.core.domain.date_trigger import DateRun
 from lekto.core.domain.documents import Document
 from lekto.core.domain.events import DocumentReceived, DomainEvent, LaneChanged
@@ -50,12 +50,14 @@ def worker(
     shutdown_timeout: timedelta = timedelta(seconds=5),
     concurrency: int = 2,
     poll_interval: timedelta = FAST,
-    **extra: Any,
+    also: Sequence[RunsJobs | None] = (),
 ) -> Worker:
-    """A worker that polls often; `extra` are further arguments (`indexing`, `master_data`)."""
+    """A worker that polls often, on the cleanup, the pipeline and the services in `also`, in the
+    order of the composition."""
+    running = (services.maintenance, services.pipeline, *also)
     return Worker(
-        pipeline=services.pipeline,
-        maintenance=services.maintenance,
+        jobs=[service for service in jobs_of(services) if any(service is one for one in running)],
+        webhooks=None,
         event_bus=container.event_bus,
         unit_of_work=container.unit_of_work,
         clock=container.clock,
@@ -65,7 +67,6 @@ def worker(
         dispatch_interval=FAST,
         shutdown_timeout=shutdown_timeout,
         webhook_concurrency=DEFAULT_SETTINGS.webhook_concurrency,
-        **extra,
     )
 
 
@@ -148,7 +149,7 @@ async def test_documents_reach_the_search_index() -> None:
     assert isinstance(index, MemorySearchIndex) and services.indexing is not None
     container.event_bus.subscribe(SUBSCRIBER, services.indexing.on_event)
     user = await owner(container)
-    async with running(worker(container, services, indexing=services.indexing)):
+    async with running(worker(container, services, also=[services.indexing])):
         document = await services.pipeline.receive(
             Actor(user.id), incoming((SAMPLES / "scan.pdf").read_bytes()), filename="invoice.pdf"
         )
@@ -181,7 +182,7 @@ async def test_the_pipeline_goes_before_the_index(monkeypatch: pytest.MonkeyPatc
     calls: list[str] = []
     monkeypatch.setattr(services.pipeline, "run_next_job", counted(calls, "pipeline", 3))
     monkeypatch.setattr(services.indexing, "run_next_job", counted(calls, "index", 3))
-    async with running(worker(container, services, indexing=services.indexing)):
+    async with running(worker(container, services, also=[services.indexing])):
         await until(lambda: len(calls) == 6)
     assert calls == ["pipeline"] * 3 + ["index"] * 3
 
@@ -200,9 +201,7 @@ async def test_rule_applications_and_bulk_changes_go_before_the_index(
     service = worker(
         container,
         services,
-        indexing=services.indexing,
-        rules=services.rule_applications,
-        bulk=services.bulk,
+        also=[services.indexing, services.rule_applications, services.bulk],
     )
     async with running(service):
         await until(lambda: len(calls) == 9)
@@ -223,7 +222,7 @@ async def test_a_moved_tag_is_normalised_at_its_documents() -> None:
         document.tag_ids = {insurance.id, health.id}
         await uow.documents.add(document)
         await uow.commit()
-    async with running(worker(container, services, master_data=master)):
+    async with running(worker(container, services, also=[master])):
         await master.change_tag(Actor(admin.id), health.id, parent_id=insurance.id)
 
         async def moved() -> bool:

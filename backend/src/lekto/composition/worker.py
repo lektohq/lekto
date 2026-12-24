@@ -8,7 +8,7 @@ import logging
 import signal
 
 from lekto.adapters.inbound.services import Services
-from lekto.adapters.inbound.worker import Worker
+from lekto.adapters.inbound.worker import RunsJobs, Worker
 from lekto.composition.container import Container, opened
 from lekto.composition.settings import Settings
 from lekto.core.services.indexing import SUBSCRIBER
@@ -58,8 +58,8 @@ def build_worker(container: Container, settings: Settings, services: Services) -
     container.event_bus.subscribe(TEMPLATE_FIELDS_SUBSCRIBER, services.template_fields.on_event)
     container.event_bus.subscribe(RETENTION_SUBSCRIBER, services.retention.on_event)
     return Worker(
-        pipeline=services.pipeline,
-        maintenance=services.maintenance,
+        jobs=jobs_of(services),
+        webhooks=services.webhook_delivery,
         event_bus=container.event_bus,
         unit_of_work=container.unit_of_work,
         clock=container.clock,
@@ -68,21 +68,33 @@ def build_worker(container: Container, settings: Settings, services: Services) -
         poll_interval=settings.worker_poll_interval,
         dispatch_interval=settings.event_poll_interval,
         shutdown_timeout=settings.worker_shutdown_timeout,
-        indexing=services.indexing,
-        rules=services.rule_applications,
-        dates=services.dates,
-        bulk=services.bulk,
-        webhooks=services.webhook_delivery,
-        tasks=services.tasks,
         webhook_concurrency=settings.webhook_concurrency,
-        classifier=services.classifier,
-        logos=services.logos,
-        master_data=services.master_data,
-        proposals=services.proposals,
-        mail=services.mail_intake,
-        folders=services.folder_intake,
-        updates=services.updates,
-        push=services.push,
-        template_fields=services.template_fields,
-        retention=services.retention,
     )
+
+
+def jobs_of(services: Services) -> tuple[RunsJobs, ...]:
+    """The services that run jobs, in the order a free loop of the worker asks them: the
+    cleanup first, a mailbox's fetch and a folder's run before the pipeline, the pipeline, the
+    template fields and the retention dates, rule applications and changes of many documents
+    before the index (the daily run of the dates with the rule applications), training late, the
+    look for a newer Lekto last. The webhooks have loops of their own."""
+    wanted: tuple[RunsJobs | None, ...] = (
+        services.maintenance,
+        services.tasks,
+        services.mail_intake,
+        services.folder_intake,
+        services.push,
+        services.pipeline,
+        services.template_fields,
+        services.retention,
+        services.dates,
+        services.rule_applications,
+        services.bulk,
+        services.indexing,
+        services.master_data,
+        services.proposals,
+        services.logos,
+        services.classifier,
+        services.updates,
+    )
+    return tuple(service for service in wanted if service is not None)
