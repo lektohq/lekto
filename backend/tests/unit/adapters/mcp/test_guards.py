@@ -12,7 +12,7 @@ from typing import Any
 
 from mcp_types import CallToolResult
 
-from lekto.adapters.inbound.mcp.registry import Visibility
+from lekto.adapters.inbound.mcp.registry import DOMAINS, VERBS, Visibility, split_name
 from lekto.adapters.inbound.mcp.server import build_server
 from tests.unit.adapters.mcp.support import call, error, listed_tools
 from tests.unit.adapters.rest.support import Api, Scene
@@ -45,6 +45,9 @@ async def test_every_tool_of_the_server_has_its_spec() -> None:
     added = {tool.name for tool in await server.list_tools()}
     assert len(added) > 20, sorted(added)
     assert added == set(visibility._specs)
+    named = [parts for name in added if (parts := split_name(name)) is not None]
+    assert {domain for domain, _ in named} == set(DOMAINS)
+    assert {verb for _, verb in named} == set(VERBS)
 
 
 async def test_a_call_of_a_tool_without_its_spec_is_unknown(api: Api, scene: Scene) -> None:

@@ -56,12 +56,10 @@ DOMAINS = (
 VERBS = (
     "search",
     "list",
-    "facets",
     "get",
     "text",
     "page",
     "log",
-    "dry_run",
     "update",
     "retry",
     "confirm",

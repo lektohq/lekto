@@ -13,7 +13,7 @@ from tests import builders
     ("name", "parts"),
     [
         ("documents_search", ("documents", "search")),
-        ("documents_dry_run", ("documents", "dry_run")),
+        ("documents_mark_seen", ("documents", "mark_seen")),
         ("document_types_list", ("document_types", "list")),
         ("inbox_mark_seen", ("inbox", "mark_seen")),
     ],
