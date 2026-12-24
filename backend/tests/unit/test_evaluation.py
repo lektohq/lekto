@@ -3,9 +3,11 @@ wrong answer.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
+import copy
 import json
 import shutil
 from dataclasses import replace
+from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
@@ -30,11 +32,13 @@ from lekto.composition.evaluation import (
     run_evaluation,
 )
 from lekto.composition.settings import Settings
+from lekto.core.domain.classification import DOCUMENT_DATE, TAGS, FieldCheck, field_key
 from lekto.core.domain.fields import FieldDefinition, FieldType
 from lekto.core.domain.identifiers import IdentifierKind, IdentifierSource
-from lekto.core.domain.json_value import JsonObject
+from lekto.core.domain.ids import FieldId, TagId, new_id
+from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.labels import LabelOutcome
-from lekto.core.domain.pipeline import Lane
+from lekto.core.domain.pipeline import Lane, Outcome
 from lekto.core.domain.relations import Relation, RelationOrigin, RelationState
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.text import Shortened
@@ -503,3 +507,36 @@ async def test_each_document_of_the_corpus_is_named_in_the_relations() -> None:
         ("corpus:strom-2025", "set"),
         ("corpus:strom-2026", "suggested"),
     }
+
+
+def test_a_change_no_check_backs_is_a_violation() -> None:
+    """Whatever processing changed needs a passed check with that value: a field it took away as
+    well."""
+    from lekto.adapters.inbound.evaluation.runner import _violations
+
+    space = builders.space(builders.user())
+    before = builders.document(builders.user(), space)
+    field, tags = FieldId(new_id()), {TagId(new_id()), TagId(new_id())}
+    before.fields = {field: "x"}
+    after = copy.deepcopy(before)
+    after.fields = {}
+    after.tag_ids = tags
+    after.document_date = date(2026, 3, 31)
+
+    def check(name: str, value: JsonValue) -> FieldCheck:
+        return FieldCheck(field=name, outcome=Outcome.OK, confidence=1.0, value=value)
+
+    backed = {
+        TAGS: check(TAGS, [str(tag) for tag in sorted(tags, key=str, reverse=True)]),
+        DOCUMENT_DATE: check(DOCUMENT_DATE, "2026-03-31"),
+        field_key(field): check(field_key(field), None),
+    }
+    assert _violations(before, after, backed) == ()
+    assert _violations(before, after, {**backed, TAGS: check(TAGS, [])}) == (
+        "tags changed without a passed check",
+    )
+    assert _violations(before, after, {}) == (
+        "tags changed without a passed check",
+        "document date changed without a passed check",
+        f"field {field} changed without a passed check",
+    )

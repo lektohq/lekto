@@ -22,6 +22,8 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
+from typing import cast
+from uuid import UUID
 
 from lekto.adapters.inbound.evaluation.cases import (
     Case,
@@ -35,18 +37,25 @@ from lekto.adapters.inbound.evaluation.cases import (
 )
 from lekto.core.domain import media_types
 from lekto.core.domain.classification import (
+    CHANGE_FIELDS,
     CONTACT,
     DOCUMENT_DATE,
     DOCUMENT_TYPE,
+    SPACE,
     TAGS,
-    TITLE,
     TOPIC,
     CheckField,
     FieldCheck,
+    field_id_of,
     field_key,
 )
 from lekto.core.domain.document_facts import FactState
-from lekto.core.domain.documents import Channel, Document, DocumentChanges
+from lekto.core.domain.documents import (
+    Channel,
+    Document,
+    DocumentChanges,
+    changed_fields,
+)
 from lekto.core.domain.fields import FieldDefinition, field_from_json, field_to_json
 from lekto.core.domain.identifiers import Identifier, IdentifierKind
 from lekto.core.domain.ids import (
@@ -608,40 +617,35 @@ def _violations(
         if getattr(before, name) != getattr(after, name):
             problems.append(f"{name} changed")
 
-    def backed(field: str, value: JsonValue) -> bool:
-        check = checks.get(field)
-        return check is not None and check.ok and check.value == value
-
-    if after.title != before.title and not backed(TITLE, after.title):
-        problems.append("title changed without a passed check")
-    if after.contact_id != before.contact_id and not backed(
-        CONTACT, None if after.contact_id is None else str(after.contact_id)
-    ):
-        problems.append("contact changed without a passed check")
-    if after.document_type_id != before.document_type_id and not backed(
-        DOCUMENT_TYPE, None if after.document_type_id is None else str(after.document_type_id)
-    ):
-        problems.append("document type changed without a passed check")
-    if after.topic_id != before.topic_id and not backed(
-        TOPIC, None if after.topic_id is None else str(after.topic_id)
-    ):
-        problems.append("topic changed without a passed check")
-    if after.tag_ids != before.tag_ids:
-        check = checks.get(TAGS)
-        if (
-            check is None
-            or not check.ok
-            or set(_strings(check.value)) != {str(tag) for tag in after.tag_ids}
+    for name in changed_fields(before, after):
+        check = checks.get(name)
+        if name != SPACE and (
+            check is None or not check.ok or _unordered(check.value) != _stored(after, name)
         ):
-            problems.append("tags changed without a passed check")
-    if after.document_date != before.document_date and not backed(
-        DOCUMENT_DATE, None if after.document_date is None else after.document_date.isoformat()
-    ):
-        problems.append("document date changed without a passed check")
-    for id, value in after.fields.items():
-        if before.fields.get(id) != value and not backed(field_key(id), field_to_json(value)):
-            problems.append(f"field {id} changed without a passed check")
+            label = name.replace(":", " ").replace("_", " ")
+            problems.append(f"{label} changed without a passed check")
     return tuple(problems)
+
+
+def _stored(document: Document, name: str) -> JsonValue:
+    """What `document` holds of the field a check is named after, as a check gives it."""
+    if (field := field_id_of(name)) is not None:
+        value = document.fields.get(field)
+        return None if value is None else field_to_json(value)
+    match getattr(document, CHANGE_FIELDS[name]):
+        case date() as day:
+            return day.isoformat()
+        case UUID() as id:
+            return str(id)
+        case frozenset() | set() | tuple() as ids:
+            return _unordered([str(id) for id in ids])
+        case value:
+            return cast(JsonValue, value)
+
+
+def _unordered(value: JsonValue) -> JsonValue:
+    """A list by its items: the order of tags tells nothing."""
+    return sorted(value, key=str) if isinstance(value, list) else value
 
 
 def _strings(value: JsonValue) -> list[str]:
