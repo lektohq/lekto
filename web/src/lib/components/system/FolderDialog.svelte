@@ -31,6 +31,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { session } from '#lib/session.svelte.ts';
 	import ChannelSchedule from './ChannelSchedule.svelte';
+	import { TONE_TEXT } from '#lib/tones.ts';
 
 	// The dialog of an intake folder in two parts, as a mailbox's:
 	// "Ordner": its name, its path in the container, what becomes of a taken file (deleted, or
@@ -224,7 +225,7 @@
 				{#each dialog.found as item (item.role)}
 					<span>
 						<span class="font-mono">{item.path}</span>:
-						<span class={checkFine(item) ? 'text-lane-green-foreground' : 'text-destructive'}>
+						<span class={checkFine(item) ? TONE_TEXT.green : 'text-destructive'}>
 							{checkText(item)}
 						</span>
 					</span>

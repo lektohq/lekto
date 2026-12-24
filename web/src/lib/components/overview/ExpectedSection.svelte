@@ -17,6 +17,7 @@
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
 	import Loading from '#lib/components/Loading.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import { TONE_TEXT } from '#lib/tones.ts';
 
 	type Expected = components['schemas']['ExpectedOut'];
 	type State = Expected['state'];
@@ -144,11 +145,7 @@
 								</span>
 							</div>
 							<div class="flex flex-col items-end gap-0.5 text-right">
-								<span
-									class="text-sm font-semibold {item.state === 'overdue'
-										? 'text-lane-red-foreground'
-										: ''}"
-								>
+								<span class="text-sm font-semibold {item.state === 'overdue' ? TONE_TEXT.red : ''}">
 									{item.state === 'ended'
 										? m.expected_was({ date: formatDate(item.next_date) })
 										: m.expected_next({ date: formatDate(item.next_date) })}

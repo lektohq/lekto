@@ -6,7 +6,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { SIGNAL_NODES } from '#lib/signals.ts';
 	import type { CellKind, MatrixRow } from '#lib/signal-matrix.ts';
-	import { TONE_DOT } from '#lib/tones.ts';
+	import { TONE_DOT, TONE_TEXT } from '#lib/tones.ts';
 	import { cn } from '#lib/utils.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
@@ -100,14 +100,14 @@
 						<span class="flex min-w-0 items-start gap-2.5">
 							{#if row.open}
 								<TriangleAlert
-									class="mt-0.5 size-4 shrink-0 text-lane-yellow-foreground"
+									class="mt-0.5 size-4 shrink-0 {TONE_TEXT.yellow}"
 									role="img"
 									aria-label={m.matrix_open()}
 									strokeWidth={2.2}
 								/>
 							{:else}
 								<CircleCheck
-									class="mt-0.5 size-4 shrink-0 text-lane-green-foreground"
+									class="mt-0.5 size-4 shrink-0 {TONE_TEXT.green}"
 									role="img"
 									aria-label={m.matrix_decided()}
 									strokeWidth={2.2}
@@ -118,7 +118,7 @@
 								<span
 									class={cn(
 										'font-medium wrap-break-word hyphens-auto',
-										row.open && 'text-lane-yellow-foreground'
+										row.open && TONE_TEXT.yellow
 									)}
 								>
 									{row.value}

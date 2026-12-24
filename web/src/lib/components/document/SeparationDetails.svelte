@@ -6,6 +6,7 @@
 	import { openBeam } from '#lib/beam.svelte.ts';
 	import BeamTitle from '#lib/components/BeamTitle.svelte';
 	import LaneBadge from '#lib/components/LaneBadge.svelte';
+	import * as Card from '#lib/components/ui/card/index.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { pageRange } from '#lib/page-edit.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -170,7 +171,7 @@
 		{@render legend(sheet, coded.length > 0)}
 	</figure>
 	{#if sheet && separation.version !== null && parts.length > 0}
-		<ul class="flex flex-col rounded-xl border bg-card" aria-label={m.details_separate_parts()}>
+		<Card.Root as="ul" size="flush" class="flex flex-col" aria-label={m.details_separate_parts()}>
 			{#each parts as pages, index (pages[0])}
 				{@const id = index === 0 ? null : (separation.splitOff[index - 1] ?? null)}
 				{@const brief = id ? briefs[id] : undefined}
@@ -192,7 +193,7 @@
 					{/if}
 				</li>
 			{/each}
-		</ul>
+		</Card.Root>
 	{/if}
 {:else if separation.kind === 'part' && separation.stackPages > 0}
 	<figure class="m-0 flex flex-col gap-2">

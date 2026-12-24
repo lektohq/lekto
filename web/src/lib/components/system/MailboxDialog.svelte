@@ -37,6 +37,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { reasonText } from '#lib/reasons.ts';
 	import ChannelSchedule from './ChannelSchedule.svelte';
+	import { TONE_TEXT } from '#lib/tones.ts';
 
 	// The dialog of a mailbox in two parts:
 	// "Verbindung", where Lekto signs in and the test of the connection that lists the folders,
@@ -277,7 +278,7 @@
 				{:else if dialog.found?.error}
 					<span class="text-destructive">{reasonText(dialog.found.error)}</span>
 				{:else if dialog.found}
-					<span class="text-lane-green-foreground">
+					<span class={TONE_TEXT.green}>
 						{m.mail_test_ok({ count: formatNumber(dialog.found.folders.length) })}
 					</span>
 					{#if !dialog.found.own_keywords}

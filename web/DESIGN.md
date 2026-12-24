@@ -70,14 +70,13 @@ card. Every value a chart shows also stands as text.
 **Lane tones:** a mark of a lane (badge, chip, step of the processing band, counter) has the lane's
 ground, its text in the lane's foreground, and a border in the foreground at low opacity. In light
 mode there are no dark fills. One map, `tones.ts`, turns a lane or tone into these classes. Nobody
-writes the classes by hand. A mark without text (a step of the processing band, a rail, a bar) is
-`LANE_MARK`: the ground with the chip's edge, drawn inside. A small mark (a dot of the timeline,
-of the counts, of the matrix, `AlertDot`) is `TONE_DOT`: the ground in a full edge of 1.5 px,
-`border-dot`. That is the one
-width of a border around a box outside Tailwind's scale; an outline without a ground (waiting,
-skipped) takes it too (`WAITING_DOT`). A stripe too thin for a ground is `LANE_STRIPE`, a dot with
-a halo beside a sentence (the worker, the index) `TONE_HALO`; a lane in a chart takes the colours of
-`LANE_CHART`.
+writes the classes by hand; a text or an icon in a tone's colour takes `TONE_TEXT`. A mark without
+text (a step of the processing band, a rail, a bar) is `LANE_MARK`: the ground with the chip's edge,
+drawn inside. A small mark (a dot of the timeline, of the counts, of the matrix, `AlertDot`) is
+`TONE_DOT`: the ground in a full edge of 1.5 px, `border-dot`. That is the one width of a border
+around a box outside Tailwind's scale; an outline without a ground (waiting, skipped) takes it too
+(`WAITING_DOT`). A stripe too thin for a ground is `LANE_STRIPE`, a dot with a halo beside a
+sentence (the worker, the index) `TONE_HALO`; a lane in a chart takes the colours of `LANE_CHART`.
 
 Tags have their own palette (twelve colours tuned for both modes, or an own `#rrggbb`). `chipLook()`
 in `lib/chips.ts` draws it. The text follows the contrast.
@@ -191,7 +190,8 @@ name of the page ("Regel"), never "Edit " with an empty name.
 `AppShell` sets the width: a page marks itself `data-wide` (fills the window) or `data-roomy`
 (wide, scrolling) to get the wide one.
 
-Content inside a standard page may be narrower for reading (a form column), never the page itself.
+Content inside a standard page may be narrower for reading (a form column), never the page itself:
+its outermost element sets no width.
 From desktop width the document page fills the window and scrolls only inside its panes. On the
 phone the page scrolls.
 
@@ -602,8 +602,17 @@ the yellow of its lane: what waits for an answer of the person (the open filing 
 field to check), and nothing else. Where cards stand in a card (the rule editor: groups of
 conditions, their rows, the actions), all are `sm`: a card inside one of its kind is
 `tone="nested"` (`bg-secondary/40`), a row inside a card `tone="inset"` (the page's ground). `Card.Title` renders a heading (`<h2>` by default, `level` to
-change it) in `text-md`. `Card.Description` is `text-sm text-muted-foreground`. Hand-built
-`div`s with border and radius are not used.
+change it) in `text-md`. `Card.Description` is `text-sm text-muted-foreground`.
+
+A box around content is a `Card`, `StatTile`, `CodeBlock` or `Alert`, never border and radius by
+hand. No card, so with a look of their own, are:
+
+- a control and what looks like one: a field, an answer to choose, a tile to press, a value to copy
+- what floats: a popover, a menu, a tooltip
+- a dashed outline, which holds the place of what is missing
+- the panel of a processing step, which takes the ground and the edge of the step's tone
+- a row of a list that takes ground and edge when it is the chosen one
+- the frame of a picture: a page, a QR code, a chosen icon
 
 `StatTile` is the one tile of a figure with its word below (the tabs of the system page): a
 `Card` of size `sm` with the figure (`text-figure`; `kind="value"` for a smaller value with its
@@ -611,6 +620,15 @@ unit in `text-lg`, `kind="code"` for a technical name), the word in `text-meta` 
 hint. `tone="quiet"` puts it on the surface (a tile inside a card, a figure of what is over); a
 lane's tone (`green`, `yellow`, `red`) says how the figure stands, with ground, text and edge
 from `tones.ts`. A tab of the system page draws no box of its own.
+
+### Code blocks
+
+Text as a machine reads or writes it (a prompt, a file, a template, a secret) stands in
+`CodeBlock`: `font-mono text-meta` in a box on the surface, wrapped, never cut. A block that scrolls
+gets its height by `class` and a `label`: it is then a region of that name, which the keyboard
+reaches. `secret` is a value to take over by hand: a click selects all of it. No other `<pre>` is
+drawn but the text of a document, which fills its own pane. A name or a key within a
+sentence is `font-mono` alone, without a box.
 
 ### Lists
 

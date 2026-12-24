@@ -11,6 +11,7 @@ import design from '../DESIGN.md?raw';
 import { buttonVariants } from '../src/lib/components/ui/button/button.svelte';
 import { OPERATIONS } from '../src/lib/token-rights.ts';
 import {
+	attributesOf,
 	carries,
 	classOf,
 	components,
@@ -1279,6 +1280,57 @@ describe('the design system (web/DESIGN.md)', () => {
 		).toEqual([]);
 	});
 
+	it('draws no card by hand', () => {
+		// "Cards": border and a card's radius on an element that is no control. What the section
+		// names as no card stands here with its reason; this list may only shrink.
+		const NO_CARD = new Set([
+			'/src/lib/components/CodeBlock.svelte', // the block itself
+			'/src/lib/components/IconPicker.svelte', // the frame of the chosen icon
+			'/src/lib/components/SecretField.svelte', // a value to copy, like a field
+			'/src/lib/components/TotpCard.svelte', // the frame of the QR code
+			'/src/lib/components/document/CandidateList.svelte', // the chosen row
+			'/src/lib/components/document/ProcessingGraph.svelte', // the panel of a step
+			'/src/lib/components/document/ProcessingTimeline.svelte', // the panel of a step
+			'/src/lib/components/templates/CodeEditor.svelte' // a field
+		]);
+		const PLAIN = 'div section article aside form figure ul ol li dl p span pre'.split(' ');
+		const card = (value: string) =>
+			/(?<![\w:-])border(?![\w-])/.test(value) &&
+			/(?<![\w:-])rounded-(?:lg|xl|2xl)(?![\w-])/.test(value) &&
+			!/(?<![\w:-])border-dashed(?![\w-])/.test(value);
+		const byHand = (source: string) => {
+			for (const element of elementsOf(source, ...PLAIN)) {
+				const own = attributesOf(element).find((attribute) => attribute.name === 'class');
+				if (!own) continue;
+				const { start, end } = own as { start?: number; end?: number };
+				const found = strings(source.slice(start, end)).find(card);
+				if (found) return found;
+			}
+			return null;
+		};
+		expect(byHand('<div class="flex rounded-xl border bg-card p-3"></div>')).not.toBeNull();
+		expect(byHand(`<ul class={cn('rounded-lg border', wide && 'p-4')}></ul>`)).not.toBeNull();
+		expect(byHand('<div class="rounded-2xl border border-dashed"></div>')).toBeNull();
+		expect(byHand('<button class="rounded-xl border"></button>')).toBeNull();
+		expect(byHand('<div class="rounded-xl border-t"></div>')).toBeNull();
+		const own = Object.fromEntries(
+			Object.entries(components).filter(([path]) => !path.includes('/components/ui/'))
+		);
+		expect(offenders(byHand, { files: own, except: NO_CARD })).toEqual([]);
+	});
+
+	it('draws the text of a machine with CodeBlock', () => {
+		// "Code blocks": the text of a document alone fills a pane of its own.
+		expect(
+			offenders((source) => line(source, /<pre\b/), {
+				except: [
+					'/src/lib/components/CodeBlock.svelte',
+					'/src/lib/components/document/DocumentText.svelte'
+				]
+			})
+		).toEqual([]);
+	});
+
 	it('draws a lane with LaneBadge, never with a bare badge in its tone', () => {
 		// "Badges": a lane is its icon and its word; `LaneBadge` alone hands a lane to `Badge`.
 		const bare = /<Badge\b[^>]*\bvariant=\{[^}]*\blane\b[^}]*\}/i;
@@ -2021,9 +2073,76 @@ describe('the design system (web/DESIGN.md)', () => {
 		).toEqual([]);
 	});
 
-	it('takes the ground, the edge and the ring of a lane from tones.ts, never written by hand', () => {
-		const LANE = /(?<![\w-])(?:bg|border|ring)-lane-\w+/;
-		expect(offenders((source) => line(source, LANE), { except: ['/src/lib/tones.ts'] })).toEqual(
+	it('leaves the width of a page to AppShell', () => {
+		// "Page widths": the two widths stand in the shell alone, and only the documents ask for
+		// the wide one.
+		const DOCUMENTS = [
+			'/src/routes/(app)/documents/+page.svelte',
+			'/src/routes/(app)/documents/[id]/+page.svelte'
+		];
+		const SHELL = '/src/lib/components/AppShell.svelte';
+		expect(
+			offenders((source) => line(source, /(?<![\w-])max-w-(?:page|wide)(?![\w-])/), {
+				except: [SHELL]
+			})
+		).toEqual([]);
+		const marked = (source: string) =>
+			elementsOf(source, 'div', 'section', 'form').some((node) =>
+				attributesOf(node).some(({ name }) => name === 'data-wide' || name === 'data-roomy')
+			);
+		expect(
+			offenders((source) => (marked(source) ? 'wide' : null), {
+				except: DOCUMENTS,
+				files: components
+			})
+		).toEqual([]);
+		// The outermost elements of a page set no width of their own, nor do those of the component
+		// that is the page. A form column inside may, and a snippet is no page.
+		const WIDTH = /(?<![\w-])(?:(?:min-|max-)?w-(?!full|0)|size-|mx-auto|container)[^\s'"`}]*/;
+		const roots = (nodes: Node[]): Node[] =>
+			nodes.flatMap((node) => {
+				if (Array.isArray(node.attributes)) return [node];
+				if (node.type === 'SnippetBlock') return [];
+				return Object.values(node)
+					.filter((part) => (part as Node | null)?.type === 'Fragment')
+					.flatMap((part) => roots((part as Node).nodes as Node[]));
+			});
+		const width = (source: string): string | null => {
+			for (const root of roots(treeOf(source).fragment.nodes as unknown as Node[])) {
+				if (root.type === 'Component') {
+					const path = new RegExp(`import ${root.name} from '#lib/([^']+)'`).exec(source)?.[1];
+					const own = path && /Page|Rule/.test(path) && components[`/src/lib/${path}`];
+					const found = own ? width(own) : null;
+					if (found) return found;
+				}
+				const set = attributesOf(root).find(({ name }) => name === 'class');
+				const { start, end } = (set ?? {}) as { start?: number; end?: number };
+				const found = set && WIDTH.exec(source.slice(start, end))?.[0];
+				if (found) return found;
+			}
+			return null;
+		};
+		expect(width('<div class="flex max-w-3xl flex-col"></div>')).toBe('max-w-3xl');
+		expect(width('{#if ready}<div class="mx-auto w-full"></div>{/if}')).toBe('mx-auto');
+		expect(width('<div class="flex w-full"><form class="max-w-3xl"></form></div>')).toBeNull();
+		const pages = Object.fromEntries(
+			Object.entries(components).filter(([path]) =>
+				/\/routes\/\(app\)\/.*\+page\.svelte$/.test(path)
+			)
+		);
+		expect(Object.keys(pages).length).toBeGreaterThan(20);
+		expect(offenders(width, { files: pages })).toEqual([]);
+	});
+
+	it('takes the classes of a tone from tones.ts, never written by hand', () => {
+		// "Colour roles": ground, edge, ring and text of a lane and of a note, with every variant.
+		const TONE =
+			/(?<![\w-])(?:bg|text|border|ring|fill|stroke|outline|decoration|divide|shadow|from|via|to)-(?:lane-[\w-]+|note(?:-foreground)?)(?![\w-])/;
+		for (const own of ['text-lane-red-foreground', 'hover:bg-lane-green/40', 'bg-note-foreground'])
+			expect(TONE.test(own), own).toBe(true);
+		for (const other of ['text-notebook', 'filing-note', 'text-muted-foreground'])
+			expect(TONE.test(other), other).toBe(false);
+		expect(offenders((source) => line(source, TONE), { except: ['/src/lib/tones.ts'] })).toEqual(
 			[]
 		);
 	});

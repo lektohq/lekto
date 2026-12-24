@@ -39,9 +39,10 @@
 	import { object } from '#lib/json.ts';
 	import { neighbourList, pageBars } from '#lib/signals.ts';
 	import { classifierRanks, ocrNotes, pageCharacters } from '#lib/step-details.ts';
-	import { LANE_MARK, TONE_DOT } from '#lib/tones.ts';
+	import { LANE_MARK, SHARE_BAR, TONE_DOT, TONE_TEXT } from '#lib/tones.ts';
 	import { cn } from '#lib/utils.ts';
 	import Eyebrow from '#lib/components/page/Eyebrow.svelte';
+	import * as Card from '#lib/components/ui/card/index.ts';
 
 	type LogEntry = components['schemas']['LogEntry'];
 	type Stored = components['schemas']['StoredFileOut'];
@@ -95,7 +96,7 @@
 </script>
 
 {#snippet tile(label: string, file: Stored | null)}
-	<div class="flex min-w-0 flex-col gap-0.5 rounded-xl border bg-card px-3 py-2.5">
+	<Card.Root size="sm" class="flex flex-col gap-0.5">
 		<span class="text-xs text-muted-foreground">{label}</span>
 		{#if file}
 			<span class="font-semibold">{fileKind(file) || '–'}</span>
@@ -107,13 +108,13 @@
 		{:else}
 			<span class="text-sm text-muted-foreground">{m.files_no_archive()}</span>
 		{/if}
-	</div>
+	</Card.Root>
 {/snippet}
 
 {#snippet bar(fill: number, threshold: number | null, faint: boolean)}
 	<span class="relative h-1.5 rounded-full bg-muted" aria-hidden="true">
 		<span
-			class={cn('block h-1.5 rounded-full bg-note-foreground', faint && 'opacity-60')}
+			class={cn('block h-1.5 rounded-full', SHARE_BAR, faint && 'opacity-60')}
 			style:width="{fill * 100}%"
 		></span>
 		{#if threshold !== null}
@@ -147,7 +148,7 @@
 			<ul class="flex flex-col gap-1 text-sm">
 				{#each notes as note (note)}
 					<li class="flex items-start gap-2">
-						<Info class="mt-0.5 size-4 shrink-0 text-note-foreground" aria-hidden="true" />
+						<Info class="mt-0.5 size-4 shrink-0 {TONE_TEXT.note}" aria-hidden="true" />
 						{note}
 					</li>
 				{/each}

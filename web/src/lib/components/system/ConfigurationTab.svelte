@@ -34,6 +34,7 @@
 	import { describeError } from '#lib/errors.ts';
 	import { formatMoment, formatNumber } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { TONE_TEXT } from '#lib/tones.ts';
 	import { cn } from '#lib/utils.ts';
 
 	// The tab "Konfiguration" of the page "System", for who manages the system (web/DESIGN.md, "System page"): what
@@ -284,7 +285,7 @@
 		{@render value(setting, own)}
 		{@render note(noteOf(setting, own, all, role))}
 		{#if setting.differs}
-			<span class="basis-full text-xs text-lane-yellow-foreground sm:col-span-2 sm:col-start-2">
+			<span class="basis-full text-xs {TONE_TEXT.yellow} sm:col-span-2 sm:col-start-2">
 				{differenceText(setting)}
 			</span>
 		{/if}
@@ -323,7 +324,7 @@
 					<dd class={cn('break-words', fact.mono && 'font-mono')}>
 						{fact.text}
 						{#if fact.differs}
-							<span class="block text-xs text-lane-yellow-foreground">{fact.differs}</span>
+							<span class="block text-xs {TONE_TEXT.yellow}">{fact.differs}</span>
 						{/if}
 					</dd>
 				</div>
@@ -362,7 +363,7 @@
 								{@render value(setting, setting.api)}
 								<span class="mt-1">{@render origin(setting.api)}</span>
 							</span>
-							<span class="flex flex-col text-lane-yellow-foreground">
+							<span class="flex flex-col {TONE_TEXT.yellow}">
 								<span class="text-xs sm:sr-only">{m.configuration_col_worker()}</span>
 								{#if setting.worker}
 									<span class={cn('break-all', setting.worker.is_set && 'font-mono')}>

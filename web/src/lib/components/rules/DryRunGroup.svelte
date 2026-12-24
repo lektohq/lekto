@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { STEP_TINT, TONE_EDGE } from '#lib/tones.ts';
+	import { STEP_TINT, TONE_EDGE, TONE_TEXT } from '#lib/tones.ts';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point';
 	import type { Snippet } from 'svelte';
@@ -53,7 +53,7 @@
 		)}
 	>
 		{#if conflict}
-			<TriangleAlert class="size-4 shrink-0 text-lane-yellow-foreground" aria-hidden="true" />
+			<TriangleAlert class="size-4 shrink-0 {TONE_TEXT.yellow}" aria-hidden="true" />
 		{:else if lead}
 			{@render lead()}
 		{/if}

@@ -9,6 +9,7 @@
 	import Settings2 from '@lucide/svelte/icons/settings-2';
 	import type { components } from '#lib/api/schema.ts';
 	import { copyText } from '#lib/clipboard.ts';
+	import CodeBlock from '#lib/components/CodeBlock.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import Segmented from '#lib/components/Segmented.svelte';
 	import Select from '#lib/components/Select.svelte';
@@ -172,14 +173,14 @@
 			<p class="text-sm text-muted-foreground">{images}</p>
 		{/if}
 		<!-- It scrolls: a region the keyboard reaches, named after the part it shows. -->
-		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-		<pre
-			role="region"
-			tabindex="0"
-			aria-label={shown.find((entry) => entry.part === part)?.label()}
-			class="h-[min(28rem,55vh)] overflow-auto rounded-xl border bg-surface px-4 py-3.5 font-mono text-meta leading-relaxed whitespace-pre-wrap">{#if pieces}{@render discarded(
-					pieces.before
-				)}{pieces.read}{@render discarded(pieces.after)}{:else}{body}{/if}</pre>
+		<CodeBlock
+			label={shown.find((entry) => entry.part === part)?.label()}
+			class="h-[min(28rem,55vh)]"
+		>
+			{#if pieces}{@render discarded(pieces.before)}{pieces.read}{@render discarded(
+					pieces.after
+				)}{:else}{body}{/if}
+		</CodeBlock>
 		<Dialog.Footer class="items-center sm:justify-between">
 			<p class="text-sm text-muted-foreground">
 				{call?.document ? m.prompt_parts_note() : m.prompt_document_note()}

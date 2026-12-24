@@ -55,6 +55,7 @@
 	import { phone } from '#lib/phone.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { ofScope, pathLabel } from '#lib/tags.ts';
+	import { TONE_TEXT } from '#lib/tones.ts';
 	import { cn } from '#lib/utils.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
@@ -454,9 +455,7 @@
 			{/if}
 		</div>
 		{#if group === 'own' && facts.contact_id}
-			<div
-				class="-mt-1 flex min-w-0 items-center gap-1.5 px-2.5 pb-2 text-xs text-lane-green-foreground"
-			>
+			<div class="-mt-1 flex min-w-0 items-center gap-1.5 px-2.5 pb-2 text-xs {TONE_TEXT.green}">
 				<UserCheck class="size-3.5 shrink-0" aria-hidden="true" />
 				{m.facts_backs()}
 				{@render contactLink(facts.contact_id)}
@@ -474,7 +473,7 @@
 			<div class="-mt-1 flex px-2.5 pb-2 text-xs">{@render contactLink(entry.contact_id)}</div>
 		{/if}
 		{#if identifier && identifier.other_contacts}
-			<div class="-mt-1 flex items-start gap-1.5 px-2.5 pb-2 text-xs text-lane-yellow-foreground">
+			<div class="-mt-1 flex items-start gap-1.5 px-2.5 pb-2 text-xs {TONE_TEXT.yellow}">
 				<TriangleAlert class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
 				{#if identifier.other_contact_ids?.length}
 					<span class="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">

@@ -187,13 +187,14 @@ describe('the editor of a field', () => {
 		const late = held();
 		serve({ 'GET /api/v1/fields/f1/values': late.route });
 		open(NUMBER);
-		await vi.waitFor(() => expect(late.asked).toBeGreaterThan(0));
+		await vi.waitFor(() => expect(late.asked).toBe(1));
 		// Another field opens while the values of the first are on their way.
 		masterDataDialogs.open('fields', AMOUNT);
 		await screen.findByDisplayValue('Betrag');
 		const dialog = await screen.findByRole('dialog');
-		const values = { since: '2026-09-08T00:00:00Z', counts: { taken: 7 }, latest: [] };
-		for (let nth = 0; nth < late.asked; nth++) late.answer(values, nth);
+		// The first field's are asked for once, not again as the dialog changes to the other.
+		expect(late.asked).toBe(1);
+		late.answer({ since: '2026-09-08T00:00:00Z', counts: { taken: 7 }, latest: [] });
 		await settled();
 		expect(within(dialog).queryByText(m.master_tab_values())).toBeNull();
 	});

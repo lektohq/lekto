@@ -3,6 +3,7 @@
 	import Clock from '@lucide/svelte/icons/clock';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point';
 	import { dueDay, dueText, type CardLine, type Due } from '#lib/card-fields.ts';
+	import { TONE_TEXT } from '#lib/tones.ts';
 
 	// The fields a lens shows on a card (`card-fields.ts`): an amount with its deadline on one
 	// line, the others as name and value. The deadline says how soon in words, red with a
@@ -15,8 +16,8 @@
 	<span
 		class={[
 			'inline-flex shrink-0 items-center gap-1 tabular-nums',
-			due.state === 'overdue' && 'font-semibold text-lane-red-foreground',
-			due.state === 'soon' && 'font-semibold text-lane-yellow-foreground',
+			due.state === 'overdue' && ['font-semibold', TONE_TEXT.red],
+			due.state === 'soon' && ['font-semibold', TONE_TEXT.yellow],
 			due.state === 'later' && 'text-muted-foreground'
 		]}
 	>

@@ -54,6 +54,7 @@
 	} from '#lib/document-view.ts';
 	import { describeError, fieldErrors as fieldMessages } from '#lib/errors.ts';
 	import TrashTwin from '#lib/components/document/TrashTwin.svelte';
+	import { TONE_TEXT } from '#lib/tones.ts';
 	import { trashTwin } from '#lib/trash.ts';
 	import { factsSummary } from '#lib/facts.ts';
 	import {
@@ -1158,7 +1159,7 @@
 					class={cn(
 						'flex items-start gap-2 text-sm',
 						filingHint.tone === 'warning'
-							? 'font-medium text-lane-yellow-foreground'
+							? ['font-medium', TONE_TEXT.yellow]
 							: 'text-muted-foreground'
 					)}
 					data-testid="filing-hint"

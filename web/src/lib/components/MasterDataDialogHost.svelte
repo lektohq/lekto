@@ -54,6 +54,9 @@
 	let fields = $state<FieldDefinition[] | null>(null);
 	let tags = $state<Tag[]>([]);
 	let ready = $state(false);
+	// Whether a dialog is open, as one value: another item asked for while one is open does not
+	// set up the dialog of the first anew before it goes.
+	const shown = $derived(ready && request !== null);
 	let fetching = $state(false);
 
 	// What the dialog shows, loaded where only an id is given. It returns before it is assigned;
@@ -209,7 +212,7 @@
 
 {#if simple}
 	<MasterDataDialog
-		bind:open={() => ready && request !== null, (value) => !value && masterDataDialogs.close()}
+		bind:open={() => shown, (value) => !value && masterDataDialogs.close()}
 		title={item ? (viewing ? item.name : m.master_edit({ name: item.name })) : KINDS[simple].add()}
 		shortTitle={item ? NOUN[simple]() : KINDS[simple].add()}
 		kind={simple}
@@ -229,7 +232,7 @@
 	/>
 {:else if anyTag}
 	<MasterDataDialog
-		bind:open={() => ready && request !== null, (value) => !value && masterDataDialogs.close()}
+		bind:open={() => shown, (value) => !value && masterDataDialogs.close()}
 		title={m.master_add_tag()}
 		kind={null}
 		submitLabel={m.create()}
@@ -239,7 +242,7 @@
 	/>
 {:else if request?.kind === 'fields'}
 	<FieldDialog
-		bind:open={() => ready && request !== null, (value) => !value && masterDataDialogs.close()}
+		bind:open={() => shown, (value) => !value && masterDataDialogs.close()}
 		initial={field}
 		{types}
 		onsaved={() => masterDataDialogs.saved()}

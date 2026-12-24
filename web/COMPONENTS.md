@@ -148,6 +148,7 @@ the building blocks.
 | `SelectionMode`    | "Auswählen" beside a list: its selection mode on and off           | [Lists](DESIGN.md#lists)                                     |
 | `SelectionChooser` | "Auswählen" of a selection bar: a page, every hit, none            | [Lists](DESIGN.md#lists)                                     |
 | `StatTile`         | One figure with its word below                                     | [Cards](DESIGN.md#cards)                                     |
+| `CodeBlock`        | Text of a machine: a prompt, a file, a template, a secret          | [Code blocks](DESIGN.md#code-blocks)                         |
 | `ui/progress`      | How far a run on many has come                                     | [Lists](DESIGN.md#lists)                                     |
 | `ui/chart`         | A chart, on the page "System" only                                 | [System page](DESIGN.md#system-page)                         |
 | `Mark`             | The words a search found, marked in the text around them           | [Lists](DESIGN.md#lists)                                     |

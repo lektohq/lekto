@@ -6,6 +6,7 @@
 	import InfoHint from '#lib/components/InfoHint.svelte';
 	import TipOption from '#lib/components/TipOption.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Card from '#lib/components/ui/card/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { hexOf, isHex, isPalette, PALETTE, type PaletteColor } from '#lib/colors.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -142,7 +143,7 @@
 		</TipGroup>
 	</div>
 	{#if shownMore}
-		<div class="flex flex-wrap items-center gap-2 rounded-xl border p-2">
+		<Card.Root size="sm" class="flex flex-wrap items-center gap-2">
 			<input
 				type="color"
 				value={own && value ? value : FALLBACK}
@@ -161,7 +162,7 @@
 				class="w-28 font-mono"
 			/>
 			<InfoHint text={m.color_own_hint()} about={m.color_own_hex()} />
-		</div>
+		</Card.Root>
 	{:else}
 		<div>
 			<Button variant="ghost" size="sm" onclick={openMore}>

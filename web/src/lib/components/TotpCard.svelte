@@ -5,6 +5,7 @@
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
+	import CodeBlock from '#lib/components/CodeBlock.svelte';
 	import CodeDialog from '#lib/components/CodeDialog.svelte';
 	import PasswordDialog from '#lib/components/PasswordDialog.svelte';
 	import SecretDialog from '#lib/components/SecretDialog.svelte';
@@ -82,9 +83,7 @@
 				<div class="flex min-w-0 flex-1 flex-col gap-2">
 					<p class="text-sm">{m.totp_scan()}</p>
 					<p class="text-sm text-muted-foreground">{m.totp_manual()}</p>
-					<code class="rounded-lg bg-secondary px-3 py-2 font-mono text-sm break-all select-all">
-						{setup.secret}
-					</code>
+					<CodeBlock secret>{setup.secret}</CodeBlock>
 				</div>
 			</div>
 			<div class="flex justify-end gap-2">

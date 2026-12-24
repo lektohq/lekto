@@ -33,6 +33,7 @@
 	import { cautions, statusOf, summaryOf } from '#lib/intake-folders.ts';
 	import { rememberedPageSize } from '#lib/page-size.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { TONE_TEXT } from '#lib/tones.ts';
 	import { cn } from '#lib/utils.ts';
 
 	// The page of an intake folder, built as the page of a mailbox: its head with the state of
@@ -179,9 +180,7 @@
 							<span
 								class={cn(
 									'block text-xs',
-									item.next_rule || item.leaving
-										? 'text-lane-yellow-foreground'
-										: 'text-muted-foreground'
+									item.next_rule || item.leaving ? TONE_TEXT.yellow : 'text-muted-foreground'
 								)}
 							>
 								{note}
@@ -209,7 +208,7 @@
 					<Table.Cell
 						class={cn(
 							'pr-0 whitespace-normal',
-							item.leaving ? 'text-lane-yellow-foreground' : 'text-muted-foreground'
+							item.leaving ? TONE_TEXT.yellow : 'text-muted-foreground'
 						)}
 					>
 						{wentText(item)}
