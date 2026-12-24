@@ -4,46 +4,21 @@ import { m } from '#lib/paraglide/messages.js';
 import type { Node, NodeState } from '#lib/pipeline.ts';
 import { changesOf, headlineOf } from './run-summary.ts';
 import { stepsOf } from './steps.ts';
-import { lookupOf } from '#lib/testing/master-data.ts';
+import { householdOf, JOHN, ERIKAS, ERIKA, JOHNS } from '#lib/testing/master-data.ts';
 import { graphOf, logEntry, nodeState } from '#lib/testing/pipeline.ts';
 
 type LogEntry = components['schemas']['LogEntry'];
 type ProcessingStatus = components['schemas']['ProcessingStatus'];
 
-const JOHN = 'u-john';
-const ERIKA = 'u-erika';
-const MINE = 's-mine';
-const ERIKAS = 's-erika';
 const MUSTERVEREIN = 'c-musterverein';
 const BAKERY = 'c-bakery';
 
-const lookup = lookupOf({
+const lookup = householdOf({
 	contacts: [
 		{ id: MUSTERVEREIN, name: 'Jugendverein Muster e.V.' },
 		{ id: BAKERY, name: 'Muster Bäckerei' }
 	],
-	documentTypes: [],
-	tags: [],
-	fields: [],
-	spaces: [
-		{
-			id: MINE,
-			name: 'Personal',
-			personal_of: JOHN,
-			role: 'edit',
-			members: [{ user_id: JOHN, role: 'edit', username: 'john', active: true }]
-		}
-	],
-	users: [
-		{ id: JOHN, username: 'john', role: 'user', personal_space_id: MINE },
-		{
-			id: ERIKA,
-			username: 'erika',
-			display_name: 'Jane Doe',
-			role: 'user',
-			personal_space_id: ERIKAS
-		}
-	]
+	documentTypes: []
 });
 
 const john = { id: JOHN, admin: false };
@@ -114,7 +89,7 @@ describe('headlineOf', () => {
 		const headline = headlineOf(
 			{ number: 1, current: true, status: 'processing' },
 			shown,
-			MINE,
+			JOHNS,
 			lookup,
 			john
 		);
@@ -130,7 +105,7 @@ describe('headlineOf', () => {
 		const waiting = headlineOf(
 			{ number: 1, current: true, status: 'processing' },
 			asking,
-			MINE,
+			JOHNS,
 			lookup,
 			john
 		);
@@ -148,7 +123,7 @@ describe('headlineOf', () => {
 		const headline = headlineOf(
 			{ number: 3, current: true, status: 'review' },
 			shown,
-			MINE,
+			JOHNS,
 			lookup,
 			john
 		);
@@ -164,7 +139,7 @@ describe('headlineOf', () => {
 		const past = headlineOf(
 			{ number: 3, current: false, status: 'review' },
 			shown,
-			MINE,
+			JOHNS,
 			lookup,
 			john
 		);
@@ -183,7 +158,7 @@ describe('headlineOf', () => {
 		const headline = headlineOf(
 			{ number: 1, current: true, status: 'review' },
 			shown,
-			MINE,
+			JOHNS,
 			lookup,
 			john
 		);
@@ -204,7 +179,7 @@ describe('headlineOf', () => {
 		const headline = headlineOf(
 			{ number: 2, current: true, status: 'review' },
 			shown,
-			MINE,
+			JOHNS,
 			lookup,
 			john
 		);
@@ -217,7 +192,7 @@ describe('headlineOf', () => {
 		const headline = headlineOf(
 			{ number: 1, current: true, status: 'failed' },
 			shown,
-			MINE,
+			JOHNS,
 			lookup,
 			john
 		);
@@ -237,7 +212,7 @@ describe('headlineOf', () => {
 			'completed'
 		);
 		const run = { number: 1, current: true, status: 'completed' as const };
-		expect(headlineOf(run, clean, MINE, lookup, john).title).toBe(m.run_through({ run: 1 }));
+		expect(headlineOf(run, clean, JOHNS, lookup, john).title).toBe(m.run_through({ run: 1 }));
 		const confirmed = entry('judge', 2, 'ok', { confirmed_by: JOHN, outcome_before: 'uncertain' });
 		const after = steps(
 			NODES.map((node) => state(node, 'ok')),
@@ -245,7 +220,7 @@ describe('headlineOf', () => {
 			2,
 			'completed'
 		);
-		expect(headlineOf({ ...run, number: 2 }, after, MINE, lookup, john).title).toBe(
+		expect(headlineOf({ ...run, number: 2 }, after, JOHNS, lookup, john).title).toBe(
 			m.run_through_confirmed({ run: 2, name: 'john' })
 		);
 	});

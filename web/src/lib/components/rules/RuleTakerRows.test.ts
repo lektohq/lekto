@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import type { UserName } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { spaceOf } from '#lib/testing/master-data.ts';
+import { spaceOf, memberOf } from '#lib/testing/master-data.ts';
 import { optionsOf } from '#lib/testing/select.ts';
 import RuleTakerRows from './RuleTakerRows.svelte';
 
@@ -35,16 +35,15 @@ describe('for whom a rule of an intake channel takes', () => {
 	});
 
 	it('offers the personal space and the shared spaces the person edits', async () => {
-		const member = (user_id: string, role: 'edit' | 'view') => ({ user_id, role }) as never;
 		render(RuleTakerRows, {
 			userId: 'u1',
 			spaceId: '',
 			users: USERS,
 			spaces: [
-				spaceOf({ id: 's1', personal_of: 'u1', members: [member('u1', 'edit')] }),
-				spaceOf({ id: 's2', members: [member('u1', 'edit')] }),
-				spaceOf({ id: 's3', members: [member('u1', 'view')] }),
-				spaceOf({ id: 's4', members: [member('u2', 'edit')] })
+				spaceOf({ id: 's1', personal_of: 'u1', members: [memberOf('u1')] }),
+				spaceOf({ id: 's2', members: [memberOf('u1')] }),
+				spaceOf({ id: 's3', members: [memberOf('u1', { role: 'read' })] }),
+				spaceOf({ id: 's4', members: [memberOf('u2')] })
 			],
 			space: true,
 			prefix: 'mail-rule',

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, masterData } from '#lib/testing/api.ts';
+import { memberOf } from '#lib/testing/master-data.ts';
 import { signIn } from '#lib/testing/session.ts';
 import {
 	byId,
@@ -28,7 +29,7 @@ const space = (id: string, changes: Partial<Space> = {}): Space => ({
 	personal_of: null,
 	description: null,
 	role: 'edit',
-	members: [{ user_id: 'u1', role: 'edit', username: 'john', active: true }],
+	members: [memberOf('u1', { username: 'john' })],
 	created_at: '2026-10-21T08:00:00Z',
 	version: 1,
 	...changes
@@ -40,8 +41,8 @@ const erika = space('erika', {
 	personal_of: 'u2',
 	role: 'read',
 	members: [
-		{ user_id: 'u2', role: 'edit', username: 'erika', active: true },
-		{ user_id: 'u1', role: 'read', username: 'john', active: true }
+		memberOf('u2', { username: 'erika' }),
+		memberOf('u1', { username: 'john', role: 'read' })
 	]
 });
 

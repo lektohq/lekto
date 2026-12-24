@@ -67,7 +67,7 @@ describe('ChangePreview', () => {
 			lookup,
 			preview: previewOf({
 				changed: ['tags'],
-				visibility: { space_id: 's-erika', members: [{ user_id: 'u-erika', role: 'edit' }] }
+				visibility: { space_id: 's-erika', members: [memberOf('u-erika')] }
 			})
 		});
 		expect(screen.getByText(m.dryrun_visible_same({ names: 'Jane Doe' }))).toBeTruthy();
@@ -75,10 +75,7 @@ describe('ChangePreview', () => {
 	});
 
 	it('does not name a reader as seeing a document that is not green yet', () => {
-		const members = [
-			{ user_id: 'u-erika', role: 'edit' as const },
-			{ user_id: 'u-john', role: 'read' as const }
-		];
+		const members = [memberOf('u-erika'), memberOf('u-john', { role: 'read' })];
 		const yellow = documentOf({ lane: 'yellow', space_id: 's-family', title: 'Alt' });
 		render(ChangePreview, {
 			before: yellow,
@@ -101,10 +98,7 @@ describe('ChangePreview', () => {
 	});
 
 	it('names a reader as new once the document is green after the change', () => {
-		const members = [
-			{ user_id: 'u-erika', role: 'edit' as const },
-			{ user_id: 'u-john', role: 'read' as const }
-		];
+		const members = [memberOf('u-erika'), memberOf('u-john', { role: 'read' })];
 		const yellow = documentOf({ lane: 'yellow', space_id: 's-family' });
 		render(ChangePreview, {
 			before: yellow,
@@ -136,10 +130,7 @@ describe('ChangePreview', () => {
 				changed: ['tags'],
 				visibility: {
 					space_id: 's-erika',
-					members: [
-						{ user_id: 'u-erika', role: 'edit' },
-						{ user_id: 'u-dave', role: 'read' }
-					]
+					members: [memberOf('u-erika'), memberOf('u-dave', { role: 'read' })]
 				}
 			})
 		});
@@ -157,10 +148,7 @@ describe('ChangePreview', () => {
 				] as never,
 				visibility: {
 					space_id: 's-family',
-					members: [
-						{ user_id: 'u-erika', role: 'edit' },
-						{ user_id: 'u-john', role: 'read' }
-					]
+					members: [memberOf('u-erika'), memberOf('u-john', { role: 'read' })]
 				}
 			})
 		});

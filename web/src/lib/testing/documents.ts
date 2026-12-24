@@ -269,31 +269,47 @@ export function lensOf(
 type OpenNode = InboxItem['open'][number];
 type FieldCheck = OpenNode['fields'][number];
 
-/** An uncertain check of `field`, which asks `question` in the inbox, with its reason in
- * words. */
-export function openCheck(
-	field: string,
-	question: FieldCheck['question'],
-	reason: string
-): FieldCheck {
+/** The question a check of `field` asks in the inbox (`question_of` in `domain/inbox.py`). */
+function questionOf(field: string): FieldCheck['question'] {
+	if (field.startsWith('field:')) return 'fields';
+	const own = ['document_date', 'contact', 'topic', 'document_type', 'space', 'title', 'review'];
+	return own.includes(field) ? (field as FieldCheck['question']) : 'other';
+}
+
+/** The check of `field` when nothing is open: sure, without a quote, a suggestion or another
+ * candidate. */
+export function checkOf(field: string, changes: Partial<FieldCheck> = {}): FieldCheck {
 	return {
 		field,
-		question,
-		outcome: 'uncertain',
-		confidence: 0.4,
-		reason,
+		question: questionOf(field),
+		outcome: 'ok',
+		confidence: 1,
+		reason: null,
 		proposed: null,
 		evidence: null,
 		value: null,
 		suggestion: null,
-		new_name: null
+		new_name: null,
+		quote_shows_value: null,
+		locations: [],
+		candidates: [],
+		...changes
 	};
+}
+
+/** An uncertain check of `field` with its reason in words. */
+export function openCheck(
+	field: string,
+	reason: string | null,
+	changes: Partial<FieldCheck> = {}
+): FieldCheck {
+	return checkOf(field, { outcome: 'uncertain', confidence: 0.4, reason, ...changes });
 }
 
 /** An open node: uncertain with `fields`, or failed. */
 export function openNode(
 	node: OpenNode['node'],
-	reason: string,
+	reason: string | null,
 	fields: FieldCheck[] = [],
 	outcome: OpenNode['outcome'] = 'uncertain'
 ): OpenNode {

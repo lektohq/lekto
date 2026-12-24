@@ -259,8 +259,8 @@ describe('inbox rows', () => {
 		const asking = {
 			open: [
 				openNode('judge', 'contact; document type', [
-					openCheck('contact', 'contact', 'nur ein Signal nennt „Muster Bank“'),
-					openCheck('document_type', 'document_type', 'die Signale sind uneins')
+					openCheck('contact', 'nur ein Signal nennt „Muster Bank“'),
+					openCheck('document_type', 'die Signale sind uneins')
 				])
 			]
 		};
@@ -314,7 +314,7 @@ describe('inbox rows', () => {
 				'review',
 				{ id: 'y1', title: 'Gelb' },
 				{
-					open: [{ node: 'judge', outcome: 'uncertain', reason: 'Kontakt unsicher', fields: [] }]
+					open: [openNode('judge', 'Kontakt unsicher')]
 				}
 			)
 		]);
@@ -351,25 +351,11 @@ describe('inbox rows', () => {
 				{ id: 'y2', title: 'Vorschlag' },
 				{
 					open: [
-						{
-							node: 'judge',
-							outcome: 'uncertain',
-							reason: 'space: suggests another space, which shows it to more people',
-							fields: [
-								{
-									field: 'space',
-									question: 'space',
-									outcome: 'uncertain',
-									confidence: 0.89,
-									reason: 'suggests another space, which shows it to more people',
-									proposed: null,
-									evidence: null,
-									value: null,
-									suggestion: 'space-house',
-									new_name: null
-								}
-							]
-						}
+						openNode('judge', 'space: suggests another space, which shows it to more people', [
+							openCheck('space', 'suggests another space, which shows it to more people', {
+								suggestion: 'space-house'
+							})
+						])
 					]
 				}
 			)

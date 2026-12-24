@@ -135,6 +135,44 @@ export function lookupOf(
 	};
 }
 
+/** The caller of `householdOf`: edits their own space and the shared one. */
+export const JOHN = 'user-1';
+/** The other person of `householdOf`: reads the shared space. */
+export const ERIKA = 'user-2';
+/** The shared space of `householdOf`. */
+export const HOME = 'space-1';
+/** John's personal space. */
+export const JOHNS = 'space-2';
+/** Erika's personal space, which John does not see: no list of his names it. */
+export const ERIKAS = 'space-3';
+
+/** The master data as John sees them in a household of two: his personal space and the shared
+ * one, "Haushalt", which he edits and Erika reads (`erika`, shown as "Jane Doe"). `given` holds
+ * the other lists. */
+export function householdOf(
+	given: Omit<Parameters<typeof lookupOf>[0], 'spaces' | 'users'> = {}
+): Lookup {
+	const john = memberOf(JOHN, { username: 'john' });
+	const erika = memberOf(ERIKA, { username: 'erika', display_name: 'Jane Doe', role: 'read' });
+	return lookupOf({
+		...given,
+		spaces: [
+			{ id: JOHNS, name: 'Personal', personal_of: JOHN, members: [john] },
+			{ id: HOME, name: 'Haushalt', members: [john, erika] }
+		],
+		users: [
+			{ id: JOHN, username: 'john', role: 'user', personal_space_id: JOHNS },
+			{
+				id: ERIKA,
+				username: 'erika',
+				display_name: 'Jane Doe',
+				role: 'user',
+				personal_space_id: ERIKAS
+			}
+		]
+	});
+}
+
 /** An open proposal of a contact for one document, made by `u2`; who decides it may read it. */
 export function proposalOf(overrides: Partial<Proposal> = {}): Proposal {
 	return {

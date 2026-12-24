@@ -24,7 +24,7 @@ import { session } from '#lib/session.svelte.ts';
 import ActionRow from './ActionRow.svelte';
 import { quoted } from '#lib/i18n.ts';
 import { optionsOf } from '#lib/testing/select.ts';
-import { fieldOf, lookupOf } from '#lib/testing/master-data.ts';
+import { fieldOf, lookupOf, memberOf } from '#lib/testing/master-data.ts';
 import { namesOffered } from '#lib/testing/fake-template-editor.ts';
 
 const lookup = lookupOf({
@@ -207,13 +207,6 @@ describe('the switch between a fixed value and a template', () => {
 });
 
 describe('notifying', () => {
-	const member = (user_id: string, display_name: string, role: 'read' | 'edit', active = true) => ({
-		user_id,
-		username: user_id,
-		display_name,
-		role,
-		active
-	});
 	const house = lookupOf({
 		...lookup,
 		spaces: [
@@ -221,10 +214,10 @@ describe('notifying', () => {
 				id: 'house',
 				name: 'Haushalt',
 				members: [
-					member('erika', 'Erika', 'edit'),
-					member('berta', 'Berta', 'edit'),
-					member('max', 'Max', 'read'),
-					member('gone', 'Gone', 'edit', false)
+					memberOf('erika', { display_name: 'Erika' }),
+					memberOf('berta', { display_name: 'Berta' }),
+					memberOf('max', { display_name: 'Max', role: 'read' }),
+					memberOf('gone', { display_name: 'Gone', active: false })
 				]
 			}
 		],
@@ -397,7 +390,10 @@ describe('notifying', () => {
 				{
 					id: 'house',
 					name: 'Haushalt',
-					members: [member('erika', 'Erika', 'edit'), member(GONE, 'Gone', 'edit', false)]
+					members: [
+						memberOf('erika', { display_name: 'Erika' }),
+						memberOf(GONE, { display_name: 'Gone', active: false })
+					]
 				}
 			],
 			users: [

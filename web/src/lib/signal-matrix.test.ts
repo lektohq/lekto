@@ -2,46 +2,21 @@ import { describe, expect, it } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { decidedBy, matrixOf, verdictOf } from './signal-matrix.ts';
-import { lookupOf } from '#lib/testing/master-data.ts';
+import { householdOf, JOHN, ERIKAS, JOHNS } from '#lib/testing/master-data.ts';
 import { logEntry } from '#lib/testing/pipeline.ts';
 
 type LogEntry = components['schemas']['LogEntry'];
 
-const JOHN = 'u-john';
-const ERIKA = 'u-erika';
-const MINE = 's-mine';
-const ERIKAS = 's-erika';
 const MUSTERVEREIN = 'c-musterverein';
 const BAKERY = 'c-bakery';
 const PAYSLIP = 't-payslip';
 
-const lookup = lookupOf({
+const lookup = householdOf({
 	contacts: [
 		{ id: MUSTERVEREIN, name: 'Jugendverein Muster e.V.' },
 		{ id: BAKERY, name: 'Muster Bäckerei' }
 	],
-	documentTypes: [{ id: PAYSLIP, name: 'Lohnabrechnung' }],
-	tags: [],
-	fields: [],
-	spaces: [
-		{
-			id: MINE,
-			name: 'Personal',
-			personal_of: JOHN,
-			role: 'edit',
-			members: [{ user_id: JOHN, role: 'edit', username: 'john', active: true }]
-		}
-	],
-	users: [
-		{ id: JOHN, username: 'john', role: 'user', personal_space_id: MINE },
-		{
-			id: ERIKA,
-			username: 'erika',
-			display_name: 'Jane Doe',
-			role: 'user',
-			personal_space_id: ERIKAS
-		}
-	]
+	documentTypes: [{ id: PAYSLIP, name: 'Lohnabrechnung' }]
 });
 
 const john = { id: JOHN, admin: false };
@@ -116,7 +91,7 @@ const space = {
 			]
 		},
 		{
-			value: MINE,
+			value: JOHNS,
 			label: 'Personal',
 			contradicted: false,
 			sources: [{ signal: 'signal_neighbours', names: true, votes: 4, of: 5 }]
@@ -128,7 +103,7 @@ const kinds = (row: { cells: { kind: string }[] }) => row.cells.map((cell) => ce
 
 describe('matrixOf', () => {
 	it('tells per property what each signal said about its value', () => {
-		const rows = matrixOf(verdict([contact, type, space]), true, MINE, lookup, john);
+		const rows = matrixOf(verdict([contact, type, space]), true, JOHNS, lookup, john);
 		expect(rows.map((row) => [row.label, row.value, row.open])).toEqual([
 			[m.field_contact(), 'Muster Bäckerei', false],
 			[m.field_document_type(), 'Lohnabrechnung', false],
@@ -148,10 +123,10 @@ describe('matrixOf', () => {
 
 	it('leaves out what has no candidates, and asks no one in a past run', () => {
 		const date = { field: 'document_date', outcome: 'ok', value: '2025-05-08' };
-		const rows = matrixOf(verdict([date, space]), false, MINE, lookup, john);
+		const rows = matrixOf(verdict([date, space]), false, JOHNS, lookup, john);
 		expect(rows.map((row) => row.field)).toEqual(['space']);
 		expect(rows[0].chip).toBe(m.matrix_chip_unsure());
-		expect(matrixOf(undefined, false, MINE, lookup, john)).toEqual([]);
+		expect(matrixOf(undefined, false, JOHNS, lookup, john)).toEqual([]);
 	});
 
 	it('counts text evidence for another value, and what speaks against a contact by its rule', () => {
@@ -182,7 +157,7 @@ describe('matrixOf', () => {
 				}
 			]
 		};
-		const [row] = matrixOf(verdict([proven]), true, MINE, lookup, john);
+		const [row] = matrixOf(verdict([proven]), true, JOHNS, lookup, john);
 		// The classifier names the bakery, which the text proves: against MUSTERVEREIN; the identifier
 		// itself too.
 		expect(kinds(row)).toEqual(['names', 'contradicts', 'names', 'contradicts']);
@@ -192,7 +167,7 @@ describe('matrixOf', () => {
 		unproven.candidates[1].sources = [
 			{ signal: 'signal_classifier', names: true, score: 0.9, threshold: 0.8 }
 		];
-		const [other] = matrixOf(verdict([unproven]), true, MINE, lookup, john);
+		const [other] = matrixOf(verdict([unproven]), true, JOHNS, lookup, john);
 		expect(kinds(other)).toEqual(['names', 'other', 'names', 'silent']);
 	});
 
@@ -204,10 +179,10 @@ describe('matrixOf', () => {
 				model_version: 'person',
 				output: { accepted: ['space'], entered: [], kept: [] }
 			},
-			{ contact: BAKERY, space: MINE }
+			{ contact: BAKERY, space: JOHNS }
 		);
-		expect([...decided]).toEqual([['space', MINE]]);
-		const rows = matrixOf(verdict([space]), false, MINE, lookup, john, decided);
+		expect([...decided]).toEqual([['space', JOHNS]]);
+		const rows = matrixOf(verdict([space]), false, JOHNS, lookup, john, decided);
 		expect(rows[0]).toMatchObject({ open: false, chip: m.matrix_chip_by_hand() });
 		expect(rows[0].value).not.toContain('Jane Doe');
 	});

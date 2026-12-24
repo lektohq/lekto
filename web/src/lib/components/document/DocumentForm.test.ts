@@ -16,7 +16,8 @@ import {
 	documentOf as documentWith,
 	processingOf,
 	resubmissionOf,
-	ruleReviewOf
+	ruleReviewOf,
+	OWNER
 } from '#lib/testing/documents.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { streamEvents } from '#lib/testing/events.ts';
@@ -36,7 +37,18 @@ import { choose, selectedValue } from '#lib/testing/select.ts';
 import { toast } from 'svelte-sonner';
 import { beforeNavigate, goto } from '$app/navigation';
 import DocumentForm from './DocumentForm.svelte';
-import { fieldOf, lookupOf, proposalOf, tagOf } from '#lib/testing/master-data.ts';
+import {
+	fieldOf,
+	lookupOf,
+	proposalOf,
+	tagOf,
+	HOME,
+	memberOf,
+	householdOf,
+	ERIKAS,
+	JOHNS,
+	ERIKA
+} from '#lib/testing/master-data.ts';
 import type { Proposal } from '#lib/proposals.ts';
 import { logEntry } from '#lib/testing/pipeline.ts';
 
@@ -44,8 +56,6 @@ type Document = components['schemas']['DocumentDetails'];
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 
-const OWNER = '0199a6c4-0000-7000-8000-000000000001';
-const SPACE = '0199a6c4-0000-7000-8000-0000000000d1';
 const CONTACT = '0199a6c4-0000-7000-8000-0000000000c1';
 const BANK = '0199a6c4-0000-7000-8000-0000000000c2';
 const SIMILAR = '0199a6c4-0000-7000-8000-0000000000a1';
@@ -80,15 +90,7 @@ const lookup = lookupOf({
 			choices: []
 		}
 	],
-	spaces: [
-		{
-			id: SPACE,
-			name: 'Haushalt',
-			personal_of: null,
-			role: 'edit',
-			members: [{ user_id: OWNER, role: 'edit', username: 'john', active: true }]
-		}
-	],
+	spaces: [{ id: HOME, name: 'Haushalt', members: [memberOf(OWNER, { username: 'john' })] }],
 	users: []
 });
 
@@ -100,7 +102,7 @@ function documentOf(
 		lane,
 		title: 'Stromrechnung März 2026',
 		uploaded_by: OWNER,
-		space_id: SPACE,
+		space_id: HOME,
 		document_type_id: INVOICE,
 		document_date: '2026-03-12',
 		fields: { [NUMBER]: 'R-2026-03-1182' },
@@ -962,35 +964,7 @@ describe('DocumentForm', () => {
 	});
 
 	describe('the filing box', () => {
-		const ERIKA = '0199a6c4-0000-7000-8000-000000000002';
-		const MINE = '0199a6c4-0000-7000-8000-0000000000d3';
-		const ERIKAS = '0199a6c4-0000-7000-8000-0000000000d2';
-		const household = lookupOf({
-			...lookup,
-			spaces: [
-				{
-					id: MINE,
-					name: 'Personal',
-					personal_of: OWNER,
-					role: 'edit',
-					members: [{ user_id: OWNER, role: 'edit', username: 'john', active: true }]
-				},
-				{
-					id: SPACE,
-					name: 'Haushalt',
-					personal_of: null,
-					role: 'edit',
-					members: [
-						{ user_id: OWNER, role: 'edit', username: 'john', active: true },
-						{ user_id: ERIKA, role: 'read', username: 'erika', active: true }
-					]
-				}
-			],
-			users: [
-				{ id: OWNER, username: 'john', role: 'user', personal_space_id: MINE },
-				{ id: ERIKA, username: 'erika', role: 'user', personal_space_id: ERIKAS }
-			]
-		});
+		const household = householdOf(lookup);
 		const waitingOn = (fields: Record<string, unknown>) =>
 			({
 				document: {},
@@ -1006,10 +980,10 @@ describe('DocumentForm', () => {
 			}) as unknown as Review;
 		const suggesting = waitingOn({
 			reason: 'suggests another space, which shows it to more people',
-			suggestion: SPACE,
+			suggestion: HOME,
 			candidates: [
 				{
-					value: SPACE,
+					value: HOME,
 					label: 'a shared space',
 					contradicted: false,
 					sources: [{ signal: 'signal_llm', names: true, recipient: false }]
@@ -1027,7 +1001,7 @@ describe('DocumentForm', () => {
 					sources: [{ signal: 'signal_llm', names: true, recipient: true }]
 				},
 				{
-					value: MINE,
+					value: JOHNS,
 					label: "the uploader's personal space",
 					contradicted: true,
 					sources: [{ signal: 'signal_neighbours', names: true, votes: 5, found: 5 }]
@@ -1039,13 +1013,13 @@ describe('DocumentForm', () => {
 			unseen_by: [ERIKA],
 			candidates: [
 				{
-					value: SPACE,
+					value: HOME,
 					label: 'a shared space',
 					contradicted: true,
 					sources: [{ signal: 'signal_llm', names: true, recipient: false }]
 				},
 				{
-					value: MINE,
+					value: JOHNS,
 					label: "the uploader's personal space",
 					contradicted: true,
 					sources: [
@@ -1057,7 +1031,7 @@ describe('DocumentForm', () => {
 		});
 		const mine = (lane: Document['lane'] = 'yellow') => ({
 			...documentOf('review', lane),
-			space_id: MINE
+			space_id: JOHNS
 		});
 		const ok = () => serve();
 		const radio = (name: string) =>
@@ -1091,9 +1065,9 @@ describe('DocumentForm', () => {
 			expect(screen.getByText(m.filing_lead_move({ space: 'Haushalt' }))).toBeTruthy();
 			const option = radio(m.filing_move({ space: 'Haushalt' })) as HTMLInputElement;
 			expect(option.checked).toBe(true);
-			expect(screen.getByText(m.filing_new_readers({ names: 'erika' }))).toBeTruthy();
+			expect(screen.getByText(m.filing_new_readers({ names: 'Jane Doe' }))).toBeTruthy();
 			expect(screen.getByTestId('filing-hint').textContent).toContain(
-				m.filing_hint_move_readers({ space: 'Haushalt', names: 'erika' })
+				m.filing_hint_move_readers({ space: 'Haushalt', names: 'Jane Doe' })
 			);
 			await userEvent.click(confirmButton());
 			expect(await fetchMock.mock.calls[0][0].json()).toEqual({
@@ -1126,22 +1100,24 @@ describe('DocumentForm', () => {
 				DocumentForm,
 				props({ document: mine(), review: handingOver, lookup: household, next: null })
 			);
-			expect(screen.getByText(m.filing_lead_hand_over({ name: 'erika' }))).toBeTruthy();
-			expect((radio(m.move_hand_over({ name: 'erika' })) as HTMLInputElement).checked).toBe(true);
-			expect(screen.getByText(m.filing_chip_recipient({ name: 'erika' }))).toBeTruthy();
+			expect(screen.getByText(m.filing_lead_hand_over({ name: 'Jane Doe' }))).toBeTruthy();
+			expect((radio(m.move_hand_over({ name: 'Jane Doe' })) as HTMLInputElement).checked).toBe(
+				true
+			);
+			expect(screen.getByText(m.filing_chip_recipient({ name: 'Jane Doe' }))).toBeTruthy();
 			expect(screen.getByText(m.candidate_neighbours({ votes: 5, found: 5 }))).toBeTruthy();
 			expect(
 				screen.getByText(
-					`${m.filing_hand_over_gone()} ${m.filing_hand_over_new({ name: 'erika' })}`
+					`${m.filing_hand_over_gone()} ${m.filing_hand_over_new({ name: 'Jane Doe' })}`
 				)
 			).toBeTruthy();
 			expect(screen.getByTestId('filing-hint').textContent).toContain(
-				m.filing_hint_hand_over({ name: 'erika' })
+				m.filing_hint_hand_over({ name: 'Jane Doe' })
 			);
 			await userEvent.click(confirmButton());
 			expect(await fetchMock.mock.calls[0][0].json()).toMatchObject({ accept_suggestions: true });
 			await waitFor(() =>
-				expect(success).toHaveBeenCalledWith(m.move_handed_over({ name: 'erika' }))
+				expect(success).toHaveBeenCalledWith(m.move_handed_over({ name: 'Jane Doe' }))
 			);
 		});
 
@@ -1158,7 +1134,7 @@ describe('DocumentForm', () => {
 			).toBe(true);
 			expect(screen.getByText(m.candidate_neighbours({ votes: 4, found: 5 }))).toBeTruthy();
 			expect(screen.getByTestId('filing-unseen').textContent).toContain(
-				m.space_named_unseen({ names: 'erika' })
+				m.space_named_unseen({ names: 'Jane Doe' })
 			);
 			expect(screen.getByTestId('filing-hint').textContent).toContain(m.filing_choose_first());
 			expect(confirmButton().disabled).toBe(true);
@@ -1168,7 +1144,7 @@ describe('DocumentForm', () => {
 			expect(await fetchMock.mock.calls[0][0].json()).toEqual({
 				changes: {},
 				accept_suggestions: false,
-				space_id: SPACE
+				space_id: HOME
 			});
 		});
 
@@ -1232,26 +1208,26 @@ describe('DocumentForm', () => {
 			);
 			expect((radio(m.filing_other()) as HTMLInputElement).checked).toBe(true);
 			expect(screen.getByTestId('filing-hint').textContent).toContain(
-				m.filing_hint_hand_over({ name: 'erika' })
+				m.filing_hint_hand_over({ name: 'Jane Doe' })
 			);
 			await userEvent.click(confirmButton());
 			await waitFor(() => expect(onconfirmed).toHaveBeenCalledWith(null));
 			expect(await fetchMock.mock.calls[0][0].json()).toMatchObject({ space_id: ERIKAS });
-			expect(success).toHaveBeenCalledWith(m.move_handed_over({ name: 'erika' }));
+			expect(success).toHaveBeenCalledWith(m.move_handed_over({ name: 'Jane Doe' }));
 		});
 
 		it('shows where a settled document lies, who sees it, and moves it on request', async () => {
 			const onmove = vi.fn();
 			const decided = {
 				...documentOf('completed', 'green'),
-				space_id: SPACE,
+				space_id: HOME,
 				space_confirmed_at: '2026-10-22T09:50:00Z'
 			};
 			render(DocumentForm, props({ document: decided, review: null, lookup: household, onmove }));
 			const calm = screen.getByTestId('filing-calm');
 			expect(within(calm).getByText('Haushalt')).toBeTruthy();
 			expect(within(calm).getByText(m.filing_you_edit())).toBeTruthy();
-			expect(within(calm).getByText(m.filing_member_read({ name: 'erika' }))).toBeTruthy();
+			expect(within(calm).getByText(m.filing_member_read({ name: 'Jane Doe' }))).toBeTruthy();
 			expect(within(calm).getByText(m.filing_uploader_you({ name: 'john' }))).toBeTruthy();
 			expect(within(calm).queryByText(m.filing_decided_lekto())).toBeNull();
 			await userEvent.click(within(calm).getByRole('button', { name: m.filing_move_action() }));
@@ -1265,7 +1241,7 @@ describe('DocumentForm', () => {
 				spaces: [household.spaces[1]],
 				users: [household.users[0]]
 			});
-			const decided = { ...documentOf('completed', 'green'), space_id: SPACE } as Document;
+			const decided = { ...documentOf('completed', 'green'), space_id: HOME } as Document;
 			render(
 				DocumentForm,
 				props({ document: decided, review: null, lookup: alone, onmove: vi.fn() })
@@ -1279,13 +1255,13 @@ describe('DocumentForm', () => {
 			render(
 				DocumentForm,
 				props({
-					document: { ...documentOf('processing', null), space_id: SPACE },
+					document: { ...documentOf('processing', null), space_id: HOME },
 					review: null,
 					lookup: household
 				})
 			);
 			const calm = screen.getByTestId('filing-calm');
-			expect(within(calm).getByText(m.filing_member_read_later({ name: 'erika' }))).toBeTruthy();
+			expect(within(calm).getByText(m.filing_member_read_later({ name: 'Jane Doe' }))).toBeTruthy();
 			expect(within(calm).getByText(m.filing_decided_lekto())).toBeTruthy();
 		});
 
@@ -1308,7 +1284,7 @@ describe('DocumentForm', () => {
 			} as unknown as Review;
 			render(DocumentForm, props({ document: mine('green'), review: settled, lookup: household }));
 			expect(screen.getByTestId('filing-unseen').textContent).toContain(
-				m.space_named_unseen({ names: 'erika' })
+				m.space_named_unseen({ names: 'Jane Doe' })
 			);
 		});
 	});

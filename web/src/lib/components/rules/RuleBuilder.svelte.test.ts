@@ -6,7 +6,7 @@ import { RuleForm } from '#lib/rules/form.svelte.ts';
 import { newAction, newCondition, newModel } from '#lib/rules/model.ts';
 import RuleBuilder from './RuleBuilder.svelte';
 import { fakeApi, recording, type Sent, ruleDates } from '#lib/testing/api.ts';
-import { fieldOf, lookupOf } from '#lib/testing/master-data.ts';
+import { fieldOf, lookupOf, memberOf } from '#lib/testing/master-data.ts';
 
 const lookup = lookupOf({
 	contacts: [],
@@ -268,9 +268,7 @@ describe('a rule of a space in the builder', () => {
 			{
 				id: 'house',
 				name: 'Haushalt',
-				members: [
-					{ user_id: 'erika', username: 'erika', display_name: 'Erika', role: 'edit', active: true }
-				]
+				members: [memberOf('erika', { username: 'erika', display_name: 'Erika' })]
 			}
 		],
 		users: [{ id: 'stranger', display_name: 'Fremd' }]

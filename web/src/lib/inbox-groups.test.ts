@@ -39,8 +39,8 @@ describe('the groups of the inbox', () => {
 	it('says what an entry waits for without the field its title names, by the question each check asks', () => {
 		const open = [
 			openNode('judge', 'contact; amount', [
-				openCheck('contact', 'contact', 'nur ein Signal nennt „Muster Bank“'),
-				openCheck(FIELD, 'fields', 'nicht im Text')
+				openCheck('contact', 'nur ein Signal nennt „Muster Bank“'),
+				openCheck(FIELD, 'nicht im Text')
 			]),
 			openNode('ocr', 'kein PDF/A')
 		];
@@ -52,7 +52,7 @@ describe('the groups of the inbox', () => {
 		// A question none of its checks names falls back to the first open node.
 		expect(asked('topic')).toBe('contact; amount');
 		// Under other the node speaks, also where a check asks it (the tags of an import).
-		const imported = [openNode('judge', 'tags', [openCheck('tags', 'other', 'aus dem Import')])];
+		const imported = [openNode('judge', 'tags', [openCheck('tags', 'aus dem Import')])];
 		expect(waitsFor(inboxItem('review', {}, { open: imported, group: 'other' }), LOOKUP)).toBe(
 			'tags'
 		);
@@ -68,9 +68,7 @@ describe('the groups of the inbox', () => {
 	it('names the reviews of rules only under the group of reviews', () => {
 		const review = ruleReviewOf();
 		const open = [
-			openNode('judge', 'contact', [
-				openCheck('contact', 'contact', 'nur ein Signal nennt „Muster Bank“')
-			])
+			openNode('judge', 'contact', [openCheck('contact', 'nur ein Signal nennt „Muster Bank“')])
 		];
 		const item = (group: Parameters<typeof groupTone>[0]) =>
 			inboxItem('review', { reviews: [review] }, { open, group });

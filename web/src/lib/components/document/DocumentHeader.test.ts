@@ -14,7 +14,7 @@ import { choose, optionsOf } from '#lib/testing/select.ts';
 import type { Reading } from '#lib/vision.ts';
 import { goto } from '$app/navigation';
 import DocumentHeader from './DocumentHeader.svelte';
-import { lookupOf } from '#lib/testing/master-data.ts';
+import { householdOf, spaceOf, ERIKAS, ERIKA, memberOf, JOHNS } from '#lib/testing/master-data.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 
@@ -237,51 +237,30 @@ describe('DocumentHeader', () => {
 	});
 
 	describe('space', () => {
-		const lookup = lookupOf({
-			users: [
-				{ id: OWNER, username: 'john', role: 'user', personal_space_id: 'space-2' },
-				{ id: 'user-2', username: 'erika', role: 'user', personal_space_id: 'space-3' }
-			],
-			spaces: [
-				{
-					id: 'space-1',
-					name: 'Haushalt',
-					personal_of: null,
-					role: 'edit',
-					members: [
-						{ user_id: OWNER, role: 'edit', username: 'john', active: true },
-						{ user_id: 'user-2', role: 'read', username: 'erika', active: true }
-					]
-				},
-				{
-					id: 'space-2',
-					name: 'Personal',
-					personal_of: OWNER,
-					role: 'edit',
-					members: [{ user_id: OWNER, role: 'edit', username: 'john', active: true }]
-				},
-				{
-					id: 'space-3',
-					name: 'Personal',
-					personal_of: 'user-2',
-					role: 'read',
-					members: [
-						{ user_id: 'user-2', role: 'edit', username: 'erika', active: true },
-						{ user_id: OWNER, role: 'read', username: 'john', active: true }
-					]
-				}
-			]
-		});
+		// Erika lets John read her personal space.
+		const lookup = householdOf();
+		lookup.spaces.push(
+			spaceOf({
+				id: ERIKAS,
+				name: 'Personal',
+				personal_of: ERIKA,
+				role: 'read',
+				members: [
+					memberOf(ERIKA, { username: 'erika', display_name: 'Jane Doe' }),
+					memberOf(OWNER, { username: 'john', role: 'read' })
+				]
+			})
+		);
 
 		it('names the space and who else sees the document: readers once it is green', () => {
 			const green = { ...document(), lane: 'green' } as Document;
 			const { unmount } = render(DocumentHeader, props({ lookup, document: green }));
-			expect(screen.getByText(new RegExp(m.visible_to({ names: 'erika' })))).toBeTruthy();
+			expect(screen.getByText(new RegExp(m.visible_to({ names: 'Jane Doe' })))).toBeTruthy();
 			unmount();
 			render(DocumentHeader, props({ lookup }));
 			expect(screen.getByText(new RegExp(m.visible_to_you()))).toBeTruthy();
 			expect(
-				screen.getByText(new RegExp(m.visible_to_readers_later({ names: 'erika' })))
+				screen.getByText(new RegExp(m.visible_to_readers_later({ names: 'Jane Doe' })))
 			).toBeTruthy();
 		});
 
@@ -297,14 +276,14 @@ describe('DocumentHeader', () => {
 			const dialog = await screen.findByRole('dialog');
 			const field = within(dialog).getByLabelText(m.field_space());
 			expect(await optionsOf(field)).toEqual([
-				{ value: 'space-2', label: m.space_personal() },
-				{ value: 'space-3', label: m.move_hand_over({ name: 'erika' }) }
+				{ value: JOHNS, label: m.space_personal() },
+				{ value: ERIKAS, label: m.move_hand_over({ name: 'Jane Doe (erika)' }) }
 			]);
 			await user.click(within(dialog).getByRole('button', { name: m.move_title() }));
 			await waitFor(() => expect(onchanged).toHaveBeenCalled());
 			const [request] = fetchMock.mock.calls[0];
 			expect(new URL(request.url).pathname).toBe('/api/v1/documents/doc-1/move');
-			expect(await request.json()).toEqual({ space_id: 'space-2' });
+			expect(await request.json()).toEqual({ space_id: JOHNS });
 		});
 
 		/** Hands the document over into Erika's personal space; the view goes back to the list. */
@@ -314,7 +293,7 @@ describe('DocumentHeader', () => {
 			const user = userEvent.setup();
 			await user.click(screen.getByRole('button', { name: m.move_title() }));
 			const dialog = await screen.findByRole('dialog');
-			await choose(user, within(dialog).getByLabelText(m.field_space()), 'space-3');
+			await choose(user, within(dialog).getByLabelText(m.field_space()), ERIKAS);
 			await user.click(within(dialog).getByRole('button', { name: m.move_title() }));
 			await waitFor(() =>
 				expect(goto).toHaveBeenCalledWith('/ui/documents', {
@@ -322,7 +301,7 @@ describe('DocumentHeader', () => {
 					persistState: true
 				})
 			);
-			expect(await fetchMock.mock.calls[0][0].json()).toEqual({ space_id: 'space-3' });
+			expect(await fetchMock.mock.calls[0][0].json()).toEqual({ space_id: ERIKAS });
 			expect(onchanged).not.toHaveBeenCalled();
 		}
 
@@ -333,7 +312,7 @@ describe('DocumentHeader', () => {
 		it('hands over to a user whose personal space the caller is no member of', async () => {
 			await handOver({
 				...lookup,
-				spaces: lookup.spaces.filter((space) => space.id !== 'space-3')
+				spaces: lookup.spaces.filter((space) => space.id !== ERIKAS)
 			});
 		});
 
