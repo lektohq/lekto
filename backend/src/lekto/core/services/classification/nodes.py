@@ -82,7 +82,6 @@ from lekto.core.domain.pipeline import (
     ENDPOINT,
     MODEL,
     MODEL_RUN,
-    TRUNCATED,
     Node,
     NodeResult,
     NodeRun,
@@ -158,6 +157,7 @@ from lekto.core.services.classification.external import (
     propose_context,
     values_of,
 )
+from lekto.core.services.classification.inputs import FIELDS, SPACES, ids_by_key, text_input
 from lekto.core.services.classification.kept_facts import READ_FACTS, TextFacts, keep_facts
 from lekto.core.services.classification.prompts import (
     EXTRACT_PROMPT,
@@ -198,7 +198,6 @@ from lekto.core.services.objects import (
     load_text,
     page_key,
     reading_key,
-    text_key,
 )
 from lekto.core.services.pipeline import MetadataResult
 from lekto.core.services.profiles import matching_persons
@@ -460,11 +459,7 @@ class _ModelStep:
 
     def _input(self, document: Document, text: str, sent: Shortened, prompt: str) -> JsonObject:
         assert self._model is not None
-        return {
-            "text": text_key(document.id),
-            "characters": len(text),
-            "sent": len(sent.text),
-            TRUNCATED: sent.omitted > 0,
+        return text_input(document, text, sent=len(sent.text), truncated=sent.omitted > 0) | {
             "prompt": prompt,
             MODEL: self._model.model,
             ENDPOINT: self._model.endpoint,
@@ -598,8 +593,8 @@ class LlmSignal(_ModelStep):
                 "tags": offer.tags,
                 "tags_listed": offer.listed_tags,
                 "topics_listed": len(offer.topic_names),
-                "fields": {key: str(definition.id) for key, definition in offer.keys.items()},
-                "spaces": {key: str(space.id) for key, space in offer.spaces.items()},
+                FIELDS: ids_by_key(offer.keys),
+                SPACES: ids_by_key(offer.spaces),
             }
         )
         try:
@@ -1164,7 +1159,7 @@ class FieldsNode(_ModelStep):
             sent = shorten(text, self._policy.input_budget)
             images = await self._page_images(document)
             input |= self._input(document, text, sent, EXTRACT_PROMPT) | images.logged()
-            input |= {"fields": {key: str(definition.id) for key, definition in keys.items()}}
+            input |= {FIELDS: ids_by_key(keys)}
             try:
                 proposals, answers = await self._ask(
                     document,

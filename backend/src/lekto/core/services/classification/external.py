@@ -39,7 +39,6 @@ from lekto.core.domain.json_value import JsonObject, JsonValue, as_object
 from lekto.core.domain.periods import local_day
 from lekto.core.domain.pipeline import (
     MODEL,
-    TRUNCATED,
     Node,
     NodeResult,
     Outcome,
@@ -63,6 +62,7 @@ from lekto.core.services.classification.answers import (
     read_holders,
     read_propose,
 )
+from lekto.core.services.classification.inputs import FIELDS, SPACES, ids_by_key, text_input
 from lekto.core.services.classification.prompts import (
     EVIDENCE_RULE,
     EXTRACT_RULE,
@@ -78,7 +78,6 @@ from lekto.core.services.classification.prompts import (
     propose_rules,
 )
 from lekto.core.services.exchanges import keep_answer, keep_request
-from lekto.core.services.objects import text_key
 from lekto.core.services.tasks.desk import Ask, TaskDesk, TaskRequest
 from lekto.core.services.tasks.files import STRUCTURE, page_file
 from lekto.core.services.tasks.settling import Delegation, end_task
@@ -92,7 +91,6 @@ CONTRACT = "contract"
 """Key of the contract in the context, in `Task.context` and in the node's input."""
 EXTERNAL = "external"
 """`model_version` of a node a webhook answered for without naming what answered."""
-_FIELDS, _SPACES = "fields", "spaces"
 _FACTS, _HOLDERS = "facts", "holders"
 
 
@@ -228,14 +226,14 @@ def propose_context(
             {
                 "name": listed.name,
                 "description": listed.description,
-                "fields": [key for key, _ in typed],
+                FIELDS: [key for key, _ in typed],
             }
             for listed, typed in document_types
         ],
-        "fields": {key: _field(definition, WRITTEN_FORMS) for key, definition in fields.items()},
+        FIELDS: {key: _field(definition, WRITTEN_FORMS) for key, definition in fields.items()},
         "general_fields": [key for key, _ in general],
         "tags": list(tags),
-        "spaces": [
+        SPACES: [
             {"key": key, "label": space.label, "description": space.description}
             for key, space in spaces.items()
         ],
@@ -246,8 +244,8 @@ def propose_context(
     }
     keys: JsonObject = {
         CONTRACT: PROPOSE_CONTRACT,
-        _FIELDS: {key: str(definition.id) for key, definition in fields.items()},
-        _SPACES: {key: str(space.id) for key, space in spaces.items()},
+        FIELDS: ids_by_key(fields),
+        SPACES: ids_by_key(spaces),
     }
     return ModelCallContext(
         PROPOSE_CONTRACT, _document(document, text, zone), lists, document.page_count or 0, keys
@@ -264,25 +262,25 @@ def extract_context(
 ) -> ModelCallContext:
     """The context of `extract` (`EXTRACT_CONTRACT`): the fields to read, by key, with the
     schema of the answer. `zone` as for `propose_context`."""
-    descriptions = {"": f"The values of the fields. {NO_INVENTION}", _FIELDS: EXTRACT_RULE}
+    descriptions = {"": f"The values of the fields. {NO_INVENTION}", FIELDS: EXTRACT_RULE}
     for key, definition in keys.items():
         about = f'"{one_line(definition.name)}"'
         if definition.description:
             about += f": {one_line(definition.description)}"
         descriptions |= {
-            f"{_FIELDS}.{key}": about,
-            f"{_FIELDS}.{key}.value": VALUE_FORMS[definition.data_type],
-            f"{_FIELDS}.{key}.evidence": EVIDENCE_RULE,
-            f"{_FIELDS}.{key}.label": LABEL_RULE,
+            f"{FIELDS}.{key}": about,
+            f"{FIELDS}.{key}.value": VALUE_FORMS[definition.data_type],
+            f"{FIELDS}.{key}.evidence": EVIDENCE_RULE,
+            f"{FIELDS}.{key}.label": LABEL_RULE,
         }
     lists: JsonObject = {
         "document_type": document_type,
-        _FIELDS: {key: _field(definition, VALUE_FORMS) for key, definition in keys.items()},
+        FIELDS: {key: _field(definition, VALUE_FORMS) for key, definition in keys.items()},
         "answer_schema": described(extract_schema(dict(keys)), descriptions),
     }
     sent: JsonObject = {
         CONTRACT: EXTRACT_CONTRACT,
-        _FIELDS: {key: str(definition.id) for key, definition in keys.items()},
+        FIELDS: ids_by_key(keys),
     }
     return ModelCallContext(
         EXTRACT_CONTRACT, _document(document, text, zone), lists, document.page_count or 0, sent
@@ -323,8 +321,8 @@ def proposal_of(task: Task) -> Proposed:
     read = _facts(task.answer)
     return Proposed(
         _proposal(task.context, task.answer),
-        {key: FieldId(UUID(id)) for key, id in _ids(task.context, _FIELDS).items()},
-        {key: UUID(id) for key, id in _ids(task.context, _SPACES).items()},
+        {key: FieldId(UUID(id)) for key, id in _ids(task.context, FIELDS).items()},
+        {key: UUID(id) for key, id in _ids(task.context, SPACES).items()},
         None if read is None else read[0],
         None if read is None else read[1],
     )
@@ -332,7 +330,7 @@ def proposal_of(task: Task) -> Proposed:
 
 def values_of(task: Task) -> dict[FieldId, Proposal]:
     """The answered values by field id. AnswerError if they do not fit."""
-    ids = _ids(task.context, _FIELDS)
+    ids = _ids(task.context, FIELDS)
     return {
         FieldId(UUID(ids[key])): value for key, value in _values(task.context, task.answer).items()
     }
@@ -343,7 +341,7 @@ def _proposal(context: JsonObject, answer: JsonValue) -> ProposeAnswer:
     proposal = as_object(answer)
     if proposal is not None:
         answer = {key: value for key, value in proposal.items() if key not in (_FACTS, _HOLDERS)}
-    return read_propose(answer, list(_ids(context, _FIELDS)), list(_ids(context, _SPACES)))
+    return read_propose(answer, list(_ids(context, FIELDS)), list(_ids(context, SPACES)))
 
 
 def _facts(answer: JsonValue) -> tuple[list[ReadFact], list[ReadHolder]] | None:
@@ -357,7 +355,7 @@ def _facts(answer: JsonValue) -> tuple[list[ReadFact], list[ReadHolder]] | None:
 
 
 def _values(context: JsonObject, answer: JsonValue) -> dict[str, Proposal]:
-    return read_extract(answer, list(_ids(context, _FIELDS)))
+    return read_extract(answer, list(_ids(context, FIELDS)))
 
 
 def _ids(context: JsonObject, name: str) -> dict[str, str]:
@@ -398,16 +396,12 @@ class ModelCallState:
         and what answered (`MODEL`)."""
         task = self.task
         assert task is not None
-        input: JsonObject = {
-            "text": text_key(document.id),
-            "characters": len(text),
-            "sent": len(text),
-            TRUNCATED: False,
+        input: JsonObject = text_input(document, text, sent=len(text), truncated=False) | {
             CONTRACT: task.context.get(CONTRACT),
             "webhook": self.name,
             "task": str(task.id),
         }
-        for name in (_FIELDS, _SPACES):
+        for name in (FIELDS, SPACES):
             if name in task.context:
                 input[name] = task.context[name]
         if task.producer:
