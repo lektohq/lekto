@@ -21,6 +21,7 @@
 	import { NODE_LABELS } from '#lib/node-labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { session } from '#lib/session.svelte.ts';
+	import { SIGNAL_NODES } from '#lib/signals.ts';
 	import { cn } from '#lib/utils.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
@@ -40,7 +41,6 @@
 	type Signals = components['schemas']['SignalsOut'];
 	type Node = components['schemas']['Node'];
 
-	const SIGNALS: Node[] = ['signal_llm', 'signal_classifier', 'signal_neighbours', 'signal_facts'];
 	const FIELDS = ['contact', 'document_type', 'topic', 'space', 'document_date'];
 	const chartConfig = {
 		contact: { label: m.field_contact(), color: 'var(--primary)' },
@@ -197,12 +197,12 @@
 		};
 		const best = Object.fromEntries(
 			FIELDS.map((field) => {
-				const shares = SIGNALS.map((signal) => rate(signal, field)?.share ?? -1);
+				const shares = SIGNAL_NODES.map((signal) => rate(signal, field)?.share ?? -1);
 				const top = Math.max(...shares);
-				return [field, top >= 0 ? SIGNALS[shares.indexOf(top)] : null];
+				return [field, top >= 0 ? SIGNAL_NODES[shares.indexOf(top)] : null];
 			})
 		);
-		return SIGNALS.map((signal) => ({
+		return SIGNAL_NODES.map((signal) => ({
 			signal,
 			cells: FIELDS.map((field) => ({
 				field,

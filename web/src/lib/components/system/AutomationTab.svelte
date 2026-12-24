@@ -24,6 +24,7 @@
 	import { latest } from '#lib/latest.ts';
 	import { NODE_LABELS } from '#lib/node-labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { isSignal } from '#lib/signals.ts';
 	import { monthLabel } from '#lib/system.ts';
 	import { LANE_CHART } from '#lib/tones.ts';
 	import { cn } from '#lib/utils.ts';
@@ -69,12 +70,6 @@
 	}));
 	const flowFill = (part: Lane | 'running') =>
 		part === 'running' ? 'bg-muted-foreground/40' : LANE_CHART[part].fill;
-	const SIGNAL_NODES = new Set([
-		'signal_llm',
-		'signal_classifier',
-		'signal_neighbours',
-		'signal_facts'
-	]);
 	const SHOWN_CUSTOM = 3;
 	const chartConfig = {
 		green: { label: LANE_LABELS.green(), color: LANE_CHART.green.color },
@@ -591,8 +586,8 @@
 				</div>
 				<div class="mt-4 flex flex-col gap-2.5">
 					{#each report.steps as step, index (step.node)}
-						{@const signal = SIGNAL_NODES.has(step.node)}
-						{#if signal && !SIGNAL_NODES.has(report.steps[index - 1]?.node ?? '')}
+						{@const signal = isSignal(step.node)}
+						{#if signal && !isSignal(report.steps[index - 1]?.node)}
 							<Eyebrow as="span" class="mt-1.5">{m.automation_steps_signals()}</Eyebrow>
 						{/if}
 						<div

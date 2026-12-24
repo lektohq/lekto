@@ -28,6 +28,10 @@ export const SIGNAL_NODES = [
 	'signal_facts'
 ] as const;
 
+/** Whether a node of the graph is one of the four signals. */
+export const isSignal = (node: string | undefined): boolean =>
+	(SIGNAL_NODES as readonly (string | undefined)[]).includes(node);
+
 export interface SummaryItem {
 	text: string;
 }
@@ -372,7 +376,7 @@ export function signalSummary(entry: LogEntry, lookup: Lookup | null): SummaryRo
 	if (entry.node === 'fields') return labels(object(entry.output), lookup);
 	if (entry.node === 'apply_rules') return rules(entry, lookup);
 	if (entry.node === 'file') return notified(object(entry.output), lookup);
-	if (!(SIGNAL_NODES as readonly string[]).includes(entry.node)) return [];
+	if (!isSignal(entry.node)) return [];
 	const output = object(entry.output);
 	const abstained = outputReasonText(output.abstained_reason, output.abstained, labelled(lookup));
 	if (abstained) return [{ label: m.signal_abstained(), items: [{ text: abstained }] }];
