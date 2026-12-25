@@ -6,7 +6,7 @@
  */
 import { PAGES } from '#lib/addresses.ts';
 import type { components } from '#lib/api/schema.ts';
-import { isoDayLocal, lastDayOfMonth, pad2, readIsoDay } from '#lib/dates.ts';
+import { isoDayLocal, isoYear, lastDayOfMonth, pad2, readIsoDay } from '#lib/dates.ts';
 import { everyOf } from '#lib/every-of.ts';
 
 /** A kind a document may also lack (`without`): a contact, a type, a topic, tags. */
@@ -394,7 +394,7 @@ export function withField(filters: Filters, field: string | null): Filters {
 
 /** A whole year or month of the document date, as the filters hold it. */
 export function yearPeriod(year: number): Pick<Filters, 'dateFrom' | 'dateTo'> {
-	return { dateFrom: `${year}-01-01`, dateTo: `${year}-12-31` };
+	return { dateFrom: `${isoYear(year)}-01-01`, dateTo: `${isoYear(year)}-12-31` };
 }
 
 /** `month` as `2026-09`. */

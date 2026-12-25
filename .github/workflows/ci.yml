@@ -87,7 +87,7 @@ jobs:
           # web UI's tables of what the core knows
           # (test_preset_settings_web, test_rule_operators_web, test_tag_scopes_web,
           # test_template_names_web) and the cases both check (test_rule_checks_web,
-          # test_template_keys_web), its version (test_version),
+          # test_periods_web, test_template_keys_web), its version (test_version),
           # the example documents' manifest and search queries (test_search_evaluation), the
           # documentation with what it names (test_settings, test_docs: the pages, their redirects,
           # the texts of the web UI, the links to them from Compose files and READMEs), the files
@@ -95,7 +95,7 @@ jobs:
           # examples (test_settings), the Helm chart with the image's ENV (test_helm_chart), the
           # released APIs (test_api_history) and the release's script
           # that reads versions as the core does (test_image_versions).
-          read='^web/(src/routes/|src/lib/(folder-fields\.ts|mail-traits\.ts|preset-settings\.json|rules/(model\.ts|check-cases\.json)|tag-scopes\.json|template-key-cases\.json|templates/(liquid|values)\.ts)$|package\.json$|messages/en\.json$|api-history/)|^examples/|^docs/|^docs-site/_redirects$|^docker/|^deploy/|^Dockerfile$|^\.devcontainer/|(^|/)README\.md$|^\.github/scripts/image_tags\.py$'
+          read='^web/(src/routes/|src/lib/(folder-fields\.ts|mail-traits\.ts|period-cases\.json|preset-settings\.json|rules/(model\.ts|check-cases\.json)|tag-scopes\.json|template-key-cases\.json|templates/(liquid|values)\.ts)$|package\.json$|messages/en\.json$|api-history/)|^examples/|^docs/|^docs-site/_redirects$|^docker/|^deploy/|^Dockerfile$|^\.devcontainer/|(^|/)README\.md$|^\.github/scripts/image_tags\.py$'
           backend_tests="$code|^migration/|$read"
           web="^web/|^\.github/(workflows/ci\.yml$|actions/pnpm/)"
           # The Playwright specs drive the real API and worker.

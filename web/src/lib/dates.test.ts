@@ -4,6 +4,7 @@ import {
 	isoDayIn,
 	isoDayLocal,
 	isoDayUtc,
+	isoYear,
 	DAY_MS,
 	daysBetween,
 	lastDayOfMonth,
@@ -11,7 +12,8 @@ import {
 	localDay,
 	pad2,
 	readIsoDay,
-	utcDay
+	utcDay,
+	utcTime
 } from './dates.ts';
 
 describe('days', () => {
@@ -46,6 +48,17 @@ describe('days', () => {
 		const day = localDay('2026-10-01');
 		expect([day.getFullYear(), day.getMonth(), day.getDate()]).toEqual([2026, 9, 1]);
 		expect(isoDayLocal(day)).toBe('2026-10-01');
+	});
+
+	it('keeps a year below 100, which `Date` takes for one of the last century', () => {
+		expect(isoDayLocal(localDay('0026-03-31'))).toBe('0026-03-31');
+		expect(localDay('0026-03-31').getFullYear()).toBe(26);
+		expect(isoDayUtc(utcDay('0026-03-31'))).toBe('0026-03-31');
+		expect(isoDayUtc(utcTime(26, 14, 1))).toBe('0027-02-01');
+		expect(lastDayOfMonth(4, 2)).toBe(29); // 1904 was a leap year, 1900 was none
+		expect(lastDayOfMonth(0, 2)).toBe(29);
+		expect(nextMonth('0099-12')).toBe('0100-01');
+		expect(isoYear(26)).toBe('0026');
 	});
 
 	it('reads and writes a day in UTC', () => {

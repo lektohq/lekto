@@ -51,21 +51,36 @@ export function pad2(value: number): string {
 	return String(value).padStart(2, '0');
 }
 
-/** The day at midnight in the browser's time: shown, it stays the same calendar day. */
+/** A year as the API writes it: `26` as `0026`. */
+export function isoYear(year: number): string {
+	return String(year).padStart(4, '0');
+}
+
+/** The day at midnight in the browser's time: shown, it stays the same calendar day, in the year
+ * written (`new Date(26, …)` is 1926). */
 export function localDay(day: string): Date {
 	const [year, month, date] = day.split('-').map(Number);
-	return new Date(year, month - 1, date);
+	const at = new Date(2000, 0, 1);
+	at.setFullYear(year, month - 1, date);
+	return at;
+}
+
+/** Midnight UTC of a day in milliseconds, in the year given (`Date.UTC` takes the years 0 to 99
+ * for 1900 to 1999). `month` counts from 1; beyond its month a day runs on, 0 is the last of the
+ * month before. */
+export function utcTime(year: number, month: number, date: number): number {
+	return new Date(0).setUTCFullYear(year, month - 1, date);
 }
 
 /** The day at midnight UTC: for arithmetic on days, which no time zone then moves. */
 export function utcDay(day: string): Date {
 	const [year, month, date] = day.split('-').map(Number);
-	return new Date(Date.UTC(year, month - 1, date));
+	return new Date(utcTime(year, month, date));
 }
 
 /** The ISO day of `at` in the browser's time. */
 export function isoDayLocal(at: Date): string {
-	return `${at.getFullYear()}-${pad2(at.getMonth() + 1)}-${pad2(at.getDate())}`;
+	return `${isoYear(at.getFullYear())}-${pad2(at.getMonth() + 1)}-${pad2(at.getDate())}`;
 }
 
 /** The ISO day of `at` in the time zone `zone` (an IANA name such as `Europe/Berlin`). */
@@ -88,11 +103,11 @@ export function isoDayUtc(at: Date | number): string {
 
 /** The number of the last day of a month (`month` 1 to 12). */
 export function lastDayOfMonth(year: number, month: number): number {
-	return new Date(Date.UTC(year, month, 0)).getUTCDate();
+	return new Date(utcTime(year, month + 1, 0)).getUTCDate();
 }
 
 /** The month after `month` (`YYYY-MM`). */
 export function nextMonth(month: string): string {
 	const [year, number] = month.split('-').map(Number);
-	return isoDayUtc(Date.UTC(year, number, 1)).slice(0, 7);
+	return isoDayUtc(utcTime(year, number + 1, 1)).slice(0, 7);
 }

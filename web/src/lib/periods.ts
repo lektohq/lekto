@@ -2,30 +2,32 @@
  * Periods (a field type): spans of days, both ends included, as `YYYY-MM-DD` start and end.
  * They are written in ISO 8601, a quarter in the usual form: `2026`, `2026-Q2`, `2026-03`,
  * `2026-W17`, a day as `2026-03-31`, else its ends, `2026-03-01/2026-03-14`. Read are these forms
- * and the German ones (`KW 17/2026`, `Q2 2026`, `03/2026`, `März 2026`, `31.03.2026`), and a span
- * of any two (`01.03.2026–14.03.2026`).
+ * and those a document writes (`KW 17/2026`, `2. Quartal 2026`, `03/2026`, `März 2026`,
+ * `31.03.2026`, `31. März 2026`), and a span of any two (`01.03.2026–14.03.2026`), its start
+ * without what the end says for both (`01.03.–14.03.2026`, `1. bis 14. März 2026`). The core
+ * reads them so in a document; both are held to `period-cases.json`.
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents-lists.md`.
  */
-import { isIsoDay, isoDayUtc, pad2, utcDay, DAY_MS } from '#lib/dates.ts';
+import { isIsoDay, isoDayUtc, isoYear, pad2, utcDay, utcTime, DAY_MS } from '#lib/dates.ts';
 import type { Period } from '#lib/fields.ts';
 
 /** What a period is, by its ends (as the API's `PeriodKind`). */
 export type PeriodKind = 'day' | 'week' | 'month' | 'quarter' | 'year' | 'span';
 
-/** The last day of a month (`month` 0 to 11, as `Date` counts; beyond 11 the next year's). */
-const lastOfMonth = (year: number, month: number): number => Date.UTC(year, month + 1, 0);
+/** The last day of a month (`month` from 1). */
+const lastOfMonth = (year: number, month: number): number => utcTime(year, month + 1, 0);
 
 export function periodKind(start: string, end: string): PeriodKind {
 	const first = utcDay(start);
 	const last = utcDay(end).getTime();
-	const [year, month] = [first.getUTCFullYear(), first.getUTCMonth()];
+	const [year, month] = [first.getUTCFullYear(), first.getUTCMonth() + 1];
 	if (last === first.getTime()) return 'day';
 	if (first.getUTCDay() === 1 && last === first.getTime() + 6 * DAY_MS) return 'week';
 	if (first.getUTCDate() === 1) {
 		if (last === lastOfMonth(year, month)) return 'month';
-		if (month % 3 === 0 && last === lastOfMonth(year, month + 2)) return 'quarter';
-		if (month === 0 && last === Date.UTC(year, 11, 31)) return 'year';
+		if (month % 3 === 1 && last === lastOfMonth(year, month + 2)) return 'quarter';
+		if (month === 1 && last === lastOfMonth(year, 12)) return 'year';
 	}
 	return 'span';
 }
@@ -34,7 +36,7 @@ export function periodKind(start: string, end: string): PeriodKind {
 function isoWeek(day: Date): [number, number] {
 	const thursday = new Date(day.getTime() + (3 - ((day.getUTCDay() + 6) % 7)) * DAY_MS);
 	const year = thursday.getUTCFullYear();
-	return [Math.floor((thursday.getTime() - Date.UTC(year, 0, 1)) / DAY_MS / 7) + 1, year];
+	return [Math.floor((thursday.getTime() - utcTime(year, 1, 1)) / DAY_MS / 7) + 1, year];
 }
 
 /** A period in ISO 8601 (`2026-W17`, `2026-Q2`, …); empty while an end is missing. */
@@ -46,7 +48,7 @@ export function writePeriod(start: string, end: string): string {
 			return start;
 		case 'week': {
 			const [week, year] = isoWeek(first);
-			return `${year}-W${pad2(week)}`;
+			return `${isoYear(year)}-W${pad2(week)}`;
 		}
 		case 'month':
 			return start.slice(0, 7);
@@ -59,36 +61,30 @@ export function writePeriod(start: string, end: string): string {
 	}
 }
 
+const span = (from: number, to: number): Period => ({ start: isoDayUtc(from), end: isoDayUtc(to) });
+
 function day(year: number, month: number, date: number): Period | null {
-	const time = Date.UTC(year, month - 1, date);
-	const found = new Date(time);
-	if (found.getUTCMonth() !== month - 1 || found.getUTCDate() !== date) return null;
-	return { start: isoDayUtc(time), end: isoDayUtc(time) };
+	const at = new Date(utcTime(year, month, date));
+	if (at.getUTCMonth() !== month - 1 || at.getUTCDate() !== date) return null;
+	return span(at.getTime(), at.getTime());
 }
 
 function week(year: number, number: number): Period | null {
-	const fourth = Date.UTC(year, 0, 4); // always in week 1
+	const fourth = utcTime(year, 1, 4); // always in week 1
 	const monday =
 		fourth - ((new Date(fourth).getUTCDay() + 6) % 7) * DAY_MS + (number - 1) * 7 * DAY_MS;
 	const [found] = isoWeek(new Date(monday));
 	if (number < 1 || found !== number) return null; // week 53 of a year with 52
-	return { start: isoDayUtc(monday), end: isoDayUtc(monday + 6 * DAY_MS) };
+	return span(monday, monday + 6 * DAY_MS);
 }
 
-function month(year: number, number: number): Period | null {
-	if (number < 1 || number > 12) return null;
-	return {
-		start: isoDayUtc(Date.UTC(year, number - 1, 1)),
-		end: isoDayUtc(lastOfMonth(year, number - 1))
-	};
+function month(year: number, number: number | null): Period | null {
+	if (number === null || number < 1 || number > 12) return null;
+	return span(utcTime(year, number, 1), lastOfMonth(year, number));
 }
 
 function quarter(year: number, number: number): Period {
-	const first = (number - 1) * 3;
-	return {
-		start: isoDayUtc(Date.UTC(year, first, 1)),
-		end: isoDayUtc(lastOfMonth(year, first + 2))
-	};
+	return span(utcTime(year, number * 3 - 2, 1), lastOfMonth(year, number * 3));
 }
 
 /** Month names to read: German and English, without umlauts (`Maerz`), any three or more
@@ -110,7 +106,7 @@ const MONTH_NAMES = [
 ];
 
 function monthOf(word: string): number | null {
-	const plain = word.toLowerCase().replace(/ä/g, 'ae').replace(/\.$/, '');
+	const plain = word.toLowerCase().replace(/ä/g, 'ae');
 	if (plain.length < 3) return null;
 	const index = MONTH_NAMES.findIndex((names) => names.some((name) => name.startsWith(plain)));
 	return index < 0 ? null : index + 1;
@@ -122,31 +118,59 @@ const FORMS: [RegExp, (found: string[]) => Period | null][] = [
 	[/^(\d{4})-?w(\d{1,2})$/i, ([, y, w]) => week(+y, +w)],
 	[/^(\d{4})-(\d{2})$/, ([, y, mo]) => month(+y, +mo)],
 	[/^(\d{4})\s*-?\s*q([1-4])$/i, ([, y, q]) => quarter(+y, +q)],
-	[/^(\d{4})$/, ([, y]) => ({ start: `${y}-01-01`, end: `${y}-12-31` })],
-	// German: 31.03.2026, KW 17/2026, Q2 2026, 03/2026, März 2026
-	[/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/, ([, d, mo, y]) => day(+y, +mo, +d)],
-	[/^(?:kw|w|week|woche)\s*(\d{1,2})\s*[/,.\s]\s*(\d{4})$/i, ([, w, y]) => week(+y, +w)],
-	[/^q([1-4])\s*[/\s-]?\s*(\d{4})$/i, ([, q, y]) => quarter(+y, +q)],
+	[/^(\d{4})$/, ([, y]) => span(utcTime(+y, 1, 1), lastOfMonth(+y, 12))],
+	// 31.03.2026, 03/2026
+	[/^(\d{1,2})\.\s*(\d{1,2})(?:\.\s*|\s+)(\d{4})$/, ([, d, mo, y]) => day(+y, +mo, +d)],
 	[/^(\d{1,2})\s*[/.]\s*(\d{4})$/, ([, mo, y]) => month(+y, +mo)],
+	// KW 17/2026, 17. KW 2026
 	[
-		/^(\p{L}+\.?)\s*[/\s]\s*(\d{4})$/u,
-		([, name, y]) => {
-			const number = monthOf(name);
-			return number === null ? null : month(+y, number);
-		}
-	]
+		/^(?:kw|wk?|(?:calendar )?week|(?:kalender)?woche)\.?\s*(\d{1,2})\s*[/,.\s]\s*(\d{4})$/i,
+		([, w, y]) => week(+y, +w)
+	],
+	[/^(\d{1,2})\.\s*(?:kw|(?:kalender)?woche)\s*[/,\s]\s*(\d{4})$/i, ([, w, y]) => week(+y, +w)],
+	// Q2 2026, 2. Quartal 2026
+	[/^(?:q|quartal|quarter)\s*([1-4])\s*[/,\s-]?\s*(\d{4})$/i, ([, q, y]) => quarter(+y, +q)],
+	[/^([1-4])\.\s*quart(?:al|er)\s*[/,\s]\s*(\d{4})$/i, ([, q, y]) => quarter(+y, +q)],
+	// 31. März 2026, March 31, 2026, März 2026
+	[
+		/^(\d{1,2})(?:st|nd|rd|th|\.)?\s*(\p{L}+)\.?\s*(\d{4})$/iu,
+		([, d, name, y]) => day(+y, monthOf(name) ?? 0, +d)
+	],
+	[
+		/^(\p{L}+)\.?\s*(\d{1,2})(?:st|nd|rd|th)?(?:,\s*|\s+)(\d{4})$/iu,
+		([, name, d, y]) => day(+y, monthOf(name) ?? 0, +d)
+	],
+	[/^(\p{L}+)\.?\s*[/,]?\s*(\d{4})$/u, ([, name, y]) => month(+y, monthOf(name))]
 ];
+
+/** The years the API knows days of. */
+const known = ({ start, end }: Period): boolean =>
+	isIsoDay(start) && isIsoDay(end) && start >= '0001-01-01';
 
 function readOne(text: string): Period | null {
 	for (const [form, read] of FORMS) {
 		const found = form.exec(text);
-		if (found) return read(found);
+		if (!found) continue;
+		const period = read(found);
+		return period && known(period) ? period : null;
 	}
 	return null;
 }
 
-// Between the two ends of a span: `/`, a dash with or without spaces, `bis`, `to`.
-const BETWEEN = /\s*\/\s*|\s*[–—]\s*|\s+-\s+|\s+(?:bis|to)\s+/gi;
+// Between the two ends of a span: `/`, a dash, `bis`, `to`.
+const BETWEEN =
+	/\s*[/–—-]\s*|\s+(?:bis(?: zum| einschl\.?| einschließlich)?|to|until|through)\s+/gi;
+
+/** The period `text` writes as the start of a span to `end`, written `to`. The end says the year
+ * for both where the start has none (`01.09.` before `30.09.2026`), a day also its month (`1.`
+ * before `30. September 2026`); a year alone says nothing for the start: `5-2026` is no span. */
+function startOf(text: string, to: string, end: Period): Period | null {
+	const whole = readOne(text);
+	const year = /\d{4}/.exec(to)![0];
+	if (whole || to === year) return whole;
+	if (!/^\d{1,2}\.?$/.test(text)) return readOne(`${text} ${year}`);
+	return end.start === end.end ? day(+year, +end.start.slice(5, 7), parseInt(text)) : null;
+}
 
 /** The period `text` writes in one of the forms above, or null. */
 export function readPeriod(text: string): Period | null {
@@ -156,10 +180,10 @@ export function readPeriod(text: string): Period | null {
 	if (whole) return whole;
 	// A span: the first period's start to the second's end, at the first cut that reads.
 	for (const cut of plain.matchAll(BETWEEN)) {
-		const first = readOne(plain.slice(0, cut.index));
-		const second = readOne(plain.slice(cut.index + cut[0].length));
-		if (first && second && first.start <= second.end)
-			return { start: first.start, end: second.end };
+		const [from, to] = [plain.slice(0, cut.index), plain.slice(cut.index + cut[0].length)];
+		const last = readOne(to);
+		const first = last && startOf(from, to, last);
+		if (first && first.start <= last.end) return { start: first.start, end: last.end };
 	}
 	return null;
 }

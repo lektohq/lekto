@@ -390,6 +390,7 @@ describe('each value of the filters, through the address, the API and a lens', (
 describe('the period of the document date', () => {
 	it('is a whole year, a whole month or a span', () => {
 		expect(yearPeriod(2026)).toEqual({ dateFrom: '2026-01-01', dateTo: '2026-12-31' });
+		expect(yearPeriod(26)).toEqual({ dateFrom: '0026-01-01', dateTo: '0026-12-31' });
 		expect(monthPeriod('2026-02')).toEqual({ dateFrom: '2026-02-01', dateTo: '2026-02-28' });
 		expect(monthPeriod('2024-02').dateTo).toBe('2024-02-29');
 		expect(periodOf(yearPeriod(2026))).toEqual({ kind: 'year', year: 2026 });

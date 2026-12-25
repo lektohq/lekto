@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-lists.md`.
 	import type { components } from '#lib/api/schema.ts';
+	import { isoYear, localDay, pad2 } from '#lib/dates.ts';
 	import {
 		monthPeriod,
 		periodOf,
@@ -213,8 +214,8 @@
 			])
 		);
 		return Array.from({ length: 12 }, (_, index) => {
-			const month = `${focus}-${String(index + 1).padStart(2, '0')}`;
-			const date = new Date(focus, index, 1);
+			const month = `${isoYear(focus)}-${pad2(index + 1)}`;
+			const date = localDay(`${month}-01`);
 			return {
 				month,
 				count: monthCounts.get(month) ?? 0,

@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { isIsoDay } from './dates.ts';
+import cases from './period-cases.json';
 import { periodKind, readPeriod, writePeriod } from './periods.ts';
 
 describe('periods', () => {
@@ -64,6 +66,37 @@ describe('periods', () => {
 		expect(readPeriod(text)).toEqual({ start, end });
 	});
 
+	// Beside them what the core reads in a document (`backend/tests/unit/test_periods_web.py`).
+	it.each(cases.read)('reads $text as the core does', ({ text, start, end }) => {
+		expect(readPeriod(text)).toEqual({ start, end });
+	});
+
+	it.each(cases.none)('does not read %j, as the core does not', (text) => {
+		expect(readPeriod(text)).toBeNull();
+	});
+
+	it.each([
+		['1. September bis 5. Oktober 2026', '2026-09-01', '2026-10-05'],
+		['September bis Oktober 2026', '2026-09-01', '2026-10-31'],
+		['KW 17 – KW 18/2026', '2026-04-20', '2026-05-03'],
+		['KW 50–KW 53/2026', '2026-12-07', '2027-01-03'],
+		['Q1–Q2 2026', '2026-01-01', '2026-06-30']
+	])('reads %s, the year said once', (text, start, end) => {
+		expect(readPeriod(text)).toEqual({ start, end });
+	});
+
+	it('keeps a year below 100 as it is written, and knows none the API has no days of', () => {
+		expect(readPeriod('31.03.0026')).toEqual({ start: '0026-03-31', end: '0026-03-31' });
+		expect(readPeriod('03/0026')).toEqual({ start: '0026-03-01', end: '0026-03-31' });
+		expect(readPeriod('0026-Q2')).toEqual({ start: '0026-04-01', end: '0026-06-30' });
+		expect(writePeriod('0050-01-03', '0050-01-09')).toBe('0050-W01');
+		expect(readPeriod('0050-W01')).toEqual({ start: '0050-01-03', end: '0050-01-09' });
+		expect(readPeriod('0000')).toBeNull();
+		expect(readPeriod('9999')).toEqual({ start: '9999-01-01', end: '9999-12-31' });
+		const last = readPeriod('9999-W52');
+		expect(last === null || isIsoDay(last.end)).toBe(true);
+	});
+
 	it.each([
 		'',
 		'2026-13',
@@ -73,6 +106,14 @@ describe('periods', () => {
 		'Ma 2026',
 		'Montag 2026',
 		'2026-03-14/2026-03-01',
+		// The month of a year, no span to its end.
+		'5-2026',
+		'5 - 2026',
+		'März-2026',
+		'KW17-2026',
+		// Days or months: the end does not say.
+		'1.-9.2026',
+		'3 - Oktober 2026',
 		'irgendwann'
 	])('does not read %j', (text) => {
 		expect(readPeriod(text)).toBeNull();
