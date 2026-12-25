@@ -48,17 +48,7 @@ type Document = components['schemas']['DocumentDetails'];
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
-// pdf.js stands in: an archive opens as two A4 pages that are never drawn.
-vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({
-	getDocument: () => ({
-		promise: Promise.resolve({
-			numPages: 2,
-			getPage: async () => ({ getViewport: () => ({ width: 595, height: 842 }) })
-		}),
-		destroy: async () => {}
-	}),
-	GlobalWorkerOptions: { workerSrc: '' }
-}));
+vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => import('#lib/testing/pdfjs.ts'));
 vi.mock('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url', () => ({ default: 'worker.js' }));
 
 let emit: ((type: string, data?: object) => void) | null = null;

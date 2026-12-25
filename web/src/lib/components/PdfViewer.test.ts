@@ -22,11 +22,11 @@ import { elapse, fakeTime, settled } from '#lib/testing/time.ts';
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
 // pdf.js replaced: the test watches only how a document is opened and dropped.
-const pdfjs = vi.hoisted(() => ({
-	getDocument: vi.fn(),
-	GlobalWorkerOptions: { workerSrc: '' }
+const pdfjs = vi.hoisted(() => ({ getDocument: vi.fn() }));
+vi.mock('pdfjs-dist/legacy/build/pdf.mjs', async () => ({
+	...(await import('#lib/testing/pdfjs.ts')),
+	getDocument: pdfjs.getDocument
 }));
-vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => pdfjs);
 vi.mock('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url', () => ({ default: 'worker.js' }));
 
 function task() {
@@ -108,15 +108,18 @@ describe('PdfViewer', () => {
 
 	it('says in the reader’s language that a file cannot be shown, and reads it again on request', async () => {
 		const fetchMock = serve(bytes);
+		const destroy = vi.fn(async () => {});
 		// What pdf.js says of a file that is no PDF.
 		pdfjs.getDocument.mockReturnValue({
 			promise: Promise.reject(new Error('Invalid PDF structure.')),
-			destroy: vi.fn(async () => {})
+			destroy
 		});
 		render(PdfViewer, { sources: SOURCES, label: 'PDF' });
 		expect(await screen.findByText(m.pdf_unreadable())).toBeTruthy();
 		expect(screen.queryByText(/Invalid PDF structure/)).toBeNull();
+		expect(destroy).not.toHaveBeenCalled();
 		await userEvent.click(screen.getByRole('button', { name: m.retry() }));
+		expect(destroy).toHaveBeenCalledOnce();
 		await vi.waitFor(() =>
 			expect(calls(fetchMock).filter((call) => call.endsWith('/archive'))).toHaveLength(2)
 		);

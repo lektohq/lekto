@@ -160,6 +160,7 @@ describe('the tests', () => {
 			'unstubGlobals (vite.config.ts)':
 				/(?:after|before)Each\((?:async )?\(\) => (?:\{[^}]*)?vi\.unstubAllGlobals\(\)/,
 			'the pointer (tests/setup.ts)': /pointerEventsCheck|body\.style\.pointerEvents = /,
+			'pdfjs.ts (lib/testing)': /\bgetViewport: \(\) => \(\{ width: 595,/,
 			// The master data, the log and the browser.
 			'lookupOf (lib/testing/master-data.ts)': /as unknown as Lookup\b/,
 			'logEntry (lib/testing/pipeline.ts)': /\bpipeline_version: 'test'/,

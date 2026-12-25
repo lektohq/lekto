@@ -1,28 +1,21 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-pages.md`.
-	import type {
-		PDFDocumentLoadingTask,
-		PDFDocumentProxy,
-		RenderTask
-	} from 'pdfjs-dist/legacy/build/pdf.mjs';
-	import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
+	import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
 	import { onDestroy, onMount, type Snippet } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { apiFetch } from '#lib/api/fetch.ts';
 	import { apiError, ApiError } from '#lib/api/problem.ts';
-	import { loadPart } from '#lib/app-part.ts';
-	import { BASE } from '#lib/base.ts';
 	import PageViewer from '#lib/components/PageViewer.svelte';
 	import type { Mark, Place } from '#lib/document-view.ts';
+	import { pdfReader, type OpenPdf } from '#lib/viewer/pdf.ts';
 	import type { Layout } from '#lib/viewer/zoom.ts';
 	import { DrawnPages } from '#lib/drawn-pages.ts';
 	import { describeError, PartGone } from '#lib/errors.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
-	// Shows a PDF (PDF.js, worker and data files from this site) in the page viewer: its pages
-	// side by side, zoomed by gesture. The file comes through the API client's fetch. A page is
-	// drawn when it comes near the view, and anew at its size once a zoom has come to rest;
-	// until then it is scaled.
+	// Shows a PDF (PDF.js, `lib/viewer/pdf.ts`) in the page viewer: its pages side by side, zoomed
+	// by gesture. The file comes through the API client's fetch. A page is drawn when it comes
+	// near the view, and anew at its size once a zoom has come to rest; until then it is scaled.
 	let {
 		sources,
 		label,
@@ -44,23 +37,6 @@
 		onpage?: (current: number, total: number) => void;
 	} = $props();
 
-	/** PDF.js on demand (about half a megabyte), and its worker with it: PDF.js itself asks for
-	 * the worker once, and never again after it did not arrive. */
-	async function library() {
-		const [pdfjs] = await loadPart(() =>
-			Promise.all([import('pdfjs-dist/legacy/build/pdf.mjs'), worker()])
-		);
-		pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
-		return pdfjs;
-	}
-
-	/** The worker's file, for the browser's cache. */
-	async function worker() {
-		const answer = await fetch(new Request(new URL(workerUrl, location.origin)));
-		if (!answer.ok) throw new TypeError(`Failed to fetch the worker (${answer.status})`);
-		await answer.arrayBuffer();
-	}
-
 	/** PDF points to CSS pixels: 100 % is a page's printed size. */
 	const POINT = 96 / 72;
 	/** The most pixels a page's canvas gets; beyond it a page is drawn coarser. */
@@ -72,8 +48,8 @@
 	const missing = new SvelteSet<number>();
 	let loading = $state(true);
 	let problem = $state<string | null>(null);
+	let file: OpenPdf | null = null;
 	let doc: PDFDocumentProxy | null = null;
-	let loadingTask: PDFDocumentLoadingTask | null = null;
 	let destroyed = false;
 	// Plain bookkeeping, nothing in the markup reads these.
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity
@@ -92,8 +68,10 @@
 		loading = true;
 		problem = null;
 		missing.clear();
+		file?.close();
+		file = null;
 		// PDF.js loads while the file is on its way.
-		const loaded = library();
+		const loaded = pdfReader();
 		// Reported where it is awaited; when the file fails first, it is no unhandled rejection.
 		loaded.catch(() => {});
 		try {
@@ -110,23 +88,11 @@
 			}
 			if (!response) throw new MissingFile();
 			const data = new Uint8Array(await response.arrayBuffer());
-			const pdfjs = await loaded;
-			// The viewer may have closed while the file was on its way: then no document is opened,
-			// and one that finished opening meanwhile is dropped.
+			const read = await loaded;
+			// The viewer may have closed while the file was on its way: then no document is opened.
 			if (destroyed) return;
-			loadingTask = pdfjs.getDocument({
-				data,
-				wasmUrl: `${BASE}/pdfjs/wasm/`,
-				standardFontDataUrl: `${BASE}/pdfjs/standard_fonts/`,
-				cMapUrl: `${BASE}/pdfjs/cmaps/`,
-				cMapPacked: true,
-				iccUrl: `${BASE}/pdfjs/iccs/`
-			});
-			doc = await loadingTask.promise;
-			if (destroyed) {
-				void loadingTask.destroy();
-				return;
-			}
+			file = read(data);
+			doc = await file.document;
 			await measure();
 		} catch (error) {
 			// In the reader's language, never the words of pdf.js or of the browser: what the API or
@@ -233,7 +199,7 @@
 	onDestroy(() => {
 		destroyed = true;
 		for (const task of tasks.values()) task.cancel();
-		void loadingTask?.destroy();
+		file?.close();
 	});
 </script>
 
