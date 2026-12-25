@@ -766,7 +766,8 @@ export const ACTIONS: Record<string, () => string> = {
 	resubmit_document: m.action_resubmit_document,
 	hide_document: m.action_hide_document,
 	reset_own_password: m.action_reset_own_password,
-	turn_off_own_totp: m.action_turn_off_own_totp
+	turn_off_own_totp: m.action_turn_off_own_totp,
+	remove_own_link: m.action_remove_own_link
 };
 
 /** A value the API sends with its type (`typed_value` of the core): a number, an amount, a date

@@ -3,6 +3,7 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import ShieldCheck from '@lucide/svelte/icons/shield-check';
 	import { toast } from 'svelte-sonner';
+	import { goto } from '$app/navigation';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
@@ -19,19 +20,21 @@
 	import { latest } from '#lib/latest.ts';
 	import { userLabel } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { session } from '#lib/session.svelte.ts';
+	import { recheckSession, session } from '#lib/session.svelte.ts';
 	import { Choice } from '#lib/components/ui/choice/index.ts';
 	import EditorShell, { TALL } from '#lib/components/EditorShell.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import Loading from '#lib/components/Loading.svelte';
 	import { loadProfile, type Profile, type ProfileData } from '#lib/profile.ts';
+	import { home } from '#lib/navigation.ts';
 	import { roleSummary, type Role as CustomRole } from '#lib/roles.ts';
 
 	type Account = components['schemas']['AccountOut'];
 	type Role = components['schemas']['Role'];
 
 	// Everything an admin does with one account. Own account: no password reset, no removal of the
-	// second factor; the settings have them. In parts as the
+	// second factor or of the link to the identity provider; the settings have them. Giving up
+	// Admin and deactivating it ask first. In parts as the
 	// settings have them: the account, the profile, the identifiers at
 	// contacts; each keeps what was typed while another shows. The frame is `EditorShell` without
 	// an action of its own (each part saves itself): the body scrolls, title and parts stay, and on
@@ -66,7 +69,8 @@
 	});
 	let revoke = $state(false);
 	let resetError = $state<string | null>(null);
-	let confirm = $state<'totp' | 'oidc' | null>(null);
+	let asked = $state<'totp' | 'oidc' | 'admin' | 'active'>('totp');
+	let asking = $state(false);
 	let deleting = $state(false);
 	let profile = $state<ProfileData | null>(null);
 	let profileProblem = $state<string | null>(null);
@@ -150,32 +154,57 @@
 	const held = $derived(roles.filter((role) => account?.roles?.includes(role.id)));
 	const free = $derived(provided ? [] : roles.filter((role) => !held.includes(role)));
 
-	const setRole = (role: Role) =>
-		run(
-			() =>
-				unwrap(
-					api.PATCH('/api/v1/users/{id}', { params: { path: { id: userId } }, body: { role } })
-				),
-			m.user_saved()
-		);
+	const change = (body: components['schemas']['UserPatch']) =>
+		unwrap(api.PATCH('/api/v1/users/{id}', { params: { path: { id: userId } }, body }));
+
+	const setRole = (role: Role) => run(() => change({ role }), m.user_saved());
 
 	/** Give or take one role: the others stay as they are by now, not as this dialog read them. */
-	const setRoles = (change: (held: string[]) => string[]) =>
+	const setRoles = (next: (held: string[]) => string[]) =>
 		run(async () => {
 			const params = { path: { id: userId } };
 			const now = await unwrap(api.GET('/api/v1/users/{id}', { params }));
-			const body = { roles: change(now.roles ?? []) };
-			await unwrap(api.PATCH('/api/v1/users/{id}', { params, body }));
+			await change({ roles: next(now.roles ?? []) });
 		}, m.user_saved());
 
-	const setActive = (active: boolean) =>
-		run(
-			() =>
-				unwrap(
-					api.PATCH('/api/v1/users/{id}', { params: { path: { id: userId } }, body: { active } })
-				),
-			m.user_saved()
-		);
+	const setActive = (active: boolean) => run(() => change({ active }), m.user_saved());
+
+	/** Ask before what cannot be taken back here. */
+	function ask(question: typeof asked) {
+		[asked, asking] = [question, true];
+	}
+
+	const question = $derived.by(() => {
+		const name = account ? userLabel(account) : '';
+		switch (asked) {
+			case 'totp':
+				return {
+					title: m.user_totp_remove_of({ name }),
+					description: m.user_totp_remove_confirm(),
+					confirmLabel: m.user_totp_remove_do()
+				};
+			case 'oidc':
+				return {
+					title: m.user_oidc_remove_of({ name }),
+					description: m.user_oidc_remove_confirm(),
+					confirmLabel: m.user_oidc_remove_do()
+				};
+			case 'admin':
+				return {
+					title: m.user_own_admin(),
+					description: m.user_own_admin_confirm(),
+					detail: m.user_own_admin_back(),
+					confirmLabel: m.user_own_admin_do()
+				};
+			case 'active':
+				return {
+					title: m.user_own_deactivate(),
+					description: m.user_own_deactivate_confirm(),
+					detail: m.user_own_deactivate_back(),
+					confirmLabel: m.user_deactivate()
+				};
+		}
+	});
 
 	async function resetPassword(event: SubmitEvent) {
 		event.preventDefault();
@@ -198,17 +227,29 @@
 	}
 
 	async function confirmed() {
-		if (confirm === 'totp') {
+		if (asked === 'admin') return leave({ role: 'user' });
+		if (asked === 'active') return leave({ active: false });
+		if (asked === 'totp') {
 			await unwrap(api.DELETE('/api/v1/users/{id}/totp', { params: { path: { id: userId } } }));
 			toast.success(m.user_totp_removed());
 			if (account) account.totp_enabled = false;
-		} else if (confirm === 'oidc') {
+		} else {
 			await unwrap(api.DELETE('/api/v1/users/{id}/oidc', { params: { path: { id: userId } } }));
 			toast.success(m.user_oidc_removed());
 			if (account) account.linked_accounts = [];
 		}
 		onchanged();
 		void load();
+	}
+
+	/** Give up what the own account needs to be here: this page is the admins', and without the
+	 * account the session is over (it leads to the sign-in page itself). */
+	async function leave(given: components['schemas']['UserPatch']) {
+		const now = await change(given);
+		if (account) account = { ...account, ...now };
+		toast.success(now.active ? m.user_own_admin_done() : m.user_own_deactivate_done());
+		await recheckSession();
+		if (session.user) await goto(home());
 	}
 </script>
 
@@ -232,7 +273,9 @@
 					{#if admin}
 						<Chip
 							removeLabel={m.user_role_remove({ name: m.role_admin() })}
-							onremove={busy || adminProvided ? undefined : () => void setRole('user')}
+							onremove={busy || adminProvided
+								? undefined
+								: () => (own ? ask('admin') : void setRole('user'))}
 						>
 							{#snippet icon()}
 								<ShieldCheck class="size-4 shrink-0" aria-hidden="true" />
@@ -299,7 +342,11 @@
 			</div>
 			<div class="flex items-center justify-between gap-3">
 				<span>{account.active ? m.user_active() : m.user_inactive()}</span>
-				<Button variant="outline" {busy} onclick={() => setActive(!account!.active)}>
+				<Button
+					variant="outline"
+					{busy}
+					onclick={() => (own ? ask('active') : void setActive(!account!.active))}
+				>
 					{account.active ? m.user_deactivate() : m.user_activate()}
 				</Button>
 			</div>
@@ -335,12 +382,12 @@
 				</p>
 				<div class="flex flex-wrap gap-2">
 					{#if account.totp_enabled && !own}
-						<Button variant="outline" {busy} onclick={() => (confirm = 'totp')}>
+						<Button variant="outline" {busy} onclick={() => ask('totp')}>
 							{m.user_totp_remove()}
 						</Button>
 					{/if}
-					{#if account.linked_accounts.length > 0}
-						<Button variant="outline" {busy} onclick={() => (confirm = 'oidc')}>
+					{#if account.linked_accounts.length > 0 && !own}
+						<Button variant="outline" {busy} onclick={() => ask('oidc')}>
 							{m.user_oidc_remove()}
 						</Button>
 					{/if}
@@ -382,15 +429,7 @@
 	{/if}
 </EditorShell>
 
-<ConfirmDialog
-	bind:open={() => confirm !== null, (value) => !value && (confirm = null)}
-	title={confirm === 'totp'
-		? m.user_totp_remove_of({ name: account ? userLabel(account) : '' })
-		: m.user_oidc_remove_of({ name: account ? userLabel(account) : '' })}
-	description={confirm === 'totp' ? m.user_totp_remove_confirm() : m.user_oidc_remove_confirm()}
-	confirmLabel={confirm === 'totp' ? m.user_totp_remove_do() : m.user_oidc_remove_do()}
-	onconfirm={confirmed}
-/>
+<ConfirmDialog bind:open={asking} {...question} onconfirm={confirmed} />
 
 {#if account}
 	<UserDeleteDialog

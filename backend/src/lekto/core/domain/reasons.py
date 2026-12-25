@@ -1600,6 +1600,7 @@ class Action(StrEnum):
     EDIT_PAGES = "edit_pages"
     RESET_OWN_PASSWORD = "reset_own_password"
     TURN_OFF_OWN_TOTP = "turn_off_own_totp"
+    REMOVE_OWN_LINK = "remove_own_link"
 
 
 ACTIONS: Mapping[Action, str] = {
@@ -1637,6 +1638,7 @@ ACTIONS: Mapping[Action, str] = {
     Action.EDIT_PAGES: "edit the pages of this document",
     Action.RESET_OWN_PASSWORD: "reset their own password here",
     Action.TURN_OFF_OWN_TOTP: "turn off their own TOTP here",
+    Action.REMOVE_OWN_LINK: "remove their own link to the identity provider here",
 }
 
 

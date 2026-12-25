@@ -202,7 +202,9 @@ async def disable_totp(id: UUID, admin: SessionPrincipal, context: Context) -> N
 @router.delete(
     "/{id}/oidc",
     summary="Remove a user's links to the identity provider",
-    description=ADMINS_ONLY + SESSION_ONLY_NOTE,
+    description=ADMINS_ONLY
+    + " Not for the own account (403): that is `DELETE /auth/oidc/link`."
+    + SESSION_ONLY_NOTE,
     response_model=Removed,
     responses=problem_responses(401, 403, 404, 422),
 )

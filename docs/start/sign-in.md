@@ -20,10 +20,13 @@ Admins manage the accounts under **Users**:
   spaces, and with a [role](../use/spaces.md#roles) also keeps master data, the intake or the
   system. The last active admin cannot lose the role, be deactivated or deleted.
 - **Deactivate** keeps the account but lets it do nothing: no sign-in, no API token, no rights.
+  For your own account Lekto asks first, as when you give up your role **Admin**: only another
+  admin can undo either.
 - **Reset password** sets a new one and ends the user's sessions; with
   **Also revoke API tokens** their tokens end too.
 - **Remove two-factor** and **Remove link** (to the identity provider) help someone who lost their
-  authenticator or their provider account.
+  authenticator or their provider account. For your own account both are under
+  **Settings › Sign-in**.
 - **Delete user** asks what becomes of the spaces they leave behind: the documents of their
   personal space move into another space; a shared space they alone edit goes with them
   (**Delete with the user**, if empty), moves its documents (**Move the documents, then delete**)

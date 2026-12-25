@@ -1481,7 +1481,10 @@ shows. Its frame is `EditorShell` without an action of its own, so on a phone it
 screen like every editor. Its "Rollen" are chips that save at once: "Admin" (`ShieldCheck`) and
 each role, each with its ✕, then "+ Rolle" (`add`), a menu of the roles left, what each gives
 below its name. The roles the identity provider gives have no ✕ and the badge "vom
-Identitätsanbieter"; a line below says what follows from the roles.
+Identitätsanbieter"; a line below says what follows from the roles. At the own account the ✕ of
+"Admin" and "Deaktivieren" ask first, for only another admin gives either back; then the app goes
+on without them, to the start page or to the sign-in page. The own password, second factor and
+link to the identity provider are left to the settings.
 
 The page "Nutzer" has a `TabBar` Nutzer · Rollen (`?tab=roles`) with their counts; the button
 in the head makes what the tab shows ("Neuer Nutzer", "Neue Rolle"). A user's line names

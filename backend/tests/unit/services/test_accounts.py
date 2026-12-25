@@ -289,6 +289,31 @@ async def test_admins_unlink_identity_providers(world: World) -> None:
     assert (await world.users.account(Actor(admin.id), user.id)).external_identities == []
 
 
+async def test_admins_change_their_own_sign_in_only_with_its_own_checks(world: World) -> None:
+    """Their password, second factor and link to the identity provider: `AuthService` and
+    `OidcService` ask for the password or a code first, and keep a way to sign in."""
+    admin = await world.account("root", Role.ADMIN)
+    await world.account("boss", Role.ADMIN)
+    link = ExternalIdentity.link(issuer="https://idp", subject="s", user_id=admin.id, now=NOW)
+    async with world.uow() as uow:
+        await uow.external_identities.add(link)
+        await uow.commit()
+    calls = {
+        "reset their own password here": world.users.reset_password(
+            Actor(admin.id), admin.id, NEW_PASSWORD
+        ),
+        "turn off their own TOTP here": world.users.disable_totp(Actor(admin.id), admin.id),
+        "remove their own link to the identity provider here": (
+            world.users.unlink_external_identities(Actor(admin.id), admin.id)
+        ),
+    }
+    for refusal, call in calls.items():
+        with pytest.raises(PermissionDeniedError, match=refusal):
+            await call
+    assert (await world.users.account(Actor(admin.id), admin.id)).external_identities == [link]
+    await world.auth.login("root", PASSWORD)
+
+
 async def test_deleting_a_user_without_documents(world: World) -> None:
     admin = await world.account("root", Role.ADMIN)
     user = await world.account("alice")

@@ -3493,7 +3493,7 @@
           "users"
         ],
         "summary": "Remove a user's links to the identity provider",
-        "description": "Admins only. Needs a session; API tokens are refused (403).",
+        "description": "Admins only. Not for the own account (403): that is `DELETE /auth/oidc/link`. Needs a session; API tokens are refused (403).",
         "operationId": "unlink_api_v1_users__id__oidc_delete",
         "parameters": [
           {
@@ -65807,6 +65807,7 @@
     "read_exchanges",
     "read_processing_log",
     "relate_documents",
+    "remove_own_link",
     "reset_own_password",
     "restore_document",
     "resubmit_document",

@@ -484,7 +484,7 @@ export interface paths {
 		post?: never;
 		/**
 		 * Remove a user's links to the identity provider
-		 * @description Admins only. Needs a session; API tokens are refused (403).
+		 * @description Admins only. Not for the own account (403): that is `DELETE /auth/oidc/link`. Needs a session; API tokens are refused (403).
 		 */
 		delete: operations['unlink_api_v1_users__id__oidc_delete'];
 		options?: never;

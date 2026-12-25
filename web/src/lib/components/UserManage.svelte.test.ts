@@ -1,20 +1,23 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { goto } from '$app/navigation';
 import { m } from '#lib/paraglide/messages.js';
 import { openMenu } from '#lib/testing/layers.ts';
-import { signIn } from '#lib/testing/session.ts';
+import { meOf, signIn } from '#lib/testing/session.ts';
 import { phone } from '#lib/phone.svelte.ts';
-import { session } from '#lib/session.svelte.ts';
+import { connectSession, session } from '#lib/session.svelte.ts';
 import UserManage from './UserManage.svelte';
 import { toast } from 'svelte-sonner';
 import {
+	type Route,
 	type Routes,
 	type Sent,
 	fakeApi,
 	holdReads,
 	inTurn,
 	masterData,
+	noAnswer,
 	noContent,
 	problem,
 	recording,
@@ -502,6 +505,101 @@ describe('UserManage', () => {
 		expect(screen.queryByRole('alert')).toBeNull();
 		expect(name.isConnected).toBe(true);
 		expect(name.value).toBe('John Muster');
+	});
+
+	describe('at the own account', () => {
+		const own = {
+			...account,
+			id: 'erika',
+			username: 'erika',
+			role: 'admin',
+			totp_enabled: true,
+			linked_accounts: [{ issuer: 'i' }]
+		};
+		const over = vi.fn();
+		let sent: Sent[];
+
+		/** The dialog of the admin's own account; `me`: who the server says is signed in then. */
+		async function manageOwn(change: Route, me: Route) {
+			sent = [];
+			connectSession({ unauthorized: over, replaced: vi.fn() });
+			const routes = {
+				'GET /api/v1/users/erika': () => own,
+				'GET /api/v1/users/erika/profile': () => ({ ...profile, user_id: 'erika' }),
+				'PATCH /api/v1/users/erika': change,
+				'GET /api/v1/auth/me': me
+			};
+			serve(recording(routes, sent));
+			render(UserManage, {
+				open: true,
+				userId: 'erika',
+				roles: ROLES,
+				onchanged: vi.fn(),
+				ondeleted: vi.fn()
+			});
+			await screen.findByRole('group', { name: m.user_roles() });
+		}
+		const changes = () => sent.filter((request) => request.method !== 'GET');
+
+		it('asks before it gives up the role Admin, and leaves the page of the admins', async () => {
+			const user = userEvent.setup();
+			let gone = false;
+			await manageOwn(
+				() => {
+					if (!gone) return problem(409, { detail: 'the last admin' });
+					return { ...own, role: 'user' };
+				},
+				() => meOf({ user: { id: 'erika', username: 'erika', role: 'user', active: true } })
+			);
+			const told = vi.spyOn(toast, 'error').mockImplementation(() => '');
+			await user.click(screen.getByRole('button', { name: m.user_role_remove({ name: 'Admin' }) }));
+			const ask = await screen.findByRole('alertdialog', { name: m.user_own_admin() });
+			expect(within(ask).getByText(m.user_own_admin_confirm())).toBeTruthy();
+			expect(within(ask).getByText(m.user_own_admin_back())).toBeTruthy();
+			expect(changes()).toEqual([]);
+			// Refused, the question stays, and nothing has changed.
+			await user.click(within(ask).getByRole('button', { name: m.user_own_admin_do() }));
+			await vi.waitFor(() => expect(told).toHaveBeenCalledWith('the last admin'));
+			expect(session.isAdmin).toBe(true);
+			expect(goto).not.toHaveBeenCalled();
+
+			gone = true;
+			await user.click(within(ask).getByRole('button', { name: m.user_own_admin_do() }));
+			await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/ui/'));
+			expect(changes().at(-1)?.body).toEqual({ role: 'user' });
+			expect(session.isAdmin).toBe(false);
+			expect(over).not.toHaveBeenCalled();
+		});
+
+		it('asks before it is deactivated, and goes on to the sign-in page', async () => {
+			const user = userEvent.setup();
+			await manageOwn(
+				() => ({ ...own, active: false }),
+				() => problem(401, { detail: 'no session' })
+			);
+			await user.click(screen.getByRole('button', { name: m.user_deactivate() }));
+			const ask = await screen.findByRole('alertdialog', { name: m.user_own_deactivate() });
+			expect(within(ask).getByText(m.user_own_deactivate_confirm())).toBeTruthy();
+			expect(within(ask).getByText(m.user_own_deactivate_back())).toBeTruthy();
+			expect(changes()).toEqual([]);
+			await user.click(within(ask).getByRole('button', { name: m.user_deactivate() }));
+			await vi.waitFor(() => expect(over).toHaveBeenCalledOnce());
+			expect(changes().map((request) => request.body)).toEqual([{ active: false }]);
+			expect(goto).not.toHaveBeenCalled();
+		});
+
+		it('leaves how one signs in to the settings', async () => {
+			await manageOwn(noAnswer, noAnswer);
+			expect(screen.getByText(new RegExp(m.user_oidc_on()))).toBeTruthy();
+			for (const name of [
+				m.user_password_reset(),
+				m.user_totp_remove(),
+				m.user_oidc_remove(),
+				m.user_delete()
+			]) {
+				expect(screen.queryByRole('button', { name })).toBeNull();
+			}
+		});
 	});
 
 	it('says before deleting what goes and, below it, what is kept', async () => {

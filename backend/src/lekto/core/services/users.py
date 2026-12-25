@@ -295,7 +295,9 @@ class UserService:
                 log.info("TOTP turned off by an admin", extra={"user_id": str(id)})
 
     async def unlink_external_identities(self, actor: Actor, id: UserId) -> int:
-        """Admins only: remove the user's links to identity providers."""
+        """Admins only: remove the user's links to identity providers; not for their own account
+        (that is `OidcService.unlink`, which needs a password)."""
+        _not_own(actor, id, Action.REMOVE_OWN_LINK)
         async with self._uow() as uow:
             await require_admin(uow, actor, Action.MANAGE_USERS)
             await uow.users.get(id)
