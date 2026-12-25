@@ -43,9 +43,10 @@ export class NotCopied extends Error {
 export function describeError(error: unknown): string {
 	if (error instanceof ApiError) {
 		if (error.status === 429) {
-			return error.retryAfter !== null
-				? m.error_too_many({ seconds: formatNumber(error.retryAfter) })
-				: m.error_too_many_later();
+			if (error.retryAfter === null) return m.error_too_many_later();
+			return error.retryAfter === 1
+				? m.error_too_many_one()
+				: m.error_too_many({ count: formatNumber(error.retryAfter) });
 		}
 		if (isGatewayError(error)) return m.error_network();
 		const problem = error.problem;

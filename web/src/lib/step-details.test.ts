@@ -77,7 +77,10 @@ describe('step details', () => {
 			m.details_not_pdfa(),
 			m.details_rgb(),
 			m.details_read_again(),
-			m.details_vision({ model: 'qwen-vl', calls: '3' })
+			m.details_vision({ model: 'qwen-vl', count: '3' })
+		]);
+		expect(ocrNotes({ vision: { model: 'qwen-vl', calls: 1 } })).toEqual([
+			m.details_vision_one({ model: 'qwen-vl' })
 		]);
 	});
 

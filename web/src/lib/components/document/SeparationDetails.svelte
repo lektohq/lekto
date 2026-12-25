@@ -156,9 +156,13 @@
 			</span>
 			<span class="text-xs text-muted-foreground">
 				{#if !sheet}
-					{m.details_separate_as_it_came({ pages: formatNumber(separation.pages) })}
+					{separation.pages === 1
+						? m.details_separate_as_it_came_one()
+						: m.details_separate_as_it_came({ count: formatNumber(separation.pages) })}
 				{:else if parts.length === 0 || separation.version === null}
-					{m.details_separate_only_sheets({ pages: formatNumber(separation.pages) })}
+					{separation.pages === 1
+						? m.details_separate_only_sheets_one()
+						: m.details_separate_only_sheets({ count: formatNumber(separation.pages) })}
 				{:else}
 					{m.details_separate_stack_kept({
 						pages: formatNumber(separation.pages),

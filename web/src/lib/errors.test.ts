@@ -46,8 +46,9 @@ describe('describeError', () => {
 
 	it('tells how long to wait', () => {
 		expect(describeError(new ApiError(429, problemOf(429), 12))).toBe(
-			m.error_too_many({ seconds: 12 })
+			m.error_too_many({ count: 12 })
 		);
+		expect(describeError(new ApiError(429, problemOf(429), 1))).toBe(m.error_too_many_one());
 		expect(describeError(new ApiError(429, null, null))).toBe(m.error_too_many_later());
 	});
 

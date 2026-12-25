@@ -201,12 +201,17 @@ describe('the automation tab', () => {
 		expect(group.getAttribute('aria-expanded')).toBe('true');
 		expect(screen.getByText('Betrag')).toBeTruthy();
 		expect(screen.queryByText('Vertrag')).toBeNull(); // the fourth, behind "more"
-		await userEvent.click(
-			screen.getByRole('button', { name: m.automation_custom_more({ count: '1' }) })
-		);
+		await userEvent.click(screen.getByRole('button', { name: m.automation_custom_more_one() }));
 		expect(screen.getByText('Vertrag')).toBeTruthy();
 		await userEvent.click(group);
 		expect(screen.queryByText('Betrag')).toBeNull();
+	});
+
+	it('counts one document in the singular, those decided and those untouched', async () => {
+		serve({ ...report, decided: 1, untouched: 1 });
+		render(AutomationTab);
+		const line = await screen.findByText(new RegExp(m.automation_hits_decided_one()));
+		expect(line.textContent).toContain(m.automation_hits_untouched_one());
 	});
 
 	it('says so when no first run stopped', async () => {

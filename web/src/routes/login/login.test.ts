@@ -183,7 +183,7 @@ describe('sign-in page', () => {
 		await enterPassword();
 
 		expect((await screen.findByRole('alert')).textContent).toContain(
-			m.error_too_many({ seconds: 30 })
+			m.error_too_many({ count: 30 })
 		);
 	});
 

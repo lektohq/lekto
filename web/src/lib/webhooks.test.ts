@@ -9,6 +9,7 @@ import {
 	eventLabel,
 	sendTest,
 	selectionVolume,
+	failingText,
 	switchedOffFailing,
 	volumeLevel,
 	volumeText
@@ -50,6 +51,8 @@ describe('a webhook switched off', () => {
 		const failing: Reason = { code: 'webhook_failing', params: {} };
 		expect(switchedOffFailing({ disabled_reason: failing })).toBe(true);
 		expect(switchedOffFailing({ disabled_reason: null })).toBe(false);
+		expect(failingText(1)).toBe(m.webhook_failing_one());
+		expect(failingText(12)).toBe(m.webhook_failing({ count: '12' }));
 	});
 });
 

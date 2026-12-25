@@ -453,10 +453,12 @@
 				</SectionTitle>
 			</div>
 			<p class="mt-2 max-w-3xl text-meta text-muted-foreground">
-				{m.automation_hits_text({
-					decided: formatNumber(report.decided),
-					untouched: formatNumber(report.untouched)
-				})}
+				{report.decided === 1
+					? m.automation_hits_decided_one()
+					: m.automation_hits_decided({ count: formatNumber(report.decided) })}
+				{report.untouched === 1
+					? m.automation_hits_untouched_one()
+					: m.automation_hits_untouched({ count: formatNumber(report.untouched) })}
 				{#if early}
 					<span>
 						{early === 1
@@ -572,11 +574,15 @@
 									class="relative self-start pl-6 text-meta font-normal after:absolute after:inset-x-0 after:-inset-y-0.5"
 									onclick={() => (allCustom = !allCustom)}
 								>
-									{allCustom
-										? m.automation_custom_fewer()
-										: m.automation_custom_more({
-												count: formatNumber(custom.length - SHOWN_CUSTOM)
-											})}
+									{#if allCustom}
+										{m.automation_custom_fewer()}
+									{:else if custom.length - SHOWN_CUSTOM === 1}
+										{m.automation_custom_more_one()}
+									{:else}
+										{m.automation_custom_more({
+											count: formatNumber(custom.length - SHOWN_CUSTOM)
+										})}
+									{/if}
 								</Button>
 							{/if}
 						{/if}

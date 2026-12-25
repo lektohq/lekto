@@ -165,3 +165,10 @@ export function switchedOffFailing(
 ): boolean {
 	return webhook.disabled_reason?.code === 'webhook_failing';
 }
+
+/** How many deliveries in a row failed until Lekto switched the webhook off. */
+export function failingText(streak: number): string {
+	return streak === 1
+		? m.webhook_failing_one()
+		: m.webhook_failing({ count: formatNumber(streak) });
+}

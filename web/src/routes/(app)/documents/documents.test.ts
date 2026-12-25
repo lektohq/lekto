@@ -115,6 +115,9 @@ const searching = (words: string, options: object = { reset: false }) => ({
 const pathsOf = (asked: string[]) => asked.map((call) => call.split('?')[0]).toSorted();
 /** What `asked` holds more than once. */
 const repeated = (asked: string[]) => asked.filter((call, at) => asked.indexOf(call) !== at);
+/** That the meaning of a search came too late, as the queries read it: with an ordinary space for
+ * the no-break one. */
+const tooLate = () => m.reason_search_embed_timeout({ seconds: '5' }).replace(/\s+/g, ' ');
 
 beforeEach(() => {
 	forgetMeaningSearch();
@@ -1248,9 +1251,7 @@ describe('the archive page', () => {
 		expect(
 			await screen.findByText(m.search_total_at_least({ count: formatNumber(3500) }))
 		).toBeTruthy();
-		expect(
-			await screen.findByText(m.reason_search_embed_timeout({ seconds: '5' }), { exact: false })
-		).toBeTruthy();
+		expect(await screen.findByText(tooLate(), { exact: false })).toBeTruthy();
 		await user.click(screen.getAllByRole('button', { name: m.bulk_mode() })[0]);
 		await user.click(
 			screen.getByRole('checkbox', { name: m.bulk_select_document({ title: 'Eins' }) })
@@ -1299,17 +1300,11 @@ describe('the archive page', () => {
 		events.start(() => {});
 		const user = userEvent.setup();
 		render(Page);
-		expect(
-			await screen.findByText(m.reason_search_embed_timeout({ seconds: '5' }), { exact: false })
-		).toBeTruthy();
+		expect(await screen.findByText(tooLate(), { exact: false })).toBeTruthy();
 		expect(screen.getByText(m.search_meaning_pending(), { exact: false })).toBeTruthy();
 		FakeEventSource.last.send('search.meaning_ready', { query: 'Weihnachten' });
 		await user.click(await screen.findByRole('button', { name: m.search_with_meaning() }));
-		await vi.waitFor(() =>
-			expect(
-				screen.queryByText(m.reason_search_embed_timeout({ seconds: '5' }), { exact: false })
-			).toBeNull()
-		);
+		await vi.waitFor(() => expect(screen.queryByText(tooLate(), { exact: false })).toBeNull());
 		const searches = calls(api).filter((call) => call.startsWith('POST /api/v1/documents/search'));
 		expect(searches[0]).not.toContain('semantic_ratio');
 		expect(searches.at(-1)).not.toContain('semantic_ratio');

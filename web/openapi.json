@@ -65139,8 +65139,8 @@
     "logo_type": {},
     "logo_upload_type": {},
     "training_needs_examples": {
-      "confirmed": "number",
-      "needed": "number"
+      "needed": "number",
+      "confirmed": "number"
     },
     "job_not_failed": {},
     "job_already_queued": {},
@@ -65651,8 +65651,8 @@
       "name": "text"
     },
     "recommend_reject_foreign": {
-      "count": "number",
-      "name": "text"
+      "name": "text",
+      "count": "number"
     },
     "recommend_reject_contacts": {
       "count": "number"

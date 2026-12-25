@@ -736,8 +736,8 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.TEMPLATE_MISSING_VALUE: "{path} has no value",
     ReasonCode.TEMPLATE_UNREADABLE: "'{value}' cannot be read as {type:field_type}",
     ReasonCode.NODE_ATTEMPTS_EXHAUSTED: (
-        "node did not finish in {attempts:number} attempts (the worker died or ran out of time "
-        "each time)"
+        "node did not finish, attempts: {attempts:number} (the worker died or ran out of time each "
+        "time)"
     ),
     ReasonCode.NODE_CRASHED: "{error}: {detail}",
     ReasonCode.FILE_NOT_PDF_OR_IMAGE: "the file is no PDF and no image",
@@ -927,7 +927,8 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.LOGO_TYPE: "a logo is a PNG, JPEG, WebP or ICO image",
     ReasonCode.LOGO_UPLOAD_TYPE: "a logo is a PNG, JPEG or WebP image",
     ReasonCode.TRAINING_NEEDS_EXAMPLES: (
-        "{confirmed:number} confirmed documents or decided spaces; training needs {needed:number}"
+        "training needs {needed:number} confirmed documents or decided spaces; so far: "
+        "{confirmed:number}"
     ),
     ReasonCode.JOB_NOT_FAILED: "only a failed job can be tried again",
     ReasonCode.JOB_ALREADY_QUEUED: "the same work is queued or running already",
@@ -1263,7 +1264,7 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ),
     ReasonCode.RECOMMEND_CONFIRM_NAMED: "{count:number} documents name '{name}' as its holder",
     ReasonCode.RECOMMEND_REJECT_FOREIGN: (
-        "in {count:number} documents of '{name}' it is someone else's"
+        "documents of '{name}' where it is someone else's: {count:number}"
     ),
     ReasonCode.RECOMMEND_REJECT_CONTACTS: "in documents of {count:number} contacts",
     ReasonCode.IDENTIFIER_CONTACT_UNCLEAR: (
@@ -1372,8 +1373,8 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ),
     ReasonCode.SEARCH_NO_EMBEDDINGS: "searched by words only: no embeddings are set up",
     ReasonCode.SEARCH_EMBED_TIMEOUT: (
-        "searched by words only: the meaning of the query was not ready within "
-        "{seconds:number} seconds"
+        "searched by words only: the meaning of the query was not ready in time (limit: "
+        "{seconds:number} s)"
     ),
     ReasonCode.SEARCH_EMBED_FAILED: (
         "searched by words only: the embedding service could not give the meaning of the query"

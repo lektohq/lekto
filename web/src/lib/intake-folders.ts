@@ -93,10 +93,12 @@ export function checkText(check: PathCheck): string {
 	const parts = [check.writable ? m.folder_check_read_write() : m.folder_check_read_only()];
 	if (check.role === 'folder') {
 		parts.push(
-			m.folder_check_contents({
-				files: formatNumber(check.files),
-				folders: formatNumber(check.folders)
-			})
+			check.files === 1
+				? m.folder_check_files_one()
+				: m.folder_check_files({ count: formatNumber(check.files) }),
+			check.folders === 1
+				? m.folder_check_folders_one()
+				: m.folder_check_folders({ count: formatNumber(check.folders) })
 		);
 	}
 	return parts.join(', ');

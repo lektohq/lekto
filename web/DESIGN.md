@@ -2613,10 +2613,14 @@ are short and do not wrap ("4,2s", "1m 3s"). Every format comes from `lib/i18n.t
 lie seconds apart: the start of a run, the attempts of a delivery), `formatTime` for a time alone
 (with seconds in such a log), `formatPercent`, `formatList` for lists ("A, B und C"; never `join(', ')` or an `Intl.ListFormat` of one's own),
 `browserZone`, `quoted` for a quoted name („…“, “…”). A number a message counts with (`count`,
-`total`, `done`, `least`, `most`, `min`, `max`, `seconds`, `mails`, `share`, `read`, `set`,
-`suggested`, `matched`, `minutes`) is written
-`formatNumber(…)` where the message is called ("12.345 Mails"), never raw or as `String(…)`; no component reads a locale or a time zone
-of its own, and no quotation mark stands in code.
+`total`, `done`, `pages`, …) is written `formatNumber(…)` where the message is called ("12.345
+Mails"), never raw or as `String(…)`; no component reads a locale or a time zone of its own, and no
+quotation mark stands in code.
+
+A text with a number right before what it counts has its singular beside it, `<key>_one` ("1
+Dokument", never "1 Dokumente"); a text counts one thing, two of them are two texts. A reason of the
+API has no singular to choose and says its number apart ("Versuche: 3"). `messages.test.ts` holds
+both languages to it.
 
 A number and its unit never break apart: the messages join them with a
 no-break space (U+00A0): "12 MB", "300 dpi", "87 %", "5 Min.", "S. 3" (`messages.test.ts`).

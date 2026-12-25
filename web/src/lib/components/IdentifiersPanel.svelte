@@ -537,7 +537,9 @@
 
 <ConfirmDialog
 	bind:open={asking}
-	title={m.open_confirm_recommended_title({ count: formatNumber(toConfirm) })}
+	title={toConfirm === 1
+		? m.open_confirm_recommended_title_one()
+		: m.open_confirm_recommended_title({ count: formatNumber(toConfirm) })}
 	description={m.open_confirm_recommended_hint()}
 	confirmLabel={m.open_confirm_recommended_do({ count: formatNumber(toConfirm) })}
 	destructive={false}

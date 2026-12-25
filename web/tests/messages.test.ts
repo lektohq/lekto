@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import de from '../messages/de.json';
 import en from '../messages/en.json';
+import openapi from '../openapi.json';
 import { m } from '#lib/paraglide/messages.js';
 import { product } from './sources.ts';
 
@@ -75,10 +76,10 @@ function placeholders(text: string): string[] {
 // number that needs none stands here: nothing counted follows the number ("Seiten: {count}"),
 // the number is never 1 (`merge_title`, from two on), or its singular has a name of its own
 // (`master_topic_one` beside `master_topics_many`). A new text with `{count}` gets its `_one`,
-// or its place in this list with the reason in mind.
+// or its place in this list with the reason in mind. A reason of the API has no singular to
+// choose: it says its number apart ("Versuche: {attempts}").
 const NO_SINGULAR: ReadonlySet<string> = new Set([
 	'automation_custom_decided_one_field',
-	'automation_custom_more',
 	'automation_first_green',
 	'automation_first_red',
 	'automation_first_yellow',
@@ -117,7 +118,6 @@ const NO_SINGULAR: ReadonlySet<string> = new Set([
 	'filters_show',
 	'folder_rule_preview_waiting',
 	'holders_cases_first',
-	'holders_cases_open',
 	'holders_of',
 	'icon_search_more',
 	'inbox_all_seen_done',
@@ -126,7 +126,6 @@ const NO_SINGULAR: ReadonlySet<string> = new Set([
 	'inbox_badge_red',
 	'inbox_badge_total',
 	'inbox_badge_yellow',
-	'inbox_open_fields',
 	'mail_interval_hours',
 	'mail_interval_minutes',
 	'mail_rule_dry_run_attachments',
@@ -150,7 +149,6 @@ const NO_SINGULAR: ReadonlySet<string> = new Set([
 	'merge_title',
 	'open_confirm_recommended',
 	'open_confirm_recommended_do',
-	'open_confirm_recommended_title',
 	'open_confirmed',
 	'open_failed',
 	'open_learned_at',
@@ -202,10 +200,41 @@ const NO_SINGULAR: ReadonlySet<string> = new Set([
 	'upload_summary_uploaded',
 	'user_delete_space',
 	'users_deleted_count',
-	'webhook_failing',
 	'webhook_volume_run',
 	'webhook_volume_times',
 	'webhook_volume_total_exact'
+]);
+
+// The same for a number of another name ("{pages} Seiten"), where it stands right before what it
+// counts. Here stand those that are never 1 (what Lekto sets, a size, more than a limit) and one
+// whose singular has a name of its own (`details_characters_one_page`).
+const NEVER_ONE: ReadonlySet<string> = new Set([
+	'bulk_reprocess_model',
+	'classifier_model_trained',
+	'classifier_model_trained_until',
+	'classifier_tested',
+	'details_characters_total',
+	'details_separate_stack_kept',
+	'details_separate_stack_pages',
+	'field_values_since',
+	'folder_log_info',
+	'lens_due_hint',
+	'lens_group_soon',
+	'mailbox_log_info',
+	'prompt_characters',
+	'prompt_image',
+	'prompt_input',
+	'prompt_output',
+	'reason_document_too_many_pages',
+	'reason_edit_too_many_pages',
+	'reason_image_too_large',
+	'reason_preview_too_many_pages',
+	'reason_search_embed_dimensions',
+	'reason_training_needs_examples',
+	'reason_webhook_tests_too_many',
+	'search_model_label',
+	'text_length',
+	'tokens_timed'
 ]);
 
 // A help text (DESIGN.md, "Help and tooltips") has about 200 characters, and none more than this.
@@ -222,6 +251,43 @@ describe('messages', () => {
 		expect(missing).toEqual([]);
 		// The list holds only what it is for.
 		const stale = [...NO_SINGULAR].filter((key) => !counting.includes(key) || `${key}_one` in de);
+		expect(stale).toEqual([]);
+	});
+
+	it('have a singular where a number of another name stands before what it counts', () => {
+		// The names the callers give a formatted number, and the reasons of the API theirs. What a
+		// number counts is a noun in German and a plural in English; "3 von 12 Dokumenten" keeps the
+		// plural for one, and a limit (`max`, `min`) is more than one.
+		const code = Object.values(product).join('\n');
+		const numbers = new Set([
+			...[...code.matchAll(/\b(\w+): formatNumber\(/g)].map(([, name]) => name),
+			...Object.values(openapi['x-reasons']).flatMap((params) =>
+				Object.entries(params)
+					.filter(([, kind]) => kind === 'number')
+					.map(([name]) => name)
+			)
+		]);
+		for (const other of ['count', 'max', 'min']) numbers.delete(other);
+		const counts = (name: string, german: string, english: string) => {
+			const number = `(?<!\\b(?:von|of)(?: der| the)? )\\{${name}\\}[ \u00a0]`;
+			return (
+				new RegExp(`${number}(?:[a-zäöüß]+ )?(?!(?:MB|Min)\\b)[A-ZÄÖÜ]`).test(german) &&
+				new RegExp(`${number}(?:(?!of )[a-z]+ )?[a-z-]{2,}s\\b`).test(english)
+			);
+		};
+		expect(counts('pages', 'es hat {pages} leere Seiten', 'it has {pages} empty pages')).toBe(true);
+		expect(counts('pages', '3 von {pages} Seiten', '3 of {pages} pages')).toBe(false);
+		expect(counts('page', 'Seite {page} des Dokuments', 'page {page} of the document')).toBe(false);
+		const counting = keys(de).filter(
+			(key) =>
+				!key.endsWith('_one') &&
+				placeholders(catalogues.de[key]).some(
+					(name) => numbers.has(name) && counts(name, catalogues.de[key], catalogues.en[key])
+				)
+		);
+		const missing = counting.filter((key) => !(`${key}_one` in de) && !NEVER_ONE.has(key));
+		expect(missing).toEqual([]);
+		const stale = [...NEVER_ONE].filter((key) => !counting.includes(key) || `${key}_one` in de);
 		expect(stale).toEqual([]);
 	});
 

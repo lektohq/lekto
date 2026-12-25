@@ -86,7 +86,10 @@ describe('an intake folder in words', () => {
 
 	it('words what its check found at each path', () => {
 		expect(checkText(check({}))).toBe(
-			`${m.folder_check_read_write()}, ${m.folder_check_contents({ files: '3', folders: '1' })}`
+			`${m.folder_check_read_write()}, ${m.folder_check_files({ count: '3' })}, ${m.folder_check_folders_one()}`
+		);
+		expect(checkText(check({ files: 1, folders: 0 }))).toBe(
+			`${m.folder_check_read_write()}, ${m.folder_check_files_one()}, ${m.folder_check_folders({ count: '0' })}`
 		);
 		expect(checkText(check({ exists: false }))).toBe(m.folder_check_missing());
 		expect(checkText(check({ role: 'move_to', exists: false }))).toBe(m.folder_check_made_later());

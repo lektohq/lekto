@@ -70,7 +70,7 @@ describe('StepDetails', () => {
 					pdfa: true,
 					rgb: true,
 					readings: [
-						{ page: 1, words: 200, unsure: 4 },
+						{ page: 1, words: 1, unsure: 0 },
 						{ page: 2, words: 300, unsure: 60 }
 					]
 				}),
@@ -87,6 +87,8 @@ describe('StepDetails', () => {
 		expect(container.textContent).toContain(m.details_poor());
 		const bars = screen.getByText(m.details_reading()).closest('figure')!.querySelectorAll('li');
 		expect(bars).toHaveLength(2);
+		expect(within(bars[0]).getByText(m.details_page_words_one())).toBeTruthy();
+		expect(within(bars[1]).getByText(m.details_page_words({ count: '300' }))).toBeTruthy();
 		expect(container.querySelector('[title]')).toBeNull();
 		// What a bar says on hover, a screen reader reads in it, with the poor reading.
 		const tip = await tooltipOf(userEvent.setup(), bars[1]);

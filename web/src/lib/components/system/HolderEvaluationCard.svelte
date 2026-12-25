@@ -69,15 +69,14 @@
 </script>
 
 {#snippet count(measure: HolderCases['measure'], outcome: HolderOutcome, value: number)}
+	{@const which = { measure: measureLabel(measure), outcome: outcomeLabel(outcome) }}
 	{#if value > 0}
 		<button
 			type="button"
 			class="relative -mx-1.5 inline-flex min-h-6 min-w-6 items-center justify-center rounded-md px-1.5 tabular-nums underline decoration-dotted underline-offset-4 hover:bg-secondary max-sm:hit-area"
-			aria-label={m.holders_cases_open({
-				count: formatNumber(value),
-				measure: measureLabel(measure),
-				outcome: outcomeLabel(outcome)
-			})}
+			aria-label={value === 1
+				? m.holders_cases_open_one(which)
+				: m.holders_cases_open({ ...which, count: formatNumber(value) })}
 			onclick={() => open(measure, outcome)}
 		>
 			{formatNumber(value)}

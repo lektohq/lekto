@@ -28,7 +28,7 @@
 	import { canManageWebhook } from '#lib/permissions.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { cn } from '#lib/utils.ts';
-	import { eventLabel, sendTest, switchedOffFailing } from '#lib/webhooks.ts';
+	import { eventLabel, failingText, sendTest, switchedOffFailing } from '#lib/webhooks.ts';
 	import { TONE_TEXT, type Tone } from '#lib/tones.ts';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
@@ -231,7 +231,7 @@
 				{/if}
 				{#if switchedOffFailing(webhook)}
 					<span class="text-sm text-destructive">
-						{m.webhook_failing({ count: formatNumber(webhook.failed_streak) })}
+						{failingText(webhook.failed_streak)}
 					</span>
 				{/if}
 			{/if}

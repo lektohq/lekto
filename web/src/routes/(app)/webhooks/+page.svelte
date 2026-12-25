@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { NEW_WEBHOOK, webhookEditHref, webhookHref } from '#lib/addresses.ts';
-	import { formatNumber } from '#lib/i18n.ts';
-	import { switchedOffFailing } from '#lib/webhooks.ts';
+	import { failingText, switchedOffFailing } from '#lib/webhooks.ts';
 	import Plus from '@lucide/svelte/icons/plus';
 	import { onMount } from 'svelte';
 	import { api } from '#lib/api/client.ts';
@@ -80,7 +79,7 @@
 						<span class="truncate font-mono text-sm text-muted-foreground">{hook.url}</span>
 						{#if switchedOffFailing(hook)}
 							<span class="text-sm text-destructive">
-								{m.webhook_failing({ count: formatNumber(hook.failed_streak) })}
+								{failingText(hook.failed_streak)}
 							</span>
 						{/if}
 					{/snippet}

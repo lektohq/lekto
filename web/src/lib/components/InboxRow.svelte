@@ -61,7 +61,10 @@
 	const waiting = $derived(
 		suggestion
 			? suggestionText(suggestion, document.space_id, lookup, { id: session.user?.id })
-			: (waitsFor(item, lookup) ?? m.inbox_open_fields({ count: formatNumber(item.open.length) }))
+			: (waitsFor(item, lookup) ??
+					(item.open.length === 1
+						? m.inbox_open_fields_one()
+						: m.inbox_open_fields({ count: formatNumber(item.open.length) })))
 	);
 	const deciding = $derived(item.tab === 'review' || item.tab === 'intervene');
 </script>

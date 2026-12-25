@@ -64,7 +64,9 @@ describe('the holders against the decisions', () => {
 		const asked: Record<string, string>[] = [];
 		const api = fakeApi({
 			'GET /api/v1/automation/holders': () => ({
-				kinds: [{ kind: 'iban', ...tally({ right: 41, learned_rejected: 2 }) }],
+				kinds: [
+					{ kind: 'iban', ...tally({ right: 41, learned_rejected: 2, refused_confirmed: 1 }) }
+				],
 				recommendation: tally({ right: 40 })
 			}),
 			'GET /api/v1/automation/holders/cases': (_, url) => {
@@ -98,6 +100,10 @@ describe('the holders against the decisions', () => {
 				outcome: m.holders_learned_rejected()
 			})
 		});
+		const which = { measure: kindLabel('iban'), outcome: m.holders_refused_confirmed() };
+		expect(
+			within(iban).getByRole('button', { name: m.holders_cases_open_one(which) }).textContent
+		).toContain('1');
 		await userEvent.click(number);
 		expect(testPage.state.holders).toEqual({ measure: 'iban', outcome: 'learned_rejected' });
 		const dialog = await screen.findByRole('dialog');

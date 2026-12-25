@@ -244,7 +244,7 @@ describe('IdentifiersPanel', () => {
 		});
 		await user.click(button);
 		const dialog = await screen.findByRole('alertdialog', {
-			name: m.open_confirm_recommended_title({ count: '1' })
+			name: m.open_confirm_recommended_title_one()
 		});
 		await user.click(
 			within(dialog).getByRole('button', { name: m.open_confirm_recommended_do({ count: '1' }) })
