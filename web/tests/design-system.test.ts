@@ -1456,7 +1456,6 @@ describe('the design system (web/DESIGN.md)', () => {
 		const OTHER: ReadonlySet<string> = new Set([
 			'assignment_none_found',
 			'icon_search_none',
-			'pick_document_empty',
 			'lens_filter_none',
 			'signal_none',
 			'summary_neighbours_none'
