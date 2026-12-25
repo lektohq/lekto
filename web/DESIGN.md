@@ -579,7 +579,8 @@ Two components that **look different on purpose**:
   2 px `brand` underline. A bottom border runs across the bar. It scrolls sideways on the phone
   with a fade at the cut edge, the current tab in view (again when the fonts have loaded and
   widened the row; only the bar scrolls). Counts and dots sit beside the label; a dot is `AlertDot` (8 px,
-  red or yellow), always with its words for a screen reader.
+  red or yellow), always with its words for a screen reader. The tab chosen keeps the focus, and the
+  page its place ([Focus](#focus)).
 - **`Segmented`**: a choice of how to show something (pages, grid/list/stream, text/pages,
   form/facts, the period of the automation, which decisions the system page counts ("Entschieden"),
   language and appearance in the phone's sheet, the grouping of a lens; the
@@ -2164,6 +2165,8 @@ or a dialog reach nothing, and a screen reader stands nowhere.
   (`focusAfterDelete`, [Destructive actions](#destructive-actions)), the title of a card that shows
   its next step (`focusHeading`), the row that was moved (`lib/rules/row-focus.ts`), the first entry
   that was loaded, the first field of a step of the sign-in.
+- **A tab and what is chosen within a page keep it**, though the address changes: the links of
+  `TabBar` and a `goto` of the same page say `reset: false`.
 - A person who went on elsewhere meanwhile is not called back.
 
 ### Keyboard shortcuts

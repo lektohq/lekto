@@ -192,7 +192,9 @@
 				{ value: 'folder', label: m.rules_kind_folder(), count: folderRules?.length }
 			]}
 			onchange={(value) =>
-				goto(rulesHref(value === 'documents' ? null : (value as RuleChannelKind)))}
+				goto(rulesHref(value === 'documents' ? null : (value as RuleChannelKind)), {
+					reset: false
+				})}
 			class="self-start"
 		/>
 	{/if}
