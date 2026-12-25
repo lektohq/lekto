@@ -1,15 +1,16 @@
-import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { forgetParts, showPages } from '#lib/beam.svelte.ts';
 import { quoted } from '#lib/i18n.ts';
+import { TURNED } from '#lib/page-edit.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { low, phone } from '#lib/phone.svelte.ts';
 import { fakeApi, held, problem } from '#lib/testing/api.ts';
 import PageEditor from './PageEditor.svelte';
 import { documentOf, filesOf, versionOf } from '#lib/testing/documents.ts';
 import { left, takeFromMenu } from '#lib/testing/layers.ts';
-import { optionsOf } from '#lib/testing/select.ts';
+import { choose, optionsOf, selectedValue } from '#lib/testing/select.ts';
 import { settled } from '#lib/testing/time.ts';
 import { toast } from 'svelte-sonner';
 
@@ -21,6 +22,7 @@ vi.mock('#lib/beam.svelte.ts', async (original) => ({
 }));
 
 const DOCUMENT = documentOf({ title: '2022/11', page_count: 3 });
+const LONG = { ...DOCUMENT, page_count: 5 };
 
 let sent: FormData | null = null;
 let fetchMock: ReturnType<typeof fakeApi>;
@@ -55,6 +57,17 @@ function open(onedited = vi.fn()) {
 
 const page = (number: number) =>
 	screen.getByRole('checkbox', { name: m.page_edit_page({ page: String(number) }) });
+/** The pages on the stack, in its order, by their number in the document. */
+const images = () =>
+	screen
+		.getAllByRole('checkbox')
+		.map((box) => box.closest('label')?.querySelector('img')?.getAttribute('src')?.at(-1));
+/** Those of them that are chosen. */
+const chosenPages = () =>
+	images().filter((_, index) => {
+		const box = screen.getAllByRole('checkbox')[index] as HTMLInputElement;
+		return box.checked;
+	});
 const parts = () => JSON.parse(String(sent?.get('parts')));
 /** The question "Übernehmen" asks: the window of a document's form before saving. */
 const summary = () => screen.getByRole('dialog', { name: m.dryrun_title() });
@@ -146,7 +159,68 @@ describe('PageEditor', () => {
 				replaces: true
 			}
 		]);
-		expect(onedited).toHaveBeenCalled();
+		expect(onedited).toHaveBeenCalledExactlyOnceWith('doc-1');
+		await left('dialog', m.page_edit_title({ title: DOCUMENT.title }));
+	});
+
+	it('shows the first pages of a part as they are turned', async () => {
+		const user = userEvent.setup();
+		open();
+		await user.click(page(2));
+		await user.click(screen.getByRole('button', { name: m.page_edit_turn_left() }));
+		await user.click(page(1));
+		await user.click(screen.getByRole('button', { name: m.page_edit_turn_right() }));
+		await user.click(screen.getByRole('button', { name: m.page_edit_next() }));
+		const part = screen.getByRole('button', {
+			name: m.beam_open_named({ title: m.page_edit_part({ number: '1' }) })
+		});
+		const turned = [...part.querySelectorAll('img')].map((image) => [
+			image.getAttribute('src')?.at(-1),
+			[TURNED[90], TURNED[180], TURNED[270]].filter((turn) => image.classList.contains(turn))
+		]);
+		// Page 2 was turned left, then right with page 1.
+		expect(turned).toEqual([
+			['2', []],
+			['1', [TURNED[90]]]
+		]);
+	});
+
+	it('starts afresh when it opens again: at the pages, the first part replacing the document', async () => {
+		const user = userEvent.setup();
+		const props = { document: DOCUMENT, onedited: vi.fn() };
+		const shown = render(PageEditor, { open: true, ...props });
+		const toParts = async () => {
+			await user.click(screen.getByRole('button', { name: m.page_cut_after({ page: '1' }) }));
+			await user.click(screen.getByRole('button', { name: m.page_edit_next_parts({ count: 2 }) }));
+		};
+		const replaces = () =>
+			screen
+				.getAllByRole('button', { name: m.page_edit_version() })
+				.map((button) => button.getAttribute('aria-pressed'));
+		await toParts();
+		await user.click(screen.getAllByRole('button', { name: m.page_edit_version() })[1]);
+		expect(replaces()).toEqual(['false', 'true']);
+		await shown.rerender({ open: false, ...props });
+		await shown.rerender({ open: true, ...props });
+		expect(screen.getAllByRole('checkbox')).toHaveLength(3);
+		await toParts();
+		expect(replaces()).toEqual(['true', 'false']);
+	});
+
+	it('lets the first part replace the document where the one that did is gone', async () => {
+		const user = userEvent.setup();
+		open();
+		await user.click(screen.getByRole('button', { name: m.page_cut_after({ page: '1' }) }));
+		await user.click(screen.getByRole('button', { name: m.page_edit_next_parts({ count: 2 }) }));
+		await user.click(screen.getAllByRole('button', { name: m.page_edit_version() })[1]);
+		await user.click(screen.getByRole('button', { name: m.editor_back() }));
+		// One part again, its first page turned.
+		await user.click(screen.getByRole('button', { name: m.page_cut_after({ page: '1' }) }));
+		await user.click(page(1));
+		await user.click(screen.getByRole('button', { name: m.page_edit_turn_left() }));
+		await user.click(screen.getByRole('button', { name: m.page_edit_next() }));
+		await apply(user);
+		expect(parts().map((part: { replaces: boolean }) => part.replaces)).toEqual([true]);
 	});
 
 	it('lets the Beam forget its parts when it closes', async () => {
@@ -229,7 +303,7 @@ describe('PageEditor', () => {
 
 	it('deletes the document where no part replaces it, and says so first', async () => {
 		const user = userEvent.setup();
-		open();
+		const onedited = open();
 		await user.click(screen.getByRole('button', { name: m.page_cut_after({ page: '2' }) }));
 		await user.click(screen.getByRole('button', { name: m.page_edit_next_parts({ count: 2 }) }));
 		await user.click(screen.getAllByRole('button', { name: m.page_edit_new() })[0]);
@@ -246,6 +320,8 @@ describe('PageEditor', () => {
 		expect(agree().className).toContain('text-destructive');
 		await user.click(agree());
 		expect(parts().map((part: { replaces: boolean }) => part.replaces)).toEqual([false, false]);
+		// No document to show after it.
+		expect(onedited).toHaveBeenCalledExactlyOnceWith(null);
 	});
 
 	it('sends nothing when the summary is cancelled, and keeps it open on an error', async () => {
@@ -336,25 +412,126 @@ describe('PageEditor', () => {
 		const props = { document: DOCUMENT, onedited: vi.fn() };
 		const shown = render(PageEditor, { open: true, ...props });
 		const picker = () => document.body.querySelector<HTMLInputElement>('input[type=file]')!;
+		const add = () => screen.getByRole('button', { name: m.page_edit_add() });
 		await user.upload(picker(), new File(['%PDF-1.7'], 'late.pdf', { type: 'application/pdf' }));
+		// One file at a time: the next waits until this one is read.
+		expect(add()).toHaveProperty('disabled', true);
 		await shown.rerender({ open: false, ...props });
 		await shown.rerender({ open: true, ...props });
 		// The new stack can take a file at once.
-		const add = screen.getByRole('button', { name: m.page_edit_add() });
-		expect(add).toHaveProperty('disabled', false);
+		expect(add()).toHaveProperty('disabled', false);
 		slow.answer({ pages: ['data:image/webp;base64,AA=='] });
 		await settled(fetchMock);
 		expect(screen.getAllByRole('checkbox')).toHaveLength(3);
 		expect(success).not.toHaveBeenCalled();
 	});
 
+	it('says why a file could not be read, and takes the next one', async () => {
+		const failure = vi.spyOn(toast, 'error').mockImplementation(() => '');
+		const user = userEvent.setup();
+		fetchMock = fakeApi({
+			'POST /api/v1/documents/doc-1/edit/pages': () => problem(422, { detail: 'No PDF.' }),
+			'GET /api/v1/documents/doc-1/files': () => filesOf()
+		});
+		vi.stubGlobal('fetch', fetchMock);
+		open();
+		const picker = document.body.querySelector<HTMLInputElement>('input[type=file]')!;
+		await user.upload(picker, new File(['?'], 'broken.pdf', { type: 'application/pdf' }));
+		await waitFor(() => expect(failure).toHaveBeenCalledExactlyOnceWith('No PDF.'));
+		expect(screen.getAllByRole('checkbox')).toHaveLength(3);
+		const add = screen.getByRole('button', { name: m.page_edit_add() });
+		await waitFor(() => expect(add).toHaveProperty('disabled', false));
+	});
+
+	it('adds a range to the pages chosen before', async () => {
+		const user = userEvent.setup();
+		render(PageEditor, { open: true, document: LONG, onedited: vi.fn() });
+		await user.click(page(1));
+		await user.click(page(3));
+		await user.keyboard('{Shift>}');
+		await user.click(page(5));
+		await user.keyboard('{/Shift}');
+		expect(chosenPages()).toEqual(['1', '3', '4', '5']);
+	});
+
+	it('leaves no page chosen that a part of its own took, nor one an undone step brought', async () => {
+		const user = userEvent.setup();
+		open();
+		await user.click(page(2));
+		await user.click(screen.getByRole('button', { name: m.page_edit_split_short() }));
+		expect(screen.getByRole('region', { name: m.page_edit_none() })).toBeTruthy();
+		const picker = document.body.querySelector<HTMLInputElement>('input[type=file]')!;
+		await user.upload(picker, new File(['%PDF-1.7'], 'more.pdf', { type: 'application/pdf' }));
+		// The pages it brought are chosen.
+		await screen.findByRole('region', { name: m.page_edit_chosen({ count: 2 }) });
+		await user.click(screen.getByRole('button', { name: m.page_edit_undo() }));
+		expect(screen.getAllByRole('checkbox')).toHaveLength(3);
+		expect(screen.getByRole('region', { name: m.page_edit_none() })).toBeTruthy();
+	});
+
+	it('sends no file whose pages all left the stack', async () => {
+		const user = userEvent.setup();
+		open();
+		const picker = document.body.querySelector<HTMLInputElement>('input[type=file]')!;
+		await user.upload(picker, new File(['%PDF-1.7'], 'more.pdf', { type: 'application/pdf' }));
+		await screen.findByRole('region', { name: m.page_edit_chosen({ count: 2 }) });
+		await user.click(screen.getByRole('button', { name: m.page_edit_remove() }));
+		await user.click(screen.getByRole('button', { name: m.page_cut_after({ page: '1' }) }));
+		await user.click(screen.getByRole('button', { name: m.page_edit_next_parts({ count: 2 }) }));
+		const appended = vi.spyOn(FormData.prototype, 'append');
+		await apply(user);
+		await waitFor(() => expect(sent).not.toBeNull());
+		const names = appended.mock.calls.map(([name]) => name);
+		appended.mockRestore();
+		expect(names).toContain('parts');
+		expect(names).not.toContain('files');
+	});
+
+	describe('dragging', () => {
+		const tiles = () => [...document.querySelectorAll<HTMLElement>('[data-page-tile]')];
+		/** The middle of the page at `place`, in a row of pages 100 px wide. */
+		const at = (place: number) => ({ clientX: place * 100 - 50, clientY: 50 });
+
+		function row() {
+			render(PageEditor, { open: true, document: LONG, onedited: vi.fn() });
+			for (const tile of tiles()) {
+				tile.getBoundingClientRect = () => new DOMRect(tiles().indexOf(tile) * 100, 0, 100, 100);
+			}
+		}
+
+		/** Takes the page at `from` past the middle of the one at `to`; the browser clicks it then. */
+		async function drag(from: number, to: number) {
+			const tile = tiles()[from - 1];
+			const beyond = { ...at(to), clientX: at(to).clientX + 20 };
+			await fireEvent.pointerDown(tile, { button: 0, ...at(from) });
+			await fireEvent.pointerMove(window, beyond);
+			await fireEvent.pointerUp(window, beyond);
+			await fireEvent.click(tile);
+		}
+
+		it('moves the chosen pages together, and keeps them chosen', async () => {
+			const user = userEvent.setup();
+			row();
+			await user.click(page(1));
+			await user.click(page(2));
+			await drag(1, 3);
+			expect(images()).toEqual(['3', '1', '2', '4', '5']);
+			expect(chosenPages()).toEqual(['1', '2']);
+		});
+
+		it('moves a page that is not chosen alone, and chooses it not', async () => {
+			const user = userEvent.setup();
+			row();
+			await user.click(page(2));
+			await drag(4, 1);
+			expect(images()).toEqual(['1', '4', '2', '3', '5']);
+			expect(chosenPages()).toEqual(['2']);
+		});
+	});
+
 	it('moves the chosen pages without dragging: by one place, or to any', async () => {
 		const user = userEvent.setup();
 		open();
-		const images = () =>
-			screen
-				.getAllByRole('checkbox')
-				.map((box) => box.closest('label')?.querySelector('img')?.getAttribute('src')?.at(-1));
 		const move = () => screen.getByRole('button', { name: m.page_edit_move() });
 		expect(move()).toHaveProperty('disabled', true);
 		await user.click(page(3));
@@ -528,6 +705,39 @@ describe('PageEditor', () => {
 			'doc-2': scan.sha256
 		});
 		expect(onedited).toHaveBeenCalledWith('doc-1');
+	});
+
+	it('continues the document chosen, asks for it again once its pages are gone', async () => {
+		const user = userEvent.setup();
+		const other = (id: string, title: string) => ({
+			id,
+			title,
+			page_count: 1,
+			sha256: id.at(-1)!.repeat(64)
+		});
+		const onedited = vi.fn();
+		render(PageEditor, {
+			open: true,
+			document: DOCUMENT,
+			mergeWith: [other('doc-2', 'scan_0412'), other('doc-3', 'scan_0413')],
+			onedited
+		});
+		const next = () => user.click(screen.getByRole('button', { name: m.page_edit_next() }));
+		const target = () => screen.getByRole('combobox', { name: m.merge_target() });
+		await next();
+		await choose(user, target(), 'doc-2');
+		await user.click(screen.getByRole('button', { name: m.editor_back() }));
+		// Its page leaves the stack: it can be continued no more.
+		const gone = m.page_edit_page_from({ page: '4', title: 'scan_0412' });
+		await user.click(screen.getByRole('checkbox', { name: gone }));
+		await user.click(screen.getByRole('button', { name: m.page_edit_remove() }));
+		await next();
+		expect(selectedValue(target())).toBe('doc-1');
+		await choose(user, target(), 'doc-3');
+		await apply(user);
+		await waitFor(() => expect(onedited).toHaveBeenCalledExactlyOnceWith('doc-3'));
+		expect(sent?.get('target')).toBe('doc-3');
+		expect(JSON.parse(String(sent?.get('documents')))).toEqual(['doc-3']);
 	});
 
 	it('merges documents of one title: the question names each of them', async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { LONG_PRESS, PageDrag } from './page-drag.svelte.ts';
+import { CLICK_AFTER, LONG_PRESS, PageDrag, PULL, SLIP } from './page-drag.svelte.ts';
 import { elapse, fakeTime } from '#lib/testing/time.ts';
 
 /** How many pages stand below each other, how tall each is, and how much of them is shown. */
@@ -23,14 +23,15 @@ function stack() {
 		return tile;
 	});
 	const move = vi.fn();
+	const choose = vi.fn();
 	const drag = new PageDrag({
 		tiles: () => tiles,
 		scroller: () => area,
 		with: (key) => new Set([key]),
 		move,
-		choose: vi.fn()
+		choose
 	});
-	return { drag, area, tiles, move };
+	return { drag, area, tiles, move, choose };
 }
 
 type Point = { pointerType?: string; clientX: number; clientY: number };
@@ -71,6 +72,42 @@ describe('PageDrag', () => {
 		await elapse(5000);
 		expect(on.area.scrollTop).toBe(0);
 		expect(on.drag.moving?.at).toBe(0);
+	});
+
+	it('moves no page a mouse only trembled on: the click after it still chooses', () => {
+		const on = stack();
+		take(on, 50);
+		point('pointermove', { clientX: 50, clientY: 50 + PULL - 1 });
+		expect(on.drag.moving).toBeNull();
+		point('pointerup', { clientX: 50, clientY: 50 + PULL - 1 });
+		expect(on.move).not.toHaveBeenCalled();
+		expect(on.drag.swallows).toBe(false);
+	});
+
+	it('lets a finger that moves on before it rested scroll, however long it stays', async () => {
+		fakeTime();
+		const on = stack();
+		take(on, 50, 'touch');
+		point('pointermove', { pointerType: 'touch', clientX: 50, clientY: 50 + SLIP + 1 });
+		await elapse(LONG_PRESS);
+		expect(on.drag.armed).toBe(false);
+		point('pointermove', { pointerType: 'touch', clientX: 50, clientY: 350 });
+		point('pointerup', { pointerType: 'touch', clientX: 50, clientY: 350 });
+		expect(on.move).not.toHaveBeenCalled();
+		expect(on.choose).not.toHaveBeenCalled();
+	});
+
+	it('chooses the page a finger rested on, and not once more by the click after it', async () => {
+		fakeTime();
+		const on = stack();
+		take(on, 50, 'touch');
+		await elapse(LONG_PRESS);
+		point('pointerup', { pointerType: 'touch', clientX: 50, clientY: 50 });
+		expect(on.choose).toHaveBeenCalledExactlyOnceWith('p');
+		expect(on.move).not.toHaveBeenCalled();
+		expect(on.drag.swallows).toBe(true);
+		await elapse(CLICK_AFTER);
+		expect(on.drag.swallows).toBe(false);
 	});
 
 	it('stays where it is away from the edges, and once the page is let go', async () => {

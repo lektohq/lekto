@@ -22,8 +22,8 @@ describe('DocumentChoice', () => {
 			fakeApi({
 				'GET /api/v1/documents': () => ({
 					items: [
-						listed('doc-1', 'Grundsteuerbescheid 2026'),
-						listed('doc-2', 'scan_0412'),
+						listed('doc-1', 'Grundsteuerbescheid 2026', { page_count: 1 }),
+						listed('doc-2', 'scan_0412', { page_count: 2 }),
 						listed('doc-3', 'Rechnung', { media_type: 'message/rfc822' })
 					],
 					next_cursor: null
@@ -36,6 +36,9 @@ describe('DocumentChoice', () => {
 		const there = await screen.findByRole('radio', { name: /Grundsteuerbescheid 2026/ });
 		expect(there).toHaveProperty('disabled', true);
 		expect(there.closest('label')?.textContent).toContain(m.pick_blocked_in());
+		expect(there.closest('label')?.textContent).toContain(` · ${m.page_edit_pages_one()} ·`);
+		const scan = screen.getByRole('radio', { name: /scan_0412/ });
+		expect(scan.closest('label')?.textContent).toContain(m.page_edit_pages({ count: '2' }));
 		const mail = screen.getByRole('radio', { name: /Rechnung/ });
 		expect(mail.closest('label')?.textContent).toContain(m.pick_blocked_mail());
 		await user.click(screen.getByRole('radio', { name: /scan_0412/ }));

@@ -157,7 +157,7 @@
 	/** The documents whose pages are on the stack (A, B, …): a merge with more than one. */
 	const documents = $derived([document, ...others]);
 	const merging = $derived(others.length > 0);
-	const nothing = $derived(stack.length === 0 || (!merging && unchanged(stack, count)));
+	const nothing = $derived(stack.length === 0 || unchanged(stack, count));
 	const stop = $derived(
 		focused && stack.some((page) => page.key === focused) ? focused : (stack[0]?.key ?? null)
 	);
@@ -607,7 +607,7 @@
 			</DropdownMenu.Item>
 		</DropdownMenu.Content>
 	</DropdownMenu.Root>
-	<Button type="button" variant="outline" {size} disabled={none} onclick={() => act(remove, false)}>
+	<Button type="button" variant="outline" {size} disabled={none} onclick={() => act(remove)}>
 		<Trash2 aria-hidden="true" />
 		{m.page_edit_remove()}
 	</Button>
@@ -882,10 +882,7 @@
 						{ value: 'replace', label: m.page_edit_version() },
 						{ value: 'new', label: m.page_edit_new() }
 					]}
-					onchange={(value) => {
-						if (value === 'replace') replacing = index;
-						else if (replacing === index) replacing = null;
-					}}
+					onchange={(value) => (replacing = value === 'replace' ? index : null)}
 				/>
 			</Card.Root>
 		{/each}
