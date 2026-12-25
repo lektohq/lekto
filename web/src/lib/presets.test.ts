@@ -6,6 +6,8 @@ import {
 	decided,
 	Decisions,
 	fileName,
+	KIND_NAMES,
+	KIND_TITLES,
 	namedBy,
 	optionsOf
 } from '#lib/presets.ts';
@@ -13,6 +15,38 @@ import { lookupOf } from '#lib/testing/master-data.ts';
 import { presetThingOf, presetPreviewOf } from '#lib/testing/presets.ts';
 
 describe('presets', () => {
+	it('names each kind, for one thing and for several', () => {
+		const words = (names: Record<string, () => string>) =>
+			Object.fromEntries(Object.entries(names).map(([kind, name]) => [kind, name()]));
+		expect(words(KIND_NAMES)).toEqual({
+			document_type: 'Document type',
+			document_type_group: 'Type group',
+			field: 'Field',
+			tag: 'Document tag',
+			contact_group: 'Contact group',
+			topic: 'Topic',
+			webhook: 'Webhook',
+			rule: 'Rule',
+			lens: 'Lens',
+			contact: 'Contact',
+			space: 'Space',
+			user: 'User',
+			mailbox: 'Mailbox',
+			folder: 'Intake folder'
+		});
+		expect(words(KIND_TITLES)).toEqual({
+			document_type: 'Document types',
+			document_type_group: 'Type groups',
+			field: 'Fields',
+			tag: 'Document tags',
+			contact_group: 'Contact groups',
+			topic: 'Topics',
+			webhook: 'Webhooks',
+			rule: 'Rules',
+			lens: 'Lenses'
+		});
+	});
+
 	it('names the file of a thing as lekto-presets does', () => {
 		expect(fileName('Fällig am')).toBe('faellig-am.yaml');
 		expect(fileName('Größe & Maße')).toBe('groesse-masse.yaml');

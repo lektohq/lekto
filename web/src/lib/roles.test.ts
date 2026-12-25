@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { formatList } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { ROLE_RIGHTS } from '#lib/token-rights.ts';
 import {
 	levelOf,
 	roleChanges,
@@ -93,6 +94,23 @@ describe('roleChanges', () => {
 });
 
 describe('roleSummary', () => {
+	it('says in words what each right gives', () => {
+		const lines = ROLE_RIGHTS.map((right) => [right, roleSummary([right])]);
+		expect(Object.fromEntries(lines)).toEqual({
+			'manage:contacts_create': 'Create contacts',
+			'manage:contacts': 'Maintain contacts',
+			'manage:document_types_create': 'Create types',
+			'manage:document_types': 'Maintain types',
+			'manage:tags_create': 'Create tags',
+			'manage:tags': 'Maintain tags',
+			'manage:fields_create': 'Create fields',
+			'manage:fields': 'Maintain fields',
+			'manage:intake': 'Intake',
+			'manage:system': 'System',
+			'manage:private_webhooks': 'Private webhook targets'
+		});
+	});
+
 	it('names the kinds by level, then the operation', () => {
 		expect(
 			roleSummary([

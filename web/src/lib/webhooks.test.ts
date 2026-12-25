@@ -8,6 +8,7 @@ import { WEBHOOK_EVENT_TYPES } from '#lib/events.svelte.ts';
 import type { Reason } from '#lib/reasons.ts';
 import { m } from '#lib/paraglide/messages.js';
 import {
+	EVENT_LABELS,
 	eventLabel,
 	sendTest,
 	selectionVolume,
@@ -40,10 +41,21 @@ describe('how often webhook events come for one document', () => {
 		expect(selectionVolume([...WEBHOOK_EVENT_TYPES], false)).toEqual(all);
 	});
 
+	it('names every event by its own text', () => {
+		const texts = WEBHOOK_EVENT_TYPES.map((type) => {
+			const key = type.replace('document.', 'event_');
+			return [type, m[key as keyof typeof m]];
+		});
+		expect(EVENT_LABELS).toStrictEqual(Object.fromEntries(texts));
+	});
+
 	it('names the logged events, an unknown one as it is', () => {
 		expect(eventLabel('document.filed')).toBe(m.event_filed());
+		expect(eventLabel('webhook.test')).toBe(m.event_test());
 		expect(eventLabel('rule.send')).toBe(m.event_rule_send());
+		expect(eventLabel('rule.ask')).toBe(m.event_rule_ask());
 		expect(eventLabel('external.propose')).toBe(m.webhook_model_call_propose());
+		expect(eventLabel('external.extract')).toBe(m.webhook_model_call_extract());
 		expect(eventLabel('something.new')).toBe('something.new');
 	});
 });

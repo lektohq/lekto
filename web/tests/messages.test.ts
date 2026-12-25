@@ -71,6 +71,14 @@ function placeholders(text: string): string[] {
 	return [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
 }
 
+/** The keys of the texts a piece of code names (`m.<key>`). */
+function textsIn(code: unknown): string[] {
+	return nodesOf(
+		code,
+		({ type, object }) => type === 'MemberExpression' && (object as Node).name === 'm'
+	).map(({ property }) => (property as Node).name!);
+}
+
 // A text with a number names what it counts in the plural ("{count} Dokumente"), and for 1 the
 // caller takes its singular, `<key>_one` ("1 Dokument"): never "1 Dokumente". A text with a
 // number that needs none stands here: nothing counted follows the number ("Seiten: {count}"),
@@ -376,6 +384,94 @@ describe('messages', () => {
 	});
 });
 
+describe('a text chosen by a name', () => {
+	/** A name and the key of the text it chooses. */
+	type Choice = [name: string, text: string];
+
+	/** What a source chooses by a name, each table by itself: the entries of an object, the cases of a
+	 * `switch`, the options of a list, called by their first string (`{ value: 'tls', label }`). */
+	function tables(source: string): Choice[][] {
+		const choices = (name: Node | null | undefined, code: unknown) =>
+			textsIn(code).map((text): Choice => [String(name?.name ?? name?.value), text]);
+		const isString = (node?: Node) => node?.type === 'Literal' && typeof node.value === 'string';
+		const read: Record<string, (node: Node) => Choice[]> = {
+			ObjectExpression: ({ properties }) =>
+				(properties as Node[]).flatMap(({ key, value }) => choices(key as Node, value)),
+			SwitchStatement: ({ cases }) =>
+				(cases as Node[]).flatMap(({ test, consequent }) => choices(test as Node, consequent)),
+			ArrayExpression: ({ elements }) =>
+				(elements as (Node | null)[]).flatMap((element) => {
+					const values = ((element?.properties ?? []) as Node[]).map(({ value }) => value as Node);
+					return choices(values.find(isString), element);
+				})
+		};
+		return nodesOf(treeOf(source), ({ type }) => type! in read).map((node) =>
+			read[node.type!](node)
+		);
+	}
+
+	/** A name as the key of a text writes it: `document.hidden` as `document_hidden` and `hidden`,
+	 * `notFound` as `not_found`. */
+	const written = (name: string): string[] =>
+		[name, name.replace(/^.*[.:/]/, '')].map((part) =>
+			part
+				.replace(/([a-z])([A-Z])/g, '$1_$2')
+				.toLowerCase()
+				.split(/[^a-z0-9]+/)
+				.filter(Boolean)
+				.join('_')
+		);
+
+	/** The names of a table with the text of another one, though there is one of their own. */
+	function swapped(table: Choice[]): string[] {
+		const isWrong = ([name, text]: Choice) =>
+			table
+				.filter(([other]) => other !== name)
+				.flatMap(([other]) => written(other))
+				.some((other) =>
+					written(name).some((own) => {
+						const right = `_${text}_`.replace(`_${other}_`, `_${own}_`).slice(1, -1);
+						return right !== text && right in en;
+					})
+				);
+		return table.filter(isWrong).map(([name, text]) => `${name}: ${text}`);
+	}
+
+	it('is found in an object, a `switch` and a list of options, by the name beside it', () => {
+		const found = (code: string) => tables(asComponent(code)).flatMap(swapped);
+		const events = (hidden: string, shown: string) =>
+			`const EVENTS = { 'document.hidden': m.${hidden}, 'document.unhidden': m.${shown} };`;
+		expect(found(events('event_hidden', 'event_unhidden'))).toEqual([]);
+		expect(found(events('event_unhidden', 'event_hidden'))).toEqual([
+			'document.hidden: event_unhidden',
+			'document.unhidden: event_hidden'
+		]);
+		const notice = (mailbox: string) =>
+			`switch (kind) {
+				case 'webhook_disabled': body = m.push_webhook_disabled_body(); break;
+				case 'mailbox_failed': body = m.${mailbox}({}, options);
+			}`;
+		expect(found(notice('push_mailbox_failed_body'))).toEqual([]);
+		expect(found(notice('push_webhook_disabled_body'))).toEqual([
+			'mailbox_failed: push_webhook_disabled_body'
+		]);
+		const security = (tls: string) =>
+			`const OPTIONS = [{ value: 'tls', label: m.${tls}() }, { value: 'starttls', label: m.mail_security_starttls() }];`;
+		expect(found(security('mail_security_tls'))).toEqual([]);
+		expect(found(security('mail_security_starttls'))).toEqual(['tls: mail_security_starttls']);
+	});
+
+	it('is the one called by that name, not the one of a name beside it', () => {
+		const read = Object.entries(product).map(([path, source]) =>
+			tables(path.endsWith('.ts') ? asComponent(source) : source)
+				.filter(({ length }) => length > 1)
+				.map((table) => swapped(table).map((name) => `${path}: ${name}`))
+		);
+		expect(read.flat().length).toBeGreaterThan(300); // the tables are found
+		expect(read.flat(2)).toEqual([]);
+	});
+});
+
 describe('the words of a hand-over', () => {
 	it('says the hand-over in the words of the move dialog, in both languages', () => {
 		for (const locale of ['de', 'en'] as const) {
@@ -394,21 +490,13 @@ describe('a toast', () => {
 
 	/** The texts the calls of `toast` in a source say first. */
 	function said(path: string, source: string): string[] {
-		const calls = (tree: unknown, pick: (callee: Node) => boolean) =>
-			nodesOf(tree, (node) => node.type === 'CallExpression' && pick(node.callee as Node));
-		const named = (node: Node, name: string) => node.type === 'Identifier' && node.name === name;
-		const toasts = calls(
+		const toasts = nodesOf(
 			treeOf(path.endsWith('.svelte') ? source : asComponent(source)),
-			(callee) =>
-				named(callee, 'toast') ||
-				(callee.type === 'MemberExpression' && named(callee.object as Node, 'toast'))
+			({ type, callee }) =>
+				type === 'CallExpression' &&
+				[callee as Node, (callee as Node).object as Node].some((node) => node?.name === 'toast')
 		);
-		return toasts.flatMap((toast) =>
-			calls(
-				(toast.arguments as Node[])[0],
-				(callee) => callee.type === 'MemberExpression' && named(callee.object as Node, 'm')
-			).map((call) => String(((call.callee as Node).property as Node).name))
-		);
+		return toasts.flatMap((toast) => textsIn((toast.arguments as Node[])[0]));
 	}
 
 	it('ends with a full stop, also a short one', () => {

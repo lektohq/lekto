@@ -27,18 +27,34 @@ function placeholders(text: string): string[] {
 	return [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]);
 }
 
+/** The text called `key`. */
+const textOf = (key: string) => m[key as keyof typeof m];
+
 describe('the actions of the API', () => {
-	it('each have a text, and no text is left without its action', () => {
+	it('each have their own text, and no text is left without its action', () => {
 		const actions = (openapi as unknown as { 'x-actions': string[] })['x-actions'];
-		expect(Object.keys(ACTIONS).sort()).toEqual([...actions].sort());
+		expect(ACTIONS).toStrictEqual(
+			Object.fromEntries(actions.map((action) => [action, textOf(`action_${action}`)]))
+		);
 	});
 });
 
 describe('the things of the API', () => {
-	it('each have a word, and no word is left without its thing', () => {
-		// The nouns a reason names come from the core; each has a word here.
+	it('each have their own word, and no word is left without its thing', () => {
+		// The nouns a reason names come from the core; each has a word here, called by its name, the
+		// kinds of tags the one they have elsewhere.
 		const things = (openapi as unknown as { 'x-things': string[] })['x-things'];
-		expect(Object.keys(THINGS).sort()).toEqual([...things].sort());
+		const words = things.map((thing) => {
+			const name = thing.toLowerCase().replace(/\W/g, '_');
+			return [thing, textOf(name.startsWith('mail_step_') ? name : `thing_${name}`)];
+		});
+		expect(THINGS).toStrictEqual({
+			...Object.fromEntries(words),
+			'document tag': m.tag_kind_document,
+			'contact group': m.tag_kind_contact,
+			'document type group': m.tag_kind_type,
+			topic: m.tag_kind_topic
+		});
 	});
 });
 
@@ -59,9 +75,7 @@ describe('the reasons of the API', () => {
 			);
 			expect(REASONS[code as keyof typeof REASONS].kinds, code).toEqual(kinds);
 			// Its own message, not the one of another code.
-			expect(REASONS[code as keyof typeof REASONS].message, code).toBe(
-				m[`reason_${code}` as keyof typeof m]
-			);
+			expect(REASONS[code as keyof typeof REASONS].message, code).toBe(textOf(key));
 		}
 		expect(Object.keys(REASONS).sort()).toEqual(
 			Object.keys(catalog)
