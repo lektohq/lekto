@@ -1,4 +1,6 @@
 <script lang="ts" module>
+	import type { Filters } from '#lib/filters.ts';
+
 	/** How many of the chosen documents have a document type (null: none). */
 	export interface TypeCount {
 		type: string | null;
@@ -17,13 +19,17 @@
 	}
 
 	/** The types of every hit, from the facets of the hits' filter: they count each type
-	 * without the filter's own choice of types, so a type outside a choice has no hits. */
+	 * without what the filter chooses of the types, so one it does not take has no hits. */
 	export function hitTypes(
 		facets: readonly { id: string | null; count: number }[],
-		chosen: readonly string[]
+		{ types, notTypes, without }: Pick<Filters, 'types' | 'notTypes' | 'without'>
 	): TypeCount[] {
+		const none = without.includes('document_type');
+		const any = types.length === 0 && !none;
+		const taken = (id: string | null) =>
+			id === null ? any || none : (any || types.includes(id)) && !notTypes.includes(id);
 		return facets
-			.filter((facet) => chosen.length === 0 || (facet.id !== null && chosen.includes(facet.id)))
+			.filter((facet) => taken(facet.id))
 			.map((facet) => ({ type: facet.id, count: facet.count }));
 	}
 </script>

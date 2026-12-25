@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { NO_FILTERS, type Filters } from '#lib/filters.ts';
 import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
 import { quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -157,7 +158,7 @@ describe('setting a field on many documents', () => {
 			{ id: 'payslip', count: 12 },
 			{ id: null, count: 3 }
 		];
-		const { picker } = renderDialog(hitTypes(facets, []));
+		const { picker } = renderDialog(hitTypes(facets, NO_FILTERS));
 
 		const offered = await optionsOf(picker());
 		expect(offered.map((option) => option.value)).toStrictEqual(['paid', 'total', 'salary']);
@@ -178,13 +179,22 @@ describe('the types of the chosen documents', () => {
 		]);
 	});
 
-	it('takes the hits of the chosen types only, as the facets count without that choice', () => {
-		const facets = [
-			{ id: 'a', count: 5 },
-			{ id: 'b', count: 2 },
-			{ id: null, count: 1 }
-		];
-		expect(hitTypes(facets, [])).toHaveLength(3);
-		expect(hitTypes(facets, ['b'])).toStrictEqual([{ type: 'b', count: 2 }]);
+	// The facets count every type, whatever the filter chooses of them.
+	const [a, b, none] = [
+		{ type: 'a', count: 5 },
+		{ type: 'b', count: 2 },
+		{ type: null, count: 1 }
+	];
+	it.each<[string, Partial<Filters>, TypeCount[]]>([
+		['every type without a choice', {}, [a, b, none]],
+		['the chosen ones', { types: ['b'] }, [b]],
+		['all but those left out', { notTypes: ['a'] }, [b, none]],
+		['the chosen ones but those left out', { types: ['a', 'b'], notTypes: ['a'] }, [b]],
+		['the chosen ones or none', { types: ['b'], without: ['document_type'] }, [b, none]],
+		['only those without a type', { without: ['document_type'] }, [none]],
+		['every type beside those without a contact', { without: ['contact'] }, [a, b, none]]
+	])('takes of the hits of a filter %s', (_, chosen, hits) => {
+		const facets = [a, b, none].map(({ type, count }) => ({ id: type, count }));
+		expect(hitTypes(facets, { ...NO_FILTERS, ...chosen })).toStrictEqual(hits);
 	});
 });

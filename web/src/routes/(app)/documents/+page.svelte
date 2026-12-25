@@ -584,7 +584,7 @@
 		allHits
 			? searching || !facets
 				? null
-				: hitTypes(facets.document_types, filters.types)
+				: hitTypes(facets.document_types, filters)
 			: chosenDocuments.length === chosen.size
 				? countTypes(chosenDocuments.map((document) => document.document_type_id ?? null))
 				: null

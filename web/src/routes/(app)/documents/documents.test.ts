@@ -1634,18 +1634,20 @@ describe('the sums of a lens', () => {
 		expect(within(bar).getByText(formatMoney('99.50', 'EUR'), { exact: false })).toBeTruthy();
 	});
 
-	it('name for how many of all hits a field fits, by the types of the facets', async () => {
-		testPage.url = new URL('http://lekto/ui/documents?lens=l1');
+	/** The fields "Feld setzen" offers for all `total` hits of the page at `query`. */
+	async function offeredForAll(query: string, total: string) {
+		testPage.url = new URL(`http://lekto/ui/documents?${query}`);
 		const api = archiveApi({
 			...LENS_ROUTES,
 			'GET /api/v1/documents': () => ({
 				items: [listedOf({ id: 'd1', title: 'Strom' })],
 				next_cursor: null
 			}),
-			'GET /api/v1/documents/count': () => ({ total: 55 }),
+			'GET /api/v1/documents/count': () => ({ total: Number(total) }),
+			// Whatever the filter chooses of the types, they count all of them.
 			'GET /api/v1/documents/facets': () => ({
 				...NO_FACETS,
-				total: 55,
+				total: Number(total),
 				document_types: [
 					{ id: 'invoice', count: 40 },
 					{ id: 'payslip', count: 15 }
@@ -1658,17 +1660,26 @@ describe('the sums of a lens', () => {
 		render(Page);
 		await screen.findByText('Strom');
 		await user.click(screen.getAllByRole('button', { name: m.bulk_mode() })[0]);
-		await choose(user, m.bulk_select_all({ count: '55' }));
-		const bar = screen.getByRole('region', { name: m.selection_selected({ count: '55' }) });
+		await choose(user, m.bulk_select_all({ count: total }));
+		const bar = screen.getByRole('region', { name: m.selection_selected({ count: total }) });
 		await takeFromMenu(
 			within(bar).getByRole('button', { name: m.bulk_more() }),
 			m.bulk_set_field()
 		);
-		const offered = await optionsOf(screen.getByLabelText(m.bulk_field()));
+		return optionsOf(screen.getByLabelText(m.bulk_field()));
+	}
+
+	it('name for how many of all hits a field fits, by the types of the facets', async () => {
+		const offered = await offeredForAll('lens=l1', '55');
 		expect(offered.map((option) => option.value)).toStrictEqual(['f2', 'f3']);
 		expect(offered[1].label).toContain(
 			m.bulk_field_fits({ type: m.field_def_type_amount(), fit: '40', total: '55' })
 		);
+	});
+
+	it('offer for all hits no field of a type the filters leave out', async () => {
+		const offered = await offeredForAll('lens=l1&not_type=invoice', '15');
+		expect(offered.map((option) => option.value)).toStrictEqual(['f2']);
 	});
 });
 
