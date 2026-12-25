@@ -89,7 +89,7 @@
 	const begin = latest();
 	async function load() {
 		const current = begin();
-		const before = flips;
+		const [before, saving] = [flips, wanted !== null];
 		problem = null;
 		try {
 			const [settings, list, preferences] = await Promise.all([
@@ -102,8 +102,8 @@
 			publicKey = settings.public_key;
 			devices = list;
 			offered = preferences.offered;
-			// Read before a switch flipped meanwhile was saved: its answer is the newer one.
-			if (before === flips) confirmed = preferences;
+			// Perhaps read before a switch was saved, flipped earlier or meanwhile: its answer is newer.
+			if (!saving && before === flips) confirmed = preferences;
 			endpoint =
 				support === 'ready' ? ((await currentSubscription(publicKey))?.endpoint ?? null) : null;
 		} catch (failure) {

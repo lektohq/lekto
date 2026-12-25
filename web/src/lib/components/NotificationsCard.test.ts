@@ -157,25 +157,32 @@ describe('NotificationsCard', () => {
 			expect(screen.queryByText('Laptop')).toBeNull();
 		});
 
-		it('leaves a switch flipped while the card reads all of it again', async () => {
-			const reads = held();
-			const old = { kinds: [], titles: true, offered: ['waiting'] };
-			const api = start(() => both, {
-				'GET /api/v1/push/preferences': reads.route,
-				'PUT /api/v1/push/preferences': () => ({ ...old, kinds: ['waiting'] })
-			});
-			await waitFor(() => expect(reads.asked).toBe(1));
-			reads.answer(old);
-			const user = userEvent.setup();
-			await remove(user, 'Tablet');
-			await waitFor(() => expect(reads.asked).toBe(2));
-			const waiting = screen.getByRole('switch', { name: m.notifications_kind_waiting() });
-			await user.click(waiting);
-			await waitFor(() => expect(api.mock.settledResults.at(-1)?.type).toBe('fulfilled'));
-			reads.answer(old, 1); // read before the switch was saved
-			await settled();
-			expect(waiting.getAttribute('aria-checked')).toBe('true');
-		});
+		it.each(['before', 'while'])(
+			'leaves a switch flipped %s the card reads all of it again',
+			async (when) => {
+				const [reads, saves] = [held(), held()];
+				const old = { kinds: [], titles: true, offered: ['waiting'] };
+				const api = start(() => both, {
+					'GET /api/v1/push/preferences': reads.route,
+					'PUT /api/v1/push/preferences': saves.route
+				});
+				await waitFor(() => expect(reads.asked).toBe(1));
+				reads.answer(old);
+				const user = userEvent.setup();
+				const waiting = await screen.findByRole('switch', { name: m.notifications_kind_waiting() });
+				if (when === 'before') await user.click(waiting);
+				await remove(user, 'Tablet');
+				await waitFor(() => expect(reads.asked).toBe(2));
+				if (when === 'while') await user.click(waiting);
+				await waitFor(() => expect(saves.asked).toBe(1));
+				saves.answer({ ...old, kinds: ['waiting'] });
+				const open = () => api.mock.settledResults.filter(({ type }) => type === 'incomplete');
+				await waitFor(() => expect(open()).toHaveLength(1));
+				reads.answer(old, 1); // read before the switch was saved
+				await settled();
+				expect(waiting.getAttribute('aria-checked')).toBe('true');
+			}
+		);
 	});
 
 	it('has a switch for the kinds the API offers the person', async () => {
