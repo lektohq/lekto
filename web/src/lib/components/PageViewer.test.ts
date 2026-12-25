@@ -83,9 +83,15 @@ describe('PageViewer', () => {
 		await fireEvent.keyDown(view, { key: '-', metaKey: true });
 		await fireEvent.keyDown(view, { key: '0', altKey: true });
 		expect(zoom()).toBe(before);
+		const percent = () => Number(/^\d+/.exec(zoom() ?? '')?.[0]);
+		const start = percent();
 		await fireEvent.keyDown(view, { key: '+' });
-		expect(zoom()).not.toBe(before);
+		expect(percent()).toBeGreaterThan(start);
+		await fireEvent.keyDown(view, { key: '-' });
+		await fireEvent.keyDown(view, { key: '-' });
+		expect(percent()).toBeLessThan(start);
 	});
+
 	it('writes the zoom as the app writes a percent', () => {
 		render(PageViewer, { sizes: [{ width: 600, height: 800 }], label: 'PDF', page });
 		const reset = screen.getByRole('button', { name: new RegExp(m.pdf_zoom_reset().slice(1)) });

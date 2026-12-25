@@ -29,7 +29,8 @@ describe('the pagination', () => {
 		await userEvent.click(screen.getByRole('button', { name: m.pagination_next() }));
 		await userEvent.click(screen.getByRole('button', { name: m.pagination_page({ page: '26' }) }));
 		await userEvent.click(screen.getByRole('button', { name: m.pagination_page({ page: '10' }) }));
-		expect(onchange.mock.calls).toEqual([[11], [26]]);
+		await userEvent.click(screen.getByRole('button', { name: m.pagination_previous() }));
+		expect(onchange.mock.calls).toEqual([[11], [26], [9]]);
 	});
 
 	// A navigation scrolls to the top and lets go of the focus, as SvelteKit does.

@@ -212,9 +212,15 @@ describe('WebhookForm', () => {
 		await screen.findByLabelText(m.webhook_header_value());
 		await userEvent.click(screen.getByRole('button', { name: m.webhook_body_template() }));
 		expect(screen.getByText(m.webhook_body_template_hint())).toBeTruthy();
-		await userEvent.click(screen.getByRole('button', { name: m.save() }));
-		expect(sent.filter((item) => item.method !== 'GET')).toEqual([]); // no template yet
+		const save = screen.getByRole('button', { name: m.save() });
+		await userEvent.click(save);
+		const changes = () => sent.filter((item) => item.method !== 'GET');
+		expect(changes()).toEqual([]); // no template yet
 		expect(await screen.findByText(m.form_invalid())).toBeTruthy();
+		await userEvent.type(screen.getByLabelText(m.webhook_body_template()), '{{{{ title }}');
+		await userEvent.click(save);
+		await waitFor(() => expect(changes()).toHaveLength(1));
+		expect(changes()[0].body).toMatchObject({ body_template: '{{ title }}' });
 	});
 
 	it('changes how many tasks the webhook takes at a time', async () => {
