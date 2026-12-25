@@ -26,10 +26,9 @@ export interface Due {
 /** From this many days before its deadline on, a document is due soon (yellow). */
 export const DUE_SOON_DAYS = 7;
 
-/** How soon `day` (`YYYY-MM-DD`) is due as of `today`, by calendar days in the browser's time. */
-export function dueOf(day: string, today: Date): Due {
-	const start = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
-	const days = daysBetween(start, utcDay(day));
+/** How soon `day` is due as of `today` (ISO days, today the server's: `serverDay`). */
+export function dueOf(day: string, today: string): Due {
+	const days = daysBetween(utcDay(today), utcDay(day));
 	return { state: days < 0 ? 'overdue' : days <= DUE_SOON_DAYS ? 'soon' : 'later', days, day };
 }
 
@@ -72,7 +71,7 @@ export function cardLines(
 	values: Record<string, unknown> | undefined,
 	fields: readonly FieldDefinition[],
 	dueId: string | null,
-	today: Date
+	today: string
 ): CardLine[] {
 	const has = (id: string) => {
 		const value = values?.[id];

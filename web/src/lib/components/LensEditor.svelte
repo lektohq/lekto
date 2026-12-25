@@ -84,7 +84,7 @@
 		draft: LensDraft;
 		lookup: Lookup;
 		sample?: Listed | null;
-		today: Date;
+		today: string;
 		/** The user's lenses, which a condition may name. */
 		lenses?: readonly { id: string; name: string }[];
 		onsaved: (lens: Lens, created: boolean) => void;

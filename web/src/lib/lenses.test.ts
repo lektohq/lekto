@@ -17,7 +17,7 @@ import { factFilterLabel } from './facts.ts';
 import { fakeApi, problem, noAnswer } from '#lib/testing/api.ts';
 import { lensOf } from '#lib/testing/documents.ts';
 
-const TODAY = new Date(2026, 9, 20); // 20 October 2026
+const TODAY = '2026-10-20';
 
 describe('periods that move with the day', () => {
 	it('are this year, the last twelve months up to today and last year', () => {
@@ -38,12 +38,12 @@ describe('periods that move with the day', () => {
 	// The cases of the core (`test_a_relative_period_as_the_web_ui_reckons_it`), one day of
 	// documents apart on a leap day before.
 	it.each([
-		['this_year', new Date(2026, 10, 1), '2026-01-01', '2026-12-31'],
-		['last_year', new Date(2026, 0, 1), '2025-01-01', '2025-12-31'],
-		['last_12_months', new Date(2026, 10, 1), '2025-11-02', null],
-		['last_12_months', new Date(2028, 1, 29), '2027-03-01', null],
-		['last_12_months', new Date(2028, 1, 28), '2027-03-01', null],
-		['last_12_months', new Date(2028, 2, 1), '2027-03-02', null]
+		['this_year', '2026-11-01', '2026-01-01', '2026-12-31'],
+		['last_year', '2026-01-01', '2025-01-01', '2025-12-31'],
+		['last_12_months', '2026-11-01', '2025-11-02', null],
+		['last_12_months', '2028-02-29', '2027-03-01', null],
+		['last_12_months', '2028-02-28', '2027-03-01', null],
+		['last_12_months', '2028-03-01', '2027-03-02', null]
 	] as const)('%s as of %s is the core’s', (period, today, dateFrom, dateTo) => {
 		expect(relativePeriod(period, today)).toEqual({ dateFrom, dateTo });
 	});
@@ -110,7 +110,7 @@ describe('a lens in the URL', () => {
 	it('keeps a year chosen as such, though it is last year today', () => {
 		// The bar "2025" gives the days of "last year" in 2026; a lens of them must not show
 		// 2026 from the first of January on.
-		const year = { ...NO_FILTERS, ...yearPeriod(TODAY.getFullYear() - 1) };
+		const year = { ...NO_FILTERS, ...yearPeriod(2025) };
 		expect(lensFilter(year)).toMatchObject({
 			document_period: null,
 			document_date_from: '2025-01-01',

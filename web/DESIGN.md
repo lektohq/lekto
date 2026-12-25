@@ -1119,8 +1119,10 @@ picker (the dialog a field opens for a name not there yet) stands in it.
 A document's resubmission, its retention date and the state hidden (`lib/resubmission.ts`).
 Today is the server's day, in the time zone of `TZ` as the core counts it
 (`lib/server-day.svelte.ts`, loaded once with the user; the browser's until then): due, expired,
-the quick picks and the first day a resubmission may take. No component counts a today of its own
-from the browser's clock (`tests/design-system.test.ts`).
+the quick picks and the first day a resubmission may take, the deadline of a lens on its cards and
+in its groups, the periods of the filters that move with the day. What shows it goes on with the
+day at midnight, and when one comes back to the tab. No component counts a today of its own from
+the browser's clock (`tests/design-system.test.ts`, [Exceptions](#exceptions)).
 
 - **In a list**, `DocumentStateMarks` after the tags of a row and a card: the clock (`AlarmClock`)
   with the day as dd.mm (`muted`, `yellow` once due; only its editors get one), "abgelaufen"
@@ -2582,6 +2584,7 @@ Allowed outside the token rules:
 | `ui/*`                                                                                                                                                                                                                | shadcn internals (`data-[…]` variants); their look follows this document                                                                                                              |
 | `SelectionBar`                                                                                                                                                                                                        | `Card size="flush"` with side padding only; its rows or buttons pad themselves top and bottom                                                                                         |
 | The card of the API tokens (`components/TokensCard.svelte`)                                                                                                                                                           | today from the browser's clock: a token's last day ends at midnight in the browser's time                                                                                             |
+| `document/DocumentProcessing.svelte`, `document/ReceiptEdit.svelte`, `system/JobsTab.svelte`, `lib/step-look.ts`, `lib/file-passport.ts`, `routes/(app)/dev/components/+page.svelte`                                  | the browser's clock for a moment, no day: how long a step runs or has left, how long ago a job ended, the latest minute a field takes, samples                                        |
 
 A new exception needs a row here and, where a guard test would refuse it, its entry in
 `tests/design-system.test.ts` (`EXCEPTIONS`). The theme of CodeMirror and the override of

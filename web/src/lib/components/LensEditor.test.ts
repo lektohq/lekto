@@ -12,7 +12,7 @@ import openapi from '../../../openapi.json';
 import LensEditor, { type LensDraft } from './LensEditor.svelte';
 import { lookupOf } from '#lib/testing/master-data.ts';
 
-const TODAY = new Date(2026, 9, 20);
+const TODAY = '2026-10-20';
 
 const lookup = lookupOf({
 	contacts: [],

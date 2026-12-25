@@ -34,7 +34,8 @@ export interface GroupContext {
 	sort: Sort;
 	/** The lens's deadline field. */
 	dueField: string | null;
-	today: Date;
+	/** An ISO day, the server's (`serverDay`). */
+	today: string;
 	lookup: Lookup | null;
 }
 

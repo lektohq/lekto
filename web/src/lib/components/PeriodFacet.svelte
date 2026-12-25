@@ -14,6 +14,7 @@
 	import { formatDate, formatNumber } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { phone } from '#lib/phone.svelte.ts';
+	import { serverDay } from '#lib/server-day.svelte.ts';
 	import Chip from '#lib/components/Chip.svelte';
 	import { QUICK_PICKS } from '#lib/period-label.ts';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
@@ -76,7 +77,7 @@
 
 	const chosenYear = (year: number) => range !== null && range[0] <= year && year <= range[1];
 
-	const thisYear = new Date().getFullYear();
+	const thisYear = $derived(Number(serverDay.today().slice(0, 4)));
 	const counts = $derived(new Map(years.map((year) => [year.year, year.count])));
 	/** Years without documents between two years with documents from which the years before them
 	 * stand in one bar "Früher". */
@@ -384,7 +385,7 @@
 				size={phone.current ? 'md' : 'sm'}
 				pressed={active}
 				class="w-full justify-center px-0.5"
-				onclick={() => onchange(active ? NONE : quickPick(quick, new Date()))}
+				onclick={() => onchange(active ? NONE : quickPick(quick, serverDay.today()))}
 			>
 				{QUICK_PICKS[quick]()}
 			</Chip>

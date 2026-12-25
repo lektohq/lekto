@@ -83,14 +83,25 @@ export function isoDayLocal(at: Date): string {
 	return `${isoYear(at.getFullYear())}-${pad2(at.getMonth() + 1)}-${pad2(at.getDate())}`;
 }
 
+const calendars = new Map<string, Intl.DateTimeFormat>();
+
+/** The calendar of a time zone, made once. */
+function calendarOf(zone: string): Intl.DateTimeFormat {
+	const made =
+		calendars.get(zone) ??
+		new Intl.DateTimeFormat('en-US', {
+			timeZone: zone,
+			year: 'numeric',
+			month: '2-digit',
+			day: '2-digit'
+		});
+	calendars.set(zone, made);
+	return made;
+}
+
 /** The ISO day of `at` in the time zone `zone` (an IANA name such as `Europe/Berlin`). */
 export function isoDayIn(at: Date | number, zone: string): string {
-	const parts = new Intl.DateTimeFormat('en-US', {
-		timeZone: zone,
-		year: 'numeric',
-		month: '2-digit',
-		day: '2-digit'
-	}).formatToParts(at);
+	const parts = calendarOf(zone).formatToParts(at);
 	const part = (type: Intl.DateTimeFormatPartTypes) =>
 		parts.find((each) => each.type === type)?.value ?? '';
 	return `${part('year')}-${part('month')}-${part('day')}`;

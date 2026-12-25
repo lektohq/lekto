@@ -4,7 +4,7 @@ import { dueOf, dueText, type CardLine } from '#lib/card-fields.ts';
 import { formatDate } from '#lib/i18n.ts';
 import CardFields from './CardFields.svelte';
 
-const TODAY = new Date(2026, 9, 20, 15, 30); // 20 October 2026, afternoon
+const TODAY = '2026-10-20';
 
 /** An amount with its deadline on `day`, on one line. */
 const pay = (day: string): CardLine => ({

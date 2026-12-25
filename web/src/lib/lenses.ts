@@ -54,8 +54,8 @@ export const GROUPING_LABELS: Record<Grouping, () => string> = {
 	contact: m.lens_grouping_contact
 };
 
-/** The filters a lens keeps, as of `today` (a moving period as its days). */
-export function filtersOf(filter: AnyLensFilter, today: Date): Filters {
+/** The filters a lens keeps, as of `today`, an ISO day (a moving period as its days). */
+export function filtersOf(filter: AnyLensFilter, today: string): Filters {
 	const period = filter.document_period
 		? quickPick(filter.document_period, today)
 		: {
@@ -83,7 +83,7 @@ export function filtersOf(filter: AnyLensFilter, today: Date): Filters {
 }
 
 /** The filters of `lens` as of `today`. */
-export function lensFilters(lens: Lens, today: Date): Filters {
+export function lensFilters(lens: Lens, today: string): Filters {
 	return filtersOf(lens.filter, today);
 }
 
@@ -106,7 +106,7 @@ export function learnLensFacts(lenses: Promise<Lens[]>): Promise<Lens[]> {
 
 /** The query of the documents page that opens `lens` as of `today`; its words go with it into
  * the history entry (`lens.query`). */
-export function lensParams(lens: Lens, today: Date): URLSearchParams {
+export function lensParams(lens: Lens, today: string): URLSearchParams {
 	const params = writeFilters(new URLSearchParams({ lens: lens.id }), lensFilters(lens, today));
 	if (lens.sort) params.set('sort', lens.sort);
 	if (lens.sort_field_id) params.set('sort_field', lens.sort_field_id);
@@ -162,7 +162,7 @@ export function lensDiffers(
 	lens: Lens,
 	params: URLSearchParams,
 	words: string,
-	today: Date
+	today: string
 ): boolean {
 	if (words !== (lens.query ?? '')) return true;
 	const wanted = lensParams(lens, today);
@@ -177,7 +177,7 @@ export function lensDiffers(
  * words alone estimates them (no embedding for a count); else as `countOf` counts its filters. */
 export async function lensCount(
 	lens: Lens | null,
-	today: Date,
+	today: string,
 	allUsers: boolean,
 	countOf: (query: ReturnType<typeof apiQuery>) => Promise<{ total: number }>
 ): Promise<number> {

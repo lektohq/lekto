@@ -74,8 +74,17 @@ const EXCEPTIONS = {
 		'/src/lib/components/ContactAvatar.svelte',
 		'/src/lib/components/ui/layer-look.ts'
 	]),
-	// Today from the browser's clock: a token's last day ends at midnight in the browser's time.
-	browserToday: new Set(['/src/lib/components/TokensCard.svelte'])
+	// The browser's clock: a token's last day ends at midnight in the browser's time; else a moment,
+	// no day (how long a step runs or has left, how long ago, the latest minute a field takes).
+	browserClock: new Set([
+		'/src/lib/components/TokensCard.svelte',
+		'/src/lib/components/document/DocumentProcessing.svelte',
+		'/src/lib/components/document/ReceiptEdit.svelte',
+		'/src/lib/components/system/JobsTab.svelte',
+		'/src/lib/file-passport.ts',
+		'/src/lib/step-look.ts',
+		'/src/routes/(app)/dev/components/+page.svelte'
+	])
 } as const;
 
 /** Where the eye (`scan-eye`) stands, which only ever means "show in the Beam" (DESIGN.md, "Beam"):
@@ -2160,18 +2169,20 @@ describe('the design system (web/DESIGN.md)', () => {
 	});
 
 	it('takes today from the server’s day, never from the browser’s clock', () => {
-		// "Resubmission and retention": due, expired and the first day a resubmission may take
-		// count today as the core does, in the time zone of `TZ` (`lib/server-day.svelte.ts`); a
-		// day taken from a time by its first ten characters (`isoDayUtc`) is the one in `lib/dates.ts`.
+		// "Resubmission and retention": due, expired, the first day a resubmission may take, a lens's
+		// deadline and the periods that move with the day count today as the core does, in the time
+		// zone of `TZ` (`lib/server-day.svelte.ts`), and go on with it at midnight; a day taken from a
+		// time by its first ten characters (`isoDayUtc`) is the one in `lib/dates.ts`.
 		const own =
-			/\bisoDay(?:Local|Utc|In)\(\s*(?:new Date\(\)|Date\.now\(\))|\.toISOString\(\)\.slice\(0,\s*10\)/;
+			/\bnew Date\(\)|\bisoDay(?:Local|Utc|In)\(\s*Date\.now\(\)|\.toISOString\(\)\.slice\(0,\s*10\)/;
 		expect(own.test('const today = isoDayLocal(new Date());')).toBe(true);
+		expect(own.test('const today = new Date();')).toBe(true);
 		expect(own.test('const today = new Date().toISOString().slice(0, 10);')).toBe(true);
 		expect(own.test('const today = new Date(Date.now()).toISOString().slice(0, 10);')).toBe(true);
 		expect(own.test('const today = serverDay.today();')).toBe(false);
 		expect(
 			offenders((source) => line(source, own), {
-				except: ['/src/lib/dates.ts', ...EXCEPTIONS.browserToday]
+				except: ['/src/lib/dates.ts', '/src/lib/server-day.svelte.ts', ...EXCEPTIONS.browserClock]
 			})
 		).toEqual([]);
 		// Where a resubmission or a retention date is shown or chosen, no clock of the browser.

@@ -5,6 +5,7 @@ import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { POLL } from '#lib/bulk.svelte.ts';
+import { DUE_SOON_DAYS } from '#lib/card-fields.ts';
 import { rememberPageSize, rememberedPageSize } from '#lib/page-size.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { events } from '#lib/events.svelte.ts';
@@ -40,7 +41,7 @@ import {
 import Page from './+page.svelte';
 import { FakeEventSource, streamEvents } from '#lib/testing/events.ts';
 import { fakeBack, fakeGoto, goTo, testPage } from '#lib/testing/page-state.svelte.ts';
-import { elapse, fakeTime, fixedDate, settled as answered } from '#lib/testing/time.ts';
+import { elapse, FAR_EAST, fakeTime, fixedDate, settled as answered } from '#lib/testing/time.ts';
 import { left, takeFromMenu, openMenu } from '#lib/testing/layers.ts';
 import { optionsOf } from '#lib/testing/select.ts';
 
@@ -993,6 +994,33 @@ describe('the archive page', () => {
 		expect(await screen.findByText(formatMoney('1204.80', 'EUR'))).toBeTruthy();
 		const none = screen.getByRole('region', { name: m.lens_group_no_due() });
 		expect(within(none).getByText('Brief')).toBeTruthy();
+	});
+
+	it('counts a deadline from the server’s day, and goes on with it at midnight', async () => {
+		testPage.url = new URL('http://lekto/ui/documents?lens=l1');
+		vi.stubEnv('TZ', FAR_EAST); // there the 25th has begun
+		fakeTime();
+		vi.setSystemTime(new Date('2026-12-24T22:50:00Z')); // ten to midnight on the server
+		const api = archiveApi({
+			'GET /api/v1/documents': () => ({
+				items: [listedOf({ id: 'd1', title: 'Strom', fields: { f1: '2026-12-24' } })],
+				next_cursor: null
+			}),
+			'GET /api/v1/fields': () => [{ id: 'f1', name: 'Fällig am', data_type: 'date' }],
+			'GET /api/v1/lenses': () => [lensOf({ grouping: 'due', due_field_id: 'f1' })]
+		});
+		vi.stubGlobal('fetch', api);
+		render(Page);
+		const groupOf = (name: string) =>
+			vi.waitFor(() => within(screen.getByRole('region', { name })).getByText('Strom'));
+		const soon = m.lens_group_soon({ days: formatNumber(DUE_SOON_DAYS) });
+		await groupOf(soon);
+		await elapse(9 * 60_000);
+		await groupOf(soon);
+		const asked = calls(api).length;
+		await elapse(2 * 60_000);
+		await groupOf(m.lens_group_overdue());
+		expect(calls(api)).toHaveLength(asked);
 	});
 
 	it('asks the sums of a lens with its filter, and names the summed fields apart', async () => {

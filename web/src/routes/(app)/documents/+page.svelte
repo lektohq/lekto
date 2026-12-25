@@ -127,6 +127,7 @@
 	import { meaningSearch, warmSearch } from '#lib/meaning-search.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { scope } from '#lib/scope.svelte.ts';
+	import { serverDay } from '#lib/server-day.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { canChange } from '#lib/permissions.ts';
 	import DocumentRowMenu from '#lib/components/DocumentRowMenu.svelte';
@@ -218,7 +219,6 @@
 	}
 	// The filter bar beside the list, once it stands there.
 	let asidePanel = $state<FilterPanel | null>(null);
-	const today = new Date();
 	// The editor of a lens: a new one (null) from the page as it stands, or the open one.
 	let editorOpen = $state(false);
 	let editing = $state<Lens | null>(null);
@@ -238,7 +238,7 @@
 	});
 
 	// The page differs from the open lens: keep it there, as a new lens, or go back.
-	const changed = $derived(lens !== null && lensDiffers(lens, params, query, today));
+	const changed = $derived(lens !== null && lensDiffers(lens, params, query, serverDay.today()));
 	let keeping = $state(false);
 
 	async function keep() {
@@ -260,7 +260,7 @@
 			toast.success(m.lens_saved({ name: kept.name }));
 			await loadLenses();
 			// As the lens keeps it (a fact's value normalised): the page no longer differs.
-			void go(lensParams(kept, today), kept.query ?? '');
+			void go(lensParams(kept, serverDay.today()), kept.query ?? '');
 		} catch (error) {
 			toast.error(describeError(error));
 		} finally {
@@ -278,7 +278,7 @@
 	async function saved(saved: Lens, created: boolean) {
 		await loadLenses();
 		if (created) {
-			void go(lensParams(saved, today), saved.query ?? '');
+			void go(lensParams(saved, serverDay.today()), saved.query ?? '');
 			return;
 		}
 		// The page takes the lens's sort and layout; its filters stay as they stand.
@@ -290,7 +290,8 @@
 		else next.delete('sort_field');
 		// The facts as the lens keeps them (their values normalised), so the page is the lens.
 		next.delete('fact');
-		for (const fact of lensParams(saved, today).getAll('fact')) next.append('fact', fact);
+		for (const fact of lensParams(saved, serverDay.today()).getAll('fact'))
+			next.append('fact', fact);
 		layout = saved.layout;
 		void go(next);
 	}
@@ -363,7 +364,7 @@
 		const counted = await Promise.all([
 			...[null, ...lenses].map(async (entry) => {
 				try {
-					const count = await lensCount(entry, today, scope.allUsers, countOf);
+					const count = await lensCount(entry, serverDay.today(), scope.allUsers, countOf);
 					return [entry?.id ?? 'all', count] as const;
 				} catch {
 					return null;
@@ -892,13 +893,13 @@
 		groupDocuments(list.items, lens?.grouping ?? 'sort', (item) => item.document, {
 			sort,
 			dueField: lens?.due_field_id ?? null,
-			today,
+			today: serverDay.today(),
 			lookup
 		})
 	);
 	function linesOf(item: Item) {
 		return cardFields.length > 0
-			? cardLines(item.document.fields, cardFields, lens?.due_field_id ?? null, today)
+			? cardLines(item.document.fields, cardFields, lens?.due_field_id ?? null, serverDay.today())
 			: [];
 	}
 	// The fields a lens shows on its cards, in its order.
@@ -1073,7 +1074,7 @@ row of filters, on a desktop narrow by the title. -->
 		{lenses}
 		{variant}
 		active={lens?.id ?? null}
-		href={(entry) => `?${lensParams(entry, today)}`}
+		href={(entry) => `?${lensParams(entry, serverDay.today())}`}
 		allHref={page.url.pathname}
 		{changed}
 		counts={lensCounts}
@@ -1393,7 +1394,7 @@ is its own. -->
 						problem={draft.unreadable ? m.lens_conditions_unreadable() : undefined}
 						onsave={keep}
 						onsaveas={() => edit(null)}
-						ondiscard={() => lens && void go(lensParams(lens, today), lens.query ?? '')}
+						ondiscard={() => lens && void go(lensParams(lens, serverDay.today()), lens.query ?? '')}
 					/>
 				{/if}
 				{#if lookup}
@@ -1583,7 +1584,7 @@ is its own. -->
 		{draft}
 		{lookup}
 		sample={list.items[0]?.document ?? null}
-		{today}
+		today={serverDay.today()}
 		{lenses}
 		onsaved={saved}
 		ondeleted={deleted}

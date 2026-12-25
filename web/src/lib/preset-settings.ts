@@ -34,6 +34,7 @@ import {
 	type ApiGroup
 } from '#lib/rules/model.ts';
 import { treeText } from '#lib/rules/tree.ts';
+import { serverDay } from '#lib/server-day.svelte.ts';
 import { own } from '#lib/utils.ts';
 import { BODY_LABELS, eventLabel } from '#lib/webhooks.ts';
 
@@ -182,7 +183,7 @@ function stepsText(value: unknown, { fields }: Written): string {
 function filterText(value: unknown, { fields }: Written): string {
 	const names = lookupOfNames(value, fields);
 	const { facts, conditions, ...rows } = object(withIds(value));
-	const chips = filterChips(filtersOf(rows as LensFilter, new Date()), names);
+	const chips = filterChips(filtersOf(rows as LensFilter, serverDay.today()), names);
 	const parts = conditions
 		? conditionParts(conditions as FilterConditions, names, (name) => name)
 		: [];

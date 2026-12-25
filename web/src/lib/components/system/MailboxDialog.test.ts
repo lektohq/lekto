@@ -7,6 +7,7 @@ import { signIn } from '#lib/testing/session.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { choose } from '#lib/testing/select.ts';
+import { FAR_EAST, fixedDate } from '#lib/testing/time.ts';
 import MailboxDialog from './MailboxDialog.svelte';
 import { fakeApi, json, noContent, recording, type Routes, type Sent } from '#lib/testing/api.ts';
 import { mailboxOf } from '#lib/testing/system.ts';
@@ -117,6 +118,23 @@ describe('MailboxDialog', () => {
 				body_type_id: null
 			}
 		});
+	});
+
+	it('starts from a day on with today as the server counts it', async () => {
+		fixedDate('2026-12-15T11:00:00Z', FAR_EAST); // there the 16th already
+		const user = userEvent.setup();
+		render(MailboxDialog, { open: true, mailbox: null, onsaved: vi.fn(), ondeleted: vi.fn() });
+		expect(await screen.findByLabelText(m.mail_host())).toBeTruthy();
+		await fillConnection(user);
+		await user.type(screen.getByLabelText(m.mail_password()), 'secret');
+		await choose(user, screen.getByLabelText(m.mail_start()), 'since_date');
+		await user.click(screen.getByRole('button', { name: m.create() }));
+		await vi.waitFor(() =>
+			expect(sent.find((call) => call.path === '/api/v1/mailboxes')?.body).toMatchObject({
+				start: 'since_date',
+				since: '2026-12-15'
+			})
+		);
 	});
 
 	it('tests and changes a stored mailbox without its password, which stays', async () => {

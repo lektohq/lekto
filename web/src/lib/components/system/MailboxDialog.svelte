@@ -36,6 +36,7 @@
 	import type { DocumentType, UserName } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { reasonText } from '#lib/reasons.ts';
+	import { serverDay } from '#lib/server-day.svelte.ts';
 	import ChannelSchedule from './ChannelSchedule.svelte';
 	import { TONE_TEXT } from '#lib/tones.ts';
 
@@ -152,7 +153,7 @@
 	function startChanged(value: string) {
 		dialog.form.start = value as FetchStart;
 		if (dialog.form.start === 'since_date' && dialog.form.since === '') {
-			dialog.form.since = isoDayLocal(mailbox ? new Date(mailbox.created_at) : new Date());
+			dialog.form.since = mailbox ? isoDayLocal(new Date(mailbox.created_at)) : serverDay.today();
 		}
 	}
 
