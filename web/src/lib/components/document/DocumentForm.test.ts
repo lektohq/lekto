@@ -7,6 +7,7 @@ import {
 	fakeApi,
 	json,
 	noContent,
+	problem,
 	type Routes,
 	ruleDates,
 	held,
@@ -1829,6 +1830,75 @@ describe('leaving the form', () => {
 		expect(heldBack('/ui/inbox')).toBe(false);
 		await fireEvent.input(title, { target: { value: 'Strom 2026' } });
 		expect(heldBack('/ui/inbox')).toBe(true);
+	});
+
+	describe('while an answer is on its way', () => {
+		const title = () => globalThis.document.getElementById('doc-title') as HTMLInputElement;
+		const type = (value: string) => fireEvent.input(title(), { target: { value } });
+		const press = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+		const green = documentOf('completed', 'green');
+
+		const CONFIRM = 'POST /api/v1/documents/doc-1/confirm';
+
+		it('keeps what is typed while the preview is made, unsaved, also after saving', async () => {
+			const slow = held();
+			serve({ 'POST /api/v1/documents/doc-1/dry-run': slow.route });
+			const saved = { ...green, title: 'Strom' };
+			const patch = vi.fn(() => saved);
+			const view = render(
+				DocumentForm,
+				props({
+					document: green,
+					review: null,
+					onsaved: (document: Document) => void view.rerender({ document })
+				})
+			);
+			await type('Strom');
+			await press(m.edit_review());
+			// Nothing is saved yet: leaving now loses it.
+			expect(heldBack('/ui/inbox')).toBe(true);
+			await type('Strom 2026');
+			slow.answer(NOTHING);
+			const save = await screen.findByRole('button', { name: m.edit_save() });
+			serve({ 'PATCH /api/v1/documents/doc-1': patch });
+			await userEvent.click(save);
+			expect(await sentTo(fetchMock, 'PATCH /api/v1/documents/doc-1')).toEqual({ title: 'Strom' });
+			await settled();
+			expect(title().value).toBe('Strom 2026');
+			expect(screen.queryByText(m.field_changed_meanwhile({ value: 'Strom' }))).toBeNull();
+			expect(heldBack('/ui/inbox')).toBe(true);
+			await type('Strom');
+			expect(heldBack('/ui/inbox')).toBe(false);
+		});
+
+		it('asks while confirming only for what is typed since', async () => {
+			const slow = held();
+			serve({ [CONFIRM]: slow.route });
+			const onconfirmed = vi.fn();
+			render(DocumentForm, props({ onconfirmed }));
+			await type('Strom');
+			await press(m.review_confirm());
+			expect(heldBack('/ui/inbox')).toBe(false);
+			await type('Strom 2026');
+			expect(heldBack('/ui/inbox')).toBe(true);
+			slow.answer(json(green, 202));
+			await waitFor(() => expect(onconfirmed).toHaveBeenCalledExactlyOnceWith('doc-2'));
+			// Going on to the next document asks as well.
+			expect(heldBack('/ui/documents/doc-2')).toBe(true);
+			expect(title().value).toBe('Strom 2026');
+		});
+
+		it('holds everything back again when confirming fails', async () => {
+			const slow = held();
+			serve({ [CONFIRM]: slow.route });
+			render(DocumentForm, props());
+			await type('Strom');
+			await press(m.review_confirm());
+			expect(heldBack('/ui/inbox')).toBe(false);
+			slow.answer(problem(409, { detail: 'is being processed' }));
+			await screen.findByText('is being processed');
+			expect(heldBack('/ui/inbox')).toBe(true);
+		});
 	});
 });
 

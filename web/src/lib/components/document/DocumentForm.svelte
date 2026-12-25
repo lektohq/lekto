@@ -257,6 +257,10 @@
 	// The fields the person changed whose stored value changed meanwhile: theirs stays, and the
 	// field names the new one.
 	let overtaken = $state<DraftKey[]>([]);
+	// What the form held when `patch` was made of it, and while it is saved or confirmed
+	// (`saving`): what the person types after that is not in it.
+	let sent: Draft | null = null;
+	let saving = $state.raw<Draft | null>(null);
 	const stored = $derived(storedDraft(document, lookup.fields));
 
 	const same = (key: DraftKey, a: Draft, b: Draft) => sameIn(key, a, b, lookup.fields);
@@ -478,13 +482,22 @@
 
 	const dirty = $derived(Object.keys(buildPatch()).length > 0);
 	// What the person changed since the form started, not what differs from the stored
-	// document.
+	// document; while it is saved, what they changed since.
 	const edited = $derived.by(() => {
-		const since = start?.id === document.id ? start.draft : null;
+		const since = saving ?? (start?.id === document.id ? start.draft : null);
 		return since !== null && draftKeys(since).some((key) => changed(key, since));
 	});
-	// Confirmed: what follows (a reload, the next document) asks nothing.
-	let settled = $state(false);
+
+	/** Saved or confirmed: the form starts from what it sent. What was typed since is the
+	 * person's, and not saved. */
+	function settle(from: Draft, result: Document | components['schemas']['DocumentOutOfReach']) {
+		start = {
+			id: document.id,
+			draft: from,
+			stored: outOfReach(result) ? stored : storedDraft(result, lookup.fields)
+		};
+		overtaken = [];
+	}
 
 	function readProblem(error: unknown): void {
 		fieldErrors = fieldMessages(error);
@@ -519,8 +532,6 @@
 					body: { accept_suggestions: false }
 				})
 			);
-			start = null;
-			settled = true;
 			toast.success(m.review_confirmed());
 			onconfirmed(openNext ? next : null);
 		} catch (error) {
@@ -533,6 +544,8 @@
 	async function confirm() {
 		busy = true;
 		formError = null;
+		const from = $state.snapshot(draft) as Draft;
+		saving = from;
 		const enabling = session.may('manage:contacts') && enablesTopic;
 		try {
 			const body = buildConfirm();
@@ -543,8 +556,7 @@
 					body
 				})
 			);
-			start = null;
-			settled = true;
+			settle(from, result);
 			if (enabling) onenabled?.();
 			// Handed over, or into a space the caller only reads, where it is not green yet.
 			toast.success(
@@ -556,6 +568,7 @@
 		} catch (error) {
 			readProblem(error);
 		} finally {
+			saving = null;
 			busy = false;
 		}
 	}
@@ -563,6 +576,7 @@
 	async function dryRun() {
 		patch = buildPatch();
 		if (Object.keys(patch).length === 0) return;
+		sent = $state.snapshot(draft) as Draft;
 		busy = true;
 		try {
 			preview = await unwrap(
@@ -582,6 +596,7 @@
 
 	async function save() {
 		busy = true;
+		saving = sent;
 		const enabling = session.may('manage:contacts') && enablesTopic && 'topic_id' in patch;
 		try {
 			const result = await unwrap(
@@ -591,20 +606,20 @@
 				})
 			);
 			preview = null;
-			start = null;
+			if (sent) settle(sent, result);
 			if (enabling) onenabled?.();
 			toast.success(m.document_saved());
-			if (!outOfReach(result)) onsaved(result);
-			else {
-				// The rules filed the document where the caller can no longer read it.
-				toast.info(leftText(null, lookup, { id: session.user?.id }));
-				if (onleave) onleave();
-				else await goto(PAGES.documents);
-			}
+			// The rules filed the document where the caller can no longer read it.
+			const left = outOfReach(result);
+			if (left) toast.info(leftText(null, lookup, { id: session.user?.id }));
+			if (!left) onsaved(result);
+			else if (onleave) onleave();
+			else await goto(PAGES.documents);
 		} catch (error) {
 			preview = null;
 			readProblem(error);
 		} finally {
+			saving = null;
 			busy = false;
 		}
 	}
@@ -676,7 +691,7 @@
 	const located = $derived([...evidence.values()].some((entry) => entry.check.locations?.length));
 </script>
 
-<UnsavedGuard dirty={edited && !busy && !settled} keeps={keepsForm} />
+<UnsavedGuard dirty={edited} keeps={keepsForm} />
 
 <svelte:window onkeydown={keydown} />
 
