@@ -304,7 +304,7 @@ describe('the archive page', () => {
 			async (layout) => {
 				fakeTime(); // a while passes at once before the documents come
 				const { scrolled, answer } = serve(layout);
-				testPage.state = { place: { y: 1500 } };
+				testPage.state = { place: { y: 1500 }, by: OWNER };
 				render(Page);
 				await elapse(1000);
 				expect(scrolled).toEqual([]); // not before they stand
@@ -318,7 +318,7 @@ describe('the archive page', () => {
 		it('with the focus on the document one comes back from, J going on from it', async () => {
 			const { answer } = serve();
 			returnTo.rememberDocument('d1', ['d1', 'd2']);
-			testPage.state = { place: { y: 0 } };
+			testPage.state = { place: { y: 0 }, by: OWNER };
 			render(Page);
 			answer();
 			const focused = () =>

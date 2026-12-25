@@ -187,7 +187,7 @@ describe('back from a document, the inbox stands on it', () => {
 
 	beforeEach(() => {
 		vi.stubGlobal('scrollTo', () => {});
-		goTo('/ui/inbox', {}, { place: { y: 0, loaded: 3 } });
+		goTo('/ui/inbox', {}, { place: { y: 0, loaded: 3 }, by: OWNER });
 	});
 
 	it('with the focus on the document one comes back from, J going on from it', async () => {
@@ -720,7 +720,7 @@ describe('uploading in the inbox', () => {
 
 	it("opens the dialog for U's wish in the history entry, once: Back and Forward open nothing", async () => {
 		vi.mocked(goto).mockImplementation(fakeGoto);
-		goTo('/ui/inbox', {}, { upload: true });
+		goTo('/ui/inbox', {}, { upload: true, by: OWNER });
 		start([]);
 		await screen.findByText(m.inbox_empty());
 		expect(uploadDialog.open).toBe(true);
@@ -728,7 +728,7 @@ describe('uploading in the inbox', () => {
 		expect(goto).toHaveBeenCalledWith('http://lekto/ui/inbox', {
 			shallow: true,
 			replace: true,
-			state: {},
+			state: { by: OWNER },
 			persistState: true
 		});
 		// Away, and back to that entry: the inbox without the dialog.
@@ -736,7 +736,7 @@ describe('uploading in the inbox', () => {
 		cleanup();
 		expect(uploadDialog.open).toBe(false);
 		fakeBack();
-		expect(testPage.state).toEqual({});
+		expect(testPage.state).toEqual({ by: OWNER });
 		start([]);
 		await screen.findByText(m.inbox_empty());
 		expect(uploadDialog.open).toBe(false);

@@ -1,27 +1,19 @@
 /**
- * The words of the documents' search live in the history entry (`page.state.words`), never in
- * the address (web/DESIGN.md, "No plain data in addresses"): not in the browser history's
+ * The words of the documents' search live in the history entry (`words`, `entry-state.ts`), never
+ * in the address (web/DESIGN.md, "No plain data in addresses"): not in the browser history's
  * addresses, a bookmark or a `Referer`. `persistState` brings them back after a reload. Every
  * navigation of the documents list carries them on; a plain link (none in its state) opens the
  * list without words, or with those of the lens it names.
  *
- * The entry says whose words it holds (`by`), and they count for that user only.
- *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-navigation.md`.
  */
+import { entryState } from '#lib/entry-state.ts';
 import { gotoWithState } from '#lib/held-state.ts';
-import { session } from '#lib/session.svelte.ts';
 
-/** The history entry of a search for `words`, of the signed-in user. */
-export function wordsState(words: string): App.PageState {
-	return { words, by: session.user?.id };
-}
-
-/** The words a history entry holds: a string (empty: none) if a navigation of the signed-in
- * user set them, else undefined. */
-export function stateWords(state: App.PageState): string | undefined {
-	if (typeof state.words !== 'string') return undefined;
-	return session.user !== null && state.by === session.user.id ? state.words.trim() : undefined;
+/** The words the history entry shown holds: a string (empty: none) if a navigation set them,
+ * else undefined. */
+export function entryWords(): string | undefined {
+	return entryState().words?.trim();
 }
 
 /** Open `url` searching for `words` (empty: none). */
@@ -30,5 +22,5 @@ export function gotoSearching(
 	words: string,
 	options: { replace?: boolean; reset?: boolean } = {}
 ): Promise<void> {
-	return gotoWithState(url, wordsState(words), options);
+	return gotoWithState(url, { words }, options);
 }

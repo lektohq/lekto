@@ -1127,6 +1127,24 @@ describe('the design system (web/DESIGN.md)', () => {
 		expect(offenders((source) => bare(source), { except: ['/src/lib/icons/load.ts'] })).toEqual([]);
 	});
 
+	it('reads and writes the state of a history entry as that of its user', () => {
+		// "No plain data in addresses": `entryState()` gives what an entry holds to the user it was
+		// kept for, `ownState` writes whose it is.
+		const bare = (source: string) => {
+			const code = source.replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|^\s*\/\/.*$/gm, '');
+			const read = line(code, /\bpage\.state\b|\{[^}]*\bstate\b[^}]*\} = page\b/);
+			const kept = code.includes('persistState: true') && !/\bownState\(/.test(code);
+			return read ?? (kept ? 'persistState: true' : null);
+		};
+		expect(bare('const words = page.state.words;')).not.toBeNull();
+		expect(bare('goto(url, { state: { words }, persistState: true })')).not.toBeNull();
+		expect(bare('goto(url, { state: ownState({ words }), persistState: true })')).toBeNull();
+		expect(bare('// the words of the entry (`page.state.words`)')).toBeNull();
+		expect(offenders((source) => bare(source), { except: ['/src/lib/entry-state.ts'] })).toEqual(
+			[]
+		);
+	});
+
 	it('names the tab by the kind of a thing until its name is loaded, not by its list', () => {
 		// "Page frame": it is what a screen reader hears first of a page.
 		const asList = (source: string) =>
@@ -1452,6 +1470,14 @@ describe('the design system (web/DESIGN.md)', () => {
 		for (const path of SMALL) expect(components[path]).toContain('data-small-target');
 	});
 
+	it('reckons the hit area of a small control on a phone, never counts it by hand', () => {
+		// `max-sm:hit-area` ("Touch targets"): an inset counted from the size drawn forgets the
+		// border, inside which it starts. The layout spec measures what comes of it.
+		const counted = /max-sm:after:-inset-/;
+		expect(offenders((source) => line(source, counted))).toEqual([]);
+		expect(counted.test('relative h-8 max-sm:after:-inset-y-1.5')).toBe(true);
+	});
+
 	it('takes the address of a page from the one module of addresses', () => {
 		// What a page writes into a link another reads: both stand in `lib/addresses.ts`.
 		const written =
@@ -1470,14 +1496,6 @@ describe('the design system (web/DESIGN.md)', () => {
 				{ except: EXCEPTIONS.inlineStyle }
 			)
 		).toEqual([]);
-	it('reckons the hit area of a small control on a phone, never counts it by hand', () => {
-		// `max-sm:hit-area` ("Touch targets"): an inset counted from the size drawn forgets the
-		// border, inside which it starts. The layout spec measures what comes of it.
-		const counted = /max-sm:after:-inset-/;
-		expect(offenders((source) => line(source, counted))).toEqual([]);
-		expect(counted.test('relative h-8 max-sm:after:-inset-y-1.5')).toBe(true);
-	});
-
 	});
 
 	it('writes a colour as a value only where DESIGN.md names the file', () => {

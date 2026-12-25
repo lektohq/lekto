@@ -23,6 +23,7 @@
 	import UploadSummary from '#lib/components/UploadSummary.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { coalesced, LIST_PAUSE_MS } from '#lib/coalesce.ts';
+	import { entryState, ownState } from '#lib/entry-state.ts';
 	import { describeError, reportError } from '#lib/errors.ts';
 	import { events } from '#lib/events.svelte.ts';
 	import { listRefresh } from '#lib/list-events.ts';
@@ -138,14 +139,14 @@
 	});
 
 	onMount(() => {
-		place.want(page.state.place);
+		place.want(entryState().place);
 		place.cameFrom(returnTo.takeDocument());
 		// U from another page leads here with its wish in the history entry (`GlobalShortcuts`):
 		// the dialog "Hochladen" opens, and the wish leaves the entry, so that Back and Forward to
 		// it show the inbox without the dialog.
-		if (page.state.upload) {
+		if (entryState().upload) {
 			uploadDialog.open = true;
-			const state = { ...page.state };
+			const state = ownState(entryState());
 			delete state.upload;
 			void goto(page.url.href, { shallow: true, replace: true, state, persistState: true });
 		}

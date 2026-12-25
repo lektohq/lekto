@@ -59,6 +59,7 @@
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
 	import { coalesced, LIST_PAUSE_MS } from '#lib/coalesce.ts';
 	import { without } from '#lib/entries.ts';
+	import { entryState } from '#lib/entry-state.ts';
 	import { describeError } from '#lib/errors.ts';
 	import { events } from '#lib/events.svelte.ts';
 	import { listRefresh } from '#lib/list-events.ts';
@@ -134,7 +135,7 @@
 	import { openBeam } from '#lib/beam.svelte.ts';
 	import { returnTo } from '#lib/return-to.svelte.ts';
 	import { Round } from '#lib/round.ts';
-	import { gotoSearching, stateWords } from '#lib/words.ts';
+	import { entryWords, gotoSearching } from '#lib/words.ts';
 	import { selectionOf } from '#lib/selection.ts';
 	import { visibleSections } from '#lib/sections.ts';
 	import PageTitle from '#lib/components/page/PageTitle.svelte';
@@ -164,7 +165,7 @@
 	const lens = $derived(lenses.find((entry) => entry.id === params.get('lens')) ?? null);
 	// The words of the search live in the history entry, never in the URL (`lib/words.ts`); a
 	// plain link to a lens opens it with the lens's words.
-	const query = $derived(stateWords(page.state) ?? lens?.query?.trim() ?? '');
+	const query = $derived(entryWords() ?? lens?.query?.trim() ?? '');
 	const searching = $derived(query !== '');
 	// The documents a link selected (an assistant's, `?ids=`); words search everything.
 	const selected = $derived(searching ? [] : selectionOf(params));
@@ -758,7 +759,7 @@
 	);
 
 	onMount(() => {
-		place.want(page.state.place);
+		place.want(entryState().place);
 		place.cameFrom(returnTo.takeDocument());
 		// Opened without filters, words or a lens: the filters this browser last set apply, in
 		// the URL as if the link had brought them. A link's own filters, its words and a lens go

@@ -8,7 +8,6 @@
 import { PAGES } from '#lib/addresses.ts';
 import { gotoWithState } from '#lib/held-state.ts';
 import type { Place } from '#lib/list-place.svelte.ts';
-import { wordsState } from '#lib/words.ts';
 
 let documents = $state<string | null>(null);
 let words = $state('');
@@ -40,7 +39,7 @@ export const returnTo = {
 	/** The history entry of the way back: the words the list searched for, and where one
 	 * stood in it. */
 	get state(): App.PageState {
-		return { ...wordsState(words), ...(places.documents && { place: places.documents }) };
+		return { words, ...(places.documents && { place: places.documents }) };
 	},
 	/** The history entry of the way back to the inbox: where one stood in it. */
 	get inboxState(): App.PageState {
