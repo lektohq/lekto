@@ -1337,10 +1337,9 @@ object of an answer that corrected itself), with a line above that says so.
 The same order everywhere, dialogs and page forms alike: right-aligned, **"Abbrechen"** (`ghost`)
 then **the primary action** (`default`). A destructive confirmation puts the destructive button in
 the primary place. While the action runs, both buttons are held (`ConfirmFooter`, `AsyncForm`): a
-`Button` with `busy`, which holds it with `aria-disabled`, swallows the click and keeps the focus,
-never `disabled`. And
-nothing else closes the dialog either (the X, Escape, a click beside it). On
-the phone a full-screen editor carries the same two actions in its top bar.
+`Button` with `busy`, never `disabled` ([Focus](#focus)). Nothing else closes the dialog either (the
+X, Escape, a click beside it). On the phone a full-screen editor carries the same two actions in its
+top bar.
 **Why it failed stands beside the button** that ran it and never scrolls away (`role="alert"`):
 above the footer, on the phone under the bar on top.
 

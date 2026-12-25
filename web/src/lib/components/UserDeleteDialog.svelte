@@ -110,7 +110,8 @@
 	}
 </script>
 
-<AlertDialog.Root bind:open>
+<!-- Nothing closes it while the user is deleted (web/DESIGN.md, "Footers"). -->
+<AlertDialog.Root bind:open={() => open, (next) => void ((next || !busy) && (open = next))}>
 	<AlertDialog.Content size="md">
 		<AlertDialog.Header>
 			<AlertDialog.Title>{m.user_delete_named({ name: username })}</AlertDialog.Title>

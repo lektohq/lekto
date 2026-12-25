@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { fakeApi, inTurn, masterData, problem, sentTo, type Route } from '#lib/testing/api.ts';
+import { isOff } from '#lib/testing/greyed.ts';
 import { choose, optionsOf, selectedValue } from '#lib/testing/select.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { settled } from '#lib/testing/time.ts';
@@ -93,7 +94,7 @@ describe('deleting a user whose spaces are decided', () => {
 		// The space decided on stays decided; the new one is still to be.
 		expect(targets().map(selectedValue)).toEqual(['home', '']);
 		expect(within(dialog).queryByText(/Verein/)).toBeNull();
-		expect(confirm).toHaveProperty('disabled', true);
+		expect(isOff(confirm)).toBe(true);
 	});
 
 	it('asks again for a place that is gone', async () => {
