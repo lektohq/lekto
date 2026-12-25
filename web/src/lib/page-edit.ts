@@ -222,7 +222,7 @@ export function summaryOf(
 ): {
 	/** What the part at `index` becomes. */
 	becomes: (index: number) => string;
-	/** What is deleted, and what follows from it; null: nothing. */
+	/** What goes to the trash, and what follows from it; null: nothing. */
 	gone: { titles: string[]; line: string } | null;
 } {
 	const merging = documents.length > 1;

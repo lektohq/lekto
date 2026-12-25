@@ -502,9 +502,11 @@ chosen a line there says how to choose, move and cut. The description under the 
   "Change preview" under [Lists](#lists)), described "Noch ist nichts gespeichert. Erst „Übernehmen“
   führt die Änderung aus.". Its `DetailList` has a row per part, "Teil n · S. x–y", with what it
   becomes: "Fassung 3 von „…“" (the number once the versions are known), "Was Du dort
-  entschieden hast, bleibt." muted below, or "Neues Dokument"; then "Gelöscht" with the titles
-  that go in `destructive`, struck through (as a removed tag), what follows muted below. After a
-  line, muted, that every result runs anew and waits in the inbox. Its "Übernehmen" is
+  entschieden hast, bleibt." muted below, or "Neues Dokument"; then "Entfernt" with how many
+  pages of the documents are in no part, "Sie bleiben in der vorigen Fassung." muted below where
+  one replaces; then "In den Papierkorb" with the titles that go there in `destructive`, struck
+  through (as a removed tag), what follows muted below. After a line, muted, that every result
+  runs anew and waits in the inbox. Its "Übernehmen" is
   `destructive` where no part replaces the document, else `default`.
   Nothing is stored before it is agreed to; an error stays in it.
 - **Merging**: with the pages of other
@@ -519,9 +521,9 @@ chosen a line there says how to choose, move and cut. The description under the 
   being processed, not the user's to edit, without page images); "Seiten hinzufügen" puts its
   pages after the chosen ones. In the second step a `Select` "Neue Fassung von" over the parts
   names the document the part that replaces makes the next version of (it keeps its data); the
-  question says which documents are deleted and that their versions stay with it. A merge needs
-  that part: without one "Übernehmen" is disabled and an `Alert` `note` below the parts says why
-  ("Mach einen Teil zur neuen Fassung, sonst gingen die Originale der Dokumente verloren.").
+  question says which documents go to the trash and that their versions stay with it. A merge
+  needs that part: without one "Übernehmen" is disabled and an `Alert` `note` below the parts says
+  so ("Mach einen Teil zur neuen Fassung. Zu ihr kommen die Fassungen aller Dokumente.").
 - **From the list**: "Zusammenführen …" under "Mehr" of the selection bar of the documents list
   opens the dialog with the pages of every chosen document, in the order they were chosen, the
   first the one edited. Where they cannot be merged (fewer than two, every hit rather than single

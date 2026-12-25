@@ -79,10 +79,10 @@
 	// device or of another document to; then the parts, each replacing the document or becoming a
 	// new one. With other documents' pages it merges them ("2 Dokumente zusammenführen"): each
 	// page carries its document's letter, and one part (there must be one) becomes the next
-	// version of the document chosen as "Neue Fassung von". "Übernehmen" first
-	// says what becomes of each part and what is deleted, in the dialog a document's form asks
-	// with before saving (`ChangeDialog`); nothing is stored before it is agreed to. Every result
-	// waits in the inbox.
+	// version of the document chosen as "Neue Fassung von". "Übernehmen" first says what becomes
+	// of each part, which pages go and what goes to the trash, in the dialog a document's form
+	// asks with before saving (`ChangeDialog`); nothing is stored before it is agreed to. Every
+	// result waits in the inbox.
 	let {
 		open = $bindable(false),
 		document,
@@ -479,26 +479,31 @@
 				? m.page_edit_chosen_one()
 				: m.page_edit_chosen({ count: formatNumber(chosen.size) })
 	);
-	const pageCount = $derived(
-		stack.length === 1
-			? m.page_edit_pages_one()
-			: m.page_edit_pages({ count: formatNumber(stack.length) })
-	);
+	const pagesOf = (number: number) =>
+		number === 1 ? m.page_edit_pages_one() : m.page_edit_pages({ count: formatNumber(number) });
+	const pageCount = $derived(pagesOf(stack.length));
 	const partCount = $derived(
 		parts.length === 1
 			? m.page_edit_parts_one()
 			: m.page_edit_parts_count({ count: formatNumber(parts.length) })
 	);
-	/** What a part becomes and what the edit deletes, in the question before applying. */
+	/** What a part becomes and what goes to the trash, in the question before applying. */
 	const summary = $derived(summaryOf(documents, { target, replacing, versions }));
-	/** The question before applying: a row per part, then what is deleted. */
+	/** The pages of the documents that are in no part. */
+	const removed = $derived(
+		others.reduce((sum, other) => sum + (other.page_count ?? 0), count) -
+			stack.filter((page) => documentOf(page.source)).length
+	);
+	/** The question before applying: a row per part, then the pages removed and what goes to the
+	 * trash. */
 	const changes = $derived<DetailRow[]>([
 		...parts.map((_, index): DetailRow => [
 			`${m.page_edit_part({ number: String(index + 1) })} · ${pageRange(...ranges[index])}`,
 			becoming,
 			String(index)
 		]),
-		...(summary.gone ? [[m.page_edit_deleted(), deleted] as DetailRow] : [])
+		...(removed > 0 ? [[m.page_edit_removed(), left] as DetailRow] : []),
+		...(summary.gone ? [[m.page_edit_to_trash(), gone] as DetailRow] : [])
 	]);
 	const runs = $derived(
 		parts.length === 1
@@ -839,7 +844,16 @@
 	{/if}
 {/snippet}
 
-{#snippet deleted()}
+{#snippet left()}
+	<span class="block">{pagesOf(removed)}</span>
+	{#if replacing !== null}
+		<span class="block text-muted-foreground">
+			{removed === 1 ? m.page_edit_removed_kept_one() : m.page_edit_removed_kept()}
+		</span>
+	{/if}
+{/snippet}
+
+{#snippet gone()}
 	<!-- Struck through in red, as a removed tag in the question before saving a document. -->
 	<span class="flex flex-wrap gap-x-2">
 		<!-- Keyed by place, not by title. -->

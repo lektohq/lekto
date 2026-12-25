@@ -217,7 +217,7 @@ describe('PageEditor', () => {
 		await user.click(screen.getByRole('button', { name: m.page_edit_next_parts({ count: 2 }) }));
 		await user.click(screen.getByRole('button', { name: m.page_edit_apply() }));
 		expect(rows().at(-1)).toEqual([
-			m.page_edit_deleted(),
+			m.page_edit_to_trash(),
 			`${quoted('2022/11')} ${m.page_edit_gone_lost()}`
 		]);
 		// The original is lost: the summary's "Übernehmen" is red.
@@ -256,6 +256,10 @@ describe('PageEditor', () => {
 		await shown.rerender({ open: true, document: now, onedited: vi.fn() });
 		await user.click(screen.getByRole('button', { name: m.page_edit_next() }));
 		await user.click(screen.getByRole('button', { name: m.page_edit_apply() }));
+		expect(rows().at(-1)).toEqual([
+			m.page_edit_removed(),
+			`${m.page_edit_pages_one()} ${m.page_edit_removed_kept_one()}`
+		]);
 		fetchMock = fakeApi({
 			'POST /api/v1/documents/doc-1/edit': async (request) => {
 				sent = await request.formData();
@@ -276,7 +280,7 @@ describe('PageEditor', () => {
 		expect(JSON.parse(String(sent?.get('originals')))).toEqual({ 'doc-1': DOCUMENT.sha256 });
 	});
 
-	it('gives the number after the last version, whatever is free below it', async () => {
+	it('names the pages removed and the number after the last version, whatever is free below it', async () => {
 		const user = userEvent.setup();
 		fetchMock = fakeApi({
 			'GET /api/v1/documents/doc-1/files': () =>
@@ -293,7 +297,8 @@ describe('PageEditor', () => {
 			[
 				`${m.page_edit_part({ number: '1' })} · ${m.page_edit_part_page({ page: '1' })}`,
 				`${m.page_edit_version_of({ version: '4', title: '2022/11' })} ${m.page_edit_kept_decisions()}`
-			]
+			],
+			[m.page_edit_removed(), `${m.page_edit_pages({ count: '2' })} ${m.page_edit_removed_kept()}`]
 		]);
 	});
 
@@ -449,7 +454,8 @@ describe('PageEditor', () => {
 				`${m.page_edit_part({ number: '1' })} · ${m.page_edit_part_pages({ first: '1', last: '4' })}`,
 				`${m.page_edit_version_of({ version: '4', title: '2022/11' })} ${m.page_edit_kept_decisions()}`
 			],
-			[m.page_edit_deleted(), `${quoted('scan_0412')} ${m.merge_moved({ target: '2022/11' })}`]
+			[m.page_edit_removed(), `${m.page_edit_pages_one()} ${m.page_edit_removed_kept_one()}`],
+			[m.page_edit_to_trash(), `${quoted('scan_0412')} ${m.merge_moved({ target: '2022/11' })}`]
 		]);
 		// Its versions stay: no red.
 		expect(agree().className).not.toContain('text-destructive');
@@ -494,7 +500,7 @@ describe('PageEditor', () => {
 
 		const title = quoted('Kontoauszug 2026-03');
 		expect(rows().at(-1)).toEqual([
-			m.page_edit_deleted(),
+			m.page_edit_to_trash(),
 			`${title}${title} ${m.merge_moved({ target: '2022/11' })}`
 		]);
 	});

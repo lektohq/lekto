@@ -239,10 +239,11 @@ more pages on the stack. Nothing is saved until **Apply**.
 **Next** shows the parts: each becomes a **New version** of the document or a **New document**,
 at most one of them a new version. A part has at most 1,000 pages, as Lekto reads no longer
 document; one that is longer already can be edited as long as no part gets longer than it was.
-**Apply** asks with **What this change does**. A document
-none of whose parts becomes its new version goes to the [trash](trash.md) once the new ones
-exist. If the document got another file meanwhile, such as a new version, Lekto changes nothing
-and says so: open **Edit PDF** again.
+**Apply** asks with **What this change does**: what each part becomes, how many pages are left
+out, and what goes to the trash. Pages left out stay in the previous version. A document none of
+whose parts becomes its new version goes to the [trash](trash.md) once the new ones exist. If the
+document got another file meanwhile, such as a new version, Lekto changes nothing and says so: open
+**Edit PDF** again.
 
 Afterwards every part is processed again and waits in the inbox for a review, even when Lekto is
 sure. What a person decided stays: contact, type, title, tags, confirmed fields, space and
