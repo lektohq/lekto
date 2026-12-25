@@ -1,14 +1,19 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { components } from '#lib/api/schema.ts';
+import { isoDayLocal } from '#lib/dates.ts';
+import { formatDate, formatMoment } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { operationText } from '#lib/roles.ts';
 import { session } from '#lib/session.svelte.ts';
 import { fakeApi, holdReads, noContent } from '#lib/testing/api.ts';
 import { typePartially } from '#lib/testing/date.ts';
-import { choose } from '#lib/testing/select.ts';
+import { left } from '#lib/testing/layers.ts';
+import { choose, selectedValue } from '#lib/testing/select.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { tokenOf } from '#lib/testing/users.ts';
+import type { AdminRight } from '#lib/token-rights.ts';
 import { tokensChanged } from '#lib/tokens.svelte.ts';
 import TokensCard from './TokensCard.svelte';
 
@@ -125,6 +130,146 @@ describe('TokensCard', () => {
 		expect([read.checked, write.checked]).toEqual([true, false]);
 		await user.click(within(dialog).getByRole('button', { name: m.create() }));
 		await waitFor(() => expect(created).toMatchObject([{ rights: ['documents:read'] }]));
+	});
+
+	/** The dialog of a new token, named. */
+	async function newToken() {
+		const user = userEvent.setup();
+		render(TokensCard);
+		await user.click(await screen.findByRole('button', { name: m.token_new() }));
+		const dialog = await screen.findByRole('dialog');
+		await user.type(within(dialog).getByLabelText(m.field_name()), 'Skript');
+		const scope = () => within(dialog).getByLabelText(m.token_scope());
+		const create = () => user.click(within(dialog).getByRole('button', { name: m.create() }));
+		return { user, dialog, scope, create };
+	}
+
+	const SCOPES: Record<components['schemas']['TokenScope'], () => string> = {
+		read: m.token_scope_read,
+		read_write: m.token_scope_read_write,
+		upload: m.token_scope_upload
+	};
+
+	it.each(Object.entries(SCOPES))('gives the scope %s by its name', async (value, label) => {
+		const { user, scope, create } = await newToken();
+		await choose(user, scope(), label());
+		await create();
+		await waitFor(() =>
+			expect(created).toEqual([{ name: 'Skript', scope: value, expires_at: null }])
+		);
+	});
+
+	const ADMIN: Record<AdminRight, () => string> = {
+		'admin:count_all': m.token_right_admin_count_all,
+		'admin:documents_all': m.token_right_admin_documents_all,
+		'admin:manage': m.token_right_admin_manage
+	};
+
+	it.each(Object.entries(ADMIN))('gives an admin’s token %s by its name', async (right, label) => {
+		signIn('admin');
+		const { user, dialog, scope, create } = await newToken();
+		await choose(user, scope(), 'own');
+		const admin = within(dialog).getByRole('group', { name: m.token_admin_rights() });
+		await user.click(within(admin).getByRole('checkbox', { name: label() }));
+		await create();
+		await waitFor(() =>
+			expect(created).toEqual([{ name: 'Skript', rights: [right], expires_at: null }])
+		);
+	});
+
+	it('offers who is no admin no right of admins, in a new token and in one shown', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({ 'GET /api/v1/auth/tokens': () => [tokenOf('read', { name: 'Kalender' })] })
+		);
+		const { user, dialog, scope } = await newToken();
+		await choose(user, scope(), 'own');
+		expect(within(dialog).queryByRole('group', { name: m.token_admin_rights() })).toBeNull();
+		await user.keyboard('{Escape}');
+		await user.click(await screen.findByRole('button', { name: m.unsaved_discard() }));
+		await left(dialog);
+		await user.click(screen.getByRole('button', { name: 'Kalender' }));
+		await screen.findByRole('region', { name: new RegExp(`^${m.token_rights()}`) });
+		expect(screen.queryByRole('region', { name: m.token_admin_rights() })).toBeNull();
+	});
+
+	it('shows an admin which rights of admins a token has', async () => {
+		signIn('admin');
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/auth/tokens': () => [
+					tokenOf('read', { name: 'Skript', scope: null, rights: ['admin:manage'] })
+				]
+			})
+		);
+		render(TokensCard);
+		await userEvent.click(await screen.findByRole('button', { name: 'Skript' }));
+		const section = await screen.findByRole('region', { name: m.token_admin_rights() });
+		expect(
+			within(section)
+				.getAllByRole('listitem')
+				.map((item) => item.textContent?.replace(/\s+/g, ' ').trim())
+		).toEqual([
+			`${m.token_right_admin_count_all()} ${m.token_right_not_held()}`,
+			`${m.token_right_admin_documents_all()} ${m.token_right_not_held()}`,
+			`${m.token_right_admin_manage()} ${m.token_right_held()}`
+		]);
+	});
+
+	it('says of each token how it may be used, when it was and when it ends', async () => {
+		const used = '2026-11-07T10:00:00Z';
+		const ends = '2027-01-31T10:00:00Z';
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/auth/tokens': () => [
+					tokenOf('read', { name: 'Kalender', expires_at: ends }),
+					tokenOf('upload', {
+						name: 'Skript',
+						scope: null,
+						rights: ['documents:read', 'documents:write'],
+						last_used_at: used
+					})
+				]
+			})
+		);
+		render(TokensCard);
+		const row = async (name: string) =>
+			(await screen.findByRole('button', { name }))
+				.closest('li')!
+				.textContent?.replace(/\s+/g, ' ')
+				.trim();
+		expect(await row('Kalender')).toBe(
+			`Kalender ${m.token_never_used()} · ${m.token_expires({
+				time: formatDate(ends, { dateStyle: 'short' })
+			})} ${m.token_scope_read()}`
+		);
+		expect(await row('Skript')).toBe(
+			`Skript ${m.token_used({ time: formatMoment(used) })} · ${m.token_no_expiry()} ${m.token_scope_custom({ count: '2' })}`
+		);
+	});
+
+	it('opens a new token empty again, its day today at the earliest', async () => {
+		const { user, dialog, scope } = await newToken();
+		await choose(user, scope(), 'own');
+		const read = () =>
+			within(
+				screen.getByRole('group', { name: m.token_area_documents() })
+			).getByRole<HTMLInputElement>('checkbox', { name: m.token_verb_read() });
+		await user.click(read());
+		const day = () => screen.getByLabelText<HTMLInputElement>(m.token_expires_on());
+		expect(day().min).toBe(isoDayLocal(new Date()));
+		await fireEvent.input(day(), { target: { value: '2099-01-31' } });
+		await user.click(within(dialog).getByRole('button', { name: m.cancel() }));
+		await left(dialog);
+		await user.click(screen.getByRole('button', { name: m.token_new() }));
+		const again = await screen.findByRole('dialog');
+		const chosen = within(again).getByLabelText(m.token_scope());
+		expect(selectedValue(chosen)).toBe('read');
+		expect(day().value).toBe('');
+		await choose(user, chosen, 'own');
+		expect(read().checked).toBe(false);
 	});
 
 	it('lists a new token behind its secret', async () => {
