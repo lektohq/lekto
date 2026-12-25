@@ -78,7 +78,9 @@ export default defineConfig({
 		restoreMocks: true,
 		// The colour tests read the palette's tokens from it (`?raw`).
 		css: { include: [/app\.css/] },
-		// Room for several waits of `asyncUtilTimeout` (tests/setup.ts) in one test.
-		testTimeout: 30_000
+		// Room for several waits of `asyncUtilTimeout` (tests/setup.ts) in one test, and in a hook,
+		// which may load a page with all it needs.
+		testTimeout: 30_000,
+		hookTimeout: 30_000
 	}
 });
