@@ -25,6 +25,21 @@ describe('search note', () => {
 		expect(note.about('Weihnachten')).toBeNull();
 	});
 
+	it('asks with the meaning again after another search in between', () => {
+		const note = new SearchNote();
+		note.answered('Weihnachten', { mode: 'words', reason: timeout, meaning_pending: true });
+		note.answered('Gehalt', { mode: 'hybrid', reason: null, meaning_pending: false });
+		expect(note.ratio('Weihnachten')).toBeUndefined();
+	});
+
+	it('offers the meaning also where it is ready later than promised', () => {
+		const note = new SearchNote();
+		note.answered('Weihnachten', { mode: 'words', reason: timeout, meaning_pending: true });
+		vi.advanceTimersByTime(PENDING_FOR);
+		note.meaningReady('Weihnachten');
+		expect(note.about('Weihnachten')).toMatchObject({ pending: false, ready: true });
+	});
+
 	it('says why without promising the meaning, and nothing for a search with meaning', () => {
 		const note = new SearchNote();
 		const failed = { code: 'search_embed_failed', params: {} } as const;

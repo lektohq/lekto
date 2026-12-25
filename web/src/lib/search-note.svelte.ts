@@ -3,7 +3,7 @@
  * whether the meaning of the query is still being made and when it is ready
  * (`search.meaning_ready`), and whether the answer takes long. A search that went by words
  * while its meaning is still being made stays by words for the same query (more pages, a
- * refresh after events) until the person asks for the meaning.
+ * refresh after events) until the person asks for the meaning or searches for something else.
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
@@ -48,6 +48,8 @@ export class SearchNote {
 	answered(query: string, answer: SearchAnswer): void {
 		if (this.#pinned === query) return; // by words as asked: the hint stays as it was
 		clearTimeout(this.#pendingTimer);
+		// The hint of another query goes, and with it the way to its meaning.
+		this.#pinned = null;
 		// No hint without embeddings either.
 		if (
 			answer.mode !== 'words' ||
@@ -67,9 +69,10 @@ export class SearchNote {
 		}, PENDING_FOR);
 	}
 
-	/** The meaning of `query` is ready (`search.meaning_ready`). */
+	/** The meaning of `query` is ready (`search.meaning_ready`), also later than the hint
+	 * promised it. */
 	meaningReady(query: string): void {
-		if (this.shown?.query !== query || !this.shown.pending) return;
+		if (this.shown?.query !== query) return;
 		clearTimeout(this.#pendingTimer);
 		this.shown = { ...this.shown, pending: false, ready: true };
 	}
