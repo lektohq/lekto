@@ -8,7 +8,7 @@ import { desktop, wideDesktop } from '#lib/desktop.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import DocumentProcessing from './DocumentProcessing.svelte';
-import { fakeApi } from '#lib/testing/api.ts';
+import { fakeApi, problem, type Route } from '#lib/testing/api.ts';
 import { documentOf, filesOf, processingOf } from '#lib/testing/documents.ts';
 import { graphOf, logEntry, confirmedEntry } from '#lib/testing/pipeline.ts';
 
@@ -151,18 +151,17 @@ const exchange = {
 	]
 };
 
-/** The log of doc-1, the exchanges with a model of every node (none where not given) and its
- * files; how it was read comes with the page, never asked for here. */
-function serve(log: unknown[], exchanges: Record<string, unknown[]> = {}) {
+/** The log of doc-1, the exchanges with a model of every node (none where not given, or a route
+ * of its own) and its files; how it was read comes with the page, never asked for here. */
+function serve(log: unknown[], exchanges: Record<string, unknown[] | Route> = {}) {
 	const nodes = Object.keys(NODE_LABELS);
+	const route = (given: unknown[] | Route = []) =>
+		typeof given === 'function' ? given : () => given;
 	fetchMock = fakeApi({
 		'GET /api/v1/documents/doc-1/log': () => log,
 		'GET /api/v1/documents/doc-1/files': () => filesOf(),
 		...Object.fromEntries(
-			nodes.map((node) => [
-				`GET /api/v1/documents/doc-1/exchanges/${node}`,
-				() => exchanges[node] ?? []
-			])
+			nodes.map((node) => [`GET /api/v1/documents/doc-1/exchanges/${node}`, route(exchanges[node])])
 		)
 	});
 	vi.stubGlobal('fetch', fetchMock);
@@ -317,6 +316,15 @@ describe('DocumentProcessing', () => {
 		await userEvent.click(within(panel).getByRole('button', { name: m.prompt_open() }));
 		expect(await screen.findByText('You read one document.')).toBeTruthy();
 		await userEvent.keyboard('{Escape}');
+	});
+
+	it('shows the log and the other prompts when one could not be read', async () => {
+		serve([proposed, judged], { signal_llm: [exchange], ocr: () => problem(500) });
+		const { container } = show();
+		await userEvent.click(card(container, 'signal_llm'));
+		const panel = await details(container);
+		expect(await within(panel).findByRole('button', { name: m.prompt_open() })).toBeTruthy();
+		expect(screen.queryByRole('alert')).toBeNull();
 	});
 
 	it('tells which signal named what, without a column of results on a desktop', async () => {
