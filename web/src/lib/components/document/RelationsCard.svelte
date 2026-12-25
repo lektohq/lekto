@@ -3,7 +3,7 @@
 	import Check from '@lucide/svelte/icons/check';
 	import Link2 from '@lucide/svelte/icons/link-2';
 	import X from '@lucide/svelte/icons/x';
-	import { tick, untrack } from 'svelte';
+	import { tick } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { focusAfterDelete } from '#lib/after-delete.ts';
 	import { api } from '#lib/api/client.ts';
@@ -23,6 +23,7 @@
 	import { describeError, reportError } from '#lib/errors.ts';
 	import { events } from '#lib/events.svelte.ts';
 	import { latest } from '#lib/latest.ts';
+	import { onChange } from '#lib/watch.svelte.ts';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
@@ -34,7 +35,6 @@
 
 	type Relations = components['schemas']['RelationsOut'];
 	type Related = components['schemas']['RelatedOut'];
-	/** The sources of Lekto's relations that rest on a number both documents show. */
 	// The relations of the document: the older documents it refers to, the newer ones
 	// that refer to it, and Lekto's suggestions, each with what Lekto had as evidence. Who edits
 	// the document relates it with another (the newer refers to the older), accepts or rejects a
@@ -101,10 +101,10 @@
 	});
 
 	// Read anew after a break of the stream.
-	$effect(() => {
-		if (events.generation === 0) return;
-		untrack(() => void load());
-	});
+	onChange(
+		() => events.generation,
+		() => void load()
+	);
 
 	/** Never fails: its error is told here. */
 	async function act(call: () => Promise<Relations>, done: string) {

@@ -105,6 +105,17 @@ describe('RelationsCard', () => {
 		expect(screen.queryByText(m.relations_suggested())).toBeNull();
 	});
 
+	it('reads the relations once after a break of the stream, and anew at the next one', async () => {
+		events.generation += 1;
+		render(RelationsCard, { props: { documentId: 'reminder', lookup: null } });
+		expect(await screen.findByText(m.relations_suggested())).toBeTruthy();
+		await settled(fetchMock);
+		const reads = () => calls(fetchMock).filter((call) => call.endsWith('/relations')).length;
+		expect(reads()).toBe(1);
+		events.generation += 1;
+		await waitFor(() => expect(reads()).toBe(2));
+	});
+
 	it('keeps the newest read when the answer of an older one comes late', async () => {
 		const emit = streamEvents();
 		const late = held();
