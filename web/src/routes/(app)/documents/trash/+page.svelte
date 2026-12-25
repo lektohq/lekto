@@ -126,10 +126,13 @@
 		await Promise.all([list.refresh(), count()]);
 		chosen.keep(list.items.map((item) => item.id));
 	}
+	// An event reads the list again where it stands, at most once in a while; so does a reconnect
+	// of the event stream.
+	const refreshSoon = coalesced(() => void refresh(), LIST_PAUSE_MS);
+	onChange(() => events.generation, refreshSoon);
 
 	$effect(() => {
 		void scope.allUsers;
-		void events.generation;
 		chosen.clear();
 		void list.reload();
 		void count();
@@ -143,17 +146,16 @@
 	onMount(() => {
 		void lookup.load();
 		// A document put there, back or gone for good, here or elsewhere.
-		const reload = coalesced(() => void refresh(), LIST_PAUSE_MS);
 		const stop = events.subscribe((event) => {
 			if (
 				event.type === 'document.trashed' ||
 				event.type === 'document.restored' ||
 				event.type === 'document.deleted'
 			)
-				reload();
+				refreshSoon();
 		});
 		return () => {
-			reload.cancel();
+			refreshSoon.cancel();
 			stop();
 			run.stop();
 		};

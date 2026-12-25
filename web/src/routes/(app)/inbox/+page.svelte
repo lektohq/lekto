@@ -105,9 +105,13 @@
 	$effect(() => {
 		void tab;
 		void scope.allUsers;
-		void events.generation;
 		void list.reload();
 	});
+
+	// An event reads the list again where it stands, at most once in a while; so does a reconnect
+	// of the event stream.
+	const refresh = coalesced(() => void list.refresh(), LIST_PAUSE_MS);
+	onChange(() => events.generation, refresh);
 
 	// Again when an admin switches the reach.
 	onChange(
@@ -145,9 +149,8 @@
 			void goto(page.url.href, { shallow: true, replace: true, state, persistState: true });
 		}
 		void lookup.load();
-		// An event fetches the list again, at most once in a while; a step of a document being
-		// processed only if the inbox shows that document (`lib/list-events.ts`).
-		const refresh = coalesced(() => void list.refresh(), LIST_PAUSE_MS);
+		// A step of a document being processed reads the list only if the inbox shows that
+		// document (`lib/list-events.ts`).
 		const stop = events.subscribe((event) => {
 			const wanted = listRefresh(event, (id) => list.items.some((item) => item.document.id === id));
 			if (wanted !== 'none') refresh();

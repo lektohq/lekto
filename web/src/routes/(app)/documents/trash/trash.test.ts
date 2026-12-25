@@ -1,16 +1,18 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { toast } from 'svelte-sonner';
 import { goto } from '$app/navigation';
 import type { components } from '#lib/api/schema.ts';
 import { POLL } from '#lib/bulk.svelte.ts';
+import { events } from '#lib/events.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import { reasonText, type Reason } from '#lib/reasons.ts';
 import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, json, masterData } from '#lib/testing/api.ts';
 import { documentOf, OWNER } from '#lib/testing/documents.ts';
+import { FakeEventSource, streamEvents } from '#lib/testing/events.ts';
 import { left, takeFromMenu } from '#lib/testing/layers.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { elapse, fakeTime } from '#lib/testing/time.ts';
@@ -398,6 +400,34 @@ describe('the trash', () => {
 		await waitFor(() =>
 			expect(sent).toEqual([{ document_ids: ['d1', 'd2'], action: { kind: 'restore' } }])
 		);
+	});
+
+	it('reads anew after a reconnect of the event stream, and keeps the choice', async () => {
+		signIn('user', { id: OWNER });
+		streamEvents();
+		onTestFinished(() => events.stop());
+		FakeEventSource.last.onopen?.();
+		let items = [trashed('d1', 'Werbung'), trashed('d2', 'Prospekt')];
+		start(items, {
+			'GET /api/v1/documents/trash': () => ({ items, next_cursor: null }),
+			'GET /api/v1/documents/trash/count': () => ({ total: items.length })
+		});
+		await userEvent.click(await screen.findByRole('button', { name: m.bulk_mode() }));
+		const box = (title: string) =>
+			screen.getByRole('checkbox', {
+				name: m.bulk_select_document({ title })
+			}) as HTMLInputElement;
+		await userEvent.click(box('Werbung'));
+		await userEvent.click(box('Prospekt'));
+		const kept = box('Werbung');
+		// Meanwhile one went for good, and another came.
+		items = [trashed('d3', 'Strom'), items[0]];
+		FakeEventSource.last.onopen?.();
+		await screen.findByText('Strom');
+		expect(screen.queryByText('Prospekt')).toBeNull();
+		expect(kept.isConnected).toBe(true);
+		expect(kept.checked).toBe(true);
+		expect(screen.getByRole('region', { name: m.selection_selected({ count: '1' }) })).toBeTruthy();
 	});
 
 	it('names what an action left as it was, by the titles of the list, from the toast and from the bar', async () => {

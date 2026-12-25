@@ -4,7 +4,8 @@ import { resolve } from 'node:path';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { goto } from '$app/navigation';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { events } from '#lib/events.svelte.ts';
 import { inbox } from '#lib/inbox.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -12,6 +13,7 @@ import { phone } from '#lib/phone.svelte.ts';
 import { returnTo } from '#lib/return-to.svelte.ts';
 import { session, type User } from '#lib/session.svelte.ts';
 import { inboxItem, openCheck, openNode, OWNER, summaryOf } from '#lib/testing/documents.ts';
+import { FakeEventSource, streamEvents } from '#lib/testing/events.ts';
 import {
 	calls,
 	fakeApi,
@@ -137,6 +139,43 @@ describe('the inbox comes back to the place it was left at', () => {
 		await waitFor(() => expect(scrolled).toEqual([{ y: 900, rows: 3 }]));
 		// Three were shown: no fourth page is asked for.
 		expect(calls(api).filter((call) => call.startsWith('GET /api/v1/inbox?'))).toHaveLength(2);
+	});
+});
+
+describe('the inbox after a reconnect of the event stream', () => {
+	it('reads anew every page it shows, in its place', async () => {
+		streamEvents();
+		onTestFinished(() => events.stop());
+		FakeEventSource.last.onopen?.();
+		let all = ['Eins', 'Zwei', 'Drei'];
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				...masterData(),
+				// Two to a page; the cursor is where the next one starts.
+				'GET /api/v1/inbox': (_, url) => {
+					const from = Number(url.searchParams.get('cursor') ?? 0);
+					return {
+						items: all
+							.slice(from, from + 2)
+							.map((title) => inboxItem('review', { id: title, title })),
+						next_cursor: from + 2 < all.length ? String(from + 2) : null
+					};
+				},
+				'GET /api/v1/users': () => USERS,
+				'GET /api/v1/spaces': () => SPACES
+			})
+		);
+		render(Page);
+		const row = (await screen.findByText('Eins')).closest('li')!;
+		await userEvent.click(screen.getByRole('button', { name: m.load_more() }));
+		await screen.findByText('Drei');
+		all = ['Neu', ...all];
+		FakeEventSource.last.onopen?.();
+		await screen.findByText('Neu');
+		expect(screen.getByText('Drei')).toBeTruthy();
+		// The rows stay where they are: the list was never empty.
+		expect(row.isConnected).toBe(true);
 	});
 });
 
