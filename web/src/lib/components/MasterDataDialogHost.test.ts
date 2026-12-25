@@ -3,7 +3,7 @@ import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { iconLabel } from '#lib/icons/labels.ts';
 import type { Contact, Tag } from '#lib/masterdata.svelte.ts';
-import type { Item } from '#lib/masterdata-api.ts';
+import { TAG_KINDS, type Item, type SimpleKind } from '#lib/masterdata-api.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -27,7 +27,8 @@ import {
 	documentTypeOf,
 	fieldOf,
 	identifierOf,
-	tagAt
+	tagAt,
+	tagOf
 } from '#lib/testing/master-data.ts';
 import { pipelineOf } from '#lib/testing/pipeline.ts';
 import { ruleOf } from '#lib/testing/rules.ts';
@@ -1307,5 +1308,163 @@ describe('the date fields a period counts from', () => {
 		render(WithDialogs);
 		await open();
 		expect(await bases(title)).toContain('Fällig am');
+	});
+});
+
+/** For each kind an item with everything set, away from what a new one starts with, and what
+ * saving it unchanged sends: all of it. */
+const TAG_LOOKS = { icon: 'car', color: '#1d4ed8' };
+const FULL: Record<SimpleKind, { entry: Item; body: object }> = {
+	contacts: {
+		entry: contactOf({
+			id: 'c1',
+			name: 'Muster Energie',
+			aliases: ['Muster Strom', 'ME'],
+			identifiers: [
+				identifierOf('email_domain', 'muster.example', { topic_id: 'p1' }),
+				identifierOf('customer_number', '12345', { user_id: 'u2' }),
+				identifierOf('email_domain', 'other.example', { source: 'rejected' })
+			],
+			group_ids: ['g1'],
+			topic_ids: ['p1'],
+			version: 3
+		}),
+		body: {
+			name: 'Muster Energie',
+			aliases: ['Muster Strom', 'ME'],
+			identifiers: [
+				{ kind: 'email_domain', value: 'muster.example', topic_id: 'p1' },
+				{ kind: 'customer_number', value: '12345', user_id: 'u2' }
+			],
+			rejected_identifiers: [{ kind: 'email_domain', value: 'other.example' }],
+			group_ids: ['g1'],
+			topic_ids: ['p1'],
+			version: 3
+		}
+	},
+	'document-types': {
+		entry: documentTypeOf({
+			id: PAYSLIP,
+			name: 'Lohnabrechnung',
+			description: 'Monthly',
+			title_pattern: '{{ contact }}',
+			relation_target: true,
+			group_ids: ['y1'],
+			icon: 'car',
+			retention: { never: true }
+		}),
+		body: {
+			name: 'Lohnabrechnung',
+			description: 'Monthly',
+			title_pattern: '{{ contact }}',
+			relation_target: true,
+			group_ids: ['y1'],
+			icon: 'car',
+			fields: [
+				{ field_id: 'f1', required: true },
+				{ field_id: 'f2', required: false }
+			]
+		}
+	},
+	tags: {
+		entry: tagOf({
+			id: 't2',
+			name: 'Health',
+			parent_id: 't1',
+			assignment: 'manual',
+			shown: false,
+			closed: true,
+			closed_at: '2026-10-01T08:00:00Z',
+			retention: { never: true },
+			...TAG_LOOKS
+		}),
+		body: {
+			name: 'Health',
+			parent_id: 't1',
+			assignment: 'manual',
+			shown: false,
+			closed: true,
+			...TAG_LOOKS
+		}
+	},
+	'contact-groups': {
+		entry: tagOf({
+			id: 'g2',
+			name: 'Health insurer',
+			scope: 'contact',
+			parent_id: 'g1',
+			assignment: 'manual',
+			shown: true,
+			...TAG_LOOKS
+		}),
+		body: { name: 'Health insurer', parent_id: 'g1', shown: true, ...TAG_LOOKS }
+	},
+	'type-groups': {
+		entry: tagOf({
+			id: 'y2',
+			name: 'Payroll',
+			scope: 'document_type',
+			parent_id: 'y1',
+			assignment: 'manual',
+			shown: true,
+			retention: { never: true },
+			...TAG_LOOKS
+		}),
+		body: { name: 'Payroll', parent_id: 'y1', shown: true, ...TAG_LOOKS }
+	},
+	topics: {
+		entry: tagOf({
+			id: 'p2',
+			name: 'Pension',
+			scope: 'topic',
+			parent_id: 'p1',
+			assignment: 'manual',
+			shown: false,
+			...TAG_LOOKS
+		}),
+		body: { name: 'Pension', parent_id: 'p1', assignment: 'manual', shown: false, ...TAG_LOOKS }
+	}
+};
+
+describe('saving an item unchanged', () => {
+	it.each(Object.keys(FULL) as SimpleKind[])('takes nothing away: %s', async (kind) => {
+		const { entry, body } = FULL[kind];
+		const change = `PATCH /api/v1/${kind in TAG_KINDS ? 'tags' : kind}/${entry.id}`;
+		serve({
+			'GET /api/v1/fields': () => [
+				fieldOf({
+					id: 'f1',
+					name: 'Brutto',
+					document_type_ids: [PAYSLIP],
+					required_document_type_ids: [PAYSLIP]
+				}),
+				fieldOf({ id: 'f2', name: 'Netto', document_type_ids: [PAYSLIP] })
+			],
+			'GET /api/v1/contacts/c1': () => entry,
+			[change]: () => entry
+		});
+		render(WithDialogs);
+		masterDataDialogs.open(kind, entry);
+		await screen.findByDisplayValue(entry.name);
+		await userEvent.click(screen.getByRole('button', { name: m.save() }));
+		await waitFor(() => expect(changes()).toEqual([change]));
+		expect(await sentTo(fetchMock, change)).toEqual(body);
+	});
+});
+
+describe('a new tag whose kind is changed', () => {
+	it('takes over no "set by hand only" from the kind before', async () => {
+		render(WithDialogs);
+		masterDataDialogs.open('any-tag');
+		const kinds = await screen.findByRole('group', { name: m.tag_kind() });
+		const kind = (name: string) => within(kinds).getByRole('radio', { name: new RegExp(name) });
+		await userEvent.click(kind(m.tag_kind_topic()));
+		await userEvent.click(screen.getByRole('switch', { name: m.tag_assignment_manual() }));
+		await userEvent.click(kind(m.tag_kind_document()));
+		expect(switchedOn(m.tag_assignment_manual())).toBe(false);
+		await userEvent.type(screen.getByLabelText(m.field_name()), 'Neu');
+		await userEvent.click(screen.getByRole('button', { name: m.create() }));
+		await waitFor(() => expect(changes()).toEqual(['POST /api/v1/tags']));
+		expect(await sentTo(fetchMock, 'POST /api/v1/tags')).toHaveProperty('assignment', 'auto');
 	});
 });
