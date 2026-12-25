@@ -98,6 +98,20 @@ describe('the tokens, read once for all that show them', () => {
 		expect(tokens.list).toBeNull();
 	});
 
+	it('drops the list of the user before that comes late', async () => {
+		signIn('user', { id: 'before' });
+		const late = held();
+		api(late.route);
+		const first = tokens.load();
+		await vi.waitFor(() => expect(late.asked).toBe(1));
+		signIn('user', { id: 'after' });
+		api(() => []);
+		await tokens.load();
+		late.answer([tokenOf('upload')]);
+		await first;
+		expect(tokens.list).toEqual([]);
+	});
+
 	it('does not know whether one uploads when the read failed, and reads again on request', async () => {
 		signIn('user', { id: 'failing' });
 		api(() => problem(500));

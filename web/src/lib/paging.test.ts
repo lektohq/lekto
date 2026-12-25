@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { PagedList, Pager } from './paging.svelte.ts';
 
 const pages: Record<string, { items: number[]; next: string | null }> = {
@@ -232,6 +232,21 @@ describe('Pager', () => {
 		await paged.refresh();
 		expect([paged.page, paged.items]).toEqual([2, [4, 5]]);
 		expect(paged.error).toBeInstanceOf(Error);
+	});
+
+	it('drops the last page that comes late for a list that moved on', async () => {
+		const answers: ((page: { items: string[]; total: number }) => void)[] = [];
+		const paged = new Pager<string>(() => new Promise((resolve) => answers.push(resolve)), 2);
+		const far = paged.go(9);
+		answers[0]({ items: [], total: 4 });
+		// The last page is asked for, and still on its way.
+		await vi.waitFor(() => expect(answers).toHaveLength(2));
+		const first = paged.go(1);
+		answers[2]({ items: ['new'], total: 1 });
+		await first;
+		answers[1]({ items: ['old'], total: 4 });
+		await far;
+		expect([paged.page, paged.items]).toEqual([1, ['new']]);
 	});
 
 	it('tries the page again that failed, not the first', async () => {

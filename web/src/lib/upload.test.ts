@@ -4,6 +4,7 @@ import { intakeOf } from '#lib/intake.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { session } from '#lib/session.svelte.ts';
 import { fakeApi, problem, type Route, held, inTurn } from '#lib/testing/api.ts';
+import { settled, turn } from '#lib/testing/time.ts';
 import { acceptedOf } from '#lib/testing/documents.ts';
 import { PARALLEL, Uploads } from './upload.svelte.ts';
 
@@ -151,6 +152,21 @@ describe('uploads', () => {
 		} finally {
 			append.mockRestore();
 		}
+	});
+
+	it('sends nothing of what still waits once everything is forgotten', async () => {
+		const uploading = held();
+		serve(uploading.route);
+		const uploads = new Uploads();
+		uploads.add(intakeOf(['a', 'b', 'c', 'd', 'e'].map((name) => pdf(`${name}.pdf`))));
+		await vi.waitFor(() => expect(uploading.asked).toBe(PARALLEL));
+		uploads.reset();
+		signIn('user', { id: 'user-2' });
+		for (let index = 0; index < PARALLEL; index++) uploading.answer(acceptedOf('doc'), index);
+		await settled();
+		await turn();
+		expect(uploading.asked).toBe(PARALLEL);
+		expect(uploads.items).toEqual([]);
 	});
 
 	it('forgets what is finished when dismissed, not what is on its way', async () => {

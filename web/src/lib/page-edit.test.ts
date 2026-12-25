@@ -60,9 +60,9 @@ describe('page-edit', () => {
 		expect(turn(left, keys(1), 90)[0].rotate).toBe(0);
 	});
 
-	it('keeps a cut where the page that started a part is removed', () => {
-		const stack = remove(toggleCut(six(), 2), keys(3));
-		expect(order(stack)).toEqual([1, 2, 4, 5, 6]);
+	it('keeps a cut where the pages that started a part are removed', () => {
+		const stack = remove(toggleCut(six(), 2), keys(3, 4));
+		expect(order(stack)).toEqual([1, 2, 5, 6]);
 		expect(cuts(stack)).toEqual([2]);
 	});
 
