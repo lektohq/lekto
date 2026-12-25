@@ -241,7 +241,7 @@
 		<p class="text-muted-foreground">{m.classifier_not_configured()}</p>
 	{:else if status}
 		<div class="flex flex-wrap gap-6">
-			<Card.Root as="section" size="lg" class="flex min-w-0 flex-[2_1_560px] flex-col gap-[18px]">
+			<Card.Root as="section" size="lg" class="flex min-w-0 flex-[2_1_560px] flex-col gap-4">
 				<div class="flex flex-wrap items-start justify-between gap-3">
 					<div class="flex flex-col gap-0.5">
 						{#if status.model}
@@ -374,17 +374,16 @@
 			{#if measured.length < 2}
 				<EmptyNote size="line">{m.classifier_history_none()}</EmptyNote>
 			{:else}
-				<div class="mt-3 flex flex-wrap gap-x-[18px] gap-y-2 text-meta text-muted-foreground">
+				<div class="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-meta text-muted-foreground">
 					<span class="inline-flex items-center gap-1.5">
-						<span aria-hidden="true" class="w-[18px] border-t-[2.5px] border-primary"></span>
+						<span aria-hidden="true" class="w-4 border-t-2 border-primary"></span>
 						{m.field_contact()}
 						{#if latestMeasured}
 							<span class="font-semibold text-brand">{percent(latestMeasured.contact)}</span>
 						{/if}
 					</span>
 					<span class="inline-flex items-center gap-1.5">
-						<span aria-hidden="true" class="w-[18px] border-t-[2.5px] border-dashed border-chart-4"
-						></span>
+						<span aria-hidden="true" class="w-4 border-t-2 border-dashed border-chart-4"></span>
 						{m.field_document_type()}
 						{#if latestMeasured}
 							<span class="font-semibold text-chart-4">
@@ -514,7 +513,7 @@
 									{#each row.cells as cell (cell.field)}
 										<Table.Cell class="border-b px-3 py-3.5 align-top">
 											{#if cell.rate}
-												<div class="flex min-w-[110px] flex-col gap-[5px]">
+												<div class="flex min-w-[110px] flex-col gap-1.5">
 													<span class={cn('text-lg font-semibold', cell.best && 'text-brand')}>
 														{percent(cell.rate.share)}
 														{#if cell.best}

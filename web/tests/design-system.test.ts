@@ -421,6 +421,19 @@ describe('the design system (web/DESIGN.md)', () => {
 		);
 	});
 
+	it('takes gaps, paddings, margins and the edges of a square from the steps only', () => {
+		// "Spacing and layout". What `ui/` draws is shadcn's; a share, a part of the font size and
+		// what is computed (`calc()`, a safe area) is no step.
+		const odd =
+			/(?<![\w-])-?(?:(?:gap|space)(?:-[xy])?|[pm][xytrblse]?|size)-\[\d*\.?\d+(?:px|rem)\]/;
+		for (const sample of ['gap-[18px]', 'sm:-mt-[0.65rem]', 'space-y-[5px]', 'size-[30px]']) {
+			expect(odd.test(`class="flex ${sample}"`), sample).toBe(true);
+		}
+		expect(
+			offenders((source, path) => (path.includes('/components/ui/') ? null : line(source, odd)))
+		).toEqual([]);
+	});
+
 	it('takes radii from the tokens only', () => {
 		expect(offenders((source) => line(source, /\brounded-(?:3xl|4xl|\[)/))).toEqual([]);
 	});
@@ -2321,6 +2334,20 @@ describe('the design system (web/DESIGN.md)', () => {
 		).toEqual([]);
 		// The style guide shows a card with head and content.
 		expect(headed).toContain('/src/routes/(app)/dev/components/+page.svelte');
+	});
+
+	it('writes no link in `text-primary`: `brand` is the only link colour', () => {
+		const wrong = (source: string) =>
+			elementsOf(source, 'a').some((link) =>
+				/(?<![\w:-])text-primary(?![\w-])/.test(
+					JSON.stringify(attributesOf(link).find(({ name }) => name === 'class')?.value ?? '')
+				)
+			)
+				? '<a class="text-primary">'
+				: null;
+		expect(offenders(wrong, { files: components })).toEqual([]);
+		expect(wrong('<a href="/" class="text-primary underline">A link</a>')).not.toBeNull();
+		expect(wrong('<a href="/" class="bg-primary text-primary-foreground">A button</a>')).toBeNull();
 	});
 
 	it('underlines a link in a sentence, not only under the pointer', () => {

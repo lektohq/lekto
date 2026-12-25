@@ -291,7 +291,7 @@
 							yellow: percent(report.lanes.yellow, total),
 							red: percent(report.lanes.red, total)
 						})}
-						class="flex h-3.5 gap-[3px] overflow-hidden rounded-full"
+						class="flex h-3.5 gap-0.5 overflow-hidden rounded-full"
 					>
 						{#each LANES as { lane } (lane)}
 							<div class={LANE_CHART[lane].fill} style:flex="{report.lanes[lane]} 1 0"></div>
@@ -365,11 +365,11 @@
 								<span class="font-semibold tabular-nums">{formatNumber(flow.count)}</span>
 								<ArrowRight class="size-4 text-muted-foreground" aria-hidden="true" />
 							</div>
-							<div class="flex flex-col gap-1.5 pt-[7px]">
+							<div class="flex flex-col gap-1.5 pt-2">
 								<div
 									role="img"
 									aria-label={caption}
-									class="flex h-2.5 gap-[3px] overflow-hidden rounded-full"
+									class="flex h-2.5 gap-0.5 overflow-hidden rounded-full"
 								>
 									{#each flow.parts as part (part.key)}
 										<div class={flowFill(part.key)} style:flex="{part.count} 1 0"></div>
@@ -468,13 +468,13 @@
 			{#if !fixed.length && !custom.length}
 				<EmptyNote size="line">{m.automation_hits_none()}</EmptyNote>
 			{:else}
-				<div class="mt-3.5 flex flex-wrap gap-x-[18px] gap-y-2 text-meta text-muted-foreground">
+				<div class="mt-3.5 flex flex-wrap gap-x-4 gap-y-2 text-meta text-muted-foreground">
 					{#each VERDICT_KINDS as { kind, label } (kind)}
 						{@render swatch(VERDICT_TONES[kind], label())}
 					{/each}
 				</div>
 				<div
-					class="mt-5 grid grid-cols-[repeat(auto-fit,minmax(min(400px,100%),1fr))] gap-x-10 gap-y-[22px]"
+					class="mt-5 grid grid-cols-[repeat(auto-fit,minmax(min(400px,100%),1fr))] gap-x-10 gap-y-5"
 				>
 					{#each fixed as field (field.field)}
 						<div class="flex min-w-0 flex-col gap-1.5">
@@ -502,7 +502,7 @@
 					{/each}
 				</div>
 				{#if custom.length}
-					<div class="mt-[22px] flex flex-col gap-3.5 border-t pt-[18px]">
+					<div class="mt-5 flex flex-col gap-3.5 border-t pt-4">
 						<div class="flex flex-col gap-1.5">
 							<div class="flex items-center justify-between gap-3">
 								<!-- 24 px to hit with a mouse, 44 px on a phone (web/DESIGN.md, "Touch targets"). -->
@@ -511,7 +511,7 @@
 									aria-expanded={openCustom}
 									aria-controls={openCustom ? 'automation-custom-fields' : undefined}
 									onclick={() => (openCustom = !openCustom)}
-									class="relative inline-flex min-h-11 items-center gap-1.5 text-left font-medium after:absolute after:inset-x-0 after:-inset-y-0.5 sm:min-h-0"
+									class="relative inline-flex min-h-11 items-center gap-2 text-left font-medium after:absolute after:inset-x-0 after:-inset-y-0.5 sm:min-h-0"
 								>
 									<ChevronDown
 										class={cn(
@@ -546,10 +546,10 @@
 						{#if openCustom}
 							<div
 								id="automation-custom-fields"
-								class="grid grid-cols-[repeat(auto-fit,minmax(min(280px,100%),1fr))] gap-x-8 gap-y-4 pl-[22px]"
+								class="grid grid-cols-[repeat(auto-fit,minmax(min(280px,100%),1fr))] gap-x-8 gap-y-4 pl-6"
 							>
 								{#each allCustom ? custom : custom.slice(0, SHOWN_CUSTOM) as field (field.field)}
-									<div class="flex min-w-0 flex-col gap-[5px]">
+									<div class="flex min-w-0 flex-col gap-1.5">
 										<div class="flex items-center justify-between gap-3 text-meta">
 											<span class="min-w-0 truncate">
 												{field.name}
@@ -569,7 +569,7 @@
 								<Button
 									variant="link"
 									size="inline"
-									class="relative self-start pl-[22px] text-meta font-normal after:absolute after:inset-x-0 after:-inset-y-0.5"
+									class="relative self-start pl-6 text-meta font-normal after:absolute after:inset-x-0 after:-inset-y-0.5"
 									onclick={() => (allCustom = !allCustom)}
 								>
 									{allCustom
@@ -595,7 +595,7 @@
 						{m.automation_steps_title()}
 					</SectionTitle>
 				</div>
-				<div class="mt-3 flex flex-wrap gap-x-[18px] gap-y-2 text-meta text-muted-foreground">
+				<div class="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-meta text-muted-foreground">
 					<span class="inline-flex items-center gap-1.5">
 						<span aria-hidden="true" class="h-2 w-4 rounded-full bg-primary"></span>
 						{m.automation_median()}

@@ -143,7 +143,7 @@ const theme = EditorView.theme({
 	'&.cm-focused': { outline: 'none' },
 	'.cm-scroller': { fontFamily: MONO, lineHeight: '1.5' },
 	// As tall as an input (`h-11`) with one line.
-	'.cm-content': { padding: '0.65rem 0', caretColor: 'var(--foreground)' },
+	'.cm-content': { padding: '0.625rem 0', caretColor: 'var(--foreground)' },
 	'.cm-line': { padding: '0 1rem' },
 	'.cm-tooltip': {
 		backgroundColor: 'var(--popover)',

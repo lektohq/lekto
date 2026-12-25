@@ -35,7 +35,7 @@
 >
 	<div class="mb-0.5 flex items-center gap-2.5 border-b border-muted pb-2.5">
 		<span
-			class="grid size-[30px] shrink-0 place-items-center rounded-lg bg-panel text-brand"
+			class="grid size-8 shrink-0 place-items-center rounded-lg bg-panel text-brand"
 			aria-hidden="true"
 		>
 			<Icon class="size-4" />

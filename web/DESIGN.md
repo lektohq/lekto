@@ -166,6 +166,10 @@ of the viewer's pages and of a page tile (`PageTile`) `shadow-sm`, "Nach oben" (
   panels: facts, relations), `md` = `p-5` (default), `lg` = `px-5 py-4`, `sm:px-6` (the sections
   of the system page), `flush` (the card's rows or parts pad themselves). Hand-built paddings
   are not used.
+- **Steps:** gaps, paddings, margins and the edges of a square take Tailwind's steps (`gap-4`,
+  `mt-5`, `size-8`), no number of pixels in brackets. In brackets stands only what is no step: a
+  part of the font size (`em`), a share, something computed (`calc()`, a safe area), the width or
+  height of a column, a chart or a pane.
 - **List rows:** `Card` with `size="row"`, at least 56 px tall.
 - **Breakpoints:** Tailwind defaults: `sm` 640, `md` 768, `lg` 1024, `xl` 1280, `2xl` 1536 px.
 
