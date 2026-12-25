@@ -294,13 +294,13 @@ describe('the groups of a dry run', () => {
 
 	it('puts documents the rule changes in the same fields together and says once what is alike', () => {
 		const groups = groupPreview([
+			changing('d', [topic], true),
 			changing('a', [topic, { field: 'title', old: 'x', new: 'A 2026' }]),
 			changing('b', [topic]),
 			changing('c', [
 				{ ...topic, old: 'giro' },
 				{ field: 'title', old: 'y', new: 'C 2026' }
-			]),
-			changing('d', [topic], true)
+			])
 		]);
 		expect(groups.map((group) => group.items.map((entry) => entry.document_id))).toEqual([
 			['a', 'c'],

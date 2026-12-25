@@ -150,6 +150,22 @@ describe('a condition on a date', () => {
 		await fireEvent.input(field, { target: { value: '007' } });
 		expect([field.type, field.value, condition.value]).toEqual(['text', '007', '007']);
 	});
+
+	it.each([
+		['a number', '12', () => m.rule_value_text()],
+		['a text', 'open', () => m.rule_value_number()],
+		['yes', true, () => m.rule_value_text()]
+	])('empties %s of a step where another kind of value is chosen', async (_, value, kind) => {
+		const condition = $state({
+			...newCondition('step'),
+			path: 'answer.total',
+			op: 'is' as const,
+			value: value as string | boolean
+		});
+		render(ConditionRow, { condition, lookup, onremove: vi.fn() });
+		await choose(userEvent, screen.getByLabelText(m.rule_value_kind()), kind());
+		expect(condition.value).toBe('');
+	});
 });
 
 describe('a condition on the state hidden', () => {

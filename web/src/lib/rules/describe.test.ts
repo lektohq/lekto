@@ -164,6 +164,16 @@ describe('conditions on the intake folder', () => {
 	});
 });
 
+describe('conditions on what a mail was marked with', () => {
+	it.each([
+		['mail_flag', 'red', m.mail_flag_red()],
+		['mail_importance', 'high', m.mail_importance_high()]
+	] as const)('name the value of %s in words', (field, value, said) => {
+		const condition = { ...newCondition(field), op: 'is' as const, value };
+		expect(describeCondition(condition, lookup).endsWith(said)).toBe(true);
+	});
+});
+
 describe('conditions on groups', () => {
 	const groups = lookupOf({
 		...lookup,
