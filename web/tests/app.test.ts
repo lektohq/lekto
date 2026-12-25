@@ -14,7 +14,7 @@ import { sharePath } from '#lib/app-cache.ts';
 import { BASE } from '#lib/base.ts';
 import { ACCEPT, skipReason } from '#lib/intake.ts';
 import { THEME_COLORS } from '#lib/theme-color.ts';
-import { components } from './sources.ts';
+import { classesOf, classRule, components, elementsOf, sets, tagOf } from './sources.ts';
 
 const icons = import.meta.glob<string>('/static/*.{png,svg}', {
 	query: '?inline',
@@ -172,10 +172,15 @@ describe('the safe areas of the installed app', () => {
 	// A surface that covers the whole phone screen or stands at its bottom edge keeps the insets
 	// free: full-screen editors, bars stuck to the bottom, sheets from below, fixed buttons, and
 	// a sheet from the right (the Beam, the template editor).
-	const EDGE =
-		/\bh-dvh max-h-dvh\b|\bsticky bottom-0\b|\bfixed\b[^'"]*\bbottom-|data-\[side=bottom\]:inset-x-0|data-\[side=right\]:w-full/;
+	const edge = classRule(
+		({ core, variants }, beside) =>
+			(core === 'h-dvh' && variants.length === 0) ||
+			(/^bottom-/.test(core) && (sets(beside, 'sticky') || sets(beside, 'fixed'))) ||
+			(core === 'inset-x-0' && variants.includes('data-[side=bottom]')) ||
+			(core === 'w-full' && variants.includes('data-[side=right]'))
+	);
 
-	const atEdge = Object.entries(components).filter(([, source]) => EDGE.test(source));
+	const atEdge = Object.entries(components).filter(([path, source]) => edge(source, path));
 
 	it('finds the surfaces at the edge at all: an each over none would test nothing', () => {
 		expect(atEdge.length).toBeGreaterThan(5);
@@ -205,11 +210,18 @@ describe('the safe areas beside the notch, a phone held sideways', () => {
 	});
 
 	it('gives a sheet its own padding at a side only by the side, which else loses to the sheet’s', () => {
-		const plain =
-			/<Sheet\.Content\b[^>]*\bside="right"[^>]*class="[^"]*(?<![\w\]:-])p[rx]?-(?:\d|\[)/;
+		const plain = (source: string) =>
+			elementsOf(source, 'Sheet.Content')
+				.filter((node) => /\sside="right"/.test(tagOf(node, source)))
+				.flatMap((node) => classesOf(node, source))
+				.some(
+					({ core, variants }) =>
+						/^p[xr]?-(?!0$)/.test(core) && !variants.includes('data-[side=right]')
+				);
+		expect(plain('<Sheet.Content side="right" class="gap-0 sm:pr-4">x</Sheet.Content>')).toBe(true);
 		expect(
 			Object.entries(components)
-				.filter(([, source]) => plain.test(source))
+				.filter(([, source]) => plain(source))
 				.map(([path]) => path)
 		).toEqual(['/src/lib/components/AppShell.svelte']);
 		// The menu's sheet pads all round (`p-4`) and says its right side by the side.

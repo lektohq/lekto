@@ -42,10 +42,13 @@ export const testing: Sources = import.meta.glob<string>(
 	{ query: '?raw', import: 'default', eager: true }
 );
 
+/** A rule over a file: what in its source breaks it first, or null. */
+export type Rule = (source: string, path: string) => string | null;
+
 /** The files that break a rule: each with the first offending line. Those of `except` may break
  * it; one of them that does no longer is told too, so that a list of exceptions only shrinks. */
 export function offenders(
-	rule: (source: string, path: string) => string | null,
+	rule: Rule,
 	{ files = product, except = [] }: { files?: Sources; except?: Iterable<string> } = {}
 ): string[] {
 	const found: string[] = [];
@@ -83,15 +86,6 @@ export function tags(source: string, name: string): string[] {
 	return found;
 }
 
-/** The classes of a tag as its source gives them: its own `class`, and the constant of the same
- * file it names there (`class={action}`, `class={cn(action, …)}`). */
-export function classOf(tag: string, source: string): string {
-	const own = /\sclass=(?:"[^"]*"|\{[^}]*\})/.exec(tag)?.[0] ?? '';
-	const named = /\sclass=\{(?:cn\()?(\w+)/.exec(tag)?.[1];
-	const constant = named && new RegExp(`(?:const|@const) ${named} =([^;}]*)`).exec(source)?.[1];
-	return `${own} ${constant ?? ''}`;
-}
-
 /** The anchor of a heading of a Markdown file, as GitHub builds it. */
 export function slug(heading: string): string {
 	return heading
@@ -108,14 +102,17 @@ export interface Node {
 	[key: string]: unknown;
 }
 
-const trees = new Map<string, AST.Root>();
+/** What `read` finds in a source, read once. */
+function once<T>(read: (source: string) => T): (source: string) => T {
+	const known = new Map<string, T>();
+	return (source) => {
+		if (!known.has(source)) known.set(source, read(source));
+		return known.get(source)!;
+	};
+}
 
 /** The tree of a component's source, parsed once. */
-export function treeOf(source: string): AST.Root {
-	let tree = trees.get(source);
-	if (!tree) trees.set(source, (tree = parse(source, { modern: true })));
-	return tree;
-}
+export const treeOf = once<AST.Root>((source) => parse(source, { modern: true }));
 
 /** The source of a module as the script of a component, which `treeOf` can parse. */
 export function asComponent(source: string): string {
@@ -143,11 +140,12 @@ export function nodesOf(tree: unknown, pick: (node: Node) => boolean, skip: stri
 	return found;
 }
 
-/** The elements and components of a component's markup that are called one of `names`. */
+/** The elements and components of a component's markup that are called one of `names`, or all. */
 export function elementsOf(source: string, ...names: string[]): Node[] {
 	return nodesOf(
 		treeOf(source).fragment,
-		(node) => Array.isArray(node.attributes) && names.includes(node.name ?? '')
+		({ attributes, name }) =>
+			Array.isArray(attributes) && (names.length === 0 || names.includes(name ?? ''))
 	);
 }
 
@@ -185,4 +183,117 @@ export function carries(node: Node, name: string, objects = new Set<string>()): 
 			objectWith(spread, name) || (spread?.type === 'Identifier' && objects.has(spread.name ?? ''))
 		);
 	});
+}
+
+/** The opening tag of a node of the markup, as its source writes it. */
+export function tagOf(node: Node, source: string): string {
+	return tags(source.slice(node.start as number), node.name!)[0];
+}
+
+/** A class of Tailwind taken apart. */
+export interface Utility {
+	/** As the source writes it: `max-sm:hover:-mt-2!`. */
+	written: string;
+	/** What it stands behind, the outermost first: `max-sm`, `hover`. */
+	variants: string[];
+	/** What it sets, without the mark of an important one: `-mt-2`. */
+	core: string;
+}
+
+/** A class taken apart at its colons; one within brackets belongs to what they hold
+ * (`data-[size=sm]:h-6`, `[font-size:13px]`, `text-(length:--size)`). */
+export function utility(written: string): Utility {
+	const variants: string[] = [];
+	let depth = 0;
+	let from = 0;
+	for (let at = 0; at < written.length; at++) {
+		if ('[('.includes(written[at])) depth++;
+		else if ('])'.includes(written[at])) depth--;
+		else if (written[at] === ':' && depth === 0) {
+			variants.push(written.slice(from, at));
+			from = at + 1;
+		}
+	}
+	return { written, variants, core: written.slice(from).replace(/^!|!$/, '') };
+}
+
+/** The classes in each text of a tree that may hold some: a string, a template string without its
+ * expressions, the text of an attribute, the name of a `class:` directive. Comments and what
+ * stands between the tags hold none. */
+function classTexts(tree: unknown): Utility[][] {
+	const texts = nodesOf(tree, () => true).map((node): string => {
+		if (node.type === 'Literal' && typeof node.value === 'string') return node.value;
+		if (node.type === 'TemplateLiteral')
+			return (node.quasis as { value: { cooked: string } }[])
+				.map(({ value }) => value.cooked)
+				.join(' ');
+		if (node.type === 'Attribute')
+			return ([node.value].flat() as Node[])
+				.map((part) => (part.type === 'Text' ? String(part.data) : ''))
+				.join(' ');
+		return node.type === 'ClassDirective' ? node.name! : '';
+	});
+	return texts
+		.map((text) => text.split(/\s+/).filter(Boolean).map(utility))
+		.filter(({ length }) => length);
+}
+
+/** The classes in what a component's script and markup give each name: a variable, a function. */
+const named = once((source) => {
+	const found = new Map<string, Utility[]>();
+	const pick = ({ type }: Node) => type === 'VariableDeclarator' || type === 'FunctionDeclaration';
+	for (const { id, init, body } of nodesOf(treeOf(source), pick)) {
+		const name = (id as Node).name ?? '';
+		found.set(name, [...(found.get(name) ?? []), ...classTexts(init ?? body).flat()]);
+	}
+	return found;
+});
+
+/** The classes an element or a component of the markup carries: those its `class` writes, those of
+ * what it names there (`class={cn(look, …)}`), and its `class:` directives. */
+export function classesOf(node: Node, source: string): Utility[] {
+	const attributes = node.attributes as Node[];
+	const own = attributes.filter(({ type, name }) => type === 'Attribute' && name === 'class');
+	const names = nodesOf(own, ({ type }) => type === 'Identifier').map(({ name }) => name!);
+	return [
+		...classTexts(own).flat(),
+		...names.flatMap((name) => named(source).get(name) ?? []),
+		...classTexts(attributes.filter(({ type }) => type === 'ClassDirective')).flat()
+	];
+}
+
+/** Whether one of the classes sets what `core` says, behind whatever variants. */
+export function sets(classes: Utility[], core: string | RegExp): boolean {
+	return classes.some((own) =>
+		typeof core === 'string' ? own.core === core : core.test(own.core)
+	);
+}
+
+const inModule = once((source) => classTexts(treeOf(asComponent(source))));
+const inComponent = once((source) => [
+	...classTexts(treeOf(source)),
+	...elementsOf(source).map((node) => classesOf(node, source))
+]);
+
+/** The rule against each class of a file that `wrong` takes: by what it sets, or together with the
+ * classes beside it, in its text or on its element. */
+export function classRule(wrong: RegExp | ((own: Utility, beside: Utility[]) => boolean)): Rule {
+	const takes = wrong instanceof RegExp ? ({ core }: Utility) => wrong.test(core) : wrong;
+	return (source, path) => {
+		for (const classes of path.endsWith('.ts') ? inModule(source) : inComponent(source)) {
+			const hit = classes.find((own) => takes(own, classes));
+			if (hit) return `${hit.written} in "${classes.map(({ written }) => written).join(' ')}"`;
+		}
+		return null;
+	};
+}
+
+/** The rule against each element or component of the markup whose classes, all together, `wrong`
+ * takes: of those called one of `names`, or of all. */
+export function elementRule(names: string[], wrong: (classes: Utility[]) => boolean): Rule {
+	return (source, path) => {
+		if (path.endsWith('.ts')) return null;
+		const hit = elementsOf(source, ...names).find((node) => wrong(classesOf(node, source)));
+		return hit ? tagOf(hit, source) : null;
+	};
 }

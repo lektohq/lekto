@@ -2700,7 +2700,8 @@ LayerChart stand here without one.
 - **Guard tests** (Vitest) fail `pnpm test` when a rule is broken. Each case is named after the rule
   it holds, so their names are the list of what is checked:
   - `tests/design-system.test.ts`: the rules of this document that a machine can check, over every
-    component, page and module; `COMPONENTS.md` and the table of [Exceptions](#exceptions) too;
+    component, page and module, a class behind any variant (`sm:`, `hover:`) as without;
+    `COMPONENTS.md` and the table of [Exceptions](#exceptions) too;
   - `tests/no-raw-text.test.ts`, `tests/no-raw-choice.test.ts`: no raw text in markup, no raw
     checkbox or radio;
   - `tests/messages-tone.test.ts`: how the German texts address the reader and name things

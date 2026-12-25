@@ -387,7 +387,8 @@ cd web && pnpm gen:api   # writes src/lib/api/schema.ts
 
 A test stands beside its module or component; `tests/` holds those over many files and the
 Playwright specs (`tests/e2e`). The tests over files read the sources through `tests/sources.ts`,
-which says once what counts as a component, a module or a test. `tests/test-hygiene.test.ts` and
+which says once what counts as a component, a module or a test, and which classes an element
+carries, each apart from its variants (`sm:`, `hover:`). `tests/test-hygiene.test.ts` and
 `tests/own-fetch.test.ts` hold how a test is written:
 
 - It waits for a signal or on fake time (`lib/testing/time.ts`), never a fixed while.
