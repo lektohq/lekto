@@ -82,6 +82,7 @@ from lekto.core.domain.ids import (
     UserId,
     id_reference,
 )
+from lekto.core.domain.inbox import InboxWanted
 from lekto.core.domain.locations import Box, Location
 from lekto.core.domain.master_data import Assignment, TagScope
 from lekto.core.domain.periods import dated_day, local_day
@@ -821,7 +822,7 @@ class DocumentService:
         offset: int = 0,
         limit: int = PAGE_SIZE,
         all_users: bool = False,
-        in_inbox: bool | None = None,
+        in_inbox: InboxWanted = None,
     ) -> list[ListedDocument]:
         """Documents within the caller's reach matching `filter`, in `order` (newest first),
         after the page ending at the document `after` or from the `offset`-th on (pages by
@@ -1045,7 +1046,7 @@ class DocumentService:
         filter: DocumentFilter,
         *,
         all_users: bool = False,
-        in_inbox: bool | None = None,
+        in_inbox: InboxWanted = None,
     ) -> int:
         """How many documents within the caller's reach (with `all_users`, admins only: every
         document) match `filter` and `in_inbox` (`inbox_filter`), counted as `facets` counts
@@ -1061,7 +1062,7 @@ class DocumentService:
         filter: DocumentFilter,
         *,
         all_users: bool = False,
-        in_inbox: bool | None = None,
+        in_inbox: InboxWanted = None,
         right: TokenRight = TokenRight.ADMIN_COUNT_ALL,
     ) -> Listing:
         """Who counts by `filter`, and what (`listing`)."""

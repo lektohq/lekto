@@ -4,6 +4,8 @@ from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
+from lekto.core.domain.ids import DocumentId
+from lekto.core.domain.pipeline import Lane
 from tests import builders
 from tests.api import auth
 from tests.unit.adapters.rest.support import DOCUMENTS, Api, post, unique_pdf, upload
@@ -85,6 +87,36 @@ async def test_a_bulk_request_is_checked(api: Api) -> None:
     await refused({}, {"q": "Rechnung", "document_ids": [mine], "action": {"kind": "confirm"}})
     await refused({}, {"document_ids": [], "action": {"kind": "confirm"}})
     await refused({"all_users": True}, {"action": {"kind": "confirm"}}, 403)
+    await refused({"inbox_tab": "done"}, {"action": {"kind": "confirm"}})  # not open
+    await refused({"inbox_tab": "review", "in_inbox": True}, {"action": {"kind": "confirm"}})
+    await refused({"inbox_tab": "review"}, {"document_ids": [mine], "action": {"kind": "confirm"}})
+
+
+async def test_an_action_on_a_tab_of_the_inbox(api: Api) -> None:
+    """What the tab lists, hidden documents only with `hidden=any`, as in every list."""
+    owner = await api.user()
+    o = auth(owner)
+    ids = [await upload(api, o, content=unique_pdf(name)) for name in ("a", "b", "c")]
+    async with api.container.unit_of_work() as uow:
+        for id, lane in zip(ids, (Lane.YELLOW, Lane.YELLOW, Lane.RED), strict=True):
+            document = await uow.documents.get(DocumentId(UUID(id)))
+            document.lane = lane
+            await uow.documents.update(document)
+        await uow.commit()
+    hidden = await api.client.put(f"{DOCUMENTS}/{ids[1]}/hidden", headers=o)
+    assert hidden.is_success, hidden.text
+    listed = (await api.client.get("/api/v1/inbox", params={"tab": "review"}, headers=o)).json()
+    assert {item["document"]["id"] for item in listed["items"]} == set(ids[:2])
+
+    for params, total in (({}, 1), ({"hidden": "any"}, 2)):
+        response = await api.client.post(
+            BULK,
+            params={"inbox_tab": "review"} | params,
+            json={"action": {"kind": "reprocess", "from_node": "judge"}},
+            headers=o,
+        )
+        assert response.status_code == 202, response.text
+        assert response.json()["total"] == total
 
 
 async def test_an_action_on_a_selection_by_link(api: Api) -> None:

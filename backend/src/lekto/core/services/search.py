@@ -36,6 +36,7 @@ from lekto.core.domain.errors import (
 )
 from lekto.core.domain.events import SearchMeaningReady
 from lekto.core.domain.ids import DocumentId, SpaceId, UserId
+from lekto.core.domain.inbox import InboxWanted
 from lekto.core.domain.occurrences import Occurrence
 from lekto.core.domain.periods import local_day
 from lekto.core.domain.permissions import Reach, document_access, reach_access
@@ -228,7 +229,7 @@ class SearchService:
         filter: DocumentFilter | None = None,
         *,
         all_users: bool = False,
-        in_inbox: bool | None = None,
+        in_inbox: InboxWanted = None,
         complete: bool = False,
     ) -> tuple[DocumentId, ...]:
         """Every hit of `search`, as far as its pages reach (`MAX_HITS`), best first: what an
@@ -264,7 +265,7 @@ class SearchService:
         semantic_ratio: float | None = None,
         order: DocumentOrder | None = None,
         all_users: bool = False,
-        in_inbox: bool | None = None,
+        in_inbox: InboxWanted = None,
     ) -> SearchPage:
         """Documents within the caller's reach that match `text` (and `filter`), by relevance
         or in `order`; with `all_users` (admins only), any document. Each says whether it stands

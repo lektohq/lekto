@@ -19,8 +19,16 @@ from lekto.core.domain.classification import (
 )
 from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import ConflictError
+from lekto.core.domain.hiding import Hidden
 from lekto.core.domain.ids import DocumentId, TagId, UserId, new_id
-from lekto.core.domain.inbox import DONE_PERIOD, Confirmation, InboxGroup, InboxTab, left_at
+from lekto.core.domain.inbox import (
+    DONE_PERIOD,
+    OPEN_TABS,
+    Confirmation,
+    InboxGroup,
+    InboxTab,
+    left_at,
+)
 from lekto.core.domain.pipeline import Node, NodeResult, Outcome
 from lekto.core.domain.reasons import written
 from lekto.core.domain.spaces import Space
@@ -368,6 +376,34 @@ class InboxRepositoryContract:
                 assert await documents.count(criteria, None) == len(expected)
                 grouped = await documents.count_grouped(criteria, None, FacetBy.CONTACT)
                 assert sum(grouped.values()) == len(expected)
+
+    async def test_the_document_filter_holds_what_stands_under_one_tab(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        """With a tab `DocumentFilter.inbox` selects the documents the inbox lists under it,
+        the hidden ones too; its negation the rest."""
+        scene = await inbox(uow_factory)
+        owner = scene.owner.id
+        async with uow_factory() as uow:
+            hidden = await uow.documents.get(scene.documents["yellow"].id)
+            hidden.hide(Hidden(at=LAST, by=owner))
+            await uow.documents.update(hidden)
+            await uow.commit()
+        every = {document.id for document in scene.documents.values()}
+        async with uow_factory() as uow:
+            for editor in (owner, None):
+                for tab in OPEN_TABS:
+                    listed = await uow.inbox.query(
+                        owner, editor=editor, tab=tab, since=SINCE, limit=50
+                    )
+                    expected = {entry.document.id for entry in listed}
+                    assert expected, tab
+                    for open, documents in ((True, expected), (False, every - expected)):
+                        criterion = InboxCriterion(owner, everyone=editor is None, open=open)
+                        found = await uow.documents.query(
+                            DocumentFilter(inbox=replace(criterion, tab=tab)), limit=50
+                        )
+                        assert {document.id for document in found} == documents, (tab, open)
 
     async def test_a_lens_among_the_conditions_asks_its_own_inbox(
         self, uow_factory: UnitOfWorkFactory

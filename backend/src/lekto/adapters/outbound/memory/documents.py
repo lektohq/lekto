@@ -513,7 +513,7 @@ class _Groups:
     document_types: Mapping[UUID, frozenset[TagId]]
     facts: Mapping[UUID, frozenset[str]] = field(default_factory=dict)  # `fact_tokens`
     # The documents open in each inbox the filter and its lenses ask (`InboxCriterion.inbox`).
-    open_in: Mapping[tuple[UserId, bool], Collection[DocumentId]] | None = None
+    open_in: Mapping[InboxCriterion, Collection[DocumentId]] | None = None
     # What a filter's conditions look at, if it has them.
     conditions: bool = False
     kept_facts: Mapping[UUID, tuple[DocumentFact, ...]] = field(default_factory=dict)
@@ -547,20 +547,20 @@ class _Groups:
 
 def _inboxes(
     filter: DocumentFilter, open_for: Callable[[InboxCriterion], Collection[DocumentId]]
-) -> dict[tuple[UserId, bool], Collection[DocumentId]] | None:
+) -> dict[InboxCriterion, Collection[DocumentId]] | None:
     """The documents open in each inbox `filter` and the lenses of its conditions ask; None
     where none asks."""
-    asked: dict[tuple[UserId, bool], InboxCriterion] = {}
+    asked: set[InboxCriterion] = set()
 
     def gather(each: DocumentFilter) -> None:
         if each.inbox is not None:
-            asked.setdefault(each.inbox.inbox, each.inbox)
+            asked.add(each.inbox.inbox)
         for item in each.checks.conditions() if each.checks is not None else ():
             if isinstance(item, Within) and item.filter is not None:
                 gather(item.filter)
 
     gather(filter)
-    return {inbox: open_for(criterion) for inbox, criterion in asked.items()} or None
+    return {inbox: open_for(inbox) for inbox in asked} or None
 
 
 def _zone_of(filter: DocumentFilter) -> ZoneInfo | None:
