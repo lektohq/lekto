@@ -128,7 +128,7 @@
 	{#if readonly}
 		<div
 			{id}
-			class="px-4 py-2.5 text-sm leading-normal"
+			class="px-4 py-[calc((2.75rem-2px-1.5em)/2)] text-field leading-normal"
 			role="textbox"
 			aria-readonly="true"
 			aria-label={label}
@@ -137,7 +137,9 @@
 			<TemplateText text={value} />
 		</div>
 	{:else if !handle}
-		<div class="px-4 py-2.5 text-sm leading-normal"><TemplateText text={value} /></div>
+		<div class="px-4 py-[calc((2.75rem-2px-1.5em)/2)] text-field leading-normal">
+			<TemplateText text={value} />
+		</div>
 		{#if problem}
 			<div class="border-t px-4 py-3">
 				<LoadProblem {problem} onretry={() => (attempt += 1)} />

@@ -422,6 +422,39 @@ describe('the design system (web/DESIGN.md)', () => {
 		);
 	});
 
+	it('writes what one types in the step of the fields, or larger', () => {
+		// "Fields": under a finger that step is 16 px (`app.css`); iOS zooms into smaller text.
+		const natives = ['input', 'textarea', 'select', 'CommandPrimitive.Input', 'DatePicker.Input'];
+		const fields = ['Input', 'Textarea', 'Select', 'SearchField', 'SearchSelect', 'Command.Input'];
+		const smaller = /(?<![\w-]|\bfile:)text-(?:nano|micro|xs|meta|sm|md|base)\b/;
+		// No text to type: a box to tick, a file, a colour, a field nobody sees.
+		const silent = (tag: string) =>
+			/\stype="(?:checkbox|radio|file|color|hidden)"|\schecked=|\shidden\b/.test(tag);
+		const small = (source: string): string | null => {
+			const written = (...names: string[]) =>
+				elementsOf(source, ...names).map(
+					({ start, name }) => tags(source.slice(start as number), name!)[0]
+				);
+			const typed = written(...natives).filter((tag) => !silent(tag));
+			return (
+				typed.find((tag) => !/\bFIELD\b|\btext-field\b/.test(classOf(tag, source))) ??
+				[...typed, ...written(...fields)].find((tag) => smaller.test(classOf(tag, source))) ??
+				null
+			);
+		};
+		expect(offenders(small, { files: components })).toEqual([]);
+		expect(small('<input class="h-8 px-3" />')).not.toBeNull();
+		expect(small('<textarea class={cn(FIELD, "md:text-sm")}></textarea>')).not.toBeNull();
+		expect(small('<Input class="font-mono text-meta" />')).not.toBeNull();
+		expect(small('<Input class="font-mono text-2xl" />')).toBeNull();
+		expect(small('<input type="file" class="hidden" />')).toBeNull();
+		expect(modules['/src/lib/components/ui/field-look.ts']).toMatch(
+			/ FIELD =\s*'[^']*\btext-field /
+		);
+		// The editor of a template draws its text itself.
+		expect(modules['/src/lib/templates/codemirror.ts']).toContain("fontSize: 'var(--text-field)'");
+	});
+
 	it('takes gaps, paddings, margins and the edges of a square from the steps only', () => {
 		// "Spacing and layout". What `ui/` draws is shadcn's; a share, a part of the font size and
 		// what is computed (`calc()`, a safe area) is no step.
@@ -808,7 +841,7 @@ describe('the design system (web/DESIGN.md)', () => {
 
 	it('searches in SearchField only, as high as every field', () => {
 		// The header, the documents page, pickers and lists alike (DESIGN.md, "Fields"): one look,
-		// one height, one text size.
+		// one height.
 		expect(
 			offenders((source) => (/\stype="search"/.test(source) ? 'type="search"' : null), {
 				except: ['/src/lib/components/SearchField.svelte']
@@ -816,7 +849,6 @@ describe('the design system (web/DESIGN.md)', () => {
 		).toEqual([]);
 		const field = components['/src/lib/components/SearchField.svelte'];
 		expect(field).toMatch(/size === 'sm' \? 'h-9\b[^']*' : cn\(FIELD_HEIGHT\b/);
-		expect(field).toMatch(/\btext-base\b[^"]*\bsm:text-sm\b/);
 	});
 
 	it('keeps a label with help as high as one without', () => {

@@ -8,7 +8,7 @@ import { extendTailwindMerge } from 'tailwind-merge';
 import { createTV } from 'tailwind-variants/lite';
 
 /** The steps of the type scale beyond Tailwind's own (`--text-*` in `app.css`). */
-export const TEXT_STEPS = ['nano', 'micro', 'meta', 'md', 'figure', 'title'];
+export const TEXT_STEPS = ['nano', 'micro', 'meta', 'field', 'md', 'figure', 'title'];
 
 /** The widths of a border beyond Tailwind's own (`@utility border-*` in `app.css`): `border-dot`
  * is the edge of a small mark. */

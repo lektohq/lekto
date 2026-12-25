@@ -5,13 +5,14 @@ import { tv } from './tailwind.ts';
 
 describe('class merging', () => {
 	it('keeps a text colour beside a step of the type scale', () => {
-		for (const step of ['nano', 'micro', 'meta', 'md', 'figure', 'title']) {
+		for (const step of ['nano', 'micro', 'meta', 'field', 'md', 'figure', 'title']) {
 			expect(cn('text-primary-foreground', `text-${step}`)).toBe(
 				`text-primary-foreground text-${step}`
 			);
 		}
 		// Two steps are still one size: the last wins.
 		expect(cn('text-sm', 'text-meta')).toBe('text-meta');
+		expect(cn('text-field', 'text-2xl')).toBe('text-2xl');
 	});
 
 	it('keeps the colour of an edge beside the width of a dot', () => {

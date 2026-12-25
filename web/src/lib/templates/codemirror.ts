@@ -139,11 +139,15 @@ const COLOURS = {
 
 const theme = EditorView.theme({
 	...COLOURS,
-	'&': { fontSize: '0.875rem', backgroundColor: 'transparent', color: 'inherit' },
+	// The step `text-field` (`app.css`).
+	'&': { fontSize: 'var(--text-field)', backgroundColor: 'transparent', color: 'inherit' },
 	'&.cm-focused': { outline: 'none' },
 	'.cm-scroller': { fontFamily: MONO, lineHeight: '1.5' },
-	// As tall as an input (`h-11`) with one line.
-	'.cm-content': { padding: '0.625rem 0', caretColor: 'var(--foreground)' },
+	// As tall as an input (`h-11` with its border) with one line.
+	'.cm-content': {
+		padding: 'calc((2.75rem - 2px - 1.5em) / 2) 0',
+		caretColor: 'var(--foreground)'
+	},
 	'.cm-line': { padding: '0 1rem' },
 	'.cm-tooltip': {
 		backgroundColor: 'var(--popover)',

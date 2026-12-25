@@ -23,7 +23,7 @@ describe('SearchField', () => {
 		const { unmount } = render(SearchField, { label: 'Search' });
 		const box = screen.getByRole('searchbox');
 		expect(box.closest('label')!.classList).toContain('h-11');
-		expect(box.classList).toContain('text-base');
+		expect(box.classList).toContain('text-field');
 		unmount();
 		render(SearchField, { label: 'Search', size: 'sm' });
 		expect(screen.getByRole('searchbox').closest('label')!.classList).toContain('h-9');

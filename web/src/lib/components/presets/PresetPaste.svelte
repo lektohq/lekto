@@ -50,7 +50,7 @@
 			rows={14}
 			spellcheck={false}
 			autocomplete="off"
-			class="font-mono text-meta"
+			class="font-mono"
 			placeholder={m.preset_yaml_placeholder()}
 			aria-describedby="{uid}-hint"
 			oninput={() => (unread = null)}

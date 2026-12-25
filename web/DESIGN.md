@@ -100,7 +100,8 @@ The scale is defined in `@theme`. Use these steps only:
 | `text-lg`     | 1.125rem, semibold       | A section (`<h2>`, through `SectionTitle`); a stat card's second number  |
 | `text-base`   | 1rem                     | Reading text, dialog titles                                              |
 | `text-md`     | 0.9375rem, semibold      | The heading of a card or pane: `Card.Title`, `SectionTitle size="card"`  |
-| `text-sm`     | 0.875rem                 | Default UI text: rows, fields, buttons                                   |
+| `text-field`  | 0.875rem; touch 1rem     | What stands in a field ([Fields](#fields))                               |
+| `text-sm`     | 0.875rem                 | Default UI text: rows, buttons                                           |
 | `text-meta`   | 0.8125rem                | Secondary lines, dense panels (system, processing), small buttons        |
 | `text-xs`     | 0.75rem                  | Captions, badges, the eyebrow                                            |
 | `text-micro`  | 0.6875rem                | Marks on images (page count), counters in pills                          |
@@ -340,6 +341,10 @@ eye, named "„…“ ansehen".
 - **`Input`**: `rounded-xl`, 44 px tall, `bg-card`, `border-input`. `Textarea`, `Select`,
   `SearchSelect`, `DateInput` and `SearchField` share its look through `ui/field-look.ts`
   (`FIELD`, `FIELD_HEIGHT`, and `FIELD_FRAME` for a frame around an input).
+- **Text size:** what stands in a field is `text-field` (in `FIELD`): 14 px, and 16 px on a phone and
+  wherever the pointer is a finger (a phone held sideways, a tablet), since iOS zooms the page into
+  a field with smaller text. A field sets no size of its own but a larger one (the codes of the
+  sign-in page); the editor of a template takes the same step (`design-system.test.ts`).
 - **Label:** `Label`, or `HintLabel` when the field has help (info button beside the label, see
   [Help](#help-and-tooltips)). Every field has a label.
   The info button (`InfoHint`) reaches over the label's line without making it higher: a label
@@ -936,7 +941,7 @@ list pages the same way (see [Lists](#lists)).
   and the filters use it; its classes are written nowhere else.
 - **A choice by searching:** `PickerShell` holds the search and its list (`ui/command`): a
   popover at its trigger on desktop, on the phone a `PhoneSheet` named by its `title` with an
-  X, the search 48 px high in `text-base` and rows of 48 px. No popover holds a `Command` by hand
+  X, the search 48 px high and rows of 48 px. No popover holds a `Command` by hand
   (`design-system.test.ts`).
 - **Steps:** an editor of several steps (`EditorShell` with `stay` and `back`, "PDF bearbeiten")
   leads on with its primary action ("Weiter", which may say what follows: "Weiter: 3
