@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi, inTurn, masterData, problem, sentTo, type Route } from '#lib/testing/api.ts';
+import { fakeApi, inTurn, problem, sentTo, type Route } from '#lib/testing/api.ts';
 import { isOff } from '#lib/testing/greyed.ts';
 import { choose, optionsOf, selectedValue } from '#lib/testing/select.ts';
 import { signIn } from '#lib/testing/session.ts';
@@ -33,11 +33,11 @@ const spaces = [
 ];
 
 /** The dialog for john, who leaves the two spaces behind, his documents to go to "Haushalt" and
- * the shared space moved to "Archiv". */
-async function decided(removal: Route, remove: Route, lookup: () => object[] = () => spaces) {
+ * the shared space moved to "Archiv". `there`: the spaces the API lists. */
+async function decided(removal: Route, remove: Route, there: () => object[] = () => spaces) {
 	const api = fakeApi({
-		...masterData({ spaces }),
-		'GET /api/v1/spaces': lookup,
+		'GET /api/v1/users': () => [],
+		'GET /api/v1/spaces': there,
 		[REMOVAL]: removal,
 		[DELETE]: remove
 	});
@@ -58,6 +58,29 @@ async function decided(removal: Route, remove: Route, lookup: () => object[] = (
 describe('deleting a user whose spaces are decided', () => {
 	beforeEach(() => signIn('admin', { id: 'erika', username: 'erika' }));
 	afterEach(() => session.clear());
+
+	it('offers every space as a place for the documents, whatever the reach of the lists', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/users': () => [{ id: 'jane', username: 'jane', active: true }],
+				// Without `all_users` an admin gets the spaces they are a member of, as everyone does.
+				'GET /api/v1/spaces': (_, url) =>
+					url.searchParams.get('all_users') === 'true'
+						? [...spaces, { id: 'janes', name: 'jane', personal_of: 'jane', members: [] }]
+						: [spaces[0]],
+				[REMOVAL]: () => ({ blocking_spaces: [personal] })
+			})
+		);
+		render(UserDeleteDialog, { open: true, userId: 'john', username: 'john', ondeleted: vi.fn() });
+		const target = await screen.findByLabelText(m.user_delete_choose_space());
+		expect((await optionsOf(target)).map((choice) => choice.label)).toEqual([
+			m.user_delete_choose_space(),
+			'Archiv',
+			'Haushalt',
+			'jane'
+		]);
+	});
 
 	it('keeps every decision when the server cannot delete right now, and sends them again', async () => {
 		const both = () => ({ blocking_spaces: [personal, shared] });

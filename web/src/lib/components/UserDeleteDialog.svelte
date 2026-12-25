@@ -10,7 +10,7 @@
 	import { cardVariants } from '#lib/components/ui/card/index.ts';
 	import { describeError, reportError } from '#lib/errors.ts';
 	import { latest } from '#lib/latest.ts';
-	import { loadLookup, type Lookup } from '#lib/masterdata.svelte.ts';
+	import type { Space, UserName } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { session } from '#lib/session.svelte.ts';
 	import { cn } from '#lib/utils.ts';
@@ -28,8 +28,9 @@
 	import PanelState from '#lib/components/PanelState.svelte';
 
 	// Deleting a user: the spaces they leave behind are decided here, each
-	// with a click, and all goes in one request; with none, it is a plain confirmation. What was
-	// decided stays when the deletion fails, or its spaces are read anew.
+	// with a click, and all goes in one request; with none, it is a plain confirmation. Their
+	// documents go to any space, whatever the reach of the lists (`scope`). What was decided stays
+	// when the deletion fails, or its spaces are read anew.
 	let {
 		open = $bindable(false),
 		userId,
@@ -38,7 +39,8 @@
 	}: { open?: boolean; userId: string; username: string; ondeleted: () => void } = $props();
 
 	let blocking = $state<BlockingSpace[] | null>(null);
-	let lookup = $state<Lookup | null>(null);
+	let spaces = $state<Space[]>([]);
+	let users = $state<UserName[]>([]);
 	let decisions = $state<Record<string, Decision>>({});
 	let problem = $state<string | null>(null);
 	let busy = $state(false);
@@ -47,12 +49,13 @@
 	async function load() {
 		const current = begin();
 		try {
-			const [removal, loaded] = await Promise.all([
+			const [removal, everySpace, everyUser] = await Promise.all([
 				unwrap(api.GET('/api/v1/users/{id}/removal', { params: { path: { id: userId } } })),
-				loadLookup()
+				unwrap(api.GET('/api/v1/spaces', { params: { query: { all_users: true } } })),
+				unwrap(api.GET('/api/v1/users'))
 			]);
 			if (!current()) return;
-			[blocking, lookup, problem] = [removal.blocking_spaces, loaded, null];
+			[blocking, spaces, users, problem] = [removal.blocking_spaces, everySpace, everyUser, null];
 			decisions = decisionsFor(blocking, decisions, ({ how, target }) =>
 				(how === 'move_to' ? targets : editors).some((option) => option.value === target)
 			);
@@ -67,12 +70,8 @@
 		void load();
 	});
 
-	const targets = $derived(
-		blocking && lookup
-			? moveTargets(lookup.spaces, lookup.users, userId, blocking, session.user?.id)
-			: []
-	);
-	const editors = $derived(lookup ? editorOptions(lookup.users, userId) : []);
+	const targets = $derived(moveTargets(spaces, users, userId, blocking ?? [], session.user?.id));
+	const editors = $derived(editorOptions(users, userId));
 	const ready = $derived(blocking !== null && settled(blocking, decisions));
 
 	const HOW_LABELS: Record<How, () => string> = {
