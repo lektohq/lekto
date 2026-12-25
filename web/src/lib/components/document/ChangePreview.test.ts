@@ -43,6 +43,23 @@ function previewOf(changes: Partial<Preview>): Preview {
 }
 
 describe('ChangePreview', () => {
+	it('says that the document leaves the reach of the person, and claims no field empty', () => {
+		// The API shows nothing of a document the person could not read then.
+		const { container } = render(ChangePreview, {
+			before,
+			lookup,
+			preview: previewOf({
+				document: null,
+				changed: ['tags', `field:${NET}`, 'space'],
+				rules: null
+			})
+		});
+		expect(screen.getByRole('alert').textContent?.trim()).toBe(m.dryrun_out_of_reach());
+		expect(screen.getByText(formatList([m.field_tags(), 'Netto']))).toBeTruthy();
+		expect(container.textContent).not.toContain(m.value_unset());
+		expect(screen.queryByText('Review')).toBeNull();
+	});
+
 	it('shows a removed and an added tag, and a value before and after', () => {
 		const after = {
 			...before,

@@ -833,7 +833,9 @@ each in a `sm` card. Who sees the document then, by its lane before and after (t
 always, the readers once it is green): while that stays as it was, one muted line
 ("Sichtbar bleibt es für Jane Doe."); when it changes, "Wer es danach sieht" with the space
 before and after and the people, a new one with `Badge` `note` "neu", one who no longer sees it
-struck through with `Badge` `muted` "sieht es nicht mehr".
+struck through with `Badge` `muted` "sieht es nicht mehr". Where the rules file it out of the
+person's own reach, the API shows no value of it: an `Alert` `warning` says so first, and one row
+"Geändert" names the fields.
 
 ### Tables
 

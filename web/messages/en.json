@@ -908,6 +908,8 @@
 	"dryrun_space_label": "Space",
 	"dryrun_people": "People",
 	"dryrun_visible": "Who will see it",
+	"dryrun_changed": "Changed",
+	"dryrun_out_of_reach": "The rules file the document where you no longer see it.",
 	"move_title": "Move",
 	"move_hint": "Choose the space the document goes to. Hand it over to another user, and it lies in their personal space afterwards, in their inbox.",
 	"move_hand_over": "Hand over to {name}",

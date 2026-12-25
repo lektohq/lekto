@@ -6,6 +6,7 @@
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
 	import RuleEffects from '#lib/components/rules/RuleEffects.svelte';
 	import TagChip from '#lib/components/TagChip.svelte';
+	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { cardVariants } from '#lib/components/ui/card/index.ts';
 	import { describeValue, fieldLabel } from '#lib/describe.ts';
@@ -25,7 +26,8 @@
 	// each changed field with its value before and after (a removed tag red and struck through,
 	// an added one green), the rules it sets off, and who sees the document then: one quiet line while
 	// that stays as it was, the space and the people with who is new and who no longer sees it
-	// when it changes.
+	// when it changes. Where the rules file it out of the person's reach, the API shows neither its
+	// values nor its space: the changed fields stand by name, under a warning that says so.
 	let { before, preview, lookup }: { before: Document; preview: Preview; lookup: Lookup | null } =
 		$props();
 
@@ -63,11 +65,12 @@
 		};
 
 	// Each changed field but the space: that one is said with who sees it.
-	const rows = $derived(
-		preview.changed
-			.filter((key) => !isCheckField(key, 'space'))
-			.map((key): DetailRow => [fieldLabel(key, lookup), fieldChange, key])
-	);
+	const changed = $derived(preview.changed.filter((key) => !isCheckField(key, 'space')));
+	const rows = $derived.by((): DetailRow[] => {
+		if (after) return changed.map((key) => [fieldLabel(key, lookup), fieldChange, key]);
+		if (changed.length === 0) return [];
+		return [[m.dryrun_changed(), formatList(changed.map((key) => fieldLabel(key, lookup)))]];
+	});
 
 	// Who sees it before (the members of its space now) and after, each in the lane the document
 	// is in then: the active editors, and the readers once it is green; a deactivated member sees
@@ -167,6 +170,11 @@
 {/snippet}
 
 <div class="flex flex-col gap-4">
+	{#if !after}
+		<Alert.Root variant="warning">
+			<Alert.Description>{m.dryrun_out_of_reach()}</Alert.Description>
+		</Alert.Root>
+	{/if}
 	{#if rows.length > 0}
 		<DetailList {rows} />
 	{/if}

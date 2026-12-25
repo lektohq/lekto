@@ -908,6 +908,8 @@
 	"dryrun_space_label": "Space",
 	"dryrun_people": "Personen",
 	"dryrun_visible": "Wer es danach sieht",
+	"dryrun_changed": "Geändert",
+	"dryrun_out_of_reach": "Die Regeln legen das Dokument dorthin ab, wo Du es nicht mehr siehst.",
 	"move_title": "Verschieben",
 	"move_hint": "Wähle den Space, in den das Dokument kommt. Übergibst Du es einem anderen Nutzer, liegt es danach in dessen persönlichem Space und steht in dessen Posteingang.",
 	"move_hand_over": "Übergeben an {name}",
