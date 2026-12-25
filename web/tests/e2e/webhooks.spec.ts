@@ -19,8 +19,9 @@ test('a webhook is created, tested, changed and deleted', async ({ page, admin }
 
 	// Created on its own page, with a header of its own; the secret is shown once.
 	await page.goto('/ui/webhooks');
-	// The header's link; an empty list leads to the new one too.
-	await page.getByRole('link', { name: 'New webhook' }).first().click();
+	// By the menu in the head, which stands over an empty list and over a full one.
+	await page.getByRole('button', { name: 'New webhook', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'Create empty' }).click();
 	await page.waitForURL('**/ui/webhooks/new');
 	await expect(page.getByRole('heading', { name: 'New webhook', level: 1 })).toBeVisible();
 	// "Create" stays enabled: sent incomplete, it creates nothing and marks what is missing
@@ -71,7 +72,7 @@ test('a webhook is created, tested, changed and deleted', async ({ page, admin }
 	await expect(sent.getByRole('cell', { name: 'Gave up' })).toBeVisible();
 	await expect(sent.locator('xpath=following-sibling::tr[1]')).toHaveText(/cannot connect/);
 
-	// Changed on the edit page: the stored header keeps its value, signing stops, a new name.
+	// Changed on the edit page: the stored header stays, signing stops, a new name.
 	await page.getByRole('link', { name: 'Edit' }).click();
 	await page.waitForURL(`${url}/edit`);
 	await expect(page.getByRole('heading', { name: `Edit ${NAME}`, level: 1 })).toBeVisible();
@@ -82,6 +83,7 @@ test('a webhook is created, tested, changed and deleted', async ({ page, admin }
 	await page.waitForURL(url);
 	await expect(page.getByRole('heading', { name: `${NAME} v2`, level: 1 })).toBeVisible();
 	await expect(page.getByText('Unsigned')).toBeVisible();
+	expect((await admin.call('get', `/webhooks/${made}`)).headers).toEqual(['Authorization']);
 
 	// Opened from the list, a screen reader hears its name, though that is loaded only then.
 	await page.goto('/ui/webhooks');

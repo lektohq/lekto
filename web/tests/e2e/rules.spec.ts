@@ -1,7 +1,7 @@
 // The rule builder against a real API: a nested rule is built, checked before saving, saved
 // switched off, dry-run on an existing document, switched on and applied (the link keeps the
-// application), changed and left paused, read in an earlier version, opened and saved again
-// unchanged (no new version), and deleted.
+// application), changed and left paused, switched on by its switch, read in an earlier version,
+// opened and saved again unchanged (no new version), and deleted.
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-e2e.md`.
 import { expect, type Locator, type Page } from '@playwright/test';
@@ -67,8 +67,9 @@ test('a rule is built, dry-run, applied, changed and deleted', async ({ page, ad
 	await signIn(page);
 
 	await page.goto('/ui/rules');
-	// The one in the head: without rules the empty list offers a second one.
-	await page.getByRole('link', { name: 'New rule' }).first().click();
+	// By the menu in the head, which stands over an empty list and over a full one.
+	await page.getByRole('button', { name: 'New rule', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'Create empty' }).click();
 	await expect(page.getByRole('heading', { name: 'New rule', level: 1 })).toBeVisible();
 
 	// Checked before saving: no name, no value, no action.
@@ -156,6 +157,10 @@ test('a rule is built, dry-run, applied, changed and deleted', async ({ page, ad
 	await expect(page.getByText(`Tag ${created.tag} was not found.`)).toBeVisible();
 	await expect(page.getByRole('switch', { name: `Activate ${NAME} v2` })).not.toBeChecked();
 	await page.unroute('**/api/v1/rules/*');
+	// Taken, it switches the rule on.
+	await page.getByRole('switch', { name: `Activate ${NAME} v2` }).click();
+	await expect(page.getByRole('switch', { name: `Pause ${NAME} v2` })).toBeChecked();
+	expect((await admin.call('get', `/rules/${created.rule}`)).enabled).toBe(true);
 
 	// Version 1 reads as it was.
 	await page.getByRole('link', { name: 'Version 1' }).click();

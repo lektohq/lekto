@@ -88,6 +88,10 @@ test('the shortcuts lead through the areas, the documents and the dialogs', asyn
 	await expect(page).toHaveURL(new RegExp(`/ui/documents/${second}`));
 	await expect(page.getByRole('link', { name: 'Previous document' })).toBeVisible();
 	await expect(firstPage).toBeVisible();
+	// K back to the first.
+	await page.keyboard.press('k');
+	await expect(page).toHaveURL(new RegExp(`/ui/documents/${first}`));
+	await expect(firstPage).toBeVisible();
 	await page.unrouteAll();
 	await page.keyboard.press('Escape');
 	await expect(page).toHaveURL(/\/ui\/documents(\?.*)?$/);
