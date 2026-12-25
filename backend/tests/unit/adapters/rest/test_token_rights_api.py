@@ -162,6 +162,22 @@ async def test_every_count_of_all_users_takes_the_counting_right(api: Api) -> No
         assert answer.status_code == 200, (path, answer.text)
 
 
+async def test_counting_every_user_names_no_document(api: Api) -> None:
+    """Which documents every user has, and in whose inbox one stands, needs
+    `admin:documents_all`, not `admin:count_all`."""
+    admin, owner = await api.admin(), await api.user()
+    document = await upload(api, auth(owner), content=unique_pdf("the order of every user"))
+    every = {"all_users": "true"}
+    counter = await api.token(admin, "documents:read", "admin:count_all")
+    reader = await api.token(admin, "documents:read", "admin:documents_all")
+    for path in ("/documents/order", "/inbox/order"):
+        refused = await api.client.get(f"{PREFIX}{path}", params=every, headers=counter)
+        assert refused.status_code == 403, path
+        assert refused.json()["reason"]["params"] == {"right": "admin:documents_all"}
+        told = await api.client.get(f"{PREFIX}{path}", params=every, headers=reader)
+        assert document in told.text, path
+
+
 async def test_a_counting_token_reads_no_value_of_a_document(api: Api) -> None:
     admin, owner = await api.admin(), await api.user()
     total = await post(api, "/fields", {"name": "Salary", "data_type": "amount"}, auth(admin))
@@ -173,8 +189,9 @@ async def test_a_counting_token_reads_no_value_of_a_document(api: Api) -> None:
     )
     assert response.status_code == 200, response.text
     counter = await api.token(owner, "documents:count")
-    # The numbers of the reach only: not a document, its facets, nor the value of one.
-    for path in (f"/documents/{document}", "/documents/facets"):
+    # The numbers of the reach only: not a document, which there are, its facets, nor the value
+    # of one.
+    for path in (f"/documents/{document}", "/documents/order", "/inbox/order", "/documents/facets"):
         assert (await api.client.get(f"{PREFIX}{path}", headers=counter)).status_code == 403
     summed = await api.client.get(
         f"{PREFIX}/documents/sums",

@@ -31,7 +31,7 @@
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
-	import { documentApi, tabHref, type Neighbours } from '#lib/document-view.ts';
+	import { documentApi, tabHref } from '#lib/document-view.ts';
 	import { reportError } from '#lib/errors.ts';
 	import { documentsLink } from '#lib/filters.ts';
 	import { hideDocument, showDocument } from '#lib/hiding.ts';
@@ -62,6 +62,7 @@
 	import HiddenBanner from '#lib/components/document/HiddenBanner.svelte';
 	import DocumentResubmitDialog from '#lib/components/document/DocumentResubmitDialog.svelte';
 	import { heldForTrash, trashDocument } from '#lib/trash.ts';
+	import type { Neighbours } from '#lib/step-places.svelte.ts';
 	import { stillHere } from '#lib/still-here.ts';
 	import { unsaved } from '#lib/unsaved.svelte.ts';
 	import PageEditor from '#lib/components/document/PageEditorOnDemand.svelte';

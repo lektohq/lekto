@@ -2532,7 +2532,7 @@ class UnitOfWorkContract:
         self, uow_factory: UnitOfWorkFactory, subtests: pytest.Subtests
     ) -> None:
         """Each row of `document_queries`: as a list in pages of two, over every document as over
-        those the owner reads, counted, and asked of given documents."""
+        those the owner reads, its order alone, counted, and asked of given documents."""
         await store_library(uow_factory)
         owner = document_queries.OWNER
         async with uow_factory() as uow:
@@ -2556,6 +2556,8 @@ class UnitOfWorkContract:
                     ids = list(IDS.values())
                     for user in (owner, None):
                         assert await uow.documents.count(row.filter, user) == len(found)
+                        in_order = await uow.documents.ids(row.filter, user, order=order, limit=9)
+                        assert names(in_order) == found
                         matching = await uow.documents.matching_ids(row.filter, user, ids)
                         assert matching == {IDS[name] for name in found}
 
@@ -2577,6 +2579,12 @@ class UnitOfWorkContract:
             assert [
                 d.id for d in await uow.documents.query(DocumentFilter(), limit=2, offset=1)
             ] == [d.id for d in everything[1:3]]
+
+            # The order alone, as far as asked, of what the user may read.
+            assert await uow.documents.ids(DocumentFilter(), owner.id, limit=3) == [
+                d.id for d in everything[:3]
+            ]
+            assert await uow.documents.ids(DocumentFilter(), UserId(new_id()), limit=9) == []
 
             # Pages of two, following the last id.
             pages: list[DocumentId] = []

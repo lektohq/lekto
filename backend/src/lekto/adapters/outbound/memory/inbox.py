@@ -78,6 +78,19 @@ class MemoryInboxRepository(InboxRepository):
                 break
         return entries
 
+    async def order(
+        self, viewer: UserId, *, editor: UserId | None, limit: int
+    ) -> list[tuple[DocumentId, InboxGroup]]:
+        marks = self._marks()
+        found = [
+            (document.id, groups(document, tab)[0])
+            for document in self._documents(editor)
+            if (tab := open_tab(document, _at(marks.get((viewer, document.id))))) is not None
+        ]
+        found.sort(key=lambda place: place[0], reverse=True)  # newest first within a group
+        found.sort(key=lambda place: place[1].rank)
+        return found[:limit]
+
     async def entry(self, viewer: UserId, document: DocumentId) -> InboxEntry | None:
         self._uow._check_open()  # before a document that is not there says None
         row = self._uow._row(DOCUMENTS, document)

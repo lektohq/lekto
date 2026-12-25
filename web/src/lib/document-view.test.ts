@@ -4,15 +4,9 @@ import {
 	keepsForm,
 	fieldEvidence,
 	byPage,
-	dropPlace,
-	keepPlace,
-	keepPlaces,
 	laterReveals,
 	REVEAL_WAITS,
 	marksOf,
-	neighbours,
-	nextDecision,
-	type InboxPlace,
 	pageHref,
 	pageOf,
 	placesApply,
@@ -25,7 +19,6 @@ import {
 	viewHref,
 	viewOf
 } from './document-view.ts';
-import { documentHref } from '#lib/addresses.ts';
 import { reviewOf, openNode, openCheck, nodeReviewOf, checkOf } from '#lib/testing/documents.ts';
 
 const place = { page: 2, boxes: [{ x: 0.1, y: 0.5, width: 0.2, height: 0.02 }] };
@@ -194,71 +187,6 @@ describe('marksOf', () => {
 	});
 });
 
-describe('neighbours', () => {
-	it('names the documents before and after', () => {
-		expect(neighbours(['a', 'b', 'c'], 'b')).toEqual({
-			position: 2,
-			total: 3,
-			previous: 'a',
-			next: 'c'
-		});
-		expect(neighbours(['a', 'b'], 'a')).toEqual({
-			position: 1,
-			total: 2,
-			previous: null,
-			next: 'b'
-		});
-		// Not among them: no neighbours, back to the inbox after confirming.
-		expect(neighbours(['a', 'b'], 'x')).toEqual({
-			position: null,
-			total: 2,
-			previous: null,
-			next: null
-		});
-		expect(documentHref('a', 'inbox')).toBe('/ui/documents/a?from=inbox');
-	});
-});
-
-describe('the place in the inbox', () => {
-	const at = (id: string, tab: InboxPlace['tab'] = 'new'): InboxPlace => ({ id, tab });
-
-	it('keeps the open document where it stood once it left the inbox', () => {
-		const before = [at('a'), at('b'), at('c'), at('d')];
-		expect(keepPlace(before, [at('a'), at('c'), at('d')], 'b')).toEqual(before);
-		// The ones before it left too: first.
-		expect(keepPlace(before, [at('d')], 'c').map((place) => place.id)).toEqual(['c', 'd']);
-		expect(keepPlace(before, [at('c')], 'a').map((place) => place.id)).toEqual(['a', 'c']);
-	});
-
-	it('takes the inbox as it is otherwise', () => {
-		expect(keepPlace([], [at('a')], 'x')).toEqual([at('a')]);
-		expect(keepPlace([at('x')], [at('a'), at('x', 'review')], 'x')).toEqual([
-			at('a'),
-			at('x', 'review')
-		]);
-		// Another document left: gone.
-		expect(keepPlace([at('a'), at('b')], [at('b')], 'b')).toEqual([at('b')]);
-	});
-
-	it('offers next the document that waits for a decision, never a new one or one in processing', () => {
-		const places = [
-			at('r1', 'intervene'),
-			at('me', 'review'),
-			at('n1', 'new'),
-			at('p1', 'processing'),
-			at('y1', 'review'),
-			at('r2', 'intervene')
-		];
-		expect(nextDecision(places, 'me')).toBe('y1');
-		// From the last one on, the first before it.
-		expect(nextDecision(places, 'r2')).toBe('r1');
-		expect(nextDecision([at('me', 'review'), at('n1'), at('p1', 'processing')], 'me')).toBeNull();
-		expect(nextDecision([], 'me')).toBeNull();
-		// Not (or no longer) in the inbox: the first that waits.
-		expect(nextDecision([at('n1'), at('y1', 'review')], 'gone')).toBe('y1');
-	});
-});
-
 describe('places by page', () => {
 	it('makes one place per page with every box on it, in page order', () => {
 		const box = (y: number) => ({ x: 0.1, y, width: 0.2, height: 0.02 });
@@ -324,31 +252,5 @@ describe('laterReveals', () => {
 		reveals.drop();
 		vi.advanceTimersByTime(2000);
 		expect(seen).toEqual([]);
-	});
-});
-
-describe('the places one steps through', () => {
-	const ids = (places: { id: string }[] | null) => places?.map((place) => place.id);
-	const of = (...names: string[]) => names.map((id) => ({ id }));
-
-	it('keeps every place that left where it stood, in the order read anew', () => {
-		const all = () => true;
-		expect(ids(keepPlaces(of('a', 'b', 'c'), of('b', 'c'), all))).toEqual(['a', 'b', 'c']);
-		expect(ids(keepPlaces(of('a', 'b', 'c'), of('c', 'b'), all))).toEqual(['a', 'c', 'b']);
-		// Two that left one after the other stay in their order.
-		expect(ids(keepPlaces(of('a', 'b', 'c', 'd'), of('d'), all))).toEqual(['a', 'b', 'c', 'd']);
-		expect(ids(keepPlaces(of('a', 'b'), of('x', 'b'), all))).toEqual(['a', 'x', 'b']);
-	});
-
-	it('keeps only what it is told to', () => {
-		expect(ids(keepPlaces(of('a', 'b', 'c'), of('c'), (place) => place.id !== 'a'))).toEqual([
-			'b',
-			'c'
-		]);
-	});
-
-	it('drops a place that is gone', () => {
-		expect(ids(dropPlace(of('a', 'b'), 'a'))).toEqual(['b']);
-		expect(dropPlace(null, 'a')).toBeNull();
 	});
 });

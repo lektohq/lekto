@@ -447,6 +447,9 @@ members of the space it left keep their state, moving is no seeing.
 - **Summary** (`GET /inbox/summary`): the count of each tab, everything open together (what the
   badge counts), and the worst lane among the open documents, red before yellow before green;
   null with nothing open but documents in processing.
+- **Order** (`GET /inbox/order`): what stands open as ids with their tabs, each document once where
+  the list has it first, the first 1,000 and how many there are: the web UI steps from one to the
+  next by it. No document is read for it; `GET /documents/order` tells the same of a list.
 - Lists and search mark what stands open in the caller's inbox (`in_inbox`), with one query
   for the seen marks of a page.
 - Seen sends no event: the web UI refreshes after its own action;

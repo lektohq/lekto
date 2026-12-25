@@ -96,6 +96,7 @@ ENDPOINTS: dict[str, str | Excluded] = {
     # documents
     "POST /documents": Excluded.UPLOAD,
     "GET /documents": "documents_list",
+    "GET /documents/order": "documents_list",
     "GET /documents/count": "documents_list",
     "GET /documents/facets": "documents_list",
     "GET /documents/sums": "documents_list",
@@ -158,6 +159,7 @@ ENDPOINTS: dict[str, str | Excluded] = {
     "GET /expected": "expected_list",
     # inbox
     "GET /inbox": "inbox_list",
+    "GET /inbox/order": "inbox_list",
     "GET /inbox/summary": "inbox_list",
     "POST /inbox/seen": WEB_UI,
     # identifiers

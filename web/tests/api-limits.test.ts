@@ -8,7 +8,6 @@ import { describe, expect, it } from 'vitest';
 import openapi from '../openapi.json';
 import { DUE_SOON_DAYS } from '#lib/card-fields.ts';
 import { CODE_MAX } from '#lib/components/CodeDialog.svelte';
-import { INBOX_PAGE_MAX } from '#lib/document-view.ts';
 import { HOLDER_CASES_MAX } from '#lib/holder-cases.ts';
 import { IDENTIFIER_VALUE_MAX } from '#lib/identifiers.ts';
 import { LENS_LIMITS } from '#lib/lenses.ts';
@@ -18,7 +17,7 @@ import { FOLDER_VALUE_MAX } from '#lib/folder-rules.ts';
 import { MAIL_VALUE_MAX, MAX_STEPS } from '#lib/mail-rules.ts';
 import { KEYWORD_MAX, MAIL_TEXT_MAX } from '#lib/mail-traits.ts';
 import { MAX_DOCUMENTS, MAX_HITS } from '#lib/bulk.ts';
-import { LIST_PAGE_MAX, SEARCH_PAGE_MAX } from '#lib/list-places.ts';
+import { SEARCH_PAGE_MAX } from '#lib/list-places.ts';
 import { MAX_MERGED } from '#lib/merge.ts';
 import { MAX_NOTE } from '#lib/resubmission.ts';
 import { MAX_PROPOSAL_NOTE } from '#lib/proposals.ts';
@@ -243,10 +242,6 @@ const FORMATS = new Set([
  * with where it is held to the API or why it is not an API limit. A new one needs its line in
  * `PAIRS`, or its entry (and the check) here. */
 const MAX_CONSTANTS: Record<string, string> = {
-	INBOX_PAGE_MAX: 'the inbox in pages',
-	INBOX_PLACES_MAX: 'how far previous/next looks, no limit of the API',
-	LIST_PAGE_MAX: 'the list in pages',
-	LIST_PLACES_MAX: 'how far previous/next looks, no limit of the API',
 	MAX_HITS: 'the search in pages',
 	MAX_MERGED: 'the merge',
 	MAX_SELECTED: 'the selection by id',
@@ -292,8 +287,7 @@ describe('the limits of the forms', () => {
 		expect(at('ConditionSchema.value').type).toBe('string');
 	});
 
-	it('reads lists and searches in pages as large as the API takes, as far as it looks', () => {
-		expect(LIST_PAGE_MAX).toBe(param('/api/v1/documents', 'get', 'limit').maximum);
+	it('reads a search in pages as large as the API takes, as far as it looks', () => {
 		expect(SEARCH_PAGE_MAX).toBe(param('/api/v1/documents/search', 'post', 'limit').maximum);
 		// A search by words reaches its hits up to this offset.
 		expect(MAX_HITS).toBe(param('/api/v1/documents/search', 'post', 'offset').maximum);
@@ -305,10 +299,6 @@ describe('the limits of the forms', () => {
 
 	it('selects as many documents by id as the list takes', () => {
 		expect(MAX_SELECTED).toBe(param('/api/v1/documents', 'get', 'ids').maxItems);
-	});
-
-	it('reads the inbox in pages as large as it takes', () => {
-		expect(INBOX_PAGE_MAX).toBe(param('/api/v1/inbox', 'get', 'limit').maximum);
 	});
 
 	it('types no limit into a component: each comes from its constant', () => {

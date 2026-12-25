@@ -50,6 +50,7 @@ from lekto.adapters.inbound.rest.params import (
     DocumentListSort,
     InInbox,
     Listed,
+    SortField,
     order_of,
 )
 from lekto.adapters.inbound.rest.problems import problem_responses
@@ -69,6 +70,7 @@ from lekto.adapters.inbound.rest.schemas.documents import (
     DocumentCountOut,
     DocumentDetails,
     DocumentFacetsOut,
+    DocumentOrderOut,
     DocumentOutOfReach,
     DocumentPage,
     DocumentPatch,
@@ -104,7 +106,9 @@ from lekto.adapters.inbound.rest.schemas.inbox import (
     QUESTIONS_LISTED,
     ConfirmRequest,
     InboxItemOut,
+    InboxOrderOut,
     InboxPage,
+    InboxPlaceOut,
     InboxSeenOut,
     InboxSummaryOut,
     ReviewOut,
@@ -443,9 +447,7 @@ async def list_documents(
     context: Context,
     filter: Listed,
     sort: DocumentListSort = DocumentListSort.CREATED_DESC,  # type: ignore[attr-defined]
-    sort_field_id: Annotated[
-        UUID | None, Query(description="The field to sort by with `sort=field` or `-field`.")
-    ] = None,
+    sort_field_id: SortField = None,
     limit: Annotated[int, Query(ge=1, le=PAGE_LIMIT)] = PAGE_SIZE,
     cursor: Cursor = None,
     offset: Annotated[
@@ -474,6 +476,36 @@ async def list_documents(
         items=await each_detailed(context, views, ListedDocument.listed),
         next_cursor=next_cursor,
     )
+
+
+@router.get(
+    "/order",
+    summary="The order of a list of documents",
+    description=(
+        "The ids of the documents `GET /documents` lists for the same parameters, in its order: "
+        "to step from one to the next without reading them. Admins get every user's with "
+        "`all_users` (others: 403)."
+    ),
+    response_model=DocumentOrderOut,
+    responses=problem_responses(401, 403, 422),
+)
+async def documents_order(
+    user: CurrentUser,
+    context: Context,
+    filter: Listed,
+    sort: DocumentListSort = DocumentListSort.CREATED_DESC,  # type: ignore[attr-defined]
+    sort_field_id: SortField = None,
+    all_users: AllDocuments = False,
+    in_inbox: InInbox = None,
+) -> DocumentOrderOut:
+    found = await context.services.documents.order(
+        user,
+        filter,
+        order=order_of(sort, maybe(FieldId, sort_field_id)),
+        all_users=all_users,
+        in_inbox=in_inbox,
+    )
+    return DocumentOrderOut(ids=list(found.ids), total=found.total)
 
 
 @router.get(
@@ -1409,6 +1441,26 @@ async def list_inbox(
     next_cursor = None if last is None else encode_inbox_cursor(last.document.id, last.group)
     return InboxPage(
         items=await each_detailed(context, items, InboxItemOut.of), next_cursor=next_cursor
+    )
+
+
+@inbox.get(
+    "/order",
+    summary="The order of the caller's inbox",
+    description=(
+        "What stands open in the caller's inbox, each document once, in the order in which "
+        "`GET /inbox` lists it first: to step from one to the next without reading them. With "
+        "`all_users` (admins, others: 403) every user's inbox."
+    ),
+    response_model=InboxOrderOut,
+    responses=problem_responses(401, 403, 422),
+)
+async def inbox_order(
+    user: CurrentUser, context: Context, all_users: AllInboxes = False
+) -> InboxOrderOut:
+    found = await context.services.inbox.order(user, all_users=all_users)
+    return InboxOrderOut(
+        places=[InboxPlaceOut(id=id, tab=tab) for id, tab in found.places], total=found.total
     )
 
 

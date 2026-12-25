@@ -500,6 +500,8 @@ async def test_the_inbox_is_the_editors_and_all_of_them_for_admins(api: Api) -> 
         response = await api.client.get(f"{PREFIX}/inbox", headers=scene.headers[actor])
         assert response.status_code == 200, response.text
         assert ids_of(response) == expected, actor
+        order = await api.client.get(f"{PREFIX}/inbox/order", headers=scene.headers[actor])
+        assert [place["id"] for place in order.json()["places"]] == expected, actor
         summary = await api.client.get(f"{PREFIX}/inbox/summary", headers=scene.headers[actor])
         assert summary.json()["open"] == len(expected), actor
     every = await api.client.get(
@@ -536,6 +538,7 @@ ALL_USERS: Mapping[tuple[str, str], Mapping[str, Any]] = MappingProxyType(
         ("GET", "/spaces"): {},
         ("GET", "/rules"): {},
         ("GET", "/documents"): {},
+        ("GET", "/documents/order"): {},
         ("GET", "/documents/count"): {},
         ("GET", "/documents/facets"): {},
         ("GET", "/documents/sums"): {"params": {"sum_field_id": str(UUID(int=1))}},
@@ -547,6 +550,7 @@ ALL_USERS: Mapping[tuple[str, str], Mapping[str, Any]] = MappingProxyType(
             "json": {"action": {"kind": "reprocess", "from_node": "ocr"}}
         },
         ("GET", "/inbox"): {},
+        ("GET", "/inbox/order"): {},
         ("GET", "/inbox/summary"): {},
         ("POST", "/inbox/seen"): {},
         ("GET", "/expected"): {},
@@ -586,6 +590,7 @@ async def test_all_users_is_for_admins(api: Api, method: str, path: str) -> None
 
 INBOX_LISTS = [
     (f"{PREFIX}/inbox", "GET"),
+    (f"{PREFIX}/inbox/order", "GET"),
     (f"{PREFIX}/inbox/summary", "GET"),
     (f"{PREFIX}/inbox/seen", "POST"),
 ]

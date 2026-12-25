@@ -110,6 +110,7 @@ from lekto.core.ports.object_store import ObjectStore
 from lekto.core.ports.pages import PAGE_MEDIA_TYPE
 from lekto.core.ports.repository import (
     NEWEST_FIRST,
+    ORDER_LIMIT,
     PAGE_LIMIT,
     PAGE_SIZE,
     CountBy,
@@ -223,6 +224,15 @@ class DocumentFacets:
     tags: dict[TagId, int]
     months: dict[str, int]
     undated: int
+
+
+@dataclass(frozen=True)
+class ListOrder:
+    """The ids of the documents of a list in its order: the first `ORDER_LIMIT` (`ids`), and how
+    many there are (`total`)."""
+
+    ids: tuple[DocumentId, ...]
+    total: int
 
 
 @dataclass(frozen=True)
@@ -861,6 +871,35 @@ class DocumentService:
             ListedDocument(document, access, document.id in waiting)
             for document, access in readable
         ]
+
+    async def order(
+        self,
+        actor: Actor,
+        filter: DocumentFilter,
+        *,
+        order: DocumentOrder = NEWEST_FIRST,
+        all_users: bool = False,
+        in_inbox: bool | None = None,
+    ) -> ListOrder:
+        """The order of the documents `query` lists (with its errors), to step through them. No
+        document is read."""
+        async with self._uow() as uow:
+            asked = await listing(
+                uow,
+                actor,
+                filter,
+                self.today(),
+                zone=self._zone,
+                action=Action.LIST_ALL_DOCUMENTS,
+                all_users=all_users,
+                in_inbox=in_inbox,
+            )
+            await _check_sortable(uow, order)
+            ids = await uow.documents.ids(asked.filter, asked.reach, order=order, limit=ORDER_LIMIT)
+            total = len(ids)
+            if total == ORDER_LIMIT:
+                total = await uow.documents.count(asked.filter, asked.reach)
+        return ListOrder(tuple(ids), total)
 
     async def aggregate(
         self,

@@ -192,6 +192,11 @@ class InboxGroup(StrEnum):
         """Its place in the order of the groups, from 0."""
         return _RANKS[self]
 
+    @property
+    def tab(self) -> InboxTab:
+        """The open tab its documents stand under: review for every question."""
+        return _TABS.get(self, InboxTab.REVIEW)
+
 
 _RANKS = {group: rank for rank, group in enumerate(InboxGroup)}
 
@@ -201,6 +206,8 @@ _BY_TAB = {
     InboxTab.NEW: InboxGroup.NEW,
 }
 """The group of each open tab that is one group; under review stand the questions."""
+
+_TABS = {group: tab for tab, group in _BY_TAB.items()}
 
 QUESTIONS = tuple(group for group in InboxGroup if group not in _BY_TAB.values())
 """The groups of a document under review: its questions, in their order."""

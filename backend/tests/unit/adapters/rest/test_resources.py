@@ -289,8 +289,9 @@ async def test_listing_sorts_by_date_title_and_field_and_filters_by_field(api: A
         {"field_id": str(new_id()), "field_to": "2026-01-01"},
         {"field_id": due["id"], "field_from": "2026-02-01", "field_to": "2026-01-01"},
     ):
-        bad = await api.client.get(f"{PREFIX}/documents", params=bad_params, headers=auth(owner))
-        assert bad.status_code == 422, bad_params
+        for path in ("/documents", "/documents/order"):
+            bad = await api.client.get(f"{PREFIX}{path}", params=bad_params, headers=auth(owner))
+            assert bad.status_code == 422, (path, bad_params)
     # The search takes the same filter: a field without dates is a 422 there too.
     not_dated = await api.client.post(
         f"{PREFIX}/documents/search",

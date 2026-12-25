@@ -266,8 +266,8 @@ def listed_filter(
             description=(
                 "Documents by id: the whole id, or its end of at least 8 characters (a short "
                 "id, as MCP names documents; an end several documents share finds each). "
-                "Several: any of them. The list, its count, its facets and an action on many "
-                "take it; the search does not."
+                "Several: any of them. The list, its order, its count, its facets and an action "
+                "on many take it; the search does not."
             ),
         ),
     ] = None,
@@ -294,8 +294,8 @@ InInbox = Annotated[
             "not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in "
             "processing, to review, to intervene, or new and not seen by the caller since; in "
             "the spaces the caller edits, with `all_users` in every user's inbox (with the "
-            "caller's own seen). The list, its count, its sums, its facets, the search, the "
-            "stream and an action on many take it."
+            "caller's own seen). The list, its order, its count, its sums, its facets, the "
+            "search, the stream and an action on many take it."
         )
     ),
 ]
@@ -346,6 +346,10 @@ DocumentSort.__doc__ = (
 )
 # Both are a lens's sorts (`LensSort`) without `relevance`, the search's without `field` too:
 # a key the lenses gain reaches the list and the search.
+
+SortField = Annotated[
+    UUID | None, Query(description="The field to sort by with `sort=field` or `-field`.")
+]
 
 
 def order_of(sort: str, field: FieldId | None = None) -> DocumentOrder:

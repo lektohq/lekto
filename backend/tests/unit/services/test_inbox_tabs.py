@@ -76,6 +76,26 @@ async def test_a_document_green_by_itself_is_new_until_its_owner_sees_it(world: 
     assert tabs(await world.inbox.items(Actor(owner.id))) == [("a", InboxTab.NEW)]
 
 
+async def test_the_order_of_a_long_inbox_ends_and_says_how_many_there_are(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The first `ORDER_LIMIT` of what is open; seen ones are none of it."""
+    owner = await world.user()
+    yellow = await world.arrive(owner, pipeline=world.pipeline({Node.JUDGE: Returns(UNCERTAIN)}))
+    seen, older, newer = [(await world.arrive(owner)).id for _ in range(3)]
+    world.clock.advance(MINUTE)
+    await world.inbox.mark_seen(Actor(owner.id), seen)
+    everything = (
+        (yellow.id, InboxTab.REVIEW),
+        (newer, InboxTab.NEW),
+        (older, InboxTab.NEW),
+    )
+    for limit in (2, 3, 4):
+        monkeypatch.setattr("lekto.core.services.inbox.ORDER_LIMIT", limit)
+        order = await world.inbox.order(Actor(owner.id))
+        assert (order.places, order.total) == (everything[:limit], 3), limit
+
+
 async def test_seen_changes_nothing_but_the_inbox(world: World) -> None:
     owner = await world.user()
     document = await world.arrive(owner)

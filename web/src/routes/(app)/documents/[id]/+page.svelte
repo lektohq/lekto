@@ -33,15 +33,7 @@
 	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import {
-		INBOX_PAGE_MAX,
-		INBOX_PLACES_MAX,
-		dropPlace,
-		keepPlace,
-		keepPlaces,
 		laterReveals,
-		neighbours,
-		nextDecision,
-		type InboxPlace,
 		LEFT,
 		type Left,
 		pageHref,
@@ -62,8 +54,7 @@
 	} from '#lib/document-view.ts';
 	import { describeLoad, reportError } from '#lib/errors.ts';
 	import { coalesced } from '#lib/coalesce.ts';
-	import { events, NODE_EVENTS, type DocumentEvent } from '#lib/events.svelte.ts';
-	import { firstEntries } from '#lib/inbox-groups.ts';
+	import { events, NODE_EVENTS } from '#lib/events.svelte.ts';
 	import { inbox as inboxSummary } from '#lib/inbox.svelte.ts';
 	import { PageLookup } from '#lib/lookup.svelte.ts';
 	import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
@@ -77,6 +68,7 @@
 	import { hasText, pipeline, type GraphNode } from '#lib/pipeline.ts';
 	import { phone } from '#lib/phone.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
+	import { nextDecision, StepPlaces, type InboxPlace } from '#lib/step-places.svelte.ts';
 	import {
 		factCounts,
 		spanMarks,
@@ -119,17 +111,11 @@
 	let facts = $state<Facts | null>(null);
 	// A code shown on its page from the content (`Auf der Seite zeigen`).
 	let codeMarks = $state<Mark[]>([]);
-	// The open documents of the inbox, in its order, opened from there.
-	let inboxPlaces = $state<InboxPlace[] | null>(null);
+	// What stands open in the inbox and the documents of the list, in their order: each read when
+	// the document was opened from there.
+	const inboxPlaces = new StepPlaces<InboxPlace>(() => id);
 	let inboxReady: Promise<void> = Promise.resolve();
-	// The documents of the list, in its order, opened from there; and the reach they were read
-	// in (an admin's switch makes it another list).
-	let listPlaces = $state<{ id: string }[] | null>(null);
-	let listReach: boolean | null = null;
-	// Documents of the list found gone when opened (out of reach, no event said so): left out
-	// once one steps on from them.
-	// eslint-disable-next-line svelte/prefer-svelte-reactivity
-	const gone = new Set<string>();
+	const listPlaces = new StepPlaces<{ id: string }>(() => id, { keepsEvery: true });
 	let problem = $state<unknown>(null);
 	// Each pane on the right marks what it holds in the one on the left: the form its fields'
 	// quotes, on the pages (`marks`) and in the text (`fieldQuotes`); the facts where they
@@ -156,31 +142,17 @@
 	const editable = $derived(document !== null && canChange(document, user));
 	const logReader = $derived(document !== null && canEdit(document, user));
 	const archive = $derived(document ? hasArchive(document) : false);
-	const inbox = $derived(
-		origin === 'inbox' && inboxPlaces
-			? neighbours(
-					inboxPlaces.map((place) => place.id),
-					id
-				)
-			: null
-	);
-	const listed = $derived(
-		origin === 'list' && listPlaces
-			? neighbours(
-					listPlaces.map((place) => place.id),
-					id
-				)
-			: null
-	);
+	const inbox = $derived(origin === 'inbox' ? inboxPlaces.around : null);
+	const listed = $derived(origin === 'list' ? listPlaces.around : null);
 	// After confirming, the next document that waits for a decision; not a new one, nor one in
 	// processing.
-	const nextUp = $derived(origin === 'inbox' && inboxPlaces ? nextDecision(inboxPlaces, id) : null);
+	const nextUp = $derived(origin === 'inbox' ? nextDecision(inboxPlaces.all ?? [], id) : null);
 	// Back in the list (its way back, Esc, the back button) the focus stands on this document,
 	// or, where it left the list, on the nearest of the list after it (`ListPlace`).
 	$effect(() => {
 		if (!id) return;
 		const places = origin === 'inbox' ? inboxPlaces : origin === 'list' ? listPlaces : null;
-		returnTo.rememberDocument(id, places?.map((place) => place.id) ?? []);
+		returnTo.rememberDocument(id, places?.all?.map((place) => place.id) ?? []);
 	});
 
 	// An answer for a document the page has left behind, or one overtaken by a later request
@@ -209,7 +181,7 @@
 				api.GET('/api/v1/documents/{id}', { params: { path: { id: wanted } } })
 			);
 			const params = { params: { path: { id: wanted } } };
-			const [[reviewed, read], found] = await Promise.all([
+			const [[reviewed, read], showFacts] = await Promise.all([
 				canEdit(loaded, session.user)
 					? Promise.all([
 							unwrap(api.GET('/api/v1/documents/{id}/review', params)),
@@ -217,13 +189,13 @@
 						])
 					: ([null, null] as const),
 				// Not asked for before there is a text (in processing, or failed before it was read).
-				hasText(loaded.processing) ? loadFacts(wanted) : null
+				readFacts(() => (hasText(loaded.processing) ? loadFacts(wanted) : null))
 			]);
 			if (current()) {
 				document = loaded;
 				review = reviewed;
 				reading = read;
-				facts = found;
+				showFacts();
 				problem = null;
 				reportSeen(loaded);
 			}
@@ -237,8 +209,11 @@
 				if (document?.id === wanted && !lost) reportError(error);
 				else problem = error;
 			}
-			// Gone, though the list held it: left out once one steps on from it.
-			if (error instanceof ApiError && error.status === 404) gone.add(wanted);
+			// Gone, and no event said so.
+			if (error instanceof ApiError && error.status === 404) {
+				inboxPlaces.leave(wanted);
+				listPlaces.leave(wanted);
+			}
 		}
 	}
 
@@ -254,11 +229,25 @@
 		}
 	}
 
+	// They are read with the document and alone: an older answer replaces no newer one.
+	let factsAsked = 0;
+	let factsShown = 0;
+	/** What `ask` answers, as a function that shows it. */
+	async function readFacts(ask: () => Promise<Facts | null> | null): Promise<() => void> {
+		const asked = ++factsAsked;
+		const found = await ask();
+		return () => {
+			if (asked < factsShown) return;
+			factsShown = asked;
+			facts = found;
+		};
+	}
+
 	async function reloadFacts() {
 		const wanted = id;
 		try {
-			const found = await loadFacts(wanted);
-			if (wanted === id) facts = found;
+			const show = await readFacts(() => loadFacts(wanted));
+			if (wanted === id) show();
 		} catch (error) {
 			reportError(error);
 		}
@@ -279,53 +268,28 @@
 		reveals.soon(() => viewer?.reveal(place));
 	}
 
-	async function loadInbox() {
-		try {
-			// Page by page up to `INBOX_PLACES_MAX`.
-			const now: InboxPlace[] = [];
-			const seen = new Set<string>();
-			let cursor: string | null = null;
-			do {
-				const listed: components['schemas']['InboxPage'] = await unwrap(
-					api.GET('/api/v1/inbox', {
-						params: { query: { limit: INBOX_PAGE_MAX, cursor, all_users: scope.query } }
-					})
-				);
-				// The inbox lists a document once per open question: step through it once.
-				for (const item of firstEntries(listed.items, seen)) {
-					now.push({ id: item.document.id, tab: item.tab });
-				}
-				cursor = listed.next_cursor;
-			} while (cursor !== null && now.length < INBOX_PLACES_MAX);
-			inboxPlaces = keepPlace(inboxPlaces ?? [], now, id);
-		} catch (error) {
-			reportError(error);
-		}
+	function readInbox() {
+		const all_users = scope.query;
+		inboxReady = inboxPlaces
+			.read(scope.allUsers, () =>
+				unwrap(api.GET('/api/v1/inbox/order', { params: { query: { all_users } } }))
+			)
+			.catch(reportError);
 	}
 
-	async function loadList() {
+	function readList() {
 		const source = returnTo.list;
 		if (!source) return;
 		const reach = scope.allUsers;
-		try {
-			const now = await placesOfList(source.url, source.words, reach, source.wordsOnly);
-			// Every document the list held keeps its place while one steps through it (a tag of
-			// its filter removed), but one found gone; another reach starts anew.
-			listPlaces = keepPlaces(
-				listReach === reach ? (listPlaces ?? []) : [],
-				now.map((item) => ({ id: item })),
-				(place) => place.id === id || !gone.has(place.id)
-			);
-			listReach = reach;
-		} catch (error) {
-			reportError(error);
-		}
+		void listPlaces
+			.read(reach, () => placesOfList(source.url, source.words, reach, source.wordsOnly))
+			.catch(reportError);
 	}
 
 	// Opening the view counts as seen (a read through the API does not), from anywhere: the
 	// inbox, the archive, a search, a link. Seen while the document is processed does not count;
 	// it is reported again when the open document turns green. Opened from the inbox, after the
-	// inbox is known: the document keeps its place there.
+	// inbox is known: the document keeps its place there until one steps on from it.
 	let reported: { id: string; green: boolean } | null = null;
 	function reportSeen(loaded: Document) {
 		const green = loaded.lane === 'green';
@@ -335,7 +299,9 @@
 		void inboxReady
 			.then(() => api.PUT('/api/v1/documents/{id}/seen', { params: { path: { id: loaded.id } } }))
 			.then(({ response }) => {
-				if (response.ok) void inboxSummary.refresh();
+				if (!response.ok) return;
+				if (green) inboxPlaces.leave(loaded.id);
+				void inboxSummary.refresh();
 			})
 			.catch(() => {
 				// A failure is let go; the next opening reports it again.
@@ -366,13 +332,13 @@
 		void load();
 	});
 
-	// Again on every document opened.
+	// Read when one opens a document from there, and anew in another reach and after a break in the
+	// stream; what else changes them comes with an event (below), so not on every step.
 	$effect(() => {
-		void id;
 		void events.generation;
 		void scope.allUsers;
-		if (origin === 'inbox') untrack(() => (inboxReady = loadInbox()));
-		if (origin === 'list') untrack(() => void loadList());
+		if (origin === 'inbox') untrack(readInbox);
+		if (origin === 'list') untrack(readList);
 	});
 
 	// Again after a master data dialog saved here (a contact opened from its facts): the names
@@ -399,11 +365,13 @@
 		}, reportError);
 		// A burst of events loads the document once after it.
 		const reload = coalesced(() => void load());
-		const reloadInbox = coalesced(() => void loadInbox());
-		const reloadList = coalesced(() => void loadList());
+		const rereadInbox = coalesced(readInbox);
+		const rereadList = coalesced(readList);
 		const stop = events.subscribe((event) => {
-			if (event.document_id !== id) {
-				otherDocument(event);
+			const open = event.document_id === id;
+			if (!open && (event.type === 'document.deleted' || event.type === 'document.trashed')) {
+				inboxPlaces.drop(event.document_id);
+				listPlaces.drop(event.document_id);
 				return;
 			}
 			if (event.type === 'document.deleted') {
@@ -416,31 +384,18 @@
 				void leaveDocument(origin === 'inbox');
 				return;
 			}
-			reload();
-			if (origin === 'inbox' && !NODE_EVENTS.has(event.type)) reloadInbox();
-			// Saved here, it may have left the list's filter: it keeps its place there.
-			if (origin === 'list' && !NODE_EVENTS.has(event.type)) reloadList();
+			if (open) reload();
+			if (NODE_EVENTS.has(event.type)) return;
+			// Any document may have come into the inbox or the list, or left it. A search is dear
+			// to ask again: only for the open document.
+			if (origin === 'inbox') rereadInbox();
+			if (origin === 'list' && (open || !returnTo.list?.words.trim())) rereadList();
 		});
-		/** Another document of the inbox or the list: a deleted one leaves both at once, also one
-		 * put in the trash; one of the inbox that changed may have left it, which the inbox read
-		 * anew says. */
-		function otherDocument(event: DocumentEvent) {
-			if (event.type === 'document.deleted' || event.type === 'document.trashed') {
-				inboxPlaces = dropPlace(inboxPlaces, event.document_id);
-				listPlaces = dropPlace(listPlaces, event.document_id);
-			} else if (
-				origin === 'inbox' &&
-				!NODE_EVENTS.has(event.type) &&
-				inboxPlaces?.some((place) => place.id === event.document_id)
-			) {
-				reloadInbox();
-			}
-		}
 		return () => {
 			stop();
 			reload.cancel();
-			reloadInbox.cancel();
-			reloadList.cancel();
+			rereadInbox.cancel();
+			rereadList.cancel();
 		};
 	});
 
@@ -532,9 +487,7 @@
 	}
 
 	async function confirmed(next: string | null) {
-		// It leaves the inbox's places at once, whatever the next list says.
-		const left = id;
-		inboxPlaces = dropPlace(inboxPlaces, left);
+		inboxPlaces.drop(id);
 		await goto(next ? documentHref(next, 'inbox') : PAGES.inbox);
 	}
 

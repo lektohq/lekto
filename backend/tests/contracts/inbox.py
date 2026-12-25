@@ -322,9 +322,17 @@ class InboxRepositoryContract:
             assert [entry.document.id for entry in done] == scene.ids("confirmed")
             counts = await uow.inbox.count(admin.id, editor=None, since=SINCE)
             assert counts[InboxTab.NEW] == 5
+            order = await uow.inbox.order(admin.id, editor=None, limit=50)
+            assert [id for id, group in order if group is InboxGroup.NEW] == [
+                entry.document.id for entry in new
+            ]
             # Another user's inbox is theirs: nothing of the owner's.
-            theirs = await uow.inbox.count(scene.other.id, editor=scene.other.id, since=SINCE)
-        assert theirs == {**dict.fromkeys(InboxTab, 0), InboxTab.NEW: 1}
+            other = scene.other.id
+            theirs = await uow.inbox.count(other, editor=other, since=SINCE)
+            assert theirs == {**dict.fromkeys(InboxTab, 0), InboxTab.NEW: 1}
+            assert await uow.inbox.order(other, editor=other, limit=50) == [
+                (scene.documents["other"].id, InboxGroup.NEW)
+            ]
 
     async def test_the_document_filter_holds_what_stands_open_in_an_inbox(
         self, uow_factory: UnitOfWorkFactory
@@ -530,6 +538,10 @@ class InboxRepositoryContract:
                 InboxGroup.PROCESSING: 1,
                 InboxGroup.NEW: 2,
             }
+            # Its order alone: each document once, where it stands first.
+            order = [place for place in expected if place != (asking.id, InboxGroup.DOCUMENT_TYPE)]
+            assert await uow.inbox.order(owner, editor=owner, limit=20) == order
+            assert await uow.inbox.order(owner, editor=owner, limit=3) == order[:3]
             # Not grouped (and done in any case): once each, newest first, no group.
             plain = await uow.inbox.query(owner, editor=owner, tab=None, since=SINCE, limit=20)
             assert [entry.document.id for entry in plain] == sorted(
@@ -603,6 +615,10 @@ class InboxRepositoryContract:
             groups = await uow.inbox.count_groups(owner.id, editor=owner.id)
             assert (groups[InboxGroup.REVIEW], groups[InboxGroup.OTHER]) == (4, 1)
             assert (groups[InboxGroup.INTERVENE], groups[InboxGroup.NEW]) == (1, 0)
+            assert await uow.inbox.order(owner.id, editor=owner.id, limit=9) == [
+                (red.id, InboxGroup.INTERVENE),
+                *((id, InboxGroup.REVIEW) for id in ids),
+            ]
             criterion = DocumentFilter(inbox=InboxCriterion(owner.id, everyone=False, open=True))
             found = await uow.documents.query_visible(owner.id, criterion, limit=9)
             assert {document.id for document in found} == {*ids, red.id}
@@ -807,4 +823,5 @@ class InboxRepositoryContract:
             assert await uow.inbox.count(owner.id, editor=owner.id, since=SINCE) == dict.fromkeys(
                 InboxTab, 0
             )
+            assert await uow.inbox.order(owner.id, editor=owner.id, limit=5) == []
             assert await uow.inbox.mark_all_seen(owner.id, editor=owner.id, at=NOW) == 0

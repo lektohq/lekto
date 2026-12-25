@@ -304,6 +304,19 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
     ) -> list[Document]:
         return await self._query(None, filter, order=order, after=after, limit=limit, offset=offset)
 
+    async def ids(
+        self,
+        filter: DocumentFilter,
+        user: UserId | None,
+        *,
+        order: DocumentOrder = NEWEST_FIRST,
+        limit: int,
+    ) -> list[DocumentId]:
+        statement = await self._listed(
+            select(t.documents.c.id), user, filter, order=order, limit=limit
+        )
+        return [DocumentId(id) for id in (await self._tx.read(statement)).scalars()]
+
     async def ages(
         self, filter: DocumentFilter, *, limit: int
     ) -> list[tuple[DocumentId, date | None, datetime]]:
@@ -498,7 +511,23 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
         limit: int,
         offset: int = 0,
     ) -> list[Document]:
-        documents = t.documents
+        statement = await self._listed(
+            select(t.documents), user, filter, order=order, after=after, limit=limit, offset=offset
+        )
+        return await self._entities((await self._tx.read(statement)).all())
+
+    async def _listed(
+        self,
+        statement: Select[Any],
+        user: UserId | None,
+        filter: DocumentFilter,
+        *,
+        order: DocumentOrder,
+        after: DocumentPosition | None = None,
+        limit: int,
+        offset: int = 0,
+    ) -> Select[Any]:
+        """`statement` on the documents table for the documents of a list, in its order."""
         numeric = False
         if order.key is SortKey.FIELD:
             definitions = t.field_definitions
@@ -512,12 +541,7 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
         criteria = _criteria(user, filter)
         if behind is not None:
             criteria.append(behind)
-        rows = (
-            await self._tx.read(
-                select(documents).where(*criteria).order_by(*sorting).offset(offset).limit(limit)
-            )
-        ).all()
-        return await self._entities(rows)
+        return statement.where(*criteria).order_by(*sorting).offset(offset).limit(limit)
 
     async def count_all(self) -> int:
         statement = select(func.count()).select_from(t.documents).where(_IN_USE)

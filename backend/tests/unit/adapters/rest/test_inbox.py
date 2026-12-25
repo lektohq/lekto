@@ -212,6 +212,22 @@ async def test_confirming_a_hand_over_answers_that_the_document_is_out_of_reach(
     assert received["items"][0]["tab"] == "new"
 
 
+async def test_the_order_of_the_inbox_names_each_document_once(api: Api) -> None:
+    """Where `GET /inbox` lists it first, with its tab: a yellow one with two questions too."""
+    owner = await api.user()
+    new = await upload(api, auth(owner), content=unique_pdf("new"))
+    asking, _ = await yellow(api, owner)
+    inbox = f"{PREFIX}/inbox"
+    listed = (await api.client.get(inbox, headers=auth(owner))).json()["items"]
+    assert [item["document"]["id"] for item in listed] == [asking, asking, new]
+    order = await api.client.get(f"{inbox}/order", headers=auth(owner))
+    assert order.status_code == 200, order.text
+    assert order.json() == {
+        "places": [{"id": asking, "tab": "review"}, {"id": new, "tab": "new"}],
+        "total": 2,
+    }
+
+
 async def test_the_tabs_the_summary_and_seen(api: Api) -> None:
     owner = await api.user()
     first = await upload(api, auth(owner), content=unique_pdf("first"))

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { documentsOnce, firstEntries, groupTone, sections, waitsFor } from '#lib/inbox-groups.ts';
+import { documentsOnce, groupTone, sections, waitsFor } from '#lib/inbox-groups.ts';
 import { reasonText } from '#lib/reasons.ts';
 import { inboxItem, openCheck, openNode, ruleReviewOf } from '#lib/testing/documents.ts';
 
@@ -28,12 +28,6 @@ describe('the groups of the inbox', () => {
 			['new', 1]
 		]);
 		expect(documentsOnce(items)).toEqual(['a', 'b', 'c']);
-		// Page by page, a document named on an earlier page is not named again.
-		const seen = new Set<string>();
-		const pages = [items.slice(0, 2), items.slice(2)].map((page) =>
-			firstEntries(page, seen).map((item) => item.document.id)
-		);
-		expect(pages).toEqual([['a', 'b'], ['c']]);
 	});
 
 	it('says what an entry waits for without the field its title names, by the question each check asks', () => {

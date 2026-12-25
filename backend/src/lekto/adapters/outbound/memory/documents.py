@@ -261,6 +261,17 @@ class MemoryDocumentRepository(MemoryRepository[DocumentId, Document], DocumentR
             offset=offset,
         )
 
+    async def ids(
+        self,
+        filter: DocumentFilter,
+        user: UserId | None,
+        *,
+        order: DocumentOrder = NEWEST_FIRST,
+        limit: int,
+    ) -> list[DocumentId]:
+        found = await self._matching(filter, user)
+        return [item.id for item in sorted(found, key=lambda item: _rank(item, order))[:limit]]
+
     async def ages(
         self, filter: DocumentFilter, *, limit: int
     ) -> list[tuple[DocumentId, date | None, datetime]]:

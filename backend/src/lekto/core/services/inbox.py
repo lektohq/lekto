@@ -83,6 +83,7 @@ from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.users import User
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.repository import (
+    ORDER_LIMIT,
     PAGE_LIMIT,
     PAGE_SIZE,
     DocumentFilter,
@@ -155,6 +156,15 @@ class InboxItem:
     open: tuple[OpenNode, ...]
     state: InboxState
     group: InboxGroup | None
+
+
+@dataclass(frozen=True)
+class InboxOrder:
+    """The open documents of the caller's inbox in its order, each once with the tab it stands
+    under: the first `ORDER_LIMIT` (`places`), and how many there are (`total`)."""
+
+    places: tuple[tuple[DocumentId, InboxTab], ...]
+    total: int
 
 
 @dataclass(frozen=True)
@@ -658,6 +668,22 @@ class InboxService:
                     opened[document.id] = await _open(uow, user, document)
                 items.append(InboxItem(document, access, opened[document.id], state, entry.group))
         return items
+
+    async def order(self, actor: Actor, *, all_users: bool = False) -> InboxOrder:
+        """The order of what is open in the caller's inbox (with `all_users`, admins only: in
+        every user's), as `items` lists it by group, each document where it stands first: to
+        step through it. No document is read."""
+        async with self._uow() as uow:
+            await load_lister(uow, actor, all_users, Action.SEE_ALL_INBOXES)
+            editor = None if all_users else actor.id
+            found = await uow.inbox.order(actor.id, editor=editor, limit=ORDER_LIMIT)
+            total = len(found)
+            if total == ORDER_LIMIT:
+                counts = await uow.inbox.count(
+                    actor.id, editor=editor, since=self._clock.now() - DONE_PERIOD
+                )
+                total = sum(counts[tab] for tab in OPEN_TABS)
+        return InboxOrder(tuple((id, group.tab) for id, group in found), total)
 
     async def summary(
         self, actor: Actor, *, all_users: bool = False, grouped: bool = False

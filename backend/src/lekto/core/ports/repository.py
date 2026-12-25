@@ -777,6 +777,9 @@ PAGE_SIZE = 50
 """Items of a page of a list when the caller names no size."""
 PAGE_LIMIT = 200
 """Items a page may hold at most; the services clamp to it, the REST parameters declare it."""
+ORDER_LIMIT = 1000
+"""Documents the order of a list tells at most, without the documents (`DocumentRepository.ids`,
+`InboxRepository.order`)."""
 
 
 @dataclass(frozen=True)
@@ -1002,6 +1005,18 @@ class DocumentRepository(Repository[DocumentId, Document], Protocol):
     async def count(self, filter: DocumentFilter, user: UserId | None) -> int:
         """How many documents match `filter` that the user may read (as `query_visible`;
         None: every document)."""
+        ...
+
+    async def ids(
+        self,
+        filter: DocumentFilter,
+        user: UserId | None,
+        *,
+        order: DocumentOrder = NEWEST_FIRST,
+        limit: int,
+    ) -> list[DocumentId]:
+        """The ids of the documents that match `filter` and the user may read (as `count`), in
+        `order` as `query` lists them, at most `limit`; read without the documents."""
         ...
 
     async def matching_ids(
@@ -1246,6 +1261,13 @@ class InboxRepository(Protocol):
         (`domain.inbox.groups`, a yellow one once per question, with `InboxEntry.group`), by
         group in their order, then newest first; a yellow document that names no question
         stands under other."""
+        ...
+
+    async def order(
+        self, viewer: UserId, *, editor: UserId | None, limit: int
+    ) -> list[tuple[DocumentId, InboxGroup]]:
+        """The documents under any open tab in the order `query` lists them `grouped`, each once
+        where it stands first, with that group; at most `limit`, read without the documents."""
         ...
 
     async def entry(self, viewer: UserId, document: DocumentId) -> InboxEntry | None:

@@ -1,6 +1,6 @@
 /**
- * The document view: its tabs, what the model said about each field (and where its quote
- * stands on the page), and the place of a document among those waiting in the inbox.
+ * The document view: its tabs, and what the model said about each field (and where its quote
+ * stands on the page).
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
@@ -282,92 +282,6 @@ export function marksOf(
 	});
 }
 
-export interface Neighbours {
-	/** From 1; null if the document is not (or no longer) in the list. */
-	position: number | null;
-	total: number;
-	previous: string | null;
-	next: string | null;
-}
-
-/**
- * The documents before and after `id` among `ids`, in the order of the inbox; none for a
- * document that is not among them (it left the inbox, or the list is another one).
- */
-export function neighbours(ids: readonly string[], id: string): Neighbours {
-	const index = ids.indexOf(id);
-	if (index < 0) return { position: null, total: ids.length, previous: null, next: null };
-	return {
-		position: index + 1,
-		total: ids.length,
-		previous: ids[index - 1] ?? null,
-		next: ids[index + 1] ?? null
-	};
-}
-
-/** A document of the inbox as the document view knows it: where it stands there. */
-export interface InboxPlace {
-	id: string;
-	tab: components['schemas']['InboxTab'];
-}
-
-/**
- * The places one steps through (the inbox, the document list; web/DESIGN.md, "Navigation between
- * list and detail") read anew: `now` in its order, with each place of `before` that `keeps` and
- * that `now` lacks put back after the nearest place before it that is still there (first if none
- * is). The inbox keeps only the open document (it may leave while shown: seen, confirmed), the
- * list every document it held.
- */
-export function keepPlaces<Place extends { id: string }>(
-	before: readonly Place[],
-	now: readonly Place[],
-	keeps: (place: Place) => boolean
-): Place[] {
-	const places = [...now];
-	const ids = new Set(places.map((place) => place.id));
-	for (const [index, place] of before.entries()) {
-		if (ids.has(place.id) || !keeps(place)) continue;
-		let at = 0;
-		for (let back = index - 1; back >= 0 && at === 0; back--) {
-			at = places.findIndex((item) => item.id === before[back].id) + 1;
-		}
-		places.splice(at, 0, place);
-		ids.add(place.id);
-	}
-	return places;
-}
-
-/** The inbox anew, with the open document `id` kept where it stood before (`keepPlaces`). */
-export function keepPlace<Place extends { id: string }>(
-	before: readonly Place[],
-	now: readonly Place[],
-	id: string
-): Place[] {
-	return keepPlaces(before, now, (place) => place.id === id);
-}
-
-/** The places without a document that is gone (deleted, or out of reach). */
-export function dropPlace<Place extends { id: string }>(
-	places: readonly Place[] | null,
-	id: string
-): Place[] | null {
-	return places?.filter((place) => place.id !== id) ?? null;
-}
-
-/**
- * The document to open after confirming `id`: the next one in the inbox that waits for a
- * decision (yellow or red), else the first such before it; never one in processing or a new
- * one. Null if none is left: back to the inbox.
- */
-export function nextDecision(places: readonly InboxPlace[], id: string): string | null {
-	const index = places.findIndex((place) => place.id === id);
-	const order = index < 0 ? places : [...places.slice(index + 1), ...places.slice(0, index)];
-	return (
-		order.find((place) => place.id !== id && (place.tab === 'review' || place.tab === 'intervene'))
-			?.id ?? null
-	);
-}
-
 /** The places of a quote by page: one per page, with the boxes of every place on it, in
  * page order (a name printed three times on page 9 is one chip). */
 export function byPage(places: readonly Place[]): Place[] {
@@ -379,12 +293,6 @@ export function byPage(places: readonly Place[]): Place[] {
 	}
 	return [...pages.values()].sort((a, b) => a.page - b.page);
 }
-
-/** The inbox is read in pages of the most `GET /inbox` takes (`tests/api-limits.test.ts`). */
-export const INBOX_PAGE_MAX = 200;
-/** How far previous/next looks into the inbox; a document further back is opened from the
- * inbox's own list. */
-export const INBOX_PLACES_MAX = 1000;
 
 /** How long the viewer may take to lay out its pages once shown: a place is revealed again
  * after each of these waits, in milliseconds. */

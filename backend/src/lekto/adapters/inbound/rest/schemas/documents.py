@@ -57,6 +57,7 @@ from lekto.core.domain.reading import DocumentReading, VisionAdvice
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.trash import Trash, TrashReason
+from lekto.core.ports.repository import ORDER_LIMIT
 from lekto.core.services.classification.prompts import FACTS_SCHEMA
 from lekto.core.services.documents import DocumentFacets
 from lekto.core.services.documents import ListedDocument as Listed
@@ -501,6 +502,13 @@ class YearCount(BaseModel):
 
 
 class DocumentCountOut(BaseModel):
+    total: int = Field(description="Documents that match the filter.")
+
+
+class DocumentOrderOut(BaseModel):
+    ids: list[UUID] = Field(
+        description=f"The documents in the order of the list, the first {ORDER_LIMIT}."
+    )
     total: int = Field(description="Documents that match the filter.")
 
 

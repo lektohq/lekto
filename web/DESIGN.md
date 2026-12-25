@@ -1842,8 +1842,12 @@ with words of their own: the row, the head of the page (`ChannelHead`), the stat
   leaves at once (its event, without reading the list anew); one found gone when opened shows
   the stepper still and is left out once one steps on. In the inbox only the open document keeps
   its place: another that leaves the inbox (confirmed, filed, moved, deleted, by anyone) leaves
-  the stepper at once, the inbox read anew on its event (`keepPlaces`, `dropPlace` in
-  `lib/document-view.ts`, `DocumentPlace`). Saving
+  the stepper at once, a new one once one steps on from it (opening it was seeing it).
+  Both are read once, as ids alone (`GET /documents/order`, `GET /inbox/order`), and kept while
+  one steps on: nothing is read for a step. Events read them anew, a search only those of the
+  open document. One steps through the first 1,000, and the number says how many there are
+  ("Dokument 4 von 5.000"); of a search through the first 200 hits, which are its number
+  (`StepPlaces` in `lib/step-places.svelte.ts`, `DocumentPlace`). Saving
   stays on the document. Without the list in this tab (after a reload) it shows neither. Only
   the document list; other lists open the Beam, which pages through them itself. The row of the
   way back and the stepper never breaks: the way back is cut where it is too

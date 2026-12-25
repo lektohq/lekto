@@ -8,12 +8,13 @@ import type { components } from '#lib/api/schema.ts';
 import { signIn } from '#lib/testing/session.ts';
 import type { Facts } from '#lib/facts.ts';
 import { events } from '#lib/events.svelte.ts';
+import { formatNumber } from '#lib/i18n.ts';
+import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 import {
 	documentOf,
-	inboxItem,
 	listedOf,
 	OWNER,
 	summaryOf,
@@ -38,9 +39,10 @@ import {
 } from '#lib/testing/api.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { returnTo } from '#lib/return-to.svelte.ts';
+import type { InboxPlace } from '#lib/step-places.svelte.ts';
 import Page from './+page.svelte';
 import { streamEvents } from '#lib/testing/events.ts';
-import { elapse, fakeTime } from '#lib/testing/time.ts';
+import { elapse, fakeTime, settled } from '#lib/testing/time.ts';
 
 type Document = components['schemas']['DocumentDetails'];
 
@@ -130,6 +132,18 @@ function waiting() {
 
 const seen = (api: ReturnType<typeof fakeApi>) =>
 	calls(api).filter((call) => call === 'PUT /api/v1/documents/doc-1/seen');
+
+/** What `GET /inbox/order` answers with these documents open under `tab`. */
+const standing = (tab: InboxPlace['tab'], ...ids: string[]) =>
+	inboxOf(...ids.map((id) => ({ id, tab })));
+const inboxOf = (...places: InboxPlace[]) =>
+	({ places, total: places.length }) satisfies components['schemas']['InboxOrderOut'];
+/** What `GET /documents/order` answers with these documents in the list. */
+const listOf = (...ids: string[]) =>
+	({ ids, total: ids.length }) satisfies components['schemas']['DocumentOrderOut'];
+/** How often the order of the inbox or of the list was read. */
+const read = (api: ReturnType<typeof fakeApi>, of: 'inbox' | 'documents') =>
+	calls(api).filter((call) => call.startsWith(`GET /api/v1/${of}/order`)).length;
 
 beforeEach(() => {
 	// jsdom has none; the viewer watches its pages with one.
@@ -334,14 +348,14 @@ describe('the frame of the page', () => {
 	it('leaves a document deleted elsewhere for the inbox it came from', async () => {
 		goTo('/ui/documents/doc-1?from=inbox', { id: 'doc-1' });
 		serve(() => documentOf({ lane: 'green' }), {
-			'GET /api/v1/inbox': () => ({ items: [], next_cursor: null })
+			'GET /api/v1/inbox/order': () => inboxOf()
 		});
 		render(Page);
 		await screen.findByRole('heading', { level: 1, name: documentOf().title });
 		emit?.('document.deleted', { document_id: 'doc-1' });
 		// With the place one stood at in the inbox, where it is known (none here).
 		await waitFor(() =>
-			expect(goto).toHaveBeenCalledWith('/ui/inbox', { state: {}, persistState: true })
+			expect(goto).toHaveBeenCalledWith('/ui/inbox', { state: { by: OWNER }, persistState: true })
 		);
 	});
 
@@ -472,108 +486,134 @@ describe('the document view and seen', () => {
 	});
 
 	it('reports seen of a document opened from the inbox once the inbox is known', async () => {
+		fakeTime();
 		goTo('/ui/documents/doc-1?from=inbox&tab=properties', { id: 'doc-1' });
+		const inbox = held();
 		const api = serve(() => documentOf({ lane: 'green' }), {
-			'GET /api/v1/inbox': () => ({
-				items: [inboxItem('new', { id: 'doc-0' }), inboxItem('new', { id: 'doc-1' })],
-				next_cursor: null
-			})
+			'GET /api/v1/inbox/order': inbox.route
 		});
 		render(Page);
-		await waitFor(() => expect(seen(api)).toHaveLength(1));
-		const order = calls(api);
-		expect(order.indexOf('GET /api/v1/inbox?limit=200')).toBeLessThan(
-			order.indexOf('PUT /api/v1/documents/doc-1/seen')
-		);
-		expect(await screen.findByText(m.doc_inbox_position({ position: 2, total: 2 }))).toBeTruthy();
-	});
-
-	it('finds its place in the inbox beyond the first page', async () => {
-		goTo('/ui/documents/doc-1?from=inbox&tab=properties', { id: 'doc-1' });
-		const first = Array.from({ length: 200 }, (_, n) => inboxItem('new', { id: `doc-a${n}` }));
-		const api = serve(() => documentOf({ lane: 'green' }), {
-			'GET /api/v1/inbox': (_, url) =>
-				url.searchParams.get('cursor') === 'page-2'
-					? { items: [inboxItem('new', { id: 'doc-1' })], next_cursor: null }
-					: { items: first, next_cursor: 'page-2' }
-		});
-		render(Page);
-		expect(
-			await screen.findByText(m.doc_inbox_position({ position: 201, total: 201 }))
-		).toBeTruthy();
-		expect(calls(api)).toContain('GET /api/v1/inbox?limit=200&cursor=page-2');
-	});
-
-	it('steps once through a document the inbox lists under several questions', async () => {
-		goTo('/ui/documents/doc-1?from=inbox&tab=properties', { id: 'doc-1' });
-		const listed = (id: string, group: 'contact' | 'topic' | 'document_type') =>
-			inboxItem('review', { id }, { group });
-		// Under two questions on the first page, under a third on the next.
-		serve(() => documentOf({ lane: 'green' }), {
-			'GET /api/v1/inbox': (_, url) =>
-				url.searchParams.get('cursor') === 'page-2'
-					? {
-							items: [listed('doc-0', 'document_type'), listed('doc-1', 'document_type')],
-							next_cursor: null
-						}
-					: {
-							items: [
-								listed('doc-0', 'contact'),
-								listed('doc-1', 'contact'),
-								listed('doc-1', 'topic')
-							],
-							next_cursor: 'page-2'
-						}
-		});
-		render(Page);
-		expect(await screen.findByText(m.doc_inbox_position({ position: 2, total: 2 }))).toBeTruthy();
+		await vi.waitFor(() => screen.getByRole('heading', { level: 1, name: documentOf().title }));
+		await elapse(1000);
+		expect(seen(api)).toHaveLength(0);
+		inbox.answer(standing('new', 'doc-0', 'doc-1'));
+		await vi.waitFor(() => expect(seen(api)).toHaveLength(1));
+		expect(screen.getByText(m.doc_inbox_position({ position: 2, total: 2 }))).toBeTruthy();
 	});
 });
 
-describe('the inbox while one document is open', () => {
-	it('drops another document once it left the inbox, read anew', async () => {
-		fakeTime(); // the page gathers events for a while (`coalesced`): it passes at once
+describe('the inbox a document was opened from', () => {
+	const position = (position: number, total: number) =>
+		m.doc_inbox_position({ position: formatNumber(position), total: formatNumber(total) });
+	/** The routes of further documents, each green. */
+	const green = (...ids: string[]) =>
+		Object.assign(
+			{},
+			...ids.map((id) => documentRoutes(id, () => documentOf({ id, lane: 'green' })))
+		);
+
+	it('tells how many stand open, those beyond the ones it steps through too', async () => {
 		goTo('/ui/documents/doc-1?from=inbox', { id: 'doc-1' });
-		let items = ['doc-1', 'doc-2', 'doc-3'];
-		const api = serve(() => documentOf({ lane: 'green' }), {
-			'GET /api/v1/inbox': () => ({
-				items: items.map((id) => inboxItem('review', { id })),
-				next_cursor: null
-			})
+		serve(() => documentOf({ lane: 'green' }), {
+			'GET /api/v1/inbox/order': () => ({ ...standing('new', 'doc-0', 'doc-1'), total: 1204 })
 		});
 		render(Page);
-		const position = (total: number) =>
-			vi.waitFor(() => screen.getByText(m.doc_inbox_position({ position: 1, total })));
-		expect(await position(3)).toBeTruthy();
-		const read = () => calls(api).filter((call) => call.startsWith('GET /api/v1/inbox?')).length;
-		const before = read();
-		// Someone confirmed doc-2 elsewhere: it turned green.
-		items = ['doc-1', 'doc-3'];
-		emit?.('document.lane_changed', { document_id: 'doc-2', old: 'yellow', new: 'green' });
-		await elapse(1000);
-		expect(await position(2)).toBeTruthy();
-		expect(read()).toBe(before + 1);
-		// A document outside the inbox changes: nothing to read.
-		emit?.('document.updated', { document_id: 'doc-elsewhere', fields: ['title'] });
-		emit?.('document.node_completed', { document_id: 'doc-3', node: 'ocr' });
-		await elapse(10_000);
-		expect(read()).toBe(before + 1);
+		expect(await screen.findByText(position(2, 1204))).toBeTruthy();
 	});
 
-	it('drops a deleted one without reading the inbox', async () => {
+	it('is read once for all documents one steps on to', async () => {
 		goTo('/ui/documents/doc-1?from=inbox', { id: 'doc-1' });
-		const api = serve(() => documentOf({ lane: 'green' }), {
-			'GET /api/v1/inbox': () => ({
-				items: ['doc-1', 'doc-2'].map((id) => inboxItem('review', { id })),
-				next_cursor: null
-			})
+		const api = serve(() => documentOf({ lane: 'yellow' }), {
+			...green('doc-2', 'doc-3'),
+			'GET /api/v1/documents/doc-1/original': () => new Response('', { status: 404 }),
+			'GET /api/v1/inbox/order': () => standing('review', 'doc-1', 'doc-2', 'doc-3')
 		});
 		render(Page);
-		expect(await screen.findByText(m.doc_inbox_position({ position: 1, total: 2 }))).toBeTruthy();
-		const read = calls(api).filter((call) => call.startsWith('GET /api/v1/inbox?')).length;
+		expect(await screen.findByText(position(1, 3))).toBeTruthy();
+		for (const [at, id] of ['doc-2', 'doc-3'].entries()) {
+			goTo(`/ui/documents/${id}?from=inbox`, { id });
+			expect(await screen.findByText(position(at + 2, 3))).toBeTruthy();
+			await waitFor(() => expect(calls(api)).toContain(`PUT /api/v1/documents/${id}/seen`));
+		}
+		await settled();
+		expect(read(api, 'inbox')).toBe(1);
+	});
+
+	it('lets a new document go once one steps on from it: it is seen', async () => {
+		goTo('/ui/documents/doc-1?from=inbox', { id: 'doc-1' });
+		const api = serve(() => documentOf({ lane: 'green' }), {
+			...green('doc-2'),
+			'GET /api/v1/inbox/order': () => standing('new', 'doc-1', 'doc-2', 'doc-3')
+		});
+		render(Page);
+		await waitFor(() => expect(seen(api)).toHaveLength(1));
+		await settled();
+		expect(screen.getByText(position(1, 3))).toBeTruthy();
+		goTo('/ui/documents/doc-2?from=inbox', { id: 'doc-2' });
+		expect(await screen.findByText(position(1, 2))).toBeTruthy();
+	});
+
+	it('drops another document once it left, and takes in one that came, read anew', async () => {
+		fakeTime(); // the page gathers events for a while (`coalesced`): it passes at once
+		goTo('/ui/documents/doc-1?from=inbox', { id: 'doc-1' });
+		let ids = ['doc-1', 'doc-2', 'doc-3'];
+		const api = serve(() => documentOf({ lane: 'green' }), {
+			'GET /api/v1/inbox/order': () => standing('review', ...ids)
+		});
+		render(Page);
+		await vi.waitFor(() => screen.getByText(position(1, 3)));
+		// Someone confirmed doc-2 elsewhere: it turned green.
+		ids = ['doc-1', 'doc-3'];
+		emit?.('document.lane_changed', { document_id: 'doc-2', old: 'yellow', new: 'green' });
+		await elapse(1000);
+		expect(screen.getByText(position(1, 2))).toBeTruthy();
+		// One it did not name comes in.
+		ids = ['doc-1', 'doc-3', 'doc-9'];
+		emit?.('document.received', { document_id: 'doc-9' });
+		await elapse(1000);
+		expect(screen.getByText(position(1, 3))).toBeTruthy();
+		expect(read(api, 'inbox')).toBe(3);
+		// How far the processing is changes nothing in it.
+		emit?.('document.node_completed', { document_id: 'doc-3', node: 'ocr' });
+		await elapse(10_000);
+		expect(read(api, 'inbox')).toBe(3);
+	});
+
+	it('shows the newest answer when an earlier one comes last', async () => {
+		fakeTime();
+		goTo('/ui/documents/doc-1?from=inbox', { id: 'doc-1' });
+		const slow = held();
+		serve(() => documentOf({ lane: 'green' }), {
+			'GET /api/v1/inbox/order': inTurn(
+				() => standing('review', 'doc-1', 'doc-2', 'doc-3'),
+				slow.route,
+				() => standing('review', 'doc-1', 'doc-3')
+			)
+		});
+		render(Page);
+		await vi.waitFor(() => screen.getByText(position(1, 3)));
+		emit?.('document.updated', { document_id: 'doc-3', fields: ['title'] });
+		await elapse(1000);
+		emit?.('document.lane_changed', { document_id: 'doc-2', old: 'yellow', new: 'green' });
+		await elapse(1000);
+		expect(screen.getByText(position(1, 2))).toBeTruthy();
+		slow.answer(standing('review', 'doc-1', 'doc-2', 'doc-3'));
+		await elapse(1000);
+		expect(screen.getByText(position(1, 2))).toBeTruthy();
+	});
+
+	it('drops a deleted one without reading it anew', async () => {
+		fakeTime();
+		goTo('/ui/documents/doc-1?from=inbox', { id: 'doc-1' });
+		const api = serve(() => documentOf({ lane: 'green' }), {
+			'GET /api/v1/inbox/order': () => standing('review', 'doc-1', 'doc-2')
+		});
+		render(Page);
+		await vi.waitFor(() => screen.getByText(position(1, 2)));
 		emit?.('document.deleted', { document_id: 'doc-2' });
-		expect(await screen.findByText(m.doc_inbox_position({ position: 1, total: 1 }))).toBeTruthy();
-		expect(calls(api).filter((call) => call.startsWith('GET /api/v1/inbox?'))).toHaveLength(read);
+		await elapse(1000);
+		expect(screen.getByText(position(1, 1))).toBeTruthy();
+		expect(read(api, 'inbox')).toBe(1);
 	});
 });
 
@@ -583,15 +623,13 @@ describe('confirming from the inbox', () => {
 		const { yellow, routes } = waiting();
 		const api = serve(() => yellow, {
 			...routes,
-			'GET /api/v1/inbox': () => ({
-				items: [
-					inboxItem('review', { id: 'doc-1' }),
-					inboxItem('new', { id: 'doc-new' }),
-					inboxItem('processing', { id: 'doc-running' }),
-					inboxItem('intervene', { id: 'doc-red' })
-				],
-				next_cursor: null
-			})
+			'GET /api/v1/inbox/order': () =>
+				inboxOf(
+					{ id: 'doc-1', tab: 'review' },
+					{ id: 'doc-new', tab: 'new' },
+					{ id: 'doc-running', tab: 'processing' },
+					{ id: 'doc-red', tab: 'intervene' }
+				)
 		});
 		render(Page);
 		const next = await screen.findByRole('checkbox', { name: m.review_next_document() });
@@ -606,10 +644,8 @@ describe('confirming from the inbox', () => {
 		const { yellow, routes } = waiting();
 		serve(() => yellow, {
 			...routes,
-			'GET /api/v1/inbox': () => ({
-				items: [inboxItem('review', { id: 'doc-1' }), inboxItem('new', { id: 'doc-new' })],
-				next_cursor: null
-			})
+			'GET /api/v1/inbox/order': () =>
+				inboxOf({ id: 'doc-1', tab: 'review' }, { id: 'doc-new', tab: 'new' })
 		});
 		render(Page);
 		const confirm = await screen.findByRole('button', { name: m.review_confirm() });
@@ -628,22 +664,11 @@ describe('confirming from the inbox', () => {
 			});
 		const open = (id: string) => () =>
 			reviewOf({ document: yellow(id), open: [openNode('judge', 'Widerspruch')] });
-		let confirmedOne = false;
 		const api = serve(() => yellow('doc-1'), {
 			'GET /api/v1/documents/doc-1/review': open('doc-1'),
 			...documentRoutes('doc-2', () => yellow('doc-2')),
 			'GET /api/v1/documents/doc-2/review': open('doc-2'),
-			'POST /api/v1/documents/doc-1/confirm': () => {
-				confirmedOne = true;
-				return yellow('doc-1');
-			},
-			// Once confirmed, doc-1 is processed on: it waits for no decision any more.
-			'GET /api/v1/inbox': () => ({
-				items: confirmedOne
-					? [inboxItem('review', { id: 'doc-2' }), inboxItem('processing', { id: 'doc-1' })]
-					: [inboxItem('review', { id: 'doc-1' }), inboxItem('review', { id: 'doc-2' })],
-				next_cursor: null
-			})
+			'GET /api/v1/inbox/order': () => standing('review', 'doc-1', 'doc-2')
 		});
 		render(Page);
 		await userEvent.click(await screen.findByRole('button', { name: m.review_confirm() }));
@@ -715,6 +740,36 @@ describe('the document tab', () => {
 			replace: true,
 			reset: false
 		});
+	});
+
+	it('shows the newest facts when an earlier answer comes last', async () => {
+		fakeTime();
+		goTo('/ui/documents/doc-1?tab=content', { id: 'doc-1' });
+		const slow = held();
+		const customer = (value: string) => ({
+			...FACTS,
+			identifiers: [{ ...FACTS.identifiers[0], value }]
+		});
+		serve(parsed, {
+			...readable,
+			'GET /api/v1/documents/doc-1/facts': inTurn(
+				() => FACTS,
+				slow.route,
+				() => customer('12345')
+			)
+		});
+		render(Page);
+		const shown = (name: string) => screen.queryByRole('button', { name: new RegExp(name) });
+		await vi.waitFor(() => expect(shown('EBeschV')).not.toBeNull());
+		// A dialog saved a contact: the facts alone are read; then an event reads the document.
+		masterDataDialogs.changed += 1;
+		await vi.waitFor(() => expect(slow.asked).toBe(1));
+		emit?.('document.updated', { document_id: 'doc-1', fields: ['fields'] });
+		await elapse(1000);
+		expect(shown('12345')).not.toBeNull();
+		slow.answer(FACTS);
+		await elapse(1000);
+		expect([shown('12345') !== null, shown('EBeschV')]).toEqual([true, null]);
 	});
 
 	it('shows a page a link of the processing view asks for, then forgets it', async () => {
@@ -895,7 +950,7 @@ describe('opened from the document list', () => {
 		const api = serve(() => documentOf({ lane: 'green' }));
 		render(Page);
 		await screen.findByRole('heading', { level: 1 });
-		expect(calls(api).some((call) => call.startsWith('GET /api/v1/documents?'))).toBe(false);
+		expect(read(api, 'documents')).toBe(0);
 		expect(screen.queryByRole('navigation', { name: m.doc_list_nav() })).toBeNull();
 		// Back in the list the focus stands on it, if it is there.
 		expect(returnTo.takeDocument()).toEqual({ id: 'doc-1', order: [] });
@@ -905,16 +960,13 @@ describe('opened from the document list', () => {
 		goTo('/ui/documents/doc-1?from=list', { id: 'doc-1' });
 		let ids = ['doc-0', 'doc-1', 'doc-2'];
 		const api = serve(() => documentOf({ lane: 'green' }), {
-			'GET /api/v1/documents': () => ({
-				items: ids.map((id) => listedOf({ id })),
-				next_cursor: null
-			})
+			'GET /api/v1/documents/order': () => listOf(...ids)
 		});
 		render(Page);
 		expect(await screen.findByText(m.doc_list_position({ position: 2, total: 3 }))).toBeTruthy();
 		// Back in the list the focus stands on it, or on the nearest of these after it.
 		expect(returnTo.takeDocument()).toEqual({ id: 'doc-1', order: ['doc-0', 'doc-1', 'doc-2'] });
-		expect(calls(api)).toContain('GET /api/v1/documents?tag_id=t1&sort=title&limit=200');
+		expect(calls(api)).toContain('GET /api/v1/documents/order?tag_id=t1&sort=title');
 		const nav = screen.getByRole('navigation', { name: m.doc_list_nav() });
 		expect(within(nav).getByRole('link', { name: m.doc_next() }).getAttribute('href')).toBe(
 			'/ui/documents/doc-2?from=list'
@@ -922,9 +974,7 @@ describe('opened from the document list', () => {
 		// Saved without the tag: no longer in the list, still between its neighbours.
 		ids = ['doc-0', 'doc-2'];
 		emit?.('document.updated', { document_id: 'doc-1', fields: ['tags'] });
-		await waitFor(() =>
-			expect(calls(api).filter((call) => call.startsWith('GET /api/v1/documents?'))).toHaveLength(2)
-		);
+		await waitFor(() => expect(read(api, 'documents')).toBe(2));
 		expect(await screen.findByText(m.doc_list_position({ position: 2, total: 3 }))).toBeTruthy();
 	});
 
@@ -933,10 +983,7 @@ describe('opened from the document list', () => {
 		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '?tag=t1' }, '');
 		goTo('/ui/documents/doc-1?from=list', { id: 'doc-1' });
 		serve(() => documentOf({ lane: 'green' }), {
-			'GET /api/v1/documents': () => ({
-				items: ['doc-0', 'doc-1', 'doc-2'].map((id) => listedOf({ id })),
-				next_cursor: null
-			})
+			'GET /api/v1/documents/order': () => listOf('doc-0', 'doc-1', 'doc-2')
 		});
 		render(Page);
 		expect(await screen.findByText(m.doc_position_short({ position: 2, total: 3 }))).toBeTruthy();
@@ -948,37 +995,79 @@ describe('opened from the document list', () => {
 		).toBeTruthy();
 	});
 
-	it('steps back to a document that left the list while one stepped on from it', async () => {
+	it('reads the list once, and steps back to a document that left it meanwhile', async () => {
 		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '?tag=t1' }, '');
 		goTo('/ui/documents/doc-1?from=list', { id: 'doc-1' });
 		let ids = ['doc-1', 'doc-2', 'doc-3'];
-		serve(() => documentOf({ lane: 'green' }), {
+		const api = serve(() => documentOf({ lane: 'green' }), {
 			...documentRoutes('doc-2', () => documentOf({ id: 'doc-2', lane: 'green' })),
-			'GET /api/v1/documents': () => ({
-				items: ids.map((id) => listedOf({ id })),
-				next_cursor: null
-			})
+			'GET /api/v1/documents/order': () => listOf(...ids)
 		});
 		render(Page);
 		expect(await screen.findByText(m.doc_list_position({ position: 1, total: 3 }))).toBeTruthy();
-		// Saved without the tag, then on to the next one.
-		ids = ['doc-2', 'doc-3'];
+		// On to the next one: the list is not read again for it.
 		goTo('/ui/documents/doc-2?from=list', { id: 'doc-2' });
 		expect(await screen.findByText(m.doc_list_position({ position: 2, total: 3 }))).toBeTruthy();
+		await waitFor(() => expect(calls(api)).toContain('PUT /api/v1/documents/doc-2/seen'));
+		await settled();
+		expect(read(api, 'documents')).toBe(1);
+		// The one before was saved without the tag.
+		ids = ['doc-2', 'doc-3'];
+		emit?.('document.updated', { document_id: 'doc-1', fields: ['tags'] });
+		await waitFor(() => expect(read(api, 'documents')).toBe(2));
+		await settled();
+		expect(screen.getByText(m.doc_list_position({ position: 2, total: 3 }))).toBeTruthy();
 		const nav = screen.getByRole('navigation', { name: m.doc_list_nav() });
 		expect(within(nav).getByRole('link', { name: m.doc_previous() }).getAttribute('href')).toBe(
 			'/ui/documents/doc-1?from=list'
 		);
 	});
 
+	it('takes in a document that came into the list, but asks a search again only for its own', async () => {
+		fakeTime();
+		goTo('/ui/documents/doc-1?from=list', { id: 'doc-1' });
+		let ids = ['doc-1', 'doc-2'];
+		const api = serve(() => documentOf({ lane: 'green' }), {
+			'GET /api/v1/documents/order': () => listOf(...ids),
+			'POST /api/v1/documents/search': () => ({
+				items: ids.map((id) => ({ document: listedOf({ id }), score: null, snippet: [] })),
+				estimated_total: 2,
+				word_total: 2,
+				total_at_least: false,
+				next_offset: null,
+				semantic: false,
+				mode: 'words',
+				reason: null,
+				meaning_pending: false
+			})
+		});
+		const searched = () =>
+			calls(api).filter((call) => call.startsWith('POST /api/v1/documents/search')).length;
+		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '' }, '');
+		const { unmount } = render(Page);
+		await vi.waitFor(() => screen.getByText(m.doc_list_position({ position: 1, total: 2 })));
+		ids = ['doc-1', 'doc-2', 'doc-9'];
+		emit?.('document.received', { document_id: 'doc-9' });
+		await elapse(1000);
+		expect(screen.getByText(m.doc_list_position({ position: 1, total: 3 }))).toBeTruthy();
+		unmount();
+
+		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '' }, 'Strom');
+		render(Page);
+		await vi.waitFor(() => screen.getByText(m.doc_list_position({ position: 1, total: 3 })));
+		emit?.('document.updated', { document_id: 'doc-2', fields: ['title'] });
+		await elapse(1000);
+		expect(searched()).toBe(1);
+		emit?.('document.updated', { document_id: 'doc-1', fields: ['title'] });
+		await elapse(1000);
+		expect(searched()).toBe(2);
+	});
+
 	it('leaves out a document deleted meanwhile, at once', async () => {
 		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '?tag=t2' }, '');
 		goTo('/ui/documents/doc-1?from=list', { id: 'doc-1' });
 		serve(() => documentOf({ lane: 'green' }), {
-			'GET /api/v1/documents': () => ({
-				items: ['doc-1', 'doc-2', 'doc-3'].map((id) => listedOf({ id })),
-				next_cursor: null
-			})
+			'GET /api/v1/documents/order': () => listOf('doc-1', 'doc-2', 'doc-3')
 		});
 		render(Page);
 		expect(await screen.findByText(m.doc_list_position({ position: 1, total: 3 }))).toBeTruthy();
@@ -994,11 +1083,9 @@ describe('opened from the document list', () => {
 		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '?tag=t3' }, '');
 		goTo('/ui/documents/doc-1?from=list', { id: 'doc-1' });
 		serve(() => documentOf({ lane: 'green' }), {
+			...documentRoutes('doc-3', () => documentOf({ id: 'doc-3', lane: 'green' })),
 			'GET /api/v1/documents/doc-2': () => notFound('document', 'doc-2'),
-			'GET /api/v1/documents': () => ({
-				items: ['doc-1', 'doc-2', 'doc-3'].map((id) => listedOf({ id })),
-				next_cursor: null
-			})
+			'GET /api/v1/documents/order': () => listOf('doc-1', 'doc-2', 'doc-3')
 		});
 		render(Page);
 		expect(await screen.findByText(m.doc_list_position({ position: 1, total: 3 }))).toBeTruthy();
@@ -1009,5 +1096,8 @@ describe('opened from the document list', () => {
 		expect(within(nav).getByRole('link', { name: m.doc_next() }).getAttribute('href')).toBe(
 			'/ui/documents/doc-3?from=list'
 		);
+		// Left out once one stepped on.
+		goTo('/ui/documents/doc-3?from=list', { id: 'doc-3' });
+		expect(await screen.findByText(m.doc_list_position({ position: 2, total: 2 }))).toBeTruthy();
 	});
 });

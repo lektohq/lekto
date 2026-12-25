@@ -5,9 +5,9 @@
 	import { isShortcut } from '#lib/key-shortcut.ts';
 	import { SHORTCUTS } from '#lib/shortcuts.ts';
 	import Stepper from '#lib/components/Stepper.svelte';
-	import type { Neighbours } from '#lib/document-view.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { phone } from '#lib/phone.svelte.ts';
+	import type { Neighbours } from '#lib/step-places.svelte.ts';
 
 	// Where the open document stands among those of the place it was opened from, the inbox or
 	// the document list, with the ones before and after it (web/DESIGN.md, "Navigation between
