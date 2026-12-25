@@ -246,6 +246,36 @@ describe('PageEditor', () => {
 		expect(onedited).not.toHaveBeenCalled();
 	});
 
+	it('sends the file its pages were shown of, not one that came meanwhile, and says why it was refused', async () => {
+		const user = userEvent.setup();
+		const shown = render(PageEditor, { open: true, document: DOCUMENT, onedited: vi.fn() });
+		await user.click(page(3));
+		await user.click(screen.getByRole('button', { name: m.page_edit_remove() }));
+		// Another version meanwhile, with more pages: the stack stays the one the person works on.
+		const now = { ...DOCUMENT, sha256: 'd'.repeat(64), page_count: 5 };
+		await shown.rerender({ open: true, document: now, onedited: vi.fn() });
+		await user.click(screen.getByRole('button', { name: m.page_edit_next() }));
+		await user.click(screen.getByRole('button', { name: m.page_edit_apply() }));
+		fetchMock = fakeApi({
+			'POST /api/v1/documents/doc-1/edit': async (request) => {
+				sent = await request.formData();
+				return problem(409, {
+					detail: 'changed',
+					code: 'pages_changed_meanwhile',
+					params: { document: DOCUMENT.title }
+				});
+			}
+		});
+		vi.stubGlobal('fetch', fetchMock);
+		await user.click(agree());
+		expect(
+			await within(summary()).findByText(
+				m.reason_pages_changed_meanwhile({ document: DOCUMENT.title })
+			)
+		).toBeTruthy();
+		expect(JSON.parse(String(sent?.get('originals')))).toEqual({ 'doc-1': DOCUMENT.sha256 });
+	});
+
 	it('asks before Escape loses the work on the pages, while there is something to undo', async () => {
 		const user = userEvent.setup();
 		open();
@@ -341,7 +371,7 @@ describe('PageEditor', () => {
 
 	it('merges documents: marks their pages, needs a part for the target, sends the documents', async () => {
 		const user = userEvent.setup();
-		const scan = { id: 'doc-2', title: 'scan_0412', page_count: 2 };
+		const scan = { id: 'doc-2', title: 'scan_0412', page_count: 2, sha256: 'b'.repeat(64) };
 		const onedited = vi.fn();
 		render(PageEditor, { open: true, document: DOCUMENT, mergeWith: [scan], onedited });
 		expect(screen.getByText(m.merge_title({ count: '2' }))).toBeTruthy();
@@ -392,13 +422,22 @@ describe('PageEditor', () => {
 		]);
 		expect(JSON.parse(String(sent?.get('documents')))).toEqual(['doc-2']);
 		expect(sent?.get('target')).toBeNull();
+		expect(JSON.parse(String(sent?.get('originals')))).toEqual({
+			'doc-1': DOCUMENT.sha256,
+			'doc-2': scan.sha256
+		});
 		expect(onedited).toHaveBeenCalledWith('doc-1');
 	});
 
 	it('merges documents of one title: the question names each of them', async () => {
 		const user = userEvent.setup();
 		// A title pattern gives the same title to every statement of a month.
-		const same = (id: string) => ({ id, title: 'Kontoauszug 2026-03', page_count: 1 });
+		const same = (id: string) => ({
+			id,
+			title: 'Kontoauszug 2026-03',
+			page_count: 1,
+			sha256: 'c'.repeat(64)
+		});
 		render(PageEditor, {
 			open: true,
 			document: DOCUMENT,
@@ -417,7 +456,7 @@ describe('PageEditor', () => {
 
 	it('merges no document whose pages all left the stack', async () => {
 		const user = userEvent.setup();
-		const scan = { id: 'doc-2', title: 'scan_0412', page_count: 2 };
+		const scan = { id: 'doc-2', title: 'scan_0412', page_count: 2, sha256: 'b'.repeat(64) };
 		render(PageEditor, { open: true, document: DOCUMENT, mergeWith: [scan], onedited: vi.fn() });
 		for (const number of [4, 5]) {
 			await user.click(

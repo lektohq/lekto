@@ -3362,6 +3362,7 @@
 	"reason_file_type_unsupported": "This file type is not supported; supported: {types}.",
 	"reason_mail_pages_not_editable": "The pages of a mail cannot be edited.",
 	"reason_mail_file_not_replaceable": "The file of a mail cannot be replaced.",
+	"reason_pages_changed_meanwhile": "“{document}” has another file by now. Close the window and edit its pages anew.",
 	"reason_sign_in_as_json": "Send the sign-in as application/json.",
 	"reason_webhook_tests_too_many": "At most {max} test deliveries per {seconds} seconds; try again later.",
 	"reason_in_use": "“{name}” is in use.",

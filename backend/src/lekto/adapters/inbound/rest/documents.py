@@ -91,6 +91,7 @@ from lekto.adapters.inbound.rest.schemas.documents import (
 )
 from lekto.adapters.inbound.rest.schemas.editing import (
     DOCUMENTS,
+    ORIGINALS,
     PARTS,
     TARGET,
     EditedDocuments,
@@ -124,6 +125,7 @@ from lekto.core.domain.documents import (
     UNSET,
     Channel,
     DocumentChanges,
+    Sha256,
     changed_fields,
 )
 from lekto.core.domain.editing import MAX_ADDED, MAX_PREVIEW_PAGES
@@ -340,12 +342,14 @@ _EDIT_BODY = form_body(
         "the next version of the `target`; the other documents are deleted, their versions "
         "become the target's, their relations name it. The caller needs to edit every one. "
         "All of it happens at once, and each document is processed again and waits in the "
-        "inbox. 409 while a document is processed or if its file changed meanwhile; 415 for a "
+        "inbox. 409 while a document is processed or if its file changed meanwhile (since it "
+        "was read, with `originals`); 415 for a "
         "mail and for a file that is no PDF or image; 422 for an empty "
         "file, for parts that do not fit the pages (a page twice, one a source does not have, "
         "more than one part that replaces the document, none in a merge, no page of a document "
         f"merged, a part of more than {MAX_DOCUMENT_PAGES} pages and more than the document has, "
-        "or no change), a document twice or a target that is none of them."
+        "or no change), a document twice, or a target or a document in `originals` that is none "
+        "of them."
     ),
     response_model=EditedDocuments,
     responses=problem_responses(400, 401, 403, 404, 409, 413, 415, 422),
@@ -369,6 +373,9 @@ async def edit_pages(
             documents = _form_field("documents", form.documents, DOCUMENTS.validate_json)
         if form.target is not None:
             target = _form_field("target", form.target, TARGET.validate_python)
+        originals = {}
+        if form.originals is not None:
+            originals = _form_field("originals", form.originals, ORIGINALS.validate_json)
         result = await context.services.editing.edit(
             user,
             DocumentId(id),
@@ -376,6 +383,7 @@ async def edit_pages(
             [AddedFile(item.file, item.filename) for item in received.files],
             [DocumentId(document) for document in documents],
             maybe(DocumentId, target),
+            {DocumentId(document): Sha256(sha256) for document, sha256 in originals.items()},
         )
     finally:
         await received.remove()

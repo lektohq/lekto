@@ -23,7 +23,7 @@ from tests.unit.adapters.rest.support import DOCUMENTS, Api, api_with, file_part
 
 def form(parts: Any, *files: tuple[str, bytes], **fields: str) -> dict[str, Any]:
     """The multipart request: `parts` as JSON (text as it is), `files` as file parts, and other
-    `fields` (`documents`, `target`) as they are."""
+    `fields` (`documents`, `target`, `originals`) as they are."""
     text = parts if isinstance(parts, str) else json.dumps(parts)
     return {
         "files": [
@@ -143,6 +143,39 @@ async def test_documents_are_merged_into_the_target(api: Api) -> None:
     kinds = [(item["number"], item["kind"]) for item in files["versions"]]
     assert kinds == [(1, "received"), (2, "received"), (3, "merged")]
     assert files["versions"][1]["detail"]["moved"]["document"] == stack
+
+
+async def test_parts_chosen_from_an_earlier_file_are_refused(api: Api) -> None:
+    owner = await api.user()
+    id = await upload(api, auth(owner), content=fake_pdf(2, "read"))
+    url = f"{DOCUMENTS}/{id}"
+    read = (await api.client.get(url, headers=auth(owner))).json()
+    version = await api.client.post(
+        f"{url}/versions",
+        files=file_part("again.pdf", fake_pdf(2, "scanned again")),
+        headers=auth(owner),
+    )
+    assert version.status_code == 202, version.text
+    await api.drain()
+    parts = [{"pages": [{"page": 2}], "replaces": True}]
+    refused = await api.client.post(
+        f"{url}/edit",
+        **form(parts, originals=json.dumps({id: read["sha256"]})),
+        headers=auth(owner),
+    )
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["reason"]["code"] == "pages_changed_meanwhile"
+    for wrong in ("[]", json.dumps({id: "abc"}), json.dumps({"nope": read["sha256"]})):
+        response = await api.client.post(
+            f"{url}/edit", **form(parts, originals=wrong), headers=auth(owner)
+        )
+        assert response.status_code == 422, response.text
+        assert response.json()["errors"][0]["field"].startswith("originals"), response.text
+    now = (await api.client.get(url, headers=auth(owner))).json()["sha256"]
+    taken = await api.client.post(
+        f"{url}/edit", **form(parts, originals=json.dumps({id: now})), headers=auth(owner)
+    )
+    assert taken.status_code == 202, taken.text
 
 
 async def test_parts_that_do_not_fit_are_refused(api: Api) -> None:

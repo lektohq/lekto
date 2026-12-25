@@ -12,6 +12,7 @@ from lekto.adapters.outbound.memory import fake_pdf
 from lekto.core.domain.documents import MAX_DOCUMENT_PAGES, Document
 from lekto.core.domain.editing import MAX_MERGED
 from lekto.core.domain.errors import (
+    ConcurrencyError,
     DuplicateDocumentError,
     InvalidTransitionError,
     NotFoundError,
@@ -116,6 +117,27 @@ async def test_merging_makes_one_document_of_two(world: World) -> None:
     with pytest.raises(DuplicateDocumentError) as duplicate:
         await world.pipeline().receive(Actor(owner.id), incoming(SCAN), filename="again.pdf")
     assert (duplicate.value.existing, duplicate.value.version) == (stack.id, 2)
+
+
+async def test_a_merge_names_the_document_whose_pages_are_others_now(world: World) -> None:
+    owner, stack, scan = await two(world)
+    caller = Actor(owner.id)
+    await world.pipeline().new_version(
+        caller, scan.id, incoming(fake_pdf(2, "scanned again")), filename="again.pdf"
+    )
+    await world.drain()
+    with pytest.raises(ConcurrencyError) as refused:
+        await world.editing.edit(
+            caller,
+            stack.id,
+            [part(1, 2, 3, (1, 1), (1, 2), replaces=True)],
+            documents=[scan.id],
+            originals={document.id: document.sha256 for document in (stack, scan)},
+        )
+    async with world.uow() as uow:
+        now = await uow.documents.get(scan.id)
+    assert refused.value.reason == because(ReasonCode.PAGES_CHANGED_MEANWHILE, document=now.title)
+    assert now.trash is None
 
 
 async def test_the_target_may_be_another_of_them(world: World) -> None:

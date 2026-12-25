@@ -2076,7 +2076,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Edit a document's pages
-		 * @description Editors of the document's space and admins. Puts parts together from the pages of the document's original and of the files sent along: turned, in another order, without some, split into several. The part that `replaces` the document becomes its next version (as `POST /documents/{id}/versions`); every other part becomes a new document in its space, with its uploader and receipt; without a part that replaces it, the document is deleted. With `documents`, it merges them: the part that replaces (one must) becomes the next version of the `target`; the other documents are deleted, their versions become the target's, their relations name it. The caller needs to edit every one. All of it happens at once, and each document is processed again and waits in the inbox. 409 while a document is processed or if its file changed meanwhile; 415 for a mail and for a file that is no PDF or image; 422 for an empty file, for parts that do not fit the pages (a page twice, one a source does not have, more than one part that replaces the document, none in a merge, no page of a document merged, a part of more than 1000 pages and more than the document has, or no change), a document twice or a target that is none of them.
+		 * @description Editors of the document's space and admins. Puts parts together from the pages of the document's original and of the files sent along: turned, in another order, without some, split into several. The part that `replaces` the document becomes its next version (as `POST /documents/{id}/versions`); every other part becomes a new document in its space, with its uploader and receipt; without a part that replaces it, the document is deleted. With `documents`, it merges them: the part that replaces (one must) becomes the next version of the `target`; the other documents are deleted, their versions become the target's, their relations name it. The caller needs to edit every one. All of it happens at once, and each document is processed again and waits in the inbox. 409 while a document is processed or if its file changed meanwhile (since it was read, with `originals`); 415 for a mail and for a file that is no PDF or image; 422 for an empty file, for parts that do not fit the pages (a page twice, one a source does not have, more than one part that replaces the document, none in a merge, no page of a document merged, a part of more than 1000 pages and more than the document has, or no change), a document twice, or a target or a document in `originals` that is none of them.
 		 */
 		post: operations['edit_pages_api_v1_documents__id__edit_post'];
 		delete?: never;
@@ -13433,6 +13433,7 @@ export interface components {
 			| 'file_type_unsupported'
 			| 'mail_pages_not_editable'
 			| 'mail_file_not_replaceable'
+			| 'pages_changed_meanwhile'
 			| 'sign_in_as_json'
 			| 'webhook_tests_too_many'
 			| 'in_use'
@@ -32866,6 +32867,8 @@ export interface operations {
 					 * @description In a merge, the document the part that replaces makes the next version of: this one (the default) or one of `documents`.
 					 */
 					target?: string;
+					/** @description JSON of the files the pages were chosen from: the ID of this document and of each in `documents` with its `sha256` as read. 409 (reason `pages_changed_meanwhile`) if one has another file by now; without it, the parts take the pages of the files as they are. */
+					originals?: string;
 				};
 			};
 		};

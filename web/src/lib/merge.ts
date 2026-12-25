@@ -13,7 +13,7 @@ type Listed = components['schemas']['ListedDocument'];
 type Actor = Parameters<typeof canEditPages>[1];
 
 /** What the stack needs of a document to take its pages. */
-export type Mergeable = Pick<Listed, 'id' | 'title' | 'page_count'>;
+export type Mergeable = Pick<Listed, 'id' | 'title' | 'page_count' | 'sha256'>;
 
 /** What tells whether a document can be merged. */
 export type Candidate = Mergeable &

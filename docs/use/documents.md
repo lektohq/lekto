@@ -241,7 +241,8 @@ at most one of them a new version. A part has at most 1,000 pages, as Lekto read
 document; one that is longer already can be edited as long as no part gets longer than it was.
 **Apply** asks with **What this change does**. A document
 none of whose parts becomes its new version goes to the [trash](trash.md) once the new ones
-exist.
+exist. If the document got another file meanwhile, such as a new version, Lekto changes nothing
+and says so: open **Edit PDF** again.
 
 Afterwards every part is processed again and waits in the inbox for a review, even when Lekto is
 sure. What a person decided stays: contact, type, title, tags, confirmed fields, space and

@@ -68,6 +68,13 @@ DOCUMENTS: TypeAdapter[list[UUID]] = TypeAdapter(
 """The field `documents`: JSON of a list of document IDs."""
 TARGET = TypeAdapter(UUID)
 """The field `target`: a document ID."""
+ORIGINALS: TypeAdapter[dict[UUID, str]] = TypeAdapter(
+    Annotated[
+        dict[UUID, Annotated[str, Field(pattern="^[0-9a-f]{64}$")]],
+        Field(max_length=1 + MAX_MERGED),
+    ]
+)
+"""The field `originals`: JSON of the document IDs, each with its `sha256`."""
 
 
 def parts_schema() -> dict[str, Any]:
@@ -90,12 +97,13 @@ def parts_schema() -> dict[str, Any]:
 
 class EditFields(FormFields):
     """The text fields of the form of `POST /documents/{id}/edit`, as sent: the route reads them
-    with `PARTS`, `DOCUMENTS` and `TARGET`."""
+    with `PARTS`, `DOCUMENTS`, `TARGET` and `ORIGINALS`."""
 
     LIMITS: ClassVar[Mapping[str, int]] = {
         "parts": PARTS_LIMIT,
         "documents": PARTS_LIMIT,
         "target": TARGET_LIMIT,
+        "originals": PARTS_LIMIT,
     }
 
     parts: str = Field(
@@ -126,6 +134,19 @@ class EditFields(FormFields):
             "one (the default) or one of `documents`."
         ),
         json_schema_extra={"format": "uuid"},
+    )
+    originals: str | None = Field(
+        default=None,
+        description=(
+            "JSON of the files the pages were chosen from: the ID of this document and of each "
+            "in `documents` with its `sha256` as read. 409 (reason `pages_changed_meanwhile`) "
+            "if one has another file by now; without it, the parts take the pages of the files "
+            "as they are."
+        ),
+        json_schema_extra={
+            "contentMediaType": "application/json",
+            "contentSchema": ORIGINALS.json_schema(),
+        },
     )
 
 

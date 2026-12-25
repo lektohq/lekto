@@ -113,14 +113,17 @@
 	let grid = $state<HTMLElement | null>(null);
 	/** How many versions each document on the stack has, once known (the number of the next). */
 	let versions = $state<Record<string, number>>({});
+	/** The file of each document its pages on the stack are of: the API refuses to take them from
+	 * another it has by now. */
+	let originals: Record<string, string> = {};
 	/** The summary "Übernehmen" asks with. */
 	let confirming = $state(false);
 	/** The edit is on its way: the work on the stack is no longer only here. */
 	let applying = $state(false);
 	// Who left while the edit was on its way hears of it from a toast only.
 	const here = stillHere(() => document.id);
-
-	const count = $derived(document.page_count ?? 0);
+	/** The pages the document had as the stack was laid. */
+	let count = $state(0);
 	const parts = $derived(partsOf(stack));
 	const ranges = $derived(partRanges(stack));
 	/** The added sources with a page on the stack: one undone or emptied is no part of the edit
@@ -156,6 +159,7 @@
 	});
 
 	function reset() {
+		count = document.page_count ?? 0;
 		let start = startStack(count, (page) => pageImageHref(document.id, page));
 		mergeWith.forEach((other, index) => {
 			start = addPages(start, index + 1, imagesOf(other), null);
@@ -169,12 +173,15 @@
 		sources = mergeWith.map((other) => ({ document: other }));
 		target = document.id;
 		versions = {};
+		originals = {};
 		confirming = false;
 		sync();
-		for (const item of [document, ...mergeWith]) countVersions(item.id);
+		for (const item of [document, ...mergeWith]) join(item);
 	}
 
-	function countVersions(id: string) {
+	/** A document's pages come on the stack: its file now, and its versions. */
+	function join({ id, sha256 }: Mergeable) {
+		originals[id] = sha256;
 		void api
 			.GET('/api/v1/documents/{id}/files', { params: { path: { id } } })
 			.then(({ data }) => {
@@ -353,7 +360,7 @@
 	/** The pages of another document joined to the stack (a merge). */
 	function addDocument(other: Candidate) {
 		put({ document: other }, imagesOf(other));
-		countVersions(other.id);
+		join(other);
 	}
 
 	/** The pages of `source` put after the last chosen page (at the end without one), chosen. */
@@ -428,6 +435,8 @@
 		);
 		form.append('parts', JSON.stringify(partsRequest(stack, replacing, place)));
 		for (const file of files) form.append('files', file, file.name);
+		const read = documents.map(({ id }) => [id, originals[id]]);
+		form.append('originals', JSON.stringify(Object.fromEntries(read)));
 		if (merging) {
 			form.append('documents', JSON.stringify(others.map((other) => other.id)));
 			if (target !== document.id) form.append('target', target);
