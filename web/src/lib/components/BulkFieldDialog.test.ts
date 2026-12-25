@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
 import { quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { typePartially } from '#lib/testing/date.ts';
 import { fieldOf } from '#lib/testing/master-data.ts';
 import { choose, optionsOf } from '#lib/testing/select.ts';
 import BulkFieldDialog, { countTypes, hitTypes, type TypeCount } from './BulkFieldDialog.svelte';
@@ -64,6 +65,35 @@ describe('setting a field on many documents', () => {
 		await waitFor(() =>
 			expect(start).toHaveBeenCalledWith({ kind: 'set_field', field_id: 'paid', value: null })
 		);
+	});
+
+	it('sends nothing while the value cannot be read: it would remove that of all', async () => {
+		const user = userEvent.setup();
+		const start = vi.fn(async () => {});
+		const fields = [
+			field('period', 'Bezugszeitraum', 'period'),
+			field('due', 'Zahlbar bis', 'date'),
+			field('paid', 'Bezahlt', 'boolean')
+		];
+		render(BulkFieldDialog, { open: true, fields, types: null, documents: '3 Dokumente', start });
+		const submit = () => document.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+		const picker = screen.getByLabelText(m.bulk_field());
+
+		await choose(user, picker, 'period');
+		expect(submit().disabled).toBe(false);
+		await user.type(screen.getByPlaceholderText(m.field_period_placeholder()), 'Sommer 2026');
+		await user.tab();
+		expect(submit().disabled).toBe(true);
+
+		// The next field starts anew.
+		await choose(user, picker, 'due');
+		expect(submit().disabled).toBe(false);
+		await typePartially(document.getElementById('bulk-field-value')!);
+		expect(submit().disabled).toBe(true);
+		await user.click(submit());
+		await choose(user, picker, 'paid');
+		expect(submit().disabled).toBe(false);
+		expect(start).not.toHaveBeenCalled();
 	});
 
 	it('offers no field Lekto computes from a template, and names those left out', async () => {

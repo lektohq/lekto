@@ -1706,6 +1706,38 @@ describe('the design system (web/DESIGN.md)', () => {
 		expect(sizes.filter((size) => !used(size))).toEqual([]);
 	});
 
+	it('tells a date typed in part, or a period it cannot read, from none', () => {
+		// "Fields": the value is empty then; saved, it would take away what is stored. Who shows
+		// such a field hears of it (`onunreadable`), or sends nothing without a date.
+		const NEEDS_A_DATE = [
+			'/src/lib/components/document/KeepingCard.svelte',
+			'/src/lib/components/document/ReceiptEdit.svelte',
+			'/src/lib/components/document/ResubmitDialog.svelte',
+			'/src/lib/components/system/MailboxDialog.svelte',
+			// The filters: a condition that is not complete does not apply.
+			'/src/lib/components/FilterConditions.svelte'
+		];
+		const FIELDS = [
+			'DateInput',
+			'PeriodInput',
+			'FieldValueInput',
+			'ValueInput',
+			'ConditionRow',
+			'ActionRow'
+		];
+		expect(
+			offenders(
+				(source, path) =>
+					path.startsWith('/src/routes/(app)/dev/')
+						? null
+						: (elementsOf(source, ...FIELDS)
+								.filter((node) => !carries(node, 'onunreadable'))
+								.map((node) => `<${node.name}> without onunreadable`)[0] ?? null),
+				{ files: components, except: NEEDS_A_DATE }
+			)
+		).toEqual([]);
+	});
+
 	it('names every table, for the region it is while it scrolls sideways', () => {
 		// "Tables": a table wider than its room scrolls in a region the keyboard reaches, which
 		// needs a name (`label` of `Table.Root`).

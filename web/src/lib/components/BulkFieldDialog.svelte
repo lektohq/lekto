@@ -66,6 +66,9 @@
 
 	let fieldId = $state('');
 	let value = $state<InputValue>('');
+	/** What the value's input shows cannot be read (`FieldValueInput`): sent, it would remove the
+	 * value of all of them. */
+	let unreadable = $state(false);
 
 	const field = $derived(fields.find((entry) => entry.id === fieldId) ?? null);
 	const total = $derived(types?.reduce((sum, entry) => sum + entry.count, 0) ?? 0);
@@ -132,7 +135,7 @@
 	title={m.bulk_field_title()}
 	description={m.bulk_hint({ documents })}
 	{submitLabel}
-	disabled={field === null}
+	disabled={field === null || unreadable}
 	action={() => start({ kind: 'set_field', field_id: fieldId, value: apiValue })}
 >
 	<Field.Field>
@@ -172,7 +175,15 @@
 		{/if}
 		<Field.Field>
 			<Field.Label for="bulk-field-value">{m.bulk_field_value()}</Field.Label>
-			<FieldValueInput {field} bind:value id="bulk-field-value" />
+			<!-- Anew for each field: a date typed in part is nothing of the next. -->
+			{#key field.id}
+				<FieldValueInput
+					{field}
+					bind:value
+					id="bulk-field-value"
+					onunreadable={(is) => (unreadable = is)}
+				/>
+			{/key}
 			<Field.Description>{m.bulk_field_empty()}</Field.Description>
 		</Field.Field>
 	{/if}
