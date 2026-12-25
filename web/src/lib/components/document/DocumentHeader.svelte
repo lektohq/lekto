@@ -62,6 +62,7 @@
 	import HiddenBanner from '#lib/components/document/HiddenBanner.svelte';
 	import DocumentResubmitDialog from '#lib/components/document/DocumentResubmitDialog.svelte';
 	import { heldForTrash, trashDocument } from '#lib/trash.ts';
+	import { unsaved } from '#lib/unsaved.svelte.ts';
 	import PageEditor from '#lib/components/document/PageEditorOnDemand.svelte';
 	import VersionUpload from '#lib/components/document/VersionUpload.svelte';
 
@@ -224,8 +225,9 @@
 	// Out of lists, the search and the counts, at once; the banner shows it again.
 	const hide = () => act(() => hideDocument(document));
 	const unhide = () => act(() => showDocument(document));
-	// Into the trash without asking: the toast takes it back ("Rückgängig").
-	const remove = () => act(() => trashDocument(document), leave);
+	// Into the trash without asking: the toast takes it back ("Rückgängig"). What is typed in the
+	// form and not saved asks before.
+	const remove = () => unsaved.before(() => act(() => trashDocument(document), leave));
 
 	async function readWithVision() {
 		await readPagesAgain(document.id);

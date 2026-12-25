@@ -14,6 +14,7 @@ import type { Lookup } from '#lib/masterdata.svelte.ts';
 import { choose, optionsOf } from '#lib/testing/select.ts';
 import type { Reading } from '#lib/vision.ts';
 import { goto } from '$app/navigation';
+import UnsavedGuard from '#lib/components/UnsavedGuard.svelte';
 import DocumentHeader from './DocumentHeader.svelte';
 import { householdOf, spaceOf, ERIKAS, ERIKA, memberOf, JOHNS } from '#lib/testing/master-data.ts';
 
@@ -86,6 +87,15 @@ beforeEach(() => {
 afterEach(() => {
 	session.clear();
 });
+
+/** Answers the question before unsaved changes are lost with the button `name`. */
+const answerUnsaved = async (name: string) =>
+	userEvent.click(
+		within(await screen.findByRole('alertdialog', { name: m.unsaved_title() })).getByRole(
+			'button',
+			{ name }
+		)
+	);
 
 /** What opens the menu of further actions. */
 const more = () => screen.getByRole('button', { name: m.doc_more() });
@@ -307,6 +317,34 @@ describe('DocumentHeader', () => {
 			});
 		});
 
+		it('asks before it hands over what is typed in the form, and nothing else', async () => {
+			render(UnsavedGuard, { dirty: true });
+			const onchanged = vi.fn();
+			render(DocumentHeader, props({ lookup, onchanged }));
+			const user = userEvent.setup();
+			const move = async (space: string) => {
+				await user.click(screen.getByRole('button', { name: m.move_title() }));
+				const dialog = await screen.findByRole('dialog');
+				await choose(user, within(dialog).getByLabelText(m.field_space()), space);
+				await user.click(within(dialog).getByRole('button', { name: m.move_title() }));
+			};
+			// Within the person's own spaces the form stays.
+			await move(JOHNS);
+			await waitFor(() => expect(onchanged).toHaveBeenCalledTimes(1));
+			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+			await move(ERIKAS);
+			await answerUnsaved(m.cancel());
+			// Back in the form.
+			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			expect(calls(fetchMock)).toEqual(['POST /api/v1/documents/doc-1/move']);
+
+			await move(ERIKAS);
+			await answerUnsaved(m.unsaved_discard());
+			await waitFor(() => expect(goto).toHaveBeenCalledWith('/ui/documents', expect.anything()));
+			expect(calls(fetchMock)).toHaveLength(2);
+		});
+
 		it('offers a reader no move', () => {
 			render(
 				DocumentHeader,
@@ -356,6 +394,23 @@ describe('the keys of the document (`lib/shortcuts.ts`)', () => {
 		expect(screen.queryByRole('alertdialog')).toBeNull();
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 		expect(goto).toHaveBeenCalledWith('/ui/documents', expect.anything());
+	});
+
+	it('asks before the trash over what is typed in the form', async () => {
+		fetchMock = fakeApi({ 'DELETE /api/v1/documents/doc-1': () => noContent() });
+		vi.stubGlobal('fetch', fetchMock);
+		render(UnsavedGuard, { dirty: true });
+		render(DocumentHeader, props());
+		const user = userEvent.setup();
+		await user.keyboard('#');
+		await answerUnsaved(m.cancel());
+		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+		expect(fetchMock).not.toHaveBeenCalled();
+
+		await takeFromMenu(more(), new RegExp(m.trash_move()));
+		await answerUnsaved(m.unsaved_discard());
+		await waitFor(() => expect(goto).toHaveBeenCalledWith('/ui/documents', expect.anything()));
+		expect(calls(fetchMock)).toEqual(['DELETE /api/v1/documents/doc-1']);
 	});
 
 	it('let a reader download, nothing else', async () => {

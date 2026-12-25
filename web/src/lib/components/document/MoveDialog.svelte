@@ -10,6 +10,7 @@
 	import type { Lookup } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { session } from '#lib/session.svelte.ts';
+	import { unsaved } from '#lib/unsaved.svelte.ts';
 
 	// "Verschieben" of one document: into another of `targets`, or handed over.
 	let {
@@ -36,24 +37,31 @@
 		open = true;
 	}
 
-	async function move() {
-		if (!target) return;
-		const into = lookup?.spaces.find((space) => space.id === target);
-		await unwrap(
+	const send = () =>
+		unwrap(
 			api.POST('/api/v1/documents/{id}/move', {
 				params: { path: { id: document.id } },
 				body: { space_id: target }
 			})
 		);
+
+	async function move() {
+		if (!target) return;
+		const into = lookup?.spaces.find((space) => space.id === target);
 		// Handed over (a personal space the caller is no member of is not among their spaces),
 		// or into a space the caller only reads: the document leaves their hands, and the view
-		// goes back where it came from instead of showing it gone.
+		// goes back where it came from instead of showing it gone. What they typed in its form and
+		// did not save asks before; who stays is back in the form.
 		if (!into || into.role !== 'edit') {
-			toast.success(leftText(target, lookup, { id: session.user?.id }));
-			open = false;
-			await onhandedover();
+			await unsaved.before(async () => {
+				await send();
+				toast.success(leftText(target, lookup, { id: session.user?.id }));
+				open = false;
+				await onhandedover();
+			});
 			return;
 		}
+		await send();
 		toast.success(m.move_done());
 		onmoved();
 	}
