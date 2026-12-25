@@ -193,6 +193,19 @@ describe('the editor of a field', () => {
 		);
 	});
 
+	it('hands an import the options typed for its choice field', async () => {
+		const ontake = vi.fn();
+		const field = { ...NUMBER, id: '', data_type: 'choice' as const, choices: ['monatlich'] };
+		render(FieldDialog, { open: true, types: [], draft: { field, ontake }, onsaved: vi.fn() });
+		await userEvent.type(screen.getByLabelText(m.field_def_choices()), '{Enter}im Jahr');
+		await userEvent.click(screen.getByRole('button', { name: m.preset_draft_take() }));
+		await vi.waitFor(() =>
+			expect(ontake).toHaveBeenCalledWith(
+				expect.objectContaining({ data_type: 'choice', choices: ['monatlich', 'im Jahr'] })
+			)
+		);
+	});
+
 	it('shows in a tab of its editor what people did with the values read for a field', async () => {
 		const amount = { amount: '227.90', currency: 'EUR' };
 		serve({

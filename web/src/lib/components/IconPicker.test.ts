@@ -1,8 +1,10 @@
-import { render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { CURATED, CURATED_NAMES } from '#lib/icons/curated.ts';
 import { iconLabel } from '#lib/icons/labels.ts';
+import { formatNumber } from '#lib/i18n.ts';
+import { searchIcons } from '#lib/icons/search.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { shownTooltip, tooltipOf } from '#lib/testing/tooltip.ts';
 import IconPicker from './IconPicker.svelte';
@@ -54,6 +56,22 @@ describe('IconPicker', () => {
 		await user.click(screen.getByRole('button', { name: m.icon_done() }));
 		await user.click(screen.getByRole('button', { name: m.icon_remove() }));
 		expect(screen.getByText(m.icon_none())).toBeTruthy();
+	});
+
+	it('says how many more a search finds than it shows', async () => {
+		const user = userEvent.setup();
+		render(IconPicker, { id: 'icon', value: null });
+		await user.click(screen.getByRole('button', { name: m.icon_choose() }));
+		const search = await screen.findByLabelText(m.icon_search());
+		await fireEvent.input(search, { target: { value: 'a' } });
+		const { names, total } = searchIcons('a');
+		expect(total).toBeGreaterThan(names.length);
+		expect(
+			screen.getByText(m.icon_search_more({ count: formatNumber(total - names.length) }))
+		).toBeTruthy();
+		await fireEvent.input(search, { target: { value: 'piggy-bank' } });
+		expect(screen.queryByText(m.icon_search_more({ count: '0' }))).toBeNull();
+		expect(tile('piggy-bank')).toBeTruthy();
 	});
 
 	it('is one tab stop whose arrows move by rows, Enter choosing', async () => {

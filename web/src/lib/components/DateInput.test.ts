@@ -184,6 +184,31 @@ describe('DateInput', () => {
 		});
 	});
 
+	it('takes nothing while it is off, and names its error to a screen reader', async () => {
+		render(DateInput, {
+			value: '2026-10-26',
+			label: 'Due',
+			disabled: true,
+			invalid: true,
+			describedby: 'hint'
+		});
+		const field = screen.getByRole('group', { name: 'Due' });
+		expect(field.getAttribute('aria-invalid')).toBe('true');
+		expect(field.getAttribute('aria-describedby')).toBe('hint');
+		const day = field.querySelector<HTMLElement>('[data-segment="day"]')!;
+		expect(day.getAttribute('aria-disabled')).toBe('true');
+		await fireEvent.keyDown(day, { key: 'ArrowUp' });
+		expect(day.textContent?.trim()).toBe('26');
+		// Its calendar offers no day either.
+		await fireEvent.click(screen.getByRole('button', { name: m.date_pick() }));
+		const days = await waitFor(() => {
+			const found = [...document.querySelectorAll<HTMLElement>('[data-bits-day]')];
+			expect(found.length).toBeGreaterThan(0);
+			return found;
+		});
+		expect(days.filter((each) => each.getAttribute('aria-disabled') !== 'true')).toEqual([]);
+	});
+
 	it('stays empty without a day', () => {
 		render(DateInput, { value: '', label: 'Due' });
 		const field = screen.getByRole('group', { name: 'Due' });

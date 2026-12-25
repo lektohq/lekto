@@ -35,9 +35,14 @@ describe('ColorPicker', () => {
 		expect(none.getAttribute('aria-checked')).toBe('true');
 		expect(document.activeElement).toBe(none);
 		await user.keyboard('{ArrowLeft}{ArrowLeft}');
-		expect(
-			screen.getByRole('radio', { name: m.color_fuchsia() }).getAttribute('aria-checked')
-		).toBe('true');
+		const chosen = (name: string) =>
+			screen.getByRole('radio', { name }).getAttribute('aria-checked') === 'true';
+		expect(chosen(m.color_fuchsia())).toBe(true);
+		// Down and up as right and left.
+		await user.keyboard('{ArrowDown}');
+		expect(chosen(m.color_pink())).toBe(true);
+		await user.keyboard('{ArrowUp}');
+		expect(chosen(m.color_fuchsia())).toBe(true);
 	});
 
 	it('names a colour the arrows chose as the pointer comes, and no longer once it left', async () => {
