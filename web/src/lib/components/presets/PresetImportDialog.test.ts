@@ -1,8 +1,10 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'svelte-sonner';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TYPING_PAUSE_MS } from '#lib/coalesce.ts';
-import { quoted } from '#lib/i18n.ts';
+import { formatList, quoted } from '#lib/i18n.ts';
+import { KINDS } from '#lib/masterdata-api.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { settingLabel } from '#lib/preset-settings.ts';
 import {
@@ -24,10 +26,11 @@ import {
 	type Sent
 } from '#lib/testing/api.ts';
 import { left } from '#lib/testing/layers.ts';
+import { lensOf } from '#lib/testing/documents.ts';
 import { documentTypeOf } from '#lib/testing/master-data.ts';
 import { presetThingOf, presetPreviewOf } from '#lib/testing/presets.ts';
 import { reasonOf } from '#lib/testing/reasons.ts';
-import { choose } from '#lib/testing/select.ts';
+import { choose, optionsOf } from '#lib/testing/select.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { elapse, fakeTime, settled } from '#lib/testing/time.ts';
 import PresetImportDialog from './PresetImportDialog.svelte';
@@ -566,5 +569,166 @@ describe('the import of a preset', () => {
 				assignment: 'auto'
 			}
 		});
+	});
+
+	/** Chosen from the catalog and previewed. */
+	async function chosen(...names: RegExp[]) {
+		for (const name of names) await userEvent.click(await screen.findByRole('checkbox', { name }));
+		await userEvent.click(button(m.preset_to_preview()));
+		await screen.findByText(m.preset_preview_intro());
+	}
+
+	const title = () => m.preset_import_title();
+
+	it('goes back from the preview to the choice, which stands as it was', async () => {
+		served(() => presetPreviewOf([THING]));
+		render(PresetImportDialog, { open: true, title: title() });
+		await chosen(/Rechnung/);
+		await userEvent.click(button(m.editor_back()));
+		expect(await screen.findByRole('checkbox', { name: /Rechnung/ })).toHaveProperty(
+			'checked',
+			true
+		);
+		expect(screen.queryByText(m.preset_preview_intro())).toBeNull();
+	});
+
+	it('previews only once something is chosen or pasted, and counts what is chosen', async () => {
+		served(() => presetPreviewOf([THING]));
+		render(PresetImportDialog, { open: true, title: title() });
+		const forward = () => button(m.preset_to_preview()) as HTMLButtonElement;
+		await screen.findByRole('checkbox', { name: /Rechnung/ });
+		expect(forward().disabled).toBe(true);
+		await userEvent.click(screen.getByRole('checkbox', { name: /Rechnung/ }));
+		await userEvent.click(screen.getByRole('checkbox', { name: /Abschlag/ }));
+		expect(screen.getByText(m.preset_chosen({ count: '2' }))).toBeTruthy();
+		expect(forward().disabled).toBe(false);
+		await userEvent.click(button(m.preset_way_paste()));
+		expect(forward().disabled).toBe(true);
+	});
+
+	it('offers to read the catalog again after it failed', async () => {
+		served(
+			() => presetPreviewOf([THING]),
+			{},
+			{
+				'GET /api/v1/presets': inTurn(
+					() => problem(500, { detail: 'no catalog' }),
+					() => ENTRIES
+				)
+			}
+		);
+		render(PresetImportDialog, { open: true, title: title() });
+		await userEvent.click(await screen.findByRole('button', { name: m.retry() }));
+		expect(await screen.findByRole('checkbox', { name: /Rechnung/ })).toBeTruthy();
+	});
+
+	it('opens with nothing of the last time: not what was chosen, pasted or decided', async () => {
+		const sent = served(() => presetPreviewOf([THING]));
+		const view = render(PresetImportDialog, { open: true, title: title(), way: 'paste' });
+		const paste = async (text: string) =>
+			fireEvent.input(await screen.findByRole('textbox', { name: m.preset_yaml() }), {
+				target: { value: text }
+			});
+		await paste('webhooks: []');
+		await userEvent.click(button(m.preset_way_catalog()));
+		await chosen(/Rechnung/);
+		await opened(/Rechnung/);
+		await userEvent.click(button(m.preset_target_skip()));
+		await waitFor(() => expect(sent).toHaveLength(2));
+
+		await view.rerender({ open: false, title: title(), way: 'paste' });
+		await view.rerender({ open: true, title: title(), way: 'paste' });
+		const field = await screen.findByRole('textbox', { name: m.preset_yaml() });
+		expect(field).toHaveProperty('value', '');
+		await userEvent.click(button(m.preset_way_catalog()));
+		expect(await screen.findByRole('checkbox', { name: /Rechnung/ })).toHaveProperty(
+			'checked',
+			false
+		);
+		await chosen(/Rechnung/);
+		expect(sent.at(-1)?.body).toEqual({ paths: ['de/rechnung.yaml'], decisions: [] });
+	});
+
+	it.each([
+		[
+			'what was made and overwritten',
+			['created', 'changed', 'changed'],
+			() =>
+				m.preset_imported({
+					parts: formatList([
+						m.preset_count_created({ count: '1' }),
+						m.preset_count_changed({ count: '2' })
+					])
+				})
+		],
+		[
+			'what was only overwritten',
+			['changed'],
+			() => m.preset_imported({ parts: m.preset_count_changed({ count: '1' }) })
+		],
+		['that there was nothing to do', ['mapped'], () => m.preset_imported_nothing()]
+	])('says after the import %s', async (_what, actions, words) => {
+		const success = vi.spyOn(toast, 'success').mockImplementation(() => '');
+		served(
+			() => presetPreviewOf([THING]),
+			{},
+			{
+				'POST /api/v1/presets/import': () => ({
+					...IMPORTED,
+					things: actions.map((action) => ({ ...IMPORTED.things[0], action })),
+					secrets: []
+				})
+			}
+		);
+		render(PresetImportDialog, { open: true, title: title() });
+		await chosen(/Rechnung/);
+		await userEvent.click(apply());
+		await waitFor(() => expect(success).toHaveBeenCalledExactlyOnceWith(words()));
+	});
+
+	it('shows the secret of each webhook made, one after the other', async () => {
+		served(
+			() => presetPreviewOf([THING]),
+			{},
+			{
+				'POST /api/v1/presets/import': () => ({
+					...IMPORTED,
+					secrets: [
+						{ name: 'Home', secret: 'placeholder-secret' },
+						{ name: 'Office', secret: 'placeholder-other' }
+					]
+				})
+			}
+		);
+		render(PresetImportDialog, { open: true, title: title() });
+		await chosen(/Rechnung/);
+		await userEvent.click(apply());
+		await screen.findByText(m.webhook_secret_title({ name: 'Home' }));
+		await userEvent.click(button(m.secret_done()));
+		expect(await screen.findByText(m.webhook_secret_title({ name: 'Office' }))).toBeTruthy();
+		expect(screen.getByText('placeholder-other')).toBeTruthy();
+	});
+
+	it('opens the editor of the kind of what it edits', async () => {
+		await previewed(() => ({ ...THING, kind: 'contact_group', name: 'Versorger', settings: {} }));
+		await opened(/Versorger/);
+		await userEvent.click(button(m.preset_edit()));
+		expect(await screen.findByRole('dialog', { name: KINDS['contact-groups'].add() })).toBeTruthy();
+	});
+
+	it('assigns a lens to one of the own ones', async () => {
+		const lens = { ...THING, kind: 'lens', name: 'Offen' } as const;
+		served(
+			() => presetPreviewOf([lens]),
+			{},
+			{ 'GET /api/v1/lenses': () => [lensOf({ id: 'l1', name: 'Zu bezahlen' })] }
+		);
+		render(PresetImportDialog, { open: true, title: title() });
+		await chosen(/Rechnung/);
+		await opened(/Offen/);
+		await userEvent.click(button(m.preset_target_map()));
+		const thing = `${m.thing_lens()} ${quoted('Offen')}`;
+		const picker = await screen.findByLabelText(m.preset_map_label({ thing }));
+		expect((await optionsOf(picker)).map((option) => option.label)).toContain('Zu bezahlen');
 	});
 });

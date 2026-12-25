@@ -1,26 +1,58 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import type { ComponentProps } from 'svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatDate, formatMoney } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { settingLabel } from '#lib/preset-settings.ts';
-import { Decisions, namedThing, type PresetDecision, type PresetPreview } from '#lib/presets.ts';
-import { lookupOf } from '#lib/testing/master-data.ts';
+import {
+	Decisions,
+	namedThing,
+	type PresetDecision,
+	type PresetKind,
+	type PresetPreview
+} from '#lib/presets.ts';
+import { lookupOf, memberOf, spaceOf } from '#lib/testing/master-data.ts';
 import { presetPreviewOf, presetThingOf, presetReferenceOf } from '#lib/testing/presets.ts';
-import { selectedValue } from '#lib/testing/select.ts';
+import { choose, optionsOf, selectedValue } from '#lib/testing/select.ts';
 import { signIn } from '#lib/testing/session.ts';
 import PresetPreviewView from './PresetPreview.svelte';
 
-function shown(preview: PresetPreview, decisions = new Decisions(), lookup = lookupOf()) {
+function shown(
+	preview: PresetPreview,
+	decisions = new Decisions(),
+	lookup = lookupOf(),
+	more: Partial<ComponentProps<typeof PresetPreviewView>> = {}
+) {
 	const ondecide = vi.fn();
 	render(PresetPreviewView, {
 		preview,
 		decisions,
 		lookup: { ...lookup, lenses: [] },
-		ondecide
+		ondecide,
+		...more
 	});
 	return ondecide;
 }
+
+/** What was decided before the control of the test is operated. */
+const taken = (
+	thing: { kind: PresetKind; name: string },
+	decision: Partial<PresetDecision> = {}
+): Decisions =>
+	new Decisions([
+		{
+			kind: thing.kind,
+			name: thing.name,
+			target: 'create',
+			overwrite: false,
+			enabled: true,
+			...decision
+		}
+	]);
+
+const open = (name: RegExp) => userEvent.click(screen.getByRole('button', { name }));
+const lastDecision = (ondecide: ReturnType<typeof shown>) => ondecide.mock.lastCall?.[0];
 
 describe('the preview of an import', () => {
 	beforeEach(() => signIn('admin'));
@@ -203,5 +235,259 @@ describe('the preview of an import', () => {
 			const picker = screen.getByLabelText(m.preset_map_label({ thing: namedThing(CONTACT) }));
 			expect(selectedValue(picker)).toBe(id ?? '');
 		});
+	});
+});
+
+describe('the things of an import, decided one by one', () => {
+	beforeEach(() => signIn('admin', { id: 'me' }));
+
+	const WEBHOOK = presetThingOf({
+		kind: 'webhook',
+		name: 'ntfy',
+		settings: { headers: ['X-Token', 'X-Topic'], body_template: '{"text":"{{title}}"}' },
+		refused: { code: 'preset_webhook_url_missing', params: {} }
+	});
+
+	it('takes a webhook’s URL and every header value, hidden, with those given before', async () => {
+		const ondecide = shown(
+			presetPreviewOf([WEBHOOK]),
+			taken(WEBHOOK, { headers: { 'X-Token': 'a' } })
+		);
+		const header = (name: string) => screen.getByLabelText(m.preset_webhook_header({ name }));
+		expect(header('X-Token').getAttribute('type')).toBe('password');
+		expect(screen.getByLabelText(m.preset_webhook_body()).textContent).toBe('{"text":"{{title}}"}');
+		await fireEvent.input(header('X-Topic'), { target: { value: 'b' } });
+		expect(lastDecision(ondecide)?.headers).toEqual({ 'X-Token': 'a', 'X-Topic': 'b' });
+		await fireEvent.input(screen.getByLabelText(m.webhook_url()), {
+			target: { value: 'https://example.com/hook' }
+		});
+		expect(lastDecision(ondecide)?.url).toBe('https://example.com/hook');
+	});
+
+	it('offers no other target for what is refused for good, and says what is left out', async () => {
+		shown(
+			presetPreviewOf([
+				presetThingOf({
+					name: 'Kontoauszug',
+					refused: { code: 'error', params: {} },
+					skipped: [{ setting: 'unknown', reason: { code: 'error', params: {} } }]
+				}),
+				presetThingOf({ name: 'Police', refused: { code: 'error', params: {} } })
+			])
+		);
+		await open(/Kontoauszug/);
+		await open(/Police/);
+		expect(screen.queryByRole('button', { name: m.preset_target_skip() })).toBeNull();
+		const left = screen.getByRole('list', { name: m.preset_skipped() });
+		expect(within(left).getByText('unknown')).toBeTruthy();
+	});
+
+	it('names the one it is assigned to and for whom it is needed', () => {
+		const field = presetThingOf({ kind: 'document_type', name: 'Rechnung' });
+		const rule = presetThingOf({
+			kind: 'rule',
+			name: 'Ablage',
+			needs: [{ kind: 'document_type', name: 'Rechnung' }]
+		});
+		shown(
+			presetPreviewOf([field, rule]),
+			taken(field, { target: 'map', id: 't2' }),
+			lookupOf({
+				documentTypes: [
+					{ id: 't1', name: 'Beleg' },
+					{ id: 't2', name: 'Quittung' }
+				]
+			})
+		);
+		expect(
+			screen.getByText(
+				`${m.preset_line_mapped({ name: 'Quittung' })} · ${m.preset_named_by({ names: 'Ablage' })}`
+			)
+		).toBeTruthy();
+	});
+
+	it('switches a rule it makes off, and keeps the one it overwrites switchable', async () => {
+		const made = presetThingOf({ kind: 'rule', name: 'Neu' });
+		const over = presetThingOf({
+			kind: 'rule',
+			name: 'Alt',
+			target: 'existing',
+			status: 'different',
+			existing_id: 'rule-1',
+			overwrite: true,
+			differences: ['priority']
+		});
+		const ondecide = shown(presetPreviewOf([made, over]));
+		const active = (name: string) =>
+			screen.getByRole('switch', { name: m.preset_rule_active_of({ name }) });
+		expect(active('Alt')).toHaveProperty('disabled', false);
+		expect(active('Alt').getAttribute('aria-checked')).toBe('true');
+		await userEvent.click(active('Neu'));
+		expect(lastDecision(ondecide)).toMatchObject({ name: 'Neu', enabled: false });
+		await open(/Neu/);
+		expect(screen.getByText(m.preset_rule_active_line())).toBeTruthy();
+		expect(screen.queryByRole('button', { name: m.preset_target_map() })).toBeNull();
+	});
+
+	it('counts what an overwrite takes, and says what it also changes', async () => {
+		const settings = { retention: null, description: 'Neu' };
+		const type = presetThingOf({
+			target: 'existing',
+			status: 'different',
+			existing_id: 'type-1',
+			overwrite: true,
+			differences: ['retention', 'description'],
+			settings,
+			here: { retention: null, description: 'Alt' }
+		});
+		shown(
+			presetPreviewOf([type]),
+			taken(type, {
+				target: 'existing',
+				overwrite: true,
+				settings: { retention: null }
+			})
+		);
+		expect(screen.getByText(m.preset_line_overwrite({ count: '1', total: '2' }))).toBeTruthy();
+		await open(/Rechnung/);
+		expect(screen.getByText(m.preset_retention_recount())).toBeTruthy();
+		const rows = within(screen.getByRole('table', { name: m.preset_differences() }))
+			.getAllByRole('row')
+			.slice(1);
+		const [here, file] = within(rows[1]).getAllByRole('cell');
+		expect([here.textContent.trim(), file.textContent.trim()]).toEqual(['Alt', 'Neu']);
+	});
+
+	it('says nothing of the retention where it does not differ', async () => {
+		shown(
+			presetPreviewOf([
+				presetThingOf({
+					target: 'existing',
+					status: 'different',
+					existing_id: 'type-1',
+					overwrite: true,
+					differences: ['description'],
+					here: { description: 'Alt' },
+					settings: { description: 'Neu' }
+				})
+			])
+		);
+		await open(/Rechnung/);
+		expect(screen.queryByText(m.preset_retention_recount())).toBeNull();
+	});
+
+	it('offers the full editor only for what it can edit', async () => {
+		const onedit = vi.fn();
+		const lens = presetThingOf({ kind: 'lens', name: 'Ansicht' });
+		shown(presetPreviewOf([presetThingOf(), lens]), new Decisions(), lookupOf(), {
+			onedit,
+			editable: ['document_type']
+		});
+		await open(/Rechnung/);
+		await open(/Ansicht/);
+		await userEvent.click(screen.getByRole('button', { name: m.preset_edit() }));
+		expect(onedit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ name: 'Rechnung' }));
+	});
+
+	it('says what Lekto does not read, and in which file', () => {
+		shown({
+			...presetPreviewOf([presetThingOf()]),
+			notes: [{ reason: { code: 'error', params: {} }, file: 'de/rechnung.yaml' }]
+		});
+		expect(screen.getByText(m.preset_notes())).toBeTruthy();
+		expect(screen.getByText(m.preset_in_file({ file: 'de/rechnung.yaml' }))).toBeTruthy();
+	});
+
+	/** What the preset names without bringing it along, as it stands, and what can be done. */
+	it.each([
+		['a contact nobody has yet', { placeholder: true }, [], true],
+		[
+			'a type the import could make',
+			{ kind: 'document_type', placeholder: false },
+			[m.preset_target_create, m.preset_target_map],
+			false
+		],
+		[
+			'one there is here',
+			{ existing_id: 'contact-1', target: 'existing', id: 'contact-1' },
+			[m.preset_target_existing, m.preset_target_map],
+			false
+		]
+	] as const)('offers the targets of %s', (_what, given, labels, picker) => {
+		const reference = presetReferenceOf(given);
+		const thing = presetThingOf({ kind: 'rule', name: 'Ablage', needs: [reference] });
+		shown(presetPreviewOf([thing], [reference]));
+		const row = screen.getByText(namedThing(reference)).closest('li')!;
+		expect(within(row).getByText(m.preset_named_by({ names: 'Ablage' }))).toBeTruthy();
+		for (const label of [m.preset_target_create, m.preset_target_existing, m.preset_target_map]) {
+			expect(within(row).queryByRole('button', { name: label() }) !== null).toBe(
+				(labels as readonly unknown[]).includes(label)
+			);
+		}
+		expect(
+			within(row).queryByLabelText(m.preset_map_label({ thing: namedThing(reference) })) !== null
+		).toBe(picker);
+	});
+
+	it('takes the choice of one it names: the target, then the one here', async () => {
+		const reference = presetReferenceOf({
+			target: 'existing',
+			existing_id: 'contact-1',
+			id: 'contact-1'
+		});
+		const preview = presetPreviewOf([], [reference]);
+		const lookup = lookupOf({
+			contacts: [
+				{ id: 'contact-1', name: 'Stadtwerke', aliases: [] },
+				{ id: 'contact-2', name: 'Versorger', aliases: [] }
+			]
+		});
+		const ondecide = shown(preview, new Decisions(), lookup);
+		await userEvent.click(screen.getByRole('button', { name: m.preset_target_map() }));
+		expect(lastDecision(ondecide)).toMatchObject({ target: 'map', id: null });
+	});
+
+	it('shows the one chosen for one it names, and takes another', async () => {
+		const reference = presetReferenceOf({ target: 'map', id: 'contact-1' });
+		const lookup = lookupOf({
+			contacts: [
+				{ id: 'contact-1', name: 'Stadtwerke', aliases: [] },
+				{ id: 'contact-2', name: 'Versorger', aliases: [] }
+			]
+		});
+		const decisions = taken(reference, { target: 'map', id: 'contact-2' });
+		const ondecide = shown(presetPreviewOf([], [reference]), decisions, lookup);
+		expect(screen.getByText(m.preset_state_mapped())).toBeTruthy();
+		const picker = screen.getByLabelText(m.preset_map_label({ thing: namedThing(reference) }));
+		expect(selectedValue(picker)).toBe('contact-2');
+		await choose(userEvent, picker, 'Stadtwerke');
+		expect(lastDecision(ondecide)).toEqual({
+			kind: 'contact',
+			name: 'Stadtwerke',
+			target: 'map',
+			id: 'contact-1',
+			overwrite: false,
+			enabled: true
+		});
+	});
+
+	it('calls the own space "Persönlich" among those to assign to', async () => {
+		const reference = presetReferenceOf({ kind: 'space', name: 'Ablage' });
+		shown(
+			presetPreviewOf([], [reference]),
+			new Decisions(),
+			lookupOf({
+				spaces: [
+					spaceOf({
+						id: 's1',
+						name: 'Jane',
+						personal_of: 'me',
+						members: [memberOf('me', { role: 'edit' })]
+					})
+				]
+			})
+		);
+		const picker = screen.getByLabelText(m.preset_map_label({ thing: namedThing(reference) }));
+		expect((await optionsOf(picker)).map((option) => option.label)).toContain(m.space_personal());
 	});
 });
