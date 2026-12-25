@@ -101,7 +101,62 @@ describe('TokensCard', () => {
 		await fireEvent.input(day, { target: { value: '2099-01-31' } });
 		await user.click(within(dialog).getByRole('button', { name: m.create() }));
 		await waitFor(() => expect(created).toHaveLength(1));
-		expect((created[0] as { expires_at: string }).expires_at).toMatch(/^2099-01-31T/);
+		// Through the end of that day in Berlin.
+		expect(created).toMatchObject([{ expires_at: '2099-01-31T22:59:59.000Z' }]);
+	});
+
+	it('makes no token of own rights without one, and says so there', async () => {
+		const user = userEvent.setup();
+		render(TokensCard);
+		await user.click(await screen.findByRole('button', { name: m.token_new() }));
+		const dialog = await screen.findByRole('dialog');
+		await user.type(within(dialog).getByLabelText(m.field_name()), 'Skript');
+		await choose(user, within(dialog).getByLabelText(m.token_scope()), 'own');
+		const create = within(dialog).getByRole('button', { name: m.create() });
+		await user.click(create);
+		const rights = within(dialog).getByRole('group', { name: m.token_rights() });
+		expect((await within(rights).findByRole('alert')).textContent).toBe(m.token_rights_missing());
+		expect(created).toEqual([]);
+
+		const documents = within(rights).getByRole('group', { name: m.token_area_documents() });
+		await user.click(within(documents).getByRole('checkbox', { name: m.token_verb_read() }));
+		expect(within(rights).queryByRole('alert')).toBeNull();
+		await user.click(create);
+		await waitFor(() =>
+			expect(created).toEqual([{ name: 'Skript', rights: ['documents:read'], expires_at: null }])
+		);
+	});
+
+	it('lists a new token behind its secret', async () => {
+		const user = userEvent.setup();
+		const made = {
+			id: 't1',
+			name: 'Skript',
+			scope: 'read',
+			rights: [],
+			created_at: '2026-11-06T10:00:00Z',
+			expires_at: null,
+			last_used_at: null
+		};
+		const there: object[] = [];
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/auth/tokens': () => there,
+				'POST /api/v1/auth/tokens': () => {
+					there.push(made);
+					return json({ ...made, token: 'lekto_secret' }, 201);
+				}
+			})
+		);
+		render(TokensCard);
+		await user.click(await screen.findByRole('button', { name: m.token_new() }));
+		const dialog = await screen.findByRole('dialog');
+		await user.type(within(dialog).getByLabelText(m.field_name()), 'Skript');
+		await user.click(within(dialog).getByRole('button', { name: m.create() }));
+		expect(await screen.findByText('lekto_secret')).toBeTruthy();
+		// Hidden from roles by the dialog above it.
+		expect(await screen.findByRole('button', { name: 'Skript', hidden: true })).toBeTruthy();
 	});
 
 	describe('offers the rights of roles the user holds', () => {

@@ -1,10 +1,11 @@
 import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { SHORTCUT_NAME } from '#lib/apple-shortcut.ts';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi, json } from '#lib/testing/api.ts';
+import { fakeApi, inTurn, json, problem } from '#lib/testing/api.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { tokensChanged } from '#lib/tokens.svelte.ts';
 import ShortcutCard from './ShortcutCard.svelte';
@@ -50,6 +51,28 @@ describe('ShortcutCard', () => {
 		expect(screen.getByText(m.apple_shortcut_dialog_text({ name: SHORTCUT_NAME }))).toBeTruthy();
 		const add = screen.getByRole('link', { name: m.apple_shortcut_add() });
 		expect(add.getAttribute('href')).toBe(LINK);
+	});
+
+	it('says why it could not be set up, and can be tried again', async () => {
+		const told = vi.spyOn(toast, 'error').mockImplementation(() => '');
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/auth/tokens': () => [],
+				'POST /api/v1/auth/tokens': inTurn(
+					() => problem(503, { detail: 'boom' }),
+					() => json({ ...token('upload', 'x'), token: 'lekto_secret' }, 201)
+				)
+			})
+		);
+		const user = userEvent.setup();
+		render(ShortcutCard, { props: { device: 'iPhone', link: LINK } });
+		const start = await screen.findByRole('button', { name: m.apple_shortcut_set_up() });
+		await user.click(start);
+		await waitFor(() => expect(told).toHaveBeenCalledExactlyOnceWith('boom'));
+		expect(screen.queryByRole('dialog')).toBeNull();
+		await user.click(start);
+		expect(await screen.findByText('lekto_secret')).toBeTruthy();
 	});
 
 	it('says it is set up once there is a token that may only upload', async () => {

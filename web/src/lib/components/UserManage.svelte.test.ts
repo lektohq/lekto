@@ -21,7 +21,8 @@ import {
 	noContent,
 	problem,
 	recording,
-	held
+	held,
+	sentTo
 } from '#lib/testing/api.ts';
 import type { Role } from '#lib/roles.ts';
 import { isOff } from '#lib/testing/greyed.ts';
@@ -542,6 +543,81 @@ describe('UserManage', () => {
 		expect(screen.queryByRole('alert')).toBeNull();
 		expect(name.isConnected).toBe(true);
 		expect(name.value).toBe('John Muster');
+	});
+
+	it('asks before it closes over a number changed in its part, not only over the profile', async () => {
+		const user = userEvent.setup();
+		const props = $state({
+			open: true,
+			userId: 'john',
+			roles: ROLES,
+			onchanged: vi.fn(),
+			ondeleted: vi.fn()
+		});
+		render(UserManage, props);
+		await user.click(await screen.findByRole('button', { name: new RegExp(m.profile_numbers()) }));
+		await user.click(await screen.findByRole('button', { name: /Insurer/ }));
+		await user.click(screen.getByRole('button', { name: /K1/ }));
+		await user.click(screen.getByRole('button', { name: m.number_not_mine() }));
+		await user.keyboard('{Escape}');
+		const ask = await screen.findByRole('alertdialog', { name: m.unsaved_title() });
+		expect(props.open).toBe(true);
+		await user.click(within(ask).getByRole('button', { name: m.unsaved_discard() }));
+		await vi.waitFor(() => expect(props.open).toBe(false));
+	});
+
+	it('says that the account is not theirs to manage where the API names only the person', async () => {
+		// What anyone may read of another user.
+		serve({
+			'GET /api/v1/users/john': () => ({ id: 'john', username: 'john', active: true })
+		});
+		render(UserManage, {
+			open: true,
+			userId: 'john',
+			roles: ROLES,
+			onchanged: vi.fn(),
+			ondeleted: vi.fn()
+		});
+		expect((await screen.findByRole('alert')).textContent).toContain(m.error_forbidden());
+		expect(screen.queryByRole('button', { name: m.user_delete() })).toBeNull();
+	});
+
+	it('says at the field why a password is refused, then sets it and revokes the tokens as ticked', async () => {
+		const user = userEvent.setup();
+		const done = vi.spyOn(toast, 'success').mockImplementation(() => '');
+		serve({
+			'POST /api/v1/users/john/password': inTurn(
+				() => problem(422, { code: 'password_too_short', params: { min: 12 } }),
+				() => noContent()
+			)
+		});
+		render(UserManage, {
+			open: true,
+			userId: 'john',
+			roles: ROLES,
+			onchanged: vi.fn(),
+			ondeleted: vi.fn()
+		});
+		const field = await screen.findByLabelText<HTMLInputElement>(m.user_password_reset());
+		const reset = screen.getByRole('button', { name: m.user_password_reset() });
+		await user.type(field, 'short');
+		await user.click(reset);
+		await vi.waitFor(() => expect(field.getAttribute('aria-invalid')).toBe('true'));
+		const said = document.getElementById(field.getAttribute('aria-describedby')!);
+		expect(said?.textContent?.trim()).toBe(m.reason_password_too_short({ min: '12' }));
+		const RESET = 'POST /api/v1/users/john/password';
+		expect(await sentTo(fetchMock, RESET)).toEqual({ password: 'short', revoke_tokens: false });
+
+		await user.type(field, ' but longer');
+		await user.click(screen.getByRole('checkbox', { name: m.user_revoke_tokens() }));
+		await user.click(reset);
+		await vi.waitFor(() => expect(field.value).toBe(''));
+		expect(await sentTo(fetchMock, RESET)).toEqual({
+			password: 'short but longer',
+			revoke_tokens: true
+		});
+		expect(done).toHaveBeenCalledExactlyOnceWith(m.user_password_reset_done());
+		expect(field.hasAttribute('aria-invalid')).toBe(false);
 	});
 
 	describe('at the own account', () => {

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { fakeApi, json, problem } from '#lib/testing/api.ts';
+import { left } from '#lib/testing/layers.ts';
 import TotpCard from './TotpCard.svelte';
 
 const SETUP = {
@@ -49,6 +50,34 @@ describe('TotpCard', () => {
 		await vi.waitFor(() =>
 			expect(document.activeElement).toBe(screen.getByRole('button', { name: m.totp_setup() }))
 		);
+	});
+
+	it('shows the secret no longer once a code confirmed it, but the recovery codes', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'POST /api/v1/auth/totp': () => json(SETUP, 201),
+				'POST /api/v1/auth/totp/confirm': () => ({ recovery_codes: ['code-one', 'code-two'] })
+			})
+		);
+		const user = userEvent.setup();
+		const onchanged = vi.fn();
+		render(TotpCard, { props: { enabled: false, hasPassword: true, onchanged } });
+		await user.click(screen.getByRole('button', { name: m.totp_setup() }));
+		let dialog = await screen.findByRole('dialog', { name: m.totp_title() });
+		await user.type(within(dialog).getByLabelText(m.password_current()), 'correct horse battery');
+		await user.click(within(dialog).getByRole('button', { name: m.totp_setup() }));
+		await left(dialog);
+		expect(await screen.findByText(SETUP.secret)).toBeTruthy();
+		expect(onchanged).not.toHaveBeenCalled();
+
+		await user.click(await screen.findByRole('button', { name: m.totp_confirm() }));
+		dialog = await screen.findByRole('dialog', { name: m.totp_confirm() });
+		await user.type(within(dialog).getByRole('textbox'), '123456');
+		await user.click(within(dialog).getByRole('button', { name: m.totp_turn_on() }));
+		expect((await screen.findByText(/code-one/)).textContent).toContain('code-two');
+		expect(screen.queryByText(SETUP.secret)).toBeNull();
+		expect(onchanged).toHaveBeenCalledOnce();
 	});
 
 	it('offers no setup to an account without a password, and says why', () => {

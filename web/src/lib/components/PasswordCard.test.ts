@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi, sentTo } from '#lib/testing/api.ts';
+import { calls, fakeApi, problem, sentTo } from '#lib/testing/api.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { settled } from '#lib/testing/time.ts';
 import { tokens, tokensChanged } from '#lib/tokens.svelte.ts';
@@ -12,13 +12,16 @@ import PasswordCard from './PasswordCard.svelte';
 const CHANGE = 'POST /api/v1/auth/password';
 const TOKENS = 'GET /api/v1/auth/tokens';
 
-/** The card for jane, who has a token, both passwords typed. */
-async function typed() {
+/** The card for jane, who has a token, both passwords typed; `refused` answers in place of the
+ * API the first times. */
+async function typed(...refused: (() => Response)[]) {
 	signIn('user', { id: 'jane', username: 'jane' });
 	let kept = [{ id: 't1', name: 'Skript', scope: 'upload' }];
 	const api = fakeApi({
 		[TOKENS]: () => kept,
 		[CHANGE]: async (request) => {
+			const refusal = refused.shift();
+			if (refusal) return refusal();
 			if ((await request.json()).revoke_tokens) kept = [];
 			return { user: session.user, csrf_token: 'new', expires_at: '2027-01-01T00:00:00Z' };
 		}
@@ -44,6 +47,42 @@ describe('PasswordCard', () => {
 		const account = form.querySelector<HTMLInputElement>('input[autocomplete="username"]');
 		expect(account?.value).toBe('erika');
 		expect(account?.hidden).toBe(true);
+	});
+
+	it('goes on with the session the change started, both fields empty again', async () => {
+		const { change } = await typed();
+		expect(session.csrfToken).not.toBe('new');
+		await change();
+		await waitFor(() => expect(session.csrfToken).toBe('new'));
+		const fields = [m.password_current(), m.password_new()];
+		expect(fields.map((name) => screen.getByLabelText<HTMLInputElement>(name).value)).toEqual([
+			'',
+			''
+		]);
+	});
+
+	it('says at its field what is wrong there, anything else above the button', async () => {
+		const { change } = await typed(
+			() =>
+				problem(422, {
+					errors: [{ field: 'new_password', code: 'password_too_long', params: { max: 1000 } }]
+				}),
+			() => problem(403, { code: 'wrong_password' })
+		);
+		const field = screen.getByLabelText<HTMLInputElement>(m.password_new());
+		await change();
+		await waitFor(() => expect(field.getAttribute('aria-invalid')).toBe('true'));
+		const said = document.getElementById(field.getAttribute('aria-describedby')!);
+		expect(said?.textContent?.trim()).toBe(m.reason_password_too_long({ max: '1,000' }));
+		expect(screen.getAllByRole('alert')).toEqual([said]);
+
+		await change();
+		await waitFor(() =>
+			expect(screen.getByRole('alert').textContent).toContain(m.reason_wrong_password())
+		);
+		expect(field.hasAttribute('aria-invalid')).toBe(false);
+		// Refused, what was typed stays.
+		expect(field.value).toBe('new password');
 	});
 
 	it('leaves no token in the lists when it revokes them all', async () => {

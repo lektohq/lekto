@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { left } from '#lib/testing/layers.ts';
 import { arrive, goto, leave } from '#lib/testing/leaving.ts';
+import { elapse, fakeTime } from '#lib/testing/time.ts';
 import SecretDialog from './SecretDialog.svelte';
 
 vi.mock('$app/navigation', () => import('#lib/testing/leaving.ts'));
@@ -26,7 +27,6 @@ describe('SecretDialog', () => {
 		expect(screen.getByRole('button', { name: m.secret_copy() })).toBeTruthy();
 	});
 
-	// That a click beside the dialog leaves it open is checked in a browser.
 	it('closes on "Ist gesichert"', async () => {
 		const user = userEvent.setup();
 		const [onclose, ondone] = [vi.fn(), vi.fn()];
@@ -34,6 +34,24 @@ describe('SecretDialog', () => {
 		await user.click(await screen.findByRole('button', { name: m.secret_done() }));
 		expect(onclose).toHaveBeenCalledTimes(1);
 		expect(ondone).toHaveBeenCalledTimes(1);
+	});
+
+	it('stays as it is after a click beside it, not even asking', async () => {
+		fakeTime();
+		const onclose = vi.fn();
+		render(SecretDialog, { secret: 'once', title: 'Token', description: '', onclose });
+		const dialog = await vi.waitFor(() => screen.getByRole('dialog', { name: 'Token' }));
+		const beside = document.querySelector('[data-slot="dialog-overlay"]')!;
+		await fireEvent.pointerDown(beside, {
+			button: 0,
+			pointerType: 'mouse',
+			clientX: 5,
+			clientY: 5
+		});
+		await elapse(1000);
+		expect(dialog.isConnected).toBe(true);
+		expect(screen.queryByRole('alertdialog')).toBeNull();
+		expect(onclose).not.toHaveBeenCalled();
 	});
 
 	const question = () => screen.findByRole('alertdialog', { name: m.secret_unsaved_title() });
