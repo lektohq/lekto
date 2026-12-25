@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import {
 	settingLabel,
@@ -20,7 +21,9 @@ import {
 	type Route,
 	type Sent
 } from '#lib/testing/api.ts';
+import { documentTypeOf } from '#lib/testing/master-data.ts';
 import { presetThingOf, presetPreviewOf } from '#lib/testing/presets.ts';
+import { choose } from '#lib/testing/select.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { settled } from '#lib/testing/time.ts';
 import PresetImportDialog from './PresetImportDialog.svelte';
@@ -165,12 +168,12 @@ describe('the import of a preset', () => {
 	});
 
 	/** The catalog of `ENTRIES`, each preview answered by `preview`; what is asked for in `sent`. */
-	function served(preview: Route): Sent[] {
+	function served(preview: Route, given: Parameters<typeof masterData>[0] = {}): Sent[] {
 		const sent: Sent[] = [];
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
-				...masterData(),
+				...masterData(given),
 				'GET /api/v1/lenses': () => [],
 				'GET /api/v1/presets': () => ENTRIES,
 				...recording(
@@ -248,6 +251,43 @@ describe('the import of a preset', () => {
 		await waitFor(() => expect(sent).toHaveLength(4));
 		expect(sent[2].body).toEqual(sent[1].body);
 		expect(sent[3]).toMatchObject({ path: '/api/v1/presets/import', body: sent[1].body });
+	});
+
+	it('waits for the target of what is to be assigned, and says of what', async () => {
+		// One of its name is here, with another description.
+		const here = { ...THING, existing_id: 'type-1', status: 'different' } as const;
+		const sent = served(
+			async (request) => {
+				const [decision] = ((await request.json()) as { decisions: PresetDecision[] }).decisions;
+				const { target, overwrite } = decision ?? { target: 'existing', overwrite: false };
+				return presetPreviewOf([{ ...here, target, overwrite, differences: ['description'] }]);
+			},
+			{ 'document-types': [documentTypeOf({ id: 'type-2', name: 'Beleg' })] }
+		);
+		render(PresetImportDialog, { open: true, title: m.preset_import_title() });
+		await userEvent.click(await screen.findByRole('checkbox', { name: /Rechnung/ }));
+		await userEvent.click(button(m.preset_to_preview()));
+		await opened(/Rechnung/);
+		await userEvent.click(button(m.preset_overwrite()));
+		await screen.findByText(m.preset_state_overwritten());
+
+		await userEvent.click(button(m.preset_target_map()));
+		const thing = `${m.thing_document_type()} ${quoted('Rechnung')}`;
+		// Asked again without it: the API refuses one without its target.
+		await waitFor(() => expect(sent).toHaveLength(3));
+		expect(sent[2].body).toMatchObject({ decisions: [] });
+		await settled();
+		expect(screen.getByText(m.preset_targets_missing({ names: thing }))).toBeTruthy();
+		expect(apply().disabled).toBe(true);
+
+		await choose(userEvent, screen.getByLabelText(m.preset_map_label({ thing })), 'Beleg');
+		await screen.findByText(m.preset_state_mapped());
+		await waitFor(() => expect(apply().disabled).toBe(false));
+		await userEvent.click(apply());
+		await waitFor(() => expect(sent.at(-1)?.path).toBe('/api/v1/presets/import'));
+		expect(sent.at(-1)?.body).toMatchObject({
+			decisions: [{ name: 'Rechnung', target: 'map', id: 'type-2', overwrite: false }]
+		});
 	});
 
 	it('starts anew when opened again, whatever the last opening waits for', async () => {
@@ -340,24 +380,24 @@ describe('the import of a preset', () => {
 		});
 		await opened(/Rechnung/);
 		await userEvent.click(screen.getByRole('button', { name: m.preset_overwrite() }));
-		const icon = await screen.findByRole('checkbox', {
-			name: m.preset_overwrite_setting({ setting: settingLabel('icon') })
-		});
-		await userEvent.click(icon);
+		const icon = () =>
+			screen.findByRole('checkbox', {
+				name: m.preset_overwrite_setting({ setting: settingLabel('icon') })
+			});
+		const decision = () => (sent.at(-1)?.body as { decisions: PresetDecision[] }).decisions[0];
+		await userEvent.click(await icon());
 
 		await waitFor(() =>
-			expect((sent.at(-1)?.body as { decisions: PresetDecision[] }).decisions[0]).toMatchObject({
+			expect(decision()).toMatchObject({
 				target: 'existing',
 				overwrite: true,
 				settings: { description: 'Neu' }
 			})
 		);
-		// What was taken off stays in the table, to tick again.
-		expect(
-			await screen.findByRole('checkbox', {
-				name: m.preset_overwrite_setting({ setting: settingLabel('icon') })
-			})
-		).toHaveProperty('checked', false);
+		// What was taken off stays in the table, to tick again: then all is taken as it is.
+		expect(await icon()).toHaveProperty('checked', false);
+		await userEvent.click(await icon());
+		await waitFor(() => expect(decision()).toMatchObject({ overwrite: true, settings: null }));
 	});
 
 	it('edits a field the import makes in the field editor', async () => {

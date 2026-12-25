@@ -133,6 +133,11 @@ export async function exportPreset(what: Exported): Promise<string> {
 	return (await unwrap(call)).yaml;
 }
 
+/** To be assigned to one here, but not yet to which: nothing to send. */
+export function targetMissing(decision: PresetDecision | undefined): boolean {
+	return decision?.target === 'map' && !decision.id;
+}
+
 /** The decisions of one import, by thing: each change of one replaces what was decided of it
  * before. */
 export class Decisions {
@@ -156,8 +161,9 @@ export class Decisions {
 		return next;
 	}
 
+	/** What is sent: all but what still misses its target. */
 	get list(): PresetDecision[] {
-		return [...this.#all.values()];
+		return [...this.#all.values()].filter((decision) => !targetMissing(decision));
 	}
 }
 

@@ -34,6 +34,7 @@
 		Decisions,
 		importPreset,
 		keyOf,
+		namedThing,
 		type PresetDecision,
 		type PresetEntry,
 		type PresetImport,
@@ -43,7 +44,8 @@
 		type PresetSource,
 		type PresetThing,
 		preview,
-		TAG_SCOPES
+		TAG_SCOPES,
+		targetMissing
 	} from '#lib/presets.ts';
 	import {
 		DRAFT_KINDS,
@@ -223,14 +225,24 @@
 		decide(decided(decisions, thing, { target: 'create', settings }));
 	}
 
+	// What is to be assigned and misses its target, in the order of the preview.
+	const missing = $derived(
+		current
+			? [...current.references, ...current.things].filter(({ kind, name }) =>
+					targetMissing(decisions.of(kind, name))
+				)
+			: []
+	);
 	const summary = $derived(current ? countsText(counts(current)) : []);
 	const footNote = $derived(
 		step === 'preview'
 			? problem
 				? m.preset_stale()
-				: summary.length > 0
-					? m.preset_takes({ parts: formatList(summary) })
-					: m.preset_takes_nothing()
+				: missing.length > 0
+					? m.preset_targets_missing({ names: formatList(missing.map(namedThing)) })
+					: summary.length > 0
+						? m.preset_takes({ parts: formatList(summary) })
+						: m.preset_takes_nothing()
 			: tab === 'catalog' && chosen.length > 0
 				? chosen.length === 1
 					? m.preset_chosen_one()
@@ -257,7 +269,7 @@
 	back={step === 'preview' ? () => (step = 'choose') : undefined}
 	submitLabel={step === 'choose' ? m.preset_to_preview() : m.preset_apply()}
 	shortSubmitLabel={step === 'choose' ? m.preset_next() : m.preset_apply()}
-	disabled={step === 'choose' ? !ready : refreshing || problem !== null}
+	disabled={step === 'choose' ? !ready : refreshing || problem !== null || missing.length > 0}
 	{footNote}
 	action={submit}
 >

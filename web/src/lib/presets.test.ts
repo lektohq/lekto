@@ -66,6 +66,15 @@ describe('presets', () => {
 		expect(decided(new Decisions(), { ...thing, target: null }, {}).target).toBe('skip');
 	});
 
+	it('sends nothing of a thing to assign before its target is chosen', () => {
+		const thing = presetThingOf();
+		const open = new Decisions().with(decided(new Decisions(), thing, { target: 'map', id: null }));
+		expect(open.of(thing.kind, thing.name)?.target).toBe('map');
+		expect(open.list).toEqual([]);
+		const chosen = open.with(decided(open, thing, { id: 'type-1' }));
+		expect(chosen.list).toEqual([expect.objectContaining({ target: 'map', id: 'type-1' })]);
+	});
+
 	it('counts what an import does: one that differs changes only when overwritten, one the same goes unsaid', () => {
 		const preview = presetPreviewOf([
 			presetThingOf({ name: 'A', target: 'create' }),

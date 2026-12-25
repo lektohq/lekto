@@ -1998,7 +1998,7 @@ Things from a preset (lekto-presets, or YAML pasted) come in through one dialog,
   count). `footNote` says what is chosen; on the phone, which has no footer, it ends the body.
 - **Preview:** the description says nothing is saved yet. What Lekto does not read comes first
   (an `Alert`), then "Zuerst zuordnen" (`PresetReferenceRow`s): each thing the preset names but
-  does not hold, "offen" (`yellow`) until it has a target, "zugeordnet" (`note`) after; its
+  does not hold, "offen" (`yellow`) until it has a target, "zugeordnet" (`note`) once assigned; its
   `Segmented` ("Vorhanden", "Anlegen", "Zuordnen") or its picker at the row's end. A placeholder
   (contact, space, user, mailbox, folder) is only ever assigned. Then a card per kind, in the
   order types, groups, fields, tags, webhooks, rules, lenses, of `PresetThingRow`s that open like
@@ -2006,12 +2006,13 @@ Things from a preset (lekto-presets, or YAML pasted) come in through one dialog,
   the name, one badge and one `text-xs` line of what the import does ("Wird angelegt",
   "Vorhanden, gleich", "Vorhanden · übernimmt 2 von 3 Einstellungen", then "für „Rechnung“" and
   what of it is not taken). Badges: `yellow` only where something is to do or is overwritten
-  ("wartet auf Zuordnung", "Ziel-URL fehlt", "nicht übernommen", "wird überschrieben"); `note`
-  for "anders" and "zugeordnet"; `muted` for "neu", "gleich", "weggelassen". A row starts open
-  only where it needs a hand (a webhook without its URL). Open, it shows its target
-  ("Vorhanden" or "Anlegen", "Zuordnen" with a `PresetTargetPicker`, "Weglassen"); one that
-  differs keeps what is here ("Behalten") unless "Überschreiben" is chosen, the differences in a
-  table, "Hier" beside "Aus der Datei", each overwritten setting a `Choice` whose tick takes it.
+  ("Ziel fehlt" while "Zuordnen" is chosen without one, "wartet auf Zuordnung", "Ziel-URL fehlt",
+  "nicht übernommen", "wird überschrieben"); `note` for "anders" and "zugeordnet"; `muted` for
+  "neu", "gleich", "weggelassen". A row starts open only where it needs a hand (a webhook without
+  its URL). Open, it shows its target ("Vorhanden" or "Anlegen", "Zuordnen" with a
+  `PresetTargetPicker`, "Weglassen"); one that differs keeps what is here ("Behalten") unless
+  "Überschreiben" is chosen, the differences in a table, "Hier" beside "Aus der Datei", each
+  overwritten setting a `Choice` whose tick takes it.
   A type, tag or field to make has "Bearbeiten" (`outline`, `Pencil`): its full editor
   (`MasterDataDialog`, `FieldDialog` with `draft`) filled in from the preset, its name fixed,
   "In die Vorschau" instead of "Speichern"; what the pickers offer holds what the import makes.
@@ -2021,7 +2022,8 @@ Things from a preset (lekto-presets, or YAML pasted) come in through one dialog,
   footer ("Übernimmt: 2 neu, 1 überschrieben"), "Zurück" at its start; on the phone at the end of
   the body. Every choice asks the server for the preview again, and "Übernehmen" waits until the
   preview knows it: where that failed, a `LoadProblem` stands above the preview, and the footer
-  says "Die Vorschau ist nicht aktuell." A webhook's secret is shown once after (`SecretDialog`).
+  says "Die Vorschau ist nicht aktuell." It waits too while a target is missing; the footer says of
+  what ("Ziel fehlt: Kontakt „Finanzamt“"). A webhook's secret is shown once after (`SecretDialog`).
 - **Export:** an `IconButton` without a label (`FileOutput`, its tooltip "Exportieren",
   `PresetExportButton`) in an editor's head left of the X (`EditorShell` `headAction`), on the
   phone beside its tabs; on the page of a rule or a webhook among the head's actions. Never beside

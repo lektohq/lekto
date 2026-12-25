@@ -25,7 +25,8 @@
 		type PresetTarget,
 		type PresetThing,
 		settingLabel,
-		settingValue
+		settingValue,
+		targetMissing
 	} from '#lib/presets.ts';
 	import { reasonText } from '#lib/reasons.ts';
 	import { session } from '#lib/session.svelte.ts';
@@ -61,9 +62,7 @@
 	const uid = $props.id();
 	let open = $state(untrack(() => thing.refused?.code === 'preset_webhook_url_missing'));
 	const decision = $derived(decisions.of(thing.kind, thing.name));
-	// "Zuordnen" chosen before a target is: the picker shows, nothing is decided yet.
-	let mapping = $state(false);
-	const target = $derived<PresetTarget>(mapping ? 'map' : thing.target);
+	const target = $derived<PresetTarget>(decision?.target ?? thing.target);
 	// Refused for a reason that a choice here does not change (rights, an unreadable thing).
 	const fixed = $derived(
 		thing.refused !== null &&
@@ -95,8 +94,6 @@
 	}
 
 	function choose(value: string) {
-		mapping = value === 'map';
-		if (value === 'map') return;
 		decide({ target: value as PresetTarget, id: null, overwrite: false, settings: null });
 	}
 
@@ -121,15 +118,17 @@
 	}
 
 	/** The badge of where the thing stands: yellow only where something is to do or is
-	 * overwritten. */
+	 * overwritten. What is assigned or left out is never refused: such a reason is of the preview
+	 * before. */
 	const badge = $derived.by((): { label: string; tone: 'yellow' | 'note' | 'muted' } => {
+		if (targetMissing(decision)) return { label: m.preset_state_target_missing(), tone: 'yellow' };
+		if (target === 'map') return { label: m.preset_state_mapped(), tone: 'note' };
+		if (target === 'skip') return { label: m.preset_state_skipped(), tone: 'muted' };
 		if (thing.refused?.code === 'preset_unassigned')
 			return { label: m.preset_state_waiting(), tone: 'yellow' };
 		if (thing.refused?.code === 'preset_webhook_url_missing')
 			return { label: m.preset_state_url_missing(), tone: 'yellow' };
 		if (thing.refused) return { label: m.preset_state_refused(), tone: 'yellow' };
-		if (target === 'map') return { label: m.preset_state_mapped(), tone: 'note' };
-		if (target === 'skip') return { label: m.preset_state_skipped(), tone: 'muted' };
 		if (target === 'create') return { label: m.preset_state_new(), tone: 'muted' };
 		if (changing) return { label: m.preset_state_overwritten(), tone: 'yellow' };
 		if (thing.status === 'different') return { label: m.preset_state_different(), tone: 'note' };
@@ -143,14 +142,14 @@
 		);
 		const taken = differences.filter(ticked).length;
 		const parts = [
-			thing.refused
-				? reasonText(thing.refused)
+			target === 'map'
+				? mapped
+					? m.preset_line_mapped({ name: mapped.label })
+					: m.preset_line_map_open()
 				: target === 'skip'
 					? m.preset_line_skip()
-					: target === 'map'
-						? mapped
-							? m.preset_line_mapped({ name: mapped.label })
-							: m.preset_line_map_open()
+					: thing.refused
+						? reasonText(thing.refused)
 						: target === 'create'
 							? m.preset_line_create()
 							: changing

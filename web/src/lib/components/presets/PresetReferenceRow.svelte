@@ -13,14 +13,16 @@
 		type PresetLookup,
 		type PresetPreview,
 		type PresetReference,
-		type PresetTarget
+		type PresetTarget,
+		targetMissing
 	} from '#lib/presets.ts';
 
 	// What things of a preset name that it does not hold, a row of "Zuerst zuordnen": the one
 	// here of its name, one here assigned to it, or (not a placeholder) one the import makes of
 	// it. A contact, space, user, mailbox or intake folder is a placeholder: only ever assigned.
 	// Without a target what names it is not taken: the row says it is open, and the things that
-	// wait for it say so in theirs.
+	// wait for it say so in theirs. "Zuordnen" chosen where one of its name is here, or could be
+	// made, misses its target until one is picked, and the import waits for it.
 	let {
 		reference,
 		preview,
@@ -39,8 +41,7 @@
 	const decision = $derived(decisions.of(reference.kind, reference.name));
 	const named = $derived(`${KIND_NAMES[reference.kind]()} ${quoted(reference.name)}`);
 	const users = $derived(formatList(namedBy(preview, reference)));
-	let mapping = $state(false);
-	const target = $derived<PresetTarget | null>(mapping ? 'map' : reference.target);
+	const target = $derived<PresetTarget | null>(decision?.target ?? reference.target);
 	const targets = $derived(
 		[
 			reference.existing_id !== null
@@ -53,9 +54,7 @@
 	);
 
 	function choose(value: string) {
-		mapping = value === 'map';
-		if (value !== 'map')
-			ondecide(decided(decisions, reference, { target: value as PresetTarget, id: null }));
+		ondecide(decided(decisions, reference, { target: value as PresetTarget, id: null }));
 	}
 </script>
 
@@ -63,7 +62,9 @@
 	<span class="flex min-w-0 flex-1 basis-56 flex-col gap-0.5">
 		<span class="flex flex-wrap items-center gap-x-2 gap-y-1">
 			<span class="text-sm font-medium" id="{uid}-name">{named}</span>
-			{#if target === null}
+			{#if targetMissing(decision)}
+				<Badge variant="yellow">{m.preset_state_target_missing()}</Badge>
+			{:else if target === null}
 				<Badge variant="yellow">{m.preset_state_open()}</Badge>
 			{:else if target === 'map'}
 				<Badge variant="note">{m.preset_state_mapped()}</Badge>
@@ -88,7 +89,7 @@
 				<PresetTargetPicker
 					kind={reference.kind}
 					{lookup}
-					value={decision?.id ?? reference.id ?? ''}
+					value={decision?.id ?? ''}
 					label={m.preset_map_label({ thing: named })}
 					onchange={(id) => ondecide(decided(decisions, reference, { target: 'map', id }))}
 				/>
