@@ -259,7 +259,7 @@ describe('the frame of the page', () => {
 		// While it loads: the frame of the page, not the document before.
 		expect(screen.getByRole('heading', { level: 1, name: m.document_generic() })).toBeTruthy();
 		expect(screen.queryByRole('heading', { name: 'Stromrechnung' })).toBeNull();
-		expect(globalThis.document.title).toBe(`${m.nav_documents()} · ${m.app_name()}`);
+		expect(globalThis.document.title).toBe(`${m.document_generic()} · ${m.app_name()}`);
 		second.answer(documentOf({ id: 'doc-2', title: 'Zweites' }));
 		expect(await screen.findByRole('heading', { level: 1, name: 'Zweites' })).toBeTruthy();
 		await waitFor(() => expect(firstPage()).toHaveLength(1));

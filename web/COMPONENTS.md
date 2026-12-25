@@ -31,6 +31,7 @@ the building blocks.
 | `page/SectionTitle` | The title of a section (`<h2>`) or of a card or pane, level apart from size | [Typography](DESIGN.md#typography)               |
 | `page/Eyebrow`      | The small uppercase label above a group                                     | [Typography](DESIGN.md#typography)               |
 | `BackLink`          | The way back to the list a page came from, with its state                   | [Page frame](DESIGN.md#page-frame)               |
+| `LateTitle`         | Says a page's title to a screen reader once its name is loaded              | [Page frame](DESIGN.md#page-frame)               |
 | `TabBar`            | The tabs of a page, as links                                                | [Tabs and switches](DESIGN.md#tabs-and-switches) |
 | `Logo`              | The owl's head before the wordmark                                          | [Logo and owl](DESIGN.md#logo-and-owl)           |
 | `Mascot`            | The owl as a figure, only at its places                                     | [Logo and owl](DESIGN.md#logo-and-owl)           |

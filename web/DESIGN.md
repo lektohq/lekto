@@ -181,6 +181,10 @@ of the viewer's pages and of a page tile (`PageTile`) `shadow-sm`, "Nach oben" (
 The header shows **while loading and after an error** (`Loading`, `LoadProblem` below it). The title shows a skeleton or the generic
 name of the page ("Regel"), never "Edit " with an empty name.
 
+The tab's title names the same: until the name is loaded its kind ("Regel · Lekto DMS"), never the
+list one came from. A screen reader hears the title a navigation ends with; the name that is loaded
+later `LateTitle` says, for every page (in the root layout).
+
 ### Page widths
 
 | Width    | Max     | Class        | Pages                                       |

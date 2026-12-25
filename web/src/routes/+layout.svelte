@@ -6,6 +6,7 @@
 	import { goto } from '$app/navigation';
 	import { answerOpen } from '#lib/app-open.ts';
 	import { startAppUpdates } from '#lib/app-update.ts';
+	import LateTitle from '#lib/components/LateTitle.svelte';
 	import { Toaster } from '#lib/components/ui/sonner/index.ts';
 	import { BASE } from '#lib/base.ts';
 	import { keepFocus } from '#lib/focus-keeper.ts';
@@ -40,6 +41,7 @@
 <!-- No transition-blocking <style> element. -->
 <ModeWatcher disableHeadScriptInjection disableTransitions={false} />
 {@render children()}
+<LateTitle />
 <!-- After the page: Tab reaches the page first. -->
 <!-- At the top in the middle, just below the header (its 64 px and its line; web/DESIGN.md,
      "Alerts"). Beside the notch and above the home indicator of the installed app ("App"): the

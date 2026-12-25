@@ -155,7 +155,7 @@
 	};
 </script>
 
-<svelte:head><title>{webhook?.name ?? m.nav_webhooks()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{webhook?.name ?? m.webhook_generic()} · {m.app_name()}</title></svelte:head>
 
 <div class="flex flex-col gap-6">
 	<PageHeader

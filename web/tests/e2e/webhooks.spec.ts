@@ -83,6 +83,13 @@ test('a webhook is created, tested, changed and deleted', async ({ page }) => {
 	await expect(page.getByRole('heading', { name: `${NAME} v2`, level: 1 })).toBeVisible();
 	await expect(page.getByText('Unsigned')).toBeVisible();
 
+	// Opened from the list, a screen reader hears its name, though that is loaded only then.
+	await page.goto('/ui/webhooks');
+	await page.getByRole('link', { name: `${NAME} v2`, exact: true }).click();
+	await page.waitForURL(url);
+	const said = page.locator('[aria-live]').filter({ hasText: `${NAME} v2 · Lekto DMS` });
+	await expect(said).not.toHaveCount(0);
+
 	// Cancelling the editor changes nothing.
 	await page.getByRole('link', { name: 'Edit' }).click();
 	await page.waitForURL(`${url}/edit`);

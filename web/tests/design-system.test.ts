@@ -218,6 +218,7 @@ const NOT_IN_STYLE_GUIDE = [
 	'InboxMark',
 	'InboxRow',
 	'LanguageChoices',
+	'LateTitle',
 	'LensEditor',
 	'LensOrder',
 	'Mascot',
@@ -1124,6 +1125,19 @@ describe('the design system (web/DESIGN.md)', () => {
 		expect(bare("await loadPart(() => import('./library.ts'))")).toBeNull();
 		expect(bare("beam?: import('#lib/beam.svelte.ts').BeamState;")).toBeNull();
 		expect(offenders((source) => bare(source), { except: ['/src/lib/icons/load.ts'] })).toEqual([]);
+	});
+
+	it('names the tab by the kind of a thing until its name is loaded, not by its list', () => {
+		// "Page frame": it is what a screen reader hears first of a page.
+		const asList = (source: string) =>
+			/<title\b[^<]*(?:\?\?|:)\s*m\.nav_\w+/.test(source)
+				? 'a title that falls back on a list'
+				: null;
+		expect(asList('<title>{rule?.name ?? m.nav_rules()} · {m.app_name()}</title>')).not.toBeNull();
+		expect(asList('<title\n>{rule ? rule.name : m.nav_rules()}</title>')).not.toBeNull();
+		expect(asList('<title>{rule?.name ?? m.rule_generic()} · {m.app_name()}</title>')).toBeNull();
+		expect(asList('<title>{title} · {m.nav_rules()} · {m.app_name()}</title>')).toBeNull();
+		expect(offenders(asList, { files: components })).toEqual([]);
 	});
 
 	it('names every popover, as every dialog', () => {

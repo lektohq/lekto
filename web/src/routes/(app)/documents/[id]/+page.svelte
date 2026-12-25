@@ -533,7 +533,7 @@
 </script>
 
 <svelte:head>
-	<title>{document?.id === id ? document.title : m.nav_documents()} · {m.app_name()}</title>
+	<title>{document?.id === id ? document.title : m.document_generic()} · {m.app_name()}</title>
 </svelte:head>
 
 <svelte:window onkeydown={keydown} />
