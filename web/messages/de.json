@@ -4202,6 +4202,7 @@
 	"trash_held_by": "{title}, gelöscht am {date} von {name}.",
 	"trash_held_anonymous": "{title}, gelöscht am {date}.",
 	"trash_held_unseen": "Diese Datei liegt im Papierkorb eines Space, den Du nicht siehst.",
+	"trash_held_back": "{title} hat dieselbe Datei und liegt nicht mehr im Papierkorb.",
 	"trash_held_unprocessed": "Lekto hat diese Kopie noch nicht verarbeitet.",
 	"trash_take_in": "Trotzdem aufnehmen",
 	"trash_restore_old": "Altes wiederherstellen",

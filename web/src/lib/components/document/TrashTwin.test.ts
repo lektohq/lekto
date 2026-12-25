@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatDate, quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi, json, noContent } from '#lib/testing/api.ts';
+import { calls, fakeApi, held, inTurn, json, noContent, problem } from '#lib/testing/api.ts';
 import { documentOf, OWNER } from '#lib/testing/documents.ts';
 import { signIn } from '#lib/testing/session.ts';
 import TrashTwin from './TrashTwin.svelte';
@@ -97,7 +97,43 @@ describe('a file that lies in the trash and came in again', () => {
 		expect(onleave).not.toHaveBeenCalled();
 	});
 
-	it('says only that it lies in a space the caller does not see', () => {
+	it('claims nothing of the old one while it is read or when that failed, and asks again', async () => {
+		const old = held();
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/documents/old': inTurn(old.route, () => OLD)
+			})
+		);
+		render(TrashTwin, props());
+		expect(screen.queryByText(m.trash_held_unseen())).toBeNull();
+		old.answer(problem(503, { detail: 'Busy.' }));
+		expect(await screen.findByRole('alert')).toBeTruthy();
+		expect(screen.queryByText(m.trash_held_unseen())).toBeNull();
+		await userEvent.click(screen.getByRole('button', { name: m.retry() }));
+		expect(await screen.findByRole('button', { name: m.trash_restore_old() })).toBeTruthy();
+		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
+	it('says that the old one is back where it was restored meanwhile', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({ 'GET /api/v1/documents/old': () => ({ ...OLD, trash: null }) })
+		);
+		render(TrashTwin, props());
+		expect(
+			await screen.findByText(m.trash_held_back({ title: quoted('Mietvertrag') }))
+		).toBeTruthy();
+		expect(screen.queryByRole('button', { name: m.trash_restore_old() })).toBeNull();
+	});
+
+	it('says only that it lies in a space the caller does not see', async () => {
+		// By its id, which the caller read it by until now, or without one.
+		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/documents/old': () => problem(404) }));
+		const { unmount } = render(TrashTwin, props());
+		expect(await screen.findByText(m.trash_held_unseen())).toBeTruthy();
+		expect(screen.queryByRole('alert')).toBeNull();
+		unmount();
 		render(TrashTwin, props({ twinId: null }));
 		expect(screen.getByText(m.trash_held_unseen())).toBeTruthy();
 		expect(screen.queryByRole('button', { name: m.trash_restore_old() })).toBeNull();

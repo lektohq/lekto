@@ -4202,6 +4202,7 @@
 	"trash_held_by": "{title}, deleted on {date} by {name}.",
 	"trash_held_anonymous": "{title}, deleted on {date}.",
 	"trash_held_unseen": "This file lies in the trash of a space you do not see.",
+	"trash_held_back": "{title} has the same file and is no longer in the trash.",
 	"trash_held_unprocessed": "Lekto has not processed this copy yet.",
 	"trash_take_in": "Take in anyway",
 	"trash_restore_old": "Restore the old one",
