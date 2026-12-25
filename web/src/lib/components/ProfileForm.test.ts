@@ -7,6 +7,7 @@ import type { ProfileData } from '#lib/profile.ts';
 import { session } from '#lib/session.svelte.ts';
 import ProfileForm from './ProfileForm.svelte';
 import { fakeApi, held, masterData, problem } from '#lib/testing/api.ts';
+import { typePartially } from '#lib/testing/date.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 
@@ -183,6 +184,22 @@ describe('ProfileForm', () => {
 		expect(await screen.findByRole('alert')).toBeTruthy();
 		expect(name.value).toBe('Jane Doe');
 		expect(ondirty).toHaveBeenLastCalledWith(true);
+	});
+
+	it('does not take the date of birth away while it is typed in part', async () => {
+		const ondirty = vi.fn();
+		render(ProfileForm, { data, part: 'person', ondirty });
+		const birth = screen.getByLabelText(m.profile_birth_date());
+		await typePartially(birth);
+		expect(ondirty).toHaveBeenLastCalledWith(true);
+		await userEvent.click(screen.getByRole('button', { name: m.save() }));
+		expect(sent).toEqual([]);
+		expect(screen.getByRole('alert').textContent).toBe(m.form_invalid());
+		await fireEvent.input(birth, { target: { value: '1980-06-16' } });
+		await userEvent.click(screen.getByRole('button', { name: m.save() }));
+		await waitFor(() => expect(sent).toHaveLength(1));
+		expect(sent[0].body).toMatchObject({ birth_date: '1980-06-16' });
+		expect(screen.queryByRole('alert')).toBeNull();
 	});
 
 	it('edits another user’s profile for an admin', async () => {

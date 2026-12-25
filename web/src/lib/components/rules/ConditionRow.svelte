@@ -442,6 +442,7 @@
 							{invalid}
 							value={single}
 							onchange={stepInput}
+							{onunreadable}
 							class="min-w-0 flex-1"
 						/>
 					{:else if kind === 'number' || kind === 'text'}
@@ -471,6 +472,7 @@
 					{invalid}
 					value={single}
 					onchange={(next) => (condition.value = next)}
+					{onunreadable}
 				/>
 			{:else if condition.field === 'field'}
 				<ValueInput

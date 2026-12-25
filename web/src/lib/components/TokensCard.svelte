@@ -57,6 +57,8 @@
 	let scope = $state<Scope | 'own'>('read');
 	let rights = $state<Right[]>([]);
 	let expires = $state('');
+	/** The day it ends is typed in part: without it the token would never end. */
+	let partialExpires = $state(false);
 	let created = $state<string | null>(null);
 	// The token whose dialog is open (web/DESIGN.md, "Settings").
 	let shown = $state<Token | null>(null);
@@ -79,7 +81,7 @@
 	const rightsMissing = $derived(scope === 'own' && rights.length === 0);
 
 	async function create() {
-		if (nameMissing || rightsMissing) {
+		if (nameMissing || rightsMissing || partialExpires) {
 			tried = true;
 			throw new FormIncomplete();
 		}
@@ -282,7 +284,13 @@
 	{/if}
 	<Field.Field>
 		<Field.Label for="token-expires">{m.token_expires_on()}</Field.Label>
-		<DateInput id="token-expires" label={m.token_expires_on()} min={today} bind:value={expires} />
+		<DateInput
+			id="token-expires"
+			label={m.token_expires_on()}
+			min={today}
+			bind:value={expires}
+			onunreadable={(is) => (partialExpires = is)}
+		/>
 		<Field.Description>{m.token_expires_hint()}</Field.Description>
 	</Field.Field>
 </FormDialog>

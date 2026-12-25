@@ -180,8 +180,8 @@
 	let preview = $state<Preview | null>(null);
 	let patch = $state<Patch>({});
 	let fieldErrors = $state<Record<string, string>>({});
-	// Fields whose text cannot be read, a period; the form does not save or confirm while there
-	// is one (`PeriodInput`).
+	// Fields that show what cannot be read, a period as it is written or a date typed in part; the
+	// form does not save or confirm while there is one (`PeriodInput`, `DateInput`).
 	let unreadable = $state<Record<string, boolean>>({});
 	const blocked = $derived(Object.values(unreadable).some(Boolean));
 	let formError = $state<string | null>(null);
@@ -840,6 +840,7 @@
 					label={m.field_date()}
 					bind:value={draft.document_date}
 					disabled={!editable}
+					onunreadable={(is) => (unreadable.document_date = is)}
 				/>
 			</FieldShell>
 			<FieldShell

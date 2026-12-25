@@ -3803,6 +3803,7 @@
 	"date_part_hour": "Hour",
 	"date_part_minute": "Minute",
 	"date_part_empty": "empty",
+	"date_partial": "The date is not complete.",
 	"layout_current": "Layout: {layout}",
 	"dev_section_type": "Typography",
 	"dev_section_buttons": "Buttons",

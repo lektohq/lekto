@@ -11,7 +11,7 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
-	import { describeError } from '#lib/errors.ts';
+	import { describeError, FormIncomplete } from '#lib/errors.ts';
 	import {
 		type IdentifierRow,
 		namingKinds,
@@ -73,6 +73,8 @@
 	let form = $state(untrack(() => heldOf(data.profile)));
 	let opened = $state<number | null>(null);
 	let openedNumber = $state<number | null>(null);
+	/** The date of birth is typed in part: there is nothing to send yet. */
+	let partialBirth = $state(false);
 	let saved = $state(untrack(() => JSON.stringify(bodyOf(form))));
 	/** What is on its way to be saved. */
 	let sending = $state<string | null>(null);
@@ -102,7 +104,7 @@
 	}
 
 	// While it saves, what was typed since.
-	const dirty = $derived(JSON.stringify(bodyOf(form)) !== (sending ?? saved));
+	const dirty = $derived(partialBirth || JSON.stringify(bodyOf(form)) !== (sending ?? saved));
 	$effect(() => ondirty?.(dirty));
 
 	/** Show the saved profile; a field typed into since it was `sent` keeps that. */
@@ -118,6 +120,10 @@
 	async function save(event: SubmitEvent) {
 		event.preventDefault();
 		if (busy) return;
+		if (partialBirth) {
+			problem = describeError(new FormIncomplete());
+			return;
+		}
 		const sent = $state.snapshot(form);
 		const body = bodyOf(sent);
 		sending = JSON.stringify(body);
@@ -180,7 +186,12 @@
 		<div class="grid gap-4 sm:grid-cols-2">
 			<Field.Field>
 				<Field.Label for="{uid}-birth">{m.profile_birth_date()}</Field.Label>
-				<DateInput id="{uid}-birth" label={m.profile_birth_date()} bind:value={form.birthDate} />
+				<DateInput
+					id="{uid}-birth"
+					label={m.profile_birth_date()}
+					bind:value={form.birthDate}
+					onunreadable={(is) => (partialBirth = is)}
+				/>
 			</Field.Field>
 			<Field.Field>
 				<Field.Label for="{uid}-email">{m.profile_email()}</Field.Label>

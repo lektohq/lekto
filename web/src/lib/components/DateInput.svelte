@@ -5,6 +5,7 @@
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import { parseDate, parseDateTime, type DateValue } from '@internationalized/date';
 	import { DatePicker } from 'bits-ui';
+	import * as Field from '#lib/components/ui/field/index.ts';
 	import { FIELD, FIELD_HEIGHT } from '#lib/components/ui/field-look.ts';
 	import { readIsoDay } from '#lib/dates.ts';
 	import { getLocale, regionalLocale } from '#lib/i18n.ts';
@@ -16,6 +17,8 @@
 	// value is a day as the API writes it (`2026-10-26`), or '' for none. With `granularity`
 	// `minute` hour and minute follow, and the value is the local date and time
 	// (`2026-10-26T14:30`, as `min` and `max`).
+	// A date typed in part is no date yet: the value is '' then, as if there were none, and
+	// `onunreadable` tells the caller so as long as it is; left like that, the field says it.
 	let {
 		value = $bindable(''),
 		id,
@@ -27,7 +30,8 @@
 		invalid = false,
 		describedby,
 		class: className,
-		onchange
+		onchange,
+		onunreadable
 	}: {
 		value?: string;
 		id?: string;
@@ -42,7 +46,10 @@
 		describedby?: string;
 		class?: string;
 		onchange?: (value: string) => void;
+		onunreadable?: (unreadable: boolean) => void;
 	} = $props();
+
+	const partialId = $props.id();
 
 	function toDate(text: string | undefined): DateValue | undefined {
 		if (!text) return undefined;
@@ -79,6 +86,28 @@
 	// Once the calendar has closed, the value is read again, which clears a segment's mark of
 	// being typed; not while a date is half typed.
 	let fresh = $state(0);
+
+	// Some parts are typed, others not; once the field was left like that it says so (`told`), until
+	// the date is whole or none.
+	let partial = $state(false);
+	let calendar = $state(false);
+	let within = $state(false);
+	let told = $state(false);
+	$effect(() => {
+		if (!partial) told = false;
+		else if (!within && !calendar) told = true;
+	});
+
+	function readParts(segments: readonly { part: string; value: string }[]) {
+		// A part nobody has typed holds letters ("TT"), one that is typed its number.
+		const typed = segments.filter(({ part }) => part in PARTS).map(({ value }) => /\d/.test(value));
+		partial = typed.includes(true) && typed.includes(false);
+	}
+
+	$effect(() => {
+		onunreadable?.(partial);
+		return () => onunreadable?.(false);
+	});
 </script>
 
 {#snippet calendarHead()}
@@ -118,6 +147,7 @@
 			onchange?.(value);
 		}
 	}
+	bind:open={calendar}
 	onOpenChangeComplete={(open) => {
 		if (!open && value) fresh++;
 	}}
@@ -133,8 +163,13 @@
 	<DatePicker.Input
 		{id}
 		aria-label={label}
-		aria-invalid={invalid || undefined}
-		aria-describedby={describedby}
+		aria-invalid={invalid || told || undefined}
+		aria-describedby={[describedby, told && partialId].filter(Boolean).join(' ') || undefined}
+		onfocusin={() => (within = true)}
+		onfocusout={(event) => {
+			const { currentTarget, relatedTarget } = event;
+			within = relatedTarget instanceof Node && currentTarget.contains(relatedTarget);
+		}}
 		class={cn(
 			FIELD,
 			FIELD_HEIGHT,
@@ -143,36 +178,39 @@
 			className
 		)}
 	>
-		{#snippet children({ segments })}
-			{#each segments as { part, value: text }, index (index)}
-				<DatePicker.Segment {part}>
-					{#snippet child({ props })}
-						{@const empty = props['aria-valuetext'] === EMPTY}
-						<span
-							{...props}
-							aria-label={PARTS[part]?.() ?? (props['aria-label'] as string | undefined)}
-							aria-valuetext={empty
-								? m.date_part_empty()
-								: (props['aria-valuetext'] as string | undefined)}
-							class={cn(
-								'rounded-xs px-0.5 tabular-nums outline-none focus:bg-primary/15 focus:text-foreground',
-								empty && 'text-muted-foreground',
-								part === 'literal' && 'px-0 text-muted-foreground'
-							)}
-						>
-							{text}
-						</span>
-					{/snippet}
-				</DatePicker.Segment>
-			{/each}
-			<DatePicker.Trigger
-				class="relative ml-auto grid size-8 place-items-center rounded-lg text-muted-foreground after:absolute after:-inset-1.5 hover:bg-secondary hover:text-foreground"
-				aria-label={m.date_pick()}
-			>
-				<CalendarIcon class="size-4" aria-hidden="true" />
-			</DatePicker.Trigger>
+		{#snippet child({ props: field, segments })}
+			<div {...field} {@attach () => readParts(segments)}>
+				{#each segments as { part, value: text }, index (index)}
+					<DatePicker.Segment {part}>
+						{#snippet child({ props })}
+							{@const empty = props['aria-valuetext'] === EMPTY}
+							<span
+								{...props}
+								aria-label={PARTS[part]?.() ?? (props['aria-label'] as string | undefined)}
+								aria-valuetext={empty
+									? m.date_part_empty()
+									: (props['aria-valuetext'] as string | undefined)}
+								class={cn(
+									'rounded-xs px-0.5 tabular-nums outline-none focus:bg-primary/15 focus:text-foreground',
+									empty && 'text-muted-foreground',
+									part === 'literal' && 'px-0 text-muted-foreground'
+								)}
+							>
+								{text}
+							</span>
+						{/snippet}
+					</DatePicker.Segment>
+				{/each}
+				<DatePicker.Trigger
+					class="relative ml-auto grid size-8 place-items-center rounded-lg text-muted-foreground after:absolute after:-inset-1.5 hover:bg-secondary hover:text-foreground"
+					aria-label={m.date_pick()}
+				>
+					<CalendarIcon class="size-4" aria-hidden="true" />
+				</DatePicker.Trigger>
+			</div>
 		{/snippet}
 	</DatePicker.Input>
+	{#if told}<Field.Error id={partialId}>{m.date_partial()}</Field.Error>{/if}
 	<DatePicker.Portal>
 		<DatePicker.Content
 			sideOffset={6}

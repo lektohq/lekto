@@ -1,10 +1,11 @@
-import { render, screen, waitFor, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { operationText } from '#lib/roles.ts';
 import { session } from '#lib/session.svelte.ts';
 import { fakeApi, holdReads, json, noContent } from '#lib/testing/api.ts';
+import { typePartially } from '#lib/testing/date.ts';
 import { choose } from '#lib/testing/select.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { tokensChanged } from '#lib/tokens.svelte.ts';
@@ -61,6 +62,23 @@ describe('TokensCard', () => {
 		await user.click(create);
 		expect(await screen.findByText('lekto_secret')).toBeTruthy();
 		expect(created).toEqual([{ name: 'Skript', scope: 'read', expires_at: null }]);
+	});
+
+	it('makes no token without an end while its day is typed in part', async () => {
+		const user = userEvent.setup();
+		render(TokensCard);
+		await user.click(await screen.findByRole('button', { name: m.token_new() }));
+		const dialog = await screen.findByRole('dialog');
+		await user.type(within(dialog).getByLabelText(m.field_name()), 'Skript');
+		const day = within(dialog).getByLabelText(m.token_expires_on());
+		await typePartially(day);
+		await user.click(within(dialog).getByRole('button', { name: m.create() }));
+		expect(created).toEqual([]);
+		expect(day.getAttribute('aria-invalid')).toBe('true');
+		await fireEvent.input(day, { target: { value: '2099-01-31' } });
+		await user.click(within(dialog).getByRole('button', { name: m.create() }));
+		await waitFor(() => expect(created).toHaveLength(1));
+		expect((created[0] as { expires_at: string }).expires_at).toMatch(/^2099-01-31T/);
 	});
 
 	describe('offers the rights of roles the user holds', () => {

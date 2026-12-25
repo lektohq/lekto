@@ -6,6 +6,7 @@ import { RuleForm } from '#lib/rules/form.svelte.ts';
 import { newAction, newCondition, newModel, type RuleModel } from '#lib/rules/model.ts';
 import RuleBuilder from './RuleBuilder.svelte';
 import { fakeApi, recording, type Sent, ruleDates } from '#lib/testing/api.ts';
+import { typePartially } from '#lib/testing/date.ts';
 import { fieldOf, lookupOf, memberOf } from '#lib/testing/master-data.ts';
 import { previewRoutes } from '#lib/testing/templates.ts';
 import type { ComponentProps } from 'svelte';
@@ -147,6 +148,35 @@ describe('a period in an action', () => {
 		await fireEvent.submit(save.form as HTMLFormElement);
 		expect(onsubmit).toHaveBeenCalledOnce();
 		expect(model.actions[0]).toMatchObject({ value: { start: '2026-11-01', end: '2026-11-30' } });
+	});
+});
+
+describe('a date typed in part', () => {
+	const DAY = '0199a6c4-0000-7000-8000-0000000000f4';
+	const days = lookupOf({ fields: [fieldOf({ id: DAY, name: 'Zahlbar bis', data_type: 'date' })] });
+
+	it('does not save, in an action and in a condition', async () => {
+		for (const place of ['action', 'condition']) {
+			const model = $state(newModel());
+			model.name = 'Fällig';
+			model.actions = [newAction('remove_tags')];
+			if (place === 'action') {
+				model.actions = [newAction('set_field', { field_id: DAY, value: '2026-10-26' })];
+			} else {
+				model.conditions.items = [
+					{ ...newCondition('document_date'), op: 'gt', value: '2026-10-26' }
+				];
+			}
+			const view = build(model, { lookup: days });
+			const save = screen.getByRole('button', { name: m.rule_save() }) as HTMLButtonElement;
+			const day = document.querySelector<HTMLElement>('[data-stand="DateInput"]')!;
+			expect(save.disabled).toBe(false);
+			await typePartially(day);
+			expect(save.disabled, place).toBe(true);
+			await fireEvent.input(day, { target: { value: '2026-11-01' } });
+			expect(save.disabled).toBe(false);
+			view.unmount();
+		}
 	});
 });
 

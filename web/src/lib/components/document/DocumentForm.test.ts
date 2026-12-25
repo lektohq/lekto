@@ -27,6 +27,7 @@ import {
 	candidateOf,
 	sourceOf
 } from '#lib/testing/documents.ts';
+import { typePartially } from '#lib/testing/date.ts';
 import { leave } from '#lib/testing/leaving.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { streamEvents } from '#lib/testing/events.ts';
@@ -851,6 +852,29 @@ describe('DocumentForm', () => {
 		expect(sent.fields).toMatchObject({
 			[PERIOD]: { start: '2026-11-01', end: '2026-11-30' }
 		});
+	});
+
+	it('neither saves nor confirms while the date is typed in part', async () => {
+		const view = render(
+			DocumentForm,
+			props({ document: documentOf('completed', 'green'), review: null })
+		);
+		const date = () => globalThis.document.getElementById('doc-date') as HTMLInputElement;
+		const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
+		await userEvent.type(screen.getByLabelText('Notiz', { selector: 'input' }), 'bezahlt');
+		await typePartially(date());
+		expect(button(m.edit_review()).disabled).toBe(true);
+		view.unmount();
+
+		render(DocumentForm, props());
+		await typePartially(date());
+		expect(button(m.review_confirm()).disabled).toBe(true);
+		await fireEvent.submit(button(m.review_confirm()).form as HTMLFormElement);
+		expect(fetchMock).not.toHaveBeenCalled();
+		await fireEvent.input(date(), { target: { value: '2026-03-13' } });
+		await userEvent.click(button(m.review_confirm()));
+		const sent = await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/confirm');
+		expect(sent.changes).toMatchObject({ document_date: '2026-03-13' });
 	});
 
 	describe('the filing box', () => {

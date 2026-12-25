@@ -11,7 +11,8 @@
 	// `März 2026`, …), which sets both; changed from and to show there in ISO 8601. One date
 	// alone is that day (`toApi`). Each change gives a new value, so it works bound and with
 	// `onchange` alike. What is written is taken when the field is left or on Enter, not while
-	// it is typed; `onunreadable` tells the caller while the text cannot be read.
+	// it is typed; `onunreadable` tells the caller while the text cannot be read or from or to is
+	// typed in part.
 	// `id` goes to the first input, which the caller labels.
 	let {
 		value = $bindable(),
@@ -51,8 +52,10 @@
 	const notation = $derived(typed ?? writePeriod(value.start, value.end));
 	const unreadable = $derived(typed !== null && typed.trim() !== '' && draft.read === null);
 
+	let partial = $state({ start: false, end: false });
+
 	$effect(() => {
-		onunreadable?.(unreadable);
+		onunreadable?.(unreadable || partial.start || partial.end);
 		return () => onunreadable?.(false);
 	});
 
@@ -113,6 +116,7 @@
 			{describedby}
 			label={label ? m.field_period_from_of({ name: label }) : m.field_period_from()}
 			onchange={(start) => set({ ...value, start })}
+			onunreadable={(is) => (partial.start = is)}
 		/>
 	</label>
 	<label class="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
@@ -125,6 +129,7 @@
 			{describedby}
 			label={label ? m.field_period_to_of({ name: label }) : m.field_period_to()}
 			onchange={(end) => set({ ...value, end })}
+			onunreadable={(is) => (partial.end = is)}
 		/>
 	</label>
 	<label class="col-span-2 flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">

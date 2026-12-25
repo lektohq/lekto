@@ -356,7 +356,9 @@ eye, named "„…“ ansehen".
   `granularity="minute"` hour and minute follow, in the UI language too, and its value is the
   local date and time (`2026-10-26T14:30`): when a document came in. Not
   `<input type="date">`, `"datetime-local"` or `"time"`; `design-system.test.ts` keeps them out.
-  `PeriodInput` handles periods.
+  `PeriodInput` handles periods. **A date typed in part is not "none":** once the field is left it
+  says "Das Datum ist nicht vollständig.", and the form saves nothing meanwhile, as with a period
+  it cannot read (`onunreadable`).
 - **Tags of every kind:** `TagPicker`. One field with the chosen chips and a dashed "+ …" chip. The
   choice opens as a popover on desktop and as a sheet from the bottom on the phone.
 - **A topic as a value** (of a document, in a rule's action, on many documents, of an identifier):

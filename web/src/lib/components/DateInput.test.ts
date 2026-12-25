@@ -94,6 +94,71 @@ describe('DateInput', () => {
 		expect(day.className).not.toContain('text-muted-foreground');
 	});
 
+	describe('a date typed in part', () => {
+		const part = (name: string) =>
+			document.querySelector<HTMLElement>(`[data-segment="${name}"]`) as HTMLElement;
+		async function type(name: string, keys: string[]) {
+			part(name).focus();
+			for (const key of keys) await fireEvent.keyDown(part(name), { key });
+		}
+		const typed = () => screen.queryByText(m.date_partial());
+
+		it('is told apart from none, and is one once it is whole', async () => {
+			const onchange = vi.fn();
+			const onunreadable = vi.fn();
+			render(DateInput, { value: '', label: 'Due', onchange, onunreadable });
+			expect(onunreadable).toHaveBeenLastCalledWith(false);
+			await type('day', ['2', '6']);
+			await waitFor(() => expect(onunreadable).toHaveBeenLastCalledWith(true));
+			await type('month', ['1', '0']);
+			expect(onunreadable).toHaveBeenLastCalledWith(true);
+			expect(onchange).not.toHaveBeenCalledWith(expect.stringMatching(/\d/));
+			await type('year', ['2', '0', '2', '6']);
+			await waitFor(() => expect(onunreadable).toHaveBeenLastCalledWith(false));
+			expect(onchange).toHaveBeenLastCalledWith('2026-10-26');
+		});
+
+		it('is what a stored date becomes when one part is taken out, and none once all are', async () => {
+			const onchange = vi.fn();
+			const onunreadable = vi.fn();
+			render(DateInput, { value: '2026-10-26', label: 'Due', onchange, onunreadable });
+			expect(onunreadable).toHaveBeenLastCalledWith(false);
+			const clear = async (name: string) => {
+				for (let times = 0; /\d/.test(part(name).textContent ?? '') && times < 5; times += 1) {
+					await type(name, ['Backspace']);
+				}
+			};
+			await clear('year');
+			expect(onchange).toHaveBeenLastCalledWith('');
+			await waitFor(() => expect(onunreadable).toHaveBeenLastCalledWith(true));
+			await clear('month');
+			await clear('day');
+			await waitFor(() => expect(onunreadable).toHaveBeenLastCalledWith(false));
+		});
+
+		it('is an error of the field once it is left', async () => {
+			render(DateInput, { value: '', label: 'Due', describedby: 'hint' });
+			const field = screen.getByRole('group', { name: 'Due' });
+			await type('day', ['2', '6']);
+			await fireEvent.focusIn(part('day'));
+			// While it is typed it is no error, nor on the way to the next part.
+			await fireEvent.focusOut(part('day'), { relatedTarget: part('month') });
+			expect(typed()).toBeNull();
+			expect(field.getAttribute('aria-describedby')).toBe('hint');
+			await fireEvent.focusOut(part('month'), { relatedTarget: document.body });
+			expect(typed()?.getAttribute('role')).toBe('alert');
+			expect(field.getAttribute('aria-invalid')).toBe('true');
+			expect(field.getAttribute('aria-describedby')).toBe(`hint ${typed()?.id}`);
+			// It stays while the rest is typed.
+			await fireEvent.focusIn(part('month'));
+			await type('month', ['1', '0']);
+			expect(typed()).not.toBeNull();
+			await type('year', ['2', '0', '2', '6']);
+			await waitFor(() => expect(typed()).toBeNull());
+			expect(field.getAttribute('aria-invalid')).toBeNull();
+		});
+	});
+
 	it('stays empty without a day', () => {
 		render(DateInput, { value: '', label: 'Due' });
 		const field = screen.getByRole('group', { name: 'Due' });
