@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { isoDayUtc, utcDay, DAY_MS } from '#lib/dates.ts';
@@ -45,6 +45,19 @@ describe('ResubmitDialog', () => {
 		expect(screen.getByText(m.resubmit_rules({ rules: quoted('Wiedervorlage') }))).toBeTruthy();
 		await userEvent.click(screen.getByRole('button', { name: m.document_resubmit() }));
 		await vi.waitFor(() => expect(action).toHaveBeenCalledWith(day, 'Zahlung prüfen'));
+	});
+
+	it('keeps the day the document has while only the note is changed, and starts anew from a past one', async () => {
+		const action = open({ day: '2999-03-15', note: 'Kündigen' });
+		expect(screen.getByLabelText(m.resubmit_day())).toHaveProperty('value', '2999-03-15');
+		await userEvent.type(screen.getByLabelText(m.resubmit_note()), ' zum Quartal');
+		await userEvent.click(screen.getByRole('button', { name: m.document_resubmit() }));
+		await vi.waitFor(() =>
+			expect(action).toHaveBeenCalledWith('2999-03-15', 'Kündigen zum Quartal')
+		);
+		cleanup();
+		open({ day: '2020-03-15' });
+		expect(screen.getByRole('button', { name: m.resubmit_week() }).ariaPressed).toBe('true');
 	});
 
 	it('takes a day of one’s own, never one before today', async () => {

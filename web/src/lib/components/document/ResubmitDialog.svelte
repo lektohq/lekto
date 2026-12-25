@@ -30,12 +30,14 @@
 	// a week, in a month, a day of one's own, counted from the server's today) and a note; the day
 	// with its weekday and the time of the daily run. Without a rule that reaches the document (`rules` empty) it says that
 	// nothing happens on the day, with "Regel anlegen" (`ruleHref`), which saves nothing. For
-	// many documents (`many`) day and note replace each one's resubmission. "Später" asks the
-	// same, with the note the document has (`note`).
+	// many documents (`many`) day and note replace each one's resubmission. A document that has a
+	// resubmission keeps its day (`day`) and its note (`note`) until one changes them; "Später" asks
+	// the same with the note alone.
 	let {
 		open = $bindable(false),
 		title,
 		submitLabel,
+		day: initialDay = null,
 		note: initialNote = '',
 		rules = null,
 		ruleHref = null,
@@ -45,6 +47,8 @@
 		open?: boolean;
 		title: string;
 		submitLabel: string;
+		/** The day it starts with; null, or one that is past: in a week. */
+		day?: string | null;
 		/** The note it starts with. */
 		note?: string;
 		/** The rules on the resubmission that reach the document; null: not known (many). */
@@ -63,13 +67,14 @@
 	let today = $state(serverDay.today());
 	let schedule = $state<Schedule | null>(null);
 
-	// It starts anew each time it opens: in a week, with the note given.
+	// It starts anew each time it opens, with the day and the note given.
 	$effect(() => {
 		if (!open) return;
 		untrack(() => {
 			today = serverDay.today();
-			preset = 'week';
-			own = presetDay('week', today);
+			const given = initialDay !== null && initialDay >= today ? initialDay : null;
+			preset = given ? 'date' : 'week';
+			own = given ?? presetDay('week', today);
 			note = initialNote;
 		});
 	});

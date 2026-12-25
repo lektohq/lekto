@@ -59,6 +59,7 @@
 	bind:open
 	title={m.document_resubmit()}
 	submitLabel={m.document_resubmit()}
+	day={document.resubmission?.day ?? null}
 	note={document.resubmission?.note ?? ''}
 	{rules}
 	ruleHref={resubmissionRuleHref(document.space_id)}
