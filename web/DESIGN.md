@@ -1432,6 +1432,10 @@ above the footer, on the phone under the bar on top.
   its own: "Hast Du es gesichert?" with "Ist gesichert", the button that also closes the dialog
   unasked. Beside a webhook's renewed secret, and on the webhook's page, stands until when the old
   one still holds, as long as it does.
+- **What a dialog gives to be copied** (a secret, an address, a preset) says in the dialog that it
+  could not be: beside the buttons, or under the value itself (`SecretDialog`,
+  `PresetExportDialog`). The browser copies only over HTTPS; the text stays there to be selected.
+  Elsewhere a toast says it (`copyText`).
 - **A change is the person's own:** what they changed since the form started. What a form
   starts with (the model's suggestions in the inbox) is no change, even where it differs from
   the stored document.

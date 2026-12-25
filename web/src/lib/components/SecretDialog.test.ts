@@ -69,6 +69,45 @@ describe('SecretDialog', () => {
 		expect(screen.queryByRole('alertdialog')).toBeNull();
 	});
 
+	it('says that it could not be copied, and asks before closing, until it was', async () => {
+		const user = userEvent.setup();
+		const writeText = vi.fn(async () => {});
+		writeText.mockRejectedValueOnce(new Error('denied'));
+		vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+		render(SecretDialog, { secret: 'once', title: 'Token', description: '', onclose: vi.fn() });
+		await user.click(await screen.findByRole('button', { name: m.secret_copy() }));
+		expect((await screen.findByRole('alert')).textContent?.trim()).toBe(m.copy_failed());
+		expect(screen.queryByRole('button', { name: m.secret_copied() })).toBeNull();
+		await user.keyboard('{Escape}');
+		await user.click(within(await question()).getByRole('button', { name: m.cancel() }));
+		await left('alertdialog');
+
+		await user.click(screen.getByRole('button', { name: m.secret_copy() }));
+		expect(await screen.findByRole('button', { name: m.secret_copied() })).toBeTruthy();
+		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
+	it('says under a value beside others that there is no clipboard, until another stands there', async () => {
+		const user = userEvent.setup();
+		// As on a page without HTTPS.
+		vi.stubGlobal('navigator', { ...navigator, clipboard: undefined });
+		const field = { label: 'API token' };
+		const { rerender } = render(SecretDialog, {
+			secret: 'first',
+			title: 'iPhone',
+			description: '',
+			field,
+			onclose: vi.fn()
+		});
+		await user.click(
+			await screen.findByRole('button', { name: m.apple_shortcut_copy({ what: field.label }) })
+		);
+		expect((await screen.findByRole('alert')).textContent?.trim()).toBe(m.copy_failed());
+		await rerender({ secret: 'second' });
+		expect(screen.getByText('second')).toBeTruthy();
+		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
 	it('asks before the page is left with it, and what comes next stays away then', async () => {
 		const [onclose, ondone] = [vi.fn(), vi.fn()];
 		render(SecretDialog, { secret: 'once', title: 'Token', description: '', onclose, ondone });

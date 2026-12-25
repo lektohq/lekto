@@ -7,7 +7,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Choice } from '#lib/components/ui/choice/index.ts';
 	import { writeClipboard } from '#lib/clipboard.ts';
-	import { describeError } from '#lib/errors.ts';
+	import { describeError, NotCopied } from '#lib/errors.ts';
 	import { fileSize } from '#lib/file-passport.ts';
 	import { formatList } from '#lib/i18n.ts';
 	import { latest } from '#lib/latest.ts';
@@ -92,7 +92,9 @@
 		label: m.preset_copy(),
 		disabled: yaml === null,
 		action: async () => {
-			if (yaml !== null && (await writeClipboard(yaml))) toast.success(m.preset_copied());
+			if (yaml === null) return;
+			if (!(await writeClipboard(yaml))) throw new NotCopied();
+			toast.success(m.preset_copied());
 		}
 	}}
 >

@@ -4,6 +4,7 @@
 	import Copy from '@lucide/svelte/icons/copy';
 	import type { Snippet } from 'svelte';
 	import CodeBlock from '#lib/components/CodeBlock.svelte';
+	import DialogError from '#lib/components/DialogError.svelte';
 	import SecretField from '#lib/components/SecretField.svelte';
 	import UnsavedGuard from '#lib/components/UnsavedGuard.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -43,17 +44,19 @@
 	} = $props();
 
 	let copied = $state(false);
+	/** It could not be copied: the dialog says so, and the text stays selectable. */
+	let failed = $state(false);
 	let guard = $state<UnsavedGuard | null>(null);
 	// Another secret (or none, the dialog closed) has not been copied yet.
 	onChange(
 		() => secret,
-		() => (copied = false)
+		() => (copied = failed = false)
 	);
 
 	async function copy() {
 		if (!secret) return;
-		// Without a clipboard (an insecure page) the text stays selectable.
 		copied = await writeClipboard(secret);
+		failed = !copied;
 	}
 
 	function close() {
@@ -85,6 +88,7 @@
 				<CodeBlock secret data-testid="secret">{secret}</CodeBlock>
 			{/if}
 			{@render extra?.()}
+			<DialogError error={failed ? m.copy_failed() : null} />
 			<Dialog.Footer>
 				{#if !field}
 					<Button variant="outline" onclick={copy}>

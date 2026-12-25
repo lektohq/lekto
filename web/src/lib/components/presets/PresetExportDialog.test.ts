@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { calls, fakeApi, held, inTurn, problem, type Route } from '#lib/testing/api.ts';
+import { left } from '#lib/testing/layers.ts';
 import PresetExportDialog from './PresetExportDialog.svelte';
 import { presetPreviewOf, presetThingOf, presetReferenceOf } from '#lib/testing/presets.ts';
 import { settled } from '#lib/testing/time.ts';
@@ -111,6 +112,21 @@ describe('the export of a thing as a preset', () => {
 		await userEvent.click(screen.getByRole('button', { name: m.retry() }));
 		await screen.findByText('without');
 		expect(offered()).toEqual([true, true]);
+	});
+
+	it('stays open and says so when the file could not be copied, and closes once it was', async () => {
+		const user = userEvent.setup();
+		const writeText = vi.spyOn(navigator.clipboard, 'writeText');
+		writeText.mockRejectedValueOnce(new Error('denied'));
+		exported(() => ({ yaml: 'without' }));
+		await screen.findByText('with fields');
+		await user.click(screen.getByRole('button', { name: m.preset_copy() }));
+		expect((await screen.findByRole('alert')).textContent?.trim()).toBe(m.copy_failed());
+		expect(screen.getByText('with fields')).toBeTruthy();
+
+		await user.click(screen.getByRole('button', { name: m.preset_copy() }));
+		await left('dialog');
+		expect(writeText).toHaveBeenLastCalledWith('with fields');
 	});
 
 	it('reads the file once, also when the page behind reads its thing anew', async () => {

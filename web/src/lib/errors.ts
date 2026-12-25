@@ -30,6 +30,14 @@ export class PartGone extends Error {
 	}
 }
 
+/** A text the browser did not put on the clipboard: it does so only over HTTPS, and may refuse
+ * (`lib/clipboard.ts`). The dialog that shows the text stays open and says so. */
+export class NotCopied extends Error {
+	constructor() {
+		super('not copied');
+	}
+}
+
 /** A text for the user about a failed call: the problem's reason in the user's language where
  * the API gave one with a code this UI knows, else the detail as the API wrote it. */
 export function describeError(error: unknown): string {
@@ -65,6 +73,7 @@ export function describeError(error: unknown): string {
 	if (error instanceof FormIncomplete) return m.form_invalid();
 	if (error instanceof PartGone) return m.part_gone();
 	if (error instanceof ForeignAnswer) return m.answer_not_lekto();
+	if (error instanceof NotCopied) return m.copy_failed();
 	if (error instanceof ReasonError) return reasonText(error.reason);
 	// fetch rejects with a TypeError when the server cannot be reached; any other TypeError is
 	// a fault in the code and no sign of the network.
