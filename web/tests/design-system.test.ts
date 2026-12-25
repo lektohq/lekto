@@ -2103,11 +2103,11 @@ describe('the design system (web/DESIGN.md)', () => {
 			})
 		).toEqual([]);
 		const eyebrow = classRule(
-			({ core }, beside) => core === 'uppercase' && sets(beside, 'tracking-wide')
+			({ core }, beside) => core === 'uppercase' && sets(beside, /^tracking-wide/)
 		);
 		shows(
 			eyebrow,
-			['text-xs tracking-wide uppercase', 'uppercase sm:tracking-wide'],
+			['text-xs tracking-wide uppercase', 'uppercase sm:tracking-wide', 'tracking-wider uppercase'],
 			['uppercase', 'font-semibold tracking-wide']
 		);
 		expect(offenders(eyebrow, { except: ['/src/lib/components/page/Eyebrow.svelte'] })).toEqual([]);

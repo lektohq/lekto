@@ -27,6 +27,7 @@
 	} from '#lib/tones.ts';
 	import { PHASE_LABELS, type Phase } from '#lib/steps.ts';
 	import { cn } from '#lib/utils.ts';
+	import Eyebrow from '#lib/components/page/Eyebrow.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 
 	// The run in one bar (`band`): the phases side by side by how long they took, the steps by
@@ -304,14 +305,15 @@
 						litPhase !== null && (litPhase === phase.phase ? 'text-foreground' : 'opacity-50')
 					)}
 				>
-					<span
+					<Eyebrow
+						as="span"
 						class={cn(
-							'tracking-wider whitespace-nowrap uppercase',
-							litPhase === phase.phase ? 'font-bold' : 'font-semibold'
+							'text-micro tracking-wider whitespace-nowrap',
+							litPhase === phase.phase ? 'font-bold text-foreground' : 'font-semibold'
 						)}
 					>
 						{PHASE_LABELS[phase.phase]()}
-					</span>
+					</Eyebrow>
 					<span class="wrap-break-word tabular-nums">{phaseNote(phase)}</span>
 				</span>
 			{/each}
