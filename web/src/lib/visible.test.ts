@@ -53,8 +53,14 @@ describe('what a tab holds only while it is looked at', () => {
 	it('takes nothing up in a tab opened in the background, until it is shown', () => {
 		state = 'hidden';
 		const open = vi.fn();
-		whileVisible(open, vi.fn());
+		const close = vi.fn();
+		whileVisible(open, close);
+		// It hears at once that it holds nothing yet, and no second time.
 		expect(open).not.toHaveBeenCalled();
+		expect(close).toHaveBeenCalledTimes(1);
+		show('hidden');
+		vi.advanceTimersByTime(HIDDEN_GRACE_MS);
+		expect(close).toHaveBeenCalledTimes(1);
 		show('visible');
 		expect(open).toHaveBeenCalledTimes(1);
 	});

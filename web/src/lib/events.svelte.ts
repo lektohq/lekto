@@ -1,7 +1,8 @@
 /**
  * One `EventSource` on `/api/v1/events` for the signed-in session. Events are thin; pages listen
  * for the types they care about and fetch the state afresh. There is no replay: after a
- * reconnect `generation` grows and pages reload what they show. The stream ends on sign-out.
+ * reconnect, and once a first stream opens late, `generation` grows and pages reload what they
+ * show. The stream ends on sign-out.
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-app.md`.
  */
@@ -91,16 +92,17 @@ type Handler = (event: DocumentEvent) => void;
 type AdminHandler = (event: AdminEvent) => void;
 
 class EventStream {
-	/** Grows with every reconnect after a break: shown data may be stale. */
+	/** Grows whenever a stream opens after a while without one: shown data may be stale. */
 	generation = $state(0);
 	connected = $state(false);
 	#source: EventSource | null = null;
 	#handlers = new Set<Handler>();
 	#adminHandlers = new Set<{ type: SystemEventType | SearchEventType; handler: AdminHandler }>();
-	// Whether a stream was open before: every later `onopen` is a reconnect (after a network
-	// break, or after the server closed the stream and the caller started it again). `stop()`
-	// forgets it: the first stream of the next sign-in is no reconnect.
-	#opened = false;
+	// Whether events may have passed unheard by the time the stream opens: one was open before (a
+	// network break, the server closed it, the tab was hidden), or the first comes late (it did
+	// not open at once, the tab was hidden from the start). `stop()` forgets it: the first stream
+	// of the next sign-in opens with its pages.
+	#missed = false;
 	#factory: (url: string) => EventSource = (url) => new EventSource(url);
 
 	/** For tests. */
@@ -132,11 +134,12 @@ class EventStream {
 		this.#source = source;
 		source.onopen = () => {
 			this.connected = true;
-			if (this.#opened) this.generation++;
-			this.#opened = true;
+			if (this.#missed) this.generation++;
+			this.#missed = true;
 		};
 		source.onerror = () => {
 			this.connected = false;
+			this.#missed = true;
 			// Network breaks are retried by the browser itself; a closed source is not.
 			if (source.readyState === 2) {
 				this.#close();
@@ -158,16 +161,17 @@ class EventStream {
 		}
 	}
 
-	/** Close the stream for a while (the tab is hidden, `lib/visible.ts`): the next `start` is a
-	 * reconnect: the pages read anew what they missed meanwhile. */
+	/** Do without the stream for a while (the tab is hidden, `lib/visible.ts`), open or not yet:
+	 * after the next `start` the pages read anew what they missed meanwhile. */
 	pause(): void {
 		this.#close();
+		this.#missed = true;
 	}
 
 	/** Close the stream for good (sign-out): the next `start` opens a first stream again. */
 	stop(): void {
 		this.#close();
-		this.#opened = false;
+		this.#missed = false;
 	}
 
 	#close(): void {

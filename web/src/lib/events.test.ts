@@ -1,9 +1,15 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import openapi from '../../openapi.json';
 import { events } from './events.svelte.ts';
 import { FakeEventSource } from '#lib/testing/events.ts';
+import { whileVisible } from '#lib/visible.ts';
 
 events.useFactory((url) => new FakeEventSource(url) as unknown as EventSource);
+
+afterEach(() => {
+	events.stop();
+	vi.restoreAllMocks();
+});
 
 describe('event stream', () => {
 	it('passes events on and reloads after a break', () => {
@@ -45,7 +51,6 @@ describe('event stream', () => {
 		]);
 		events.start(() => {});
 		const heard = [...FakeEventSource.last.listeners.keys()];
-		events.stop();
 		expect(heard.sort()).toEqual([...sent].filter((type) => !(type in UNHEARD)).sort());
 		expect(Object.keys(UNHEARD).filter((type) => !sent.has(type))).toEqual([]);
 	});
@@ -63,7 +68,6 @@ describe('event stream', () => {
 		FakeEventSource.last.send('classifier.trained', { number: 4 });
 		expect(trained).toEqual([3]);
 		stopDocuments();
-		events.stop();
 	});
 
 	it('reports a stream the browser gave up on', () => {
@@ -84,7 +88,6 @@ describe('event stream', () => {
 		events.start(() => {}); // sign-in
 		FakeEventSource.last.onopen?.();
 		expect(events.generation).toBe(before);
-		events.stop();
 	});
 
 	it('reloads after a stream the server closed was started again', () => {
@@ -96,7 +99,36 @@ describe('event stream', () => {
 		events.start(() => {});
 		FakeEventSource.last.onopen?.();
 		expect(events.generation).toBe(before + 1);
-		events.stop();
+	});
+
+	it.each([
+		['the API refused at first', 2],
+		['the browser reached only after a while', 0]
+	])('reloads once a stream opens that %s: the pages loaded before it', (_, readyState) => {
+		const before = events.generation;
+		events.start(() => {});
+		FakeEventSource.last.readyState = readyState;
+		FakeEventSource.last.onerror?.();
+		// Refused, the app starts it again after a wait; else the browser tries on by itself.
+		events.start(() => {});
+		expect(events.generation).toBe(before);
+		FakeEventSource.last.onopen?.();
+		expect(events.generation).toBe(before + 1);
+	});
+
+	it('reloads once a tab opened in the background is shown: its page loaded long before', () => {
+		let visibility: DocumentVisibilityState = 'hidden';
+		vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
+		const before = events.generation;
+		const end = whileVisible(
+			() => events.start(() => {}),
+			() => events.pause()
+		);
+		visibility = 'visible';
+		document.dispatchEvent(new Event('visibilitychange'));
+		FakeEventSource.last.onopen?.();
+		end();
+		expect(events.generation).toBe(before + 1);
 	});
 
 	it('lets go of the stream of a hidden tab and counts its return as a reconnect', () => {
@@ -114,6 +146,5 @@ describe('event stream', () => {
 		FakeEventSource.last.onopen?.();
 		// Shown again: the pages read anew what they missed.
 		expect(events.generation).toBe(before + 1);
-		events.stop();
 	});
 });

@@ -10,9 +10,9 @@
 export const HIDDEN_GRACE_MS = 5_000;
 
 /**
- * Call `open` now if the tab shows, and whenever it shows again after `close` was called;
- * call `close` once the tab was hidden for `grace`. Returns the function that ends the watch
- * (it calls neither).
+ * Call `open` now if the tab shows, else `close`, and `open` whenever it shows again after
+ * `close` was called; call `close` once the tab was hidden for `grace`. Returns the function that
+ * ends the watch (it calls neither).
  */
 export function whileVisible(
 	open: () => void,
@@ -37,7 +37,8 @@ export function whileVisible(
 			take();
 		}
 	};
-	if (document.visibilityState !== 'hidden') take();
+	if (document.visibilityState === 'hidden') close();
+	else take();
 	document.addEventListener('visibilitychange', change);
 	return () => {
 		clearTimeout(timer);
