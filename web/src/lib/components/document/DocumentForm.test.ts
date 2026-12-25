@@ -878,6 +878,34 @@ describe('DocumentForm', () => {
 		expect(sent.changes).toMatchObject({ document_date: '2026-03-13' });
 	});
 
+	describe('Enter in a field', () => {
+		const title = () => globalThis.document.getElementById('doc-title') as HTMLInputElement;
+
+		it('confirms nothing; ⌘↵ and the button do', async () => {
+			const { container } = render(DocumentForm, props());
+			for (const field of [
+				title(),
+				container.querySelector<HTMLElement>('input[type=checkbox]')!
+			]) {
+				field.focus();
+				await userEvent.keyboard('{Enter}');
+			}
+			await settled();
+			expect(fetchMock).not.toHaveBeenCalled();
+			title().focus();
+			await userEvent.keyboard('{Control>}{Enter}{/Control}');
+			await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/confirm');
+			expect(fetchMock).toHaveBeenCalledOnce();
+		});
+
+		it('shows what a change does outside the inbox: nothing is saved yet', async () => {
+			render(DocumentForm, props({ document: documentOf('completed', 'green'), review: null }));
+			await userEvent.type(title(), ' neu{Enter}');
+			await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/dry-run');
+			expect(await screen.findByRole('button', { name: m.edit_save() })).toBeTruthy();
+		});
+	});
+
 	describe('the filing box', () => {
 		const household = householdOf(lookup);
 		const waitingOn = (reason: string, changes: Parameters<typeof openCheck>[2] = {}) =>

@@ -39,7 +39,7 @@
 	import { DocumentProposals } from '#lib/document-proposals.svelte.ts';
 	import { FieldMarks } from '#lib/field-marks.svelte.ts';
 	import { pressOnKey } from '#lib/key-shortcut.ts';
-	import { SHORTCUTS } from '#lib/shortcuts.ts';
+	import { isEnterInField, SHORTCUTS } from '#lib/shortcuts.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { fieldLabel } from '#lib/describe.ts';
@@ -524,6 +524,11 @@
 		formElement?.querySelector<HTMLElement>('button[type="submit"]')
 	);
 
+	/** Enter in a field confirms nothing: that takes the button or ⌘↵. */
+	function holdEnter(event: KeyboardEvent) {
+		if (confirming && isEnterInField(event)) event.preventDefault();
+	}
+
 	/** A green document under a review rules asked for: confirmed as it is. */
 	async function confirmReview() {
 		busy = true;
@@ -703,10 +708,12 @@
 
 <svelte:window onkeydown={keydown} />
 
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <form
 	bind:this={formElement}
 	class={cn(cardVariants({ size: 'flush' }), 'flex h-full min-h-0 flex-col overflow-hidden')}
 	onsubmit={submit}
+	onkeydown={holdEnter}
 	novalidate
 	aria-label={m.edit_title()}
 >

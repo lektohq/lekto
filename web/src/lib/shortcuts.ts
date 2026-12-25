@@ -182,6 +182,12 @@ export function isNamedKey(event: KeyboardEvent, key: string): boolean {
 	}
 }
 
+/** Whether `event` is Enter in a field, on which a browser presses the button of its form. */
+export function isEnterInField(event: KeyboardEvent): boolean {
+	const plain = event.key === 'Enter' && !event.metaKey && !event.ctrlKey;
+	return plain && event.target instanceof HTMLInputElement;
+}
+
 /** The parts of `key` as the keyboard shows them: `⌘` `↵` on Apple, `Strg` `↵` elsewhere in
  * German. */
 export function keyCaps(key: string): string[] {
