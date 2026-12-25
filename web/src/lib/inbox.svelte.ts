@@ -9,6 +9,7 @@ import { formatNumber } from '#lib/i18n.ts';
 import { unwrap } from '#lib/api/call.ts';
 import { api } from '#lib/api/client.ts';
 import type { components } from '#lib/api/schema.ts';
+import { coalesced, LIST_PAUSE_MS } from '#lib/coalesce.ts';
 import { events, NODE_EVENTS } from '#lib/events.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { latest } from '#lib/latest.ts';
@@ -58,7 +59,7 @@ class Inbox {
 	/** Everything open in the caller's own inbox, whatever the counter's scope: the number on
 	 * the app's icon, the one a notification sets (web/DESIGN.md, "App"); null until read. */
 	own = $state<number | null>(null);
-	#timer: ReturnType<typeof setTimeout> | undefined;
+	#later = coalesced(() => void this.refresh(), LIST_PAUSE_MS);
 	#stop: (() => void) | null = null;
 	// An answer overtaken by a later request (the scope changed meanwhile) is dropped.
 	#begin = latest();
@@ -68,8 +69,10 @@ class Inbox {
 		return this.summary?.open ?? 0;
 	}
 
-	/** Fetch the summary again; while the server cannot be reached the last one stays. */
+	/** Fetch the summary again, for what waits to do so too; while the server cannot be reached
+	 * the last one stays. */
 	async refresh(): Promise<void> {
+		this.#later.cancel();
 		const current = this.#begin();
 		try {
 			// With "all users" the counter counts everyone's; the icon still counts the caller's.
@@ -84,11 +87,6 @@ class Inbox {
 		}
 	}
 
-	#later(wait = 500): void {
-		clearTimeout(this.#timer);
-		this.#timer = setTimeout(() => void this.refresh(), wait);
-	}
-
 	/** Follow the event stream and the window while someone is signed in. */
 	start(): void {
 		if (this.#stop) return;
@@ -96,13 +94,16 @@ class Inbox {
 		const stopEvents = events.subscribe((event) => {
 			if (!NODE_EVENTS.has(event.type)) this.#later();
 		});
+		// Back in view, the window tells it twice.
+		const back = coalesced(() => void this.refresh(), 0);
 		const visible = () => {
-			if (document.visibilityState === 'visible') this.#later(0);
+			if (document.visibilityState === 'visible') back();
 		};
 		window.addEventListener('focus', visible);
 		document.addEventListener('visibilitychange', visible);
 		this.#stop = () => {
-			clearTimeout(this.#timer);
+			this.#later.cancel();
+			back.cancel();
 			stopEvents();
 			window.removeEventListener('focus', visible);
 			document.removeEventListener('visibilitychange', visible);

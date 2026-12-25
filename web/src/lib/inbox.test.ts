@@ -146,17 +146,34 @@ describe('inbox summary', () => {
 		}
 	);
 
-	it('is fetched again when the window comes back into view', async () => {
-		vi.useFakeTimers();
-		try {
-			inbox.start();
-			await vi.runAllTimersAsync();
-			const before = api.mock.calls.length;
-			window.dispatchEvent(new Event('focus'));
-			await vi.runAllTimersAsync();
-			expect(api.mock.calls.length).toBe(before + 1);
-		} finally {
-			vi.useRealTimers();
+	it('is fetched every few seconds while events come without a pause', async () => {
+		fakeTime();
+		const send = streamEvents();
+		onTestFinished(() => events.stop());
+		inbox.start();
+		await elapse(0);
+		const before = calls(api).length;
+		for (let at = 0; at < 7000; at += 200) {
+			send('document.filed', { document_id: 'd1' });
+			await elapse(200);
 		}
+		await elapse(10_000);
+		expect(calls(api)).toHaveLength(before + 3);
+	});
+
+	it('is fetched at once, and once, when the window comes back into view', async () => {
+		fakeTime();
+		const send = streamEvents();
+		onTestFinished(() => events.stop());
+		inbox.start();
+		await elapse(0);
+		const before = calls(api).length;
+		send('document.filed', { document_id: 'd1' });
+		document.dispatchEvent(new Event('visibilitychange'));
+		window.dispatchEvent(new Event('focus'));
+		await elapse(0);
+		expect(calls(api)).toHaveLength(before + 1);
+		await elapse(10_000);
+		expect(calls(api)).toHaveLength(before + 1);
 	});
 });

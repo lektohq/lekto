@@ -132,9 +132,9 @@ describe('the archive page', () => {
 		const send = streamEvents();
 		FakeEventSource.last.onopen?.();
 		render(Page);
-		const asked = async (act: () => void) => {
+		const asked = async (act: () => unknown) => {
 			const from = calls(api).length;
-			act();
+			await act();
 			await elapse(1000);
 			await vi.waitFor(() =>
 				expect(api.mock.settledResults.some((result) => result.type === 'incomplete')).toBe(false)
@@ -170,6 +170,18 @@ describe('the archive page', () => {
 		expect(all).toContain('GET /api/v1/documents/facets');
 		// The list's own count and that of "all documents" beside the lenses.
 		expect(all.filter((call) => call === 'GET /api/v1/documents/count').length).toBeGreaterThan(1);
+	});
+
+	it('reads its rows every few seconds while events come without a pause', async () => {
+		const { send, asked } = await follow();
+		const all = await asked(async () => {
+			for (let at = 0; at < 7000; at += 200) {
+				send('document.updated', { document_id: 'd1' });
+				await elapse(200);
+			}
+		});
+		// After three seconds, after six and after the last.
+		expect(all.filter((call) => call === 'GET /api/v1/documents')).toHaveLength(3);
 	});
 
 	it.each(['list', 'stream'] as const)(
