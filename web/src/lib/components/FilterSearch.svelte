@@ -94,10 +94,17 @@
 		return matchesWords(label, words) ? markedWords(label, words) : null;
 	}
 
-	// The conditions of the filters, where a field's match may stand.
-	const conditions = $derived(
-		filters.conditions ? (conditionsOfRef(filters.conditions) ?? null) : null
-	);
+	// The conditions of the filters, where a field's match may stand; undefined while the API has
+	// not told them: a field taken then waits (`told`), so that it replaces none of them.
+	const conditions = $derived(filters.conditions ? conditionsOfRef(filters.conditions) : null);
+	const waiting: (() => void)[] = [];
+	const told = () =>
+		conditions === undefined
+			? new Promise<void>((resolve) => waiting.push(resolve))
+			: Promise.resolve();
+	$effect(() => {
+		if (conditions !== undefined) for (const goOn of waiting.splice(0)) goOn();
+	});
 
 	const groups = $derived.by(() => {
 		if (!words) return [];
@@ -195,7 +202,9 @@
 					key: `field:${value.id}`,
 					label: value.label,
 					count: null,
-					chosen: filters.field === value.id || holdsCondition(conditions, fieldPresent(value.id)),
+					chosen:
+						filters.field === value.id ||
+						holdsCondition(conditions ?? null, fieldPresent(value.id)),
 					match: { kind: 'field', id: value.id }
 				}))
 			)
@@ -227,7 +236,9 @@
 		if (!coarsePointer.current) input?.focus();
 		if (match.kind === 'field' && filters.field !== match.id) {
 			const condition = fieldPresent(match.id);
-			const asked = query;
+			const [asked, from] = [query, filters.conditions];
+			await told();
+			if (filters.conditions !== from) return; // a reset, a lens
 			try {
 				await changeConditions(
 					() => filters,

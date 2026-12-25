@@ -27,7 +27,7 @@
 		type FilterChip,
 		type LensName
 	} from '#lib/filter-chips.ts';
-	import { changesThrough } from '#lib/filter-conditions.svelte.ts';
+	import { changesThrough, conditionsOfRef } from '#lib/filter-conditions.svelte.ts';
 	import { valuesByKind, type KindValue } from '#lib/filter-values.ts';
 	import { suggestionsOf } from '#lib/suggestions.ts';
 	import { reportError } from '#lib/errors.ts';
@@ -270,8 +270,12 @@
 
 	let dialogOpen = $state(false);
 	let kind = $state<Kind>('contact');
-	// The dialog of the conditions starts from what the changes before it leave.
+	// The dialog of the conditions starts from what the changes before it leave, once the API has
+	// told it.
 	let through = $state(false);
+	const told = $derived(
+		filters.conditions === null || conditionsOfRef(filters.conditions) !== undefined
+	);
 	// A new editor of the conditions after "Auswahl leeren", which lets them go.
 	let conditionsRun = $state(0);
 	let conditionsBody = $state<ReturnType<typeof FilterConditions>>();
@@ -586,7 +590,7 @@
 			onstep={stepStatus}
 		/>
 		<p class="text-sm text-muted-foreground">{m.filter_status_hint()}</p>
-	{:else if through}
+	{:else if through && told}
 		{#key conditionsRun}
 			<FilterConditions bind:this={conditionsBody} {filters} {lookup} {lenses} {onchange} />
 		{/key}

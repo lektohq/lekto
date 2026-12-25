@@ -541,6 +541,41 @@ describe('FilterPanel', () => {
 		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, conditions: 'r2' });
 	});
 
+	it('opens the conditions once the API has told them', async () => {
+		const user = userEvent.setup();
+		const told = held();
+		sealing(undefined, { told: told.route });
+		panel({ ...NO_FILTERS, conditions: 'told' }, true, { lookup: withFields });
+		const conditions = await dialog(user, m.facet_conditions());
+		expect(within(conditions).getByRole('status').textContent).toBe(m.loading());
+		expect(within(conditions).queryByLabelText(m.rule_condition_field())).toBeNull();
+		told.answer({ ref: 'told', conditions: { all: [BETRAG, FAELLIG], not: false } });
+		await waitFor(() =>
+			expect(
+				within(conditions)
+					.getAllByLabelText(m.rule_condition_field())
+					.map((each) => each.textContent?.trim())
+			).toEqual(['Betrag', 'Fällig'])
+		);
+		expect(within(conditions).queryByText(m.loading())).toBeNull();
+	});
+
+	it('says of conditions that cannot be read that new ones replace them', async () => {
+		const user = userEvent.setup();
+		const sealed = sealing(undefined, { unread: () => problem(404) });
+		const { onchange, rerender } = panel({ ...NO_FILTERS, conditions: 'unread' }, true, {
+			lookup: withCounter
+		});
+		followed(onchange, rerender);
+		const conditions = await dialog(user, m.facet_conditions());
+		expect(await within(conditions).findByText(m.filter_conditions_unreadable())).toBeTruthy();
+		await completeCondition(user, conditions);
+		await waitFor(() => expect(sealed).toEqual([{ all: [ZAEHLER], not: false }]));
+		await waitFor(() =>
+			expect(within(conditions).queryByText(m.filter_conditions_unreadable())).toBeNull()
+		);
+	});
+
 	describe('clearing the conditions', () => {
 		const fact = { field: 'fact' as const, op: 'present' as const, fact_kind: 'iban' as const };
 

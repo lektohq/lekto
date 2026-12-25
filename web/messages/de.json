@@ -733,6 +733,7 @@
 	"filter_conditions_hint": "Feld, Fakt, Bezug, Herkunft, Lens",
 	"filter_conditions_empty": "Keine Bedingung: Die Zeilen oben entscheiden allein.",
 	"filter_conditions_waiting": "Eine unvollständige Bedingung wirkt, sobald sie vollständig ist.",
+	"filter_conditions_unreadable": "Die Bedingungen der Filter sind nicht lesbar. Neue ersetzen sie.",
 	"filter_lens": "Lens",
 	"filter_lens_is": "ist in",
 	"filter_lens_is_not": "ist nicht in",

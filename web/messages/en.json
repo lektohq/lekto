@@ -733,6 +733,7 @@
 	"filter_conditions_hint": "Field, fact, relation, origin, lens",
 	"filter_conditions_empty": "No condition: the rows above decide alone.",
 	"filter_conditions_waiting": "An incomplete condition applies once it is complete.",
+	"filter_conditions_unreadable": "The conditions of the filters cannot be read. New ones replace them.",
 	"filter_lens": "Lens",
 	"filter_lens_is": "is in",
 	"filter_lens_is_not": "is not in",

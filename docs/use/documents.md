@@ -55,7 +55,8 @@ stays folded away. **Search filters** finds a value in all of them.
 - The chosen filters stand as chips above the list; **Reset filters** clears them.
 - Outside a lens, the browser keeps the filters and whether the sidebar is open. A link with
   filters, a search or a lens goes first. The values of conditions never stand in a link: it
-  carries a reference that only you can open.
+  carries a reference that only you can open. For anyone else the filter says **Conditions not
+  readable**, and new conditions replace them.
 
 While words search, the values show no counts.
 

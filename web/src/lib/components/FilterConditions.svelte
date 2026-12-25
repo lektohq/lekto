@@ -43,12 +43,11 @@
 		onchange: (filters: Filters) => unknown;
 	} = $props();
 
-	// The tree as it stood when the dialog opened, then the user's.
-	const start = untrack(() => {
-		const known = filters.conditions ? conditionsOfRef(filters.conditions) : null;
-		return known ? treeOf(known) : newTree();
-	});
-	let tree = $state<FilterTree>(start);
+	// The conditions of the filters (the panel opens the dialog once the API has told them): null
+	// where they cannot be read, undefined where there are none.
+	const known = $derived(filters.conditions ? conditionsOfRef(filters.conditions) : undefined);
+	// The tree as they stood when the dialog opened, then the user's.
+	let tree = $state<FilterTree>(untrack(() => (known ? treeOf(known) : newTree())));
 	let problem = $state<string | null>(null);
 	// What the filters last took, as JSON: a change that leaves it is no new reference.
 	let applied = untrack(() => JSON.stringify(currentConditions()));
@@ -127,6 +126,9 @@
 {/snippet}
 
 <div class="flex flex-col gap-2">
+	{#if known === null}
+		<p class="text-sm text-muted-foreground">{m.filter_conditions_unreadable()}</p>
+	{/if}
 	<ConditionGroup
 		group={tree}
 		root

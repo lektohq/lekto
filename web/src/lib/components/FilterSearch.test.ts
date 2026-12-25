@@ -3,8 +3,9 @@ import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { NO_FILTERS, yearPeriod } from '#lib/filters.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { held } from '#lib/testing/api.ts';
+import { held, problem } from '#lib/testing/api.ts';
 import { fieldOf, lookupOf } from '#lib/testing/master-data.ts';
+import { settled } from '#lib/testing/time.ts';
 import { coarsePointer } from '#lib/touch.svelte.ts';
 import {
 	BETRAG,
@@ -14,7 +15,8 @@ import {
 	panel,
 	sealing,
 	withCounter,
-	withFields
+	withFields,
+	ZAEHLER
 } from '#lib/testing/filter-bar.ts';
 
 describe('FilterSearch', () => {
@@ -143,6 +145,52 @@ describe('FilterSearch', () => {
 				{ all: [BETRAG, FAELLIG], not: false }
 			]);
 		});
+	});
+
+	it('takes fields beside conditions the API tells only later', async () => {
+		const user = userEvent.setup();
+		const told = held();
+		const sealed = sealing(undefined, { late: told.route });
+		const { onchange, rerender } = panel({ ...NO_FILTERS, conditions: 'late' }, true, {
+			lookup: withFields
+		});
+		followed(onchange, rerender);
+		await user.type(field(), 'fällig{Enter}');
+		await user.keyboard('{Escape}zähler{Enter}');
+		expect(sealed).toEqual([]);
+		told.answer({ ref: 'late', conditions: { all: [BETRAG], not: false } });
+		await waitFor(() =>
+			expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, conditions: 'r2' })
+		);
+		expect(sealed).toEqual([
+			{ all: [BETRAG, FAELLIG], not: false },
+			{ all: [BETRAG, FAELLIG, ZAEHLER], not: false }
+		]);
+	});
+
+	it('leaves the filters reset before the API told the conditions as they are', async () => {
+		const user = userEvent.setup();
+		const told = held();
+		const sealed = sealing(undefined, { reset: told.route });
+		const { onchange, rerender } = panel({ ...NO_FILTERS, conditions: 'reset' }, true, {
+			lookup: withFields
+		});
+		followed(onchange, rerender);
+		await user.type(field(), 'fällig{Enter}');
+		await user.click(screen.getByRole('button', { name: m.filters_reset() }));
+		told.answer({ ref: 'reset', conditions: { all: [BETRAG], not: false } });
+		await settled();
+		expect(onchange.mock.calls).toEqual([[NO_FILTERS]]);
+		expect(sealed).toEqual([]);
+	});
+
+	it('takes a field in place of conditions that cannot be read', async () => {
+		const user = userEvent.setup();
+		const sealed = sealing(undefined, { foreign: () => problem(404) });
+		panel({ ...NO_FILTERS, conditions: 'foreign' }, true, { lookup: withFields });
+		await screen.findByText(m.filter_conditions_unknown());
+		await user.type(field(), 'fällig{Enter}');
+		await waitFor(() => expect(sealed).toEqual([{ all: [FAELLIG], not: false }]));
 	});
 
 	it('finds every word in any order, and marks each as it is written', async () => {

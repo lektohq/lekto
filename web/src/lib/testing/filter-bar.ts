@@ -12,7 +12,7 @@ import FilterPanel from '#lib/components/FilterPanel.svelte';
 import { NO_FILTERS, type Filters } from '#lib/filters.ts';
 import { formatDate } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { fakeApi } from '#lib/testing/api.ts';
+import { fakeApi, type Route } from '#lib/testing/api.ts';
 import { fieldOf, lookupOf, tagAt } from '#lib/testing/master-data.ts';
 import { choose } from '#lib/testing/select.ts';
 
@@ -139,12 +139,21 @@ export async function completeCondition(
 
 /** The API that seals conditions, by the references `r1`, `r2` and so on: gives what it was asked
  * to seal. `before` runs ahead of each answer, with how many were asked for (the `route` of `held`
- * keeps one back). */
-export function sealing(before: (asked: number) => unknown = () => null): unknown[] {
+ * keeps one back). `told` answers for the references the page has not met. */
+export function sealing(
+	before: (asked: number) => unknown = () => null,
+	told: Record<string, Route> = {}
+): unknown[] {
 	const sealed: unknown[] = [];
 	vi.stubGlobal(
 		'fetch',
 		fakeApi({
+			...Object.fromEntries(
+				Object.entries(told).map(([ref, route]) => [
+					`GET /api/v1/documents/conditions/${ref}`,
+					route
+				])
+			),
 			'POST /api/v1/documents/conditions': async (request) => {
 				const { conditions } = (await request.json()) as { conditions: unknown };
 				const asked = sealed.push(conditions);

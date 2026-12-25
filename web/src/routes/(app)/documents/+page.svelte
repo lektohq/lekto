@@ -785,9 +785,10 @@
 		if (isFiltered(filters) && !params.has('lens')) rememberFilters(filters, session.user?.id);
 	});
 
-	function change(next: Filters) {
+	async function change(next: Filters) {
+		if (gone) return;
 		if (!params.has('lens')) rememberFilters(next, session.user?.id);
-		return go(writeFilters(new URLSearchParams(page.url.search), next));
+		await go(writeFilters(new URLSearchParams(page.url.search), next));
 	}
 
 	function search(term: string) {

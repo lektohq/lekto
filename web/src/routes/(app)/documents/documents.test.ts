@@ -1720,13 +1720,14 @@ describe('conditions let go shortly after one another', () => {
 		expect(sealed).toEqual([['Mahnung', 'Vertrag'], ['Vertrag']]);
 	});
 
-	it('goes nowhere from the page one has opened meanwhile', async () => {
+	it('change nothing on the page one has opened meanwhile, nor for the next opening', async () => {
 		const { seal, unmount } = await lettingGo();
 		unmount();
 		goTo('/ui/documents/d1', { id: 'd1' });
 		seal.answer();
 		await answered();
 		expect(testPage.url.href).toBe('http://lekto/ui/documents/d1');
+		expect(rememberedFilters(OWNER)?.conditions).toBe('r0');
 	});
 });
 

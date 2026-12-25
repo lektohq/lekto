@@ -1270,9 +1270,11 @@ the card keeps its height and is never cut to fit (`tests/e2e/layout.spec.ts`).
   ist."). Each item of a root "Alle" is a chip of its own, a group or another root one chip in
   words; one let go takes the rest of them. The changes of the conditions go one after the
   other: one made while another is being sealed (a second chip, a field of the search) waits and
-  starts from what that one leaves; the dialog opened then says `Loading` until it is through. The
-  field of an older address (`field`, with the period of its value) and its facts (`fact`) stand
-  as chips among the conditions, to let go.
+  starts from what that one leaves; the dialog opened then says `Loading` until it is through.
+  Conditions the API has not told yet (after F5, by a link) are not none: a field of the search
+  waits for them, the dialog says `Loading`. Those it refuses to tell the dialog names, and new
+  ones replace them. The field of an older address (`field`, with the period of its value) and
+  its facts (`fact`) stand as chips among the conditions, to let go.
   Choices apply at once; "Auswahl leeren" lets go of the kind, "Fertig" closes. Closing seals a
   change still waiting at once; clearing drops it, and no answer of a seal already asked sets the
   conditions again. What the API refuses stands under the tree; where the dialog has closed
