@@ -198,6 +198,35 @@ describe('FactsPanel', () => {
 		expect(customer.getAttribute('aria-pressed')).toBe('true');
 	});
 
+	it('marks the row under the pointer before the one kept, which a second click lets go', async () => {
+		const onmark = vi.fn();
+		const kept = numberOf('invoice_number', '4711', {
+			spans: [{ start: 30, end: 34, locations: [] }]
+		});
+		const decided = numberOf('contract_number', 'V-12345', {
+			origins: ['person'],
+			state: 'added',
+			spans: [{ start: 50, end: 57, locations: [] }]
+		});
+		const facts = factsOf({ numbers: [kept], decided: [decided] });
+		render(FactsPanel, props({ onmark, facts }));
+		const row = (kind: () => string) =>
+			screen.getByRole('button', { name: new RegExp(`^${kind()}`) });
+		const marked = () => onmark.mock.lastCall;
+		const number = [kept.spans, m.identifier_kind_invoice_number()];
+		await fireEvent.click(row(m.identifier_kind_invoice_number));
+		expect(marked()).toEqual([number[0], true, number[1]]);
+
+		const other = row(m.identifier_kind_contract_number).closest('[role="presentation"]')!;
+		await fireEvent.mouseEnter(other);
+		expect(marked()).toEqual([decided.spans, false, m.identifier_kind_contract_number()]);
+		await fireEvent.mouseLeave(other);
+		expect(marked()).toEqual([number[0], false, number[1]]);
+
+		await fireEvent.click(row(m.identifier_kind_invoice_number));
+		expect(marked()).toEqual([[], false, '']);
+	});
+
 	it('lists the document’s numbers and marks them', async () => {
 		const onmark = vi.fn();
 		const spans = [{ start: 30, end: 34, locations: [] }];
@@ -393,6 +422,21 @@ describe('FactsPanel', () => {
 		});
 	});
 
+	it('takes a fact as it was found for no decision to undo', async () => {
+		const found = numberOf('invoice_number', '4711');
+		const corrected = numberOf('contract_number', 'V-12345', { state: 'corrected' });
+		const facts = factsOf({ editable: true, numbers: [found, corrected] });
+		render(FactsPanel, props({ facts }));
+		const undoAt = async (value: string) => {
+			await userEvent.click(
+				screen.getByRole('button', { name: m.facts_decide_value_label({ value }) })
+			);
+			return screen.queryAllByRole('button', { name: m.facts_decide_undo() }).length;
+		};
+		expect(await undoAt('4711')).toBe(0);
+		expect(await undoAt('V-12345')).toBe(1);
+	});
+
 	it('lets an editor correct, reject and add a fact (#145)', async () => {
 		const onchanged = vi.fn();
 		const number = {
@@ -492,6 +536,14 @@ describe('FactsPanel', () => {
 		const giro = screen.getByText(m.code_giro()).closest('div')!.parentElement!;
 		expect(within(giro).getByRole('button', { name: 'Stadtwerke Musterstadt GmbH' })).toBeTruthy();
 		open.mockRestore();
+	});
+
+	it('knows the contact of a code’s IBAN however the code writes it', () => {
+		const [code] = FACTS.codes!;
+		const giro = { ...code.giro!, iban: 'de89 3704 0044 0532 0130 00' };
+		render(FactsPanel, props({ facts: { ...FACTS, codes: [{ ...code, giro }] } }));
+		const read = screen.getByText(m.code_giro()).closest('div')!.parentElement!;
+		expect(within(read).getByRole('button', { name: 'Stadtwerke Musterstadt GmbH' })).toBeTruthy();
 	});
 
 	it('offers attaching to who maintains the contacts by a role', () => {
