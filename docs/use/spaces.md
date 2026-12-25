@@ -14,8 +14,8 @@ in that space alone. A document has no owner: **Uploaded by** only tells who bro
   utilities, providers, children". Lekto suggests the space of a document with it
   ([How Lekto decides](deciding.md)).
 - A shared space keeps at least one member who edits. Only an empty space can be deleted, with
-  none of its documents in the [trash](trash.md); its rules go with it. Every member can leave a
-  space (**Leave**).
+  none of its documents in the [trash](trash.md); its rules go with it, and other rules that file
+  into it are paused. Every member can leave a space (**Leave**).
 
 ## Roles in a space
 

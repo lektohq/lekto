@@ -10,11 +10,13 @@ which their dialog leaves out: the topics and identifiers of a contact, the titl
 retention of a document type, the retention of a tag, a template field. Everyone else chooses from
 them when they review or edit a document.
 
-Each entry shows how many documents carry it, as a link to the list of those documents. Lists sort
-by **Name A–Z** or **Most documents**. For who may create the kind, a search in a choice at a
-document offers **Create “…” …** when nothing of that kind is found: the full dialog opens with the
-name filled in. Who may only edit the document gets **Propose “…” …** instead
-([Proposals](#proposals)). An entry can be deleted in its dialog (**Delete “…”**), only while nothing uses it.
+Each entry shows how many documents carry it, as a link to the list of those documents. Lists
+sort by **Name A–Z** or **Most documents**. For who may create the kind, a search in a choice at
+a document offers **Create “…” …** when nothing of that kind is found: the full dialog opens with
+the name filled in. Who may only edit the document gets **Propose “…” …** instead
+([Proposals](#proposals)). An entry can be deleted in its dialog (**Delete “…”**), only while
+nothing uses it, rules aside: those that name a deleted contact, document type or field are
+paused ([Rules](rules.md#versions)). A tag, a topic or a group a rule names cannot be deleted.
 
 ## Contacts
 
@@ -126,7 +128,7 @@ period. The step **Fields** reads them ([Fields](deciding.md#fields)).
 | --- | --- |
 | **Name** | the name in the web UI |
 | **Data type** | **Text**, **Number**, **Amount**, **Date**, **Yes/No**, **Choice**, **Link** or **Period**; it cannot be changed later. An amount carries its currency with each value |
-| **Options** | the values of a choice, one per line |
+| **Options** | the values of a choice, one per line; one a document has cannot be taken out, and rules that name one taken out or renamed are paused |
 | **Value** | **Read**: the model reads it from the document. **By hand**: Lekto never asks the model for it; a person or a rule sets it, and a required one keeps the document in the inbox until someone does. **From a template**: Lekto computes it |
 | **Description for the model** | with **Read**: what belongs in the field and how documents call it, up to 300 characters: field names are often internal ones no document shows. With **By hand** it is called **Description** and is shown below the field in the document's form |
 | **Template** | with **From a template**: what Lekto computes the field from, up to 4,000 characters; below it what it gives with the newest document of the field's types |

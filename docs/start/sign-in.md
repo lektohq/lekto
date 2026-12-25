@@ -38,6 +38,8 @@ Admins manage the accounts under **Users**:
 - Deactivating or deleting a user pauses the mail and folder rules that take items for them. A
   mailbox or folder whose fallback takes everything for them takes nothing without a rule from then
   on and says why, until someone who keeps the intake chooses its fallback again.
+- The rules of a space that goes with a deleted user go too; other rules that file into it, or use
+  a webhook of the user, are paused.
 - **Deleted** folds the deleted users away at the end of the list. **Restore** brings one back,
   deactivated and with the role **User** and no other roles, even if they were an admin (an admin
   makes them one again, as for any user), with a new, empty personal space and nothing else: no

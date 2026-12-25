@@ -68,6 +68,8 @@ or add reaches any server Lekto's network reaches: give the role only to people 
   documents of one mail are related to each other, and each names where it came from: the
   mailbox, the rule, the sender and the subject.
 - An attachment Lekto has already is related to the mail instead of uploaded twice.
+- Deleting a mailbox in Lekto deletes its rules and its log with it; the mails on the server and
+  the documents made of them stay.
 
 The mail server's certificate, a server of your own and the time limits:
 [Network](../run/network.md#mailboxes).
@@ -111,6 +113,8 @@ or a folder another program fills, brings its files in so.
 - The folder's page shows, for each file, what Lekto took in, by which rule, and where the file
   went. The documents name where they came from: the folder, the rule, the subfolder and the
   file name.
+- Deleting a folder in Lekto deletes its rules and its log with it; the files in it and the
+  documents made of them stay.
 
 ## Through the API
 

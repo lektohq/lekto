@@ -143,6 +143,25 @@ describe('the editor of a field', () => {
 		});
 	});
 
+	it('says that rules are paused where an option goes or is renamed, not where one comes', async () => {
+		const billed = fieldOf({
+			id: 'f6',
+			name: 'Abrechnung',
+			key: 'abrechnung',
+			data_type: 'choice',
+			choices: ['monatlich', 'jährlich']
+		});
+		serve({ 'GET /api/v1/fields/f6/values': () => ({ since: null, counts: {}, latest: [] }) });
+		open(billed);
+		const options = await screen.findByLabelText(m.field_def_choices());
+		await userEvent.type(options, '{Enter}quartalsweise');
+		expect((options as HTMLTextAreaElement).value).toBe('monatlich\njährlich\nquartalsweise');
+		expect(screen.queryByText(m.field_def_choices_removed())).toBeNull();
+		await userEvent.clear(options);
+		await userEvent.type(options, 'monatlich{Enter}im Jahr');
+		expect(screen.getByText(m.field_def_choices_removed())).toBeTruthy();
+	});
+
 	it('shows in a tab of its editor what people did with the values read for a field', async () => {
 		const amount = { amount: '227.90', currency: 'EUR' };
 		serve({

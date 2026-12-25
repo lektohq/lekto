@@ -86,8 +86,8 @@ fetches the mailboxes and keeps its own webhook at Home Assistant's address take
 ## Revoking
 
 Revoking a token in **Settings › API tokens** ends it at once, and deletes the webhooks created
-through it. Changing the password may revoke every token as well. A deactivated user's tokens
-are refused.
+through it; rules that use them are paused. Changing the password may revoke every token as well.
+A deactivated user's tokens are refused.
 
 ## Over the API
 

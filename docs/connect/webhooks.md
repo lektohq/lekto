@@ -174,8 +174,8 @@ A rule's action **Send webhook** sends a request through a webhook of whoever sa
 Its type is `rule.send`, its body names the rule (`rule`: `id`, `name`) and follows the webhook's
 **Body**. On arrival it goes once the document is filed: a green one at once, a yellow one after
 a person confirmed it, a red one never, and none twice. After a change, a move or applying a rule
-to documents already there, it goes once that is stored. Deleting a webhook switches the rules
-that send through it off.
+to documents already there, it goes once that is stored. Deleting a webhook pauses the rules that
+use it.
 
 A rule can also ask a webhook and wait for the answer: [Tasks and model calls](tasks.md).
 

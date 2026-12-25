@@ -9,6 +9,57 @@ import { product } from './sources.ts';
 
 const catalogues: Record<string, Record<string, string>> = { de, en };
 
+// What asks before something is deleted through the API, by the path of the deletion, and says
+// what becomes of the rules: the core pauses those that use what goes (`RULES_PAUSED`), deletes
+// them with it or refuses (`RULES_NAMED`). What no rule uses stands in `UNUSED_BY_RULES`; a new
+// deletion takes its place in one of the three.
+const RULES_PAUSED: Record<string, readonly string[]> = {
+	'/api/v1/auth/tokens/{id}': ['token_revoke_confirm'],
+	'/api/v1/contacts/{id}': ['master_delete_confirm'],
+	'/api/v1/document-types/{id}': ['master_delete_confirm'],
+	'/api/v1/fields/{id}': [
+		'master_delete_confirm',
+		'field_delete_computed',
+		'field_delete_computed_one',
+		'field_delete_computed_some'
+	],
+	'/api/v1/spaces/{id}': ['space_delete_confirm'],
+	'/api/v1/users/{id}': ['user_delete_confirm'],
+	'/api/v1/webhooks/{id}': ['webhook_delete_confirm']
+};
+const RULES_NAMED: Record<string, readonly string[]> = {
+	'/api/v1/folder-rules/{id}': ['folder_rule_delete_confirm'],
+	'/api/v1/intake-folders/{id}': ['folder_delete_description'],
+	'/api/v1/mail-rules/{id}': ['mail_rule_delete_confirm'],
+	'/api/v1/mailboxes/{id}': ['mailbox_delete_description'],
+	'/api/v1/rules/{id}': ['rule_delete_confirm'],
+	'/api/v1/tags/{id}': [
+		'tag_delete_confirm',
+		'topic_delete_confirm',
+		'contact_group_delete_confirm',
+		'type_group_delete_confirm'
+	]
+};
+const UNUSED_BY_RULES: readonly string[] = [
+	'/api/v1/auth/oidc/link',
+	'/api/v1/auth/sessions',
+	'/api/v1/contacts/{id}/logo',
+	'/api/v1/documents/trash/{id}',
+	'/api/v1/documents/{id}',
+	'/api/v1/documents/{id}/hidden',
+	'/api/v1/documents/{id}/relations/{other_id}',
+	'/api/v1/documents/{id}/resubmission',
+	'/api/v1/documents/{id}/retention',
+	'/api/v1/documents/{id}/seen',
+	'/api/v1/lenses/{id}',
+	'/api/v1/push/devices/{id}',
+	'/api/v1/roles/{id}',
+	'/api/v1/spaces/{id}/members/{user_id}',
+	'/api/v1/users/{id}/oidc',
+	'/api/v1/users/{id}/totp',
+	'/api/v1/webhooks/{id}/secret'
+];
+
 function keys(catalogue: Record<string, string>): string[] {
 	return Object.keys(catalogue)
 		.filter((key) => key !== '$schema')
@@ -194,6 +245,21 @@ describe('messages', () => {
 		expect(code).not.toMatch(/\bm\[/);
 		const called = new Set([...code.matchAll(/\bm\.(\w+)\b/g)].map(([, key]) => key));
 		expect(keys(de).filter((key) => !called.has(key))).toEqual([]);
+	});
+
+	it('say before a deletion what becomes of the rules, in both languages', () => {
+		const deleted = Object.values(product).flatMap((source) =>
+			[...source.matchAll(/\.DELETE\(\s*'([^']+)'/g)].map(([, path]) => path)
+		);
+		expect([...new Set(deleted)].sort()).toEqual(
+			[...Object.keys(RULES_PAUSED), ...Object.keys(RULES_NAMED), ...UNUSED_BY_RULES].sort()
+		);
+		const silent = (questions: typeof RULES_NAMED, german: RegExp, english: RegExp) =>
+			Object.values(questions)
+				.flat()
+				.filter((key) => !german.test(catalogues.de[key]) || !english.test(catalogues.en[key]));
+		expect(silent(RULES_PAUSED, /\bRegeln\b.*\bpausiert\b/, /\brules\b.*\bpaused\b/i)).toEqual([]);
+		expect(silent(RULES_NAMED, /\bRegeln?\b/, /\brules?\b/i)).toEqual([]);
 	});
 
 	it('quote the name of a thing a title deletes, in both languages', () => {

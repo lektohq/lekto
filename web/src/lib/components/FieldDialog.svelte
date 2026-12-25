@@ -196,6 +196,17 @@
 	});
 
 	const isChoice = $derived((initial?.data_type ?? dataType) === 'choice');
+	// The options as they are typed, one per line.
+	const options = $derived(
+		choices
+			.split('\n')
+			.map((line) => line.trim())
+			.filter(Boolean)
+	);
+	// A saved one is gone or renamed: saving pauses the rules that name it.
+	const optionGone = $derived(
+		initial?.choices.some((choice) => !options.includes(choice)) ?? false
+	);
 	const wasTemplate = $derived(initial?.assignment === 'template');
 	// A saved field switched to a template, or its template changed: saving asks first.
 	const switching = $derived(
@@ -218,10 +229,7 @@
 		}),
 		data_type: initial?.data_type ?? dataType,
 		document_type_ids: global ? null : scope,
-		choices: choices
-			.split('\n')
-			.map((line) => line.trim())
-			.filter(Boolean),
+		choices: options,
 		assignment: 'template'
 	});
 	const typeKeys = $derived(
@@ -253,10 +261,6 @@
 	}
 
 	async function store() {
-		const list = choices
-			.split('\n')
-			.map((line) => line.trim())
-			.filter(Boolean);
 		const document_type_ids = global ? null : scope;
 		const computed = assignment === 'template' ? { template: template.trim() } : {};
 		const requirement = {
@@ -272,7 +276,7 @@
 				position: position ?? 0,
 				document_type_ids,
 				...requirement,
-				...(dataType === 'choice' ? { choices: list } : {})
+				...(dataType === 'choice' ? { choices: options } : {})
 			});
 			return;
 		}
@@ -288,7 +292,7 @@
 						position: position ?? 0,
 						document_type_ids,
 						...requirement,
-						...(dataType === 'choice' ? { choices: list } : {})
+						...(dataType === 'choice' ? { choices: options } : {})
 					}
 				})
 			);
@@ -304,7 +308,7 @@
 						position: position ?? 0,
 						document_type_ids,
 						...requirement,
-						...(initial.data_type === 'choice' ? { choices: list } : {})
+						...(initial.data_type === 'choice' ? { choices: options } : {})
 					}
 				})
 			);
@@ -512,6 +516,11 @@
 					/>
 					<Textarea id="field-def-choices" bind:value={choices} rows={4} />
 				</Field.Field>
+				{#if optionGone}
+					<Alert.Root variant="note">
+						<Alert.Description>{m.field_def_choices_removed()}</Alert.Description>
+					</Alert.Root>
+				{/if}
 			{/if}
 		{:else if tab === 'types'}
 			<fieldset class="flex flex-col gap-2" aria-labelledby="field-def-scope-label">

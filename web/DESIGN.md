@@ -1430,7 +1430,10 @@ above the footer, on the phone under the bar on top.
 ### Destructive actions
 
 Delete, remove, revoke, leave and hand over **always** ask with `ConfirmDialog`. This includes
-removing a space member and a relation. The dialog names the object and the consequence.
+removing a space member and a relation. The dialog names the object and the consequence. Where rules
+use what goes, one sentence of it says what becomes of them, without a number or a name: "Regeln, die
+es nennen, werden pausiert.", or that they go with it. The options of a field say the same in an
+`Alert` `note` below them once a saved one is taken out or renamed.
 Destructive actions are in editors and on detail pages, not in list rows. Putting a document in
 the trash is no such action: it can be undone, so it does not ask ([Trash](#trash)).
 
