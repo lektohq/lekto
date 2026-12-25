@@ -2557,16 +2557,7 @@ describe('the design system (web/DESIGN.md)', () => {
 		]) {
 			expect(bare(sample), sample).toBeNull();
 		}
-		expect(
-			offenders(bare, {
-				files: components,
-				// Told by its colour alone still.
-				except: [
-					'/src/lib/components/document/KeepingCard.svelte',
-					'/src/lib/components/rules/ChannelRulesList.svelte'
-				]
-			})
-		).toEqual([]);
+		expect(offenders(bare, { files: components })).toEqual([]);
 	});
 
 	it('holds what a row runs by its own id, not one for all rows', () => {

@@ -226,7 +226,7 @@
 					{#if current && resubmission.rules.length === 0}
 						<p class="text-meta text-muted-foreground">
 							{m.resubmission_no_rule_short()}
-							<a href={ruleHref} class="font-medium text-brand underline-offset-4 hover:underline">
+							<a href={ruleHref} class="font-medium text-brand underline underline-offset-2">
 								{m.resubmit_create_rule()}
 							</a>
 						</p>

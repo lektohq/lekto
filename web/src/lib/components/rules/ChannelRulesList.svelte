@@ -129,7 +129,9 @@
 				</ul>
 				<p class="text-sm text-muted-foreground">
 					{fallback(channel)}
-					<a href={channelHref(channel)} class={textLink}>{texts.fallbackChange}</a>
+					<a href={channelHref(channel)} class={cn(textLink, 'underline underline-offset-2')}>
+						{texts.fallbackChange}
+					</a>
 				</p>
 			</section>
 		{/each}
