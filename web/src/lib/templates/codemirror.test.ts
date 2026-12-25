@@ -1,5 +1,11 @@
-import { CompletionContext } from '@codemirror/autocomplete';
+import {
+	CompletionContext,
+	insertCompletionText,
+	pickedCompletion
+} from '@codemirror/autocomplete';
 import { EditorState } from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { pressOnKey } from '#lib/key-shortcut.ts';
 import { SHORTCUTS } from '#lib/shortcuts.ts';
@@ -90,22 +96,29 @@ describe('completion', () => {
 });
 
 // What a component sees of an editor, the same for CodeMirror and the text area the component
-// tests get: each mounts it and finds the element that holds the text and its attributes.
+// tests get: each mounts it, finds the element that holds the text and its attributes, and pastes
+// into it.
 const EDITORS = [
 	{
 		name: 'CodeMirror',
 		mount: mountTemplateEditor,
 		field: (parent: HTMLElement, id: string) =>
-			parent.querySelector(`#${id}`)?.shadowRoot?.querySelector('.cm-content') ?? null
+			parent.querySelector(`#${id}`)?.shadowRoot?.querySelector('.cm-content') ?? null,
+		// userEvent does not reach into a shadow root.
+		paste: async (field: Element, text: string) => {
+			const event = new Event('paste', { bubbles: true, cancelable: true });
+			field.dispatchEvent(Object.assign(event, { clipboardData: { getData: () => text } }));
+		}
 	},
 	{
 		name: 'the text area of the component tests',
 		mount: fake.mountTemplateEditor,
-		field: (parent: HTMLElement, id: string) => parent.querySelector(`textarea#${id}`)
+		field: (parent: HTMLElement, id: string) => parent.querySelector(`textarea#${id}`),
+		paste: (_: Element, text: string) => userEvent.paste(text)
 	}
 ];
 
-describe.each(EDITORS)("the editor's contract: $name", ({ mount, field }) => {
+describe.each(EDITORS)("the editor's contract: $name", ({ mount, field, paste }) => {
 	function mounted(
 		value: string,
 		room: number,
@@ -114,24 +127,30 @@ describe.each(EDITORS)("the editor's contract: $name", ({ mount, field }) => {
 		const parent = document.createElement('div');
 		document.body.append(parent);
 		const changes: string[] = [];
+		const onfull = vi.fn();
 		const editor = mount({
 			parent,
 			value,
 			onchange: (text) => changes.push(text),
+			onfull,
 			completions: lists,
 			id: 'title',
 			label: 'Title',
 			maxlength: room,
 			...more
 		});
-		return { parent, editor, changes, field: () => field(parent, 'title') };
+		return { parent, editor, changes, onfull, field: () => field(parent, 'title') };
 	}
 
 	/** Puts `text` at the selection, the cursor after it, as the buttons that insert a value do. */
-	const insert = (text: string) => (current: string, from: number, to: number) => ({
-		text: `${current.slice(0, from)}${text}${current.slice(to)}`,
+	const insert = (text: string) => (_: string, from: number, to: number) => ({
+		from,
+		to,
+		insert: text,
 		cursor: from + text.length
 	});
+	/** Only puts the cursor there. */
+	const at = (cursor: number) => ({ from: cursor, to: cursor, insert: '', cursor });
 
 	it('reports no text it starts with, a text set from outside, the same one not', () => {
 		const { parent, editor, changes, field } = mounted('Lohn', 500);
@@ -147,7 +166,7 @@ describe.each(EDITORS)("the editor's contract: $name", ({ mount, field }) => {
 
 	it('edits at the selection, the cursor where the change puts it, and reports the text', () => {
 		const { parent, editor, changes } = mounted('Lohn Gehalt', 500);
-		editor.edit((text) => ({ text, cursor: 5 }));
+		editor.edit(() => at(5));
 		editor.edit(insert('{{ pages }}'));
 		editor.edit(insert(' '));
 		expect(changes.at(-1)).toBe('Lohn {{ pages }} Gehalt');
@@ -170,11 +189,11 @@ describe.each(EDITORS)("the editor's contract: $name", ({ mount, field }) => {
 
 	it('keeps the cursor at the end of a text set from outside if it stood at the end, else puts it at the start', () => {
 		const { parent, editor, changes } = mounted('Lohn', 500);
-		editor.edit((text) => ({ text, cursor: 2 }));
+		editor.edit(() => at(2));
 		editor.setValue('Gehalt');
 		editor.edit(insert('|'));
 		expect(changes.at(-1)).toBe('|Gehalt');
-		editor.edit((text) => ({ text, cursor: text.length }));
+		editor.edit((text) => at(text.length));
 		editor.setValue('Lohn und Gehalt');
 		editor.edit(insert('|'));
 		expect(changes.at(-1)).toBe('Lohn und Gehalt|');
@@ -182,10 +201,52 @@ describe.each(EDITORS)("the editor's contract: $name", ({ mount, field }) => {
 		parent.remove();
 	});
 
-	it('cuts what is pasted to the room left, as a field with a maxlength does', () => {
-		const { parent, editor, changes } = mounted('Lohn ', 10);
-		editor.edit((text) => ({ text: `${text}{{ contact }}`, cursor: 18 }));
+	it('cuts what is pasted to the room left, as a field with a maxlength does', async () => {
+		const { parent, editor, changes, onfull, field } = mounted('Lohn ', 10, { autofocus: true });
+		await paste(field()!, '{{ contact }}');
 		expect(changes).toEqual(['Lohn {{ co']);
+		expect(onfull).not.toHaveBeenCalled();
+		editor.destroy();
+		parent.remove();
+	});
+
+	it('puts in what is inserted whole, or leaves it out and says so', () => {
+		const { parent, editor, changes, onfull } = mounted('{{ title }}', 16);
+		editor.edit(insert('Lohn '));
+		expect(changes).toEqual(['Lohn {{ title }}']);
+		expect(onfull).not.toHaveBeenCalled();
+		editor.edit(insert('{{ contact }}'));
+		expect(changes).toEqual(['Lohn {{ title }}']);
+		expect(onfull).toHaveBeenCalledOnce();
+		// The cursor is where it was, with the text to replace.
+		editor.edit(insert('|'));
+		editor.edit((text) => ({ ...at(0), to: text.length }));
+		expect(changes.at(-1)).toBe('');
+		editor.edit(insert('{{ contact }}'));
+		expect(changes.at(-1)).toBe('{{ contact }}');
+		editor.destroy();
+		parent.remove();
+	});
+
+	it('counts characters as the API does, an emoji as one', () => {
+		const { parent, editor, changes, onfull } = mounted('', 10);
+		editor.setValue('😀'.repeat(12));
+		expect(changes).toEqual(['😀'.repeat(10)]);
+		editor.edit(() => ({ ...at(0), to: '😀'.length }));
+		editor.edit(insert('x'));
+		expect(changes.at(-1)).toBe(`x${'😀'.repeat(9)}`);
+		expect(onfull).not.toHaveBeenCalled();
+		editor.edit(insert('y'));
+		expect(onfull).toHaveBeenCalledOnce();
+		editor.destroy();
+		parent.remove();
+	});
+
+	it('takes whatever makes a text shorter, also one over the limit', () => {
+		const { parent, editor, changes, onfull } = mounted('Lohn {{ title }}', 10);
+		editor.edit(() => ({ ...at(0), to: 'Lohn '.length }));
+		expect(changes).toEqual(['{{ title }}']);
+		expect(onfull).not.toHaveBeenCalled();
 		editor.destroy();
 		parent.remove();
 	});
@@ -195,10 +256,10 @@ describe.each(EDITORS)("the editor's contract: $name", ({ mount, field }) => {
 		editor.setValue('Lohn {{ contact }}');
 		expect(changes).toEqual(['Lohn {{ co']);
 		editor.setValue('Gehalt');
-		editor.edit((text) => ({ text, cursor: 3 }));
+		editor.edit(() => at(3));
 		editor.setValue('Lohn {{ contact }}');
 		let cursor = -1;
-		editor.edit((text, from) => ((cursor = from), { text, cursor: from }));
+		editor.edit((_, from) => at((cursor = from)));
 		expect(cursor).toBe(10);
 		editor.destroy();
 		parent.remove();
@@ -252,6 +313,7 @@ describe('editor', () => {
 			parent,
 			value: 'Lohn',
 			onchange: (value) => changes.push(value),
+			onfull: () => {},
 			completions: lists,
 			id: 'body',
 			label: 'Body',
@@ -282,6 +344,39 @@ describe('editor', () => {
 		Reflect.deleteProperty(Range.prototype, 'getBoundingClientRect');
 	});
 
+	it('puts in a completion whole, or leaves it out and says so', () => {
+		const parent = document.createElement('div');
+		document.body.append(parent);
+		const changes: string[] = [];
+		const onfull = vi.fn();
+		const editor = mountTemplateEditor({
+			parent,
+			value: '{{ ',
+			onchange: (value) => changes.push(value),
+			onfull,
+			completions: lists,
+			id: 'title',
+			label: 'Title',
+			maxlength: 12
+		});
+		const inside = parent.querySelector('#title')?.shadowRoot?.querySelector('.cm-editor');
+		const view = EditorView.findFromDOM(inside as HTMLElement)!;
+		// Picked from the list, whose place jsdom cannot measure.
+		const pick = (label: string) =>
+			view.dispatch({
+				...insertCompletionText(view.state, `${label} }}`, 3, view.state.doc.length),
+				annotations: pickedCompletion.of({ label })
+			});
+		pick('contact');
+		expect(changes).toEqual([]);
+		expect(onfull).toHaveBeenCalledOnce();
+		pick('title');
+		expect(changes).toEqual(['{{ title }}']);
+		expect(onfull).toHaveBeenCalledOnce();
+		editor.destroy();
+		parent.remove();
+	});
+
 	it('colours the template in a shadow root and keeps focus inside it', () => {
 		const parent = document.createElement('div');
 		document.body.append(parent);
@@ -289,6 +384,7 @@ describe('editor', () => {
 			parent,
 			value: '{{ contact }}',
 			onchange: () => {},
+			onfull: () => {},
 			completions: lists,
 			id: 'title',
 			label: 'Title',

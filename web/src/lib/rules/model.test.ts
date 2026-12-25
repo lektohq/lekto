@@ -568,6 +568,27 @@ describe('steps of a rule', () => {
 		expect(problems[again.key]).toEqual({ code: 'after_trash' });
 	});
 
+	it('counts the characters of its texts as the API does, an emoji as one', () => {
+		const model = newModel();
+		model.conditions.items = [{ ...newCondition('channel'), value: 'web' }];
+		const title = newAction('set_title');
+		const resubmission = newAction('set_resubmission');
+		model.actions = [title, resubmission];
+		const write = (more: number) => {
+			model.name = '😀'.repeat(LIMITS.name + more);
+			title.template = '😀'.repeat(LIMITS.text + more);
+			resubmission.note = '😀'.repeat(LIMITS.text + more);
+		};
+		write(0);
+		expect(validate(model, FIELDS)).toEqual({});
+		write(1);
+		expect(validate(model, FIELDS)).toEqual({
+			name: { code: 'name_long', params: { max: LIMITS.name } },
+			[title.key]: { code: 'text_long', params: { max: LIMITS.text } },
+			[resubmission.key]: { code: 'text_long', params: { max: LIMITS.text } }
+		});
+	});
+
 	it('checks the day and the note of the step that sets the resubmission', () => {
 		const model = newModel();
 		model.name = 'x';

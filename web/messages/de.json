@@ -2056,6 +2056,7 @@
 	"template_facts": "Fakten",
 	"template_fields": "Felder",
 	"template_insert": "{name} einfügen",
+	"template_full": "Kein Platz mehr: höchstens {max} Zeichen.",
 	"template_no_value": "kein Wert",
 	"template_preview_none": "Ohne Referenzdokument keine Vorschau.",
 	"template_value_fact": "Fakt: {kind}",

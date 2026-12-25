@@ -23,6 +23,8 @@ import {
 	EditorSelection,
 	EditorState,
 	RangeSetBuilder,
+	StateEffect,
+	type Text,
 	type Transaction,
 	type TransactionSpec
 } from '@codemirror/state';
@@ -35,6 +37,7 @@ import {
 	type DecorationSet,
 	type ViewUpdate
 } from '@codemirror/view';
+import { characters } from '#lib/characters.ts';
 import {
 	FILTERS,
 	TAGS,
@@ -58,6 +61,8 @@ export interface EditorOptions {
 	parent: HTMLElement;
 	value: string;
 	onchange: (value: string) => void;
+	/** What was to be inserted (`edit`, a completion) does not fit and was left out. */
+	onfull: () => void;
 	completions: () => Completions;
 	/** Of the element that holds the editor. */
 	id?: string;
@@ -65,7 +70,7 @@ export interface EditorOptions {
 	invalid?: boolean;
 	/** Why the template is invalid, read with the field. */
 	reason?: string | null;
-	/** The longest template the API takes. */
+	/** The longest template the API takes, in characters as it counts them. */
 	maxlength: number;
 	autofocus?: boolean;
 }
@@ -74,7 +79,8 @@ export interface EditorHandle {
 	/** Replace the text, unless it is the same. */
 	setValue(value: string): void;
 	setInvalid(invalid: boolean, reason?: string | null): void;
-	/** Change the text at the selection, e.g. `insertValue`, and focus the editor. */
+	/** Change the text at the selection, e.g. `insertValue`, and focus the editor. What does not
+	 * fit is left out whole (`onfull`). */
 	edit(change: (text: string, from: number, to: number) => Edit): void;
 	focus(): void;
 	destroy(): void;
@@ -280,24 +286,31 @@ function attributes(
 	return result;
 }
 
-/** A change that makes the text longer than `max` keeps what fits of what it inserts, cut from
- * its end, as a field with a `maxlength` does with a paste; the cursor after what it kept. */
-function withinLength(
-	transaction: Transaction,
-	max: number
-): Transaction | TransactionSpec | readonly TransactionSpec[] {
-	let over = transaction.newDoc.length - max;
-	if (!transaction.docChanged || over <= 0) return transaction;
+/** How CodeMirror names the change of a completion; `edit` names its own so. */
+const WHOLE = 'input.complete';
+/** What such a change inserts did not fit. */
+const leftOut = StateEffect.define<null>();
+
+/** No change makes the text longer than `max` characters; one that makes it no longer than it is
+ * always goes. Of what is typed or pasted the text keeps what fits, cut from its end, as a field
+ * with a `maxlength` does, the cursor after it; what an edit or a completion inserts is left out. */
+function withinLength(transaction: Transaction, max: number): Transaction | TransactionSpec {
+	if (!transaction.docChanged) return transaction;
+	const length = (text: Text) => characters(text.toString()).length;
+	const room = Math.max(max, length(transaction.startState.doc));
+	let over = length(transaction.newDoc) - room;
+	if (over <= 0) return transaction;
+	if (transaction.isUserEvent(WHOLE)) return { effects: leftOut.of(null) };
 	const parts: { from: number; to: number; insert: string }[] = [];
 	transaction.changes.iterChanges((from, to, _fromB, _toB, inserted) =>
 		parts.push({ from, to, insert: inserted.toString() })
 	);
 	for (let index = parts.length - 1; index >= 0 && over > 0; index--) {
-		const cut = Math.min(over, parts[index].insert.length);
-		parts[index].insert = parts[index].insert.slice(0, parts[index].insert.length - cut);
-		over -= cut;
+		const inserted = characters(parts[index].insert);
+		const kept = inserted.slice(0, Math.max(0, inserted.length - over));
+		parts[index].insert = kept.join('');
+		over -= inserted.length - kept.length;
 	}
-	if (over > 0) return []; // it would not fit even without what it inserts
 	const changes = ChangeSet.of(parts, transaction.startState.doc.length);
 	const last = parts.at(-1)!;
 	return {
@@ -340,6 +353,8 @@ export function mountTemplateEditor(options: EditorOptions): EditorHandle {
 				theme,
 				EditorView.updateListener.of((update) => {
 					if (update.docChanged) options.onchange(update.state.doc.toString());
+					const effects = update.transactions.flatMap((transaction) => transaction.effects);
+					if (effects.some((effect) => effect.is(leftOut))) options.onfull();
 				})
 			]
 		})
@@ -362,12 +377,12 @@ export function mountTemplateEditor(options: EditorOptions): EditorHandle {
 			});
 		},
 		edit(change) {
-			const { from, to } = view.state.selection.main;
-			const current = view.state.doc.toString();
-			const next = change(current, from, to);
+			const { main } = view.state.selection;
+			const next = change(view.state.doc.toString(), main.from, main.to);
 			view.dispatch({
-				changes: { from: 0, to: current.length, insert: next.text },
-				selection: { anchor: Math.min(next.cursor, next.text.length) }
+				changes: { from: next.from, to: next.to, insert: next.insert },
+				selection: { anchor: next.cursor },
+				userEvent: WHOLE
 			});
 			view.focus();
 		},

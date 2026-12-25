@@ -933,7 +933,8 @@ list pages the same way (see [Lists](#lists)).
   the template editor (`TemplateEditor`) opens from the right too, beside the
   form whose field it writes, up to 672 px wide and the whole screen on a phone. Its footer is
   a dialog's ("Abbrechen" `ghost` before "Übernehmen"), its lists are cards, and it keeps the
-  safe areas free. A template field's adds two cards after the fields: "Serie" (the document
+  safe areas free. A value or a filter goes in whole; one the template has no room for is left
+  out, and a toast says so. A template field's adds two cards after the fields: "Serie" (the document
   before in the series) and "Bezüge" (per type documents refer to, or that the reference has,
   the related document and the list of them), each with its `SectionTitle` `tip`.
   A rule by date shows in the previews under its templates and as the editor's first reference

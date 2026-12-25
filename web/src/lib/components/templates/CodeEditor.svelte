@@ -1,10 +1,13 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { toast } from 'svelte-sonner';
 	import { loadPart } from '#lib/app-part.ts';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import TemplateText from '#lib/components/templates/TemplateText.svelte';
 	import { describeError } from '#lib/errors.ts';
+	import { formatNumber } from '#lib/i18n.ts';
 	import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import type { EditorHandle } from '#lib/templates/codemirror.ts';
 	import { filtersFor } from '#lib/templates/liquid.ts';
 	import { templateNames, type TemplatePurpose } from '#lib/templates/values.ts';
@@ -75,6 +78,7 @@
 					parent,
 					value: untrack(() => value),
 					onchange: (next) => (value = next),
+					onfull: () => toast.error(m.template_full({ max: formatNumber(maxlength) })),
 					completions: () => ({
 						names: templateNames(purpose, steps, others, dated),
 						fields: fields.map((field) => ({ key: field.key, name: field.name })),

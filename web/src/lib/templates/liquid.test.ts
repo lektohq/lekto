@@ -7,6 +7,7 @@ import {
 	segments,
 	tokenize,
 	unclosed,
+	type Edit,
 	type TokenKind
 } from './liquid.ts';
 
@@ -117,27 +118,29 @@ describe('what fits at the cursor', () => {
 });
 
 describe('inserting', () => {
+	/** The text after the edit, `|` where the cursor is. */
+	const edited = (text: string, { from, to, insert, cursor }: Edit) => {
+		const next = text.slice(0, from) + insert + text.slice(to);
+		return `${next.slice(0, cursor)}|${next.slice(cursor)}`;
+	};
+
 	it('writes a value in braces, or just its path inside an expression', () => {
-		expect(insertValue('Lohn ', 5, 5, 'contact')).toEqual({
-			text: 'Lohn {{ contact }}',
-			cursor: 18
-		});
-		expect(insertValue('', 0, 0, 'tags', true).text).toBe("{{ tags | join: ', ' }}");
-		expect(insertValue('{{ added }}', 11, 11, 'contact').text).toBe('{{ added }} {{ contact }}');
-		expect(insertValue('{% if  %}', 6, 6, 'field.x')).toEqual({
-			text: '{% if field.x %}',
-			cursor: 13
-		});
+		const value = (text: string, from: number, to: number, path: string, list = false) =>
+			edited(text, insertValue(text, from, to, path, list));
+		expect(value('Lohn ', 5, 5, 'contact')).toBe('Lohn {{ contact }}|');
+		expect(value('Lohn und Gehalt', 5, 8, 'contact')).toBe('Lohn {{ contact }}| Gehalt');
+		expect(value('', 0, 0, 'tags', true)).toBe("{{ tags | join: ', ' }}|");
+		expect(value('{{ added }}', 11, 11, 'contact')).toBe('{{ added }} {{ contact }}|');
+		expect(value('{% if  %}', 6, 6, 'field.x')).toBe('{% if field.x| %}');
 	});
 
 	it('puts a filter into the expression it follows', () => {
-		expect(insertFilter('{{ contact }}', 13, 13, 'upcase')).toEqual({
-			text: '{{ contact | upcase }}',
-			cursor: 22
-		});
-		expect(insertFilter('{{ contact', 10, 10, 'upcase').text).toBe('{{ contact | upcase');
-		expect(insertFilter('{{ contact | upcase }}', 22, 22, 'truncate: 30').text).toBe(
-			'{{ contact | upcase | truncate: 30 }}'
+		const filter = (text: string, at: number, name: string) =>
+			edited(text, insertFilter(text, at, at, name));
+		expect(filter('{{ contact }} Lohn', 13, 'upcase')).toBe('{{ contact | upcase }}| Lohn');
+		expect(filter('{{ contact', 10, 'upcase')).toBe('{{ contact | upcase|');
+		expect(filter('{{ contact | upcase }}', 22, 'truncate: 30')).toBe(
+			'{{ contact | upcase | truncate: 30 }}|'
 		);
 	});
 });

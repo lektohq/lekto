@@ -318,14 +318,17 @@ export function unclosed(text: string, cursor: number): boolean {
 	return close < 0 || (next >= 0 && next < close);
 }
 
+/** What an edit puts in place of the text from `from` to `to`. */
 export interface Edit {
-	text: string;
-	/** Where the cursor goes. */
+	from: number;
+	to: number;
+	insert: string;
+	/** Where the cursor goes, in the text after the edit. */
 	cursor: number;
 }
 
-function replaced(text: string, from: number, to: number, insert: string): Edit {
-	return { text: text.slice(0, from) + insert + text.slice(to), cursor: from + insert.length };
+function replaced(from: number, to: number, insert: string): Edit {
+	return { from, to, insert, cursor: from + insert.length };
 }
 
 /** `{{ path }}` (a list joined) at the selection, a space apart from an expression right
@@ -339,10 +342,10 @@ export function insertValue(
 ): Edit {
 	if (openAt(text, from) >= 0) {
 		const pad = /[\s([{]$/.test(text.slice(0, from)) ? '' : ' ';
-		return replaced(text, from, to, pad + path);
+		return replaced(from, to, pad + path);
 	}
 	const pad = /[}%]\}$/.test(text.slice(0, from)) ? ' ' : '';
-	return replaced(text, from, to, pad + (list ? `{{ ${path} | join: ', ' }}` : `{{ ${path} }}`));
+	return replaced(from, to, pad + (list ? `{{ ${path} | join: ', ' }}` : `{{ ${path} }}`));
 }
 
 /** A filter where it belongs: at the cursor inside an expression, or into the expression that
@@ -355,10 +358,9 @@ export function insertFilter(text: string, from: number, to: number, filter: str
 			const at = closed.index;
 			const pad = /\s$/.test(text.slice(0, at)) ? '' : ' ';
 			const insert = `${pad}| ${filter} `;
-			const edit = replaced(text, at, at, insert);
-			return { text: edit.text, cursor: from + insert.length };
+			return { from: at, to: at, insert, cursor: from + insert.length };
 		}
 	}
 	const pad = /\s$/.test(before) ? '' : ' ';
-	return replaced(text, from, to, `${pad}| ${filter}`);
+	return replaced(from, to, `${pad}| ${filter}`);
 }

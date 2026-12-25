@@ -2056,6 +2056,7 @@
 	"template_facts": "Facts",
 	"template_fields": "Fields",
 	"template_insert": "Insert {name}",
+	"template_full": "No room left: at most {max} characters.",
 	"template_no_value": "no value",
 	"template_preview_none": "No preview without a reference document.",
 	"template_value_fact": "Fact: {kind}",
