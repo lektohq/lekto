@@ -1,5 +1,6 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
+	import { onMount } from 'svelte';
 	import { cardVariants } from '#lib/components/ui/card/index.ts';
 	import { cn } from '#lib/utils.ts';
 	import Check from '@lucide/svelte/icons/check';
@@ -42,6 +43,8 @@
 		}
 	];
 
+	// Anew as the card opens, and whenever a token is created or revoked here or in the list below.
+	onMount(() => void tokens.load(true));
 	$effect(() => void tokens.load());
 
 	async function setUp() {

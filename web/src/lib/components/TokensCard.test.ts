@@ -45,6 +45,29 @@ beforeEach(() => {
 afterEach(() => session.clear());
 
 describe('TokensCard', () => {
+	it('asks anew as it opens: another browser may have made or revoked one', async () => {
+		const token = (name: string) => ({
+			id: name,
+			name,
+			scope: 'read',
+			rights: [],
+			created_at: '2026-11-06T10:00:00Z',
+			expires_at: null,
+			last_used_at: null
+		});
+		let there = [token('Skript')];
+		const api = fakeApi({ 'GET /api/v1/auth/tokens': () => there });
+		vi.stubGlobal('fetch', api);
+		const first = render(TokensCard);
+		await screen.findByRole('button', { name: 'Skript' });
+		first.unmount();
+		there = [token('Kalender')];
+		render(TokensCard);
+		expect(await screen.findByRole('button', { name: 'Kalender' })).toBeTruthy();
+		expect(screen.queryByRole('button', { name: 'Skript' })).toBeNull();
+		expect(api).toHaveBeenCalledTimes(2);
+	});
+
 	it('marks what is missing when a new token is sent without it, its button active', async () => {
 		const user = userEvent.setup();
 		render(TokensCard);

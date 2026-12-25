@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi, problem } from '#lib/testing/api.ts';
+import { fakeApi, held, problem } from '#lib/testing/api.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { tokens, tokensChanged } from './tokens.svelte.ts';
 
@@ -41,6 +41,34 @@ describe('the tokens, read once for all that show them', () => {
 		await tokens.load();
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 		expect(tokens.list).toEqual([]);
+	});
+
+	it('is without any at once when all are revoked, and asks again', async () => {
+		signIn('user', { id: 'revoking-all' });
+		api(() => [token('read'), token('upload')]);
+		await tokens.load();
+		const fetchMock = api(() => []);
+		tokens.revoked();
+		expect(tokens.list).toEqual([]);
+		expect(tokens.hasUploadToken).toBe(false);
+		await tokens.load();
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+	});
+
+	it('reads them again for the cards that open, once for those that open together', async () => {
+		signIn('user', { id: 'opening' });
+		api(() => []);
+		await tokens.load();
+		const read = held();
+		const fetchMock = api(read.route);
+		const opened = Promise.all([tokens.load(true), tokens.load(), tokens.load(true)]);
+		await vi.waitFor(() => expect(read.asked).toBe(1));
+		// What was read before stays meanwhile.
+		expect(tokens.list).toEqual([]);
+		read.answer([token('upload')]);
+		await opened;
+		expect(tokens.hasUploadToken).toBe(true);
+		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
 
 	it('reads them anew for another user', async () => {

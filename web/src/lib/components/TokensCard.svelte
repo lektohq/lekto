@@ -3,6 +3,7 @@
 	import Check from '@lucide/svelte/icons/check';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import Minus from '@lucide/svelte/icons/minus';
+	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { focusAfterDelete } from '#lib/after-delete.ts';
 	import { api } from '#lib/api/client.ts';
@@ -61,7 +62,9 @@
 	// The token whose dialog is open (web/DESIGN.md, "Settings").
 	let shown = $state<Token | null>(null);
 
-	// Again whenever a token is created or revoked here or on the shortcut's card.
+	// Anew as the card opens, and whenever a token is created or revoked here or on the shortcut's
+	// card.
+	onMount(() => void store.load(true));
 	$effect(() => void store.load());
 
 	function openCreate() {

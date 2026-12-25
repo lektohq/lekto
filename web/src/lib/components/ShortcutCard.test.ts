@@ -1,9 +1,11 @@
 import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { SHORTCUT_NAME } from '#lib/apple-shortcut.ts';
+import { session } from '#lib/session.svelte.ts';
 import { fakeApi, json } from '#lib/testing/api.ts';
+import { signIn } from '#lib/testing/session.ts';
 import { tokensChanged } from '#lib/tokens.svelte.ts';
 import ShortcutCard from './ShortcutCard.svelte';
 
@@ -22,6 +24,7 @@ const LINK = 'https://www.icloud.com/shortcuts/abc';
 
 // The tokens are read once for all that show them (`lib/tokens.svelte.ts`): each test has its own.
 beforeEach(() => tokensChanged());
+afterEach(() => session.clear());
 
 describe('ShortcutCard', () => {
 	it('sets the shortcut up: a token that may only upload, then the token, the address and the link', async () => {
@@ -55,5 +58,18 @@ describe('ShortcutCard', () => {
 		await waitFor(() => expect(screen.getByText(m.apple_shortcut_ready())).toBeTruthy());
 		expect(screen.getByRole('button', { name: m.apple_shortcut_another() })).toBeTruthy();
 		expect(screen.getByText(m.apple_shortcut_finder_path({ name: SHORTCUT_NAME }))).toBeTruthy();
+	});
+
+	it('asks anew as it opens: its token may be gone since', async () => {
+		signIn('user', { id: 'opening' });
+		let there = [token('upload')];
+		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/auth/tokens': () => there }));
+		const first = render(ShortcutCard, { props: { device: 'Mac', link: LINK } });
+		expect(await screen.findByText(m.apple_shortcut_ready())).toBeTruthy();
+		first.unmount();
+		there = []; // revoked in another browser
+		render(ShortcutCard, { props: { device: 'Mac', link: LINK } });
+		await waitFor(() => expect(screen.queryByText(m.apple_shortcut_ready())).toBeNull());
+		expect(screen.getByRole('button', { name: m.apple_shortcut_set_up() })).toBeTruthy();
 	});
 });

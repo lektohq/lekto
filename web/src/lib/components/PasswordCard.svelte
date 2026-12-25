@@ -9,6 +9,7 @@
 	import { formErrors } from '#lib/errors.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { session } from '#lib/session.svelte.ts';
+	import { tokens } from '#lib/tokens.svelte.ts';
 	import { Choice } from '#lib/components/ui/choice/index.ts';
 
 	// Changing the password ends every session and starts a new one for this browser.
@@ -33,6 +34,7 @@
 				})
 			);
 			session.start(started);
+			if (revoke) tokens.revoked();
 			current = next = '';
 			revoke = false;
 			toast.success(m.password_changed());
