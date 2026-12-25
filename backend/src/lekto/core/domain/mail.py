@@ -59,11 +59,12 @@ class MailSecurity(StrEnum):
 
 class FetchStart(StrEnum):
     """Which mails a mailbox takes: those that came after it was set up, those from a day on,
-    or the unread ones (whenever they came)."""
+    the unread ones (whenever they came), or all, whenever they came, read or not."""
 
     SINCE_SETUP = "since_setup"
     SINCE_DATE = "since_date"
     UNREAD = "unread"
+    ALL = "all"
 
 
 class MailAction(StrEnum):

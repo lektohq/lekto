@@ -1698,7 +1698,8 @@ with words of their own: the row, the head of the page (`ChannelHead`), the stat
     (`Select`: "Nichts übernehmen" or "Alles für" a person); which mails and the type of the mail
     text (`SearchSelect`). Which mails is one `Select`: "Ab Einrichtung
     (<day>)" ("Ab heute" for a new mailbox), "Ab einem Datum …" with a `DateInput` under it, "Alle
-    ungelesenen, egal wie alt"; what each means is in its `HintLabel`, no line under it.
+    ungelesenen, egal wie alt" or "Alle, egal wie alt und ob gelesen"; what each means is in its
+    `HintLabel`, no line under it.
   - A new mailbox opens at "Verbindung" and goes on to "Abruf" once a test found the folders.
     Deleting is in the footer.
 - **The row of a folder** is the row of a mailbox: "Einlesen in Ordnung", "Einlesen gestört",

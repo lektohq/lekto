@@ -52,7 +52,8 @@ or add reaches any server Lekto's network reaches: give the role only to people 
   or password and the result goes, so test again.
 - Lekto fetches every few minutes, as the mailbox says, and **Fetch now** at once. It takes the
   mails since the mailbox was set up, from a day on (it begins in Lekto's time zone, `TZ`, not in
-  the mail server's), or the unread ones, and never a mail twice.
+  the mail server's), all unread ones, or all of them, however old and also read ones; never a
+  mail twice.
 - The first mail rule of the mailbox that matches decides: what to **Take**
   (**Attachments and text**, attachments only, text only, or nothing), **For** whom and into
   which space, the type of the mail's text, and what happens to the mail on the server

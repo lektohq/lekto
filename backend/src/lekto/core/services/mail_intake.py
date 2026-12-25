@@ -4,7 +4,7 @@ the next fetch (`.knowledge/decisions/2026-11-04-mail.md`).
 Each mailbox has one job (`fetch_key`): it runs, then queues the next after the mailbox's
 interval; "Jetzt abrufen" brings the waiting one forward (`fetch_now`); the job is the one of
 every intake channel (`_channel.ChannelIntake`). A fetch signs in once, looks into each folder
-for the mails its start allows (since setup, from a day, unread) that were not fetched before
+for the mails its start allows (since setup, from a day, unread, all) that were not fetched before
 (by the folder's UIDVALIDITY and UID, by Message-ID across folders and mailboxes), reads each
 with `BODY.PEEK` (nothing marked) and records what became of it. At most `MAX_PER_RUN` mails a
 run; with more, the next run comes at once.
@@ -730,6 +730,8 @@ def _named(record: MailRecord, head: bytes | None) -> MailRecord:
 
 
 def _search(mailbox: Mailbox) -> MailSearch:
+    if mailbox.start is FetchStart.ALL:
+        return MailSearch()
     if mailbox.start is FetchStart.UNREAD:
         return MailSearch(unseen=True)
     # A server dates a mail in a zone of its own, up to two days behind another; what is too early

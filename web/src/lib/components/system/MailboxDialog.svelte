@@ -128,7 +128,7 @@
 	];
 
 	// Which mails, in one choice: from the day of setting up (a new mailbox:
-	// today), from a day picked under it, or every unread one, however old.
+	// today), from a day picked under it, every unread one or every one, however old.
 	const STARTS = $derived([
 		{
 			value: 'since_setup',
@@ -137,7 +137,8 @@
 				: m.mail_start_since_today()
 		},
 		{ value: 'since_date', label: m.mail_start_since_date() },
-		{ value: 'unread', label: m.mail_start_unread() }
+		{ value: 'unread', label: m.mail_start_unread() },
+		{ value: 'all', label: m.mail_start_all() }
 	]);
 
 	/** The folders to pick from: those the test found, and those chosen already. */

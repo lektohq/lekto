@@ -359,6 +359,20 @@ async def test_the_start_of_a_mailbox(world: World) -> None:
     assert [document.original_filename for document in documents] == ["Neu.eml"]
 
 
+async def test_a_mailbox_that_takes_every_mail(world: World) -> None:
+    """However old, read or unread, and none a second time."""
+    _, person, _ = await _setup(world, start=FetchStart.ALL)
+    account = _account(world)
+    account.deliver("INBOX", mails.plain_mail("Alt"), arrived_at=datetime(1999, 5, 1, tzinfo=UTC))
+    _deliver(world, mails.plain_mail("Gelesen"), seen=True)
+    _deliver(world, mails.plain_mail("Neu"))
+    service = world.mail_intake()
+    for _ in range(2):
+        await _fetch(world, service)
+        names = {document.original_filename for document in await world.visible(person.id)}
+        assert names == {"Alt.eml", "Gelesen.eml", "Neu.eml"}
+
+
 async def test_a_mail_before_the_setup_is_left(world: World) -> None:
     _, person, _ = await _setup(world)
     account = _account(world)

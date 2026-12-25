@@ -7408,10 +7408,10 @@ export interface components {
 		/**
 		 * FetchStart
 		 * @description Which mails a mailbox takes: those that came after it was set up, those from a day on,
-		 *     or the unread ones (whenever they came).
+		 *     the unread ones (whenever they came), or all, whenever they came, read or not.
 		 * @enum {string}
 		 */
-		FetchStart: 'since_setup' | 'since_date' | 'unread';
+		FetchStart: 'since_setup' | 'since_date' | 'unread' | 'all';
 		/**
 		 * FieldAssignmentIn
 		 * @description A field of a document type, from the type.
@@ -11051,7 +11051,7 @@ export interface components {
 			 * @description The folders to look in, by their full names as `/mailboxes/test` lists them.
 			 */
 			folders?: components['schemas']['FolderName'][] | null;
-			/** @description Which mails the mailbox takes: `since_setup`, those that came after it was set up; `since_date`, those from the day `since` on, which begins in the zone of `TZ`; `unread`, the unread ones. */
+			/** @description Which mails the mailbox takes: `since_setup`, those that came after it was set up; `since_date`, those from the day `since` on, which begins in the zone of `TZ`; `unread`, the unread ones; `all`, every one, however old, read or unread. */
 			start?: components['schemas']['FetchStart'] | null;
 			/**
 			 * Since
@@ -11158,7 +11158,7 @@ export interface components {
 			 * @description The folders to look in, by their full names as `/mailboxes/test` lists them.
 			 */
 			folders?: components['schemas']['FolderName'][] | null;
-			/** @description Which mails the mailbox takes: `since_setup`, those that came after it was set up; `since_date`, those from the day `since` on, which begins in the zone of `TZ`; `unread`, the unread ones. */
+			/** @description Which mails the mailbox takes: `since_setup`, those that came after it was set up; `since_date`, those from the day `since` on, which begins in the zone of `TZ`; `unread`, the unread ones; `all`, every one, however old, read or unread. */
 			start?: components['schemas']['FetchStart'] | null;
 			/**
 			 * Since

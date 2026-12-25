@@ -43700,10 +43700,11 @@
         "enum": [
           "since_setup",
           "since_date",
-          "unread"
+          "unread",
+          "all"
         ],
         "title": "FetchStart",
-        "description": "Which mails a mailbox takes: those that came after it was set up, those from a day on,\nor the unread ones (whenever they came)."
+        "description": "Which mails a mailbox takes: those that came after it was set up, those from a day on,\nthe unread ones (whenever they came), or all, whenever they came, read or not."
       },
       "FieldAssignmentIn": {
         "properties": {
@@ -51511,7 +51512,7 @@
                 "type": "null"
               }
             ],
-            "description": "Which mails the mailbox takes: `since_setup`, those that came after it was set up; `since_date`, those from the day `since` on, which begins in the zone of `TZ`; `unread`, the unread ones."
+            "description": "Which mails the mailbox takes: `since_setup`, those that came after it was set up; `since_date`, those from the day `since` on, which begins in the zone of `TZ`; `unread`, the unread ones; `all`, every one, however old, read or unread."
           },
           "since": {
             "anyOf": [
@@ -51814,7 +51815,7 @@
                 "type": "null"
               }
             ],
-            "description": "Which mails the mailbox takes: `since_setup`, those that came after it was set up; `since_date`, those from the day `since` on, which begins in the zone of `TZ`; `unread`, the unread ones."
+            "description": "Which mails the mailbox takes: `since_setup`, those that came after it was set up; `since_date`, those from the day `since` on, which begins in the zone of `TZ`; `unread`, the unread ones; `all`, every one, however old, read or unread."
           },
           "since": {
             "anyOf": [
