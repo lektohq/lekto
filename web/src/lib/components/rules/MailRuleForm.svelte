@@ -45,7 +45,7 @@
 	// the trash last). `errors` are by key as `validate` gives them (name, priority, mailbox,
 	// user, a condition's, a group's or a step's key); `error` is the line above the buttons.
 	let {
-		form,
+		form = $bindable(),
 		mailboxes,
 		users,
 		spaces,
@@ -172,7 +172,7 @@
 			</RuleRow>
 		{/snippet}
 		<ConditionGroup
-			group={form.conditions}
+			bind:group={form.conditions}
 			root
 			{errors}
 			row={conditionRow}

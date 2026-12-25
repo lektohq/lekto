@@ -154,7 +154,7 @@
 	{/if}
 	{#if rule && model && lookup}
 		<RuleBuilder
-			{model}
+			bind:model
 			{place}
 			{places}
 			onplace={(next) => (chosen = next)}

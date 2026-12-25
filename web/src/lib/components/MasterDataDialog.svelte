@@ -744,7 +744,7 @@
 		/>
 		{#if keeping === 'period'}
 			<DateTrigger
-				date={period}
+				bind:date={period}
 				lookup={{ fields: fields ?? [] }}
 				purpose="retention"
 				error={periodProblem ? problemText(periodProblem) : undefined}

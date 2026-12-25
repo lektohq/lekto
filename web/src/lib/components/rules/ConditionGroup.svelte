@@ -31,7 +31,7 @@
 	// card); `top`: a condition step's own group (no frame of its own); `empty`: what an empty
 	// root says (a mail rule without conditions takes every mail).
 	let {
-		group,
+		group = $bindable(),
 		errors,
 		row,
 		newCondition,
@@ -93,7 +93,7 @@
 	{#each group.items as item, index (item.key)}
 		{#if item.kind === 'group'}
 			<ConditionGroup
-				group={item}
+				bind:group={group.items[index] as TreeGroup<C>}
 				{errors}
 				{row}
 				{newCondition}

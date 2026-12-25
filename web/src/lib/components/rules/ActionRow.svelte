@@ -50,7 +50,7 @@
 	// show. `spaceId`: the space of a space rule, whose members alone it notifies by name. The
 	// templates of a rule with the trigger `date` in `model` see the day reached (`trigger.*`).
 	let {
-		action,
+		action = $bindable(),
 		lookup,
 		targets,
 		spaceId = null,
@@ -104,7 +104,7 @@
 
 	// The day of a step that sets the resubmission, as the date block edits it; written back to
 	// the step where it differs.
-	const resubmitDate = $state(
+	let resubmitDate = $state(
 		untrack(() => (action.type === 'set_resubmission' ? dateFromApi(action.date) : newDate()))
 	);
 	const resubmitProblem = $derived(
@@ -344,7 +344,7 @@
 			<p class="text-sm text-muted-foreground">{m.rule_review_hint()}</p>
 		{:else if action.type === 'set_resubmission'}
 			<DateTrigger
-				date={resubmitDate}
+				bind:date={resubmitDate}
 				{lookup}
 				purpose="resubmission"
 				error={resubmitProblem ? error : undefined}
@@ -495,7 +495,7 @@
 			{@const rule = model}
 			{#snippet stepRow(condition: ConditionNode, moves: RowMoves)}
 				<ConditionRow
-					{condition}
+					bind:condition={() => condition, (next) => Object.assign(condition, next)}
 					{lookup}
 					{steps}
 					error={errors[condition.key]}
@@ -504,7 +504,7 @@
 				/>
 			{/snippet}
 			<ConditionGroup
-				group={action.conditions}
+				bind:group={action.conditions}
 				top
 				{errors}
 				row={stepRow}

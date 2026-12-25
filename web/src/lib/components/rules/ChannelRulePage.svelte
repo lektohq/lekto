@@ -86,7 +86,7 @@
 	{#if form && lookup}
 		<channel.Form
 			{...channel.formProps(lookup)}
-			{form}
+			bind:form
 			users={lookup.users}
 			spaces={lookup.spaces}
 			stored={id !== null}

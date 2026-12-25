@@ -119,7 +119,7 @@
 
 {#snippet row(condition: FilterNode, moves: RowMoves)}
 	<ConditionRow
-		condition={asRule(condition)}
+		bind:condition={() => asRule(condition), (next) => Object.assign(condition, next)}
 		{lookup}
 		subjects={FILTER_CONDITION_FIELDS}
 		{lenses}
@@ -132,7 +132,7 @@
 		<p class="text-sm text-muted-foreground">{m.filter_conditions_unreadable()}</p>
 	{/if}
 	<ConditionGroup
-		group={tree}
+		bind:group={tree}
 		root
 		{errors}
 		{row}

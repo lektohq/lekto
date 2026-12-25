@@ -58,7 +58,7 @@
 	// step brought too. In the filters of the documents (`subjects`, `lenses`) it looks at what
 	// they offer, a lens too, and compares without a pattern (web/DESIGN.md, "Filter bar").
 	let {
-		condition,
+		condition = $bindable(),
 		lookup,
 		error,
 		steps = null,

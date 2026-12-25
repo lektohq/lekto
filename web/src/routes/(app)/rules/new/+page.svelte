@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { PAGES, savedRuleHref } from '#lib/addresses.ts';
@@ -22,11 +22,11 @@
 	// "Regel anlegen" at a resubmission (`?for=resubmission`, with the document's `space`) fills
 	// in the rule that puts it up for review on its day; nothing is saved until one saves it.
 	const wantedSpace = resubmissionRuleSpace(page.url.searchParams);
-	const model = $state(wantedSpace !== null ? resubmissionRuleModel() : newModel());
+	let model = $state(wantedSpace !== null ? resubmissionRuleModel() : newModel());
 	// Empty: the caller's personal space, once the spaces are known.
 	let chosen = $state('');
 	// What it was, to ask before changes are lost; no more once saved (`leaving`).
-	const initial = JSON.stringify(toApi(model));
+	const initial = untrack(() => JSON.stringify(toApi(model)));
 	let leaving = $state(false);
 	// The space it was filled in for, which is no change of the person's.
 	let filledPlace = '';
@@ -88,7 +88,7 @@
 	<PanelState {problem} loading={!lookup} onretry={loadLookup} />
 	{#if lookup}
 		<RuleBuilder
-			{model}
+			bind:model
 			{place}
 			{places}
 			onplace={(next) => (chosen = next)}

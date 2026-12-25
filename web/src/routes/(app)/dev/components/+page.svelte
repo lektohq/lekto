@@ -1082,7 +1082,7 @@
 		/>
 		<!-- The date a retention period counts from, as a type, a type group or a tag has it. -->
 		<div class="max-w-2xl">
-			<DateTrigger date={keepingPeriod} lookup={{ fields: [] }} purpose="retention" />
+			<DateTrigger bind:date={keepingPeriod} lookup={{ fields: [] }} purpose="retention" />
 		</div>
 	</section>
 
@@ -1253,7 +1253,7 @@
 		</div>
 		<Card.Root size="sm" class="flex max-w-3xl flex-col gap-3">
 			<ConditionRow
-				condition={asRule(lensCondition)}
+				bind:condition={() => asRule(lensCondition), (next) => Object.assign(lensCondition, next)}
 				lookup={{ ...SEARCH_LOOKUP, tags: TAGS }}
 				subjects={FILTER_CONDITION_FIELDS}
 				lenses={SAMPLE_LENSES}

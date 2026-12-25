@@ -46,7 +46,7 @@
 	// only, with the line in words alone; and the day of the step that sets the resubmission
 	// (`resubmission`), which may count from the day the rule runs too.
 	let {
-		date,
+		date = $bindable(),
 		lookup,
 		spaceId = null,
 		purpose = 'rule',

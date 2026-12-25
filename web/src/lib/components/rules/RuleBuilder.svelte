@@ -36,7 +36,7 @@
 	// saves it; `errors` are by key (see `validate` and `saveErrors`). It does not save while a
 	// period's text cannot be read (`unreadable`, by key).
 	let {
-		model,
+		model = $bindable(),
 		place = '',
 		places = [],
 		onplace,
@@ -134,7 +134,7 @@
 			</Choice>
 			{#if trigger === 'date' && model.triggers.includes('date')}
 				<DateTrigger
-					date={model.date}
+					bind:date={model.date}
 					{lookup}
 					spaceId={spaceOfPlace}
 					error={errors.date}
@@ -151,7 +151,7 @@
 		<SectionTitle id="rule-conditions">{m.rule_conditions()}</SectionTitle>
 		{#snippet conditionRow(condition: ConditionNode, moves: RowMoves)}
 			<ConditionRow
-				{condition}
+				bind:condition={() => condition, (next) => Object.assign(condition, next)}
 				{lookup}
 				error={errors[condition.key]}
 				{...moves}
@@ -159,7 +159,7 @@
 			/>
 		{/snippet}
 		<ConditionGroup
-			group={model.conditions}
+			bind:group={model.conditions}
 			root
 			{errors}
 			row={conditionRow}
@@ -173,7 +173,7 @@
 		<SectionTitle id="rule-actions">{m.rule_actions()}</SectionTitle>
 		{#each model.actions as action, index (action.key)}
 			<ActionRow
-				{action}
+				bind:action={model.actions[index]}
 				{lookup}
 				{targets}
 				spaceId={spaceOfPlace}
