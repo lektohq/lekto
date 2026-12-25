@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
 import {
+	decisionsFor,
 	editorOptions,
-	initialDecisions,
 	moveTargets,
 	removalBody,
 	settled,
@@ -58,7 +58,7 @@ const empty: BlockingSpace = {
 describe('deleting a user who leaves spaces behind', () => {
 	it('starts at the first choice and waits for every target', () => {
 		const spaces = [personal, household, empty];
-		const decisions = initialDecisions(spaces);
+		const decisions = decisionsFor(spaces);
 		expect(decisions).toEqual({
 			erikas: { how: 'move_to', target: '' },
 			household: { how: 'move_to', target: '' },
@@ -76,6 +76,21 @@ describe('deleting a user who leaves spaces behind', () => {
 			]
 		});
 		expect(settled([personal], { erikas: { how: 'remove', target: '' } })).toBe(false);
+	});
+
+	it('keeps a decision while its space, its way and its target are still there', () => {
+		const before = {
+			erikas: { how: 'move_to', target: 'johns' },
+			household: { how: 'editor', target: JOHN },
+			empty: { how: 'editor', target: GONE },
+			settled: { how: 'move_to', target: 'johns' }
+		} as const;
+		const now = [personal, { ...household, choices: ['move_to' as const] }, empty];
+		expect(decisionsFor(now, before, ({ target }) => target !== GONE)).toEqual({
+			erikas: { how: 'move_to', target: 'johns' },
+			household: { how: 'move_to', target: '' }, // no editor to be had any more
+			empty: { how: 'editor', target: '' }
+		});
 	});
 
 	it('moves only into spaces that stay, never to a deactivated user', () => {

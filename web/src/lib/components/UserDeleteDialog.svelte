@@ -3,19 +3,21 @@
 	import { formatNumber } from '#lib/i18n.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
+	import { ApiError } from '#lib/api/problem.ts';
 	import ConfirmFooter from '#lib/components/ConfirmFooter.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.ts';
 	import { cardVariants } from '#lib/components/ui/card/index.ts';
 	import { describeError, reportError } from '#lib/errors.ts';
+	import { latest } from '#lib/latest.ts';
 	import { loadLookup, type Lookup } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { session } from '#lib/session.svelte.ts';
 	import { cn } from '#lib/utils.ts';
 	import {
 		choicesOf,
+		decisionsFor,
 		editorOptions,
-		initialDecisions,
 		moveTargets,
 		removalBody,
 		settled,
@@ -23,11 +25,11 @@
 		type Decision,
 		type How
 	} from '#lib/user-removal.ts';
-	import Loading from '#lib/components/Loading.svelte';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
+	import PanelState from '#lib/components/PanelState.svelte';
 
 	// Deleting a user: the spaces they leave behind are decided here, each
-	// with a click, and all goes in one request; with none, it is a plain confirmation.
+	// with a click, and all goes in one request; with none, it is a plain confirmation. What was
+	// decided stays when the deletion fails, or its spaces are read anew.
 	let {
 		open = $bindable(false),
 		userId,
@@ -41,22 +43,28 @@
 	let problem = $state<string | null>(null);
 	let busy = $state(false);
 
+	const begin = latest();
 	async function load() {
-		[blocking, problem] = [null, null];
+		const current = begin();
 		try {
 			const [removal, loaded] = await Promise.all([
 				unwrap(api.GET('/api/v1/users/{id}/removal', { params: { path: { id: userId } } })),
 				loadLookup()
 			]);
-			[blocking, lookup] = [removal.blocking_spaces, loaded];
-			decisions = initialDecisions(removal.blocking_spaces);
+			if (!current()) return;
+			[blocking, lookup, problem] = [removal.blocking_spaces, loaded, null];
+			decisions = decisionsFor(blocking, decisions, ({ how, target }) =>
+				(how === 'move_to' ? targets : editors).some((option) => option.value === target)
+			);
 		} catch (error) {
-			problem = describeError(error);
+			if (current()) problem = describeError(error);
 		}
 	}
 
 	$effect(() => {
-		if (open) void load();
+		if (!open) return;
+		[blocking, problem, decisions] = [null, null, {}];
+		void load();
 	});
 
 	const targets = $derived(
@@ -94,7 +102,8 @@
 			ondeleted();
 		} catch (error) {
 			reportError(error);
-			await load(); // something changed meanwhile: decide again
+			// Refused: what stops the deletion, or what was picked, changed meanwhile.
+			if (error instanceof ApiError && [404, 409, 422].includes(error.status)) await load();
 		} finally {
 			busy = false;
 		}
@@ -110,11 +119,8 @@
 				<span>{m.user_delete_keeps({ name: username })}</span>
 			</AlertDialog.Description>
 		</AlertDialog.Header>
-		{#if problem}
-			<LoadProblem {problem} onretry={load} />
-		{:else if blocking === null}
-			<Loading />
-		{:else if blocking.length > 0}
+		<PanelState {problem} loading={blocking === null} onretry={load} />
+		{#if blocking && blocking.length > 0}
 			<div class="flex max-h-[55vh] flex-col gap-4 overflow-auto">
 				<p class="text-sm">{m.user_delete_spaces()}</p>
 				{#each blocking as space (space.space_id)}
