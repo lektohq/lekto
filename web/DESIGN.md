@@ -628,7 +628,9 @@ the yellow of its lane: what waits for an answer of the person (the open filing 
 field to check), and nothing else. Where cards stand in a card (the rule editor: groups of
 conditions, their rows, the actions), all are `sm`: a card inside one of its kind is
 `tone="nested"` (`bg-secondary/40`), a row inside a card `tone="inset"` (the page's ground). `Card.Title` renders a heading (`<h2>` by default, `level` to
-change it) in `text-md`. `Card.Description` is `text-sm text-muted-foreground`.
+change it) in `text-md`. `Card.Description` is `text-sm text-muted-foreground`. `Card.Header`
+(title, description, action) brings the gap to what follows it (`mb-3`); neither the card nor what
+follows adds one.
 
 A box around content is a `Card`, `StatTile`, `CodeBlock` or `Alert`, never border and radius by
 hand. No card, so with a look of their own, are:

@@ -2293,6 +2293,36 @@ describe('the design system (web/DESIGN.md)', () => {
 		).toEqual([]);
 	});
 
+	it('keeps the gap below the head of a card in Card.Header, once', () => {
+		// DESIGN.md, "Cards": the head brings the gap to what follows it; the card, the head and what
+		// follows add none.
+		expect(components['/src/lib/components/ui/card/card-header.svelte']).toContain('not-last:mb-3');
+		const own = /(?<![\w-])(?:gap(?:-y)?|space-y|[mp][ytb])-/;
+		const written = (node?: Node) =>
+			attributesOf(node ?? {})
+				.filter(({ name }) => name === 'class')
+				.map(({ value }) => JSON.stringify(value))
+				.join();
+		const headed: string[] = [];
+		expect(
+			offenders((source, path) => {
+				if (!path.endsWith('.svelte')) return null;
+				for (const card of elementsOf(source, 'Card.Root')) {
+					const parts = (card.fragment as { nodes: Node[] }).nodes.filter(({ name }) => name);
+					const at = parts.findIndex(({ name }) => name === 'Card.Header');
+					if (at < 0) continue;
+					headed.push(path);
+					const spaced = [card, parts[at]].find((node) => own.test(written(node)));
+					if (spaced) return `${spaced.name} ${written(spaced)}`;
+					if (/(?<![\w-])[mp][yt]-/.test(written(parts[at + 1]))) return written(parts[at + 1]);
+				}
+				return null;
+			})
+		).toEqual([]);
+		// The style guide shows a card with head and content.
+		expect(headed).toContain('/src/routes/(app)/dev/components/+page.svelte');
+	});
+
 	it('shows the owl only where a moment is rare: sign-in, not found, nothing waiting, no document', () => {
 		expect(offenders((source) => line(source, /<Mascot\b/), { except: MASCOT })).toEqual([]);
 		expect(

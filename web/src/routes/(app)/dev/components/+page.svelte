@@ -1174,6 +1174,17 @@
 				<p class="text-sm">{m.dev_sample_text()}</p>
 			</Card.Root>
 		{/each}
+		<!-- The head brings the gap to the content below it. -->
+		<Card.Root class="max-w-xl">
+			<Card.Header>
+				<Card.Title level={3}>{m.dev_sample_document()}</Card.Title>
+				<Card.Description>{m.dev_sample_text()}</Card.Description>
+				<Card.Action><Button variant="outline">{m.edit_do()}</Button></Card.Action>
+			</Card.Header>
+			<Card.Content>
+				<p class="text-sm">{m.dev_sample_text()}</p>
+			</Card.Content>
+		</Card.Root>
 		<!-- What a machine reads or writes; a secret is selected by one click. -->
 		<div class="flex max-w-xl flex-col gap-3">
 			<CodeBlock label={m.dev_section_cards()} class="max-h-24">{SAMPLE_CODE}</CodeBlock>

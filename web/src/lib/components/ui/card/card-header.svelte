@@ -2,6 +2,7 @@
 	import { cn, type WithElementRef } from '#lib/utils.ts';
 	import type { HTMLAttributes } from 'svelte/elements';
 
+	// Title, description and action of a card, with the gap to what follows below them.
 	let {
 		ref = $bindable(null),
 		class: className,
@@ -14,7 +15,7 @@
 	bind:this={ref}
 	data-slot="card-header"
 	class={cn(
-		'grid auto-rows-min items-start gap-1 has-data-[slot=card-action]:grid-cols-[1fr_auto] has-data-[slot=card-description]:grid-rows-[auto_auto]',
+		'grid auto-rows-min items-start gap-1 not-last:mb-3 has-data-[slot=card-action]:grid-cols-[1fr_auto] has-data-[slot=card-description]:grid-rows-[auto_auto]',
 		className
 	)}
 	{...restProps}
