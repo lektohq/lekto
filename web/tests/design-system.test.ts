@@ -415,8 +415,25 @@ describe('the design system (web/DESIGN.md)', () => {
 	});
 
 	it('takes font sizes from the type scale only', () => {
-		// Neither an arbitrary size nor a step of Tailwind's beyond the scale (`text-xl` and up).
-		const outside = /\btext-(?:\[\d[\d.]*(?:px|rem|em)\]|xl|[2-9]xl)\b/;
+		// "Typography": neither a size in brackets, however it is written, nor a step of Tailwind's
+		// beyond the scale (`text-xl` and up).
+		const outside = /\btext-(?:\[|\(length:|(?:xl|[2-9]xl)\b)|\bfont-size:/;
+		for (const sample of [
+			'text-[13px]',
+			'sm:text-[1.1rem]',
+			'text-[.8rem]',
+			'text-[calc(1rem+1px)]',
+			'text-[length:var(--size)]',
+			'text-(length:--size)',
+			'[font-size:13px]',
+			'text-xl',
+			'md:text-2xl/8'
+		]) {
+			expect(outside.test(`class="flex ${sample}"`), sample).toBe(true);
+		}
+		for (const sample of ['text-lg', 'text-meta', 'text-(--chip-fg)']) {
+			expect(outside.test(`class="flex ${sample}"`), sample).toBe(false);
+		}
 		expect(offenders((source) => line(source, outside), { except: EXCEPTIONS.fontSize })).toEqual(
 			[]
 		);
