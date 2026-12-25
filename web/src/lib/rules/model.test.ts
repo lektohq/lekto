@@ -1,6 +1,7 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
 import { describe, expect, it } from 'vitest';
 import {
+	ACTION_TYPES,
 	FIELD_TYPE_OPERATORS,
 	CONDITION_FIELD_OPERATORS,
 	LIMITS,
@@ -364,6 +365,22 @@ describe('checking a rule', () => {
 			[second.key]: 'twice',
 			[tags.key]: 'list'
 		});
+	});
+
+	it('knows of every kind of step whether it may stand twice', () => {
+		expect(cases.steps_twice.map(({ value }) => value.type)).toEqual(ACTION_TYPES);
+	});
+
+	// The cases the core is checked with too (`backend/tests/unit/test_rule_checks_web.py`).
+	it.each(cases.steps_twice)('takes the same step twice as the core does: %o', (step) => {
+		const tags = { type: 'add_tags', tag_ids: [ID(4)] };
+		const rule = (...steps: unknown[]) => {
+			const always = { all: [cond('channel', 'is', 'api')], not: false };
+			const api = definition(always, [tags, ...steps] as ApiDefinition['actions']);
+			return problems(fromApi({ ...api, triggers: ['ingest'] }));
+		};
+		expect(rule(step.value)).toEqual({});
+		expect(Object.keys(rule(step.value, step.value)).length === 0).toBe(step.accepted);
 	});
 
 	const FIELD_VALUES: [string, SetFieldNode['value'], boolean | undefined, string | undefined][] = [

@@ -69,5 +69,103 @@
 		{ "value": "2024-W03-0", "accepted": false },
 		{ "value": "2024-W03-8", "accepted": false },
 		{ "value": "9999-W52-7", "accepted": false }
+	],
+	"steps_twice": [
+		{
+			"value": { "type": "set_space", "space_id": "01999d5e-0010-7c1e-b6a3-2f4d5e6f7a8b" },
+			"accepted": false
+		},
+		{
+			"value": { "type": "set_contact", "contact_id": "01999d5e-0001-7c1e-b6a3-2f4d5e6f7a8b" },
+			"accepted": false
+		},
+		{
+			"value": {
+				"type": "set_document_type",
+				"document_type_id": "01999d5e-0003-7c1e-b6a3-2f4d5e6f7a8b"
+			},
+			"accepted": false
+		},
+		{
+			"value": { "type": "set_topic", "topic_id": "01999d5e-0007-7c1e-b6a3-2f4d5e6f7a8b" },
+			"accepted": false
+		},
+		{ "value": { "type": "set_title", "template": "{{ contact }}" }, "accepted": false },
+		{
+			"value": { "type": "add_tags", "tag_ids": ["01999d5e-0004-7c1e-b6a3-2f4d5e6f7a8b"] },
+			"accepted": true
+		},
+		{
+			"value": { "type": "remove_tags", "tag_ids": ["01999d5e-0004-7c1e-b6a3-2f4d5e6f7a8b"] },
+			"accepted": true
+		},
+		{
+			"value": {
+				"type": "set_field",
+				"field_id": "01999d5e-0101-7c1e-b6a3-2f4d5e6f7a8b",
+				"value": "Muster AG"
+			},
+			"accepted": false
+		},
+		{ "value": { "type": "force_review", "reason": "check the term" }, "accepted": true },
+		{
+			"value": {
+				"type": "set_resubmission",
+				"date": {
+					"base": "document_date",
+					"field_id": null,
+					"bound": null,
+					"shift": { "count": 14, "unit": "days" },
+					"end_of": null
+				},
+				"note": ""
+			},
+			"accepted": false
+		},
+		{ "value": { "type": "hide" }, "accepted": false },
+		{ "value": { "type": "trash" }, "accepted": false },
+		{
+			"value": {
+				"type": "notify",
+				"recipients": "editors",
+				"user_ids": [],
+				"title": "Due soon",
+				"text": ""
+			},
+			"accepted": true
+		},
+		{
+			"value": { "type": "send_webhook", "webhook_id": "01999d5e-0900-7c1e-b6a3-2f4d5e6f7a8b" },
+			"accepted": false
+		},
+		{
+			"value": {
+				"type": "ask_webhook",
+				"name": "flow",
+				"webhook_id": "01999d5e-0900-7c1e-b6a3-2f4d5e6f7a8b",
+				"timeout_seconds": 120,
+				"missing": "yellow"
+			},
+			"accepted": false
+		},
+		{
+			"value": {
+				"type": "condition",
+				"conditions": {
+					"all": [
+						{
+							"field": "contact",
+							"op": "present",
+							"value": null,
+							"field_id": null,
+							"path": null,
+							"case_sensitive": false
+						}
+					],
+					"not": false
+				}
+			},
+			"accepted": true
+		}
 	]
 }

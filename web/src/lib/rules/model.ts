@@ -777,13 +777,23 @@ export function canAddGroup(model: RuleModel, group: GroupNode): boolean {
 	return canAddCondition(model) && level < LIMITS.depth;
 }
 
-/** The field an action sets alone; two such actions contradict each other. */
-function singleKey(action: ApiAction | ActionNode): string | null {
-	if (action.type === 'set_field') return fieldKey(action.field_id);
-	if (action.type === 'send_webhook') return `send_webhook:${action.webhook_id}`;
-	if (action.type === 'ask_webhook') return `step:${action.name}`;
-	if (action.type === 'add_tags' || action.type === 'remove_tags') return null;
-	if (action.type === 'force_review' || action.type === 'condition') return null;
+/** What a rule holds at most once (`_single_key` of the core): the field an action sets, a webhook
+ * it sends to, a step's name. Null for a step that may repeat. */
+function singleKey(action: ActionNode): string | null {
+	switch (action.type) {
+		case 'set_field':
+			return fieldKey(action.field_id);
+		case 'send_webhook':
+			return `send_webhook:${action.webhook_id}`;
+		case 'ask_webhook':
+			return `step:${action.name}`;
+		case 'add_tags':
+		case 'remove_tags':
+		case 'force_review':
+		case 'notify':
+		case 'condition':
+			return null;
+	}
 	return action.type;
 }
 
