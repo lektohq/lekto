@@ -264,13 +264,13 @@ describe('Beam', () => {
 
 	it('does not open on what someone else left in the history: neither documents nor words', async () => {
 		signIn('user', { id: 'u2' });
-		const api = vi.mocked(fetch) as ReturnType<typeof fakeApi>;
+		const asked = vi.mocked(fetch) as ReturnType<typeof fakeApi>;
 		const source = { kind: 'search', words: 'Strom Rechnung' } as const;
 		goTo(LIST, {}, { beam: { ...beam(0), source }, by: 'u1' });
 		render(Beam);
-		await settled(api);
+		await settled(asked);
 		expect(screen.queryByRole('dialog')).toBeNull();
-		expect(calls(api)).toEqual([]);
+		expect(calls(asked)).toEqual([]);
 		// Their own opens.
 		goTo(LIST, {}, { beam: beam(0), by: 'u2' });
 		expect(await screen.findByRole('dialog', { name: 'Stromrechnung März' })).toBeTruthy();
