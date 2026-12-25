@@ -1,6 +1,6 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
 import { afterEach, describe, expect, it } from 'vitest';
-import { ApiError, type Problem } from '#lib/api/problem.ts';
+import { ApiError, ForeignAnswer, type Problem } from '#lib/api/problem.ts';
 import { problemOf, refusal } from '#lib/testing/api.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale, setLocale } from '#lib/paraglide/runtime.js';
@@ -109,12 +109,18 @@ describe('describeError', () => {
 		}
 		// A fault in the code is no unreachable server.
 		expect(describeError(new TypeError("Cannot read properties of undefined (reading 'id')"))).toBe(
-			m.error_unexpected({ status: 0 })
+			m.error_fault()
 		);
 	});
 
 	it('falls back to the status', () => {
 		expect(describeError(new ApiError(418, null, null))).toBe(m.error_unexpected({ status: 418 }));
+	});
+
+	it('says of a page in place of an answer that it is not Lekto’s, and of a proxy’s limit what is too large', () => {
+		expect(describeError(new ForeignAnswer())).toBe(m.answer_not_lekto());
+		expect(describeError(new ApiError(413, null, null))).toBe(m.error_too_large());
+		expect(describeError(refusal(413, { detail: 'At most 1 MB.' }))).toBe('At most 1 MB.');
 	});
 
 	it('names an unreachable server when a proxy answers for it', () => {

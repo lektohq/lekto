@@ -1,12 +1,13 @@
 /**
  * The `fetch` of the API client: cookies of this site, the CSRF header on every change, one
- * retry when the CSRF token went stale, and hooks for an expired sign-in and a right the user
- * does not hold.
+ * retry when the CSRF token went stale, hooks for an expired sign-in and a right the user does
+ * not hold, and an error for a page that is no answer of the API.
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-app.md`.
  */
 
 import { BASE_API } from '#lib/api/base.ts';
+import { ForeignAnswer } from '#lib/api/problem.ts';
 import type { components } from '#lib/api/schema.ts';
 
 type ReasonCode = components['schemas']['ReasonCode'];
@@ -90,5 +91,7 @@ export async function apiFetch(input: Request): Promise<Response> {
 	}
 	if (RIGHT_REFUSED.has(refusal)) hooks?.rightRefused();
 	if (response.status === 401 && !isSignIn(request.url)) hooks?.unauthorized();
+	if (response.ok && response.headers.get('content-type')?.includes('html'))
+		throw new ForeignAnswer();
 	return response;
 }

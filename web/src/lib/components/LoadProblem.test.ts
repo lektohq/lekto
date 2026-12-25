@@ -50,12 +50,16 @@ describe('LoadProblem', () => {
 		expect(onretry).toHaveBeenCalledTimes(2);
 	});
 
-	it('offers to load the app anew where an update took a file of it away, asking before', async () => {
+	// An update took a file of the app away, or a proxy asks to sign in again.
+	it.each([
+		['a file of the app is gone', () => m.part_gone()],
+		['the answer is not Lekto’s', () => m.answer_not_lekto()]
+	])('offers to load the app anew where %s, asking before', async (_, problem) => {
 		vi.useRealTimers();
 		const reload = vi.fn();
 		vi.stubGlobal('location', { ...window.location, reload });
 		render(UnsavedGuard, { dirty: true });
-		render(LoadProblem, { problem: m.part_gone(), onretry: vi.fn() });
+		render(LoadProblem, { problem: problem(), onretry: vi.fn() });
 		expect(screen.queryByRole('button', { name: m.retry() })).toBeNull();
 		const again = screen.getByRole('button', { name: m.app_update_reload() });
 		await fireEvent.click(again);

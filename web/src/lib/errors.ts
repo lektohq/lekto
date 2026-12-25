@@ -2,7 +2,7 @@
 import { toast } from 'svelte-sonner';
 import { fieldKey } from '#lib/check-fields.ts';
 import { formatNumber } from '#lib/i18n.ts';
-import { ApiError } from '#lib/api/problem.ts';
+import { ApiError, ForeignAnswer } from '#lib/api/problem.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { type Reason, reasonsText, reasonText } from '#lib/reasons.ts';
 import { reloadApp } from '#lib/unsaved.svelte.ts';
@@ -41,6 +41,8 @@ export function describeError(error: unknown): string {
 		}
 		if (isGatewayError(error)) return m.error_network();
 		const problem = error.problem;
+		// Without a problem the limit is that of a proxy in front of Lekto.
+		if (error.status === 413 && problem === null) return m.error_too_large();
 		// A refused input (422) carries its reasons by field, none of its own: the reasons in the
 		// user's language, each once, in place of the validation's English sentence.
 		const parts =
@@ -62,11 +64,12 @@ export function describeError(error: unknown): string {
 	}
 	if (error instanceof FormIncomplete) return m.form_invalid();
 	if (error instanceof PartGone) return m.part_gone();
+	if (error instanceof ForeignAnswer) return m.answer_not_lekto();
 	if (error instanceof ReasonError) return reasonText(error.reason);
 	// fetch rejects with a TypeError when the server cannot be reached; any other TypeError is
 	// a fault in the code and no sign of the network.
 	if (isNetworkError(error)) return m.error_network();
-	return m.error_unexpected({ status: 0 });
+	return m.error_fault();
 }
 
 /** What a page says when it could not load what its address names, and whether trying again
@@ -117,10 +120,11 @@ export function saysUnreachable(problem: string): boolean {
 	return problem === m.error_network();
 }
 
-/** Whether `problem` (the text of `describeError`) says that this tab runs an older version: what
- * shows it offers to load the app anew, not to ask again (`LoadProblem`). */
-export function saysOutdated(problem: string): boolean {
-	return problem === m.part_gone();
+/** Whether `problem` (the text of `describeError`) is one only loading the app anew helps with (this
+ * tab runs an older version, or a proxy answers in place of Lekto): what shows it offers that, not
+ * to ask again (`LoadProblem`). */
+export function saysReload(problem: string): boolean {
+	return problem === m.part_gone() || problem === m.answer_not_lekto();
 }
 
 /** Whether a failed call may succeed when asked again: no answer at all, or a failure of the
@@ -133,7 +137,7 @@ export function isPassing(error: unknown): boolean {
 /** Show a failed call as a toast, with the way out where only loading the app anew helps. */
 export function reportError(error: unknown): void {
 	const text = describeError(error);
-	if (!(error instanceof PartGone)) toast.error(text);
+	if (!saysReload(text)) toast.error(text);
 	else {
 		const onClick = () => void reloadApp();
 		toast.error(text, { action: { label: m.app_update_reload(), onClick } });

@@ -18,6 +18,14 @@ export class ApiError extends Error {
 	}
 }
 
+/** A success that is a web page: a proxy in front of Lekto answered in its place, as one does
+ * that asks to sign in again. Only loading the app anew shows what it wants. */
+export class ForeignAnswer extends Error {
+	constructor() {
+		super('a page in place of an answer of the API');
+	}
+}
+
 function isProblem(body: unknown): body is Problem {
 	return !!body && typeof body === 'object' && 'status' in body && 'title' in body;
 }

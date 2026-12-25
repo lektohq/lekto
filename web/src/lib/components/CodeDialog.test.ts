@@ -51,7 +51,7 @@ describe('CodeDialog', () => {
 		const field = within(dialog).getByLabelText(m.totp_code()) as HTMLInputElement;
 		await user.type(field, '12345');
 		await user.click(within(dialog).getByRole('button', { name: 'Turn on' }));
-		await waitFor(() => expect(dialog.textContent).toContain(m.error_unexpected({ status: 0 })));
+		await waitFor(() => expect(dialog.textContent).toContain(m.error_fault()));
 		expect(field.value).toBe('12345');
 	});
 });
@@ -70,7 +70,7 @@ describe('the field of CodeDialog', () => {
 		expect(field.getAttribute('aria-describedby')).toBeNull();
 		await user.type(field, '12345');
 		await user.click(within(dialog).getByRole('button', { name: 'Turn on' }));
-		const error = m.error_unexpected({ status: 0 });
+		const error = m.error_fault();
 		await waitFor(() => expect(dialog.textContent).toContain(error));
 		const described = field.getAttribute('aria-describedby');
 		expect(described).toBeTruthy();

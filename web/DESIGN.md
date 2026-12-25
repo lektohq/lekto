@@ -2381,7 +2381,8 @@ worker, and Lekto works as a website.
   the page with it. Its problem stands in its place (`LoadProblem`); what opens over the page
   closes again and says so in a toast, and the next click loads it anew. Where an update took the
   file away no retry helps: "Lekto wurde aktualisiert. Lade die Seite neu." with "Neu laden",
-  which asks before it loses what is not saved.
+  which asks before it loses what is not saved. The same where a page comes in place of an answer
+  (a proxy that asks to sign in again): "Die Antwort kam nicht von Lekto. Lade die Seite neu."
 
 ## Touch targets
 

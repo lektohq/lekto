@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { json } from '#lib/testing/api.ts';
+import { ForeignAnswer } from './problem.ts';
 import { apiFetch, CSRF_HEADER, isChange, setSessionHooks, type SessionHooks } from './fetch.ts';
 
 const ORIGIN = location.origin;
@@ -159,6 +160,18 @@ describe('apiFetch', () => {
 		fetchMock.mockResolvedValueOnce(new Response('Forbidden', { status: 403 }));
 		await apiFetch(new Request(`${ORIGIN}/api/v1/spaces`));
 		expect(session.rightRefused).not.toHaveBeenCalled();
+	});
+
+	it('takes a page for no answer of the API: a proxy asks to sign in there', async () => {
+		const page = (status: number) =>
+			new Response('<title>Sign in</title>', {
+				status,
+				headers: { 'content-type': 'text/html; charset=utf-8' }
+			});
+		fetchMock.mockResolvedValueOnce(page(200)).mockResolvedValueOnce(page(502));
+		const ask = () => apiFetch(new Request(`${ORIGIN}/api/v1/spaces`));
+		await expect(ask()).rejects.toBeInstanceOf(ForeignAnswer);
+		expect((await ask()).status).toBe(502); // a refusal says itself what it is
 	});
 
 	it('reports an expired session', async () => {
