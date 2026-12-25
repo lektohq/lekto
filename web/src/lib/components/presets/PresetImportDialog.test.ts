@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { TYPING_PAUSE_MS } from '#lib/coalesce.ts';
 import { quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import {
@@ -19,13 +20,15 @@ import {
 	problem,
 	recording,
 	type Route,
+	type Routes,
 	type Sent
 } from '#lib/testing/api.ts';
+import { left } from '#lib/testing/layers.ts';
 import { documentTypeOf } from '#lib/testing/master-data.ts';
 import { presetThingOf, presetPreviewOf } from '#lib/testing/presets.ts';
 import { choose } from '#lib/testing/select.ts';
 import { signIn } from '#lib/testing/session.ts';
-import { settled } from '#lib/testing/time.ts';
+import { elapse, fakeTime, settled } from '#lib/testing/time.ts';
 import PresetImportDialog from './PresetImportDialog.svelte';
 
 function entryOf(given: Partial<PresetEntry> & Pick<PresetEntry, 'path' | 'name'>): PresetEntry {
@@ -167,8 +170,13 @@ describe('the import of a preset', () => {
 		expect(sent[0].body).toEqual({ yaml, decisions: [] });
 	});
 
-	/** The catalog of `ENTRIES`, each preview answered by `preview`; what is asked for in `sent`. */
-	function served(preview: Route, given: Parameters<typeof masterData>[0] = {}): Sent[] {
+	/** The catalog of `ENTRIES`, each preview answered by `preview`, `routes` besides; what is
+	 * asked for in `sent`. */
+	function served(
+		preview: Route,
+		given: Parameters<typeof masterData>[0] = {},
+		routes: Routes = {}
+	): Sent[] {
 		const sent: Sent[] = [];
 		vi.stubGlobal(
 			'fetch',
@@ -182,7 +190,8 @@ describe('the import of a preset', () => {
 						'POST /api/v1/presets/import': () => ({ ...IMPORTED, secrets: [] })
 					},
 					sent
-				)
+				),
+				...routes
 			})
 		);
 		return sent;
@@ -318,6 +327,92 @@ describe('the import of a preset', () => {
 		await settled();
 		expect(screen.getByText(m.preset_state_new())).toBeTruthy();
 		expect(screen.queryByText(m.preset_state_skipped())).toBeNull();
+	});
+
+	it('knows at the next opening what came in since: in the catalog, and to assign to', async () => {
+		let imported = false;
+		served(
+			() => presetPreviewOf([THING]),
+			{},
+			{
+				'GET /api/v1/presets': () => [{ ...ENTRIES[0], exists: imported }],
+				'GET /api/v1/document-types': () =>
+					imported ? [documentTypeOf({ id: 'type-1', name: 'Beleg' })] : [],
+				'POST /api/v1/presets/import': () => {
+					imported = true;
+					return { ...IMPORTED, secrets: [] };
+				}
+			}
+		);
+		const title = m.preset_import_title();
+		const view = render(PresetImportDialog, { open: true, title });
+		await userEvent.click(await screen.findByRole('checkbox', { name: /Rechnung/ }));
+		expect(screen.queryByText(m.preset_exists())).toBeNull();
+		await userEvent.click(button(m.preset_to_preview()));
+		await userEvent.click(await screen.findByRole('button', { name: m.preset_apply() }));
+		await left('dialog');
+
+		await view.rerender({ open: true, title });
+		expect(await screen.findByText(m.preset_exists())).toBeTruthy();
+		await userEvent.click(screen.getByRole('checkbox', { name: /Rechnung/ }));
+		await userEvent.click(button(m.preset_to_preview()));
+		await opened(/Rechnung/);
+		await userEvent.click(button(m.preset_target_map()));
+		const thing = `${m.thing_document_type()} ${quoted('Rechnung')}`;
+		await choose(userEvent, screen.getByLabelText(m.preset_map_label({ thing })), 'Beleg');
+		await waitFor(() => expect(apply().disabled).toBe(false));
+		expect(screen.getByText(m.preset_state_mapped())).toBeTruthy();
+	});
+
+	it('asks for no preview any more once it is closed', async () => {
+		const sent = served(() => presetPreviewOf([THING]));
+		const title = m.preset_import_title();
+		const view = render(PresetImportDialog, { open: true, title });
+		await userEvent.click(await screen.findByRole('checkbox', { name: /Rechnung/ }));
+		await userEvent.click(button(m.preset_to_preview()));
+		await opened(/Rechnung/);
+		fakeTime();
+		await userEvent
+			.setup({ advanceTimers: vi.advanceTimersByTime })
+			.click(button(m.preset_target_skip()));
+		await view.rerender({ open: false, title });
+		await elapse(TYPING_PAUSE_MS);
+		expect(sent).toHaveLength(1);
+	});
+
+	it.each([
+		['fails', () => problem(500, { detail: 'too late' })],
+		['has another preset', () => [ENTRIES[0]]]
+	])('shows the catalog this opening read when the late one of the last %s', async (_, last) => {
+		const late = held();
+		served(() => presetPreviewOf([THING]), {}, { 'GET /api/v1/presets': late.route });
+		const title = m.preset_import_title();
+		const view = render(PresetImportDialog, { open: true, title });
+		await waitFor(() => expect(late.asked).toBe(1));
+		await view.rerender({ open: false, title });
+		await view.rerender({ open: true, title });
+		await waitFor(() => expect(late.asked).toBe(2));
+		late.answer([ENTRIES[1]], 1);
+		expect(await screen.findByRole('checkbox', { name: /Abschlag/ })).toBeTruthy();
+		late.answer(last(), 0);
+		await settled();
+		expect(screen.getByRole('checkbox', { name: /Abschlag/ })).toBeTruthy();
+		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
+	it('reads the catalog again at the next opening after it failed', async () => {
+		const catalog = inTurn(
+			() => problem(500, { detail: 'no catalog' }),
+			() => ENTRIES
+		);
+		served(() => presetPreviewOf([THING]), {}, { 'GET /api/v1/presets': catalog });
+		const title = m.preset_import_title();
+		const view = render(PresetImportDialog, { open: true, title });
+		expect((await screen.findByRole('alert')).textContent).toContain('no catalog');
+		await view.rerender({ open: false, title });
+		await view.rerender({ open: true, title });
+		expect(await screen.findByRole('checkbox', { name: /Rechnung/ })).toBeTruthy();
+		expect(screen.queryByRole('alert')).toBeNull();
 	});
 
 	/** Pasted YAML, previewed with `answer`; the requests of the previews in `sent`. */

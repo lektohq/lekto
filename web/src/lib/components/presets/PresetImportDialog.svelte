@@ -103,18 +103,23 @@
 	let problem = $state<string | null>(null);
 	let secrets = $state<{ name: string; secret: string }[]>([]);
 
-	// Each opening starts anew, where it was opened.
+	// Each opening starts anew, where it was opened: the catalog and what to assign to as well,
+	// which the last import may have changed. Closed, it asks for no preview any more.
 	$effect(() => {
 		if (!open) return;
 		untrack(() => {
 			step = 'choose';
 			tab = way;
+			entries = null;
+			catalogProblem = null;
+			lookup = null;
 			chosen = [];
 			yaml = '';
 			source = null;
 			current = null;
 			decisions = new Decisions();
 		});
+		return () => again.cancel();
 	});
 
 	$effect(() => {
@@ -122,11 +127,15 @@
 			untrack(() => void loadCatalog());
 	});
 
+	const nextCatalog = latest();
 	async function loadCatalog() {
+		const mine = nextCatalog();
 		catalogProblem = null;
 		try {
-			entries = await catalog();
+			const found = await catalog();
+			if (mine()) entries = found;
 		} catch (error) {
+			if (!mine()) return;
 			// Switched off on this server: trying again changes nothing.
 			const off = error instanceof ApiError && error.problem?.reason?.code === 'preset_source_off';
 			catalogProblem = { text: describeError(error), retry: !off };
