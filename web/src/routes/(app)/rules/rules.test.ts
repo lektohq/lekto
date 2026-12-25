@@ -1,15 +1,27 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
 import { render, screen, waitFor, within } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
+import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { dateFromApi } from '#lib/rules/model.ts';
 import { describeDate } from '#lib/rules/describe.ts';
 import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi, masterData } from '#lib/testing/api.ts';
+import {
+	calls,
+	fakeApi,
+	held,
+	inTurn,
+	masterData,
+	problem,
+	type Routes
+} from '#lib/testing/api.ts';
 import { fieldOf, lookupOf } from '#lib/testing/master-data.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
+import { folderOf, mailboxOf } from '#lib/testing/system.ts';
+import { settled } from '#lib/testing/time.ts';
 import type { Right } from '#lib/token-rights.ts';
 import Page from './+page.svelte';
 
@@ -39,14 +51,15 @@ const rule = (changes: Partial<Rule>): Rule =>
 		...changes
 	}) as Rule;
 
-function start(rules: Rule[]) {
+function start(rules: Rule[], routes: Routes = {}) {
 	vi.stubGlobal(
 		'fetch',
 		fakeApi({
 			'GET /api/v1/rules': () => rules,
 			'GET /api/v1/users': () => [],
 			'GET /api/v1/spaces': () => [],
-			'GET /api/v1/fields': () => [DUE]
+			'GET /api/v1/fields': () => [DUE],
+			...routes
 		})
 	);
 	render(Page);
@@ -77,6 +90,23 @@ describe('the rules', () => {
 			m.rule_trigger_ingest()
 		);
 	});
+
+	it('stay in sight below the problem when they cannot be read anew', async () => {
+		const read = inTurn(
+			() => [rule({ name: 'Eingang' })],
+			() => problem(503, { detail: 'boom' }),
+			() => [rule({ name: 'Ausgang' })]
+		);
+		start([], { 'GET /api/v1/rules': read });
+		await screen.findByText('Eingang');
+		masterDataDialogs.saved();
+		expect((await screen.findByRole('alert')).textContent).toContain('boom');
+		expect(screen.getByText('Eingang')).toBeTruthy();
+
+		await userEvent.click(screen.getByRole('button', { name: m.retry() }));
+		expect(await screen.findByText('Ausgang')).toBeTruthy();
+		expect(screen.queryByRole('alert')).toBeNull();
+	});
 });
 
 describe('the rules of the intake channels', () => {
@@ -89,12 +119,13 @@ describe('the rules of the intake channels', () => {
 		version: 1
 	};
 
-	function serve(): ReturnType<typeof fakeApi> {
+	function serve(routes: Routes = {}): ReturnType<typeof fakeApi> {
 		const api = fakeApi({
 			...masterData(),
 			'GET /api/v1/rules': () => [rule({ id: 'r1', name: 'Eingang' })],
 			'GET /api/v1/mail-rules': () => [MAIL],
-			'GET /api/v1/folder-rules': () => []
+			'GET /api/v1/folder-rules': () => [],
+			...routes
 		});
 		vi.stubGlobal('fetch', api);
 		return api;
@@ -126,5 +157,60 @@ describe('the rules of the intake channels', () => {
 		expect(await screen.findByText('Eingang')).toBeTruthy();
 		expect(kinds()).toBeNull();
 		expect(calls(api).filter((call) => /mail-rules|folder-rules|mailboxes/.test(call))).toEqual([]);
+	});
+
+	describe('that cannot be read', () => {
+		const boom = () => problem(503, { detail: 'boom' });
+		beforeEach(() => signIn('user', { roles: ['manage:intake'] }));
+
+		it.each([
+			['mail', m.mail_rules_mailbox({ name: 'Haushalt' })],
+			['folder', m.folder_rules_folder({ name: 'Eingang' })]
+		])(
+			'say so in the tab of %s, whatever else answers after, and are asked again',
+			async (kind, section) => {
+				goTo(`/ui/rules?kind=${kind}`);
+				const late = held();
+				const api = serve({
+					'GET /api/v1/rules': late.route,
+					'GET /api/v1/mailboxes': () => [mailboxOf()],
+					'GET /api/v1/intake-folders': () => [folderOf()],
+					'GET /api/v1/mail-rules': inTurn(boom, () => [])
+				});
+				render(Page);
+				expect((await screen.findByRole('alert')).textContent).toContain('boom');
+				late.answer([]);
+				await settled(api);
+				expect(screen.getByRole('alert').textContent).toContain('boom');
+
+				await userEvent.click(screen.getByRole('button', { name: m.retry() }));
+				expect(await screen.findByText(section)).toBeTruthy();
+				expect(screen.queryByRole('alert')).toBeNull();
+			}
+		);
+
+		it('leave the rules of the documents in sight', async () => {
+			goTo('/ui/rules');
+			const late = held();
+			const api = serve({ 'GET /api/v1/folder-rules': late.route });
+			render(Page);
+			expect(await screen.findByText('Eingang')).toBeTruthy();
+			late.answer(boom());
+			await settled(api);
+			expect(screen.getByText('Eingang')).toBeTruthy();
+			expect(screen.queryByRole('alert')).toBeNull();
+		});
+
+		it('are asked again with the rules of the documents, for their count', async () => {
+			goTo('/ui/rules');
+			serve({
+				'GET /api/v1/rules': inTurn(boom, () => []),
+				'GET /api/v1/mail-rules': inTurn(boom, () => [MAIL])
+			});
+			render(Page);
+			await userEvent.click(await screen.findByRole('button', { name: m.retry() }));
+			const mails = screen.getByRole('button', { name: new RegExp(`^${m.rules_kind_mail()}`) });
+			await waitFor(() => expect(mails.textContent).toMatch(/1\s*$/));
+		});
 	});
 });

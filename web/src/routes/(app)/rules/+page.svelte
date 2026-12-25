@@ -34,7 +34,7 @@
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
+	import PanelState from '#lib/components/PanelState.svelte';
 	import TitlePatternBadge from '#lib/components/rules/TitlePatternBadge.svelte';
 	import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
@@ -59,7 +59,6 @@
 	import { cn } from '#lib/utils.ts';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
 	import PresetNewMenu from '#lib/components/presets/PresetNewMenu.svelte';
-	import Loading from '#lib/components/Loading.svelte';
 
 	type Rule = components['schemas']['RuleOut'];
 
@@ -74,8 +73,10 @@
 	let mailLookup = $state<MailRuleLookup | null>(null);
 	let folderRules = $state<FolderRule[] | null>(null);
 	let folderLookup = $state<FolderRuleLookup | null>(null);
+	let channelProblem = $state<string | null>(null);
 
-	// On its own, beside `load`: an answer overtaken by a later load is dropped.
+	// On its own, beside `load`, its problem too: that stands in the tabs of the channels alone.
+	// An answer overtaken by a later load is dropped.
 	const nextChannels = latest();
 
 	async function loadChannels() {
@@ -88,16 +89,18 @@
 				unwrap(api.GET('/api/v1/folder-rules')),
 				loadFolderRuleLookup()
 			]);
-			if (current()) [mailRules, mailLookup, folderRules, folderLookup] = found;
+			if (!current()) return;
+			[mailRules, mailLookup, folderRules, folderLookup] = found;
+			channelProblem = null;
 		} catch (error) {
-			if (current()) problem = describeError(error);
+			if (current()) channelProblem = describeError(error);
 		}
 	}
 
+	/** Reads again what could not be read, for the other tabs too: their counts stand beside. */
 	function retry() {
-		problem = null;
-		void load();
-		void loadChannels();
+		if (problem) void load();
+		if (channelProblem) void loadChannels();
 	}
 
 	$effect(() => {
@@ -194,9 +197,8 @@
 		/>
 	{/if}
 
-	{#if problem}
-		<LoadProblem {problem} onretry={retry} />
-	{:else if kind === 'mail'}
+	{#if kind === 'mail'}
+		<PanelState problem={channelProblem} loading={!mailRules} onretry={retry} />
 		{#if mailRules && mailLookup}
 			{@const names = mailNames(mailLookup)}
 			<ChannelRulesList
@@ -217,10 +219,9 @@
 				}}
 				onswitch={(id, enabled) => switchMailRule(id, enabled)}
 			/>
-		{:else}
-			<Loading />
 		{/if}
 	{:else if kind === 'folder'}
+		<PanelState problem={channelProblem} loading={!folderRules} onretry={retry} />
 		{#if folderRules && folderLookup}
 			{@const names = folderNames(folderLookup)}
 			<ChannelRulesList
@@ -241,50 +242,49 @@
 				}}
 				onswitch={(id, enabled) => switchFolderRule(id, enabled)}
 			/>
-		{:else}
-			<Loading />
 		{/if}
-	{:else if !rules}
-		<Loading />
-	{:else if rules.length === 0}
-		<EmptyNote>
-			{m.rules_none()}
-			{#snippet action()}
-				<a href={newRuleHref()} class={cn(buttonVariants({ variant: 'outline' }))}>
-					<Plus aria-hidden="true" />
-					{m.rules_new()}
-				</a>
-			{/snippet}
-		</EmptyNote>
 	{:else}
-		<ul class="flex flex-col gap-2">
-			{#each rules as rule (rule.id)}
-				<RuleListRow
-					href={ruleHref(rule.id)}
-					editHref={ruleEditHref(rule.id)}
-					name={rule.name}
-					enabled={rule.enabled}
-					canChange={canChangeRule(rule, session.user, spaces)}
-					busy={busy === rule.id}
-					disabledReason={rule.disabled_reason ? reasonText(rule.disabled_reason) : null}
-					onswitch={(enabled) => switchOne(rule, enabled)}
-				>
-					{#snippet badges()}
-						<Badge variant="note">{placeName(rule)}</Badge>
-						{#if rule.managed_by_document_type_id}
-							<TitlePatternBadge
-								documentTypeId={rule.managed_by_document_type_id}
-								name={rule.name}
-								ruleId={rule.id}
-							/>
-						{/if}
-					{/snippet}
-					{#snippet summary()}
-						{m.rule_priority_short({ priority: rule.priority })} ·
-						{describeTriggers(rule.triggers, rule.date ? dateFromApi(rule.date) : null, lookup)}
-					{/snippet}
-				</RuleListRow>
-			{/each}
-		</ul>
+		<PanelState {problem} loading={!rules} onretry={retry} />
+		{#if rules?.length === 0}
+			<EmptyNote>
+				{m.rules_none()}
+				{#snippet action()}
+					<a href={newRuleHref()} class={cn(buttonVariants({ variant: 'outline' }))}>
+						<Plus aria-hidden="true" />
+						{m.rules_new()}
+					</a>
+				{/snippet}
+			</EmptyNote>
+		{:else if rules}
+			<ul class="flex flex-col gap-2">
+				{#each rules as rule (rule.id)}
+					<RuleListRow
+						href={ruleHref(rule.id)}
+						editHref={ruleEditHref(rule.id)}
+						name={rule.name}
+						enabled={rule.enabled}
+						canChange={canChangeRule(rule, session.user, spaces)}
+						busy={busy === rule.id}
+						disabledReason={rule.disabled_reason ? reasonText(rule.disabled_reason) : null}
+						onswitch={(enabled) => switchOne(rule, enabled)}
+					>
+						{#snippet badges()}
+							<Badge variant="note">{placeName(rule)}</Badge>
+							{#if rule.managed_by_document_type_id}
+								<TitlePatternBadge
+									documentTypeId={rule.managed_by_document_type_id}
+									name={rule.name}
+									ruleId={rule.id}
+								/>
+							{/if}
+						{/snippet}
+						{#snippet summary()}
+							{m.rule_priority_short({ priority: rule.priority })} ·
+							{describeTriggers(rule.triggers, rule.date ? dateFromApi(rule.date) : null, lookup)}
+						{/snippet}
+					</RuleListRow>
+				{/each}
+			</ul>
+		{/if}
 	{/if}
 </div>
