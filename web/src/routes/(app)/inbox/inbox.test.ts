@@ -29,6 +29,7 @@ import Page from './+page.svelte';
 import { fakeBack, fakeGoto, goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import { uploadDialog } from '#lib/upload-dialog.svelte.ts';
 import { settled } from '#lib/testing/time.ts';
+import { tooltipOf } from '#lib/testing/tooltip.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
@@ -370,6 +371,20 @@ describe('inbox rows', () => {
 		expect(within(running).getByRole('link').getAttribute('href')).toBe(
 			'/ui/documents/p1?from=inbox'
 		);
+	});
+
+	it('shows a pointer the reason in full where its two lines do not hold it', async () => {
+		const reason = 'Kontakt unsicher: die Signale nennen zwei, und kein Sprachmodell entscheidet';
+		start([
+			inboxItem('review', { id: 'y1', title: 'Gelb' }, { open: [openNode('judge', reason)] })
+		]);
+		const row = (await screen.findByText('Gelb')).closest('li')!;
+		const shown = within(row)
+			.getAllByText(reason)
+			.find((element) => !element.closest('a'))!;
+		Object.defineProperty(shown, 'scrollHeight', { value: 60 });
+		Object.defineProperty(shown, 'clientHeight', { value: 40 });
+		expect(await tooltipOf(userEvent.setup(), shown)).toBe(reason);
 	});
 
 	it('shows a row in the Beam with the fields that keep it here', async () => {

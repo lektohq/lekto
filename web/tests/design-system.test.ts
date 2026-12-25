@@ -550,6 +550,19 @@ describe('the design system (web/DESIGN.md)', () => {
 		expect(nativeTitles(`${hover}<PageHeader {...hover} />`)).toEqual([]);
 	});
 
+	it('cuts off no text that ends at the right: its "…" would stand outside its box', () => {
+		const cut = /(?<![\w-])(?:truncate|line-clamp-\d+)(?![\w-])/;
+		const right = /(?<![\w-])text-(?:right|end)(?![\w-])/;
+		const both = (text: string) => cut.test(text) && right.test(text);
+		// The classes of one element, in one line or over several.
+		const hit = (source: string) =>
+			(source.match(/class=(?:"[^"]*"|\{[^}]*\})/g) ?? []).find(both) ?? null;
+		expect(hit('<span class="line-clamp-2 text-right text-sm">')).not.toBeNull();
+		expect(hit("<td class={cn('text-right', long && 'truncate')}>")).not.toBeNull();
+		expect(hit('<span class="text-right"><b class="truncate">')).toBeNull();
+		expect(offenders(hit, { files: components })).toEqual([]);
+	});
+
 	it('puts a destructive action of a menu last, behind a line', () => {
 		expect(
 			offenders((source) => {

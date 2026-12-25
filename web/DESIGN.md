@@ -1094,7 +1094,8 @@ picker (the dialog a field opens for a name not there yet) stands in it.
   - **Text that may be cut off** (a name with `truncate`, a lane's title with `line-clamp-2`):
     `CutText`. It measures as the pointer comes and shows itself in full as the tooltip only
     where it is cut off. A document's title in the Beam's link (`BeamTitle`) shows itself and
-    has none.
+    has none. A text that may be cut off starts at the left: the "…" of one that ends at the
+    right falls outside its box (`design-system.test.ts`).
   - **What is no control** ("+3" for the rest of the tags, a type's title pattern behind the
     word "Titelmuster", the bar of a page in the processing details): `Tip`. It opens on hover
     alone and stays out of the tab order; what it says is reachable another way (the document,
@@ -1559,8 +1560,8 @@ each document once.
   the `TagChips` on a line of their own). What the document waits for is said in words without
   the field the title names already ("Die Signale sind uneins: „Bescheid“ oder „Rechnung“";
   under "Felder prüfen" each field with its name): on a desktop at the end of the row
-  (`text-sm`, muted), the `LaneBadge` beside it at the outer right; on a phone as a line under
-  the tags, without a `LaneBadge`. Where the list stands without
+  (`text-sm`, muted, two lines at most as `CutText`), the `LaneBadge` beside it at the outer
+  right; on a phone as a line under the tags, without a `LaneBadge`. Where the list stands without
   titles (a tab of one group), the phone keeps the badge. A green document a rule put up for
   review outside processing stands under "Von einer Regel zur Prüfung vorgelegt" with its green
   `LaneBadge` and the rule's reason; its form shows the reasons in an `Alert`,
