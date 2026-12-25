@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi, holdReads, noContent, held } from '#lib/testing/api.ts';
+import { fakeApi, held, holdReads, noContent, problem, type Routes } from '#lib/testing/api.ts';
 import NotificationsCard from './NotificationsCard.svelte';
 import { settled } from '#lib/testing/time.ts';
 
@@ -51,6 +51,51 @@ describe('NotificationsCard', () => {
 		expect(waiting.getAttribute('aria-checked')).toBe('true');
 	});
 
+	describe('a switch that fails', () => {
+		const offered = ['waiting', 'rule', 'webhook_disabled'];
+		/** The card with two switches flipped one after the other, whose answers `saves` holds. */
+		async function flipTwo() {
+			const saves = held();
+			vi.stubGlobal(
+				'fetch',
+				fakeApi({
+					'GET /api/v1/push': () => ({ enabled: true, public_key: 'key' }),
+					'GET /api/v1/push/devices': () => [],
+					'GET /api/v1/push/preferences': () => ({ kinds: ['rule'], titles: true, offered }),
+					'PUT /api/v1/push/preferences': saves.route
+				})
+			);
+			const user = userEvent.setup();
+			render(NotificationsCard);
+			await user.click(await screen.findByRole('switch', { name: m.notifications_kind_waiting() }));
+			await user.click(screen.getByRole('switch', { name: m.notifications_titles() }));
+			await waitFor(() => expect(saves.asked).toBe(2));
+			return saves;
+		}
+		/** What the switches show: of what waits, of rules, of the titles. */
+		const shown = () =>
+			[m.notifications_kind_waiting(), m.notifications_kind_rule(), m.notifications_titles()].map(
+				(name) => screen.getByRole('switch', { name }).getAttribute('aria-checked')
+			);
+
+		it('shows what the server has when the one before it failed too', async () => {
+			const saves = await flipTwo();
+			expect(shown()).toEqual(['true', 'true', 'false']);
+			saves.answer(problem(503), 0);
+			saves.answer(problem(503), 1);
+			await settled();
+			expect(shown()).toEqual(['false', 'true', 'true']);
+		});
+
+		it('keeps the one before it, also when its answer comes last', async () => {
+			const saves = await flipTwo();
+			saves.answer(problem(503), 1);
+			saves.answer({ kinds: ['rule', 'waiting'], titles: true, offered }, 0);
+			await settled();
+			expect(shown()).toEqual(['true', 'true', 'true']);
+		});
+	});
+
 	describe('a removed device', () => {
 		const device = (id: string, name: string) => ({
 			id,
@@ -60,7 +105,7 @@ describe('NotificationsCard', () => {
 			last_success_at: null
 		});
 		const both = [device('d1', 'Tablet'), device('d2', 'Laptop')];
-		const start = (devices: () => unknown) => {
+		const start = (devices: () => unknown, more: Routes = {}) => {
 			const served = fakeApi({
 				'GET /api/v1/push': () => ({ enabled: true, public_key: 'key' }),
 				'GET /api/v1/push/devices': devices,
@@ -70,7 +115,8 @@ describe('NotificationsCard', () => {
 					offered: ['waiting', 'rule', 'webhook_disabled']
 				}),
 				'DELETE /api/v1/push/devices/d1': () => noContent(),
-				'DELETE /api/v1/push/devices/d2': () => noContent()
+				'DELETE /api/v1/push/devices/d2': () => noContent(),
+				...more
 			});
 			vi.stubGlobal('fetch', served);
 			render(NotificationsCard);
@@ -109,6 +155,26 @@ describe('NotificationsCard', () => {
 			reads.answer([both[1]], 1); // read before the second was removed
 			await settled();
 			expect(screen.queryByText('Laptop')).toBeNull();
+		});
+
+		it('leaves a switch flipped while the card reads all of it again', async () => {
+			const reads = held();
+			const old = { kinds: [], titles: true, offered: ['waiting'] };
+			const api = start(() => both, {
+				'GET /api/v1/push/preferences': reads.route,
+				'PUT /api/v1/push/preferences': () => ({ ...old, kinds: ['waiting'] })
+			});
+			await waitFor(() => expect(reads.asked).toBe(1));
+			reads.answer(old);
+			const user = userEvent.setup();
+			await remove(user, 'Tablet');
+			await waitFor(() => expect(reads.asked).toBe(2));
+			const waiting = screen.getByRole('switch', { name: m.notifications_kind_waiting() });
+			await user.click(waiting);
+			await waitFor(() => expect(api.mock.settledResults.at(-1)?.type).toBe('fulfilled'));
+			reads.answer(old, 1); // read before the switch was saved
+			await settled();
+			expect(waiting.getAttribute('aria-checked')).toBe('true');
 		});
 	});
 

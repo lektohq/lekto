@@ -38,14 +38,21 @@
 	// whether titles show on a locked screen, and their devices.
 	type Device = components['schemas']['PushDeviceOut'];
 	type Kind = components['schemas']['PushPreferencesOut']['offered'][number];
+	type Choice = { kinds: Kind[]; titles: boolean };
 
 	const support = pushSupport();
 	let enabled = $state<boolean | null>(null);
 	let publicKey = $state<string | null>(null);
 	let devices = $state<Device[] | null>(null);
 	let devicesTitle = $state<HTMLElement | null>(null);
-	let kinds = $state<Kind[]>([]);
-	let titles = $state(true);
+	// What the switches show: what the last one asks for until the server has answered (`wanted`),
+	// else what the server has as far as it has answered (`confirmed`).
+	let confirmed = $state<Choice>({ kinds: [], titles: true });
+	let wanted = $state<Choice | null>(null);
+	const { kinds, titles } = $derived(wanted ?? confirmed);
+	// How many times one was flipped, and which of them `confirmed` answers.
+	let flips = 0;
+	let answered = 0;
 	let endpoint = $state<string | null>(null);
 	let problem = $state<string | null>(null);
 	let busy = $state(false);
@@ -82,6 +89,7 @@
 	const begin = latest();
 	async function load() {
 		const current = begin();
+		const before = flips;
 		problem = null;
 		try {
 			const [settings, list, preferences] = await Promise.all([
@@ -93,9 +101,9 @@
 			enabled = settings.enabled;
 			publicKey = settings.public_key;
 			devices = list;
-			kinds = preferences.kinds;
-			titles = preferences.titles;
 			offered = preferences.offered;
+			// Read before a switch flipped meanwhile was saved: its answer is the newer one.
+			if (before === flips) confirmed = preferences;
 			endpoint =
 				support === 'ready' ? ((await currentSubscription(publicKey))?.endpoint ?? null) : null;
 		} catch (failure) {
@@ -175,29 +183,27 @@
 		}
 	}
 
-	// A switch takes effect at once (web/DESIGN.md, "Saving and leaving"). Only the latest
-	// switch's answer, or its failure, sets them: an earlier one coming last changes nothing.
-	const beginSave = latest();
-	async function save(nextKinds: Kind[], nextTitles: boolean) {
-		const before = { kinds, titles };
-		const current = beginSave();
-		kinds = nextKinds;
-		titles = nextTitles;
+	// A switch takes effect at once (web/DESIGN.md, "Saving and leaving"). Of the answers to
+	// several, that to the newest counts, however late an earlier one comes; one that fails counts
+	// for nothing, and the switches stand as the server has them.
+	async function save(choice: Choice) {
+		const flip = ++flips;
+		wanted = choice;
 		try {
-			const saved = await unwrap(
-				api.PUT('/api/v1/push/preferences', { body: { kinds: nextKinds, titles: nextTitles } })
-			);
-			if (!current()) return;
-			kinds = saved.kinds;
-			titles = saved.titles;
+			const saved = await unwrap(api.PUT('/api/v1/push/preferences', { body: choice }));
+			if (flip > answered) {
+				answered = flip;
+				confirmed = saved;
+			}
 		} catch (failure) {
-			if (current()) ({ kinds, titles } = before);
 			reportError(failure);
 		}
+		if (flip === flips) wanted = null;
 	}
 
 	function toggle(kind: Kind, on: boolean) {
-		void save(on ? [...new Set([...kinds, kind])] : kinds.filter((item) => item !== kind), titles);
+		const others = kinds.filter((item) => item !== kind);
+		void save({ kinds: on ? [...others, kind] : others, titles });
 	}
 </script>
 
@@ -282,7 +288,7 @@
 				class="min-h-11"
 				label={m.notifications_titles()}
 				line={m.notifications_titles_hint()}
-				bind:checked={() => titles, (on) => void save(kinds, on)}
+				bind:checked={() => titles, (on) => void save({ kinds, titles: on })}
 			/>
 		</Card.Content>
 	</Card.Root>
