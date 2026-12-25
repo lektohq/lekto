@@ -29,6 +29,8 @@ async def test_a_type_has_at_most_its_fields(world: World) -> None:
     fields = {FieldId(new_id()): False for _ in range(MAX_TYPE_FIELDS + 1)}
     with pytest.raises(ValidationError):
         await world.master_data.assign_fields(Actor(admin.id), kind.id, fields)
+    with pytest.raises(ValidationError):
+        await world.master_data.change_document_type(Actor(admin.id), kind.id, fields=fields)
 
 
 async def test_one_call_makes_at_most_its_decisions(world: World) -> None:

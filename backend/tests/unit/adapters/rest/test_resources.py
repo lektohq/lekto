@@ -608,6 +608,43 @@ async def test_a_document_type_is_created_with_its_fields(api: Api) -> None:
     assert refused.status_code == 404
 
 
+async def test_a_document_type_is_changed_with_its_fields(api: Api) -> None:
+    """As `PUT …/fields` sets them, with the rest of the change; left out they stay."""
+    a = auth(await api.admin())
+    invoice = await post(api, "/document-types", {"name": "Invoice"}, a)
+    letter = await post(api, "/document-types", {"name": "Letter"}, a)
+    both = {"data_type": "text", "document_type_ids": [invoice["id"], letter["id"]]}
+    amount = await post(api, "/fields", {"name": "Amount", **both}, a)
+    number = await post(api, "/fields", {"name": "Number", **both}, a)
+
+    async def change(body: dict[str, Any]) -> Any:
+        url = f"{PREFIX}/document-types/{invoice['id']}"
+        return await api.client.patch(url, json=body, headers=a)
+
+    async def of_the_invoice() -> dict[str, bool]:
+        fields = (await api.client.get(f"{PREFIX}/fields", headers=a)).json()
+        return {
+            item["name"]: invoice["id"] in item["required_document_type_ids"]
+            for item in fields
+            if invoice["id"] in item["document_type_ids"]
+        }
+
+    changed = await change(
+        {"name": "Bill", "fields": [{"field_id": amount["id"], "required": True}]}
+    )
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["name"] == "Bill"
+    assert await of_the_invoice() == {"Amount": True}
+    for kept in ({"description": "Bills"}, {"fields": None}):
+        assert (await change(kept)).status_code == 200
+        assert await of_the_invoice() == {"Amount": True}
+    twice = await change({"fields": [{"field_id": number["id"]}, {"field_id": number["id"]}]})
+    assert twice.status_code == 422
+    assert twice.json()["detail"] == "fields: Value error, each field once"
+    assert (await change({"fields": []})).status_code == 200
+    assert await of_the_invoice() == {}
+
+
 async def test_downloads(api: Api) -> None:
     owner = await api.user()
     document = await upload(api, auth(owner))

@@ -6895,9 +6895,9 @@ export interface components {
 		};
 		/**
 		 * DocumentTypePatch
-		 * @description Fields left out stay; a `description`, `title_pattern` or `retention` of null (the first
-		 *     two: or empty) removes it. Another `retention` or other `group_ids` compute the retention
-		 *     dates of its documents anew, in the background.
+		 * @description What is left out stays; a `description`, `title_pattern` or `retention` of null (the first
+		 *     two: or empty) removes it. All of the change or nothing is made. Another `retention` or other
+		 *     `group_ids` compute the retention dates of its documents anew, in the background.
 		 * @example {
 		 *       "description": "Entgeltbescheinigung"
 		 *     }
@@ -6921,6 +6921,11 @@ export interface components {
 			 */
 			retention?:
 				(components['schemas']['DateTriggerSchema'] | components['schemas']['KeptForGood']) | null;
+			/**
+			 * Fields
+			 * @description The fields of the type besides the global ones, each once, required or optional: exactly these from now on, set with the rest in one transaction (as `PUT /document-types/{id}/fields`, with its right `manage:fields`; 403 without it). The `title_pattern` given with them may name them.
+			 */
+			fields?: components['schemas']['FieldAssignmentIn'][] | null;
 		};
 		/**
 		 * DocumentVersionOut

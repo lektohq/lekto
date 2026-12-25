@@ -260,7 +260,7 @@ def _spared(given: dict[str, Any]) -> dict[str, Any]:
 
 
 def _document_type_arguments(given: dict[str, Any]) -> dict[str, Any]:
-    """The fields of a new type's body as required or not, by field; its retention period."""
+    """The fields of a type's body as required or not, by field; its retention period."""
     if given.get("fields") is not None:
         given["fields"] = {FieldId(item.field_id): item.required for item in given["fields"]}
     if given.get("retention") is not None:

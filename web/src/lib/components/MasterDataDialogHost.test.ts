@@ -382,7 +382,9 @@ describe('who maintains the types but not the fields', () => {
 		const list = within(dialog).getByRole('group', { name: m.master_type_fields() });
 		expect(list.closest('fieldset')?.disabled).toBe(true);
 		await user.click(within(dialog).getByRole('button', { name: m.save() }));
-		await waitFor(() => expect(changes()).toEqual([`PATCH /api/v1/document-types/${PAYSLIP}`]));
+		const change = `PATCH /api/v1/document-types/${PAYSLIP}`;
+		await waitFor(() => expect(changes()).toEqual([change]));
+		expect(await sentTo(fetchMock, change)).not.toHaveProperty('fields');
 	});
 });
 
@@ -406,6 +408,41 @@ describe('saving', () => {
 			name: 'Rechnung',
 			fields: [],
 			relation_target: true
+		});
+	});
+
+	it('changes a document type and its fields in one request, all of it or nothing', async () => {
+		const change = `PATCH /api/v1/document-types/${PAYSLIP}`;
+		const refused = { type: 'Lohnabrechnung', field: 'Netto' };
+		serve({
+			'GET /api/v1/fields': () => [
+				fieldOf({
+					id: 'f1',
+					name: 'Brutto',
+					document_type_ids: [PAYSLIP, 'other'],
+					required_document_type_ids: [PAYSLIP]
+				}),
+				fieldOf({ id: 'f2', name: 'Netto', document_type_ids: ['other'] })
+			],
+			[change]: inTurn(
+				() => problem(409, { code: 'type_has_values', params: refused }),
+				() => ({ id: PAYSLIP })
+			)
+		});
+		const user = userEvent.setup();
+		render(WithDialogs);
+		masterDataDialogs.open('document-types', PAYSLIP);
+		const name = await screen.findByDisplayValue('Lohnabrechnung');
+		await user.clear(name);
+		await user.type(name, 'Lohn');
+		await user.click(screen.getByRole('button', { name: m.save() }));
+		expect(await screen.findByText(m.reason_type_has_values(refused))).toBeTruthy();
+		await user.click(screen.getByRole('button', { name: m.save() }));
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		expect(changes()).toEqual([change, change]);
+		expect(await sentTo(fetchMock, change)).toMatchObject({
+			name: 'Lohn',
+			fields: [{ field_id: 'f1', required: true }]
 		});
 	});
 });
@@ -661,8 +698,7 @@ describe('retention', () => {
 			const outlook = vi.fn(() => ({ documents: 7, expired: 0 }));
 			serve({
 				[`POST /api/v1/${path}/retention-outlook`]: outlook,
-				[`PATCH /api/v1/${path}`]: () => ({}),
-				[`PUT /api/v1/${path}/fields`]: () => []
+				[`PATCH /api/v1/${path}`]: () => ({})
 			});
 			const user = userEvent.setup();
 			render(WithDialogs);
@@ -712,8 +748,7 @@ describe('retention', () => {
 				retention: { never: true },
 				created_at: '2026-10-13T12:00:00Z'
 			}),
-			[`PATCH /api/v1/document-types/${PAYSLIP}`]: () => ({}),
-			[`PUT /api/v1/document-types/${PAYSLIP}/fields`]: () => []
+			[`PATCH /api/v1/document-types/${PAYSLIP}`]: () => ({})
 		});
 		const user = userEvent.setup();
 		render(WithDialogs);
@@ -752,8 +787,7 @@ describe('retention', () => {
 		const outlook = vi.fn(() => ({ documents: 120, expired: 4 }));
 		serve({
 			[`POST /api/v1/document-types/${PAYSLIP}/retention-outlook`]: outlook,
-			[`PATCH /api/v1/document-types/${PAYSLIP}`]: () => ({}),
-			[`PUT /api/v1/document-types/${PAYSLIP}/fields`]: () => []
+			[`PATCH /api/v1/document-types/${PAYSLIP}`]: () => ({})
 		});
 		const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 		render(WithDialogs);

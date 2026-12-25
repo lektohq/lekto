@@ -503,15 +503,19 @@ class MasterDataService:
         title_pattern: str | Unset | None = UNSET,
         group_ids: Collection[TagId] | None = None,
         icon: str | Unset | None = UNSET,
+        fields: Mapping[FieldId, bool] | None = None,
         relation_target: bool | None = None,
         retention: RetentionPeriod | Unset | None = UNSET,
     ) -> DocumentType:
-        """`None` (name, groups, relation target) or UNSET (description, title pattern, icon,
-        retention) leaves it as it is; None removes a description, pattern, icon or period. A
-        pattern's fields must apply to the type. `group_ids` replaces the type groups (tags of
-        scope `document_type`). A new name makes the documents waiting for a person that
-        proposed it be judged again (`_rejudge`). Another period or other groups compute the
-        retention dates of its documents anew (`retention.queue_source`)."""
+        """`None` (name, groups, fields, relation target) or UNSET (description, title pattern,
+        icon, retention) leaves it as it is; None removes a description, pattern, icon or
+        period. `fields`: the fields that belong to it besides the global ones, as
+        `assign_fields` sets them (with its right, `manage:fields`), in the same transaction
+        (all or nothing). A pattern's fields must apply to the type; it may name those that come
+        with it. `group_ids` replaces the type groups (tags of scope `document_type`). A new
+        name makes the documents waiting for a person that proposed it be judged again
+        (`_rejudge`). Another period or other groups compute the retention dates of its
+        documents anew (`retention.queue_source`)."""
         renamed = False
         old_key: list[str] = []
         held: list[tuple[RetentionPeriod | None, frozenset[TagId]]] = []
@@ -535,6 +539,9 @@ class MasterDataService:
                 item.mark_relation_target(relation_target)
 
         async def check(uow: UnitOfWork, item: DocumentType) -> None:
+            if fields is not None:
+                check_right(await load_actor(uow, actor), TokenRight.MANAGE_FIELDS)
+                await self._fit_fields(uow, item, fields)
             if group_ids is not None:
                 item.set_groups(await _groups(uow, group_ids, TagScope.DOCUMENT_TYPE))
             if not isinstance(title_pattern, Unset):

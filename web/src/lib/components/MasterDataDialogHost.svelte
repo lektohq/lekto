@@ -188,7 +188,6 @@
 		if (!kind) return;
 		const ops = KINDS[kind];
 		const id = item ? item.id : null;
-		// A new document type comes with its fields (`create`); a type changed sets them after.
 		if (!id) await ops.create(values);
 		else {
 			await ops.change(id, values, version).catch((failure: unknown) => {
@@ -196,14 +195,6 @@
 				if (changedMeanwhile(failure)) masterDataDialogs.saved();
 				throw failure;
 			});
-			if (values.fields) {
-				await unwrap(
-					api.PUT('/api/v1/document-types/{id}/fields', {
-						params: { path: { id } },
-						body: { fields: values.fields.map(({ id, required }) => ({ field_id: id, required })) }
-					})
-				);
-			}
 		}
 		toast.success(id ? m.master_saved() : m.master_created());
 		masterDataDialogs.saved();

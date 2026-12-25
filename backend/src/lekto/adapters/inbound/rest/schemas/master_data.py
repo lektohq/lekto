@@ -6,7 +6,7 @@ from datetime import date, datetime
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, TypeAdapter
 
 from lekto.adapters.inbound.limits import in_words
 from lekto.adapters.inbound.rest.paths import logo_url
@@ -460,6 +460,17 @@ class FieldAssignmentIn(BaseModel):
     required: bool = False
 
 
+def _fields_once(fields: list[FieldAssignmentIn]) -> list[FieldAssignmentIn]:
+    """`fields` unchanged, if no field stands twice (`each_once`)."""
+    return each_once(fields, lambda item: item.field_id, "field")
+
+
+TypeFields = Annotated[
+    list[FieldAssignmentIn], Field(max_length=MAX_TYPE_FIELDS), AfterValidator(_fields_once)
+]
+"""The fields of a document type besides the global ones, each once."""
+
+
 class DocumentTypeCreate(NameIn):
     model_config = ConfigDict(
         json_schema_extra={
@@ -485,9 +496,8 @@ class DocumentTypeCreate(NameIn):
         description=RETENTION_HELP
         + " Needs the right to maintain types (`manage:document_types`; 403 without it).",
     )
-    fields: list[FieldAssignmentIn] = Field(
+    fields: TypeFields = Field(
         default_factory=list,
-        max_length=MAX_TYPE_FIELDS,
         description="The fields of the type besides the global ones, each once, required or "
         "optional: set with it in one transaction (as `PUT /document-types/{id}/fields`, with "
         "its right `manage:fields`; 403 without it).",
@@ -495,16 +505,11 @@ class DocumentTypeCreate(NameIn):
     from_document_id: FromDocument = None
     from_proposal_id: FromProposal = None
 
-    @field_validator("fields")
-    @classmethod
-    def _each_once(cls, fields: list[FieldAssignmentIn]) -> list[FieldAssignmentIn]:
-        return each_once(fields, lambda item: item.field_id, "field")
-
 
 class DocumentTypePatch(RequestBody):
-    """Fields left out stay; a `description`, `title_pattern` or `retention` of null (the first
-    two: or empty) removes it. Another `retention` or other `group_ids` compute the retention
-    dates of its documents anew, in the background."""
+    """What is left out stays; a `description`, `title_pattern` or `retention` of null (the first
+    two: or empty) removes it. All of the change or nothing is made. Another `retention` or other
+    `group_ids` compute the retention dates of its documents anew, in the background."""
 
     model_config = ConfigDict(
         extra="forbid", json_schema_extra={"examples": [{"description": "Entgeltbescheinigung"}]}
@@ -517,6 +522,13 @@ class DocumentTypePatch(RequestBody):
     icon: Icon | None = None
     relation_target: bool | None = None
     retention: RetentionBody | None = Field(default=None, description=RETENTION_HELP)
+    fields: TypeFields | None = Field(
+        default=None,
+        description="The fields of the type besides the global ones, each once, required or "
+        "optional: exactly these from now on, set with the rest in one transaction (as `PUT "
+        "/document-types/{id}/fields`, with its right `manage:fields`; 403 without it). The "
+        "`title_pattern` given with them may name them.",
+    )
 
 
 class DocumentTypeOut(MasterDataOut):
@@ -964,14 +976,7 @@ class FieldAssignmentsIn(RequestBody):
         },
     )
 
-    fields: list[FieldAssignmentIn] = Field(
-        max_length=MAX_TYPE_FIELDS, description="Each field once."
-    )
-
-    @field_validator("fields")
-    @classmethod
-    def _each_once(cls, fields: list[FieldAssignmentIn]) -> list[FieldAssignmentIn]:
-        return each_once(fields, lambda item: item.field_id, "field")
+    fields: TypeFields = Field(description="Each field once.")
 
 
 class FieldValueOut(BaseModel):

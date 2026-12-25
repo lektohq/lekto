@@ -143,6 +143,28 @@ async def test_a_type_comes_with_its_fields_only_from_who_maintains_the_fields(
     assert made.name == "Invoice"
 
 
+async def test_a_type_changes_its_fields_only_for_who_maintains_the_fields(world: World) -> None:
+    """Also one that takes all of them off; without any the type changes."""
+    admin, clerk = await _maintainer(world, TokenRight.MANAGE_DOCUMENT_TYPES)
+    data, me = world.master_data, Actor(clerk.id)
+    payslip = await data.create_document_type(Actor(admin.id), "Payslip")
+    gross = await data.create_field(
+        Actor(admin.id), "Gross", FieldType.AMOUNT, document_type_ids=[]
+    )
+    for fields in ({gross.id: True}, {}):
+        with pytest.raises(PermissionDeniedError) as refused:
+            await data.change_document_type(me, payslip.id, name="Mine", fields=fields)
+        assert refused.value.reason == because(
+            ReasonCode.RIGHT_MISSING, right=TokenRight.MANAGE_FIELDS
+        )
+    assert (await data.get_document_type(me, payslip.id)).name == "Payslip"
+    assert (await data.change_document_type(me, payslip.id, name="Wages")).name == "Wages"
+
+    await world.give(admin, clerk, TokenRight.MANAGE_FIELDS)
+    await data.change_document_type(me, payslip.id, fields={gross.id: True})
+    assert (await data.get_field(me, gross.id)).is_required_for(payslip.id)
+
+
 async def test_what_maintaining_covers_needs_its_right_also_when_creating(world: World) -> None:
     admin = await world.user("admin", role=Role.ADMIN)
     creator = await world.user("creator")

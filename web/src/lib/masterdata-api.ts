@@ -159,6 +159,10 @@ export interface KindOps {
 
 const path = (id: string) => ({ params: { path: { id } } });
 
+/** The fields of a document type as the API takes them. */
+const assignments = (fields: { id: string; required: boolean }[]) =>
+	fields.map(({ id, required }) => ({ field_id: id, required }));
+
 /** What a new item is made from: a document's review, a proposal. */
 export interface Made {
 	fromDocument?: string | null;
@@ -205,7 +209,7 @@ export const KINDS: Record<SimpleKind, KindOps> = {
 		filter: 'types',
 		list: (options) => unwrap(api.GET('/api/v1/document-types', listQuery(options))),
 		get: (id) => unwrap(api.GET('/api/v1/document-types/{id}', path(id))),
-		// With its fields, in one request: all or nothing.
+		// With its fields, in one request, as a change: all or nothing.
 		create: (
 			{ name, description, title_pattern, relation_target, group_ids, icon, fields, retention },
 			made
@@ -220,7 +224,7 @@ export const KINDS: Record<SimpleKind, KindOps> = {
 						group_ids,
 						icon,
 						retention: retention ?? null,
-						fields: (fields ?? []).map(({ id, required }) => ({ field_id: id, required })),
+						fields: assignments(fields ?? []),
 						from_document_id: made?.fromDocument ?? null,
 						from_proposal_id: made?.fromProposal ?? null
 					}
@@ -228,7 +232,7 @@ export const KINDS: Record<SimpleKind, KindOps> = {
 			),
 		change: (
 			id,
-			{ name, description, title_pattern, relation_target, group_ids, icon, retention }
+			{ name, description, title_pattern, relation_target, group_ids, icon, fields, retention }
 		) =>
 			unwrap(
 				api.PATCH('/api/v1/document-types/{id}', {
@@ -240,6 +244,7 @@ export const KINDS: Record<SimpleKind, KindOps> = {
 						relation_target,
 						group_ids,
 						icon,
+						...(fields === null ? {} : { fields: assignments(fields) }),
 						...(retention === undefined ? {} : { retention })
 					}
 				})

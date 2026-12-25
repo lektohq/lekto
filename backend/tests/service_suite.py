@@ -14,9 +14,10 @@ from lekto.adapters.inbound.services import Services
 from lekto.adapters.outbound.memory import ManualClock
 from lekto.composition.container import build_memory_container, build_services
 from lekto.core.domain.documents import Document, DocumentChanges
-from lekto.core.domain.errors import ConcurrencyError, DuplicateDocumentError
+from lekto.core.domain.errors import ConcurrencyError, DuplicateDocumentError, ValidationError
+from lekto.core.domain.fields import FieldType
 from lekto.core.domain.identifiers import Identifier, IdentifierKind
-from lekto.core.domain.master_data import TagScope
+from lekto.core.domain.master_data import Assignment, TagScope
 from lekto.core.domain.pipeline import Lane
 from lekto.core.domain.proposals import Proposal, ProposalKind
 from lekto.core.domain.rights import Actor
@@ -178,6 +179,51 @@ class ServicesOverPersistence:
         assert members.contacts == {insurer.id: 2, health.id: 2, insurance.id: 2, dental.id: 2}
         assert bank.id not in members.contacts
         assert members.document_types == {bills.id: 2, medical.id: 1}
+
+    async def test_a_type_changes_with_its_fields_or_not_at_all(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        """One unit of work: a field refused leaves the type and its other fields as they
+        were."""
+        admin = await _admin(uow_factory)
+        service, me = services_on(uow_factory).master_data, Actor(admin.id)
+        letter = await service.create_document_type(me, "Letter")
+        invoice = await service.create_document_type(me, "Invoice")
+        amount = await service.create_field(
+            me, "Amount", FieldType.TEXT, document_type_ids=[letter.id]
+        )
+        number = await service.create_field(
+            me, "Number", FieldType.TEXT, document_type_ids=[invoice.id]
+        )
+
+        async def stored() -> tuple[str, dict[str, bool]]:
+            async with uow_factory() as uow:
+                kind = await uow.document_types.get(invoice.id)
+                return kind.name, {
+                    item.name: item.is_required_for(invoice.id)
+                    for item in await uow.fields.list_all()
+                    if item.applies_to(invoice.id)
+                }
+
+        # No other type has Number, so it cannot be taken off.
+        with pytest.raises(ValidationError):
+            await service.change_document_type(
+                me, invoice.id, name="Bill", fields={amount.id: True}
+            )
+        assert await stored() == ("Invoice", {"Number": False})
+        # Told is changed twice: it comes to the type, and its template follows the new name.
+        told = await service.create_field(
+            me,
+            "Told",
+            FieldType.TEXT,
+            document_type_ids=[letter.id],
+            assignment=Assignment.TEMPLATE,
+            template="{{ related.invoice.title }}",
+        )
+        fields = {amount.id: True, number.id: True, told.id: False}
+        await service.change_document_type(me, invoice.id, name="Bill", fields=fields)
+        assert await stored() == ("Bill", {"Amount": True, "Number": True, "Told": False})
+        assert (await service.get_field(me, told.id)).template == "{{ related.bill.title }}"
 
     async def test_a_topic_is_not_given_while_its_contact_gives_it_up(
         self, uow_factory: UnitOfWorkFactory
