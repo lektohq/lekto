@@ -24,6 +24,9 @@ from lekto.core.ports.mail_server import (
 
 log = logging.getLogger(__name__)
 
+_SEARCHED = 50_000
+"""The mails one SEARCH is asked about: it answers with one line of UIDs, and `imaplib` refuses a
+line of more than 1,000,000 bytes (a UID has at most ten digits)."""
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 _UID = re.compile(rb"UID (\d+)")
 _SIZE = re.compile(rb"RFC822\.SIZE (\d+)")
@@ -42,6 +45,7 @@ class ImapMailSession(MailSession):
         self._keywords: dict[str, tuple[tuple[str, ...], bool]] = {}
         # Each folder's UIDVALIDITY as its SELECT answered.
         self._uidvalidity: dict[str, int] = {}
+        self._mails: dict[str, int] = {}  # how many mails each held then
         self._raw: dict[str, bytes] | None = None  # the folders as the server lists them
         self._lock = asyncio.Lock()
 
@@ -80,10 +84,11 @@ class ImapMailSession(MailSession):
     def _select(self, folder: str) -> None:
         if self._selected == folder:
             return
-        status, _ = self._imap.select(self._mailbox(folder))  # type: ignore[arg-type]
+        status, mails = self._imap.select(self._mailbox(folder))  # type: ignore[arg-type]
         if status != "OK":
             raise MailServerError(because(ReasonCode.MAIL_FOLDER_MISSING, folder=folder))
         self._selected = folder
+        self._mails[folder] = int(mails[0] or 0)
         self._uidvalidity[folder] = self._answered_uidvalidity()
         self._keywords[folder] = folder_keywords(self._imap)
 
@@ -104,14 +109,18 @@ class ImapMailSession(MailSession):
             criteria.append(f"SINCE {_day(search.since)}")
         if search.unseen:
             criteria.append("UNSEEN")
-        status, answer = self._imap.uid("SEARCH", *(criteria or ["ALL"]))
-        if status != "OK":
-            raise imaplib.IMAP4.error(answer)
-        found = b" ".join(part for part in answer if isinstance(part, bytes)).split()
+        found: set[int] = set()
+        for piece in _pieces(self._mails[folder]):
+            status, answer = self._imap.uid("SEARCH", *(piece + criteria or ["ALL"]))
+            if status != "OK":
+                raise imaplib.IMAP4.error(answer)
+            for part in answer:
+                if isinstance(part, bytes):
+                    found.update(map(int, part.split()))
         keywords, own = self._keywords.get(folder, ((), False))
         return FolderMails(
             uidvalidity=uidvalidity,
-            uids=tuple(sorted(int(uid) for uid in found)),
+            uids=tuple(sorted(found)),
             keywords=keywords,
             own_keywords=own,
         )
@@ -234,6 +243,17 @@ def folder_keywords(imap: imaplib.IMAP4) -> tuple[tuple[str, ...], bool]:
             own = own or (key == "PERMANENTFLAGS" and "\\*" in found)
             names.update(found)
     return shown_keywords(names), own
+
+
+def _pieces(mails: int) -> list[list[str]]:
+    """The criteria that ask about a folder of `mails` in pieces of `_SEARCHED`, by their numbers
+    in the folder; none where one search is enough. The last is open: mails may have come since."""
+    if mails <= _SEARCHED:
+        return [[]]
+    firsts = range(1, mails + 1, _SEARCHED)
+    return [
+        [f"{first}:{'*' if first == firsts[-1] else first + _SEARCHED - 1}"] for first in firsts
+    ]
 
 
 def _names(data: bytes) -> list[str]:
