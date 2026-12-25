@@ -21,6 +21,7 @@ from sqlalchemy import (
     cast,
     delete,
     distinct,
+    false,
     func,
     insert,
     not_,
@@ -1224,9 +1225,9 @@ def _one_of(
 
 
 def _open_in_inbox(criterion: InboxCriterion) -> ColumnElement[bool]:
-    """Whether the document stands open in the criterion's inbox (`inbox_tabs.open_tabs`), on the
-    documents table; without `everyone` only in the spaces the viewer edits. Never NULL: its
-    negation holds for every other document."""
+    """Whether the document stands open in the criterion's inbox (`inbox_tabs.open_tabs`), with a
+    tab under it, on the documents table; without `everyone` only in the spaces the viewer edits.
+    Never NULL: its negation holds for every other document."""
     documents, seen = t.documents, t.inbox_seen
     seen_since_new = (
         select(seen.c.document_id)
@@ -1237,7 +1238,13 @@ def _open_in_inbox(criterion: InboxCriterion) -> ColumnElement[bool]:
         )
         .exists()
     )
-    in_inbox = or_(*open_tabs(not_(seen_since_new)).values())
+    tabs = open_tabs(not_(seen_since_new))
+    # One tab alone is NULL for a document without a lane (in processing); all together are not.
+    in_inbox = (
+        or_(*tabs.values())
+        if criterion.tab is None
+        else func.coalesce(tabs[criterion.tab], false())
+    )
     if criterion.everyone:
         return in_inbox
     edited = member_space_ids(criterion.viewer, SpaceRole.EDIT)

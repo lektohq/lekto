@@ -49,7 +49,7 @@ describe('the dialog "Tastenkürzel"', () => {
 	});
 
 	it.each([
-		['/ui/inbox', [m.keys_inbox_tabs(), m.inbox_seen()], [m.keys_list_choose()]],
+		['/ui/inbox', [m.keys_inbox_tabs(), m.inbox_seen(), m.keys_list_choose()], [m.keys_filters()]],
 		['/ui/documents', [m.keys_list_choose(), m.keys_filters()], [m.inbox_seen()]],
 		['/ui/spaces', [m.keys_list_choose(), m.inbox_seen()], []]
 	])('lists on %s only the keys of the lists that act there', (path, shown, hidden) => {

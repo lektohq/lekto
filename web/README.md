@@ -182,7 +182,9 @@ mode (`DocumentsBulkBar` on `SelectionBar`): documents are chosen by a tap, by p
 of the search and filters at once, and changed together in the background
 (`POST /documents/bulk`, followed by `lib/bulk.svelte.ts`): tags, contact, type, topic, space,
 confirm, process again, delete. The bar shows how far the action has come; a toast says what it
-did, and "Details" names the documents it skipped with why.
+did, and "Details" names the documents it skipped with why. The inbox has the same mode under
+"Prüfen" and "Eingreifen" (`InboxBulkBar`), to process documents again: the loaded ones, or every
+one under the tab (`inbox_tab`).
 
 ## Header
 

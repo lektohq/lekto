@@ -754,8 +754,8 @@ were skipped, and "Zur Regel", with a toast. The link carries the application (`
 coming back shows its progress, not a new dry run.
 
 **A run's progress has one place:** a `Progress` stands only in the selection bar of a run on many
-(`DocumentsBulkBar`, `RuleApplyBar`) and in the summary of an upload (and, no run, for how far
-the next training of the classifier is); a page does not draw a run's
+(`DocumentsBulkBar`, `InboxBulkBar`, `RuleApplyBar`) and in the summary of an upload (and, no run,
+for how far the next training of the classifier is); a page does not draw a run's
 progress of its own.
 
 **Pages**: the documents list pages as a table does, in its grid and its list,
@@ -1499,6 +1499,13 @@ each document once.
   each with the rule, its version and since when, and "Bestätigen" there confirms it as it is.
 - **Nothing is decided in the list:** no candidates to pick, no confirming many at once; the
   row opens the document. "Als gesehen markieren" stays.
+- **Processing many again:** "Prüfen" and "Eingreifen" have the selection mode of the documents
+  list ("Choosing many"): "Auswählen" (on a phone its icon) at the end of the row of tabs, and
+  `InboxBulkBar` with "Neu verarbeiten …" as its one action. A document in several groups is
+  marked in each and counts once. The chooser offers "Geladene auswählen", "Keine auswählen", and
+  "Alle 137 unter „Prüfen“ auswählen" while more stand under the tab than are loaded, or more are
+  loaded than one action takes by id. A document that leaves the tab is let go of; what is chosen
+  while an action runs stays when it ends. Another tab ends the mode.
 
 ### Computed fields
 
@@ -1661,7 +1668,9 @@ with words of their own: the row, the head of the page (`ChannelHead`), the stat
   mail left out because it was too large (beyond `api.max_upload_size` with its Base64) as a
   line in `lane-yellow-foreground`: "Ausgelassen am …: Die Mail „…“ hat … MB …". When Lekto set
   the fallback to nothing because its person was deleted or deactivated, the reason stands
-  first in the same yellow, until the fallback is chosen anew.
+  first in the same yellow, until the fallback is chosen anew. A mailbox without an active rule
+  or a fallback that keeps as many waiting mails as it can says so in the same yellow
+  ("Angehalten: …") until a rule is active.
   Trailing: the `Switch` (Aktiv / Pausiert, no badge for it) and the `EditButton`, which opens
   the dialog. The lines under the name are `ChannelLines`, the same in the head of its page.
 - **The page of a mailbox** (`/system/mailboxes/<id>`), built as the page of a webhook: `PageHeader`
@@ -1698,7 +1707,8 @@ with words of their own: the row, the head of the page (`ChannelHead`), the stat
     (`Select`: "Nichts übernehmen" or "Alles für" a person); which mails and the type of the mail
     text (`SearchSelect`). Which mails is one `Select`: "Ab Einrichtung
     (<day>)" ("Ab heute" for a new mailbox), "Ab einem Datum …" with a `DateInput` under it, "Alle
-    ungelesenen, egal wie alt"; what each means is in its `HintLabel`, no line under it.
+    ungelesenen, egal wie alt" or "Alle, egal wie alt und ob gelesen"; what each means is in its
+    `HintLabel`, no line under it.
   - A new mailbox opens at "Verbindung" and goes on to "Abruf" once a test found the folders.
     Deleting is in the footer.
 - **The row of a folder** is the row of a mailbox: "Einlesen in Ordnung", "Einlesen gestört",

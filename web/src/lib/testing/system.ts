@@ -48,6 +48,7 @@ export function mailboxOf(
 			step_failed: null,
 			keywords: [],
 			own_keywords: null,
+			held: false,
 			...status
 		}
 	};

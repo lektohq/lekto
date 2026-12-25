@@ -1,5 +1,6 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
+	import { BulkRun } from '#lib/bulk.svelte.ts';
 	import InboxIcon from '@lucide/svelte/icons/inbox';
 	import LayoutGrid from '@lucide/svelte/icons/layout-grid';
 	import List from '@lucide/svelte/icons/list';
@@ -118,6 +119,7 @@
 	import SearchSelect from '#lib/components/SearchSelect.svelte';
 	import Segmented from '#lib/components/Segmented.svelte';
 	import Select from '#lib/components/Select.svelte';
+	import InboxBulkBar from '#lib/components/InboxBulkBar.svelte';
 	import SelectionBar from '#lib/components/SelectionBar.svelte';
 	import SelectionChooser from '#lib/components/SelectionChooser.svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
@@ -664,6 +666,9 @@
 		{ value: 'c1', label: 'Stadtwerke Musterstadt' },
 		{ value: 'c2', label: 'Muster Hausverwaltung', keywords: 'MHV' }
 	];
+
+	// The bar of the inbox, idle: nothing starts here.
+	const bulkRun = new BulkRun(() => {});
 </script>
 
 <svelte:head><title>{m.dev_components_title()} · {m.app_name()}</title></svelte:head>
@@ -1339,6 +1344,18 @@
 				<Button size="sm"><Pencil aria-hidden="true" />{m.dev_sample_button()}</Button>
 			{/snippet}
 		</SelectionBar>
+		<InboxBulkBar
+			tab={m.inbox_review()}
+			count={12}
+			all={false}
+			total={137}
+			run={bulkRun}
+			start={async () => {}}
+			onloaded={() => {}}
+			onall={() => {}}
+			onclear={() => {}}
+			onend={() => {}}
+		/>
 	</section>
 
 	<section class="flex flex-col gap-3" aria-labelledby="dev-tiles">

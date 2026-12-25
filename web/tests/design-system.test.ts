@@ -166,7 +166,7 @@ const LENS_EDITOR = '/src/lib/components/LensEditor.svelte';
 /** Where a `Progress` stands (DESIGN.md, "Choosing many"): the selection bars of a run on many,
  * the summary of an upload, and the way to the classifier's next training. */
 const PROGRESS = new Set([
-	'/src/lib/components/DocumentsBulkBar.svelte',
+	'/src/lib/components/BulkHint.svelte',
 	'/src/lib/components/rules/RuleApplyBar.svelte',
 	'/src/lib/components/UploadSummary.svelte',
 	'/src/lib/components/system/ClassifierTab.svelte',

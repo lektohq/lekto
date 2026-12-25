@@ -51,6 +51,7 @@ from lekto.core.domain.inbox import (
     InboxGroup,
     InboxState,
     InboxTab,
+    InboxWanted,
     inbox_state,
     is_unseen,
     left_at,
@@ -732,15 +733,19 @@ async def in_inbox(
 
 
 def inbox_filter(
-    filter: DocumentFilter, viewer: UserId, in_inbox: bool | None, *, all_users: bool
+    filter: DocumentFilter, viewer: UserId, in_inbox: InboxWanted, *, all_users: bool
 ) -> DocumentFilter:
     """`filter` with the documents that stand open in `viewer`'s inbox (`in_inbox` true) or do
-    not (false), as `in_inbox` marks them: without `all_users` in the spaces `viewer` edits,
-    with it in every user's inbox, new by `viewer`'s own seen marks; None leaves it as it is
-    (.knowledge/plans/inbox-filter.md)."""
+    not (false), as `in_inbox` marks them, or those open under one tab: without `all_users` in the
+    spaces `viewer` edits, with it in every user's inbox, new by `viewer`'s own seen marks; None
+    leaves it as it is (.knowledge/plans/inbox-filter.md)."""
     if in_inbox is None:
         return filter
-    return replace(filter, inbox=InboxCriterion(viewer, everyone=all_users, open=in_inbox))
+    tab = in_inbox if isinstance(in_inbox, InboxTab) else None
+    return replace(
+        filter,
+        inbox=InboxCriterion(viewer, everyone=all_users, open=in_inbox is not False, tab=tab),
+    )
 
 
 async def arrived(

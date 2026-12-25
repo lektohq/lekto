@@ -40,11 +40,12 @@ export const LIMITS = {
 /** The digits of the longest port, 65535. */
 export const PORT_DIGITS = 5;
 
-/** What the mailbox left out or could not do lately, and why Lekto set its fallback to nothing,
- * as lines in the lane's yellow (web/DESIGN.md, "Intake channels"). */
+/** What the mailbox left out or could not do lately, why Lekto set its fallback to nothing, and
+ * that it reads no further until a rule is switched on, as lines in the lane's yellow (web/DESIGN.md, "Intake channels"). */
 export function cautions(mailbox: Mailbox): { key: string; text: string }[] {
 	const { status } = mailbox;
 	const found = fallbackCaution(mailbox.fallback_reason);
+	if (status.held) found.push({ key: 'held', text: m.mail_held() });
 	if (status.step_failed && status.step_failed_at) {
 		found.push({
 			key: 'step',

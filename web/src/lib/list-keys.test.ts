@@ -1,5 +1,6 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { turn } from '#lib/testing/time.ts';
 import { focusLeft, listKeys } from './list-keys.ts';
 
 const actions = { open: vi.fn(), choose: vi.fn(), seen: vi.fn() };
@@ -47,6 +48,17 @@ describe('the keys of a list', () => {
 		press('k');
 		press('k');
 		expect(focused()?.listItem).toBe('a');
+	});
+
+	it('keep the focus on the chosen one of the items of a document that stands there twice', async () => {
+		const list = document.querySelector('#list')!;
+		list.insertAdjacentHTML('beforeend', list.querySelector('[data-list-item="a"]')!.outerHTML);
+		const [, second] = list.querySelectorAll<HTMLElement>('[data-list-item="a"]');
+		second.querySelector('a')!.focus();
+		press('x');
+		await turn();
+		expect(actions.choose).toHaveBeenCalledWith('a');
+		expect(second.contains(document.activeElement)).toBe(true);
 	});
 
 	it('open, choose and mark the focused item', async () => {

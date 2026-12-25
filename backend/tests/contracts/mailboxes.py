@@ -67,6 +67,7 @@ class MailboxRepositoryContract:
                 ),
                 keywords=("$label1", "Lekto"),
                 own_keywords=False,
+                held=True,
             )
         )
         plain = a_mailbox("Plain")
@@ -78,7 +79,8 @@ class MailboxRepositoryContract:
         async with uow_factory() as uow:
             assert await uow.mailboxes.get(mailbox.id) == mailbox
             assert await uow.mailboxes.get(plain.id) == plain
-            assert (await uow.mailboxes.get(plain.id)).status.own_keywords is None  # not known
+            status = (await uow.mailboxes.get(plain.id)).status
+            assert (status.own_keywords, status.held) == (None, False)  # not known yet
 
     async def test_the_type_it_names_stays(self, uow_factory: UnitOfWorkFactory) -> None:
         person = await a_user(uow_factory)

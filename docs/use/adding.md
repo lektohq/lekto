@@ -52,7 +52,8 @@ or add reaches any server Lekto's network reaches: give the role only to people 
   or password and the result goes, so test again.
 - Lekto fetches every few minutes, as the mailbox says, and **Fetch now** at once. It takes the
   mails since the mailbox was set up, from a day on (it begins in Lekto's time zone, `TZ`, not in
-  the mail server's), or the unread ones, and never a mail twice.
+  the mail server's), all unread ones, or all of them, however old and also read ones; never a
+  mail twice.
 - The first mail rule of the mailbox that matches decides: what to **Take**
   (**Attachments and text**, attachments only, text only, or nothing), **For** whom and into
   which space, the type of the mail's text, and what happens to the mail on the server
@@ -60,6 +61,11 @@ or add reaches any server Lekto's network reaches: give the role only to people 
   to the trash). A mail no rule takes goes by the mailbox's fallback: nothing, or everything for
   one person. If that person is deactivated or deleted, the fallback becomes nothing and the
   mailbox says why.
+- A mail no rule took waits for one: a rule switched on later takes it at the next fetch. This
+  holds for the latest 500 mails of a mailbox. While no rule is on and the fallback is nothing,
+  Lekto therefore stops reading at 500 mails, says so at the mailbox, and reads on once a rule
+  is on. So a new mailbox loses nothing while you write its first rule. One exception: a mailbox
+  that takes the unread mails leaves out what you read elsewhere while it is stopped.
 - A rule's conditions look at the **Sender**, the **Recipient (To/Cc)**, the **Subject**, the
   **Folder**, the **Attachments**, the **Keywords**, the **Flag** and the **Importance**. Before
   you switch a rule on, Lekto shows what it would do with the mails it fetched last.

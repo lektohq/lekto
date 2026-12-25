@@ -4,11 +4,13 @@ UIDPLUS, or left marked without it, never the folder's other marked mails.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
+import imaplib
 from collections.abc import Sequence
 from datetime import date
 
 import pytest
 
+from lekto.adapters.outbound.imap import session as session_module
 from lekto.adapters.outbound.imap.session import ImapMailSession
 from lekto.core.ports.mail_server import MailSearch
 
@@ -151,3 +153,40 @@ async def test_the_day_of_a_search_has_a_year_of_four_digits(day: date, written:
     imap = FakeImap()
     await _session(imap).search("INBOX", MailSearch(since=day))
     assert _commands(imap) == [("UID", "SEARCH", f"SINCE {written}")]
+
+
+class LargeImap(FakeImap):
+    """A folder of `mails` with the UIDs from 101 on, searched by their numbers."""
+
+    def __init__(self, mails: int) -> None:
+        super().__init__()
+        self._mails = mails
+
+    def select(self, name: str) -> tuple[str, list[bytes]]:
+        return super().select(name)[0], [b"%d" % self._mails]
+
+    def uid(self, command: str, *args: str) -> tuple[str, list[bytes]]:  # type: ignore[override]
+        super().uid(command, *args)
+        numbers = args[0] if ":" in args[0] else "1:*"
+        first, last = numbers.split(":")
+        end = self._mails if last == "*" else int(last)
+        return "OK", [b" ".join(b"%d" % (100 + n) for n in range(int(first), end + 1))]
+
+
+async def test_a_large_folder_is_searched_in_pieces(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A search answers with one line, and `imaplib` refuses one beyond its limit."""
+    monkeypatch.setattr(session_module, "_SEARCHED", 4)
+    for mails, search, expected in (
+        (4, MailSearch(), [("ALL",)]),
+        (8, MailSearch(), [("1:4",), ("5:*",)]),
+        (9, MailSearch(unseen=True), [("1:4", "UNSEEN"), ("5:8", "UNSEEN"), ("9:*", "UNSEEN")]),
+    ):
+        imap = LargeImap(mails)
+        found = await _session(imap).search("INBOX", search)
+        assert [sent[2:] for sent in _commands(imap)] == expected
+        assert found.uids == tuple(range(101, 101 + mails))
+
+
+def test_the_answer_of_a_search_fits_the_line_imaplib_reads() -> None:
+    longest = len("4294967295 ") * session_module._SEARCHED + len("* SEARCH\r\n")
+    assert longest <= imaplib._MAXLINE  # type: ignore[attr-defined]

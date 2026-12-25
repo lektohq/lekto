@@ -1792,7 +1792,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Change many documents at once
-		 * @description Does one action to the selected documents in the background; follow it at `GET /documents/bulk/{id}`. The selection: `document_ids` (at most 500), or every document the query parameters find, as `GET /documents` (at most 10000, more: 422) or with `q` in the body as `POST /documents/search` (the hits it reaches, at most 1000; 422 `bulk_search_too_wide` where its total is a lower bound, `total_at_least`); it is fixed now. Each document goes through the same change as one by hand, rights included: one the caller may not edit, one being processed (except to delete, restore or purge it) or one that changed meanwhile is skipped with the reason, one that is as the action wants it already stays as it is. `delete` puts documents in the trash; `restore` takes them out, `purge` (admins, others: 403) deletes them for good: both act on documents in the trash, named by `document_ids`, and skip others with `not_in_trash`. A tag, contact, type, topic, space or field the action names that does not exist: 404; a value that does not fit its field: 422. Admins act on every user's documents with `all_users` (others: 403).
+		 * @description Does one action to the selected documents in the background; follow it at `GET /documents/bulk/{id}`. The selection: `document_ids` (at most 500), or every document the query parameters find, as `GET /documents` (at most 10000, more: 422; `inbox_tab` keeps what stands under one tab of the inbox) or with `q` in the body as `POST /documents/search` (the hits it reaches, at most 1000; 422 `bulk_search_too_wide` where its total is a lower bound, `total_at_least`); it is fixed now. Each document goes through the same change as one by hand, rights included: one the caller may not edit, one being processed (except to delete, restore or purge it) or one that changed meanwhile is skipped with the reason, one that is as the action wants it already stays as it is. `delete` puts documents in the trash; `restore` takes them out, `purge` (admins, others: 403) deletes them for good: both act on documents in the trash, named by `document_ids`, and skip others with `not_in_trash`. A tag, contact, type, topic, space or field the action names that does not exist: 404; a value that does not fit its field: 422. Admins act on every user's documents with `all_users` (others: 403).
 		 */
 		post: operations['start_bulk_api_v1_documents_bulk_post'];
 		delete?: never;
@@ -7408,10 +7408,10 @@ export interface components {
 		/**
 		 * FetchStart
 		 * @description Which mails a mailbox takes: those that came after it was set up, those from a day on,
-		 *     or the unread ones (whenever they came).
+		 *     the unread ones (whenever they came), or all, whenever they came, read or not.
 		 * @enum {string}
 		 */
-		FetchStart: 'since_setup' | 'since_date' | 'unread';
+		FetchStart: 'since_setup' | 'since_date' | 'unread' | 'all';
 		/**
 		 * FieldAssignmentIn
 		 * @description A field of a document type, from the type.
@@ -11051,7 +11051,7 @@ export interface components {
 			 * @description The folders to look in, by their full names as `/mailboxes/test` lists them.
 			 */
 			folders?: components['schemas']['FolderName'][] | null;
-			/** @description Which mails the mailbox takes: `since_setup`, those that came after it was set up; `since_date`, those from the day `since` on, which begins in the zone of `TZ`; `unread`, the unread ones. */
+			/** @description Which mails the mailbox takes: `since_setup`, those that came after it was set up; `since_date`, those from the day `since` on, which begins in the zone of `TZ`; `unread`, the unread ones; `all`, every one, however old, read or unread. */
 			start?: components['schemas']['FetchStart'] | null;
 			/**
 			 * Since
@@ -11158,7 +11158,7 @@ export interface components {
 			 * @description The folders to look in, by their full names as `/mailboxes/test` lists them.
 			 */
 			folders?: components['schemas']['FolderName'][] | null;
-			/** @description Which mails the mailbox takes: `since_setup`, those that came after it was set up; `since_date`, those from the day `since` on, which begins in the zone of `TZ`; `unread`, the unread ones. */
+			/** @description Which mails the mailbox takes: `since_setup`, those that came after it was set up; `since_date`, those from the day `since` on, which begins in the zone of `TZ`; `unread`, the unread ones; `all`, every one, however old, read or unread. */
 			start?: components['schemas']['FetchStart'] | null;
 			/**
 			 * Since
@@ -11231,6 +11231,11 @@ export interface components {
 			 * @description Whether the server stores keywords of Lekto's own; null before a fetch.
 			 */
 			own_keywords: boolean | null;
+			/**
+			 * Held
+			 * @description Whether it reads no further until a mail rule is switched on: 500 mails are read that no rule and no fallback takes, and a rule could not take the oldest of them any more.
+			 */
+			held: boolean;
 		};
 		/**
 		 * Me
@@ -11887,6 +11892,12 @@ export interface components {
 			/** @description What its documents recommend; none where they do not tell. */
 			recommendation?: components['schemas']['RecommendationOut'] | null;
 		};
+		/**
+		 * OpenInboxTab
+		 * @description The tabs of an inbox but `done`.
+		 * @enum {string}
+		 */
+		OpenInboxTab: 'new' | 'review' | 'intervene' | 'processing';
 		/**
 		 * OpenNodeOut
 		 * @description A node that was uncertain or failed, with the fields left to decide.
@@ -30334,8 +30345,6 @@ export interface operations {
 			query?: {
 				/** @description Every user's documents instead of the caller's reach (admins). */
 				all_users?: boolean;
-				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it. */
-				in_inbox?: boolean | null;
 				/** @description Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not. */
 				ids?: string[] | null;
 				contact_id?: string[] | null;
@@ -30372,6 +30381,10 @@ export interface operations {
 				expired?: boolean | null;
 				/** @description Only the documents with a resubmission set (true) or without one (false), as their editors see it: in a space the caller only reads, a document counts as without one. */
 				resubmission?: boolean | null;
+				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it. */
+				in_inbox?: boolean | null;
+				/** @description Only the documents that stand under this tab of the caller's inbox, as `GET /inbox` lists them; with `all_users` of every user's inbox. The inbox lists the hidden ones too: take them with `hidden=any`. Not beside `in_inbox`. */
+				inbox_tab?: components['schemas']['OpenInboxTab'] | null;
 			};
 			header?: never;
 			path?: never;

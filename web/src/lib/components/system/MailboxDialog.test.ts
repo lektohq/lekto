@@ -160,6 +160,24 @@ describe('MailboxDialog', () => {
 		});
 	});
 
+	it('offers every mail, however old, read or unread', async () => {
+		const user = userEvent.setup();
+		render(MailboxDialog, {
+			open: true,
+			mailbox: mailboxOf({ start: 'since_date', since: '2026-01-01' }),
+			onsaved: vi.fn(),
+			ondeleted: vi.fn()
+		});
+		await user.click(screen.getByText(m.mailbox_part_fetch()).closest('button')!);
+		await choose(user, screen.getByLabelText(m.mail_start()), m.mail_start_all());
+		await user.click(screen.getByRole('button', { name: m.save() }));
+		await vi.waitFor(() => expect(sent.some((call) => call.method === 'PATCH')).toBe(true));
+		expect(sent.find((call) => call.method === 'PATCH')?.body).toMatchObject({
+			start: 'all',
+			since: null
+		});
+	});
+
 	it('takes at most the folders the API does, and says so', async () => {
 		const user = userEvent.setup();
 		const many = Array.from({ length: LIMITS.folders }, (_, n) => `Ordner ${n + 1}`);

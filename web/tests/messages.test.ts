@@ -40,6 +40,7 @@ const NO_SINGULAR: ReadonlySet<string> = new Set([
 	'bulk_details_more',
 	'bulk_merge_many',
 	'bulk_select_all',
+	'bulk_select_tab',
 	'bulk_skipped',
 	'classifier_history_examples',
 	'classifier_signal_of',

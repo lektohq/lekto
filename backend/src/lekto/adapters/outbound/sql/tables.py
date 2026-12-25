@@ -1206,6 +1206,8 @@ mailboxes = Table(
     # The keywords its folders knew at the last fetch, and whether the server stores Lekto's own.
     Column("keywords", json_type(), nullable=False, server_default="[]"),
     Column("own_keywords", Boolean, nullable=True),
+    # Whether it reads no further until a rule takes mails (`MailboxStatus.held`).
+    Column("held", Boolean, nullable=False, server_default=false()),
     Column("created_at", UtcDateTime, nullable=False),
     Column("updated_at", UtcDateTime, nullable=False),
     Column("version", Integer, nullable=False),

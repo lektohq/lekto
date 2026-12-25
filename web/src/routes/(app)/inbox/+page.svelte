@@ -14,7 +14,10 @@
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+	import BulkSkipped from '#lib/components/BulkSkipped.svelte';
+	import InboxBulkBar from '#lib/components/InboxBulkBar.svelte';
 	import InboxRow from '#lib/components/InboxRow.svelte';
+	import SelectionMode from '#lib/components/SelectionMode.svelte';
 	import GroupTitle from '#lib/components/documents/GroupTitle.svelte';
 	import { GROUP_TITLES, documentsOnce, groupTone, sections } from '#lib/inbox-groups.ts';
 	import TabBar from '#lib/components/TabBar.svelte';
@@ -22,6 +25,9 @@
 	import UploadDialog from '#lib/components/UploadDialog.svelte';
 	import UploadSummary from '#lib/components/UploadSummary.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import { MAX_CHOSEN } from '#lib/bulk.ts';
+	import { BulkRun, type BulkAction, type BulkSelection } from '#lib/bulk.svelte.ts';
+	import { Chosen } from '#lib/chosen.svelte.ts';
 	import { coalesced, LIST_PAUSE_MS } from '#lib/coalesce.ts';
 	import { describeError, reportError } from '#lib/errors.ts';
 	import { events } from '#lib/events.svelte.ts';
@@ -42,6 +48,7 @@
 	import { scope } from '#lib/scope.svelte.ts';
 	import { uploads } from '#lib/upload.svelte.ts';
 	import { uploadDialog } from '#lib/upload-dialog.svelte.ts';
+	import { cn } from '#lib/utils.ts';
 	import { onChange } from '#lib/watch.svelte.ts';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
 	import Loading from '#lib/components/Loading.svelte';
@@ -51,7 +58,8 @@
 	// and everything new stands here until a person saw it or decided, by tab (`?tab=`; none:
 	// all that is open). Documents in processing with their progress, yellow and red ones to
 	// decide, new ones (green by themselves) calmly with "seen", and what left in the last 14
-	// days. Live: events refresh the list (progress too) and the counts.
+	// days. Live: events refresh the list (progress too) and the counts. Under the tabs of what a
+	// person decides, "Auswählen" turns on the selection mode, whose bar processes many again.
 	const tab = $derived(inboxTabOf(page.url.searchParams));
 	// The names the rows show; without them the rows stand as they are.
 	const lookup = new PageLookup();
@@ -105,9 +113,14 @@
 	$effect(() => {
 		void tab;
 		void scope.allUsers;
-		void events.generation;
 		void list.reload();
 	});
+
+	// After a reconnect the pages shown so far stay, and with them what is chosen.
+	onChange(
+		() => events.generation,
+		() => void refreshed()
+	);
 
 	// Again when an admin switches the reach.
 	onChange(
@@ -147,7 +160,7 @@
 		void lookup.load();
 		// An event fetches the list again, at most once in a while; a step of a document being
 		// processed only if the inbox shows that document (`lib/list-events.ts`).
-		const refresh = coalesced(() => void list.refresh(), LIST_PAUSE_MS);
+		const refresh = coalesced(() => void refreshed(), LIST_PAUSE_MS);
 		const stop = events.subscribe((event) => {
 			const wanted = listRefresh(event, (id) => list.items.some((item) => item.document.id === id));
 			if (wanted !== 'none') refresh();
@@ -155,10 +168,79 @@
 		return () => {
 			refresh.cancel();
 			stop();
+			run.stop();
 			// The dialog belongs to the inbox: away from it, it is closed.
 			uploadDialog.open = false;
 		};
 	});
+
+	// Documents chosen to be processed again (web/DESIGN.md, "Inbox"), in the selection mode of
+	// the tabs of what a person decides: by id, a document in several groups once, or every one
+	// under the tab (`all`). Another tab or reach ends the mode; what left the tab is let go of,
+	// and what an action took once it ends: what was chosen while it ran stays.
+	const CHOOSING: readonly (InboxTab | null)[] = ['review', 'intervene'];
+	const deciding = $derived(CHOOSING.includes(tab) ? (tab as 'review' | 'intervene') : null);
+	let selectionMode = $state(false);
+	const selecting = $derived(selectionMode && deciding !== null);
+	const chosen = new Chosen();
+	let all = $state(false);
+	const run = new BulkRun((taken) => {
+		if (taken) chosen.drop(taken);
+		else all = false;
+		void Promise.all([refreshed(), inbox.refresh()]);
+	});
+	const loaded = $derived(documentsOnce(list.items));
+	const total = $derived(deciding === null ? null : (inbox.summary?.[deciding] ?? null));
+	// "Alle … auswählen" is worth offering: more stand there than are loaded, or more are loaded
+	// than one action takes by id.
+	const beyondLoaded = $derived(
+		total !== null && ((list.hasMore && total > loaded.length) || loaded.length > MAX_CHOSEN)
+	);
+	const isChosen = (id: string) => all || chosen.has(id);
+
+	function choose(id: string, on: boolean) {
+		if (all) {
+			// One taken out of all: the loaded ones stay chosen, the rest under the tab not.
+			all = false;
+			chosen.addAll(loaded);
+		}
+		chosen.turn(id, on);
+	}
+
+	// A click anywhere in a row chooses it; its box and the label of it turn it themselves.
+	function chooseRow(event: MouseEvent, id: string) {
+		if (event.target instanceof Element && event.target.closest('label, input')) return;
+		choose(id, !isChosen(id));
+	}
+
+	function chooseAll() {
+		chosen.clear();
+		all = true;
+	}
+
+	function letGo() {
+		chosen.clear();
+		all = false;
+	}
+
+	function endSelecting() {
+		selectionMode = false;
+		letGo();
+	}
+
+	onChange(() => `${tab} ${scope.allUsers}`, endSelecting);
+
+	/** The choice as the API takes it; the tab lists the hidden documents too. */
+	function selection(): BulkSelection {
+		if (!all || deciding === null) return { ids: [...chosen], query: {} };
+		const query = { inbox_tab: deciding, hidden: 'any' as const, all_users: scope.query };
+		return { ids: null, query };
+	}
+
+	async function refreshed() {
+		const before = loaded;
+		if (await list.refresh()) chosen.follow(before, loaded, list.hasMore);
+	}
 
 	// After seen or new again the list starts over.
 	async function changed() {
@@ -205,12 +287,17 @@
 			{ tab: 'processing', label: m.inbox_processing, count: (summary) => summary.processing },
 			{ tab: 'done', label: m.inbox_done, count: (summary) => summary.done }
 		];
-	// J, K, Shift+Enter and M through the list (`lib/list-keys.ts`): M for a new one, as its
-	// button; 1 to 6 to the tabs.
+	// J, K, Shift+Enter, X and M through the list (`lib/list-keys.ts`): X turns on the selection
+	// mode where there is one, M for a new one, as its button; 1 to 6 to the tabs.
 	let listElement = $state<HTMLElement | null>(null);
 	const listKey = listKeys({
 		list: () => listElement,
 		open: (id) => void goto(documentHref(id, 'inbox')),
+		choose: (id) => {
+			if (deciding === null || run.busy) return;
+			selectionMode = true;
+			choose(id, !isChosen(id));
+		},
 		seen: (id) => {
 			const item = list.items.find((entry) => entry.document.id === id);
 			if (item?.tab === 'new' && busy === null) void mark(id, true);
@@ -241,6 +328,23 @@
 	const titled = $derived(tab === null || tab === 'review');
 	const grouped = $derived(sections(list.items));
 </script>
+
+{#snippet bulkBar()}
+	{#if deciding !== null}
+		<InboxBulkBar
+			tab={deciding === 'review' ? m.inbox_review() : m.inbox_intervene()}
+			count={run.operation?.total ?? (all ? (total ?? loaded.length) : chosen.size)}
+			{all}
+			total={beyondLoaded ? total : null}
+			{run}
+			start={(action: BulkAction) => run.start(selection(), action)}
+			onloaded={() => !all && chosen.addAll(loaded)}
+			onall={chooseAll}
+			onclear={letGo}
+			onend={endSelecting}
+		/>
+	{/if}
+{/snippet}
 
 <svelte:head><title>{m.nav_inbox()} · {m.app_name()}</title></svelte:head>
 
@@ -273,7 +377,7 @@
 				shortcut: oneWay(SHORTCUTS.inboxTabs, index)
 			}))}
 			current={tab ?? ''}
-			class="min-w-0 flex-1 basis-80"
+			class="min-w-0 flex-1 {deciding === null ? 'basis-80' : 'basis-0'}"
 		/>
 		{#if (tab === null || tab === 'new') && fresh > 0}
 			<Button variant="ghost" onclick={() => (askAll = true)}>
@@ -281,7 +385,16 @@
 				{m.inbox_all_seen()}
 			</Button>
 		{/if}
+		{#if deciding !== null}
+			<SelectionMode
+				icon={phone.current}
+				on={selecting}
+				onchange={(on) => (on ? (selectionMode = true) : endSelecting())}
+			/>
+		{/if}
 	</div>
+
+	{#if selecting && !phone.current}{@render bulkBar()}{/if}
 
 	{#if list.error}
 		<LoadProblem problem={describeError(list.error)} onretry={() => list.reload()} />
@@ -303,12 +416,20 @@
 					{/if}
 					<ul class="flex flex-col gap-2">
 						{#each section.items as item (`${item.document.id}:${item.group}`)}
-							<li class="scroll-my-24" data-list-item={item.document.id}>
+							<!-- In the mode the whole row chooses, its edge too; the box is the keyboard's way. -->
+							<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+							<li
+								class={cn('scroll-my-24', selecting && 'cursor-pointer')}
+								data-list-item={item.document.id}
+								onclick={selecting ? (event) => chooseRow(event, item.document.id) : undefined}
+							>
 								<InboxRow
 									{item}
 									lookup={lookup.value}
 									grouped={group !== null}
 									busy={busy === item.document.id}
+									chosen={selecting && isChosen(item.document.id)}
+									onchoose={selecting ? (on) => choose(item.document.id, on) : undefined}
 									onseen={(id) => mark(id, true)}
 									onunseen={(id) => mark(id, false)}
 									onview={(id) =>
@@ -334,7 +455,11 @@
 			</div>
 		{/if}
 	{/if}
+
+	{#if selecting && phone.current}{@render bulkBar()}{/if}
 </div>
+
+<BulkSkipped operation={run.skipped} onclose={() => (run.skipped = null)} />
 
 <ConfirmDialog
 	bind:open={askAll}

@@ -47,8 +47,9 @@ export class PagedList<T> {
 		if (this.next !== null && !this.loading) await this.#fetch(this.next, false);
 	}
 
-	/** Reload the pages shown so far without emptying the list (after an event). */
-	async refresh(): Promise<void> {
+	/** Reload the pages shown so far without emptying the list (after an event); whether the list
+	 * is what the API said now (not where it failed, or something else loaded meanwhile). */
+	async refresh(): Promise<boolean> {
 		const count = this.items.length;
 		const generation = ++this.#generation;
 		// A page in flight is obsolete now and will not clear `loading` itself.
@@ -66,14 +67,15 @@ export class PagedList<T> {
 		} catch (error) {
 			// A list already on screen stays; the next event or reload tries again.
 			if (generation === this.#generation && !this.loaded) this.error = error;
-			return;
+			return false;
 		}
-		if (generation !== this.#generation) return;
+		if (generation !== this.#generation) return false;
 		this.items = items;
 		this.next = next;
 		if (total !== undefined) this.total = total;
 		this.error = null;
 		this.loaded = true;
+		return true;
 	}
 
 	async #fetch(after: string | number | null, replace: boolean): Promise<void> {

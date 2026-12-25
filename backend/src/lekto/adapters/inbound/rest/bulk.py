@@ -6,7 +6,7 @@ from fastapi import APIRouter, Request, Response
 
 from lekto.adapters.inbound.rest.auth import DOCUMENTS_AREA, PROTECTED, CurrentUser, Via
 from lekto.adapters.inbound.rest.context import Context
-from lekto.adapters.inbound.rest.params import AllDocuments, InInbox, Listed
+from lekto.adapters.inbound.rest.params import AllDocuments, Inboxed, Listed
 from lekto.adapters.inbound.rest.problems import problem_responses
 from lekto.adapters.inbound.rest.schemas.bulk import BulkOperationOut, BulkRequest
 from lekto.core.domain.bulk import MAX_DOCUMENTS, MAX_IDS
@@ -27,7 +27,8 @@ router = APIRouter(
         "Does one action to the selected documents in the background; follow it at "
         f"`GET /documents/bulk/{{id}}`. The selection: `document_ids` (at most {MAX_IDS}), or "
         "every document the query parameters find, as `GET /documents` (at most "
-        f"{MAX_DOCUMENTS}, more: 422) or with `q` in the body as "
+        f"{MAX_DOCUMENTS}, more: 422; `inbox_tab` keeps what stands under one tab of the inbox) "
+        "or with `q` in the body as "
         f"`POST /documents/search` (the hits it reaches, at most {MAX_HITS}; 422 "
         "`bulk_search_too_wide` where its total is a lower bound, `total_at_least`); it is "
         "fixed now. "
@@ -53,8 +54,8 @@ async def start_bulk(
     via: Via,
     context: Context,
     filter: Listed,
+    in_inbox: Inboxed,
     all_users: AllDocuments = False,
-    in_inbox: InInbox = None,
 ) -> BulkOperationOut:
     q = body.q
     operation = await context.services.bulk.start(

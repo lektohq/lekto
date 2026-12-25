@@ -51,12 +51,7 @@ export const SHORTCUTS = {
 	listPrevious: { keys: one('k'), area: 'lists', label: m.keys_list_previous, repeats: true },
 	listOpen: { keys: one('enter'), area: 'lists', label: m.keys_list_open },
 	listOpenPage: { keys: one('shift+enter'), area: 'lists', label: m.keys_list_open_page },
-	listChoose: {
-		keys: one('x'),
-		area: 'lists',
-		page: 'documents',
-		label: m.keys_list_choose
-	},
+	listChoose: { keys: one('x'), area: 'lists', label: m.keys_list_choose },
 	filters: { keys: one('f'), area: 'lists', page: 'documents', label: m.keys_filters },
 	inboxTabs: {
 		keys: one('1', '2', '3', '4', '5', '6'),

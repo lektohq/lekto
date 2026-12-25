@@ -47,6 +47,14 @@ A red document whose step failed can also be run again: **Repeat failed step** o
 again** ([How a document is processed](processing.md#when-a-step-fails)). A page read poorly
 suggests **Read with VLM**.
 
+Many at once: **Select** beside the tabs, under **Review** and **Action needed**, lets you tap
+documents, with **Select the loaded ones** or **Select all … under “Review”** for all of them.
+**Process again …** in the bar then runs the step you choose and those after it, as in the list of
+documents ([Many documents at once](documents.md#many-documents-at-once)). It helps after a
+change, such as another language model or the first confirmed documents: where Lekto is sure this
+time, the document turns green and leaves **Review**. A red document whose failed step lies before
+the one you chose is skipped, and **Details** names it.
+
 What you confirm teaches Lekto: the classifier learns from confirmed documents, and the similar
 documents of later ones are confirmed ones ([How Lekto decides](deciding.md)).
 

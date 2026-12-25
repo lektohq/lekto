@@ -5,6 +5,10 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import userEvent from '@testing-library/user-event';
 import { goto } from '$app/navigation';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MAX_CHOSEN, MAX_DOCUMENTS } from '#lib/bulk.ts';
+import { POLL } from '#lib/bulk.svelte.ts';
+import { events } from '#lib/events.svelte.ts';
+import { formatNumber } from '#lib/i18n.ts';
 import { inbox } from '#lib/inbox.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -21,6 +25,9 @@ import {
 	noContent,
 	problem
 } from '#lib/testing/api.ts';
+import { takeFromMenu } from '#lib/testing/layers.ts';
+import { graphOf } from '#lib/testing/pipeline.ts';
+import { choose as chooseIn } from '#lib/testing/select.ts';
 import { uploads } from '#lib/upload.svelte.ts';
 import Page from './+page.svelte';
 import { fakeBack, fakeGoto, goTo, testPage } from '#lib/testing/page-state.svelte.ts';
@@ -653,5 +660,248 @@ describe('uploading in the inbox', () => {
 		} finally {
 			append.mockRestore();
 		}
+	});
+});
+
+describe('choosing documents of the inbox to process them again', () => {
+	const gas = { id: 'd1', title: 'Gas' };
+	// Gas stands in two groups, Strom in one; Lekto has more under the tab than it sent.
+	const REVIEW = [
+		inboxItem('review', gas, { group: 'contact' }),
+		inboxItem('review', { id: 'd2', title: 'Strom' }, { group: 'contact' }),
+		inboxItem('review', gas, { group: 'document_type' })
+	];
+	const operation = {
+		id: 'op-1',
+		kind: 'reprocess',
+		status: 'running',
+		total: 137,
+		done: 12,
+		changed: 12,
+		unchanged: 0,
+		skipped: [],
+		error: null,
+		created_at: '2026-10-29T12:00:00Z',
+		finished_at: null
+	};
+
+	function open(tab = 'review', { waiting = 137, more = true, items = REVIEW } = {}) {
+		const sent: { query: string; body: unknown }[] = [];
+		const summary = summaryOf({ review: waiting, intervene: 1 });
+		const api = fakeApi({
+			...masterData(),
+			'GET /api/v1/inbox': (_, url) => ({
+				items:
+					url.searchParams.get('tab') === 'intervene'
+						? [inboxItem('intervene', { id: 'd9', title: 'Wasser' })]
+						: url.searchParams.has('cursor')
+							? [inboxItem('review', { id: 'd3', title: 'Abfall' }, { group: 'document_type' })]
+							: items,
+				next_cursor: more ? 'c1' : null
+			}),
+			'GET /api/v1/inbox/summary': () => summary,
+			'GET /api/v1/users': () => USERS,
+			'GET /api/v1/spaces': () => SPACES,
+			'GET /api/v1/pipeline': () => ({
+				nodes: graphOf({ ocr: [], judge: ['ocr'] }),
+				vision: null
+			}),
+			'GET /api/v1/documents': () => ({ items: [], next_cursor: null }),
+			'POST /api/v1/documents/bulk': async (request, url) => {
+				sent.push({ query: url.search, body: await request.json() });
+				return operation;
+			},
+			'GET /api/v1/documents/bulk/op-1': () => ({
+				...operation,
+				status: 'done',
+				done: 137,
+				changed: 136,
+				skipped: [{ document_id: 'd2', reason: { code: 'being_processed', params: { id: 'd2' } } }]
+			})
+		});
+		vi.stubGlobal('fetch', api);
+		goTo(`/ui/inbox?tab=${tab}`);
+		inbox.summary = summary;
+		render(Page);
+		return sent;
+	}
+
+	const bar = (count: number) =>
+		screen.getByRole('region', { name: m.selection_selected({ count: formatNumber(count) }) });
+	const boxes = (title: string) =>
+		screen
+			.getAllByRole<HTMLInputElement>('checkbox', { name: m.bulk_select_document({ title }) })
+			.map((box) => box.checked);
+	const mode = () => screen.findByRole('button', { name: m.bulk_mode(), pressed: false });
+	const pick = (count: number, item: string) =>
+		takeFromMenu(within(bar(count)).getByRole('button', { name: m.bulk_mode() }), item);
+
+	/** "Neu verarbeiten …" of the bar, from the step `judge` on. */
+	async function reprocess(count: number, user = userEvent.setup()) {
+		await user.click(within(bar(count)).getByRole('button', { name: m.bulk_reprocess() }));
+		const dialog = await screen.findByRole('dialog');
+		await chooseIn(user, within(dialog).getByRole('combobox'), 'judge');
+		await user.click(within(dialog).getByRole('button', { name: m.reprocess_title() }));
+	}
+
+	afterEach(() => vi.useRealTimers());
+
+	it('is offered where a person decides, nowhere else', async () => {
+		for (const tab of ['review', 'intervene', 'new', 'processing', 'done', '']) {
+			open(tab);
+			await screen.findAllByRole('listitem');
+			expect(screen.queryAllByRole('button', { name: m.bulk_mode() })).toHaveLength(
+				['review', 'intervene'].includes(tab) ? 1 : 0
+			);
+			cleanup();
+		}
+	});
+
+	it('marks a document in each of its groups and counts it once', async () => {
+		const sent = open();
+		await userEvent.click(await mode());
+		expect(bar(0).textContent).toContain(m.bulk_tap_hint());
+		expect(
+			within(bar(0)).getByRole('button', { name: m.bulk_reprocess() }).hasAttribute('disabled')
+		).toBe(true);
+		await userEvent.click(screen.getAllByText('Gas')[1]);
+		expect(bar(1)).toBeTruthy();
+		expect(boxes('Gas')).toEqual([true, true]);
+		expect(boxes('Strom')).toEqual([false]);
+		await pick(1, m.bulk_select_loaded());
+		expect(bar(2)).toBeTruthy();
+		// Beside the label of the box a click chooses too.
+		await fireEvent.click(screen.getByText('Strom').closest('li')!);
+		expect(boxes('Strom')).toEqual([false]);
+		await reprocess(1);
+		await waitFor(() =>
+			expect(sent).toEqual([
+				{
+					query: '',
+					body: { document_ids: ['d1'], action: { kind: 'reprocess', from_node: 'judge' } }
+				}
+			])
+		);
+	});
+
+	it('takes every document under the tab, the hidden ones too, and names the skipped', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		const sent = open();
+		await userEvent.click(await mode());
+		await pick(0, m.bulk_select_tab({ count: '137', tab: m.inbox_review() }));
+		expect(bar(137).textContent).toContain(m.bulk_all_tab({ tab: m.inbox_review() }));
+		expect([...boxes('Gas'), ...boxes('Strom')]).toEqual([true, true, true]);
+		await reprocess(137, userEvent.setup({ advanceTimers: vi.advanceTimersByTime }));
+		await waitFor(() => expect(sent).toHaveLength(1));
+		const query = new URLSearchParams(sent[0].query);
+		expect([query.get('inbox_tab'), query.get('hidden')]).toEqual(['review', 'any']);
+		expect(sent[0].body).toEqual({
+			document_ids: null,
+			action: { kind: 'reprocess', from_node: 'judge' }
+		});
+		await waitFor(() =>
+			expect(bar(137).textContent).toContain(m.bulk_running({ done: '12', total: '137' }))
+		);
+		// Done: the mode stays with nothing chosen, and the bar keeps the way to the skipped.
+		await vi.advanceTimersByTimeAsync(POLL);
+		await waitFor(() => expect(bar(0).textContent).toContain(m.bulk_skipped({ count: '1' })));
+		await userEvent.click(within(bar(0)).getByRole('button', { name: m.bulk_details() }));
+		expect(await screen.findByRole('dialog', { name: m.bulk_details_title() })).toBeTruthy();
+	});
+
+	it('keeps the loaded ones when one is taken out of all', async () => {
+		open();
+		await userEvent.click(await mode());
+		await pick(0, m.bulk_select_tab({ count: '137', tab: m.inbox_review() }));
+		await userEvent.click(screen.getByText('Strom'));
+		expect(bar(1)).toBeTruthy();
+		expect([...boxes('Gas'), ...boxes('Strom')]).toEqual([true, true, false]);
+	});
+
+	it('offers all only beyond the loaded ones and up to what one action takes', async () => {
+		for (const [waiting, more, hint] of [
+			[2, false, m.bulk_tap_hint()],
+			[MAX_DOCUMENTS + 1, true, m.bulk_tab_limit({ max: formatNumber(MAX_DOCUMENTS) })]
+		] as const) {
+			open('review', { waiting, more });
+			await userEvent.click(await mode());
+			expect(bar(0).textContent).toContain(hint);
+			await fireEvent.keyDown(within(bar(0)).getByRole('button', { name: m.bulk_mode() }), {
+				key: 'Enter'
+			});
+			await screen.findByRole('menuitem', { name: m.bulk_select_loaded() });
+			const all = m.bulk_select_tab({ count: formatNumber(waiting), tab: m.inbox_review() });
+			expect(screen.queryByRole('menuitem', { name: all })).toBeNull();
+			cleanup();
+		}
+	});
+
+	it('offers all where more are loaded than one action takes by id', async () => {
+		const count = MAX_CHOSEN + 1;
+		const items = Array.from({ length: count }, (_, at) =>
+			inboxItem('review', { id: `n${at}`, title: `Nr. ${at}` }, { group: 'contact' })
+		);
+		const sent = open('review', { waiting: count, more: false, items });
+		await userEvent.click(await mode());
+		await pick(0, m.bulk_select_loaded());
+		const act = () => within(bar(count)).getByRole('button', { name: m.bulk_reprocess() });
+		expect(act().hasAttribute('disabled')).toBe(true);
+		expect(bar(count).textContent).toContain(
+			m.bulk_chosen_limit({ max: formatNumber(MAX_CHOSEN) })
+		);
+		await pick(count, m.bulk_select_tab({ count: formatNumber(count), tab: m.inbox_review() }));
+		expect(act().hasAttribute('disabled')).toBe(false);
+		await reprocess(count);
+		await waitFor(() => expect(sent).toHaveLength(1));
+		expect(sent[0].query).toContain('inbox_tab=review');
+	});
+
+	it('keeps the pages and the choice over a reconnect', async () => {
+		open();
+		await userEvent.click(await mode());
+		await userEvent.click(screen.getByRole('button', { name: m.load_more() }));
+		await userEvent.click(await screen.findByText('Abfall'));
+		await userEvent.click(screen.getByText('Strom'));
+		const lists = () =>
+			calls(fetch as ReturnType<typeof fakeApi>).filter((call) =>
+				call.startsWith('GET /api/v1/inbox?')
+			);
+		const asked = lists().length;
+		events.generation += 1;
+		await waitFor(() => expect(lists()).toHaveLength(asked + 2));
+		await settled();
+		expect(bar(2)).toBeTruthy();
+		expect([...boxes('Strom'), ...boxes('Abfall')]).toEqual([true, true]);
+	});
+
+	it('keeps what is chosen while an action runs, and lets go of what it took', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+		open();
+		await user.click(await mode());
+		await user.click(screen.getByText('Strom'));
+		await reprocess(1, user);
+		// The bar counts what the action took, not what is chosen meanwhile.
+		await waitFor(() =>
+			expect(bar(137).textContent).toContain(m.bulk_running({ done: '12', total: '137' }))
+		);
+		await fireEvent.click(screen.getAllByText('Gas')[0].closest('li')!);
+		await vi.advanceTimersByTimeAsync(POLL);
+		await waitFor(() => expect(bar(1)).toBeTruthy());
+		expect([...boxes('Gas'), ...boxes('Strom')]).toEqual([true, true, false]);
+	});
+
+	it('starts with X on a document and ends with the tab', async () => {
+		open();
+		await screen.findByText('Strom');
+		await fireEvent.keyDown(document.body, { key: 'j' });
+		await fireEvent.keyDown(document.activeElement!, { key: 'x' });
+		await waitFor(() => expect(boxes('Gas')).toEqual([true, true]));
+		goTo('/ui/inbox?tab=intervene');
+		await screen.findByText('Wasser');
+		await mode();
+		expect(screen.queryByRole('checkbox')).toBeNull();
+		await userEvent.click(await mode());
+		expect(bar(0)).toBeTruthy();
 	});
 });

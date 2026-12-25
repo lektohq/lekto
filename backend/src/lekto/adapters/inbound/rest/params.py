@@ -27,6 +27,7 @@ from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.filters import Without
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import ContactId, DocumentTypeId, FieldId, SpaceId, TagId, id_reference
+from lekto.core.domain.inbox import OPEN_TABS, InboxTab, InboxWanted
 from lekto.core.domain.lenses import MAX_FILTER_FACTS, MAX_FILTER_VALUES, HiddenFilter, LensSort
 from lekto.core.domain.master_data import TagScope
 from lekto.core.domain.periods import Period
@@ -299,6 +300,33 @@ InInbox = Annotated[
         )
     ),
 ]
+OpenInboxTab = StrEnum(  # type: ignore[misc]
+    "OpenInboxTab", {tab.name: tab.value for tab in OPEN_TABS}
+)
+OpenInboxTab.__doc__ = "The tabs of an inbox but `done`."
+
+
+def inbox_wanted(
+    in_inbox: InInbox = None,
+    inbox_tab: Annotated[
+        OpenInboxTab | None,
+        Query(
+            description=(
+                "Only the documents that stand under this tab of the caller's inbox, as "
+                "`GET /inbox` lists them; with `all_users` of every user's inbox. The inbox "
+                "lists the hidden ones too: take them with `hidden=any`. Not beside `in_inbox`."
+            )
+        ),
+    ] = None,
+) -> InboxWanted:
+    if inbox_tab is None:
+        return in_inbox
+    if in_inbox is not None:
+        raise _invalid("inbox_tab", "give in_inbox or inbox_tab, not both", inbox_tab)
+    return InboxTab(inbox_tab)
+
+
+Inboxed = Annotated[InboxWanted, Depends(inbox_wanted)]
 AllDocuments = Annotated[
     bool, Query(description="Every user's documents instead of the caller's reach (admins).")
 ]

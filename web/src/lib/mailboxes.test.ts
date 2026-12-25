@@ -144,6 +144,11 @@ describe('what a mailbox left out or could not do', () => {
 		);
 	});
 
+	it('says that it reads no further until a rule is switched on', () => {
+		const mailbox: Mailbox = { ...MAILBOX, status: { ...MAILBOX.status, held: true } };
+		expect(cautions(mailbox)).toEqual([{ key: 'held', text: m.mail_held() }]);
+	});
+
 	it('says why Lekto took the fallback away, first', () => {
 		const mailbox: Mailbox = {
 			...MAILBOX,

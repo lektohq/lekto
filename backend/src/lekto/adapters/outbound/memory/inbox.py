@@ -23,6 +23,7 @@ from lekto.core.domain.documents import Document
 from lekto.core.domain.identity import ViaToken
 from lekto.core.domain.ids import DocumentId, UserId
 from lekto.core.domain.inbox import (
+    OPEN_TABS,
     Confirmation,
     InboxGroup,
     InboxState,
@@ -197,13 +198,14 @@ class MemoryInboxRepository(InboxRepository):
 
     def open_for(self, criterion: InboxCriterion) -> set[DocumentId]:
         """The documents that stand open in the criterion's inbox (`domain.inbox.open_tab`),
-        for the document filter (`DocumentFilter.inbox`)."""
+        with a tab under it, for the document filter (`DocumentFilter.inbox`)."""
         marks = self._marks()
         viewer = criterion.viewer
+        tabs = OPEN_TABS if criterion.tab is None else (criterion.tab,)
         return {
             document.id
             for document in self._documents(None if criterion.everyone else viewer)
-            if open_tab(document, _at(marks.get((viewer, document.id)))) is not None
+            if open_tab(document, _at(marks.get((viewer, document.id)))) in tabs
         }
 
     def _documents(self, editor: UserId | None) -> list[Document]:
