@@ -280,6 +280,11 @@ function serve(page: ChannelPageCase, routes: Routes = {}) {
 type Api = ReturnType<typeof fakeApi>;
 
 const move = (page: ChannelPageCase, { id } = FIRST) => goTo(`${page.address}/${id}`, { id });
+/** How someone goes on from the page of the first channel before an answer is there. */
+const WAYS_ON: [string, (page: ChannelPageCase, unmount: () => void) => void][] = [
+	['left the page', (_, unmount) => unmount()],
+	['went on to another channel', (page) => move(page, OTHER)]
+];
 const heading = (name: string) => screen.findByRole('heading', { level: 1, name });
 const readsOf = (api: Api, start: string) =>
 	calls(api).filter((call) => call.startsWith(`GET ${start}`));
@@ -534,6 +539,29 @@ describe.each(PAGES)('the page of $name', (page) => {
 		expect(calls(api)).toContain(`DELETE ${page.api}/c1`);
 		expect(said).toHaveBeenCalledExactlyOnceWith(page.deleted());
 	});
+
+	it.each(WAYS_ON)(
+		'takes nobody back who %s while it was deleted from its head, and says that it is',
+		async (_, goOn) => {
+			const said = vi.spyOn(toast, 'success').mockImplementation(() => '');
+			const late = held();
+			const api = serve(page, {
+				...channelApi(page, OTHER),
+				[`DELETE ${page.api}/c1`]: late.route
+			});
+			const { unmount } = render(Page);
+			const user = userEvent.setup();
+			await user.click(await screen.findByRole('button', { name: page.deleteTitle(FIRST.name) }));
+			const ask = await screen.findByRole('alertdialog');
+			await user.click(within(ask).getByRole('button', { name: m.delete_title() }));
+			await waitFor(() => expect(late.asked).toBe(1));
+			goOn(page, unmount);
+			late.answer(noContent());
+			await settled(api);
+			expect(said).toHaveBeenCalledExactlyOnceWith(page.deleted());
+			expect(goto).not.toHaveBeenCalled();
+		}
+	);
 });
 
 describe.each(INTAKE)('the page of $name, which runs', (page) => {
@@ -677,4 +705,30 @@ describe.each(INTAKE)('the page of $name, which runs', (page) => {
 		// Not on the page of a channel that is gone.
 		expect(screen.queryByText(page.notFoundText())).toBeNull();
 	});
+
+	it.each(WAYS_ON)(
+		'takes nobody back who %s while its dialog deleted it, and says that it is',
+		async (_, goOn) => {
+			const said = vi.spyOn(toast, 'success').mockImplementation(() => '');
+			const late = held();
+			const api = serve(page, {
+				...channelApi(page, OTHER),
+				...page.dialog,
+				[`DELETE ${page.api}/c1`]: late.route
+			});
+			const { unmount } = render(Page);
+			const user = userEvent.setup();
+			await user.click(await screen.findByRole('button', { name: m.edit_do() }));
+			const dialog = await screen.findByRole('dialog');
+			await user.click(within(dialog).getByRole('button', { name: page.deleteTitle(FIRST.name) }));
+			const ask = await screen.findByRole('alertdialog');
+			await user.click(within(ask).getByRole('button', { name: m.delete_title() }));
+			await waitFor(() => expect(late.asked).toBe(1));
+			goOn(page, unmount);
+			late.answer(noContent());
+			await settled(api);
+			expect(said).toHaveBeenCalledExactlyOnceWith(page.deleted());
+			expect(goto).not.toHaveBeenCalled();
+		}
+	);
 });

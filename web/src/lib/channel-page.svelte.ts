@@ -16,6 +16,7 @@ import { reportError, describeLoad, type LoadFailure } from '#lib/errors.ts';
 import { events, type AdminEvent, type SystemEventType } from '#lib/events.svelte.ts';
 import { formatNumber } from '#lib/i18n.ts';
 import { latest } from '#lib/latest.ts';
+import { stillHere } from '#lib/still-here.ts';
 import { SummaryPager } from '#lib/summary-pager.svelte.ts';
 import { onChange } from '#lib/watch.svelte.ts';
 
@@ -128,6 +129,8 @@ export class ChannelPage<
 		}));
 	});
 	readonly #settings: ChannelPageSettings<Channel, Item, Summary, View>;
+	/** Whether the page has not been left. */
+	readonly #stands = stillHere()();
 
 	constructor(settings: ChannelPageSettings<Channel, Item, Summary, View>) {
 		super(settings);
@@ -242,14 +245,15 @@ export class ChannelPage<
 
 	/** Delete the channel and leave its page. */
 	async remove(): Promise<void> {
-		await this.#settings.remove(this.#settings.id());
-		await this.deleted();
+		const id = this.#settings.id();
+		await this.#settings.remove(id);
+		await this.deleted(id);
 	}
 
-	/** The channel is gone (deleted here, or from its dialog): back to the page of channels, not
-	 * to a page that cannot find it. */
-	async deleted(): Promise<void> {
+	/** The channel `id` is gone (deleted here, or from its dialog): back to the page of channels,
+	 * not to a page that cannot find it, but nobody who went on meanwhile. */
+	async deleted(id: string): Promise<void> {
 		toast.success(this.#settings.deleted());
-		await goto(this.#settings.back);
+		if (this.#stands() && id === this.#settings.id()) await goto(this.#settings.back);
 	}
 }
