@@ -2,7 +2,7 @@
 // keeps and removes, what it answers without the network, and what becomes of shared files. The
 // rules it follows are held beside their module (`lib/app-cache.test.ts`).
 //
-// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	CACHE_PREFIX,
