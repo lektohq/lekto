@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { shownTooltip, tooltipOf } from '#lib/testing/tooltip.ts';
 import ColorPicker from './ColorPicker.svelte';
@@ -83,17 +83,52 @@ describe('ColorPicker', () => {
 		expect(screen.queryByLabelText(m.color_own_hex())).toBeNull();
 		await user.click(screen.getByRole('button', { name: m.color_more() }));
 		const hex = screen.getByLabelText(m.color_own_hex()) as HTMLInputElement;
-		expect(hex.value).toBe('#b45309');
-		expect(
-			screen.getAllByRole('radio').every((radio) => radio.getAttribute('aria-checked') === 'false')
-		).toBe(true);
-		await user.clear(hex);
 		await user.type(hex, '#12AB3');
 		expect(hex.getAttribute('aria-invalid')).toBe('true');
 		await user.type(hex, 'f');
-		expect(hex.getAttribute('aria-invalid')).toBe('false');
+		expect(hex.getAttribute('aria-invalid')).not.toBe('true');
 		const picker = screen.getByLabelText(m.color_own_pick()) as HTMLInputElement;
 		expect(picker.value).toBe('#12ab3f');
+		expect(
+			screen.getAllByRole('radio').every((radio) => radio.getAttribute('aria-checked') === 'false')
+		).toBe(true);
+	});
+
+	it('keeps the colour chosen while "More colours" only shows what there is', async () => {
+		const user = userEvent.setup();
+		render(ColorPicker, { id: 'color', value: 'teal' });
+		await user.click(screen.getByRole('button', { name: m.color_more() }));
+		const hex = screen.getByLabelText(m.color_own_hex()) as HTMLInputElement;
+		const teal = screen.getByRole('radio', { name: m.color_teal() });
+		expect(teal.getAttribute('aria-checked')).toBe('true');
+		// Nothing typed yet is nothing wrong.
+		expect(hex.value).toBe('');
+		expect(hex.getAttribute('aria-invalid')).not.toBe('true');
+		await fireEvent.input(screen.getByLabelText(m.color_own_pick()), {
+			target: { value: '#336699' }
+		});
+		expect(teal.getAttribute('aria-checked')).toBe('false');
+		expect(hex.value).toBe('#336699');
+	});
+
+	it('says of an emptied code that one belongs there, until there is one or a swatch', async () => {
+		const user = userEvent.setup();
+		const onunreadable = vi.fn();
+		render(ColorPicker, { id: 'color', value: '#123456', onunreadable });
+		const hex = screen.getByLabelText(m.color_own_hex()) as HTMLInputElement;
+		await user.clear(hex);
+		expect(hex.getAttribute('aria-invalid')).toBe('true');
+		const said = document.getElementById(hex.getAttribute('aria-describedby') ?? '');
+		expect(said?.textContent).toBe(m.color_own_invalid({ example: '#b45309' }));
+		expect(onunreadable).toHaveBeenLastCalledWith(true);
+		await user.type(hex, '654321');
+		expect(hex.getAttribute('aria-invalid')).not.toBe('true');
+		expect(hex.getAttribute('aria-describedby')).toBeNull();
+		expect(onunreadable).toHaveBeenLastCalledWith(false);
+		await user.clear(hex);
+		expect(onunreadable).toHaveBeenLastCalledWith(true);
+		await user.click(screen.getByRole('radio', { name: m.color_none() }));
+		expect(onunreadable).toHaveBeenLastCalledWith(false);
 	});
 
 	it('opens with an own colour shown', () => {
@@ -111,7 +146,7 @@ describe('ColorPicker', () => {
 		expect(screen.getByRole('radio', { name: m.color_none() }).getAttribute('aria-checked')).toBe(
 			'false'
 		);
-		expect(hex.getAttribute('aria-invalid')).toBe('false');
+		expect(hex.getAttribute('aria-invalid')).not.toBe('true');
 		await fireEvent.input(hex, { target: { value: '12ab3' } });
 		expect(hex.getAttribute('aria-invalid')).toBe('true');
 	});

@@ -1,56 +1,55 @@
 <script lang="ts">
 	import Check from '@lucide/svelte/icons/check';
 	import { mergeProps } from 'bits-ui';
-	import { untrack } from 'svelte';
 	import TipGroup from '#lib/components/TipGroup.svelte';
 	import InfoHint from '#lib/components/InfoHint.svelte';
 	import TipOption from '#lib/components/TipOption.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
+	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { COLOR_LABELS } from '#lib/color-labels.ts';
 	import { hexOf, isHex, isPalette, PALETTE, type PaletteColor } from '#lib/colors.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	// A colour of the palette, an own one or none: twelve swatches, and behind "More colours" the
-	// browser's colour picker with a field for `#rrggbb`.
+	// browser's colour picker with a field for `#rrggbb`. Opening these changes nothing, only what
+	// is picked or typed there does. A text that is no colour leaves the one before: the field
+	// says so, and `onunreadable` tells the caller as long as the text stands there.
 	let {
 		value = $bindable(null),
-		id
+		id,
+		onunreadable
 	}: {
 		value?: string | null;
 		id: string;
+		onunreadable?: (unreadable: boolean) => void;
 	} = $props();
 
-	const FALLBACK = '#b45309';
+	/** Where the browser's picker starts, and what a colour in the field looks like. */
+	const EXAMPLE = '#b45309';
 
 	let more = $state(false);
-	let text = $state('');
-	// The own colour the field shows: it follows one chosen elsewhere (the dialog opening with
-	// one, the browser's picker), never what is being typed.
-	let shown = '';
-	const own = $derived(isHex(value));
-	const shownMore = $derived(more || own);
+	const own = $derived(isHex(value) ? value : null);
+	// What was typed into the field, and the colour with it: it stands there as typed until
+	// another colour is chosen elsewhere (a swatch, the browser's picker, the dialog's next item).
+	let typed = $state<{ text: string; value: string | null } | null>(null);
+	const text = $derived(typed && typed.value === value ? typed.text : null);
+	const unreadable = $derived(text !== null && hexOf(text) === null);
 
 	$effect(() => {
-		const current = value;
-		if (current && isHex(current) && current !== shown) {
-			shown = current;
-			untrack(() => (text = current));
-		}
+		onunreadable?.(unreadable);
+		return () => onunreadable?.(false);
 	});
 
-	function typed(next: string) {
-		text = next;
-		const hex = hexOf(next);
-		if (hex) {
-			value = hex;
-			shown = hex;
-		}
+	function type(next: string) {
+		value = hexOf(next) ?? value;
+		typed = { text: next, value };
 	}
 
-	function picked(next: string) {
+	function pick(next: string) {
 		value = next.toLowerCase();
+		typed = null;
 	}
 
 	// The swatches as a radio group: the arrows move the choice, Tab leaves the group. On a phone
@@ -60,6 +59,7 @@
 
 	function choose(color: PaletteColor | null) {
 		value = color;
+		typed = null;
 		more = false;
 	}
 
@@ -71,14 +71,6 @@
 		choose(next);
 		const radios = event.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]');
 		radios[CHOICES.indexOf(next)]?.focus();
-	}
-
-	function openMore() {
-		more = true;
-		if (!own) {
-			text = FALLBACK;
-			value = FALLBACK;
-		}
 	}
 </script>
 
@@ -129,30 +121,37 @@
 			{/each}
 		</TipGroup>
 	</div>
-	{#if shownMore}
+	{#if more || own}
 		<Card.Root size="sm" class="flex flex-wrap items-center gap-2">
 			<input
 				type="color"
-				value={own && value ? value : FALLBACK}
-				oninput={(event) => picked(event.currentTarget.value)}
+				value={own ?? EXAMPLE}
+				oninput={(event) => pick(event.currentTarget.value)}
 				aria-label={m.color_own_pick()}
 				class="h-11 w-11 cursor-pointer rounded-lg border bg-card p-0.5"
 			/>
 			<Input
 				id="{id}-hex"
-				value={text}
-				oninput={(event) => typed(event.currentTarget.value)}
+				value={text ?? own ?? ''}
+				oninput={(event) => type(event.currentTarget.value)}
+				placeholder={EXAMPLE}
 				maxlength={7}
 				spellcheck={false}
 				aria-label={m.color_own_hex()}
-				aria-invalid={text !== '' && hexOf(text) === null}
+				aria-invalid={unreadable || undefined}
+				aria-describedby={unreadable ? `${id}-hex-error` : undefined}
 				class="w-28 font-mono"
 			/>
 			<InfoHint text={m.color_own_hint()} about={m.color_own_hex()} />
+			{#if unreadable}
+				<Field.Error id="{id}-hex-error" class="basis-full">
+					{m.color_own_invalid({ example: EXAMPLE })}
+				</Field.Error>
+			{/if}
 		</Card.Root>
 	{:else}
 		<div>
-			<Button variant="ghost" size="sm" onclick={openMore}>
+			<Button variant="ghost" size="sm" onclick={() => (more = true)}>
 				{m.color_more()}
 			</Button>
 		</div>

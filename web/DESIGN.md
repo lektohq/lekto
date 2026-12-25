@@ -414,7 +414,9 @@ eye, named "„…“ ansehen".
   at ("Auch alle API-Tokens widerrufen", "Danach das nächste Dokument öffnen", reading again with
   the VLM) and for several values of one choice (the rights of a token, the events of a webhook,
   when a rule runs); a switch for a setting that stays.
-- **`ColorPicker`**: its own `radiogroup` of swatches. **`IconPicker`**: the Lucide picker.
+- **`ColorPicker`**: its own `radiogroup` of swatches. "Mehr Farben" only shows the browser's picker
+  and the field for `#rrggbb`; the colour changes with what is picked or typed there. **`IconPicker`**:
+  the Lucide picker.
 
 ### Chips
 

@@ -2845,6 +2845,7 @@
 	"color_more": "More colours",
 	"color_own_pick": "Choose an own colour",
 	"color_own_hex": "Own colour as hex value",
+	"color_own_invalid": "A hex value like {example} belongs here.",
 	"color_own_hint": "Stored as #rrggbb. The chip mixes it with the background and the text colour, so it stays readable in light and dark.",
 	"logo_title": "Logo",
 	"logo_none": "No logo: the contact shows its initials.",

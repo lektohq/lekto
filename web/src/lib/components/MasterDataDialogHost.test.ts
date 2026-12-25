@@ -670,6 +670,21 @@ describe('looks', () => {
 		expect([body.icon, body.color]).toEqual(['piggy-bank', 'teal']);
 	});
 
+	it('saves no tag while the code of its own colour is none', async () => {
+		const user = userEvent.setup();
+		render(WithDialogs);
+		masterDataDialogs.open('tags', { ...TAGS[1], color: '#123456' } as Item);
+		const hex = await screen.findByLabelText(m.color_own_hex());
+		await user.clear(hex);
+		await user.click(screen.getByRole('button', { name: m.save() }));
+		expect(await screen.findByText(m.form_invalid())).toBeTruthy();
+		await waitFor(() => expect(document.activeElement).toBe(hex));
+		expect(calls(fetchMock)).not.toContain('PATCH /api/v1/tags/t2');
+		await user.click(screen.getByRole('radio', { name: m.color_none() }));
+		await user.click(screen.getByRole('button', { name: m.save() }));
+		expect(await sentTo(fetchMock, 'PATCH /api/v1/tags/t2')).toMatchObject({ color: null });
+	});
+
 	it('gives a document type an icon and no colour', async () => {
 		render(WithDialogs);
 		masterDataDialogs.open('document-types', PAYSLIP);

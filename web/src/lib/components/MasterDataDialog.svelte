@@ -30,7 +30,7 @@
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
-	import { describeError } from '#lib/errors.ts';
+	import { describeError, FormIncomplete } from '#lib/errors.ts';
 	import { changesOf, type IdentifierRow, refusedRow, rowsOf } from '#lib/identifiers.ts';
 	import { latest } from '#lib/latest.ts';
 	import {
@@ -166,6 +166,8 @@
 	let closed = $state(false);
 	let icon = $state<string | null>(null);
 	let color = $state<string | null>(null);
+	/** What stands in the field of an own colour is none. */
+	let colorUnreadable = $state(false);
 	let keeping = $state<Keeping>('none');
 	let period = $state(newPeriod());
 	// The kind of a new tag, chosen here; what the item is, once that is known.
@@ -337,6 +339,7 @@
 	/** Save; a refused identifier opens its tab and its line, the shell shows the error too. */
 	async function submit() {
 		identifierErrors = {};
+		if (colorUnreadable) throw new FormIncomplete();
 		try {
 			await onsubmit({
 				name: name.trim(),
@@ -480,7 +483,11 @@
 				{@render iconField()}
 				<Field.Field>
 					<Field.Label id="{uid}-color-label">{m.master_color()}</Field.Label>
-					<ColorPicker id="{uid}-color" bind:value={color} />
+					<ColorPicker
+						id="{uid}-color"
+						bind:value={color}
+						onunreadable={(is) => (colorUnreadable = is)}
+					/>
 				</Field.Field>
 				<!-- Settings that stay, as switch rows; they take effect with "Speichern". -->
 				{#if !isGroup}

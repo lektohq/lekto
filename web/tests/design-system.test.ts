@@ -1951,7 +1951,6 @@ describe('the design system (web/DESIGN.md)', () => {
 		// at `DateInput` and `PeriodInput`). Not yet where the error stands at a row of a rule or is
 		// the form's own. This list may only shrink.
 		const NOT_YET = new Set([
-			'/src/lib/components/ColorPicker.svelte',
 			'/src/lib/components/SpaceDialog.svelte',
 			'/src/lib/components/WebhookForm.svelte',
 			'/src/lib/components/rules/ActionRow.svelte',
