@@ -342,4 +342,15 @@ describe('the space in the signals and the rules', () => {
 			]
 		]);
 	});
+
+	it('shortens a long answer of a webhook, and shows that it does', () => {
+		const step = { step: 0, type: 'ask_webhook', name: 'flow', status: 'answered' };
+		const output = { steps: [{ rule_id: 'r1', steps: [{ ...step, answer: 'x'.repeat(300) }] }] };
+		expect(texts(signalSummary(entry('apply_rules', output), lookup))).toEqual([
+			[
+				m.log_rules_steps({ rule: m.rule_unknown() }),
+				[m.log_step_answered({ name: 'flow', answer: `"${'x'.repeat(198)}…` })]
+			]
+		]);
+	});
 });

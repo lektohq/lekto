@@ -239,6 +239,14 @@ it.each([
 	expect(await allUsersSwitch(onPhone)).toBeTruthy();
 });
 
+it('shows the first character of the name of the account, an emoji as one', () => {
+	phone.override(false);
+	signIn('user', { username: '🧾john' });
+	render(AppShell, { children });
+	const account = screen.getByRole('button', { name: m.account_menu({ username: '🧾john' }) });
+	expect(account.textContent?.trim()).toBe('🧾');
+});
+
 it('says "Offline" while there is no connection', async () => {
 	signIn('user');
 	const connected = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);

@@ -4,6 +4,7 @@
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import X from '@lucide/svelte/icons/x';
 	import { toast } from 'svelte-sonner';
+	import { shortened } from '#lib/characters.ts';
 	import { fieldId } from '#lib/check-fields.ts';
 	import { documentHref } from '#lib/addresses.ts';
 	import { TEXT_HINT, type TextHint } from '#lib/viewer/text-hint.ts';
@@ -60,6 +61,9 @@
 	type Check = components['schemas']['FieldCheckOut'];
 	type TextHit = components['schemas']['TextHitOut'];
 	type SearchPlaces = components['schemas']['SearchPlacesOut'];
+
+	/** How much of a condition's text a mark takes as its label: one short line. */
+	const MAX_LABEL = 24;
 
 	const beam = $derived(entryState().beam ?? null);
 	const id = $derived(beam ? (beam.ids[beam.index] ?? null) : null);
@@ -280,11 +284,6 @@
 		if (!beam) ownMarks = null;
 	});
 
-	/** A condition's text as a mark's label: one short line. */
-	function shortened(value: string): string {
-		return value.length > 24 ? `${value.slice(0, 23)}…` : value;
-	}
-
 	/** The name of an open field; empty while that of a custom one is not known. */
 	function nameOf(field: string): string {
 		const custom = fieldId(field);
@@ -312,7 +311,7 @@
 				hit.occurrences.flatMap((occurrence, place) =>
 					marksAt(occurrence.locations, {
 						key: `hit-${index}-${place}`,
-						label: place === 0 ? shortened(hit.value) : '',
+						label: place === 0 ? shortened(hit.value, MAX_LABEL) : '',
 						pinned: index === 0 && place === 0
 					})
 				)

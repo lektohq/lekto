@@ -22,6 +22,7 @@
 	import { page } from '$app/state';
 	import { API_DOCS } from '#lib/base.ts';
 	import { closeBeam } from '#lib/beam.svelte.ts';
+	import { characters } from '#lib/characters.ts';
 	import OnDemand from '#lib/components/OnDemand.svelte';
 	import HeaderSearch from '#lib/components/HeaderSearch.svelte';
 	import Logo from '#lib/components/Logo.svelte';
@@ -330,7 +331,7 @@
 											class="relative grid size-10 shrink-0 place-items-center rounded-full bg-primary text-md font-semibold text-primary-foreground uppercase select-none hover:bg-primary/80 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-hidden"
 											aria-label={accountName}
 										>
-											{username.slice(0, 1)}
+											{characters(username)[0]}
 											{#if scope.allUsers}{@render allUsersMark()}{/if}
 										</button>
 									{/snippet}
