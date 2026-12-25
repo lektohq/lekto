@@ -132,8 +132,8 @@
 			type
 		);
 
-	/** Tags as their chips (colour, icon): every one but a closed tag (one chosen stays to take
-	 * off), and nothing moves; one without documents in the choice greyed (web/DESIGN.md,
+	/** Tags as their chips (colour, icon): every one but a closed tag (one chosen or left out stays
+	 * to take off), and nothing moves; one without documents in the choice greyed (web/DESIGN.md,
 	 * "Steady layout"). */
 	function chips(
 		list: readonly KindValue<Tag>[],

@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
 import FilterPanel from '#lib/components/FilterPanel.svelte';
 import { mostFirst, valuesByKind } from '#lib/filter-values.ts';
-import { NO_FILTERS } from '#lib/filters.ts';
+import { NO_FILTERS, type Filters } from '#lib/filters.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { lookupOf } from '#lib/testing/master-data.ts';
 
@@ -102,21 +102,24 @@ describe('valuesByKind', () => {
 		expect(values.years.every((year) => year.count === null)).toBe(true);
 	});
 
-	it('leaves out a closed tag unless chosen, and the spaces while there is one', () => {
-		expect(names(valuesByKind(lookup, facets, true, NO_FILTERS, undefined).tags)).not.toContain(
-			'Alt Muster'
-		);
-		const chosen = valuesByKind(lookup, facets, true, { ...NO_FILTERS, tags: ['t3'] }, undefined);
-		expect(names(chosen.tags)).toContain('Alt Muster');
-		expect(chosen.tagById.get('t3')?.name).toBe('Alt Muster');
-		expect(chosen.spaces).toEqual([]);
-		const two = lookupOf({
-			spaces: [
-				{ id: 's1', name: 'Haushalt' },
-				{ id: 's2', name: 'Büro' }
-			]
-		});
-		expect(names(valuesByKind(two, null, false, NO_FILTERS, undefined).spaces)).toEqual([
+	it('offers a closed tag only while it is chosen or left out, to take it off', () => {
+		const tags = (filters: Partial<Filters>) =>
+			names(valuesByKind(lookup, facets, true, { ...NO_FILTERS, ...filters }, undefined).tags);
+		expect(tags({})).not.toContain('Alt Muster');
+		expect(tags({ tags: ['t3'] })).toContain('Alt Muster');
+		expect(tags({ notTags: ['t3'] })).toContain('Alt Muster');
+	});
+
+	it('names every tag by its id, a closed one too', () => {
+		const { tagById } = valuesByKind(lookup, facets, true, NO_FILTERS, undefined);
+		expect(tagById.get('t3')?.name).toBe('Alt Muster');
+	});
+
+	it('names the spaces from two on', () => {
+		const spaces = (...known: { id: string; name: string }[]) =>
+			names(valuesByKind(lookupOf({ spaces: known }), null, false, NO_FILTERS, undefined).spaces);
+		expect(spaces({ id: 's1', name: 'Haushalt' })).toEqual([]);
+		expect(spaces({ id: 's1', name: 'Haushalt' }, { id: 's2', name: 'Büro' })).toEqual([
 			'Büro',
 			'Haushalt'
 		]);

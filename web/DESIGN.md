@@ -1611,7 +1611,8 @@ closed one counts as closed.
 - **Hidden:** in the chips of cards and rows (in its place stands its nearest ancestor that is
   neither hidden nor closed, as for a tag not shown on documents; nothing without one), in every
   choice to set a tag or a parent (`TagPicker` does not offer it; a search that finds only
-  closed tags says so in a line), in filters, facets and the lens editor.
+  closed tags says so in a line), in filters, facets and the lens editor. One the filters choose
+  or leave out stays in their dialog, to take it off.
 - **Document view:** the document's closed tags stand after its open ones, as `TagChip` with
   `closed`: the `muted` ground and text, a hairline in `border`, its icon kept, none of its
   colour; the tooltip names its path and "abgeschlossen". It can be removed, not added again.
