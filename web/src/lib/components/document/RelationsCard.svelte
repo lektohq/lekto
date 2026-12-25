@@ -290,7 +290,7 @@
 						variant="outline"
 						size="sm"
 						class="shrink-0"
-						disabled={busy}
+						{busy}
 						label={m.relations_accept({ title: item.document.title })}
 						hint={m.relations_accept_short()}
 						onclick={() => relate(item.document.id, m.relations_accepted())}
@@ -302,7 +302,7 @@
 					<IconButton
 						size="sm"
 						class="shrink-0"
-						disabled={busy}
+						{busy}
 						label={group.key === 'suggested'
 							? m.relations_reject({ title: item.document.title })
 							: m.relations_remove({ title: item.document.title })}

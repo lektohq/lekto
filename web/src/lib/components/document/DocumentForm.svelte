@@ -1205,17 +1205,12 @@
 		{:else}
 			<p class="text-sm text-muted-foreground">{m.edit_hint()}</p>
 			<div class="flex justify-end gap-2">
-				<Button
-					type="button"
-					variant="ghost"
-					disabled={!(dirty || blocked) || busy}
-					onclick={reset}
-				>
+				<Button type="button" variant="ghost" {busy} disabled={!(dirty || blocked)} onclick={reset}>
 					{m.edit_discard()}
 				</Button>
 				<ShortcutTip shortcut={SHORTCUTS.documentConfirm} label={m.edit_review()}>
 					{#snippet children(props)}
-						<Button {...props} type="submit" disabled={!dirty || busy || blocked}>
+						<Button {...props} type="submit" {busy} disabled={!dirty || blocked}>
 							{m.edit_review()}
 						</Button>
 					{/snippet}

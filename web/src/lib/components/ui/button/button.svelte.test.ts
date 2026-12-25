@@ -2,14 +2,18 @@ import { fireEvent, render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { createRawSnippet } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
+import {
+	attributesOf,
+	components,
+	elementsOf,
+	nodesOf,
+	offenders,
+	tagOf,
+	type Node
+} from '../../../../../tests/sources.ts';
 import Button, { buttonVariants, type ButtonSize } from './button.svelte';
 
 const children = createRawSnippet(() => ({ render: () => `<span>Speichern</span>` }));
-const sources = import.meta.glob<string>('/src/**/*.svelte', {
-	query: '?raw',
-	import: 'default',
-	eager: true
-});
 
 describe('a button while its action runs', () => {
 	it('is held and says so, but keeps the focus', async () => {
@@ -47,10 +51,35 @@ describe('a button while its action runs', () => {
 	});
 
 	it('is what every button of the app takes for it, never `disabled`', () => {
-		const still = Object.entries(sources)
-			.filter(([, source]) => /<Button\b[^>]*\bdisabled=\{busy\b/.test(source))
-			.map(([path]) => path);
-		expect(still).toEqual([]);
+		// `busy`, `busy !== null`, `run.busy`, alone or as one of several reasons (`empty || busy`).
+		const isBusy = (code: Node, source: string): boolean =>
+			code.operator === '||'
+				? [code.left, code.right].some((side) => isBusy(side as Node, source))
+				: /^(?:\w+\.)*busy\b/.test(source.slice(code.start as number, code.end as number));
+		const still = (source: string) => {
+			const hit = elementsOf(source, 'Button', 'IconButton').find((node) =>
+				attributesOf(node)
+					.filter(({ name }) => name === 'disabled')
+					.flatMap(({ value }) => nodesOf(value, ({ type }) => type === 'ExpressionTag'))
+					.some(({ expression }) => isBusy(expression as Node, source))
+			);
+			return hit ? tagOf(hit, source) : null;
+		};
+		for (const sample of [
+			'<Button disabled={busy}>x</Button>',
+			'<Button onclick={() => retry(job)} disabled={busy !== null}>x</Button>',
+			'<IconButton {label} disabled={!value || run.busy || over}>x</IconButton>'
+		]) {
+			expect(still(sample), sample).not.toBeNull();
+		}
+		for (const sample of [
+			'<Button {busy} disabled={!value || over} onclick={() => save(busy)}>x</Button>',
+			"<Button busy={busy === 'take'} disabled={acting && busy !== 'take'}>x</Button>",
+			'<!-- <Button disabled={busy}> --><Button disabled>x</Button>'
+		]) {
+			expect(still(sample), sample).toBeNull();
+		}
+		expect(offenders(still, { files: components })).toEqual([]);
 	});
 });
 
