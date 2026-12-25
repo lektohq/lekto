@@ -35,7 +35,7 @@
 	import DocumentsBulkBar from '#lib/components/DocumentsBulkBar.svelte';
 	import { countTypes, hitTypes, type TypeCount } from '#lib/components/BulkFieldDialog.svelte';
 	import PageEditor from '#lib/components/document/PageEditorOnDemand.svelte';
-	import { mergeBlocked, type Candidate, type Mergeable } from '#lib/merge.ts';
+	import { mergeBlocked, type Mergeable } from '#lib/merge.ts';
 	import { BulkRun, type BulkOperation, type BulkSelection } from '#lib/bulk.svelte.ts';
 	import { MAX_DOCUMENTS, MAX_HITS } from '#lib/bulk.ts';
 	import { phone } from '#lib/phone.svelte.ts';
@@ -596,8 +596,8 @@
 	}
 
 	// Merging the chosen documents (web/DESIGN.md, "Page stack"): "PDF bearbeiten" with the
-	// pages of all of them in the order they were chosen, the first the one edited. The page
-	// knows the chosen documents it has shown; one it has not is asked for when merging starts.
+	// pages of all of them in the order they were chosen, the first the one edited. The page keeps
+	// every document it has shown: one chosen on another page is known here.
 	const seen = new SvelteMap<string, Document>();
 	$effect(() => {
 		for (const item of list.items) seen.set(item.document.id, item.document);
@@ -626,26 +626,10 @@
 	let merging = $state<{ document: Mergeable; others: Mergeable[] } | null>(null);
 	let mergeOpen = $state(false);
 
-	async function startMerge() {
-		try {
-			const documents: Candidate[] = [];
-			for (const id of chosen) {
-				documents.push(
-					seen.get(id) ??
-						(await unwrap(api.GET('/api/v1/documents/{id}', { params: { path: { id } } })))
-				);
-			}
-			const blocked = mergeBlocked(documents, documents.length, false, session.user);
-			if (blocked) {
-				toast.error(blocked);
-				return;
-			}
-			const [first, ...others] = documents;
-			merging = { document: first, others };
-			mergeOpen = true;
-		} catch (error) {
-			toast.error(describeError(error));
-		}
+	function startMerge() {
+		const [document, ...others] = chosenDocuments;
+		merging = { document, others };
+		mergeOpen = true;
 	}
 
 	function merged() {

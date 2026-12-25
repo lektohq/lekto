@@ -227,6 +227,44 @@ describe("a rule's dry run", () => {
 		expect(screen.getByRole('button', { name: m.rule_group_unfold() })).toBeTruthy();
 	});
 
+	it('takes a document whose value it would replace only once one says so at it', async () => {
+		const page = preview(['a', 'b'], null);
+		page.items[1].conflicts = [
+			{ field: 'contact', kind: 'conflict', reason: 'has another contact', reasons: [] }
+		];
+		const { api, release } = heldPages([page], {
+			'POST /api/v1/rules/r1/apply': () => problem(500, { detail: 'boom' })
+		});
+		const user = userEvent.setup();
+		render(Page);
+		await release();
+		// Not chosen with the others, but by its own box, which names what it gives up.
+		await chosen('a');
+		expect(screen.getByText(m.selection_selected({ count: '1' }))).toBeTruthy();
+		expect(
+			screen.queryByRole('checkbox', { name: m.rule_select_document({ title: 'Auszug b' }) })
+		).toBeNull();
+		const accept = screen.getByRole('checkbox', { name: m.rule_accept_conflict() });
+		expect((accept as HTMLInputElement).checked).toBe(false);
+		// Nor does its row stand out like that of one chosen.
+		const look = (title: string) => screen.getByText(title).closest('li')!.className;
+		expect(look('Auszug b')).not.toBe(look('Auszug a'));
+		const sent = async () => {
+			const before = calls(api).length;
+			await user.click(screen.getByRole('button', { name: m.rule_apply_action() }));
+			await waitFor(() =>
+				expect(calls(api).slice(before)).toContain('POST /api/v1/rules/r1/apply')
+			);
+			await settled(api);
+			return sentTo(api, 'POST /api/v1/rules/r1/apply');
+		};
+		expect(await sent()).toMatchObject({ document_ids: ['a'], accept_conflicts: [] });
+		await user.click(accept);
+		expect(screen.getByText(m.selection_selected({ count: '2' }))).toBeTruthy();
+		expect(look('Auszug b')).toBe(look('Auszug a'));
+		expect(await sent()).toMatchObject({ document_ids: ['a', 'b'], accept_conflicts: ['b'] });
+	});
+
 	it('names each tag the rule adds', async () => {
 		const page = preview(['a'], null);
 		page.items[0].changes = ['Haushalt', 'Steuer'].map((tag) => ({

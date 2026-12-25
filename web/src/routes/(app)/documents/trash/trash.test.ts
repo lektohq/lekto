@@ -5,6 +5,7 @@ import { toast } from 'svelte-sonner';
 import { goto } from '$app/navigation';
 import type { components } from '#lib/api/schema.ts';
 import { POLL } from '#lib/bulk.svelte.ts';
+import { bulkDocuments } from '#lib/bulk.ts';
 import { LIST_PAUSE_MS } from '#lib/coalesce.ts';
 import { desktop } from '#lib/desktop.svelte.ts';
 import { events } from '#lib/events.svelte.ts';
@@ -286,6 +287,9 @@ describe('the trash', () => {
 		await userEvent.click(within(row).getAllByRole('cell')[2]);
 		expect(screen.queryByRole('checkbox')).toBeNull();
 		expect(screen.queryByRole('region', { name: /ausgewählt|selected/ })).toBeNull();
+		// Nor has it chosen the document for the mode one turns on afterwards.
+		await userEvent.click(screen.getByRole('button', { name: m.bulk_mode() }));
+		expect(screen.getByRole('region', { name: m.selection_selected({ count: '0' }) })).toBeTruthy();
 	});
 
 	it('says when it is empty, without the selection', async () => {
@@ -297,6 +301,7 @@ describe('the trash', () => {
 
 	it('restores a document from its row', async () => {
 		signIn('user', { id: OWNER });
+		const said = vi.spyOn(toast, 'success').mockReturnValue('');
 		const api = start([trashed('d1', 'Werbung')], {
 			'POST /api/v1/documents/d1/restore': () => documentOf({ id: 'd1' })
 		});
@@ -309,6 +314,11 @@ describe('the trash', () => {
 		expect(within(restore).getByText(m.trash_restore()).className).toContain('max-sm:sr-only');
 		await userEvent.click(restore);
 		await waitFor(() => expect(calls(api)).toContain('POST /api/v1/documents/d1/restore'));
+		await waitFor(() =>
+			expect(said).toHaveBeenCalledExactlyOnceWith(
+				m.trash_restored_one({ title: quoted('Werbung') })
+			)
+		);
 	});
 
 	it.each([
@@ -423,6 +433,50 @@ describe('the trash', () => {
 		await waitFor(() =>
 			expect(sent).toEqual([{ document_ids: ['d2'], action: { kind: 'purge' } }])
 		);
+	});
+
+	it('asks with their number before it deletes more than one for good', async () => {
+		signIn('admin', { id: 'admin-1' });
+		start([trashed('d1', 'Werbung'), trashed('d2', 'Prospekt')]);
+		const user = userEvent.setup();
+		await user.click(await screen.findByRole('button', { name: m.bulk_mode() }));
+		for (const title of ['Werbung', 'Prospekt'])
+			await user.click(screen.getByRole('checkbox', { name: m.bulk_select_document({ title }) }));
+		await user.click(screen.getByRole('button', { name: m.trash_purge() }));
+		const dialog = await screen.findByRole('alertdialog', { name: m.trash_purge_title() });
+		expect(dialog.textContent).toContain(m.trash_purge_many({ documents: bulkDocuments(2) }));
+	});
+
+	it('lets go of the chosen ones once the action ends, and leaves the mode with the last of them', async () => {
+		signIn('user', { id: OWNER });
+		let items = [trashed('d1', 'Werbung'), trashed('d2', 'Prospekt')];
+		start(items, {
+			'GET /api/v1/documents/trash': () => ({ items, next_cursor: null }),
+			'GET /api/v1/documents/trash/count': () => ({ total: items.length }),
+			'POST /api/v1/documents/bulk': () => operationOf({ kind: 'restore', total: 2 }),
+			'GET /api/v1/documents/bulk/op-1': () =>
+				operationOf({ kind: 'restore', status: 'done', total: 2 })
+		});
+		await userEvent.click(await screen.findByRole('button', { name: m.bulk_mode() }));
+		const box = (title: string) =>
+			screen.getByRole('checkbox', { name: m.bulk_select_document({ title }) }) as HTMLInputElement;
+		fakeTime(); // the next look at the action and the wait for a burst pass at once
+		const restoreBoth = async () => {
+			for (const title of ['Werbung', 'Prospekt'])
+				if (screen.queryByText(title)) await fireEvent.click(box(title));
+			await fireEvent.click(screen.getByRole('button', { name: m.trash_restore() }));
+			await elapse(POLL + LIST_PAUSE_MS);
+			await elapse(LIST_PAUSE_MS);
+		};
+		// "Werbung" stays: it is chosen no more.
+		items = items.slice(0, 1);
+		await restoreBoth();
+		expect(screen.queryByText('Prospekt')).toBeNull();
+		expect(box('Werbung').checked).toBe(false);
+		items = [];
+		await restoreBoth();
+		expect(screen.getByText(m.trash_empty())).toBeTruthy();
+		expect(screen.queryByRole('region', { name: /ausgewählt|selected/ })).toBeNull();
 	});
 
 	it('chooses the page or none from the menu of the bar, as the documents list does', async () => {

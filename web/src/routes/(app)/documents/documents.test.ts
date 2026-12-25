@@ -5,6 +5,7 @@ import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { POLL } from '#lib/bulk.svelte.ts';
+import { MAX_DOCUMENTS, MAX_HITS } from '#lib/bulk.ts';
 import { DUE_SOON_DAYS } from '#lib/card-fields.ts';
 import { rememberPageSize, rememberedPageSize } from '#lib/page-size.ts';
 import { signIn } from '#lib/testing/session.ts';
@@ -50,6 +51,7 @@ import {
 	masterData,
 	noContent,
 	problem,
+	sentTo,
 	type Routes
 } from '#lib/testing/api.ts';
 // The page loads it when it first opens; no test waits for that.
@@ -104,6 +106,20 @@ function archiveApi(routes: Routes = {}) {
 	});
 }
 
+/** What the editor of the pages is opened with: it stands in by what the page gives it. */
+const editor = vi.hoisted(() => ({
+	given: null as null | {
+		open: boolean;
+		document: { id: string };
+		mergeWith: { id: string }[];
+		onedited: () => void;
+	}
+}));
+vi.mock('#lib/components/document/PageEditorOnDemand.svelte', () => ({
+	default: (_at: unknown, props: typeof editor.given) => {
+		editor.given = props;
+	}
+}));
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 // The history entry (`page.state`): the words of a search stand there, never in the URL.
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
@@ -1858,6 +1874,143 @@ describe('the sums of a lens', () => {
 	it('offer for all hits no field of a type the filters leave out', async () => {
 		const offered = await offeredForAll('lens=l1&not_type=invoice', '15');
 		expect(offered.map((option) => option.value)).toStrictEqual(['f2']);
+	});
+});
+
+describe('what is done to the chosen documents', () => {
+	const bar = () => screen.getByRole('region', { name: /ausgewählt|selected/ });
+	/** How many the bar says are chosen. */
+	const counted = (count: number) =>
+		vi.waitFor(() =>
+			screen.getByRole('region', { name: m.selection_selected({ count: formatNumber(count) }) })
+		);
+	const chooser = () => within(bar()).getByRole('button', { name: m.bulk_mode() });
+	const more = () => within(bar()).getByRole('button', { name: m.bulk_more() });
+	const box = (title: string) =>
+		screen.findByRole('checkbox', { name: m.bulk_select_document({ title }) });
+
+	/** The page at `search` in the selection mode, `total` documents in all or found by `words`:
+	 * d1 and d2 on its first page, d3 and d4 on its second. */
+	async function selecting(search = '', { words = '', total = 120 } = {}) {
+		testPage.url = new URL(`http://lekto/ui/documents${search}`);
+		testPage.state = words ? { words, by: OWNER } : {};
+		const listed = (url: URL) =>
+			(url.searchParams.get('offset') === '50' ? ['d3', 'd4'] : ['d1', 'd2']).map((id) =>
+				listedOf({ id, title: id })
+			);
+		const api = archiveApi({
+			'GET /api/v1/documents': (_, url) => ({ items: listed(url), next_cursor: null }),
+			'GET /api/v1/documents/count': () => ({ total }),
+			'POST /api/v1/documents/search': (_, url) =>
+				searchPageOf(listed(url), { estimated_total: total }),
+			'GET /api/v1/documents/stream': () => ({ lanes: [], truncated: false }),
+			'POST /api/v1/documents/bulk': () => operationOf({ total })
+		});
+		vi.stubGlobal('fetch', api);
+		render(Page);
+		await userEvent.click(screen.getAllByRole('button', { name: m.bulk_mode() })[0]);
+		await box('d1');
+		await answered(api);
+		return api;
+	}
+
+	/** What confirming them asks the API for. */
+	async function confirmed(api: ReturnType<typeof archiveApi>) {
+		await takeFromMenu(more(), m.bulk_confirm());
+		const asked = () => calls(api).filter((call) => call.startsWith('POST /api/v1/documents/bulk'));
+		await vi.waitFor(() => expect(asked()).toHaveLength(1));
+		const { action, ...chosen } = await sentTo(api, 'POST /api/v1/documents/bulk');
+		expect(action).toEqual({ kind: 'confirm' });
+		return { query: asked()[0].split('?')[1] ?? '', ...chosen };
+	}
+
+	it.each([
+		['the list', '', '', { query: '' }],
+		['the filters', '?tag=t1', '', { query: 'tag_id=t1' }],
+		['a link', '?ids=9b653410,ab12cd34', '', { query: 'ids=9b653410&ids=ab12cd34' }],
+		['the words of a search', '', 'Strom', { query: '', q: 'Strom' }],
+		['the words and the filters', '?tag=t1', 'Strom', { query: 'tag_id=t1', q: 'Strom' }]
+	])(
+		'is for every hit of %s once all are chosen, and no other',
+		async (_of, search, words, hit) => {
+			const api = await selecting(search, { words });
+			await takeFromMenu(chooser(), m.bulk_select_all({ count: '120' }));
+			await counted(120);
+			expect(await confirmed(api)).toEqual({ document_ids: null, ...hit });
+		}
+	);
+
+	it('is for those of all users while an admin includes them', async () => {
+		signIn('admin', { id: OWNER });
+		onTestFinished(() => scope.set(false));
+		scope.set(true);
+		const api = await selecting();
+		await takeFromMenu(chooser(), m.bulk_select_all({ count: '120' }));
+		await counted(120);
+		expect(await confirmed(api)).toEqual({ document_ids: null, query: 'all_users=true' });
+	});
+
+	it('leaves out the one taken from every hit, and what the page does not show', async () => {
+		const api = await selecting('?tag=t1');
+		await takeFromMenu(chooser(), m.bulk_select_all({ count: '120' }));
+		await userEvent.click(await box('d2'));
+		await counted(1);
+		expect(await confirmed(api)).toEqual({ document_ids: ['d1'], query: '' });
+	});
+
+	it('is for what was chosen on each page', async () => {
+		const api = await selecting();
+		await takeFromMenu(chooser(), m.bulk_select_page());
+		await counted(2);
+		goTo('/ui/documents?page=2');
+		await box('d3');
+		await counted(2);
+		await takeFromMenu(chooser(), m.bulk_select_page());
+		await counted(4);
+		expect(await confirmed(api)).toEqual({ document_ids: ['d1', 'd2', 'd3', 'd4'], query: '' });
+	});
+
+	it('is for no more documents than one action takes, which the bar says', async () => {
+		await selecting('', { total: MAX_DOCUMENTS + 1 });
+		await userEvent.click(await box('d1'));
+		expect(bar().textContent).toContain(m.bulk_limit({ max: formatNumber(MAX_DOCUMENTS) }));
+		await openMenu(chooser());
+		await screen.findByRole('menuitem', { name: m.bulk_select_page() });
+		const count = formatNumber(MAX_DOCUMENTS + 1);
+		expect(screen.queryByRole('menuitem', { name: m.bulk_select_all({ count }) })).toBeNull();
+	});
+
+	it('is for as many hits as a search reaches, which the bar says', async () => {
+		await selecting('', { words: 'Strom', total: MAX_HITS + 500 });
+		const count = formatNumber(MAX_HITS);
+		await takeFromMenu(chooser(), m.bulk_select_all({ count }));
+		await counted(MAX_HITS);
+		expect(bar().textContent).toContain(m.bulk_all_hits_capped({ count }));
+	});
+
+	it('is offered in the list, not in the stream, whose cards choose nothing', async () => {
+		await selecting();
+		await userEvent.click(await box('d1'));
+		goTo('/ui/documents?layout=stream');
+		await vi.waitFor(() => expect(screen.queryByRole('checkbox')).toBeNull());
+		expect(screen.queryByRole('region', { name: /ausgewählt|selected/ })).toBeNull();
+	});
+
+	it('opens the editor of the pages with them in the order chosen, and lets go once merged', async () => {
+		const api = await selecting();
+		await userEvent.click(await box('d2'));
+		goTo('/ui/documents?page=2');
+		await userEvent.click(await box('d3'));
+		await counted(2);
+		await takeFromMenu(more(), m.bulk_merge());
+		await vi.waitFor(() => expect(editor.given?.open).toBe(true));
+		expect(editor.given?.document.id).toBe('d2');
+		expect(editor.given?.mergeWith.map(({ id }) => id)).toEqual(['d3']);
+		const lists = () => calls(api).filter((call) => /^GET \/api\/v1\/documents\?/.test(call));
+		const before = lists().length;
+		editor.given?.onedited();
+		await counted(0);
+		await vi.waitFor(() => expect(lists().length).toBeGreaterThan(before));
 	});
 });
 
