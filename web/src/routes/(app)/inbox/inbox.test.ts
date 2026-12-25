@@ -1,6 +1,4 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { goto } from '$app/navigation';
@@ -229,31 +227,15 @@ describe('inbox tabs', () => {
 			'6'
 		]);
 		expect(links[0].getAttribute('aria-current')).toBe('page');
-		// The counts of the summary; none for an empty tab.
-		expect(links[0].textContent).toContain('3');
-		expect(links[5].textContent).toContain('4');
-		expect(links[3].textContent?.trim()).toBe(m.inbox_intervene());
-	});
-
-	it('stand in docs/use/inbox.md in the order of their keys', async () => {
-		start([]);
-		await screen.findByText(m.inbox_empty());
-		const labels = [
-			m.inbox_all,
-			m.inbox_new,
-			m.inbox_review,
-			m.inbox_intervene,
-			m.inbox_processing,
-			m.inbox_done
-		];
-		const shown = tabs()
-			.getAllByRole('link')
-			.map((link) => labels.find((label) => link.textContent?.trim().startsWith(label())))
-			.map((label) => label?.({}, { locale: 'en' }));
-		const page = readFileSync(resolve(process.cwd(), '../docs/use/inbox.md'), 'utf8');
-		const table = page.split('\n## Tabs\n')[1].split('\n## ')[0];
-		const named = [...table.matchAll(/^\| \*\*(.+?)\*\* \|/gm)].map(([, name]) => name);
-		expect(named, 'docs/use/inbox.md, "Tabs"').toEqual(shown);
+		// Each with its count in the summary; an empty tab has none.
+		expect(links.map((link) => link.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+			`${m.inbox_all()} 3`,
+			`${m.inbox_new()} 2`,
+			`${m.inbox_review()} 1`,
+			m.inbox_intervene(),
+			m.inbox_processing(),
+			`${m.inbox_done()} 4`
+		]);
 	});
 
 	it('shows the tab of the URL', async () => {

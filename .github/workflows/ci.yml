@@ -98,6 +98,9 @@ jobs:
           read='^web/(src/routes/|src/lib/(folder-fields\.ts|mail-traits\.ts|period-cases\.json|preset-settings\.json|rules/(model\.ts|check-cases\.json)|tag-scopes\.json|template-key-cases\.json|templates/(liquid|values)\.ts)$|package\.json$|messages/en\.json$|api-history/)|^examples/|^docs/|^docs-site/_redirects$|^docker/|^deploy/|^Dockerfile$|^\.devcontainer/|(^|/)README\.md$|^\.github/scripts/image_tags\.py$'
           backend_tests="$code|^migration/|$read"
           web="^web/|^\.github/(workflows/ci\.yml$|actions/pnpm/)"
+          # The pages a test of the web UI compares with it, held to this pattern and the job
+          # `guards` by web/tests/ci-files.test.ts.
+          web_docs='^docs/use/(inbox|keyboard)\.md$'
           # The Playwright specs drive the real API and worker.
           e2e="$web|^backend/src/"
           # The Compose examples, the commands of the documentation (test_service_images), the
@@ -141,7 +144,7 @@ jobs:
           if only_prose; then
             if [ "$EVENT" != push ]; then
               echo "guards=true" >> "$GITHUB_OUTPUT"
-              matches '^web/|^docs/use/keyboard\.md$' && echo "guards_web=true" >> "$GITHUB_OUTPUT"
+              matches "^web/|$web_docs" && echo "guards_web=true" >> "$GITHUB_OUTPUT"
               matches "$docs" && echo "docs=true" >> "$GITHUB_OUTPUT"
             fi
             exit 0
@@ -157,8 +160,7 @@ jobs:
             else
               echo "guards=true" >> "$GITHUB_OUTPUT"
             fi
-            # The page of the keyboard shortcuts: a test of the web UI compares it with the keys.
-            matches "$web|^docs/use/keyboard\.md$" && echo "web=true" >> "$GITHUB_OUTPUT"
+            matches "$web|$web_docs" && echo "web=true" >> "$GITHUB_OUTPUT"
             matches "$e2e" && echo "e2e=true" >> "$GITHUB_OUTPUT"
             matches "$migration" && echo "migration=true" >> "$GITHUB_OUTPUT"
             matches "$release" && echo "release=true" >> "$GITHUB_OUTPUT"
@@ -375,8 +377,9 @@ jobs:
   # languages of the web UI, the types its texts name and its palette (test_web_texts), the
   # outbound adapters' README (test_outbound_adapters), the MCP page (test_guards). The tags of the
   # images its commands run (test_service_images). The web UI's, when a Markdown file below web/ or
-  # the page of the keyboard shortcuts changed: Prettier over its Markdown files, the rules of
-  # DESIGN.md and COMPONENTS.md (design-system.test.ts) and the page's keys (shortcuts-docs.test.ts).
+  # a page its tests read changed: Prettier over its Markdown files, the rules of DESIGN.md and
+  # COMPONENTS.md (design-system.test.ts), the keys and the tabs of the inbox as the pages name
+  # them (shortcuts-docs.test.ts, inbox-docs.test.ts).
   guards:
     needs: changes
     if: needs.changes.outputs.guards == 'true'
@@ -404,7 +407,7 @@ jobs:
       - if: needs.changes.outputs.guards_web == 'true'
         run: |
           pnpm exec prettier --check '**/*.md'
-          pnpm exec vitest run tests/design-system.test.ts src/lib/shortcuts-docs.test.ts
+          pnpm exec vitest run tests/design-system.test.ts src/lib/inbox-docs.test.ts src/lib/shortcuts-docs.test.ts
         working-directory: web
 
   # The web UI, in four parts side by side: lint and format; types, the generated API client

@@ -27,8 +27,14 @@
 	import { describeError, reportError } from '#lib/errors.ts';
 	import { events } from '#lib/events.svelte.ts';
 	import { listRefresh } from '#lib/list-events.ts';
-	import { inbox, type InboxSummary } from '#lib/inbox.svelte.ts';
-	import { inboxTabHref, inboxTabOf, type InboxItem, type InboxTab } from '#lib/inbox-view.ts';
+	import { inbox } from '#lib/inbox.svelte.ts';
+	import {
+		inboxTabHref,
+		inboxTabOf,
+		TAB_BAR,
+		type InboxItem,
+		type InboxTab
+	} from '#lib/inbox-view.ts';
 	import { readDrop } from '#lib/intake.ts';
 	import { shortcutWay } from '#lib/key-shortcut.ts';
 	import { listKeys } from '#lib/list-keys.ts';
@@ -202,15 +208,6 @@
 		void changed();
 	}
 
-	const TABS: { tab: InboxTab | null; label: () => string; count: (s: InboxSummary) => number }[] =
-		[
-			{ tab: null, label: m.inbox_all, count: (summary) => summary.open },
-			{ tab: 'new', label: m.inbox_new, count: (summary) => summary.new },
-			{ tab: 'review', label: m.inbox_review, count: (summary) => summary.review },
-			{ tab: 'intervene', label: m.inbox_intervene, count: (summary) => summary.intervene },
-			{ tab: 'processing', label: m.inbox_processing, count: (summary) => summary.processing },
-			{ tab: 'done', label: m.inbox_done, count: (summary) => summary.done }
-		];
 	// J, K, Shift+Enter and M through the list (`lib/list-keys.ts`): M for a new one, as its
 	// button; 1 to 6 to the tabs.
 	let listElement = $state<HTMLElement | null>(null);
@@ -227,7 +224,7 @@
 		const at = shortcutWay(event, SHORTCUTS.inboxTabs);
 		if (at >= 0) {
 			event.preventDefault();
-			void goto(inboxTabHref(TABS[at].tab));
+			void goto(inboxTabHref(TAB_BAR[at].tab));
 			return;
 		}
 		void listKey(event);
@@ -271,7 +268,7 @@
 	<div class="flex flex-wrap items-center justify-between gap-3">
 		<TabBar
 			label={m.inbox_tabs_label()}
-			tabs={TABS.map((entry, index) => ({
+			tabs={TAB_BAR.map((entry, index) => ({
 				key: entry.tab ?? '',
 				href: inboxTabHref(entry.tab),
 				label: entry.label(),
