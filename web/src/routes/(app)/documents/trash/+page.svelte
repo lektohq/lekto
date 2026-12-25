@@ -35,6 +35,7 @@
 	import { describeError, reportError } from '#lib/errors.ts';
 	import { events } from '#lib/events.svelte.ts';
 	import { formatDate, formatMoment, formatNumber, quoted } from '#lib/i18n.ts';
+	import { latest } from '#lib/latest.ts';
 	import { PageLookup } from '#lib/lookup.svelte.ts';
 	import { spaceLabel } from '#lib/masterdata.svelte.ts';
 	import { PagedList } from '#lib/paging.svelte.ts';
@@ -110,16 +111,18 @@
 			: undefined
 	);
 
+	const beginCount = latest();
 	async function count() {
+		const current = beginCount();
 		try {
 			const counted = await unwrap(
 				api.GET('/api/v1/documents/trash/count', {
 					params: { query: { all_users: scope.query } }
 				})
 			);
-			total = counted.total;
+			if (current()) total = counted.total;
 		} catch (error) {
-			reportError(error);
+			if (current()) reportError(error);
 		}
 	}
 

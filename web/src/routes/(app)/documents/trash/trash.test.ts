@@ -9,13 +9,14 @@ import { events } from '#lib/events.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import { reasonText, type Reason } from '#lib/reasons.ts';
+import { scope } from '#lib/scope.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi, json, masterData, problem } from '#lib/testing/api.ts';
+import { calls, fakeApi, held, json, masterData, problem } from '#lib/testing/api.ts';
 import { documentOf, OWNER } from '#lib/testing/documents.ts';
 import { FakeEventSource, streamEvents } from '#lib/testing/events.ts';
 import { left, takeFromMenu } from '#lib/testing/layers.ts';
 import { signIn } from '#lib/testing/session.ts';
-import { elapse, fakeTime } from '#lib/testing/time.ts';
+import { elapse, fakeTime, settled } from '#lib/testing/time.ts';
 import { formatMoment, quoted } from '#lib/i18n.ts';
 import { usageLabel } from '#lib/components/UsageCount.svelte';
 import { DOUBLE_MS } from '#lib/view-or-open.ts';
@@ -424,6 +425,21 @@ describe('the trash', () => {
 		expect(screen.queryByRole('alert')).toBeNull();
 		const lists = calls(api).filter((call) => /^GET \/api\/v1\/documents\/trash(\?|$)/.test(call));
 		expect(lists.map((call) => call.includes('cursor=c1'))).toEqual([false, true, true]);
+	});
+
+	it('counts for the reach of now, also where the count of the one before comes last', async () => {
+		signIn('admin', { id: 'admin-1' });
+		onTestFinished(() => scope.set(false));
+		const count = held();
+		start([trashed('d1', 'Werbung')], { 'GET /api/v1/documents/trash/count': count.route });
+		await screen.findByText('Werbung');
+		scope.set(true);
+		await waitFor(() => expect(count.asked).toBe(2));
+		count.answer({ total: 77 }, 1);
+		await screen.findByText(usageLabel(77), { exact: false });
+		count.answer({ total: 5 });
+		await settled();
+		expect(screen.getByText(usageLabel(77), { exact: false })).toBeTruthy();
 	});
 
 	it('reads anew after a reconnect of the event stream, and keeps the choice', async () => {
