@@ -280,6 +280,42 @@ describe('TagsPanel', () => {
 		]);
 	});
 
+	it('says that a search finds no tag', async () => {
+		render(TagsPanel, { query: 'Niemand' });
+		expect(await screen.findByText(m.assignment_none_found())).toBeTruthy();
+	});
+
+	it('finds a tag below a collapsed one, with nothing to collapse while it searches', async () => {
+		const { rerender } = render(TagsPanel);
+		await fireEvent.click(
+			await screen.findByRole('button', { name: m.tree_collapse({ name: 'Insurance' }) })
+		);
+		await rerender({ query: 'health' });
+		expect(screen.getByText('Health')).toBeTruthy();
+		for (const name of [m.tree_collapse, m.tree_expand]) {
+			expect(screen.queryByRole('button', { name: name({ name: 'Insurance' }) })).toBeNull();
+		}
+	});
+
+	it('names at a type group the types of the groups below it, and says where none is', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				...masterData({
+					'document-types': [documentTypeOf({ id: 'd1', name: 'Invoice', group_ids: ['y2'] })]
+				}),
+				'GET /api/v1/tags': () => [
+					tag('y1', ['Bills'], null, 'document_type'),
+					tag('y2', ['Bills', 'Utility'], 'y1', 'document_type')
+				]
+			})
+		);
+		render(TagsPanel);
+		const row = (await screen.findByText('Bills')).closest('li')!;
+		expect(within(row).getByText('Invoice')).toBeTruthy();
+		expect(within(section(m.master_topics())).getByText(m.master_none())).toBeTruthy();
+	});
+
 	it('adds a tag of a section’s kind and opens a tag to edit', async () => {
 		render(TagsPanel);
 		await screen.findByText('Insurer');

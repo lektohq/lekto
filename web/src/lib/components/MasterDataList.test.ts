@@ -363,3 +363,60 @@ describe('an item deleted in its dialog', () => {
 		}
 	);
 });
+
+describe('what a link to a list asks for', () => {
+	const topics = () =>
+		serve({
+			tags: [
+				tag('p1', ['Arbeit'], null, 'topic'),
+				tag('p2', ['Arbeit', 'Reisen'], 'p1', 'topic'),
+				tag('g1', ['Insurer'], null, 'contact')
+			],
+			contacts: [
+				contact('c1', 'Nord', { topic_ids: ['p2'], group_ids: ['g1'] }),
+				contact('c2', 'Sparkasse')
+			]
+		});
+
+	it.each([
+		['a group', 'group=g1'],
+		['a topic or one below it', 'topic=p1']
+	])('lists only the contacts of %s', async (_, filter) => {
+		topics();
+		testPage.url = new URL(`http://lekto/ui/admin/master-data?tab=contacts&${filter}`);
+		render(MasterDataList, { kind: 'contacts' });
+		expect(await screen.findByText('Nord')).toBeTruthy();
+		expect(screen.queryByText('Sparkasse')).toBeNull();
+	});
+
+	it('keeps the filter that names a tag while it takes the other out of the URL', async () => {
+		topics();
+		testPage.url = new URL('http://lekto/ui/admin/master-data?tab=contacts&group=g1&topic=gone');
+		render(MasterDataList, { kind: 'contacts' });
+		await waitFor(() =>
+			expect(vi.mocked(goto)).toHaveBeenCalledWith('?tab=contacts&group=g1', {
+				replace: true,
+				reset: false
+			})
+		);
+	});
+
+	it('opens the document type it names', async () => {
+		serve({ 'document-types': [documentTypeOf({ id: 't1', name: 'Rechnung' })] });
+		testPage.url = new URL('http://lekto/ui/admin/master-data?tab=document-types&type=t1');
+		render(MasterDataList, { kind: 'document-types' });
+		await screen.findByText('Rechnung');
+		expect(masterDataDialogs.request).toMatchObject({ kind: 'document-types', item: 't1' });
+	});
+
+	it('tells an empty list apart from one a search left nothing of', async () => {
+		const { unmount, rerender } = render(MasterDataList, { kind: 'contacts' });
+		await screen.findByText('Stadtwerke');
+		await rerender({ query: 'Niemand' });
+		expect(screen.getByText(m.assignment_none_found())).toBeTruthy();
+		unmount();
+		serve({ contacts: [] });
+		render(MasterDataList, { kind: 'contacts' });
+		expect(await screen.findByText(m.master_none())).toBeTruthy();
+	});
+});
