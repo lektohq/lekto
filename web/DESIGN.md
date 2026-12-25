@@ -275,7 +275,7 @@ Chips and badges are pills; a pill is never a button that starts an action.
 | `sm`            | 32 px  | Rows and cards (desktop)                                                                               |
 | `sm-phone-icon` | 32 px  | `sm` whose word is for a screen reader on a phone (`max-sm:sr-only`): there its icon alone, 44 px wide |
 | `lg`            | 48 px  | The sign-in page only                                                                                  |
-| `stack`         | 56 px  | Its icon over its word: the actions of a phone's selection bar of four (the pages of "PDF bearbeiten") |
+| `stack`         | 56 px  | Its icon over its word: the actions of a phone's selection bar of five (the pages of "PDF bearbeiten") |
 | `inline`        | text   | A button beside a value, outside running text; at least 24 px high, 44 px each way on a phone          |
 | `text`          | text   | A button that reads as a word in a line of running text (`p`)                                          |
 
@@ -479,7 +479,8 @@ chosen a line there says how to choose, move and cut. The description under the 
   a grid with one tab stop (the boxes, `grid-keys.ts`, as the icon picker): the arrows, Home and
   End move the focus, Space chooses, Ctrl + arrow moves the page, Enter cuts after it. A mouse
   moves a page by dragging it (the chosen ones together where it is chosen); a finger rests on
-  it first (400 ms), then drags; resting without moving chooses it.
+  it first (400 ms), then drags; resting without moving chooses it. Held near the top or the
+  bottom of the stack (64 px), the pages scroll on, so that one reaches every place in one go.
 - **Page cut** (`PageCut`): the gap between two tiles is a toggle "Nach Seite n trennen"
   (`aria-pressed`), 24 px wide, 44 px on a phone. Set, a line in `primary` with the scissors on a
   `primary` circle; unset, the scissors faint (`muted-foreground` at half strength). A page being
@@ -487,10 +488,14 @@ chosen a line there says how to choose, move and cut. The description under the 
   Enter on a page; the footer says how.
 - **Choosing** uses `SelectionBar` (`inDialog`), always there on a desktop, as the documents
   list's: "Auswählen" (`SelectionChooser`: "Alle Seiten auswählen", "Keine
-  auswählen"), "n Seiten gewählt" ("Keine Seite gewählt"), then the tools "Links", "Rechts",
-  "Löschen", "Abtrennen" (`outline`, `sm`, each with its icon, disabled while none is chosen), on
-  one line; nothing comes or goes as the choice changes. On the phone "Auswählen" follows the
-  count and the tools share the width (`stack`: icon over word).
+  auswählen"), "n Seiten gewählt" ("Keine Seite gewählt"), then the tools "Nach links drehen",
+  "Nach rechts drehen" (an `IconButton` each), "Verschieben", "Löschen", "Abtrennen" (`outline`,
+  `sm`, each with its icon, disabled while none is chosen), on one line; nothing comes or goes as
+  the choice changes. "Verschieben" is a menu: "Nach vorn" and "Nach hinten" by one place
+  (disabled at the front, at the end), "An eine Stelle …" a `FormDialog` (`sm`) with a `Select`
+  "Neuer Platz": "Am Anfang", "Nach Seite n". Whatever is dragged has such a way without
+  dragging. On the phone "Auswählen" follows the count and the tools share the width (`stack`:
+  icon over word, the first two "Links" and "Rechts"), each as much as its word asks.
 - **The parts**, the second step: a `Card` (`row`) per part whose head is the button that shows it
   in the Beam, as a card of a list is: its first pages as a small stack, "Teil n" and below it its
   pages (muted), the eye at its end in a round `bg-panel` mark, and a `Segmented` (`sm`) "Neue

@@ -4,10 +4,12 @@ import {
 	History,
 	addPages,
 	markOf,
+	moveBy,
 	moveTo,
 	partRanges,
 	partsOf,
 	partsRequest,
+	placesFor,
 	remove,
 	requestPlaces,
 	sourcesOn,
@@ -70,6 +72,24 @@ describe('page-edit', () => {
 		expect(order(off)).toEqual([1, 3, 5, 6, 2, 4]);
 		expect(cuts(off)).toEqual([4]);
 		expect(order(splitOff(six(), keys(1, 2, 3, 4, 5, 6)))).toEqual([1, 2, 3, 4, 5, 6]);
+	});
+
+	it('moves pages one place, together, and says where they can go no further', () => {
+		expect(order(moveBy(six(), keys(3), -1)!)).toEqual([1, 3, 2, 4, 5, 6]);
+		expect(order(moveBy(six(), keys(3), 1)!)).toEqual([1, 2, 4, 3, 5, 6]);
+		expect(order(moveBy(six(), keys(2, 4), 1)!)).toEqual([1, 3, 5, 2, 4, 6]);
+		expect(moveBy(six(), keys(1, 3), -1)).toBeNull();
+		expect(moveBy(six(), keys(6), 1)).toBeNull();
+		expect(moveBy(six(), keys(), 1)).toBeNull();
+	});
+
+	it('names every place pages can go to, by the page they come after', () => {
+		const places = placesFor(six(), keys(2, 3));
+		expect(places.map(({ after }) => after)).toEqual([null, 1, 4, 5, 6]);
+		const [start, , fourth, , end] = places;
+		expect(order(moveTo(six(), keys(2, 3), start.at))).toEqual([2, 3, 1, 4, 5, 6]);
+		expect(order(moveTo(six(), keys(2, 3), fourth.at))).toEqual([1, 4, 2, 3, 5, 6]);
+		expect(order(moveTo(six(), keys(2, 3), end.at))).toEqual([1, 4, 5, 6, 2, 3]);
 	});
 
 	it('adds the pages of a file after a page or at the end', () => {

@@ -12,6 +12,7 @@
 	import Segmented from '#lib/components/Segmented.svelte';
 	import type { Mark, Place } from '#lib/document-view.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { scrollerOf } from '#lib/scroller.ts';
 	import { cn } from '#lib/utils.ts';
 	import { zoomGestures } from '#lib/viewer/gestures.ts';
 	import {
@@ -204,18 +205,8 @@
 		if (!container) return;
 		const behavior = smooth ? scrollBehavior() : 'auto';
 		const dialog = container.closest('[role="dialog"]');
-		if (!dialog) {
-			window.scrollBy({ top, behavior });
-			return;
-		}
-		for (let node = container.parentElement; node; node = node.parentElement) {
-			const scrolls = ['auto', 'scroll'].includes(getComputedStyle(node).overflowY);
-			if (scrolls && node.scrollHeight > node.clientHeight + 1) {
-				node.scrollBy({ top, behavior });
-				return;
-			}
-			if (node === dialog) return;
-		}
+		if (dialog) scrollerOf(container, dialog)?.scrollBy({ top, behavior });
+		else window.scrollBy({ top, behavior });
 	}
 
 	function choose(next: Layout) {

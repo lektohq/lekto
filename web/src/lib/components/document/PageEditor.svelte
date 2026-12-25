@@ -1,5 +1,6 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-document.md`.
+	import ArrowLeftRight from '@lucide/svelte/icons/arrow-left-right';
 	import ScanEye from '@lucide/svelte/icons/scan-eye';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import FileOutput from '@lucide/svelte/icons/file-output';
@@ -22,6 +23,7 @@
 	import EditorShell from '#lib/components/EditorShell.svelte';
 	import ChangeDialog from '#lib/components/ChangeDialog.svelte';
 	import DetailList, { type DetailRow } from '#lib/components/DetailList.svelte';
+	import FormDialog from '#lib/components/FormDialog.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import PageCut from '#lib/components/pages/PageCut.svelte';
 	import PageImage from '#lib/components/pages/PageImage.svelte';
@@ -42,14 +44,17 @@
 	import { quoted, formatNumber } from '#lib/i18n.ts';
 	import { latest } from '#lib/latest.ts';
 	import type { Candidate, Mergeable } from '#lib/merge.ts';
+	import { scrollBehavior } from '#lib/motion.ts';
 	import {
 		History,
 		addPages,
 		markOf,
+		moveBy,
 		moveTo,
 		partRanges,
 		partsOf,
 		partsRequest,
+		placesFor,
 		remove,
 		requestPlaces,
 		sourcesOn,
@@ -67,6 +72,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.ts';
 	import { phone } from '#lib/phone.svelte.ts';
+	import { scrollerOf } from '#lib/scroller.ts';
 	import { stillHere } from '#lib/still-here.ts';
 	import { unsaved } from '#lib/unsaved.svelte.ts';
 
@@ -75,14 +81,14 @@
 
 	// "PDF bearbeiten" (web/DESIGN.md, "Page tile", "Page cut", "Page stack"; `POST
 	// /documents/{id}/edit`): first the stack of the document's pages, to choose, turn, remove,
-	// reorder (dragging, or Ctrl + arrow), cut into parts and add the pages of a file from the
-	// device or of another document to; then the parts, each replacing the document or becoming a
-	// new one. With other documents' pages it merges them ("2 Dokumente zusammenführen"): each
-	// page carries its document's letter, and one part (there must be one) becomes the next
-	// version of the document chosen as "Neue Fassung von". "Übernehmen" first says what becomes
-	// of each part, which pages go and what goes to the trash, in the dialog a document's form
-	// asks with before saving (`ChangeDialog`); nothing is stored before it is agreed to. Every
-	// result waits in the inbox.
+	// reorder (dragging, "Verschieben", or Ctrl + arrow), cut into parts and add the pages of a
+	// file from the device or of another document to; then the parts, each replacing the document
+	// or becoming a new one. With other documents' pages it merges them ("2 Dokumente
+	// zusammenführen"): each page carries its document's letter, and one part (there must be one)
+	// becomes the next version of the document chosen as "Neue Fassung von". "Übernehmen" first
+	// says what becomes of each part, which pages go and what goes to the trash, in the dialog a
+	// document's form asks with before saving (`ChangeDialog`); nothing is stored before it is
+	// agreed to. Every result waits in the inbox.
 	let {
 		open = $bindable(false),
 		document,
@@ -118,6 +124,9 @@
 	/** The file of each document its pages on the stack are of: the API refuses to take them from
 	 * another it has by now. */
 	let originals: Record<string, string> = {};
+	/** Asking for the place the chosen pages go to, and that place. */
+	let placing = $state(false);
+	let destination = $state('0');
 	/** The summary "Übernehmen" asks with. */
 	let confirming = $state(false);
 	/** The edit is on its way: the work on the stack is no longer only here. */
@@ -278,6 +287,34 @@
 		if (!keep) chosen = new Set();
 	}
 
+	/** Turning the chosen pages: by its icon, on a phone with a word below. */
+	const TURNS = [
+		{ by: -90, icon: RotateCcw, label: m.page_edit_turn_left, short: m.page_edit_left_short },
+		{ by: 90, icon: RotateCw, label: m.page_edit_turn_right, short: m.page_edit_right_short }
+	] as const;
+
+	// --- moving the chosen pages without dragging: by one place, or to one of them -------------
+
+	const toFront = $derived(moveBy(stack, chosen, -1));
+	const toEnd = $derived(moveBy(stack, chosen, 1));
+	const places = $derived(
+		placesFor(stack, chosen).map(({ at, after }) => ({
+			value: String(at),
+			label:
+				after === null ? m.page_edit_move_start() : m.page_edit_move_after({ page: String(after) })
+		}))
+	);
+
+	/** The stack with the chosen pages moved, the first of them in view. */
+	async function moved(next: Stack | null) {
+		if (!next) return;
+		change(next);
+		await tick();
+		boxes()
+			[stack.findIndex((page) => chosen.has(page.key))]?.closest('[data-page-tile]')
+			?.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() });
+	}
+
 	// --- the keyboard: one tab stop, the arrows move it, Ctrl + arrow moves the page ---------
 
 	function boxes(): HTMLInputElement[] {
@@ -317,6 +354,7 @@
 
 	const drag = new PageDrag({
 		tiles: () => [...(grid?.querySelectorAll('[data-page-tile]') ?? [])],
+		scroller: () => grid && scrollerOf(grid),
 		with: (key) => (chosen.has(key) ? chosen : new Set([key])),
 		move: (keys, at) => {
 			const before = stack.slice(0, at).filter((page) => !keys.has(page.key)).length;
@@ -524,26 +562,51 @@
 {#snippet pageActions()}
 	{@const size = phone.current ? 'stack' : 'sm'}
 	{@const none = chosen.size === 0}
-	<Button
-		type="button"
-		variant="outline"
-		{size}
-		disabled={none}
-		onclick={() => act((s, k) => turn(s, k, -90))}
-	>
-		<RotateCcw aria-hidden="true" />
-		{m.page_edit_left_short()}
-	</Button>
-	<Button
-		type="button"
-		variant="outline"
-		{size}
-		disabled={none}
-		onclick={() => act((s, k) => turn(s, k, 90))}
-	>
-		<RotateCw aria-hidden="true" />
-		{m.page_edit_right_short()}
-	</Button>
+	{#each TURNS as { by, icon: Icon, label, short } (by)}
+		{@const props = {
+			variant: 'outline',
+			disabled: none,
+			onclick: () => act((s, k) => turn(s, k, by))
+		} as const}
+		{#if phone.current}
+			<Button type="button" {...props} {size} aria-label={label()}>
+				<Icon aria-hidden="true" />
+				{short()}
+			</Button>
+		{:else}
+			<IconButton {...props} size="sm" label={label()}>
+				<Icon aria-hidden="true" />
+			</IconButton>
+		{/if}
+	{/each}
+	<DropdownMenu.Root>
+		<DropdownMenu.Trigger disabled={none}>
+			{#snippet child({ props })}
+				<Button {...props} type="button" variant="outline" {size}>
+					<ArrowLeftRight aria-hidden="true" />
+					{m.page_edit_move()}
+					{#if !phone.current}<ChevronDown aria-hidden="true" />{/if}
+				</Button>
+			{/snippet}
+		</DropdownMenu.Trigger>
+		<DropdownMenu.Content align="start">
+			<DropdownMenu.Item disabled={!toFront} onSelect={() => moved(toFront)}>
+				{m.page_edit_move_front()}
+			</DropdownMenu.Item>
+			<DropdownMenu.Item disabled={!toEnd} onSelect={() => moved(toEnd)}>
+				{m.page_edit_move_back()}
+			</DropdownMenu.Item>
+			<DropdownMenu.Item
+				disabled={chosen.size === stack.length}
+				onSelect={() => {
+					destination = places[0].value;
+					placing = true;
+				}}
+			>
+				{m.page_edit_move_to()}
+			</DropdownMenu.Item>
+		</DropdownMenu.Content>
+	</DropdownMenu.Root>
 	<Button type="button" variant="outline" {size} disabled={none} onclick={() => act(remove, false)}>
 		<Trash2 aria-hidden="true" />
 		{m.page_edit_remove()}
@@ -569,7 +632,14 @@
 		lead={phone.current ? undefined : chooser}
 		trail={phone.current ? chooser : undefined}
 	>
-		{#snippet actions()}{@render pageActions()}{/snippet}
+		{#snippet actions()}
+			{#if phone.current}
+				<!-- Each as wide as its word asks; what does not fit on the narrowest goes below. -->
+				<div class="flex flex-wrap gap-1.5 *:grow">{@render pageActions()}</div>
+			{:else}
+				{@render pageActions()}
+			{/if}
+		{/snippet}
 	</SelectionBar>
 {/snippet}
 
@@ -880,3 +950,18 @@ where the original is lost. -->
 </ChangeDialog>
 
 <DocumentChoice bind:open={picking} there={documents.map((item) => item.id)} onpick={addDocument} />
+
+<FormDialog
+	bind:open={placing}
+	size="sm"
+	title={chosen.size === 1
+		? m.page_edit_move_title_one()
+		: m.page_edit_move_title({ count: formatNumber(chosen.size) })}
+	submitLabel={m.page_edit_move()}
+	action={() => moved(moveTo(stack, chosen, Number(destination)))}
+>
+	<Field.Field>
+		<Field.Label for="page-place">{m.page_edit_move_where()}</Field.Label>
+		<Select id="page-place" bind:value={destination} options={places} />
+	</Field.Field>
+</FormDialog>

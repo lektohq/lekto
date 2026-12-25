@@ -8,6 +8,7 @@ import { fakeApi, held, problem } from '#lib/testing/api.ts';
 import PageEditor from './PageEditor.svelte';
 import { documentOf, filesOf, versionOf } from '#lib/testing/documents.ts';
 import { left, takeFromMenu } from '#lib/testing/layers.ts';
+import { optionsOf } from '#lib/testing/select.ts';
 import { settled } from '#lib/testing/time.ts';
 import { toast } from 'svelte-sonner';
 
@@ -80,7 +81,7 @@ describe('PageEditor', () => {
 		const onedited = open();
 		await user.click(page(3));
 		const bar = screen.getByRole('region', { name: m.page_edit_chosen_one() });
-		await user.click(within(bar).getByRole('button', { name: m.page_edit_left_short() }));
+		await user.click(within(bar).getByRole('button', { name: m.page_edit_turn_left() }));
 		await user.click(screen.getByRole('button', { name: m.page_cut_after({ page: '1' }) }));
 		expect(
 			screen.getByText(
@@ -175,7 +176,7 @@ describe('PageEditor', () => {
 		open();
 		await user.click(page(3));
 		const bar = screen.getByRole('region', { name: m.page_edit_chosen_one() });
-		await user.click(within(bar).getByRole('button', { name: m.page_edit_right_short() }));
+		await user.click(within(bar).getByRole('button', { name: m.page_edit_turn_right() }));
 		await user.click(screen.getByRole('button', { name: m.page_cut_after({ page: '1' }) }));
 		await user.click(
 			screen.getByRole('button', {
@@ -324,6 +325,34 @@ describe('PageEditor', () => {
 		await settled(fetchMock);
 		expect(screen.getAllByRole('checkbox')).toHaveLength(3);
 		expect(success).not.toHaveBeenCalled();
+	});
+
+	it('moves the chosen pages without dragging: by one place, or to any', async () => {
+		const user = userEvent.setup();
+		open();
+		const images = () =>
+			screen
+				.getAllByRole('checkbox')
+				.map((box) => box.closest('label')?.querySelector('img')?.getAttribute('src')?.at(-1));
+		const move = () => screen.getByRole('button', { name: m.page_edit_move() });
+		expect(move()).toHaveProperty('disabled', true);
+		await user.click(page(3));
+		await takeFromMenu(move(), m.page_edit_move_front());
+		expect(images()).toEqual(['1', '3', '2']);
+		// Still chosen, for the next step.
+		await takeFromMenu(move(), m.page_edit_move_back());
+		expect(images()).toEqual(['1', '2', '3']);
+		await takeFromMenu(move(), m.page_edit_move_to());
+		const ask = await screen.findByRole('dialog', { name: m.page_edit_move_title_one() });
+		const place = within(ask).getByLabelText(m.page_edit_move_where());
+		expect((await optionsOf(place)).map(({ label }) => label)).toEqual([
+			m.page_edit_move_start(),
+			m.page_edit_move_after({ page: '1' }),
+			m.page_edit_move_after({ page: '2' })
+		]);
+		await user.click(within(ask).getByRole('button', { name: m.page_edit_move() }));
+		await left('dialog', m.page_edit_move_title_one());
+		expect(images()).toEqual(['3', '1', '2']);
 	});
 
 	it('asks before Escape loses the work on the pages, while there is something to undo', async () => {

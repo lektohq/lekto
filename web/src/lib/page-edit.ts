@@ -119,6 +119,27 @@ export function moveTo(stack: Stack, keys: ReadonlySet<string>, index: number, c
 	return [...rest.slice(0, at), ...moved, ...rest.slice(at)];
 }
 
+/** The pages of `keys`, together, one place to the front (-1) or to the end (1); null where they
+ * stand there already. */
+export function moveBy(stack: Stack, keys: ReadonlySet<string>, by: -1 | 1): StackPage[] | null {
+	const rest = stack.filter((page) => !keys.has(page.key));
+	if (rest.length === stack.length) return null;
+	const chosen = stack.flatMap((page, index) => (keys.has(page.key) ? [index] : []));
+	const place = by < 0 ? chosen[0] : chosen[chosen.length - 1];
+	const at = stack.slice(0, place).filter((page) => !keys.has(page.key)).length + by;
+	return at < 0 || at > rest.length ? null : moveTo(stack, keys, at);
+}
+
+/** The places the pages of `keys` can go to: after how many of the others (0: at the front), and
+ * after which page as the stack stands (from 1; null at the front). */
+export function placesFor(
+	stack: Stack,
+	keys: ReadonlySet<string>
+): { at: number; after: number | null }[] {
+	const others = stack.flatMap((page, index) => (keys.has(page.key) ? [] : [index + 1]));
+	return [{ at: 0, after: null }, ...others.map((after, index) => ({ at: index + 1, after }))];
+}
+
 /** The pages of `keys` as a part of their own at the end ("Als neues Dokument"). */
 export function splitOff(stack: Stack, keys: ReadonlySet<string>): StackPage[] {
 	const rest = stack.filter((page) => !keys.has(page.key));
