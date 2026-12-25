@@ -147,7 +147,8 @@ change, become empty, or had their value from a person (an admin counts all docu
 those they may read); **Switch** then replaces them all. Switched
 back to **Read** or **By hand**, the values stay. **Recompute all** (for who maintains the fields)
 computes the field anew on every document of its types; Lekto does this itself whenever something a
-template reads changes. Deleting a template field deletes its values, and says how many.
+template reads changes. Deleting a template field deletes its values, and says in how many
+documents: all of them, not only those you may read.
 
 The tab lists the fields in their order. Each row starts with the icon of its data type, in that
 type's colour, and shows what belongs in the field. Beside it stand the document types it applies

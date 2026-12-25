@@ -211,6 +211,7 @@ ENDPOINTS: dict[str, str | Excluded] = {
     "PATCH /fields/{id}": MASTER_DATA,
     "GET /fields/{id}/values": MANAGING,
     "GET /fields/{id}/computed": MANAGING,
+    "GET /fields/{id}/documents/count": MASTER_DATA,
     "DELETE /fields/{id}": MASTER_DATA,
     "POST /fields/{id}/recompute": MASTER_DATA,
     "POST /fields/{id}/switch-preview": MASTER_DATA,

@@ -6,9 +6,15 @@ from collections.abc import Awaitable
 import pytest
 
 from lekto.core.domain.documents import DocumentChanges
-from lekto.core.domain.errors import ConflictError, PermissionDeniedError, ValidationError
+from lekto.core.domain.errors import (
+    ConflictError,
+    NotFoundError,
+    PermissionDeniedError,
+    ValidationError,
+)
 from lekto.core.domain.fields import FieldType
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource
+from lekto.core.domain.ids import FieldId, new_id
 from lekto.core.domain.master_data import Assignment, TagScope
 from lekto.core.domain.presets import PresetKind
 from lekto.core.domain.reasons import ReasonCode, because
@@ -23,6 +29,7 @@ from lekto.core.domain.rights import (
     Upkeep,
 )
 from lekto.core.domain.users import Role, User
+from lekto.core.ports.repository import DocumentFilter
 from lekto.core.services.profiles import ProfileChanges, ProfileService
 from tests.contracts.images import image
 from tests.unit.services.support import World
@@ -165,6 +172,28 @@ async def test_a_type_changes_its_fields_only_for_who_maintains_the_fields(world
     assert (await data.get_field(me, gross.id)).is_required_for(payslip.id)
 
 
+async def test_who_maintains_the_fields_hears_how_many_documents_have_a_value(
+    world: World,
+) -> None:
+    """All of them, not only those within their reach: the number of values that go with a
+    template field they delete. It opens no other number of every user's documents."""
+    admin, clerk = await _maintainer(world, TokenRight.MANAGE_FIELDS)
+    owner = await world.user("owner")
+    note = await world.master_data.create_field(Actor(admin.id), "Note", FieldType.TEXT)
+    for number in range(2):
+        document = await world.arrive(owner, f"%PDF-1.7 {number}".encode(), filename="x.pdf")
+        changes = DocumentChanges(fields={note.id: str(number)})
+        await world.documents.change_metadata(Actor(owner.id), document.id, changes)
+    me = Actor(clerk.id)
+    with_value = DocumentFilter(field=note.id)
+    assert await world.documents.count(me, with_value) == 0
+    assert await world.master_data.documents_with_value(me, note.id) == 2
+    with pytest.raises(PermissionDeniedError):
+        await world.documents.count(me, with_value, all_users=True)
+    with pytest.raises(NotFoundError):
+        await world.master_data.documents_with_value(me, FieldId(new_id()))
+
+
 async def test_what_maintaining_covers_needs_its_right_also_when_creating(world: World) -> None:
     admin = await world.user("admin", role=Role.ADMIN)
     creator = await world.user("creator")
@@ -268,6 +297,7 @@ async def test_a_right_reaches_its_own_kind_of_master_data_alone(
         (contacts, False, data.change_contact(me, contact.id, name="Nord Ltd")),
         (types, False, data.change_document_type(me, kind.id, name="Bill")),
         (fields, False, data.assign_fields(me, kind.id, {field.id: True})),
+        (fields, False, data.documents_with_value(me, field.id)),
         (
             contacts,
             False,

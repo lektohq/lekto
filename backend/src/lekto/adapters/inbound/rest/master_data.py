@@ -26,6 +26,7 @@ from lekto.adapters.inbound.rest.paths import PREFIX
 from lekto.adapters.inbound.rest.presets import EXPORT, export
 from lekto.adapters.inbound.rest.problems import problem_responses
 from lekto.adapters.inbound.rest.schemas.common import NoFields
+from lekto.adapters.inbound.rest.schemas.documents import DocumentCountOut
 from lekto.adapters.inbound.rest.schemas.master_data import (
     ContactCreate,
     ContactOut,
@@ -727,6 +728,26 @@ async def create_field(body: FieldCreate, user: CurrentUser, context: Context) -
 )
 async def get_field(id: UUID, user: CurrentUser, context: Context) -> FieldOut:
     return FieldOut.of(await context.services.master_data.get_field(user, FieldId(id)))
+
+
+@fields.get(
+    "/{id}/documents/count",
+    openapi_extra=right(TokenRight.DOCUMENTS_COUNT),
+    summary="How many documents have a value for a field",
+    description=(
+        needs(TokenRight.MANAGE_FIELDS)
+        + " Every document with a value for it, also those outside the caller's reach, and only "
+        "their number: how many values go with a field computed from a template when it is "
+        "deleted. Documents in the trash are left out."
+    ),
+    response_model=DocumentCountOut,
+    responses=problem_responses(401, 403, 404, 422),
+)
+async def count_documents_with_value(
+    id: UUID, user: CurrentUser, context: Context
+) -> DocumentCountOut:
+    total = await context.services.master_data.documents_with_value(user, FieldId(id))
+    return DocumentCountOut(total=total)
 
 
 @fields.get(

@@ -107,6 +107,7 @@ def test_only_numbers_of_no_document_need_the_counting_right() -> None:
     assert counting == {
         ("GET", "/documents/count"),
         ("GET", "/documents/trash/count"),
+        ("GET", "/fields/{id}/documents/count"),
         ("GET", "/inbox/summary"),
     }
 

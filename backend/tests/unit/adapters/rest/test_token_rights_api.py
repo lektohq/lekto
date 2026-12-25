@@ -162,6 +162,23 @@ async def test_every_count_of_all_users_takes_the_counting_right(api: Api) -> No
         assert answer.status_code == 200, (path, answer.text)
 
 
+async def test_the_documents_of_a_field_take_the_right_to_maintain_the_fields(api: Api) -> None:
+    """Beside the right to count: a token that maintains the fields hears the number without
+    `admin:count_all`, one that only counts does not."""
+    admin = await api.admin()
+    field = await post(api, "/fields", {"name": "Note", "data_type": "text"}, auth(admin))
+    path = f"{PREFIX}/fields/{field['id']}/documents/count"
+    maintaining = await api.token(admin, "documents:count", "manage:fields")
+    assert (await api.client.get(path, headers=maintaining)).json() == {"total": 0}
+    for rights, lacking in (
+        (("documents:count", "admin:count_all"), "manage:fields"),
+        (("master_data:read", "manage:fields"), "documents:count"),
+    ):
+        refused = await api.client.get(path, headers=await api.token(admin, *rights))
+        assert refused.status_code == 403, rights
+        assert refused.json()["reason"]["params"] == {"right": lacking}
+
+
 async def test_counting_every_user_names_no_document(api: Api) -> None:
     """Which documents every user has, and in whose inbox one stands, needs
     `admin:documents_all`, not `admin:count_all`."""

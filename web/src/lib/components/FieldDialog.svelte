@@ -42,8 +42,6 @@
 	type Assignment = components['schemas']['Assignment'];
 	type Switched = components['schemas']['FieldSwitchOut'];
 
-	/** The longest template of a field (the API's). */
-
 	/** Where a field's value comes from, as the choice offers it. */
 	const ORIGINS = [
 		{ value: 'auto', icon: ScanText, line: m.field_def_auto_line },
@@ -101,8 +99,10 @@
 			: ORIGINS.filter((origin) => origin.value !== 'template')
 	);
 	let template = $state('');
-	// A saved template field's: the documents with a value, and those it applies to.
-	let counts = $state<{ valued: number; applies: number } | null>(null);
+	// A saved template field's, null while not known: the documents with a value, whoever may read
+	// them, for who may delete the field; and those it applies to, of every user, for an admin.
+	let valued = $state<number | null>(null);
+	let applies = $state<number | null>(null);
 	// Saving a template asks first with what it would do to the values (`switched`).
 	let switched = $state<Switched | null>(null);
 	let asking = $state(false);
@@ -125,28 +125,35 @@
 		},
 		// A template field's: what Lekto computed, from the start.
 		...(initial?.assignment === 'template'
-			? [{ value: 'values', label: m.master_tab_values(), count: counts?.valued }]
+			? [{ value: 'values', label: m.master_tab_values(), count: valued ?? undefined }]
 			: counted > 0
 				? [{ value: 'values', label: m.master_tab_values(), count: counted }]
 				: [])
 	]);
 
-	// How many documents have a value and how many it applies to, of every user (admins only).
-	async function loadCounts(field: FieldDefinition) {
-		const count = async (query: { field_id?: string; document_type_id?: string[] }) =>
-			(
-				await unwrap(
-					api.GET('/api/v1/documents/count', { params: { query: { ...query, all_users: true } } })
-				)
-			).total;
+	async function loadValued({ id }: FieldDefinition) {
 		try {
-			const [valued, applies] = await Promise.all([
-				count({ field_id: field.id }),
-				count({ document_type_id: field.document_type_ids ?? undefined })
-			]);
-			if (open && initial?.id === field.id) counts = { valued, applies };
+			const { total } = await unwrap(
+				api.GET('/api/v1/fields/{id}/documents/count', { params: { path: { id } } })
+			);
+			if (open && initial?.id === id) valued = total;
 		} catch {
-			// The editor stands without the figures.
+			// The questions say that the number is not known.
+		}
+	}
+
+	async function loadApplies({ id, document_type_ids }: FieldDefinition) {
+		try {
+			const { total } = await unwrap(
+				api.GET('/api/v1/documents/count', {
+					params: {
+						query: { document_type_id: document_type_ids ?? undefined, all_users: true }
+					}
+				})
+			);
+			if (open && initial?.id === id) applies = total;
+		} catch {
+			// The editor stands without the figure.
 		}
 	}
 
@@ -178,16 +185,18 @@
 		template = base?.template ?? '';
 		position = base?.position ?? 0;
 		values = null;
-		counts = null;
+		valued = null;
+		applies = null;
 		switched = null;
 		if (initial) void loadValues(initial.id);
-		if (initial?.assignment === 'template') void loadCounts(initial);
+		if (initial?.assignment === 'template') {
+			if (session.may('manage:fields')) void loadValued(initial);
+			if (session.isAdmin) void loadApplies(initial);
+		}
 	});
 
 	const isChoice = $derived((initial?.data_type ?? dataType) === 'choice');
 	const wasTemplate = $derived(initial?.assignment === 'template');
-	// The documents with a value: counted of every user, else as the list counted them.
-	const valued = $derived(counts?.valued ?? initial?.document_count ?? 0);
 	// A saved field switched to a template, or its template changed: saving asks first.
 	const switching = $derived(
 		initial !== null &&
@@ -340,11 +349,13 @@
 	stay={switching}
 	ondelete={initial && !readonly ? remove : undefined}
 	deleteTitle={m.master_delete({ name: initial?.name ?? '' })}
-	deleteDescription={wasTemplate
-		? valued === 1
-			? m.field_delete_computed_one()
-			: m.field_delete_computed({ count: formatNumber(valued) })
-		: m.master_delete_confirm()}
+	deleteDescription={!wasTemplate
+		? m.master_delete_confirm()
+		: valued === null
+			? m.field_delete_computed_some()
+			: valued === 1
+				? m.field_delete_computed_one()
+				: m.field_delete_computed({ count: formatNumber(valued) })}
 	{tabs}
 	bind:tab
 	fixed
@@ -433,11 +444,11 @@
 							<RefreshCw aria-hidden="true" />
 							{m.field_recompute()}
 						</Button>
-						{#if counts}
+						{#if applies !== null}
 							<span class="text-meta text-muted-foreground">
-								{counts.applies === 1
+								{applies === 1
 									? m.field_recompute_line_one()
-									: m.field_recompute_line({ count: formatNumber(counts.applies) })}
+									: m.field_recompute_line({ count: formatNumber(applies) })}
 							</span>
 						{/if}
 					</div>
@@ -467,9 +478,11 @@
 			{#if wasTemplate && assignment !== 'template'}
 				<Alert.Root variant="note">
 					<Alert.Description>
-						{valued === 1
-							? m.field_left_template_one()
-							: m.field_left_template({ count: formatNumber(valued) })}
+						{valued === null
+							? m.field_left_template_some()
+							: valued === 1
+								? m.field_left_template_one()
+								: m.field_left_template({ count: formatNumber(valued) })}
 					</Alert.Description>
 				</Alert.Root>
 			{/if}
@@ -546,7 +559,7 @@
 		{/if}
 	</fieldset>
 	{#if tab === 'values' && initial?.assignment === 'template'}
-		<ComputedValuesTab field={initial} {counts} />
+		<ComputedValuesTab field={initial} {valued} {applies} />
 	{:else if tab === 'values' && values && initial}
 		<FieldValuesTab field={initial} {values} />
 	{/if}
@@ -602,11 +615,11 @@
 	<ConfirmDialog
 		bind:open={recomputing}
 		title={m.field_recompute_title({ name: initial.name })}
-		description={counts === null
+		description={applies === null
 			? m.field_recompute_text_some()
-			: counts.applies === 1
+			: applies === 1
 				? m.field_recompute_text_one()
-				: m.field_recompute_text({ count: formatNumber(counts.applies) })}
+				: m.field_recompute_text({ count: formatNumber(applies) })}
 		detail={m.field_recompute_detail()}
 		confirmLabel={m.field_recompute_confirm()}
 		destructive={false}

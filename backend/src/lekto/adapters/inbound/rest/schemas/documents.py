@@ -502,7 +502,7 @@ class YearCount(BaseModel):
 
 
 class DocumentCountOut(BaseModel):
-    total: int = Field(description="Documents that match the filter.")
+    total: int = Field(description="How many documents.")
 
 
 class DocumentOrderOut(BaseModel):

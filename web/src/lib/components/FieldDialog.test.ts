@@ -210,16 +210,15 @@ describe('a field computed from a template', () => {
 		document_type_ids: [INVOICE],
 		assignment: 'template',
 		template: TEMPLATE,
-		document_count: 312
+		document_count: 2 // of those within the caller's reach, as the list counts them
 	});
 	/** The API with `fields`, the documents counted, a template's preview and example. */
 	function serveTemplates(fields = [...FIELDS, due], more: Routes = {}) {
 		serve({
 			'GET /api/v1/fields': () => fields,
 			'GET /api/v1/fields/f4/values': () => ({ since: null, counts: {}, latest: [] }),
-			'GET /api/v1/documents/count': (_, url) => ({
-				total: url.searchParams.get('field_id') ? 312 : 340
-			}),
+			'GET /api/v1/fields/f4/documents/count': () => ({ total: 312 }),
+			'GET /api/v1/documents/count': () => ({ total: 340 }),
 			...previewRoutes(
 				{ rendered: '2026-11-25', read: '2026-11-25' },
 				{ id: 'd1', title: 'Rechnung Stadtwerke' }
@@ -441,13 +440,69 @@ describe('a field computed from a template', () => {
 		expect(within(dialog).queryByText(m.automation_verdict_taken())).toBeNull();
 	});
 
-	it('says how many values go with a template field deleted', async () => {
-		serveTemplates();
-		const dialog = await edit();
+	/** The question before the field open in `dialog` is deleted. */
+	async function askToDelete(dialog: HTMLElement) {
 		await userEvent.click(
 			within(dialog).getByRole('button', { name: m.master_delete({ name: 'Zahlbar bis' }) })
 		);
-		const ask = await screen.findByRole('alertdialog');
+		return screen.findByRole('alertdialog');
+	}
+
+	it.each([
+		{ who: 'an admin', signedIn: () => signIn('admin') },
+		{
+			who: 'who maintains the fields',
+			signedIn: () => signIn('user', { roles: ['manage:fields'] })
+		}
+	])('tells $who how many values go with a template field, or stay', async ({ signedIn }) => {
+		signedIn();
+		serveTemplates();
+		const dialog = await edit();
+		await userEvent.click(
+			within(dialog).getByRole('radio', { name: new RegExp(m.field_def_auto()) })
+		);
+		expect(await within(dialog).findByText(m.field_left_template({ count: 312 }))).toBeTruthy();
+		const ask = await askToDelete(dialog);
 		expect(within(ask).getByText(m.field_delete_computed({ count: 312 }))).toBeTruthy();
+	});
+
+	it('names no smaller loss before the number is there', async () => {
+		const slow = held();
+		serveTemplates(undefined, { 'GET /api/v1/fields/f4/documents/count': slow.route });
+		const ask = await askToDelete(await edit());
+		expect(within(ask).getByText(m.field_delete_computed_some())).toBeTruthy();
+		slow.answer({ total: 312 });
+		expect(await within(ask).findByText(m.field_delete_computed({ count: 312 }))).toBeTruthy();
+	});
+
+	it('names the loss of the field it is open for, not of an earlier one', async () => {
+		const other = { ...due, id: 'f5', name: 'Netto', key: 'netto' };
+		const late = held();
+		serveTemplates([...FIELDS, due, other], {
+			'GET /api/v1/fields/f4/documents/count': late.route,
+			'GET /api/v1/fields/f5/documents/count': () => problem(500),
+			'GET /api/v1/fields/f5/values': () => ({ since: null, counts: {}, latest: [] })
+		});
+		await edit();
+		await vi.waitFor(() => expect(late.asked).toBe(1));
+		masterDataDialogs.open('fields', other);
+		await screen.findByDisplayValue('Netto');
+		late.answer({ total: 312 });
+		await settled();
+		await userEvent.click(screen.getByRole('button', { name: m.master_delete({ name: 'Netto' }) }));
+		const ask = await screen.findByRole('alertdialog');
+		expect(within(ask).getByText(m.field_delete_computed_some())).toBeTruthy();
+	});
+
+	it('says that the number is not known where it could not be counted', async () => {
+		serveTemplates(undefined, { 'GET /api/v1/fields/f4/documents/count': () => problem(500) });
+		const dialog = await edit();
+		await settled();
+		await userEvent.click(
+			within(dialog).getByRole('radio', { name: new RegExp(m.field_def_auto()) })
+		);
+		expect(within(dialog).getByText(m.field_left_template_some())).toBeTruthy();
+		const ask = await askToDelete(dialog);
+		expect(within(ask).getByText(m.field_delete_computed_some())).toBeTruthy();
 	});
 });

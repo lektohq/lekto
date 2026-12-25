@@ -2001,7 +2001,9 @@ its types beside it: a `ConfirmDialog` (not `destructive`), then a toast with "J
 Saving a field with values switched to a template, or with a new one, first asks with the
 figures of `POST /fields/{id}/switch-preview` in the `ConfirmDialog` (`children`: a row per
 figure, the number `font-semibold tabular-nums` at the start). Leaving "Aus Template" says in an
-`Alert` `note` that the values stay. Deleting a template field names how many values go.
+`Alert` `note` that the values stay. Deleting a template field names how many values go. Both
+count every document with a value (`GET /fields/{id}/documents/count`), also for who reads only
+some of them; without the number they say that it is not known, never a smaller one.
 
 **A field's values** stand in a third tab of its editor, "Werte" with the number of verdicts,
 where the field has any in the last 90 days (`FieldValuesTab`, `GET /fields/{id}/values`): what

@@ -1138,6 +1138,14 @@ class MasterDataService:
 
         await self._delete(actor, _tags, id, used, ("tag", lambda refs: refs.tags))
 
+    async def documents_with_value(self, actor: Actor, id: FieldId) -> int:
+        """How many documents have a value for the field, whoever may read them, those in the
+        trash left out: only the number, for who may delete the field with its values."""
+        async with self._uow() as uow:
+            await require_right(uow, actor, TokenRight.MANAGE_FIELDS)
+            await uow.fields.get(id)
+            return await uow.documents.count(DocumentFilter(field=id), None)
+
     async def delete_field(self, actor: Actor, id: FieldId) -> None:
         """Not while a document has a value or a template uses it (a title pattern's, a
         rule's, a webhook's body, a template field's), nor while a retention period counts from

@@ -4,6 +4,7 @@ it anew, what switching would change, and its template's preview.
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 from typing import Any
+from uuid import uuid4
 
 from lekto.adapters.inbound.rest import PREFIX
 from tests.api import auth
@@ -102,6 +103,27 @@ async def test_computing_anew_and_what_switching_would_change(api: Api) -> None:
     assert queued.status_code == 202, queued.text
     assert queued.json() == {"documents": 1}
     assert (await api.client.post(recompute, headers=o)).status_code == 403
+
+
+async def test_the_documents_with_a_value_are_counted_for_who_may_delete_the_field(
+    api: Api,
+) -> None:
+    admin, owner = await api.admin(), await api.user()
+    a, o = auth(admin), auth(owner)
+    note = await number_field(api, "Notiz", a)
+    for name in ("one", "two"):
+        document = await upload(api, o, content=unique_pdf(name))
+        await api.client.patch(
+            f"{PREFIX}/documents/{document}", json={"fields": {note["id"]: "3"}}, headers=o
+        )
+    path = f"{PREFIX}/fields/{note['id']}/documents/count"
+    # The admin reads neither of them.
+    counted = await api.client.get(path, headers=a)
+    assert counted.status_code == 200, counted.text
+    assert counted.json() == {"total": 2}
+    assert (await api.client.get(path, headers=o)).status_code == 403
+    missing = await api.client.get(f"{PREFIX}/fields/{uuid4()}/documents/count", headers=a)
+    assert missing.status_code == 404
 
 
 async def test_a_template_field_s_template_is_previewed_with_what_it_sees(api: Api) -> None:

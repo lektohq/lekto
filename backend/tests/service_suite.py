@@ -225,6 +225,33 @@ class ServicesOverPersistence:
         assert await stored() == ("Bill", {"Amount": True, "Number": True, "Told": False})
         assert (await service.get_field(me, told.id)).template == "{{ related.bill.title }}"
 
+    async def test_a_field_counts_every_document_with_a_value(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        """Whoever may read them, here an admin who reads none; one without a value and one in
+        the trash are left out."""
+        owner, space = await owner_with_space(uow_factory)
+        admin = await _admin(uow_factory)
+        services = services_on(uow_factory)
+        note = await services.master_data.create_field(Actor(admin.id), "Note", FieldType.TEXT)
+        assert await services.master_data.documents_with_value(Actor(admin.id), note.id) == 0
+        documents: list[Document] = []
+        async with uow_factory() as uow:
+            for number, value in enumerate(("a", "b", None, "c")):
+                document = builders.run_pipeline(
+                    builders.document(owner, space, content=str(number))
+                )
+                if value is not None:
+                    changes = DocumentChanges(fields={note.id: value})
+                    document.apply_changes(changes, {note.id: note}, NOW)
+                await uow.documents.add(document)
+                documents.append(document)
+            await uow.commit()
+        await services.documents.delete(Actor(owner.id), documents[-1].id)
+        seen = await services.documents.count(Actor(admin.id), DocumentFilter(field=note.id))
+        assert seen == 0
+        assert await services.master_data.documents_with_value(Actor(admin.id), note.id) == 2
+
     async def test_a_topic_is_not_given_while_its_contact_gives_it_up(
         self, uow_factory: UnitOfWorkFactory
     ) -> None:

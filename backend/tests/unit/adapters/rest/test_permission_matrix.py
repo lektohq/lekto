@@ -924,6 +924,10 @@ BEYOND: dict[str, tuple[At, Mapping[str, int]]] = {
         At("GET", "/fields/{id}/computed", target=made("fields", TEMPLATE_FIELD)),
         EVERYONE,
     ),
+    "field_documents_count": (
+        At("GET", "/fields/{id}/documents/count", target=made("fields", TEMPLATE_FIELD)),
+        admins(200),
+    ),
     "field_recompute": (
         At("POST", "/fields/{id}/recompute", target=made("fields", TEMPLATE_FIELD)),
         admins(202),
