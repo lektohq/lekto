@@ -448,6 +448,35 @@ describe('IdentifiersPanel', () => {
 		await vi.waitFor(() => expect(testPage.state.identifier).toBeUndefined());
 	});
 
+	it('says of one the list does not show that it did not load, and loads it on another try', async () => {
+		let down = true;
+		serve({
+			[`GET /api/v1/identifiers/open/${SUGGESTION.kind}/${SUGGESTION.ref}`]: () =>
+				down ? problem(500, { detail: 'boom' }) : { identifier: SUGGESTION, places: [] }
+		});
+		goTo(
+			'/ui/admin/master-data?tab=identifiers',
+			{},
+			{ identifier: { kind: 'iban', ref: SUGGESTION.ref }, by: 'admin' }
+		);
+		const user = userEvent.setup();
+		render(IdentifiersPanel);
+		const dialog = await screen.findByRole('dialog', { name: m.identifier_kind_iban() });
+		expect((await within(dialog).findByRole('alert')).textContent).toContain('boom');
+		const reject = within(dialog).getByRole('button', { name: m.open_reject() });
+		expect(reject).toHaveProperty('disabled', true);
+		down = false;
+		await user.click(within(dialog).getByRole('button', { name: m.retry() }));
+		expect(await within(dialog).findByText(m.open_places_none())).toBeTruthy();
+		expect(within(dialog).queryByRole('alert')).toBeNull();
+		await user.click(reject);
+		await vi.waitFor(() =>
+			expect(decisions).toEqual([
+				{ kind: 'iban', value: SUGGESTION.value, action: 'reject', contact_id: null }
+			])
+		);
+	});
+
 	it('narrows to the learned ones', async () => {
 		const user = userEvent.setup();
 		render(IdentifiersPanel);

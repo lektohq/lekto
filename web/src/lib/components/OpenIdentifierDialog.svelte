@@ -31,7 +31,8 @@
 	// where it is open, where it stands in its newest documents (the text around it, the value
 	// marked), and the decision. A learned one is decided at its contact; a suggestion names its
 	// contact or the person whose profile takes it. "Übernehmen" is the primary action, "Verwerfen" the second
-	// way out at the start of the footer.
+	// way out at the start of the footer. One the list does not show (after a reload) is named by its
+	// kind until its detail is there, and can be decided from then on.
 	let {
 		open = $bindable(false),
 		wanted,
@@ -81,6 +82,7 @@
 		if (!open || !wanted) return;
 		void load(wanted);
 	});
+	const again = () => void (wanted && load(wanted));
 
 	/** A place's document in the Beam, paging through the places, each marked. */
 	function view(document: string) {
@@ -93,7 +95,9 @@
 		);
 	}
 
-	const title = $derived(item ? `${kindLabel(item.kind)} ${shown(item)}` : '');
+	const title = $derived(
+		item ? `${kindLabel(item.kind)} ${shown(item)}` : wanted ? kindLabel(wanted.kind) : ''
+	);
 	const description = $derived.by(() => {
 		if (!item) return '';
 		if (item.source === 'learned') {
@@ -146,9 +150,11 @@
 	shortSubmitLabel={m.open_confirm()}
 	disabled={!item}
 	action={() => run('confirm')}
-	alternative={{ label: m.open_reject(), action: () => run('reject') }}
+	alternative={{ label: m.open_reject(), disabled: !item, action: () => run('reject') }}
 >
-	{#if item}
+	{#if !item}
+		<PanelState {problem} loading onretry={again} />
+	{:else}
 		{#if item.recommendation}
 			<p class="flex flex-wrap items-center gap-2 text-meta">
 				<AdviceBadge advice={item.recommendation} />
@@ -162,7 +168,7 @@
 				loading={!detail}
 				empty={detail?.places.length === 0 ? m.open_places_none() : null}
 				size="sm"
-				onretry={() => item && load(item)}
+				onretry={again}
 			>
 				<ul class="flex flex-col gap-2">
 					{#each detail?.places ?? [] as place (place.document_id)}
