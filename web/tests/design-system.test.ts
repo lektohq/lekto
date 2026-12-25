@@ -2208,6 +2208,15 @@ describe('the design system (web/DESIGN.md)', () => {
 		).toEqual([]);
 	});
 
+	it('ends a list that grows with LoadMore, which says when the next page did not load', () => {
+		// "Lists", "Pages".
+		expect(
+			offenders((source) => line(source, /\bm\.load_more\(/), {
+				except: ['/src/lib/components/LoadMore.svelte']
+			})
+		).toEqual([]);
+	});
+
 	it('leaves the width of a page to AppShell', () => {
 		// "Page widths": the two widths stand in the shell alone, and only the documents ask for
 		// the wide one.

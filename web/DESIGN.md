@@ -773,8 +773,10 @@ progress of its own.
 with `Pagination` and the page in the link (`?page=`); it offers 25, 50 and 100 to a page (50
 at first), remembered as a table's size is. A reconnect of the event stream loads the page
 shown again as it stands; only a change of words, filters, sort or scope goes back to the first
-page. The inbox and the trash, which grow with "Mehr laden", load every page they show again so:
-the place and the choice stay.
+page. The inbox and the trash, which grow with "Mehr laden" (`LoadMore`), load every page they show
+again so: the place and the choice stay. A page that does not load leaves the rows there are and
+says so, a table above them, a list that grows in place of "Mehr laden"; "Erneut versuchen" asks
+for that page again, not for the first.
 
 **A recommendation** (the open identifiers): where the data tell what to do with
 an item, its row says so in a column of its own as a `Badge` without an icon,

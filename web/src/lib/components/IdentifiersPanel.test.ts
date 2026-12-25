@@ -394,6 +394,34 @@ describe('IdentifiersPanel', () => {
 		await vi.waitFor(async () => expect(await rows()).toHaveLength(1));
 	});
 
+	it('says that another page did not load, and asks for that page again', async () => {
+		let down = false;
+		serve({
+			'GET /api/v1/identifiers/open': (request, url) =>
+				url.searchParams.get('offset') === '0'
+					? { ...openPage(request, url), total: 60 }
+					: down
+						? problem(500, { detail: 'boom' })
+						: { ...openPage(request, url), items: [SUGGESTION], total: 60 }
+		});
+		const user = userEvent.setup();
+		render(IdentifiersPanel);
+		await rows();
+		down = true;
+		await user.click(screen.getByRole('button', { name: m.pagination_page({ page: '2' }) }));
+		const alert = await screen.findByRole('alert');
+		expect(alert.textContent).toContain('boom');
+		expect(await rows()).toHaveLength(2);
+		down = false;
+		await user.click(within(alert).getByRole('button', { name: m.retry() }));
+		await vi.waitFor(async () => expect(await rows()).toHaveLength(1));
+		expect(screen.getByRole('button', { name: m.pagination_page({ page: '2' }) })).toHaveProperty(
+			'ariaCurrent',
+			'page'
+		);
+		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
 	it('keeps the numbers of the newest request when an older answer comes late', async () => {
 		const late = held();
 		serve({

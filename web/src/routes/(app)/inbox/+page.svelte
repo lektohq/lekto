@@ -45,6 +45,7 @@
 	import { onChange } from '#lib/watch.svelte.ts';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
 	import Loading from '#lib/components/Loading.svelte';
+	import LoadMore from '#lib/components/LoadMore.svelte';
 
 	// The inbox, the way in: documents come here by the upload button (with the dialog) or by
 	// dropping files and folders on the page (at once into the personal space; not on a phone),
@@ -286,8 +287,10 @@
 		{/if}
 	</div>
 
-	{#if list.error}
+	{#if list.error && !list.loaded}
 		<LoadProblem problem={describeError(list.error)} onretry={() => list.reload()} />
+	{:else if !list.loaded}
+		<Loading />
 	{:else if list.empty}
 		<!-- The owl only when nothing at all waits (web/DESIGN.md, "Logo and owl"). -->
 		<EmptyNote mascot={!tab}>{EMPTY[tab ?? 'all']()}</EmptyNote>
@@ -326,16 +329,7 @@
 				</section>
 			{/each}
 		</div>
-		{#if list.loading && !list.loaded}
-			<Loading />
-		{/if}
-		{#if list.hasMore}
-			<div class="flex justify-center">
-				<Button variant="outline" disabled={list.loading} onclick={more}>
-					{m.load_more()}
-				</Button>
-			</div>
-		{/if}
+		<LoadMore {list} onmore={more} />
 	{/if}
 </div>
 

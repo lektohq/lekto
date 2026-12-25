@@ -46,6 +46,7 @@
 	import BeamTitle from '#lib/components/BeamTitle.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import ContactAvatar from '#lib/components/ContactAvatar.svelte';
+	import LoadMore from '#lib/components/LoadMore.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import OnDemand from '#lib/components/OnDemand.svelte';
 	import PanelState from '#lib/components/PanelState.svelte';
@@ -99,6 +100,7 @@
 	import ConditionRow from '#lib/components/rules/ConditionRow.svelte';
 	import { dropChip, filterChips } from '#lib/filter-chips.ts';
 	import { asRule, FILTER_CONDITION_FIELDS, type FilterNode } from '#lib/filter-tree.ts';
+	import { PagedList } from '#lib/paging.svelte.ts';
 	import { newPeriod } from '#lib/resubmission.ts';
 	import { dateToApi, newCondition } from '#lib/rules/model.ts';
 	import { valuesByKind } from '#lib/filter-values.ts';
@@ -177,6 +179,9 @@
 	// A page of a log and a question before deleting, to see them here.
 	let page = $state(2);
 	let size = $state(25);
+	// A list that always has another page.
+	const growing = new PagedList<number>(async (after) => ({ items: [1], next: after }));
+	growing.next = 1;
 	let confirming = $state(false);
 
 	const rows = [
@@ -1423,6 +1428,7 @@
 			onchange={(next) => void (page = next)}
 			onsize={(next) => (size = next)}
 		/>
+		<LoadMore list={growing} />
 		<SortMenu
 			options={SORTS}
 			value={sort}

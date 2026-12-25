@@ -352,16 +352,18 @@
 
 	{#if selection.length > 0 && !phone.current}{@render bar()}{/if}
 
+	<!-- A page that did not load leaves the identifiers of the one before, under its problem. -->
 	<PanelState
-		problem={list.error && !list.loaded ? describeError(list.error) : null}
+		problem={list.error ? describeError(list.error) : null}
 		loading={!list.loaded}
 		empty={!list.empty
 			? null
 			: openTotal(counts) === 0 && !query.trim()
 				? m.open_none()
 				: m.open_none_found()}
-		onretry={() => list.reload()}
-	>
+		onretry={() => list.retry()}
+	/>
+	{#if list.items.length > 0}
 		{#if phone.current}
 			<Card.Root size="flush" class="overflow-hidden">
 				<div
@@ -512,7 +514,7 @@
 			size={list.size}
 			onchange={(page) => list.go(page)}
 		/>
-	</PanelState>
+	{/if}
 
 	{#if selection.length > 0 && phone.current}{@render bar()}{/if}
 </div>

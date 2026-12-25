@@ -55,14 +55,16 @@
 		</div>
 		{@render aside?.()}
 	</div>
-	<div class="mt-3">
+	<div class="mt-3 flex flex-col gap-4">
+		<!-- A page that did not load leaves the entries of the one before, under its problem. -->
 		<PanelState
-			problem={pager.error && !pager.loaded ? describeError(pager.error) : null}
+			problem={pager.error ? describeError(pager.error) : null}
 			loading={!pager.loaded}
 			empty={!pager.empty ? null : filtered ? noneChosen : none}
 			size="line"
-			onretry={() => pager.reload()}
-		>
+			onretry={() => pager.retry()}
+		/>
+		{#if pager.items.length > 0}
 			<Table.Root label={title} class={tableClass}>
 				<Table.Header>
 					<Table.Row class="text-xs text-muted-foreground">
@@ -75,16 +77,14 @@
 					{/each}
 				</Table.Body>
 			</Table.Root>
-			<div class="mt-4">
-				<Pagination
-					page={pager.page}
-					total={pager.total}
-					size={pager.size}
-					{table}
-					onchange={(next) => pager.go(next)}
-					onsize={(next) => pager.resize(next)}
-				/>
-			</div>
-		</PanelState>
+			<Pagination
+				page={pager.page}
+				total={pager.total}
+				size={pager.size}
+				{table}
+				onchange={(next) => pager.go(next)}
+				onsize={(next) => pager.resize(next)}
+			/>
+		{/if}
 	</div>
 </Card.Root>

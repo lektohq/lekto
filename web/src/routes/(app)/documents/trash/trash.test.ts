@@ -10,7 +10,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import { reasonText, type Reason } from '#lib/reasons.ts';
 import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi, json, masterData } from '#lib/testing/api.ts';
+import { calls, fakeApi, json, masterData, problem } from '#lib/testing/api.ts';
 import { documentOf, OWNER } from '#lib/testing/documents.ts';
 import { FakeEventSource, streamEvents } from '#lib/testing/events.ts';
 import { left, takeFromMenu } from '#lib/testing/layers.ts';
@@ -400,6 +400,30 @@ describe('the trash', () => {
 		await waitFor(() =>
 			expect(sent).toEqual([{ document_ids: ['d1', 'd2'], action: { kind: 'restore' } }])
 		);
+	});
+
+	it('keeps its list where the next page did not load, and asks for that page again', async () => {
+		signIn('user', { id: OWNER });
+		let down = true;
+		const api = start([], {
+			'GET /api/v1/documents/trash': (_, url) =>
+				!url.searchParams.get('cursor')
+					? { items: [trashed('d1', 'Werbung')], next_cursor: 'c1' }
+					: down
+						? problem(500, { detail: 'boom' })
+						: { items: [trashed('d2', 'Strom')], next_cursor: null }
+		});
+		await userEvent.click(await screen.findByRole('button', { name: m.load_more() }));
+		const alert = await screen.findByRole('alert');
+		expect(alert.textContent).toContain('boom');
+		expect(screen.getByText('Werbung')).toBeTruthy();
+		down = false;
+		await userEvent.click(within(alert).getByRole('button', { name: m.retry() }));
+		expect(await screen.findByText('Strom')).toBeTruthy();
+		expect(screen.getByText('Werbung')).toBeTruthy();
+		expect(screen.queryByRole('alert')).toBeNull();
+		const lists = calls(api).filter((call) => /^GET \/api\/v1\/documents\/trash(\?|$)/.test(call));
+		expect(lists.map((call) => call.includes('cursor=c1'))).toEqual([false, true, true]);
 	});
 
 	it('reads anew after a reconnect of the event stream, and keeps the choice', async () => {

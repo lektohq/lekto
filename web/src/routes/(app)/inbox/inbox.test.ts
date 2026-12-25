@@ -517,6 +517,34 @@ describe('inbox rows', () => {
 		expect(screen.queryByRole('button', { name: m.load_more() })).toBeNull();
 	});
 
+	it('keeps its list where the next page did not load, and asks for that page again', async () => {
+		let down = true;
+		const api = fakeApi({
+			...masterData(),
+			'GET /api/v1/inbox': (_, url) =>
+				!url.searchParams.get('cursor')
+					? { items: [inboxItem('review', { id: 'd1', title: 'Eins' })], next_cursor: 'c1' }
+					: down
+						? problem(500, { detail: 'boom' })
+						: { items: [inboxItem('review', { id: 'd2', title: 'Zwei' })], next_cursor: null },
+			'GET /api/v1/inbox/summary': () => summaryOf({ review: 2 })
+		});
+		vi.stubGlobal('fetch', api);
+		render(Page);
+		await screen.findByText('Eins');
+		await userEvent.click(screen.getByRole('button', { name: m.load_more() }));
+		const alert = await screen.findByRole('alert');
+		expect(alert.textContent).toContain('boom');
+		expect(screen.getByText('Eins')).toBeTruthy();
+		down = false;
+		await userEvent.click(within(alert).getByRole('button', { name: m.retry() }));
+		expect(await screen.findByText('Zwei')).toBeTruthy();
+		expect(screen.getByText('Eins')).toBeTruthy();
+		expect(screen.queryByRole('alert')).toBeNull();
+		const lists = calls(api).filter((call) => /^GET \/api\/v1\/inbox(\?|$)/.test(call));
+		expect(lists.map((call) => call.includes('cursor=c1'))).toEqual([false, true, true]);
+	});
+
 	it('starts over when the next page no longer follows', async () => {
 		goTo('/ui/inbox?tab=done');
 		let pages = 0;

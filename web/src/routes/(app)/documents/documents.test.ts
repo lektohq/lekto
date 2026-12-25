@@ -2,7 +2,7 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { toast } from 'svelte-sonner';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { POLL } from '#lib/bulk.svelte.ts';
 import { rememberPageSize, rememberedPageSize } from '#lib/page-size.ts';
@@ -26,10 +26,18 @@ import { returnTo } from '#lib/return-to.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 import { OWNER, lensOf, listedOf } from '#lib/testing/documents.ts';
 import { contactOf } from '#lib/testing/master-data.ts';
-import { calls, fakeApi, holdReads, masterData, noContent, held } from '#lib/testing/api.ts';
+import {
+	calls,
+	fakeApi,
+	held,
+	holdReads,
+	masterData,
+	noContent,
+	problem
+} from '#lib/testing/api.ts';
 import Page from './+page.svelte';
 import { FakeEventSource, streamEvents } from '#lib/testing/events.ts';
-import { testPage } from '#lib/testing/page-state.svelte.ts';
+import { fakeGoto, testPage } from '#lib/testing/page-state.svelte.ts';
 import { elapse, fakeTime, fixedDate, settled as answered } from '#lib/testing/time.ts';
 import { left, takeFromMenu, openMenu } from '#lib/testing/layers.ts';
 import { optionsOf } from '#lib/testing/select.ts';
@@ -388,6 +396,31 @@ describe('the archive page', () => {
 			'?sort=title&page=3',
 			searching('', { replace: false, reset: true })
 		);
+	});
+
+	it('asks for the page of the link again when it did not load', async () => {
+		testPage.url = new URL('http://lekto/ui/documents?page=2');
+		let down = true;
+		vi.stubGlobal(
+			'fetch',
+			archiveApi({
+				'GET /api/v1/documents': (_: Request, url: URL) =>
+					down
+						? problem(500, { detail: 'boom' })
+						: {
+								items: [listedOf({ id: 'd1', title: `Ab ${url.searchParams.get('offset')}` })],
+								next_cursor: null
+							},
+				'GET /api/v1/documents/count': () => ({ total: 120 })
+			})
+		);
+		render(Page);
+		const alert = await screen.findByRole('alert');
+		expect(alert.textContent).toContain('boom');
+		down = false;
+		await userEvent.click(within(alert).getByRole('button', { name: m.retry() }));
+		expect(await screen.findByText('Ab 50')).toBeTruthy();
+		expect(goto).not.toHaveBeenCalled();
 	});
 
 	it('loads the page shown again after a reconnect of the event stream, not the first', async () => {
@@ -1105,6 +1138,54 @@ describe('the archive page', () => {
 		const searches = calls(api).filter((call) => call.startsWith('POST /api/v1/documents/search'));
 		expect(searches[0]).not.toContain('semantic_ratio');
 		expect(searches.at(-1)).not.toContain('semantic_ratio');
+	});
+
+	it('searches with the meaning from the first page on, not on the page it stands on', async () => {
+		vi.mocked(goto).mockImplementation(fakeGoto);
+		onTestFinished(() => void vi.mocked(goto).mockReset());
+		testPage.state = { words: 'Weihnachten', by: OWNER };
+		let words = true;
+		const api = archiveApi({
+			'GET /api/v1/pipeline': () => ({
+				nodes: [],
+				vision: null,
+				logo_fetch: false,
+				meaning_search: true
+			}),
+			'POST /api/v1/documents/search': (_: Request, url: URL) => {
+				const title = `${words ? 'Worte' : 'Bedeutung'} ab ${url.searchParams.get('offset')}`;
+				return {
+					items: [{ document: listedOf({ id: 'd1', title }), score: 0.9, snippet: [] }],
+					estimated_total: 120,
+					word_total: 120,
+					total_at_least: false,
+					next_offset: null,
+					semantic: !words,
+					mode: words ? 'words' : 'hybrid',
+					reason: words ? { code: 'search_embed_timeout', params: { seconds: 5 } } : null,
+					meaning_pending: words
+				};
+			}
+		});
+		vi.stubGlobal('fetch', api);
+		const send = streamEvents();
+		const user = userEvent.setup();
+		render(Page);
+		await screen.findByText('Worte ab 0');
+		await user.click(screen.getByRole('button', { name: m.pagination_page({ page: '2' }) }));
+		await screen.findByText('Worte ab 50');
+		send('search.meaning_ready', { query: 'Weihnachten' });
+		words = false;
+		const from = calls(api).length;
+		await user.click(await screen.findByRole('button', { name: m.search_with_meaning() }));
+		expect(await screen.findByText('Bedeutung ab 0')).toBeTruthy();
+		await answered();
+		expect(testPage.url.search).toBe('');
+		expect(
+			calls(api)
+				.slice(from)
+				.filter((call) => call.startsWith('POST /api/v1/documents/search'))
+		).toHaveLength(1);
 	});
 
 	it('shows nothing of the meaning where the installation has no search by it', async () => {

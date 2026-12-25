@@ -22,6 +22,7 @@
 	import IconButton from '#lib/components/IconButton.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import Loading from '#lib/components/Loading.svelte';
+	import LoadMore from '#lib/components/LoadMore.svelte';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
 	import SelectionMode from '#lib/components/SelectionMode.svelte';
 	import SelectionBar from '#lib/components/SelectionBar.svelte';
@@ -477,13 +478,7 @@ it: a tap chooses it. -->
 				</Table.Root>
 			</Card.Root>
 		{/if}
-		{#if list.hasMore}
-			<div class="flex justify-center">
-				<Button variant="outline" disabled={list.loading} onclick={() => list.more()}>
-					{m.load_more()}
-				</Button>
-			</div>
-		{/if}
+		<LoadMore {list} />
 	{/if}
 
 	{#if selecting && phone.current}{@render bar()}{/if}

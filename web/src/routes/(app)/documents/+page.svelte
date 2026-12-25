@@ -1376,8 +1376,10 @@ is its own. -->
 							variant="outline"
 							size="sm"
 							onclick={() => {
+								// Other hits in another order: from the first page on.
 								searchNote.withMeaning();
 								void list.reload();
+								if (pageNumber > 1) void goToPage(1);
 							}}
 						>
 							{m.search_with_meaning()}
@@ -1390,7 +1392,7 @@ is its own. -->
 			{#if streaming}
 				<StreamView query={apiQuery(filters, scope.allUsers)} {lookup} version={streamVersion} />
 			{:else if list.error}
-				<LoadProblem problem={describeError(list.error)} onretry={() => list.reload()}>
+				<LoadProblem problem={describeError(list.error)} onretry={() => list.retry()}>
 					{#if indexDown}
 						<Button
 							variant="outline"

@@ -54,24 +54,68 @@ describe('PagedList', () => {
 		expect(items.items).toEqual([1, 2]);
 	});
 
-	it('is not stuck loading when a refresh overtakes a page in flight', async () => {
-		let release: () => void = () => {};
-		let hold = false;
+	/** A list without an end, two numbers to a page; its API is `down` or not, `asked` for what. */
+	function endless() {
+		const api = { down: false, asked: [] as (string | number | null)[] };
 		const items = new PagedList<number>(async (after) => {
-			if (hold && after === 'two') await new Promise<void>((resolve) => (release = resolve));
-			return pages[(after as string | null) ?? 'start'];
+			api.asked.push(after);
+			if (api.down) throw new Error('boom');
+			const first = Number(after ?? 0);
+			return { items: [first, first + 1], next: first + 2 };
 		});
+		return { api, items };
+	}
+
+	it('brings the page on its way when a refresh overtakes it, and no page more', async () => {
+		const { items } = endless();
 		await items.reload();
-		hold = true;
 		const more = items.more();
-		hold = false;
-		await items.refresh();
-		release();
-		await more;
+		const refreshed = items.refresh();
+		expect(items.loading).toBe(true);
+		await Promise.all([more, refreshed]);
 		expect(items.loading).toBe(false);
-		expect(items.items).toEqual([1, 2]);
+		expect(items.items).toEqual([0, 1, 2, 3]);
+		await items.refresh();
+		expect(items.items).toEqual([0, 1, 2, 3]);
 		await items.more();
-		expect(items.items).toEqual([1, 2, 3]);
+		await items.refresh();
+		expect(items.items).toEqual([0, 1, 2, 3, 4, 5]);
+	});
+
+	it('says that a page on its way did not come when a refresh overtakes it and fails', async () => {
+		const { api, items } = endless();
+		await items.reload();
+		api.down = true;
+		await Promise.all([items.more(), items.refresh()]);
+		expect(items.error).toBeInstanceOf(Error);
+		expect(items.loading).toBe(false);
+		expect(items.items).toEqual([0, 1]);
+	});
+
+	it('keeps the list where the next page fails, and asks for that page again', async () => {
+		const { api, items } = endless();
+		await items.reload();
+		api.down = true;
+		await items.more();
+		expect(items.items).toEqual([0, 1]);
+		expect(items.error).toBeInstanceOf(Error);
+		api.down = false;
+		await items.more();
+		expect(items.items).toEqual([0, 1, 2, 3]);
+		expect(items.error).toBeNull();
+		expect(api.asked).toEqual([null, 2, 2]);
+	});
+
+	it('forgets the page that failed when it starts over', async () => {
+		const { api, items } = endless();
+		await items.reload();
+		api.down = true;
+		await items.more();
+		api.down = false;
+		await items.reload();
+		await items.refresh();
+		expect(items.items).toEqual([0, 1]);
+		expect(items.error).toBeNull();
 	});
 
 	it('keeps the list when a refresh fails', async () => {
@@ -134,6 +178,72 @@ describe('Pager', () => {
 		await paged.resize(100);
 		expect([paged.page, paged.pages]).toEqual([1, 2]);
 		expect(asked.at(-1)).toEqual([0, 100]);
+	});
+
+	/** A pager of six items, two to a page, whose API is `down` or not. */
+	function failing() {
+		const api = { down: false };
+		const paged = new Pager<number>(async (offset, limit) => {
+			if (api.down) throw new Error('boom');
+			return { items: [0, 1, 2, 3, 4, 5].slice(offset, offset + limit), total: 6 };
+		}, 2);
+		return { api, paged };
+	}
+
+	it.each([
+		['another page', (paged: Pager<number>) => paged.go(2), [2, 3]],
+		['more to a page', (paged: Pager<number>) => paged.resize(4), [0, 1, 2, 3]]
+	] as const)(
+		'says that %s did not come when a refresh overtakes it and fails',
+		async (_, turn, there) => {
+			const { api, paged } = failing();
+			await paged.go(1);
+			api.down = true;
+			const turned = turn(paged);
+			const refreshed = paged.refresh();
+			expect(paged.loading).toBe(true);
+			await Promise.all([turned, refreshed]);
+			// The rows of before, and the word that they are not those asked for.
+			expect(paged.items).toEqual([0, 1]);
+			expect(paged.error).toBeInstanceOf(Error);
+			expect(paged.loading).toBe(false);
+			// A later refresh brings them.
+			api.down = false;
+			await paged.refresh();
+			expect(paged.items).toEqual(there);
+			expect(paged.error).toBeNull();
+			// Now they are on screen: a refresh that fails says nothing.
+			api.down = true;
+			await paged.refresh();
+			expect(paged.items).toEqual(there);
+			expect(paged.error).toBeNull();
+		}
+	);
+
+	it('says that the last page did not come when there are fewer now', async () => {
+		let there = [0, 1, 2, 3, 4, 5];
+		const paged = new Pager<number>(async (offset, limit) => {
+			// The page beyond the last one answers, the last one fails.
+			if (there.length < 6 && offset < there.length) throw new Error('boom');
+			return { items: there.slice(offset, offset + limit), total: there.length };
+		}, 2);
+		await paged.go(3);
+		there = [0, 1, 2];
+		await paged.refresh();
+		expect([paged.page, paged.items]).toEqual([2, [4, 5]]);
+		expect(paged.error).toBeInstanceOf(Error);
+	});
+
+	it('tries the page again that failed, not the first', async () => {
+		const { api, paged } = failing();
+		await paged.go(1);
+		api.down = true;
+		await paged.go(3);
+		expect(paged.error).toBeInstanceOf(Error);
+		api.down = false;
+		await paged.retry();
+		expect([paged.page, paged.items]).toEqual([3, [4, 5]]);
+		expect(paged.error).toBeNull();
 	});
 
 	it('asks nothing for the size it has', async () => {

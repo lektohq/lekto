@@ -21,6 +21,8 @@ export class PagedList<T> {
 	#load: (after: string | number | null) => Promise<Page<T>>;
 	// A reload while a page is in flight makes the older answer obsolete.
 	#generation = 0;
+	// The next page was asked for and is not there yet: on its way, or it failed.
+	#growing = false;
 
 	constructor(load: (after: string | number | null) => Promise<Page<T>>) {
 		this.#load = load;
@@ -43,16 +45,19 @@ export class PagedList<T> {
 		await this.#fetch(null, true);
 	}
 
+	/** Load the next page, or once more the one that failed. */
 	async more(): Promise<void> {
-		if (this.next !== null && !this.loading) await this.#fetch(this.next, false);
+		if (this.next === null || this.loading) return;
+		this.#growing = true;
+		await this.#fetch(this.next, false);
 	}
 
-	/** Reload the pages shown so far without emptying the list (after an event). */
+	/** Reload the pages shown so far without emptying the list (after an event), and with them
+	 * the page asked for that is not there yet: an answer on its way to it is obsolete now. */
 	async refresh(): Promise<void> {
-		const count = this.items.length;
+		const count = this.items.length + (this.#growing ? 1 : 0);
 		const generation = ++this.#generation;
-		// A page in flight is obsolete now and will not clear `loading` itself.
-		this.loading = false;
+		this.loading = !this.loaded || this.#growing;
 		let items: T[] = [];
 		let next: string | number | null = null;
 		let total: number | null | undefined;
@@ -63,17 +68,19 @@ export class PagedList<T> {
 				next = page.next;
 				total = page.total ?? total;
 			} while (next !== null && items.length < count);
+			if (generation !== this.#generation) return;
+			this.items = items;
+			this.next = next;
+			if (total !== undefined) this.total = total;
+			this.error = null;
+			this.loaded = true;
+			this.#growing = false;
 		} catch (error) {
 			// A list already on screen stays; the next event or reload tries again.
-			if (generation === this.#generation && !this.loaded) this.error = error;
-			return;
+			if (generation === this.#generation && this.loading) this.error = error;
+		} finally {
+			if (generation === this.#generation) this.loading = false;
 		}
-		if (generation !== this.#generation) return;
-		this.items = items;
-		this.next = next;
-		if (total !== undefined) this.total = total;
-		this.error = null;
-		this.loaded = true;
 	}
 
 	async #fetch(after: string | number | null, replace: boolean): Promise<void> {
@@ -85,6 +92,7 @@ export class PagedList<T> {
 			if (generation !== this.#generation) return;
 			this.items = replace ? page.items : this.items.concat(page.items);
 			this.next = page.next;
+			this.#growing = false;
 			if (page.total !== undefined) this.total = page.total;
 			this.loaded = true;
 		} catch (error) {
@@ -108,6 +116,8 @@ export class Pager<T> {
 	size = $state(0);
 	#load: (offset: number, limit: number) => Promise<{ items: T[]; total: number }>;
 	#generation = 0;
+	// The items are not those of `page` and `size`: these are on their way, or they failed.
+	#behind = true;
 
 	constructor(
 		load: (offset: number, limit: number) => Promise<{ items: T[]; total: number }>,
@@ -128,7 +138,14 @@ export class Pager<T> {
 	/** Show `page` (kept within the pages there are, a whole one). */
 	async go(page: number): Promise<void> {
 		this.page = Math.max(1, Math.floor(page));
-		await this.#fetch(true);
+		this.error = null;
+		this.#behind = true;
+		await this.#fetch();
+	}
+
+	/** Ask again for the page that failed. */
+	async retry(): Promise<void> {
+		await this.go(this.page);
 	}
 
 	/** Show `size` items per page, on the page that holds the first item shown so far. */
@@ -150,19 +167,19 @@ export class Pager<T> {
 	/** Load the current page again without emptying it (after an event or a poll); a page
 	 * beyond the last one, now that there are fewer, becomes the last. */
 	async refresh(): Promise<void> {
-		await this.#fetch(false);
+		await this.#fetch();
 	}
 
-	async #fetch(replace: boolean): Promise<void> {
+	async #fetch(): Promise<void> {
 		const generation = ++this.#generation;
-		this.loading = replace;
-		if (replace) this.error = null;
+		this.loading = this.#behind;
 		try {
 			let found = await this.#load((this.page - 1) * this.size, this.size);
 			if (generation !== this.#generation) return;
 			const last = Math.max(1, Math.ceil(found.total / this.size));
 			if (this.page > last) {
 				this.page = last;
+				this.#behind = true;
 				found = await this.#load((last - 1) * this.size, this.size);
 				if (generation !== this.#generation) return;
 			}
@@ -170,9 +187,10 @@ export class Pager<T> {
 			this.total = found.total;
 			this.error = null;
 			this.loaded = true;
+			this.#behind = false;
 		} catch (error) {
 			// A page already on screen stays; the next poll or reload tries again.
-			if (generation === this.#generation && (replace || !this.loaded)) this.error = error;
+			if (generation === this.#generation && this.#behind) this.error = error;
 		} finally {
 			if (generation === this.#generation) this.loading = false;
 		}
