@@ -41,7 +41,7 @@ evidence for that contact ([How Lekto decides](deciding.md#the-judgement)).
 | **Customer number** | yes |
 | **Contract number** | yes, also for policy, membership and loan numbers |
 | **Personnel number** | yes; it marks the employer |
-| **Domain (e-mail, web)** | no: a person enters it; it also finds the contact's logo |
+| **Domain (e-mail, web)** | no: a person enters it; it also finds the contact's logo, where Lekto fetches [logos](#logos) |
 
 The domain of a mail provider where anyone can have an address (`gmail.com`, `gmx.de`, `orange.fr`)
 is no identifier. Lekto knows the common ones; an instance adds others with

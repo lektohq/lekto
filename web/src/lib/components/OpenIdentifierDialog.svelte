@@ -17,6 +17,7 @@
 	import { shown } from '#lib/facts.ts';
 	import { formatDate, formatNumber } from '#lib/i18n.ts';
 	import { kindLabel } from '#lib/identifiers.ts';
+	import { logoFetching } from '#lib/logos.ts';
 	import {
 		decideOne,
 		type OpenAction,
@@ -127,11 +128,19 @@
 			: m.open_confirm_at({ contact: targetName(item) });
 	});
 
+	// A domain also brings its contact's logo, where Lekto fetches logos.
+	const domain = $derived(item?.source === 'suggested' && !item.person);
+	let logos = $state(false);
+	$effect(() => {
+		if (open && domain) void logoFetching().then((fetches) => (logos = fetches));
+	});
+
 	const hint = $derived.by(() => {
 		if (!item) return '';
 		if (item.source === 'learned') return m.open_dialog_hint_learned();
-		return item.person
-			? m.open_dialog_hint_suggested_person()
+		if (!domain) return m.open_dialog_hint_suggested_person();
+		return logos
+			? m.open_dialog_hint_suggested_contact_logo()
 			: m.open_dialog_hint_suggested_contact();
 	});
 

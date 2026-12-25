@@ -6,6 +6,7 @@ import { refValue } from '#lib/fact-refs.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
+import { forgetPipeline } from '#lib/pipeline.ts';
 import { session } from '#lib/session.svelte.ts';
 import { fakeBack, goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import IdentifiersPanel from './IdentifiersPanel.svelte';
@@ -130,6 +131,7 @@ function serve(more: Routes = {}) {
 }
 
 beforeEach(() => {
+	forgetPipeline();
 	goTo('/ui/admin/master-data?tab=identifiers');
 	vi.spyOn(history, 'back').mockImplementation(fakeBack);
 	signIn('admin', { id: 'admin', username: 'admin' });
@@ -476,6 +478,31 @@ describe('IdentifiersPanel', () => {
 			])
 		);
 	});
+
+	it.each([true, false])(
+		'promises the logo of a domain as Lekto fetches them: %s',
+		async (fetches) => {
+			const pipeline = held();
+			serve({ 'GET /api/v1/pipeline': pipeline.route });
+			const user = userEvent.setup();
+			render(IdentifiersPanel);
+			await user.click(
+				await screen.findByRole('button', { name: m.open_open({ value: DOMAIN.written }) })
+			);
+			const dialog = await screen.findByRole('dialog');
+			// Until it is known, and where Lekto fetches none, the text says nothing of a logo.
+			await within(dialog).findByText(m.open_dialog_hint_suggested_contact());
+			expect(dialog.textContent).not.toMatch(/logo/i);
+			await vi.waitFor(() => expect(pipeline.asked).toBe(1));
+			pipeline.answer({ logo_fetch: fetches });
+			await settled();
+			const told = fetches
+				? m.open_dialog_hint_suggested_contact_logo()
+				: m.open_dialog_hint_suggested_contact();
+			expect(within(dialog).getByText(told)).toBeTruthy();
+			expect(/logo/i.test(dialog.textContent ?? '')).toBe(fetches);
+		}
+	);
 
 	it('narrows to the learned ones', async () => {
 		const user = userEvent.setup();
