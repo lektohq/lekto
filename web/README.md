@@ -129,8 +129,9 @@ one, and one contract (texts set and edited, cuts at the limit, cursor, invalid,
 ## Overview
 
 `/` is the overview, reached by the logo (it has no menu entry): tiles with what waits for
-someone, each with the way there (`lib/components/overview`): the inbox by its lanes, for admins
-the open identifiers, and the jobs; below them the documents expected next (`ExpectedSection`).
+someone, each with the way there (`lib/components/overview`), below them the documents expected
+next (`ExpectedSection`). Which tiles there are, for whom and how they look says `DESIGN.md`,
+"Overview tiles".
 
 ## Inbox
 
@@ -194,23 +195,18 @@ did, and "Details" names the documents it skipped with why.
 
 ## Header
 
-The app's header holds the logo (the favicon's icon before the wordmark, `Logo`), the menu, the
-search, language, theme and the account menu (`AppShell`). The logo leads to the overview. The
-menu has two groups with a line between them, for everyone: the work (inbox, documents, spaces,
-rules, webhooks) and administering and running Lekto (for admins master data and users, then
-system); `sections.ts` holds the groups and who sees an area. Below `xl` the menu
-is a sheet from the right, opened by the button at the outer right; on a phone (below `sm`) the
-header keeps only the magnifier and that button, and the sheet holds the account as well: name
-and role, for admins the switch to include all users, the navigation, then language and theme as
-pills, settings, the API documentation and sign out. The sign-in page keeps the language and
-theme menus at every width.
+The app's header (`AppShell`) holds the logo (`Logo`), the menu, the search and the account's
+menu; on narrow screens a sheet holds what the header has no room for. What stands where, by
+width, says `DESIGN.md`, "Navigation". `lib/sections.ts` holds the menu's groups and who sees an
+area, `lib/header-search.ts` where the search has a field and where only a magnifier. The sign-in
+page has no header: it brings menus of its own for the language and the theme.
 
 ## Master data
 
-`/ui/admin/master-data` (admins) has five tabs in `?tab=`: contacts, document types, tags,
-fields, identifiers; an unknown one is the first. Each has a search in this browser
-(`lib/master-search.ts`: contacts also by aliases and identifiers) and, but the identifiers, its
-button to add. The Tags tab holds every kind
+`/ui/admin/master-data`, for who may create a kind of master data, has its tabs in `?tab=`
+(`lib/master-tabs.ts`); an unknown one is the first. What each shows and in which order says
+`DESIGN.md`, "Master data tabs". Their search runs in this browser
+(`lib/master-search.ts`: contacts also by aliases and identifiers). The Tags tab holds every kind
 of tag (`TagsPanel`, `lib/tag-kinds.ts`): a filter by kind in `?kind=`, one section per kind
 with its tree, the collapsed sections remembered in this browser, and per tag its usage as a
 link (documents; a contact group's contacts and a type group's types, which the contact and type
@@ -302,9 +298,12 @@ keeps it. The log names the spaces of the signals, the spaces a document went th
 ## Document view
 
 `/ui/documents/{id}` serves the inbox and the document list (`/ui/inbox/{id}` leads there with
-`?from=inbox`, which keeps the place among the inbox's documents) with the tabs details,
-content, metadata and log (`?tab=`). From the desktop width on (`lg`) the view fills the window
-and only its cards scroll; on narrow screens the page scrolls.
+`?from=inbox`, which keeps the place among the inbox's documents) with the tabs document,
+properties and processing (`?tab=`, `lib/document-view.ts`, which also takes the names of before).
+The document tab has two panes, each with its switch: on the left the pages or the text, on the
+right the form or the facts (`?left=`, `?right=`); a phone shows one of the four at a time. From the
+desktop width on (`lg`) the view fills the window and only its panes scroll; on narrow screens the
+page scrolls.
 
 Opening the view reports the document seen (`PUT /documents/{id}/seen`), from wherever it was
 opened, and again when the open document turns green (seen while it is processed does not
@@ -314,7 +313,7 @@ document shown, and a document that leaves it while open keeps its place there
 for a decision, yellow or red, the first before it if none follows, never a new one or one in
 processing (`nextDecision`); without one, back to the inbox.
 
-- **Details:** the archive PDF with PDF.js; until the archive exists (the text is still being
+- **Pages:** the archive PDF with PDF.js; until the archive exists (the text is still being
   recognised), the page images from the API stand in, and before they exist the original of a
   PDF (an image shows nothing yet; `viewerSources`: nothing is asked for that cannot be there).
   Both are shown by `PageViewer`: the pages side by side, wrapping into rows, their width
@@ -326,7 +325,7 @@ processing (`nextDecision`); without one, back to the inbox.
   (`lib/viewer/gestures.ts`); a double click enlarges a page and goes back; the keys + − 0.
   Pages are scaled while the zoom moves and drawn anew once it rests. A field with a quote
   marks it on the page while hovered or focused (the places come from `/review`, the space's
-  editors and admins), a click on its page jumps there; so does a code from the content tab.
+  editors and admins), a click on its page jumps there; so does a code from the facts.
 - **Filing** (`FilingBox`, `lib/filing.ts`): where the document lies and who sees it. While
   the judge's space check waits for a person, a yellow box at the top of the form, above the
   basics: where it lies, a lead sentence ("Lekto schlägt vor, das Dokument an Jane Doe zu
@@ -341,11 +340,11 @@ processing (`nextDecision`); without one, back to the inbox.
   staying says nothing. With nothing to decide, a calm box below the fields: space, members
   with their roles (readers once the document is green), who uploaded it, when a person decided
   the space (`space_confirmed_at`), and "Move" (the head's move dialog).
-- **Content:** the text as it is set, page by page, and beside it the facts and codes
-  (`FactsPanel`, from `/facts`). Text and facts are asked for once the document has its text
+- **Text and facts:** the text as it is set, page by page, and the facts and codes
+  (`FactsPanel`, from `/facts`). Both are asked for once the document has its text
   (`hasText`: `parse` done in the first run; a later run keeps the text of the one before), not
   while it is processed for the first time or failed before its text was read (409).
-- **Metadata:** the files from `/files`: size, SHA-256, a PDF's information and XMP, an
+- **Properties:** the files from `/files`: size, SHA-256, a PDF's information and XMP, an
   image's EXIF.
 
 ## Intake channels and mail rules
@@ -419,7 +418,7 @@ which says once what counts as a component, a module or a test. `tests/test-hygi
 | `src/lib/mail-rule-lookup.ts`  | What the pages of a mail rule load (mailboxes, users, every space, types), the names a rule shows                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `src/lib/mail-traits.ts`       | A mail's fields with their comparisons and names, importance, keywords and flag colours, for both kinds of rule                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `src/lib/rules/tree.ts`        | The tree of conditions every rule has: groups of all or any, turned around or not                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `src/routes`                   | `login`, the app pages in `(app)`; `(app)/dev/components` in development only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `src/routes`                   | `login`, the app pages in `(app)`; `(app)/dev/components`, the style guide, in development and with `VITE_LEKTO_STYLEGUIDE=1`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `messages/{en,de}.json`        | All texts; a test fails on raw text in markup and on missing keys                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `tests/`                       | Tests over many files and the way they read the sources (`sources.ts`); `e2e/` the Playwright specs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `src/lib/testing`              | What every test needs, once: `signIn` (`session.ts`), the fake API (`api.ts`: routes by method and path, problems as the API builds them, the master data), documents and their files (`documents.ts`), master data typed as the API sends it (`master-data.ts`: `lookupOf` and a builder per kind), the processing (`pipeline.ts`: graph, node state, log entry), the browser without storage or as a device (`browser.ts`), mailboxes, webhooks and the jobs (`system.ts`), lenses (`documents.ts`), the event stream (`events.ts`), what references name (`refs.ts`), stand-ins for `$app/navigation` and `$app/state` (`navigation.ts`, `app-navigation.ts`, `app-state.ts`, `page-state.svelte.ts`). `tests/setup.ts` gives the pointer back after each test and fails one that sent a request the fake has no route for; `vite.config.ts` restores replaced globals and the zone `Europe/Berlin` |

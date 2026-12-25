@@ -385,7 +385,7 @@
 					</DropdownMenu.Root>
 				{/if}
 
-				<!-- The menu below xl, at the outer right; the sheet opens from the right. On a phone
+				<!-- The menu below lg, at the outer right; the sheet opens from the right. On a phone
 				     it holds the account too. -->
 				<Sheet.Root bind:open={menuOpen}>
 					<Sheet.Trigger>
