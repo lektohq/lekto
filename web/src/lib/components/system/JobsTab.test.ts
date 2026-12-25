@@ -241,8 +241,33 @@ describe('the jobs tab', () => {
 		await userEvent.click(
 			await screen.findByRole('button', { name: m.pagination_page({ page: '2' }) })
 		);
-		expect((await screen.findByRole('alert')).textContent).toContain('boom');
+		const alert = await screen.findByRole('alert');
+		expect(alert.textContent).toContain('boom');
 		expect(screen.getByRole('table')).toBeTruthy();
+		// Trying again asks for that page, not for the first.
+		down = false;
+		api.mockClear();
+		await userEvent.click(within(alert).getByRole('button', { name: m.retry() }));
+		expect(await screen.findByText(/26 – 50 (von|of) 120/)).toBeTruthy();
+		expect(screen.queryByRole('alert')).toBeNull();
+		const asked = (offset: number) =>
+			`GET /api/v1/jobs?state=running&state=due&state=planned&offset=${offset}&limit=25`;
+		expect(calls(api)).toContain(asked(25));
+		expect(calls(api)).not.toContain(asked(0));
+	});
+
+	it('says that the jobs could not be read, not that they still load', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/jobs/summary': () => summary,
+				'GET /api/v1/jobs/durations': noDurations,
+				'GET /api/v1/jobs': () => problem(500, { detail: 'boom' })
+			})
+		);
+		render(JobsTab);
+		expect((await screen.findByRole('alert')).textContent).toContain('boom');
+		expect(screen.queryByText(m.loading())).toBeNull();
 	});
 
 	it('lets an admin try a failed job again, a failed step at its document', async () => {

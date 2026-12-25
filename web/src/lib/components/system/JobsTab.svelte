@@ -9,8 +9,6 @@
 	import PanelState from '#lib/components/PanelState.svelte';
 	import StatTile from '#lib/components/StatTile.svelte';
 	import StatusBadge from '#lib/components/StatusBadge.svelte';
-	import EmptyNote from '#lib/components/EmptyNote.svelte';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import Pagination from '#lib/components/Pagination.svelte';
 	import Segmented from '#lib/components/Segmented.svelte';
 	import Select from '#lib/components/Select.svelte';
@@ -45,7 +43,6 @@
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
 	import { TONE_HALO, TONE_TEXT, type Tone } from '#lib/tones.ts';
-	import Loading from '#lib/components/Loading.svelte';
 	import MaintenanceDialog from '#lib/components/system/MaintenanceDialog.svelte';
 	import { session } from '#lib/session.svelte.ts';
 	import { pollWhileVisible } from '#lib/visible.ts';
@@ -269,16 +266,16 @@
 					</span>
 				{/if}
 			</div>
-			<!-- Also above a page read before: another page that failed leaves its rows. -->
-			{#if jobs.error}
-				<div class="mt-3">
-					<LoadProblem problem={describeError(jobs.error)} onretry={() => jobs.reload()} />
-				</div>
-			{/if}
-			{#if jobs.empty}
-				<EmptyNote size="line">{none}</EmptyNote>
-			{:else if jobs.items.length}
-				<div class="mt-3">
+			<div class="mt-3 flex flex-col gap-4">
+				<!-- Also above a page read before: another page that failed leaves its rows. -->
+				<PanelState
+					problem={jobs.error ? describeError(jobs.error) : null}
+					loading={!jobs.loaded}
+					empty={jobs.empty ? none : null}
+					size="line"
+					onretry={() => jobs.retry()}
+				/>
+				{#if jobs.items.length > 0}
 					<Table.Root label={m.system_tab_jobs()} class="min-w-[760px] text-meta">
 						<Table.Header>
 							<Table.Row class="text-xs text-muted-foreground">
@@ -366,8 +363,6 @@
 							{/each}
 						</Table.Body>
 					</Table.Root>
-				</div>
-				<div class="mt-4">
 					<Pagination
 						page={jobs.page}
 						total={jobs.total}
@@ -376,10 +371,8 @@
 						onchange={(page) => jobs.go(page)}
 						onsize={(size) => jobs.resize(size)}
 					/>
-				</div>
-			{:else}
-				<Loading class="mt-3" />
-			{/if}
+				{/if}
+			</div>
 		</Card.Root>
 
 		{#if view === 'done'}
