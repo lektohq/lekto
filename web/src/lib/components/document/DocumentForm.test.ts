@@ -1598,6 +1598,28 @@ describe('leaving the form', () => {
 		expect(heldBack('/ui/documents/doc-1?left=text&right=form')).toBe(false);
 		expect(heldBack('/ui/documents/doc-1?tab=properties')).toBe(true);
 	});
+
+	it('asks again for what the person changes after they saved', async () => {
+		const green = documentOf('completed', 'green');
+		serve({ 'PATCH /api/v1/documents/doc-1': () => ({ ...green, title: 'Strom' }) });
+		const view = render(
+			DocumentForm,
+			props({
+				document: green,
+				review: null,
+				onsaved: (saved: Document) => void view.rerender({ document: saved })
+			})
+		);
+		const title = globalThis.document.getElementById('doc-title') as HTMLInputElement;
+		await fireEvent.input(title, { target: { value: 'Strom' } });
+		await userEvent.click(screen.getByRole('button', { name: m.edit_review() }));
+		await userEvent.click(await screen.findByRole('button', { name: m.edit_save() }));
+		expect(await sentTo(fetchMock, 'PATCH /api/v1/documents/doc-1')).toEqual({ title: 'Strom' });
+		await settled();
+		expect(heldBack('/ui/inbox')).toBe(false);
+		await fireEvent.input(title, { target: { value: 'Strom 2026' } });
+		expect(heldBack('/ui/inbox')).toBe(true);
+	});
 });
 
 describe('proposals of the document', () => {

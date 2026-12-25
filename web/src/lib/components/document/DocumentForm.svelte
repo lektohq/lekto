@@ -623,7 +623,6 @@
 			);
 			preview = null;
 			baseline = null;
-			settled = true;
 			if (enabling) onenabled?.();
 			toast.success(m.document_saved());
 			if (!outOfReach(result)) onsaved(result);
