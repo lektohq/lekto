@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -9,6 +10,8 @@ import { session } from '#lib/session.svelte.ts';
 import ProfileForm from './ProfileForm.svelte';
 import { fakeApi, held, masterData, problem } from '#lib/testing/api.ts';
 import { typePartially } from '#lib/testing/date.ts';
+import { left } from '#lib/testing/layers.ts';
+import { leave } from '#lib/testing/leaving.ts';
 import { contactOf } from '#lib/testing/master-data.ts';
 import { profileOf } from '#lib/testing/users.ts';
 
@@ -235,5 +238,54 @@ describe('ProfileForm', () => {
 		expect(screen.queryByLabelText(m.profile_display_name())).toBeNull();
 		await userEvent.click(screen.getByRole('button', { name: m.save() }));
 		expect(Object.keys(sent[1].body as object).sort()).toEqual(['declined_numbers', 'numbers']);
+	});
+
+	it('asks before the page is left over a change, not once it is saved', async () => {
+		render(ProfileForm, { data, part: 'person' });
+		const elsewhere = new URL('http://lekto/ui/documents');
+		await userEvent.type(screen.getByLabelText(m.profile_display_name()), ' Muster');
+		expect(leave(elsewhere)).toBe(true);
+		const ask = await screen.findByRole('alertdialog', { name: m.unsaved_title() });
+		await userEvent.click(within(ask).getByRole('button', { name: m.cancel() }));
+		await left(ask);
+		await userEvent.click(screen.getByRole('button', { name: m.save() }));
+		await waitFor(() => expect(leave(elsewhere)).toBe(false));
+	});
+
+	it.each([
+		['person', m.profile_saved],
+		['numbers', m.numbers_saved]
+	] as const)('says what was saved: %s', async (part, said) => {
+		const done = vi.spyOn(toast, 'success').mockImplementation(() => '');
+		render(ProfileForm, { data, part });
+		await userEvent.click(screen.getByRole('button', { name: m.save() }));
+		await waitFor(() => expect(done).toHaveBeenCalledExactlyOnceWith(said()));
+	});
+
+	it('keeps the topic of a number that its contact enables, and only that', async () => {
+		const number = (contact_id: string, value: string) => ({
+			contact_id,
+			kind: 'customer_number' as const,
+			value,
+			source: 'manual' as const,
+			topic_id: 'home'
+		});
+		render(ProfileForm, {
+			data: {
+				...data,
+				profile: { ...stored, numbers: [number('employer', 'K1'), number('insurer', 'K2')] },
+				contacts: [{ ...contacts[0], topic_ids: ['home'] }, contacts[1]]
+			},
+			part: 'numbers'
+		});
+		await userEvent.click(screen.getByRole('button', { name: m.save() }));
+		await waitFor(() => expect(sent).toHaveLength(1));
+		expect(sent[0].body).toEqual({
+			numbers: [
+				{ contact_id: 'employer', kind: 'customer_number', value: 'K1', topic_id: 'home' },
+				{ contact_id: 'insurer', kind: 'customer_number', value: 'K2' }
+			],
+			declined_numbers: []
+		});
 	});
 });
