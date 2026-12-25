@@ -1722,6 +1722,8 @@
 	"secret_copy": "Copy",
 	"secret_copied": "Copied",
 	"secret_done": "I have stored it",
+	"secret_unsaved_title": "Have you stored it?",
+	"secret_unsaved_hint": "Lekto shows it only this once, after that it is lost.",
 	"password_title": "Password",
 	"password_hint": "Changing it ends all your sessions, including this one, and signs you in again here.",
 	"password_current": "Current password",

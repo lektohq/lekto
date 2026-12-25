@@ -313,7 +313,7 @@ describe('UnsavedGuard of a dialog', () => {
 	it('closes at once with nothing unsaved, and asks over what is', async () => {
 		const clean = dialog(false);
 		clean.close();
-		expect(clean.onclose).toHaveBeenCalledTimes(1);
+		expect(clean.onclose).toHaveBeenCalledExactlyOnceWith(false);
 
 		const { onclose, close } = dialog(true);
 		close();
@@ -328,7 +328,7 @@ describe('UnsavedGuard of a dialog', () => {
 	it('closes as the page is left, held back only over what is unsaved', async () => {
 		const clean = dialog(false);
 		expect(leave(LIST, { type: 'popstate', delta: -1 })).toBe(false);
-		expect(clean.onclose).toHaveBeenCalledTimes(1);
+		expect(clean.onclose).toHaveBeenCalledExactlyOnceWith(true);
 
 		const { onclose } = dialog(true);
 		expect(leave(LIST)).toBe(true);

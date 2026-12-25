@@ -1363,6 +1363,9 @@ above the footer, on the phone under the bar on top.
   phone's bar close at once, as "Abbrechen" of a page form does. An editor whose parts save
   themselves says whether one holds something unsaved (`dirty`); a dialog whose text is nothing to
   lose (a code) is `guarded={false}`.
+- **A secret shown once** (`SecretDialog`) is guarded the same way until it was copied, in words of
+  its own: "Hast Du es gesichert?" with "Ist gesichert", the button that also closes the dialog
+  unasked.
 - **A change is the person's own:** what they changed since the form started. What a form
   starts with (the model's suggestions in the inbox) is no change, even where it differs from
   the stored document.

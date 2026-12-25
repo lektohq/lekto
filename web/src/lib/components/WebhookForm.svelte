@@ -505,8 +505,6 @@
 	secret={secret?.value ?? null}
 	title={m.webhook_secret_title({ name: secret?.webhook ?? '' })}
 	description={m.webhook_secret_hint()}
-	onclose={() => {
-		secret = null;
-		if (savedId) ondone(savedId);
-	}}
+	onclose={() => (secret = null)}
+	ondone={() => savedId && ondone(savedId)}
 />

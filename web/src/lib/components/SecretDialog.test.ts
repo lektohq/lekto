@@ -1,8 +1,12 @@
-import { render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
+import { left } from '#lib/testing/layers.ts';
+import { arrive, goto, leave } from '#lib/testing/leaving.ts';
 import SecretDialog from './SecretDialog.svelte';
+
+vi.mock('$app/navigation', () => import('#lib/testing/leaving.ts'));
 
 describe('SecretDialog', () => {
 	it('says a secret was copied until another one is shown', async () => {
@@ -25,18 +29,60 @@ describe('SecretDialog', () => {
 	// That a click beside the dialog leaves it open is checked in a browser.
 	it('closes on "Ist gesichert"', async () => {
 		const user = userEvent.setup();
-		const onclose = vi.fn();
-		render(SecretDialog, { secret: 'only-once', title: 'Token', description: 'Once', onclose });
+		const [onclose, ondone] = [vi.fn(), vi.fn()];
+		render(SecretDialog, { secret: 'once', title: 'Token', description: '', onclose, ondone });
 		await user.click(await screen.findByRole('button', { name: m.secret_done() }));
 		expect(onclose).toHaveBeenCalledTimes(1);
+		expect(ondone).toHaveBeenCalledTimes(1);
 	});
 
-	it('closes on Escape, as a dialog does', async () => {
+	const question = () => screen.findByRole('alertdialog', { name: m.secret_unsaved_title() });
+
+	it('asks on Escape whether it is stored, and closes unasked once it was copied', async () => {
 		const user = userEvent.setup();
+		vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async () => {} } });
 		const onclose = vi.fn();
 		render(SecretDialog, { secret: 'only-once', title: 'Token', description: 'Once', onclose });
 		await screen.findByRole('dialog', { name: 'Token' });
 		await user.keyboard('{Escape}');
-		await vi.waitFor(() => expect(onclose).toHaveBeenCalled());
+		await user.click(within(await question()).getByRole('button', { name: m.cancel() }));
+		await left('alertdialog');
+		expect(onclose).not.toHaveBeenCalled();
+
+		await user.click(screen.getByRole('button', { name: m.secret_copy() }));
+		await user.keyboard('{Escape}');
+		await vi.waitFor(() => expect(onclose).toHaveBeenCalledOnce());
+		expect(screen.queryByRole('alertdialog')).toBeNull();
+	});
+
+	it('knows a secret beside others as copied, too', async () => {
+		const user = userEvent.setup();
+		vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async () => {} } });
+		const onclose = vi.fn();
+		const field = { label: 'API token' };
+		render(SecretDialog, { secret: 'once', title: 'iPhone', description: '', field, onclose });
+		await user.click(
+			await screen.findByRole('button', { name: m.apple_shortcut_copy({ what: field.label }) })
+		);
+		await user.keyboard('{Escape}');
+		await vi.waitFor(() => expect(onclose).toHaveBeenCalledOnce());
+		expect(screen.queryByRole('alertdialog')).toBeNull();
+	});
+
+	it('asks before the page is left with it, and what comes next stays away then', async () => {
+		const [onclose, ondone] = [vi.fn(), vi.fn()];
+		render(SecretDialog, { secret: 'once', title: 'Token', description: '', onclose, ondone });
+		await screen.findByRole('dialog', { name: 'Token' });
+		const list = new URL('http://lekto/ui/webhooks');
+		expect(leave(list)).toBe(true);
+		const stored = within(await question()).getByRole('button', { name: m.secret_done() });
+		expect(onclose).not.toHaveBeenCalled();
+		goto.mockImplementationOnce(async () => {
+			expect(leave(list)).toBe(false);
+			arrive();
+		});
+		await fireEvent.click(stored);
+		await vi.waitFor(() => expect(onclose).toHaveBeenCalledOnce());
+		expect(ondone).not.toHaveBeenCalled();
 	});
 });

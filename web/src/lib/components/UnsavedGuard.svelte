@@ -22,15 +22,19 @@
 	// browser's buttons led (no new entry), else to the address with the state the navigation
 	// carried (the words of a search, `lib/held-state.ts`), taken when it was held back.
 	// For a form in a dialog `onclose` closes the dialog: `close` does, asking first while
-	// `dirty` (Escape, a click beside it, its X), and so does leaving the page.
+	// `dirty` (Escape, a click beside it, its X), and so does leaving the page. `question` words
+	// the question where it is no change that is lost (a secret shown once).
 	let {
 		dirty,
 		keeps,
+		question,
 		onclose
 	}: {
 		dirty: boolean;
 		keeps?: (from: URL, to: URL) => boolean;
-		onclose?: () => void;
+		question?: { title: string; hint: string; confirm: string };
+		/** `leaving`: with the page, not by the person's closing the dialog. */
+		onclose?: (leaving: boolean) => void;
 	} = $props();
 
 	const uid = $props.id();
@@ -38,8 +42,8 @@
 
 	/** Close the dialog; over what is unsaved it asks first. */
 	export function close(): void {
-		if (dirty) unsaved.ask(uid, () => onclose?.());
-		else onclose?.();
+		if (dirty) unsaved.ask(uid, () => onclose?.(false));
+		else onclose?.(false);
 	}
 
 	/** Whether the form still stands after `navigation`. */
@@ -71,7 +75,7 @@
 	});
 
 	onNavigate((navigation) => {
-		if (onclose && !stays(navigation)) onclose();
+		if (onclose && !stays(navigation)) onclose(true);
 	});
 
 	// The navigation "Discard" let go on has arrived (or another one has): guard again.
@@ -89,8 +93,9 @@
 
 <ConfirmDialog
 	bind:open={() => unsaved.owner === uid, (open) => !open && unsaved.close(uid)}
-	title={m.unsaved_title()}
-	description={m.unsaved_hint()}
-	confirmLabel={m.unsaved_discard()}
+	title={question?.title ?? m.unsaved_title()}
+	description={question?.hint ?? m.unsaved_hint()}
+	confirmLabel={question?.confirm ?? m.unsaved_discard()}
+	destructive={!question}
 	onconfirm={() => unsaved.discard(uid)}
 />

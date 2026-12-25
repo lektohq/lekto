@@ -6,10 +6,14 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { onChange } from '#lib/watch.svelte.ts';
 
-	// A value to take over by hand, under its name, with a button that copies it.
-	let { label, value, hint }: { label: string; value: string; hint?: string } = $props();
+	// A value to take over by hand, under its name, with a button that copies it (`copied`).
+	let {
+		label,
+		value,
+		hint,
+		copied = $bindable(false)
+	}: { label: string; value: string; hint?: string; copied?: boolean } = $props();
 
-	let copied = $state(false);
 	onChange(
 		() => value,
 		() => (copied = false)

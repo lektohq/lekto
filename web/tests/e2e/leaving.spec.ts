@@ -48,6 +48,25 @@ test('a dialog with typed text asks before the page is left', async ({ page }) =
 		await expect(page.getByRole('dialog')).toHaveCount(0);
 	}
 
+	// A secret shown once: the back button asks whether it is stored.
+	await page.goto('/ui/settings?tab=tokens');
+	await page.getByRole('button', { name: 'New token' }).click();
+	await name.fill('Shown once');
+	await page.getByRole('button', { name: 'Create', exact: true }).click();
+	const secret = page.getByTestId('secret');
+	await expect(secret).toContainText('lekto_');
+	await page.evaluate(() => history.back());
+	const stored = page.getByRole('alertdialog', { name: 'Have you stored it?' });
+	await stored.getByRole('button', { name: 'Cancel' }).click();
+	await expect(stored).toHaveCount(0);
+	await expect(secret).toContainText('lekto_');
+	await page.getByRole('button', { name: 'I have stored it' }).click();
+	await expect(secret).toHaveCount(0);
+	await page.getByRole('button', { name: 'Shown once', exact: true }).click();
+	await page.getByRole('button', { name: 'Revoke “Shown once”' }).click();
+	await page.getByRole('alertdialog').getByRole('button', { name: 'Revoke' }).click();
+	await expect(page.getByText('Shown once')).toHaveCount(0);
+
 	// A reload: the browser's own question.
 	await page.goto('/ui/spaces');
 	await page.getByRole('button', { name: 'New space' }).click();
