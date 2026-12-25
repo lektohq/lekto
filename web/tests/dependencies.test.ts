@@ -88,4 +88,11 @@ describe('the groups of the packages', () => {
 	it('lists every package once', () => {
 		expect(Object.keys(dependencies).filter((name) => name in devDependencies)).toEqual([]);
 	});
+
+	it('pins every package to one version, no range', () => {
+		const versions = Object.entries({ ...dependencies, ...devDependencies });
+		expect(versions.filter(([, version]) => !/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(version))).toEqual(
+			[]
+		);
+	});
 });

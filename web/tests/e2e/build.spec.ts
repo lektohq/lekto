@@ -1,11 +1,12 @@
-// What the build holds, as the API serves it: the policy its workers run under, and the licences of
-// what it carries.
+// What the build holds, as the API serves it: the policies the page and its workers run under, the
+// files loaded by their names, and the licences of what it carries.
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-e2e.md`.
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect } from '@playwright/test';
 import { seenArchived, signIn, test } from './fixtures.ts';
+import { watch } from './watch.ts';
 
 const NAME = `e2e-build-${Date.now()}`;
 
@@ -16,6 +17,30 @@ test.beforeAll(async ({ admin }) => {
 });
 
 test.afterAll(async ({ admin }) => admin.discardDocuments(...documents));
+
+test('the page runs what comes from this site only', async ({ page }) => {
+	await page.goto('/ui/login');
+	const policy = await page
+		.locator('meta[http-equiv="content-security-policy"]')
+		.getAttribute('content');
+	// Beside them the hash of the script that starts the app.
+	const allowed = policy?.replace(/ 'sha256-[^']+'/g, '').split('; ');
+	expect(allowed?.sort()).toEqual([
+		"base-uri 'self'",
+		"connect-src 'self'",
+		"default-src 'self'",
+		"font-src 'self'",
+		"form-action 'self'",
+		"img-src 'self'",
+		"object-src 'none'",
+		"script-src 'self'",
+		"style-src 'self'",
+		"style-src-attr 'unsafe-inline'",
+		"worker-src 'self'"
+	]);
+	// `lib/app-update.ts` alone registers the service worker.
+	expect(await page.content()).not.toContain('serviceWorker');
+});
 
 test('the worker that reads a PDF reaches this site only, and runs its decoders', async ({
 	page
@@ -51,6 +76,25 @@ test('the worker that reads a PDF reaches this site only, and runs its decoders'
 		WebAssembly.compile(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])).then(() => true)
 	);
 	expect(await compiled).toBe(true);
+});
+
+test('the icons of a page come in one file', async ({ page }) => {
+	const scripts: Promise<string>[] = [];
+	page.on('response', (response) => {
+		if (response.url().endsWith('.js')) scripts.push(response.text());
+	});
+	await signIn(page);
+	await page.waitForLoadState('networkidle');
+	// The lines of an icon, as the build writes them.
+	const icon = /\[[`"']path[`"'],\{d:/;
+	expect((await Promise.all(scripts)).filter((text) => icon.test(text)).length).toBe(1);
+});
+
+test('the documentation of the API has its script and style', async ({ page }) => {
+	const problems = watch(page);
+	await page.goto('/api/v1/docs');
+	await expect(page.locator('.swagger-ui .info')).toBeVisible();
+	expect(problems).toEqual([]);
 });
 
 test('what it carries comes with its licence, and nothing that stays out', async ({ request }) => {

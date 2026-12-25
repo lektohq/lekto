@@ -455,17 +455,17 @@ jobs:
           key: ${{ steps.pnpm.outputs.key }}
       - run: ${{ matrix.run }}
 
-  # The Playwright specs (web/tests/e2e), all of them, in a browser against the built UI: the
-  # layout rules of web/DESIGN.md (every area and every frame at four widths), what the
-  # libraries say on a German page, every area and its dialogs, sign-in with TOTP, the rule
-  # builder and the webhook pages, each with data it creates; in Chromium the building blocks of
-  # the style guide against their reference images (web/README.md, "Visual spec"). The built UI
-  # (with the style guide) behind an API and a worker of its own, with SQLite and the filesystem
-  # and secrets made here; the worker takes the specs' documents out of processing (without the
-  # OCR programs it fails them). In Chromium
-  # and in Firefox side by side, each with an instance of its own, the browsers of the Playwright
-  # version the lock file pins; WebKit not (web/playwright.config.ts). Only for a pull request
-  # that changes the web UI or the backend's code (`changes`).
+  # The Playwright specs (web/tests/e2e), all of them, in a browser against the built UI: what the
+  # build holds, the layout rules of web/DESIGN.md (every area and every frame at four widths), what
+  # the libraries say on a German page, every area and its dialogs, sign-in with TOTP, the rule
+  # builder and the webhook pages, each with data it creates; in Chromium the building blocks of the
+  # style guide against their reference images (web/README.md, "Visual spec"). The built UI (with
+  # the style guide) behind an API and a worker of its own, with SQLite and the filesystem and
+  # secrets made here; the worker takes the specs' documents out of processing (without the OCR
+  # programs it fails them). In Chromium and in Firefox side by side, each with an instance of its
+  # own, the browsers of the Playwright version the lock file pins; WebKit not
+  # (web/playwright.config.ts). Only for a pull request that changes the web UI or the backend's
+  # code (`changes`).
   e2e:
     needs: changes
     if: needs.changes.outputs.e2e == 'true'

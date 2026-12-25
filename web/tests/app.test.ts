@@ -15,7 +15,7 @@ import { ACCEPT, skipReason } from '#lib/intake.ts';
 import { THEME_COLORS } from '#lib/theme-color.ts';
 import { components } from './sources.ts';
 
-const icons = import.meta.glob<string>('/static/*.png', {
+const icons = import.meta.glob<string>('/static/*.{png,svg}', {
 	query: '?inline',
 	import: 'default',
 	eager: true
@@ -64,8 +64,9 @@ describe('the manifest', () => {
 			expect(icon.src.startsWith(`${BASE}/`)).toBe(true);
 			const file = `/static/${icon.src.slice(BASE.length + 1)}`;
 			if (icon.type === 'image/png') {
+			expect(icons[file], file).toBeDefined();
+			expect(icons[file].startsWith(`data:${icon.type}`), file).toBe(true);
 				const [width, height] = icon.sizes.split('x').map(Number);
-				expect(icons[file], file).toBeDefined();
 				expect(pngSize(icons[file])).toEqual([width, height]);
 			}
 		}
