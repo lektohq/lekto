@@ -1399,6 +1399,7 @@
 	"tag_parent": "Elterntag",
 	"tag_parent_group": "Übergeordnete Gruppe",
 	"topic_parent": "Übergeordnetes Thema",
+	"tag_assignment_auto": "Automatisch",
 	"tag_assignment_manual": "Nur von Hand",
 	"tag_assignment_hint": "Einen automatischen Tag schlägt Lekto vor und setzt ihn; einen Tag „nur von Hand“ setzen nur Personen und Regeln, etwa einen Status wie „zu bezahlen“.",
 	"topic_assignment_hint": "Ein automatisches Thema schlägt Lekto vor und setzt es; ein Thema „nur von Hand“ setzen nur Personen und Regeln.",
@@ -4375,5 +4376,7 @@
 	"preset_setting_actions": "Aktionen",
 	"preset_setting_scope": "Geltung",
 	"preset_setting_filter": "Filter",
+	"preset_setting_query": "Suchworte",
+	"preset_setting_sort_field": "Sortierfeld",
 	"preset_yaml_info": "Was Lekto nicht kennt, zeigt die Vorschau als „nicht übernommen“; gespeichert wird erst mit „Übernehmen“."
 }

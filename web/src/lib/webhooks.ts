@@ -24,6 +24,13 @@ export const WEBHOOK_LIMITS = {
 	openTasks: { min: 1, max: 64, default: 4 }
 } as const;
 
+/** What a webhook sends as its body. */
+export const BODY_LABELS: Record<components['schemas']['BodyFormat'], () => string> = {
+	thin: m.webhook_body_thin,
+	full: m.webhook_body_full,
+	template: m.webhook_body_template
+};
+
 /** Send a test event through the webhook; the outcome is a toast. */
 export async function sendTest(id: string): Promise<void> {
 	try {

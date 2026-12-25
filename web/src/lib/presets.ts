@@ -228,60 +228,6 @@ export function namedBy(preview: PresetPreview, thing: PresetNeed): string[] {
 		.map((other) => other.name);
 }
 
-/** The labels of the settings a preset writes, where the UI names them. */
-const SETTINGS: Record<string, () => string> = {
-	description: m.preset_setting_description,
-	title_pattern: m.preset_setting_title_pattern,
-	groups: m.preset_setting_groups,
-	icon: m.preset_setting_icon,
-	color: m.preset_setting_color,
-	relation_target: m.preset_setting_relation_target,
-	retention: m.preset_setting_retention,
-	parent: m.preset_setting_parent,
-	assignment: m.preset_setting_assignment,
-	shown: m.preset_setting_shown,
-	data_type: m.preset_setting_data_type,
-	document_types: m.master_types,
-	required: m.preset_setting_required,
-	required_document_types: m.preset_setting_required_document_types,
-	choices: m.preset_setting_choices,
-	template: m.preset_setting_template,
-	position: m.preset_setting_position,
-	event_types: m.webhook_events,
-	signed: m.preset_setting_signed,
-	headers: m.webhook_headers,
-	body: m.webhook_body,
-	body_template: m.preset_setting_body_template,
-	max_open_tasks: m.preset_setting_max_open_tasks,
-	priority: m.preset_setting_priority,
-	triggers: m.preset_setting_triggers,
-	date: m.preset_setting_date,
-	conditions: m.preset_setting_conditions,
-	actions: m.preset_setting_actions,
-	scope: m.preset_setting_scope,
-	space: m.thing_space,
-	filter: m.preset_setting_filter
-};
-
-/** A setting's name in the UI's words; one the UI does not know as the file writes it. */
-export function settingLabel(setting: string): string {
-	return SETTINGS[setting]?.() ?? setting;
-}
-
-/** A setting's value in one line: a list by its entries, a part by its keys; none as "—". */
-export function settingValue(value: unknown): string {
-	if (value === null || value === undefined) return '—';
-	if (typeof value === 'boolean') return value ? m.value_yes() : m.value_no();
-	if (typeof value === 'number') return formatNumber(value);
-	if (typeof value === 'string') return value === '' ? '—' : value;
-	if (Array.isArray(value))
-		return value.length === 0 ? '—' : value.map((entry) => settingValue(entry)).join(', ');
-	return Object.entries(value as Record<string, unknown>)
-		.filter(([, entry]) => entry !== null && entry !== undefined)
-		.map(([key, entry]) => `${key}: ${settingValue(entry)}`)
-		.join(' · ');
-}
-
 /** A preset's file name for a thing: lower case, umlauts written out, words joined by hyphens
  * (`Fällig am` → `faellig-am.yaml`), as `lektohq/lekto-presets` names its files. */
 export function fileName(name: string): string {

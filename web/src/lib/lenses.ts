@@ -13,6 +13,7 @@
 import { api } from '#lib/api/client.ts';
 import { unwrap } from '#lib/api/call.ts';
 import type { components } from '#lib/api/schema.ts';
+import { everyOf } from '#lib/every-of.ts';
 import { learnRefs, type NamedRef } from '#lib/fact-refs.svelte.ts';
 import {
 	conditionsOfRef,
@@ -31,6 +32,7 @@ import {
 	type IdList,
 	type NamedLists
 } from '#lib/filters.ts';
+import { m } from '#lib/paraglide/messages.js';
 
 /** What the API takes of a lens (`tests/api-limits.test.ts`): its name, the fields its cards show. */
 export const LENS_LIMITS = { name: 100, cardFields: 3 } as const;
@@ -41,6 +43,15 @@ export type LensFilter = components['schemas']['LensFilterBody'];
 type AnyLensFilter = LensFilter | Lens['filter'];
 export type LensSort = components['schemas']['LensSort'];
 export type Grouping = components['schemas']['Grouping'];
+
+export const GROUPINGS = everyOf<Grouping>()(['none', 'month', 'due', 'document_type', 'contact']);
+export const GROUPING_LABELS: Record<Grouping, () => string> = {
+	none: m.lens_grouping_none,
+	month: m.lens_grouping_month,
+	due: m.lens_grouping_due,
+	document_type: m.lens_grouping_document_type,
+	contact: m.lens_grouping_contact
+};
 
 /** The filters a lens keeps, as of `today` (a moving period as its days). */
 export function filtersOf(filter: AnyLensFilter, today: Date): Filters {

@@ -7,9 +7,7 @@ import {
 	Decisions,
 	fileName,
 	namedBy,
-	optionsOf,
-	settingLabel,
-	settingValue
+	optionsOf
 } from '#lib/presets.ts';
 import { lookupOf } from '#lib/testing/master-data.ts';
 import { presetThingOf, presetPreviewOf } from '#lib/testing/presets.ts';
@@ -106,17 +104,6 @@ describe('presets', () => {
 		]);
 		expect(namedBy(preview, { kind: 'field', name: 'Betrag' })).toEqual(['Rechnung']);
 		expect(namedBy(preview, { kind: 'document_type', name: 'Rechnung' })).toEqual([]);
-	});
-
-	it('writes a setting in one line, in the words of the UI', () => {
-		expect(settingLabel('event_types')).toBe(m.webhook_events());
-		expect(settingLabel('unknown_setting')).toBe('unknown_setting');
-		expect(settingValue(null)).toBe('—');
-		expect(settingValue('')).toBe('—');
-		expect(settingValue([])).toBe('—');
-		expect(settingValue(true)).toBe(m.value_yes());
-		expect(settingValue(['Haus', 'Auto'])).toBe('Haus, Auto');
-		expect(settingValue({ amount: 3, unit: 'years', end: null })).toBe('amount: 3 · unit: years');
 	});
 
 	it('offers to assign only ones of the same kind, as the pickers name them', () => {

@@ -51,6 +51,13 @@ const TYPE_LABELS: Record<FieldType, () => string> = {
 	period: m.field_def_type_period
 };
 
+/** Where the value of a field comes from, as its dialog offers it. */
+export const ASSIGNMENT_LABELS: Record<components['schemas']['Assignment'], () => string> = {
+	auto: m.field_def_auto,
+	manual: m.field_def_manual,
+	template: m.field_def_template
+};
+
 export function isFieldType(value: unknown): value is FieldType {
 	return typeof value === 'string' && (FIELD_TYPES as readonly string[]).includes(value);
 }

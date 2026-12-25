@@ -2015,8 +2015,10 @@ Things from a preset (lekto-presets, or YAML pasted) come in through one dialog,
   "neu", "gleich", "weggelassen". A row starts open only where it needs a hand (a webhook without
   its URL). Open, it shows its target ("Vorhanden" or "Anlegen", "Zuordnen" with a
   `PresetTargetPicker`, "Weglassen"); one that differs keeps what is here ("Behalten") unless
-  "Überschreiben" is chosen, the differences in a table, "Hier" beside "Aus der Datei", each
-  overwritten setting a `Choice` whose tick takes it.
+  "Überschreiben" is chosen, the differences in a table, "Hier" beside "Aus der Datei", each value
+  in the words of the thing's editor (`lib/preset-settings.ts`: a period as "10 Jahre nach
+  „Dokumentdatum“", a rule's steps as its page says them), each overwritten setting a `Choice`
+  whose tick takes it.
   A type, tag or field to make has "Bearbeiten" (`outline`, `Pencil`): its full editor
   (`MasterDataDialog`, `FieldDialog` with `draft`) filled in from the preset, its name fixed,
   "In die Vorschau" instead of "Speichern"; what the pickers offer holds what the import makes.

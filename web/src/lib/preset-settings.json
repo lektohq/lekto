@@ -1,0 +1,37 @@
+{
+	"document_type": [
+		"description",
+		"title_pattern",
+		"groups",
+		"icon",
+		"relation_target",
+		"retention"
+	],
+	"tag": ["parent", "assignment", "shown", "icon", "color", "retention"],
+	"contact_group": ["parent", "assignment", "shown", "icon", "color", "retention"],
+	"document_type_group": ["parent", "assignment", "shown", "icon", "color", "retention"],
+	"topic": ["parent", "assignment", "shown", "icon", "color", "retention"],
+	"field": [
+		"data_type",
+		"document_types",
+		"choices",
+		"required",
+		"required_document_types",
+		"description",
+		"assignment",
+		"template",
+		"position"
+	],
+	"webhook": ["event_types", "signed", "headers", "body", "body_template", "max_open_tasks"],
+	"rule": ["priority", "triggers", "date", "conditions", "actions", "scope", "space"],
+	"lens": [
+		"filter",
+		"query",
+		"sort",
+		"sort_field",
+		"grouping",
+		"layout",
+		"card_fields",
+		"due_field"
+	]
+}

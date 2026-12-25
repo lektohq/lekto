@@ -8,6 +8,7 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
+	import { COLOR_LABELS } from '#lib/color-labels.ts';
 	import { hexOf, isHex, isPalette, PALETTE, type PaletteColor } from '#lib/colors.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -21,20 +22,6 @@
 		id: string;
 	} = $props();
 
-	const NAMES: Record<PaletteColor, () => string> = {
-		gray: m.color_gray,
-		red: m.color_red,
-		orange: m.color_orange,
-		amber: m.color_amber,
-		lime: m.color_lime,
-		green: m.color_green,
-		teal: m.color_teal,
-		sky: m.color_sky,
-		blue: m.color_blue,
-		violet: m.color_violet,
-		fuchsia: m.color_fuchsia,
-		pink: m.color_pink
-	};
 	const FALLBACK = '#b45309';
 
 	let more = $state(false);
@@ -123,7 +110,7 @@
 				{/snippet}
 			</TipOption>
 			{#each PALETTE as color (color)}
-				<TipOption text={NAMES[color]()}>
+				<TipOption text={COLOR_LABELS[color]()}>
 					{#snippet children(props)}
 						<button
 							{...mergeProps(props, { onclick: () => choose(color) })}
@@ -131,7 +118,7 @@
 							role="radio"
 							aria-checked={value === color}
 							tabindex={focused === color ? 0 : -1}
-							aria-label={NAMES[color]()}
+							aria-label={COLOR_LABELS[color]()}
 							class="relative grid size-8 place-items-center rounded-full border border-(--chip-fg)/30 bg-(--chip-bg) text-(--chip-fg) aria-checked:ring-2 aria-checked:ring-ring aria-checked:ring-offset-2 aria-checked:ring-offset-background max-sm:size-9 max-sm:after:absolute max-sm:after:-inset-[5px]"
 							style="--chip-bg: var(--tag-{color}); --chip-fg: var(--tag-{color}-foreground)"
 						>

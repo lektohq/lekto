@@ -1,26 +1,22 @@
 import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { formatDate, formatMoney } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
-import {
-	Decisions,
-	namedThing,
-	settingLabel,
-	type PresetDecision,
-	type PresetPreview
-} from '#lib/presets.ts';
+import { settingLabel } from '#lib/preset-settings.ts';
+import { Decisions, namedThing, type PresetDecision, type PresetPreview } from '#lib/presets.ts';
 import { lookupOf } from '#lib/testing/master-data.ts';
 import { presetPreviewOf, presetThingOf, presetReferenceOf } from '#lib/testing/presets.ts';
 import { selectedValue } from '#lib/testing/select.ts';
 import { signIn } from '#lib/testing/session.ts';
 import PresetPreviewView from './PresetPreview.svelte';
 
-function shown(preview: PresetPreview, decisions = new Decisions()) {
+function shown(preview: PresetPreview, decisions = new Decisions(), lookup = lookupOf()) {
 	const ondecide = vi.fn();
 	render(PresetPreviewView, {
 		preview,
 		decisions,
-		lookup: { ...lookupOf(), lenses: [] },
+		lookup: { ...lookup, lenses: [] },
 		ondecide
 	});
 	return ondecide;
@@ -69,6 +65,62 @@ describe('the preview of an import', () => {
 		await userEvent.click(same);
 		expect(same.getAttribute('aria-expanded')).toBe('true');
 		expect(screen.getByRole('button', { name: m.preset_target_skip() })).toBeTruthy();
+	});
+
+	it('compares what differs in the words of the editors', async () => {
+		const date = (field: string, count: number) => ({
+			base: 'field',
+			field,
+			shift: { count, unit: 'days' }
+		});
+		const above = (amount: string) => ({
+			all: [
+				{
+					field: 'field',
+					op: 'gt',
+					field_name: 'Betrag',
+					value: { amount, currency: 'EUR' }
+				}
+			]
+		});
+		shown(
+			presetPreviewOf([
+				presetThingOf({ kind: 'field', name: 'Betrag', settings: { data_type: 'amount' } }),
+				presetThingOf({
+					kind: 'rule',
+					name: 'Hohe Beträge',
+					target: 'existing',
+					status: 'different',
+					existing_id: 'rule-1',
+					differences: ['triggers', 'date', 'conditions'],
+					here: {
+						triggers: ['ingest'],
+						date: null,
+						conditions: {
+							all: [{ field: 'field', op: 'gt', field_name: 'Fällig am', value: '2026-01-31' }]
+						}
+					},
+					settings: { triggers: ['date'], date: date('Fällig am', 14), conditions: above('100.00') }
+				})
+			]),
+			new Decisions(),
+			lookupOf({ fields: [{ id: 'due', name: 'Fällig am', data_type: 'date' }] })
+		);
+		await userEvent.click(screen.getByRole('button', { name: /Hohe Beträge/ }));
+		const table = screen.getByRole('table', { name: m.preset_differences() });
+		const cells = within(table)
+			.getAllByRole('row')
+			.slice(1)
+			.map((row) => within(row).getAllByRole('cell'))
+			.map(([here, file]) => [here.textContent.trim(), file.textContent.trim()]);
+		expect(cells).toEqual([
+			[m.rule_trigger_ingest(), m.rule_trigger_date()],
+			['—', m.rule_date_after({ shift: m.rule_date_days({ count: '14' }), base: 'Fällig am' })],
+			[
+				`Fällig am ${m.rule_op_date_gt()} ${formatDate('2026-01-31')}`,
+				`Betrag ${m.rule_op_number_gt()} ${formatMoney('100.00', 'EUR')}`
+			]
+		]);
 	});
 
 	it('holds a rule that waits for its contact, and opens a webhook without its URL', () => {

@@ -30,7 +30,7 @@
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
-	import { FIELD_TYPES, fieldTypeLabel } from '#lib/fields.ts';
+	import { ASSIGNMENT_LABELS, FIELD_TYPES, fieldTypeLabel } from '#lib/fields.ts';
 	import type { DocumentType, FieldDefinition } from '#lib/masterdata.svelte.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -46,14 +46,9 @@
 
 	/** Where a field's value comes from, as the choice offers it. */
 	const ORIGINS = [
-		{ value: 'auto', icon: ScanText, label: m.field_def_auto, line: m.field_def_auto_line },
-		{ value: 'manual', icon: Pencil, label: m.field_def_manual, line: m.field_def_manual_line },
-		{
-			value: 'template',
-			icon: Braces,
-			label: m.field_def_template,
-			line: m.field_def_template_line
-		}
+		{ value: 'auto', icon: ScanText, line: m.field_def_auto_line },
+		{ value: 'manual', icon: Pencil, line: m.field_def_manual_line },
+		{ value: 'template', icon: Braces, line: m.field_def_template_line }
 	] as const;
 
 	// Add a field definition (`initial` null) or change one: name, description, position, choices,
@@ -403,7 +398,7 @@
 						<ChoiceCard name="field-def-assignment" value={origin.value} bind:group={assignment}>
 							<span class="flex items-center gap-1.5 text-sm font-medium">
 								<origin.icon class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-								{origin.label()}
+								{ASSIGNMENT_LABELS[origin.value]()}
 							</span>
 							<span class="text-meta text-muted-foreground">{origin.line()}</span>
 						</ChoiceCard>

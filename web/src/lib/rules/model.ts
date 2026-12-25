@@ -470,7 +470,7 @@ function actionFromApi(action: ApiAction): ActionNode {
 	return { ...clone(action), key: nextKey() };
 }
 
-function groupFromApi(group: ApiGroup): GroupNode {
+export function groupFromApi(group: ApiGroup): GroupNode {
 	return treeFromApi(group as ApiTree<ApiCondition>, conditionFromApi);
 }
 

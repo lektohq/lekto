@@ -1399,6 +1399,7 @@
 	"tag_parent": "Parent tag",
 	"tag_parent_group": "Parent group",
 	"topic_parent": "Parent topic",
+	"tag_assignment_auto": "Automatic",
 	"tag_assignment_manual": "By hand only",
 	"tag_assignment_hint": "Lekto proposes and sets an automatic tag. A tag set by hand only is set by a person or a rule, such as a status like “to pay”.",
 	"topic_assignment_hint": "Lekto proposes and sets an automatic topic. A topic set by hand only is set by a person or a rule.",
@@ -4375,5 +4376,7 @@
 	"preset_setting_actions": "Actions",
 	"preset_setting_scope": "Scope",
 	"preset_setting_filter": "Filter",
+	"preset_setting_query": "Words",
+	"preset_setting_sort_field": "Sort field",
 	"preset_yaml_info": "What Lekto does not know, the preview shows as “not taken”; nothing is saved before “Apply”."
 }

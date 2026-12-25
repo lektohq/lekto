@@ -29,6 +29,7 @@
 	import { stillHere } from '#lib/still-here.ts';
 	import { TIMEOUT_MINUTES } from '#lib/tasks.ts';
 	import {
+		BODY_LABELS,
 		EVENT_LABELS,
 		selectionVolume,
 		volumeLevel,
@@ -118,9 +119,9 @@
 	const volume = $derived(selectionVolume(types, all));
 
 	const bodies = $derived([
-		{ value: 'thin', label: m.webhook_body_thin(), hint: m.webhook_body_thin_hint() },
-		{ value: 'full', label: m.webhook_body_full(), hint: m.webhook_body_full_hint() },
-		{ value: 'template', label: m.webhook_body_template(), hint: m.webhook_body_template_hint() }
+		{ value: 'thin', label: BODY_LABELS.thin(), hint: m.webhook_body_thin_hint() },
+		{ value: 'full', label: BODY_LABELS.full(), hint: m.webhook_body_full_hint() },
+		{ value: 'template', label: BODY_LABELS.template(), hint: m.webhook_body_template_hint() }
 	]);
 	const bodyHint = $derived(bodies.find((option) => option.value === body)?.hint ?? '');
 

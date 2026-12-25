@@ -4,8 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TYPING_PAUSE_MS } from '#lib/coalesce.ts';
 import { quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { settingLabel } from '#lib/preset-settings.ts';
 import {
-	settingLabel,
 	type PresetDecision,
 	type PresetEntry,
 	type PresetImport,

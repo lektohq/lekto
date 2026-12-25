@@ -13,6 +13,8 @@
 	import { Switch } from '#lib/components/ui/switch/index.ts';
 	import { formatList, formatNumber, quoted } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { namedFields } from '#lib/preset-names.ts';
+	import { settingLabel, settingValue } from '#lib/preset-settings.ts';
 	import {
 		decided,
 		type Decisions,
@@ -24,8 +26,6 @@
 		type PresetPreview,
 		type PresetTarget,
 		type PresetThing,
-		settingLabel,
-		settingValue,
 		targetMissing
 	} from '#lib/presets.ts';
 	import { reasonText } from '#lib/reasons.ts';
@@ -80,6 +80,7 @@
 	]);
 	const changing = $derived(target === 'existing' && thing.overwrite);
 	const users = $derived(namedBy(preview, thing));
+	const fields = $derived(namedFields(preview, lookup));
 	const headers = $derived(
 		thing.kind === 'webhook' && Array.isArray(thing.settings.headers)
 			? (thing.settings.headers as string[])
@@ -299,7 +300,7 @@
 											taken && 'text-muted-foreground line-through'
 										]}
 									>
-										{settingValue(origin.here[setting])}
+										{settingValue(setting, { kind: thing.kind, settings: origin.here, fields })}
 									</span>
 									<span
 										role="cell"
@@ -308,7 +309,11 @@
 											changing && !taken && 'text-muted-foreground line-through'
 										]}
 									>
-										{settingValue(origin.settings[setting])}
+										{settingValue(setting, {
+											kind: thing.kind,
+											settings: origin.settings,
+											fields
+										})}
 									</span>
 								</div>
 							{/each}

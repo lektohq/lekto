@@ -38,7 +38,14 @@
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { fieldTypeLabel } from '#lib/fields.ts';
 	import { isFiltered } from '#lib/filters.ts';
-	import { filtersOf, type Grouping, type Lens, LENS_LIMITS } from '#lib/lenses.ts';
+	import {
+		filtersOf,
+		type Grouping,
+		GROUPING_LABELS,
+		GROUPINGS,
+		type Lens,
+		LENS_LIMITS
+	} from '#lib/lenses.ts';
 	import {
 		FIELD_SORTS,
 		LAYOUT_LABELS,
@@ -83,14 +90,6 @@
 		onsaved: (lens: Lens, created: boolean) => void;
 		ondeleted: (id: string) => void;
 	} = $props();
-
-	const GROUPINGS: { value: Grouping; label: () => string }[] = [
-		{ value: 'none', label: m.lens_grouping_none },
-		{ value: 'month', label: m.lens_grouping_month },
-		{ value: 'due', label: m.lens_grouping_due },
-		{ value: 'document_type', label: m.lens_grouping_document_type },
-		{ value: 'contact', label: m.lens_grouping_contact }
-	];
 
 	let name = $state('');
 	// '' as the list sorts; a sort by a field as `field:<id>` or `-field:<id>`.
@@ -265,10 +264,10 @@
 				<Segmented
 					labelledby="lens-grouping"
 					bind:value={() => grouping, (next) => (grouping = next as Grouping)}
-					options={GROUPINGS.map((option) => ({
-						value: option.value,
-						label: option.label(),
-						disabled: option.value === 'due' && !dueId
+					options={GROUPINGS.map((value) => ({
+						value,
+						label: GROUPING_LABELS[value](),
+						disabled: value === 'due' && !dueId
 					}))}
 				/>
 				{#if !dueId}
