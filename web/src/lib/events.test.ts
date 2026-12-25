@@ -19,9 +19,7 @@ describe('event stream', () => {
 		const source = FakeEventSource.last;
 		expect(source.url).toBe('/api/v1/events');
 		source.onopen?.();
-		source.listeners.get('document.filed')?.({
-			data: JSON.stringify({ type: 'document.filed', id: 'e1', occurred_at: '', document_id: 'd1' })
-		});
+		source.send('document.filed', { document_id: 'd1' });
 		expect(seen).toEqual(['document.filed']);
 
 		const before = events.generation;
@@ -29,7 +27,7 @@ describe('event stream', () => {
 		source.onopen?.();
 		expect(events.generation).toBe(before + 1);
 
-		source.listeners.get('document.updated')?.({ data: 'not json' });
+		source.message('document.updated', 'not json');
 		expect(seen).toHaveLength(1);
 		stop();
 		events.stop();
@@ -50,8 +48,9 @@ describe('event stream', () => {
 			...[...description.matchAll(/`([a-z_]+\.[a-z_]+)`/g)].map(([, type]) => type)
 		]);
 		events.start(() => {});
-		const heard = [...FakeEventSource.last.listeners.keys()];
-		expect(heard.sort()).toEqual([...sent].filter((type) => !(type in UNHEARD)).sort());
+		expect(FakeEventSource.last.types.sort()).toEqual(
+			[...sent].filter((type) => !(type in UNHEARD)).sort()
+		);
 		expect(Object.keys(UNHEARD).filter((type) => !sent.has(type))).toEqual([]);
 	});
 
