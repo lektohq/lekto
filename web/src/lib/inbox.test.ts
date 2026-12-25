@@ -1,10 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale, setLocale } from '#lib/paraglide/runtime.js';
 import { signIn } from '#lib/testing/session.ts';
 import { scope } from '#lib/scope.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
+import { events } from '#lib/events.svelte.ts';
 import { summaryOf } from '#lib/testing/documents.ts';
+import { streamEvents } from '#lib/testing/events.ts';
+import { elapse, fakeTime } from '#lib/testing/time.ts';
 import { badgeLabel, badgeText, badgeTone, inbox } from './inbox.svelte.ts';
 import { calls, fakeApi, json } from '#lib/testing/api.ts';
 
@@ -114,6 +117,21 @@ describe('inbox summary', () => {
 		// It remembers why, for who has nothing to show without it (the overview's tile).
 		expect(inbox.failure).toBeInstanceOf(TypeError);
 	});
+
+	it.each(['document.filed', 'document.review_required', 'document.confirmed'])(
+		'is fetched again after %s, also the only event of a green document',
+		async (type) => {
+			fakeTime();
+			const send = streamEvents();
+			onTestFinished(() => events.stop());
+			inbox.start();
+			await elapse(0);
+			const before = calls(api).length;
+			send(type, { document_id: 'd1' });
+			await elapse(2_000);
+			expect(calls(api)).toHaveLength(before + 1);
+		}
+	);
 
 	it('is fetched again when the window comes back into view', async () => {
 		vi.useFakeTimers();

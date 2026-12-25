@@ -10,7 +10,8 @@ import type { components } from '#lib/api/schema.ts';
 import { coalesced } from '#lib/coalesce.ts';
 import { everyOf } from '#lib/every-of.ts';
 
-/** The events about a document; webhooks choose from these. */
+/** The events about a document that change what is shown of it. A green document under review,
+ * and its confirming, have an event of their own alone. */
 export const DOCUMENT_EVENT_TYPES = [
 	'document.received',
 	'document.node_started',
@@ -24,13 +25,15 @@ export const DOCUMENT_EVENT_TYPES = [
 	'document.restored',
 	'document.hidden',
 	'document.unhidden',
-	'document.deleted'
+	'document.deleted',
+	'document.review_required',
+	'document.confirmed'
 ] as const;
 export type DocumentEventType = (typeof DOCUMENT_EVENT_TYPES)[number];
 
-/** Events about a document for webhooks only: what the others say, in the words a receiver
- * outside wants (waits for a review, confirmed, moved or handed over), and a date of it that
- * is today. The web UI does not listen to them. */
+/** The events a webhook chooses from. Two are for webhooks only, the web UI does not listen to
+ * them: `document.moved` comes with `document.filed`, and a date that is today
+ * (`document.date_reached`) changes nothing of the document. */
 export type WebhookEventType = Exclude<
 	components['schemas']['EventBody']['type'],
 	// Sent by hand from a webhook's page, never chosen.
@@ -38,8 +41,6 @@ export type WebhookEventType = Exclude<
 >;
 export const WEBHOOK_EVENT_TYPES = everyOf<WebhookEventType>()([
 	...DOCUMENT_EVENT_TYPES,
-	'document.review_required',
-	'document.confirmed',
 	'document.moved',
 	'document.date_reached'
 ]);

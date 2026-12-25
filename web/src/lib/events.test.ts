@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import openapi from '../../openapi.json';
 import { events } from './events.svelte.ts';
 import { FakeEventSource } from '#lib/testing/events.ts';
 
@@ -27,6 +28,26 @@ describe('event stream', () => {
 		stop();
 		events.stop();
 		expect(source.closed).toBe(true);
+	});
+
+	it('hears every event the API sends, but those that change nothing here', () => {
+		// Why each is not heard; a new event of the API is heard, or gets its reason here.
+		const UNHEARD: Record<string, string> = {
+			'document.moved': 'comes with document.filed',
+			'document.date_reached': 'changes nothing; what a rule does on it has its own event',
+			'webhook.test': 'goes to a webhook alone'
+		};
+		// The stream's description names those without a document too.
+		const { description } = openapi.paths['/api/v1/events'].get;
+		const sent = new Set([
+			...openapi.components.schemas.EventBody.properties.type.enum,
+			...[...description.matchAll(/`([a-z_]+\.[a-z_]+)`/g)].map(([, type]) => type)
+		]);
+		events.start(() => {});
+		const heard = [...FakeEventSource.last.listeners.keys()];
+		events.stop();
+		expect(heard.sort()).toEqual([...sent].filter((type) => !(type in UNHEARD)).sort());
+		expect(Object.keys(UNHEARD).filter((type) => !sent.has(type))).toEqual([]);
 	});
 
 	it("passes the admins' events to those listening for their type", () => {
