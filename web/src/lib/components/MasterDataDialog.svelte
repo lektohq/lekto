@@ -640,7 +640,6 @@
 							<a
 								href={ruleHref}
 								class="inline-flex items-center gap-1 self-start text-sm text-brand hover:underline"
-								onclick={() => (open = false)}
 							>
 								<Workflow class="size-3.5" aria-hidden="true" />
 								{m.master_title_rule()}

@@ -320,13 +320,7 @@
 				? m.field_recompute_started_one({ name })
 				: m.field_recompute_started({ name, count: formatNumber(documents) });
 		toast.success(said, {
-			action: {
-				label: m.rule_apply_jobs(),
-				onClick: () => {
-					open = false;
-					void goto(systemHref('jobs'));
-				}
-			}
+			action: { label: m.rule_apply_jobs(), onClick: () => void goto(systemHref('jobs')) }
 		});
 	}
 

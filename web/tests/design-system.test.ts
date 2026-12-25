@@ -221,7 +221,6 @@ const NOT_IN_STYLE_GUIDE = [
 	'MasterPages',
 	'ModeSelect',
 	'NamesLine',
-	'OnDemand',
 	'OriginCard',
 	'PageEditor',
 	'PageImages',
@@ -1214,6 +1213,24 @@ describe('the design system (web/DESIGN.md)', () => {
 					return links.length === 0 || links.some(([, anchor]) => !sections.has(anchor));
 				})
 				.map(({ name }) => name)
+		).toEqual([]);
+	});
+
+	it('closes no dialog by a link in it: leaving the page does, and asks about what is typed', () => {
+		// "Saving and leaving": a dialog that is closed before the page is left holds nothing to ask
+		// about. The two below hold nothing one types, and stand over the page they lead to.
+		const closing = (source: string) =>
+			[...tags(source, 'a'), ...tags(source, 'Button')].find(
+				(tag) => /\bhref=/.test(tag) && /\bopen = false/.test(tag)
+			) ?? null;
+		expect(closing('<a href="/ui" onclick={() => (open = false)}>')).not.toBeNull();
+		expect(
+			offenders(closing, {
+				except: [
+					'/src/lib/components/ShortcutsDialog.svelte',
+					'/src/lib/components/UploadDialog.svelte'
+				]
+			})
 		).toEqual([]);
 	});
 

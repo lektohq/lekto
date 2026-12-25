@@ -194,6 +194,18 @@ describe('MasterDataDialogHost', () => {
 		expect(link.getAttribute('href')).toContain(`/rules/${RULE}`);
 	});
 
+	it('stays over what is typed as one goes to that rule: leaving the page asks and closes it', async () => {
+		render(WithDialogs);
+		masterDataDialogs.open('document-types', PAYSLIP);
+		const name = await screen.findByDisplayValue<HTMLInputElement>('Lohnabrechnung');
+		await userEvent.type(name, ' neu');
+		const link = await screen.findByRole('link', { name: m.master_title_rule() });
+		document.addEventListener('click', (event) => event.preventDefault(), { once: true });
+		await userEvent.click(link);
+		await settled();
+		expect(screen.getByDisplayValue('Lohnabrechnung neu')).toBe(name);
+	});
+
 	it('opens a type a list hands over whole, without loading it again', async () => {
 		render(WithDialogs);
 		masterDataDialogs.open('document-types', {

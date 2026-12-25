@@ -47,6 +47,9 @@
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import ContactAvatar from '#lib/components/ContactAvatar.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
+	import OnDemand from '#lib/components/OnDemand.svelte';
+	import PanelState from '#lib/components/PanelState.svelte';
+	import { PartGone } from '#lib/errors.ts';
 	import MasterItemRow from '#lib/components/MasterItemRow.svelte';
 	import MasterRow from '#lib/components/MasterRow.svelte';
 	import TypeAvatar from '#lib/components/TypeAvatar.svelte';
@@ -1398,6 +1401,15 @@
 		</SectionTitle>
 		<Loading />
 		<LoadProblem problem={m.error_network()} onretry={() => toast.info(m.dev_sample_button())} />
+		<!-- A failed reload, and a part of the app that did not arrive. -->
+		<PanelState
+			problem={m.dev_sample_text()}
+			loading={false}
+			onretry={() => toast.info(m.dev_sample_button())}
+		>
+			<DetailList class="max-w-md" rows={[[m.dev_sample_table_title(), m.dev_sample_document()]]} />
+		</PanelState>
+		<OnDemand wanted load={() => Promise.reject(new PartGone())} />
 		<span class="flex items-center gap-2 text-sm">
 			{m.dev_section_states()}
 			<AlertDot label={m.error_network()} />

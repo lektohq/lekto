@@ -318,8 +318,13 @@ describe('a field computed from a template', () => {
 		await vi.waitFor(() => expect(success).toHaveBeenCalled());
 		const [said, options] = success.mock.calls[0];
 		expect(said).toBe(m.field_recompute_started({ name: 'Zahlbar bis', count: 340 }));
+		// It stays over what is typed meanwhile: leaving the page asks and closes it.
+		const name = within(dialog).getByLabelText(m.field_name());
+		await userEvent.type(name, ' neu');
 		(options as unknown as { action: { onClick: () => void } }).action.onClick();
 		expect(vi.mocked(goto)).toHaveBeenCalledWith('/ui/system?tab=jobs');
+		await settled();
+		expect(screen.getByDisplayValue('Zahlbar bis neu')).toBe(name);
 		success.mockRestore();
 	});
 
