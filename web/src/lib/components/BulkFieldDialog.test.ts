@@ -23,9 +23,9 @@ const FIELDS = [
 	field('salary', 'Brutto', 'amount', ['payslip'])
 ];
 
-function renderDialog(types: TypeCount[] | null) {
+function renderDialog(types: TypeCount[] | null, fields = FIELDS) {
 	const start = vi.fn(async () => {});
-	render(BulkFieldDialog, { open: true, fields: FIELDS, types, documents: '3 Dokumente', start });
+	render(BulkFieldDialog, { open: true, fields, types, documents: '3 Dokumente', start });
 	return { start, picker: () => screen.getByLabelText(m.bulk_field()) };
 }
 
@@ -153,14 +153,22 @@ describe('setting a field on many documents', () => {
 		expect((screen.getByLabelText(m.bulk_field_value()) as HTMLInputElement).value).toBe('');
 	});
 
-	it('carries no value over to another field', async () => {
-		const user = userEvent.setup();
-		const { picker } = renderDialog(null);
-		await choose(user, picker(), 'total');
-		await user.type(screen.getByLabelText(m.bulk_field_value()), '12,50');
-		await choose(user, picker(), 'salary');
-		expect((screen.getByLabelText(m.bulk_field_value()) as HTMLInputElement).value).toBe('');
-	});
+	it.each(['amount', 'number', 'text'] as const)(
+		'carries no value over to another field: %s',
+		async (kind) => {
+			const user = userEvent.setup();
+			const { picker } = renderDialog(null, [
+				field('one', 'Rechnungsbetrag', kind),
+				field('other', 'Brutto', kind)
+			]);
+			const value = () => screen.getByLabelText<HTMLInputElement>(m.bulk_field_value());
+			await choose(user, picker(), 'one');
+			await user.type(value(), '12,50');
+			expect(value().value).toBe('12,50');
+			await choose(user, picker(), 'other');
+			expect(value().value).toBe('');
+		}
+	);
 
 	it('counts every hit by the facets of its filter', async () => {
 		const user = userEvent.setup();

@@ -239,14 +239,14 @@
 		status: m.facet_status,
 		conditions: m.facet_conditions
 	};
-	// A row for each kind there is something of (a space where there are several); the status
-	// and the conditions always; a row with a chosen value stays.
+	// A row for each kind there is something of (`valuesByKind`: spaces only from two on); the
+	// status and the conditions always; a row with a chosen value stays.
 	const there = $derived<Record<Kind, boolean>>({
 		contact: lookup.contacts.length + contactGroups.length > 0,
 		type: lookup.documentTypes.length + typeGroups.length > 0,
 		topic: topics.length > 0,
 		tags: tags.length > 0,
-		space: spaces.length > 1,
+		space: spaces.length > 0,
 		status: true,
 		conditions: true
 	});
