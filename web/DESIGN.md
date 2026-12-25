@@ -2318,9 +2318,9 @@ worker, and Lekto works as a website.
   - **What did not come through** is never left out in silence. The worker names in the address
     how many files the limits left out (`left=n`, a count that names no file), and the card says so
     in an `Alert` `warning`, with the limits and that they can be shared again once these are
-    uploaded ("3 geteilte Dateien wurden ausgelassen: …"). Where none fitted, or the share is gone
-    by now, the page says that: in an `Alert` `warning` above the shares that wait, else in its
-    empty note.
+    uploaded ("3 geteilte Dateien wurden ausgelassen: …"). Where none fitted, the device could
+    keep none (`unkept`) or the share is gone by now, the page says that: in an `Alert` `warning`
+    above the shares that wait, else in its empty note.
   - **What still waits** (nobody answered, or a new share or a closed app broke its upload off) the
     inbox says below the summary of the uploads: `SharedWaiting`, an `Alert` `warning` with
     "Zeigen", which leads to `/share`. What the summary names is not said twice.

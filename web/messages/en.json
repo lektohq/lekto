@@ -1032,6 +1032,7 @@
 	"share_title": "Share",
 	"share_missing": "These files no longer wait. Share them again.",
 	"share_none": "No shared files are waiting.",
+	"share_unkept": "The device could not keep the shared files, mostly because its storage is full. Make room and share them again.",
 	"share_earlier": "Shared at {time}, not uploaded yet",
 	"share_waiting_one": "1 shared file is not uploaded yet and stays on this device for an hour at most.",
 	"share_waiting": "{count} shared files are not uploaded yet and stay on this device for an hour at most.",

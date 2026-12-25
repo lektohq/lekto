@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SHARED_MAX_BYTES, SHARED_MAX_FILES } from '#lib/app-cache.ts';
+import { SHARED_MAX_BYTES, SHARED_MAX_FILES, unkeptAddress } from '#lib/app-cache.ts';
+import { BASE } from '#lib/base.ts';
 import { formatNumber, formatTime } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
@@ -253,6 +254,17 @@ describe('the page of what was shared', () => {
 
 		expect(screen.getByText(m.share_none())).toBeTruthy();
 		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('says that the device could not keep a share', async () => {
+		goTo(unkeptAddress(BASE));
+		waits();
+		render(Page);
+		await pass();
+
+		expect(screen.getByText(m.share_unkept())).toBeTruthy();
+		// A reload does not say it again.
+		expect(goto).toHaveBeenCalledWith('/ui/share', { replace: true });
 	});
 
 	it('names how many shared files the limits of the device left out', async () => {

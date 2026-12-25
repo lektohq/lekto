@@ -6,12 +6,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	CACHE_PREFIX,
+	isUnkept,
 	pageKey,
 	SHARED_CACHE,
 	SHARED_FOR_MS,
 	SHARED_MAX_FILES,
 	sharedKey,
-	sharePath
+	sharePath,
+	unkeptAddress
 } from '#lib/app-cache.ts';
 import { BASE } from '#lib/base.ts';
 import { keepShare } from '#lib/shared-files.ts';
@@ -136,6 +138,13 @@ describe('the service worker', () => {
 		expect(await text(await ask(CHUNK))).toBe('one');
 	});
 
+	it('hands a file on that the device has no room for', async () => {
+		site = { [CHUNK]: () => new Response('one') };
+		device.room = 0;
+		expect(await text(await ask(CHUNK))).toBe('one');
+		expect(device.paths(NOW)).toEqual([]);
+	});
+
 	it('leaves the API to the network', async () => {
 		expect(await ask('/api/v1/documents')).toBeUndefined();
 		expect(network).not.toHaveBeenCalled();
@@ -210,12 +219,21 @@ describe('the service worker', () => {
 			expect((await share(files)).searchParams.get('left')).toBe('2');
 		});
 
+		it('keeps none and says so where the device has no room for all of them', async () => {
+			device.room = 1;
+			const to = await share([pdf('eins.pdf'), pdf('zwei.pdf')]);
+			expect(to.pathname + to.search).toBe(unkeptAddress(BASE));
+			expect(isUnkept(to.searchParams)).toBe(true);
+			expect(device.paths(SHARED_CACHE)).toEqual([]);
+		});
+
 		it('makes room with what is past its hour', async () => {
 			fixedDate('2026-03-02T10:00:00Z');
 			await keepShare(ID, [pdf('eins.pdf')]);
 			vi.setSystemTime(Date.now() + SHARED_FOR_MS + 1);
 			device.room = 0;
 			const to = await share([pdf('zwei.pdf')]);
+			expect(isUnkept(to.searchParams)).toBe(false);
 			expect(device.paths(SHARED_CACHE)).toEqual([sharedKey(BASE, to.searchParams.get('id')!, 0)]);
 		});
 

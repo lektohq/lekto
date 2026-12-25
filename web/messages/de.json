@@ -1032,6 +1032,7 @@
 	"share_title": "Teilen",
 	"share_missing": "Diese Dateien warten nicht mehr. Teile sie noch einmal.",
 	"share_none": "Zurzeit warten keine geteilten Dateien.",
+	"share_unkept": "Das Gerät konnte die geteilten Dateien nicht ablegen, meist weil der Speicher voll ist. Schaffe Platz und teile sie noch einmal.",
 	"share_earlier": "Um {time} geteilt, noch nicht hochgeladen",
 	"share_waiting_one": "1 geteilte Datei ist noch nicht hochgeladen und bleibt höchstens eine Stunde auf diesem Gerät.",
 	"share_waiting": "{count} geteilte Dateien sind noch nicht hochgeladen und bleiben höchstens eine Stunde auf diesem Gerät.",

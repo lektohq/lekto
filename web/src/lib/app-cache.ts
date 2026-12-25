@@ -145,6 +145,16 @@ export function leftOut(params: { get(name: string): string | null }): number {
 	return /^[1-9]\d{0,5}$/.test(left) ? Number(left) : 0;
 }
 
+/** The page a share goes to that the device could not keep, for it to say so. */
+export function unkeptAddress(base: string): string {
+	return `${sharePath(base)}?unkept`;
+}
+
+/** Whether an address says that the device could not keep a share. */
+export function isUnkept(params: { has(name: string): boolean }): boolean {
+	return params.has('unkept');
+}
+
 /** A share as the device keeps it: when it came, its files and their bytes, and the user it
  * belongs to; null until the app has seen it with someone signed in. */
 export interface KeptShare {

@@ -16,6 +16,7 @@ import {
 	shareAddress,
 	shellPaths,
 	strategy,
+	unkeptAddress,
 	unreachable,
 	CACHE_PREFIX
 } from '#lib/app-cache.ts';
@@ -93,7 +94,7 @@ worker.addEventListener('fetch', (event) => {
 	const request = event.request;
 	switch (strategy(request, worker.location.origin, base, SHELL)) {
 		case 'file':
-			event.respondWith(file(request));
+			event.respondWith(file(event));
 			break;
 		case 'page':
 			event.respondWith(page(request));
@@ -107,12 +108,16 @@ worker.addEventListener('fetch', (event) => {
 	}
 });
 
-async function file(request: Request): Promise<Response> {
+/** The answer does not hang on keeping the file: a device without room keeps no more of them,
+ * and the app goes on from the network. */
+async function file(event: FetchEvent): Promise<Response> {
 	const cache = await caches.open(CACHE);
-	const kept = await cache.match(request);
+	const kept = await cache.match(event.request);
 	if (kept) return kept;
-	const response = await fetch(request);
-	if (response.ok) await cache.put(request, response.clone());
+	const response = await fetch(event.request);
+	if (response.ok) {
+		event.waitUntil(cache.put(event.request, response.clone()).catch(() => undefined));
+	}
 	return response;
 }
 
@@ -136,18 +141,22 @@ async function page(request: Request): Promise<Response> {
 /** Files another app shared (Android's share sheet, the manifest's `share_target`): kept under a
  * random id until the page `<base>/share` uploads them, at most an hour, and as many as fit the
  * limits of the device (`SHARED_MAX_FILES`, `SHARED_MAX_BYTES`; the oldest shares go first);
- * the page names how many did not. */
+ * the page names how many did not, or that the device could keep none. */
 async function share(request: Request): Promise<Response> {
 	const form = await request.formData();
 	const given = form.getAll('files').filter((item): item is File => item instanceof File);
 	const files = fittingFiles(given);
 	const id = crypto.randomUUID();
-	// What is past its hour makes room first; what is beyond the limits goes once the new share
-	// lies there.
-	await tendShares();
-	await keepShare(id, files);
-	await tendShares({ newest: id });
-	const to = shareAddress(base, id, given.length - files.length);
+	let to = shareAddress(base, id, given.length - files.length);
+	try {
+		// What is past its hour makes room first; what is beyond the limits goes once the new
+		// share lies there.
+		await tendShares();
+		await keepShare(id, files);
+		await tendShares({ newest: id });
+	} catch {
+		to = unkeptAddress(base);
+	}
 	return Response.redirect(new URL(to, worker.location.origin), 303);
 }
 

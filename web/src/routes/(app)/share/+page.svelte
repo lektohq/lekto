@@ -5,6 +5,7 @@
 	import { page } from '$app/state';
 	import { PAGES } from '#lib/addresses.ts';
 	import {
+		isUnkept,
 		leftOut,
 		SHARED_MAX_BYTES,
 		SHARED_MAX_FILES,
@@ -81,6 +82,7 @@
 
 	async function show() {
 		const params = page.url.searchParams;
+		const unkept = isUnkept(params);
 		asked = params.get('id');
 		left = leftOut(params);
 		let waiting: Share[] = [];
@@ -93,7 +95,8 @@
 		waiting = waiting.filter((share) => !uploads.busy(addressOf(share)));
 		const first = (share: Share) => (share.id === asked ? 0 : 1);
 		shares = waiting.sort((a, b) => first(a) - first(b));
-		if (asked && shares[0]?.id !== asked) gone = missing();
+		if (unkept) gone = m.share_unkept();
+		else if (asked && shares[0]?.id !== asked) gone = missing();
 		if (gone) await goto(sharePath(BASE), { replace: true });
 	}
 
