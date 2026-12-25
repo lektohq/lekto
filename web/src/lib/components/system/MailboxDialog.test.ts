@@ -1,12 +1,15 @@
 import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { formatNumber } from '#lib/i18n.ts';
+import { formatDate, formatNumber } from '#lib/i18n.ts';
+import { reasonText } from '#lib/reasons.ts';
+import { documentTypeOf } from '#lib/testing/master-data.ts';
+import { reasonOf } from '#lib/testing/reasons.ts';
 import { LIMITS, type ConnectionTest } from '#lib/mailboxes.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
-import { choose } from '#lib/testing/select.ts';
+import { choose, optionsOf } from '#lib/testing/select.ts';
 import { FAR_EAST, fixedDate } from '#lib/testing/time.ts';
 import MailboxDialog from './MailboxDialog.svelte';
 import { fakeApi, json, noContent, recording, type Routes, type Sent } from '#lib/testing/api.ts';
@@ -32,7 +35,7 @@ beforeEach(() => {
 		'GET /api/v1/users': () => [
 			{ id: 'erika', username: 'erika', display_name: 'Erika', active: true }
 		],
-		'GET /api/v1/document-types': () => [],
+		'GET /api/v1/document-types': () => [documentTypeOf({ id: 't1', name: 'Brief' })],
 		'POST /api/v1/mailboxes/test': () => FOUND,
 		'POST /api/v1/mailboxes': () => json(STORED, 201),
 		[`PATCH /api/v1/mailboxes/${STORED.id}`]: () => STORED,
@@ -186,6 +189,129 @@ describe('MailboxDialog', () => {
 			fallback_user_id: null,
 			body_type_id: null
 		});
+	});
+
+	const open = async (mailbox = STORED) => {
+		const user = userEvent.setup();
+		const onsaved = vi.fn();
+		render(MailboxDialog, { open: true, mailbox, onsaved, ondeleted: vi.fn() });
+		await screen.findByLabelText(m.mail_host());
+		return { user, onsaved };
+	};
+	const toFetch = (user: ReturnType<typeof userEvent.setup>) =>
+		user.click(screen.getByRole('button', { name: m.mailbox_part_fetch() }));
+	const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
+	const saved = () => sent.find((call) => call.method === 'PATCH')?.body;
+
+	it('stores every field as changed', async () => {
+		const { user, onsaved } = await open();
+		await choose(user, field(m.mail_security()), m.mail_security_starttls());
+		expect(field(m.mail_port()).value).toBe('143');
+		await choose(user, field(m.mail_security()), m.mail_security_tls());
+		expect(field(m.mail_port()).value).toBe('993');
+		await choose(user, field(m.mail_security()), m.mail_security_none());
+		for (const [label, text] of [
+			[m.field_name(), 'Zuhause'],
+			[m.mail_host(), 'mail.example.test'],
+			[m.mail_port(), '1143'],
+			[m.mail_username(), 'zuhause@example.test'],
+			[m.mail_password(), 'geheim']
+		]) {
+			await user.clear(field(label));
+			await user.type(field(label), text);
+		}
+		await user.click(testButton());
+		await screen.findByText(m.mail_test_ok({ count: 2 }));
+		await toFetch(user);
+		await user.click(screen.getByRole('checkbox', { name: 'Archiv' }));
+		await choose(user, field(m.mail_interval()), '15');
+		await choose(user, field(m.mail_fallback()), 'erika');
+		await choose(user, field(m.mail_start()), 'unread');
+		expect(screen.queryByLabelText(m.mail_start_day())).toBeNull();
+		await choose(user, field(m.mail_body_type()), 'Brief');
+		await user.click(screen.getByRole('button', { name: m.save() }));
+		await vi.waitFor(() => expect(onsaved).toHaveBeenCalled());
+		expect(saved()).toEqual({
+			name: 'Zuhause',
+			host: 'mail.example.test',
+			port: 1143,
+			security: 'none',
+			username: 'zuhause@example.test',
+			password: 'geheim',
+			folders: ['INBOX', 'Archiv'],
+			interval_minutes: 15,
+			start: 'unread',
+			since: null,
+			fallback: 'everything',
+			fallback_user_id: 'erika',
+			body_type_id: 't1'
+		});
+	});
+
+	it('keeps the day to start from where "from a day" is chosen again', async () => {
+		const { user, onsaved } = await open(mailboxOf({ start: 'since_date', since: '2026-01-05' }));
+		await toFetch(user);
+		await choose(user, field(m.mail_start()), 'unread');
+		await choose(user, field(m.mail_start()), 'since_date');
+		await user.click(screen.getByRole('button', { name: m.save() }));
+		await vi.waitFor(() => expect(onsaved).toHaveBeenCalled());
+		expect(saved()).toMatchObject({ since: '2026-01-05' });
+	});
+
+	it('names the day a stored mailbox was set up as a start', async () => {
+		await open();
+		expect(screen.queryByLabelText(m.mail_start_day())).toBeNull();
+		const options = await optionsOf(field(m.mail_start()));
+		expect(options[0].label).toBe(m.mail_start_since_setup({ day: formatDate(STORED.created_at) }));
+	});
+
+	it.each([
+		['running', true, STORED],
+		['paused', false, mailboxOf({ enabled: false })]
+	])('offers to fetch a %s mailbox now only while it runs', async (_, enabled, mailbox) => {
+		await open(mailbox);
+		expect(screen.queryByRole('button', { name: m.mailbox_fetch() }) !== null).toBe(enabled);
+		expect(screen.getByText(m.mail_password_keep())).toBeTruthy();
+	});
+
+	it('says why a test failed and stays on the connection', async () => {
+		const error = reasonOf('mail_too_large', { subject: 'Fotos', size: 180, max: 134 });
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/users': () => [],
+				'GET /api/v1/document-types': () => [],
+				'POST /api/v1/mailboxes/test': () => ({ ...FOUND, ok: false, folders: [], error })
+			})
+		);
+		render(MailboxDialog, { open: true, mailbox: null, onsaved: vi.fn(), ondeleted: vi.fn() });
+		const user = userEvent.setup();
+		await screen.findByLabelText(m.mail_host());
+		await fillConnection(user);
+		await user.type(field(m.mail_password()), 'secret');
+		await user.click(testButton());
+		expect(await screen.findByText(reasonText(error).replace(/\s/g, ' '))).toBeTruthy();
+		expect(
+			screen.getByRole('button', { name: m.mailbox_part_connection(), pressed: true })
+		).toBeTruthy();
+		expect(screen.queryByText(m.mail_password_keep())).toBeNull();
+	});
+
+	it('offers a chosen folder the test did not find, and says that keywords are missing', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/users': () => [],
+				'GET /api/v1/document-types': () => [],
+				'POST /api/v1/mailboxes/test': () => ({ ...FOUND, own_keywords: false })
+			})
+		);
+		const { user } = await open(mailboxOf({ folders: ['Alt'] }));
+		await user.click(testButton());
+		expect(await screen.findByText(m.mail_test_no_own_keywords())).toBeTruthy();
+		await toFetch(user);
+		expect(screen.getByRole('checkbox', { name: 'Alt' })).toBeTruthy();
+		expect(screen.getByRole('checkbox', { name: 'Archiv' })).toBeTruthy();
 	});
 
 	it('takes at most the folders the API does, and says so', async () => {

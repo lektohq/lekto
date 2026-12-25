@@ -2,7 +2,19 @@ import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { events } from '#lib/events.svelte.ts';
-import { calls, fakeApi, holdReads, inTurn, noContent, held, problem } from '#lib/testing/api.ts';
+import {
+	calls,
+	fakeApi,
+	holdReads,
+	inTurn,
+	noContent,
+	held,
+	problem,
+	recording,
+	type Sent
+} from '#lib/testing/api.ts';
+import { intakeFolderHref, mailboxHref } from '#lib/addresses.ts';
+import { reasonText } from '#lib/reasons.ts';
 import { FakeEventSource, streamEvents } from '#lib/testing/events.ts';
 import { isOff } from '#lib/testing/greyed.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -329,5 +341,106 @@ describe('IntakeTab', () => {
 		reads.answer([other], 1); // read before the second was deleted
 		await settled();
 		expect(screen.queryByText('Verein')).toBeNull();
+	});
+});
+
+describe('the row of a channel', () => {
+	const failed = reasonOf('folder_file_unreadable', { file: 'error.pdf' });
+	const sent: Sent[] = [];
+
+	beforeEach(() => {
+		signIn('admin');
+		sent.length = 0;
+	});
+
+	afterEach(() => {
+		session.clear();
+	});
+
+	it.each([
+		{
+			channel: 'mailbox',
+			api: '/api/v1/mailboxes',
+			stored: MAILBOX,
+			href: mailboxHref(MAILBOX.id),
+			open: m.mailbox_open,
+			on: m.mailbox_switch_on,
+			off: m.mailbox_switch_off,
+			failing: m.mail_status_failing
+		},
+		{
+			channel: 'folder',
+			api: '/api/v1/intake-folders',
+			stored: FOLDER,
+			href: intakeFolderHref(FOLDER.id),
+			open: m.folder_open,
+			on: m.folder_switch_on,
+			off: m.folder_switch_off,
+			failing: m.folder_status_failing
+		}
+	])('says why a $channel failed, leads to it and switches it', async (of) => {
+		const { name } = of.stored;
+		const stored = { ...of.stored, status: { ...of.stored.status, error: failed } };
+		vi.stubGlobal(
+			'fetch',
+			fakeApi(
+				recording(
+					{
+						'GET /api/v1/mailboxes': () => [],
+						'GET /api/v1/intake-folders': () => [],
+						[`GET ${of.api}`]: () => [stored],
+						[`PATCH ${of.api}/${stored.id}`]: () => ({ ...stored, enabled: false })
+					},
+					sent
+				)
+			)
+		);
+		render(IntakeTab);
+		const link = await screen.findByRole('link', { name: of.open({ name }) });
+		expect(link.getAttribute('href')).toBe(of.href);
+		expect(screen.getByText(reasonText(failed).replace(/\s/g, ' '))).toBeTruthy();
+		expect(screen.getByText(of.failing()).innerHTML).toContain('lucide-octagon-x');
+		await userEvent.click(screen.getByRole('switch', { name: of.off({ name }) }));
+		expect(await screen.findByRole('switch', { name: of.on({ name }) })).toBeTruthy();
+		expect(sent.find((call) => call.method === 'PATCH')?.body).toEqual({ enabled: false });
+	});
+
+	it('offers to try again where the folders could not be listed', async () => {
+		let broken = true;
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/mailboxes': () => [],
+				'GET /api/v1/intake-folders': () => (broken ? problem(500) : [FOLDER])
+			})
+		);
+		render(IntakeTab);
+		const retry = await screen.findByRole('button', { name: m.retry() });
+		broken = false;
+		await userEvent.click(retry);
+		expect(await screen.findByText(FOLDER.name)).toBeTruthy();
+	});
+
+	it.each([
+		['mailbox', m.mailbox_edit_title({ name: MAILBOX.name }), m.mailbox_new],
+		['folder', m.folder_edit_title({ name: FOLDER.name }), m.folder_new]
+	])('opens an empty dialog for a new %s after a stored one', async (_, edit, add) => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/mailboxes': () => [MAILBOX],
+				'GET /api/v1/intake-folders': () => [FOLDER],
+				'GET /api/v1/users': () => [],
+				'GET /api/v1/document-types': () => []
+			})
+		);
+		const user = userEvent.setup();
+		render(IntakeTab);
+		await user.click(await screen.findByRole('button', { name: edit }));
+		await user.click(await screen.findByRole('button', { name: m.cancel() }));
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await user.click(screen.getByRole('button', { name: add() }));
+		const dialog = await screen.findByRole('dialog', { name: add() });
+		expect((within(dialog).getByLabelText(m.field_name()) as HTMLInputElement).value).toBe('');
 	});
 });
