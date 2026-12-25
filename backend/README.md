@@ -352,7 +352,8 @@ the months begin in (`tz`); a report is kept for a minute per API process (`serv
   direction. Words end at the gaps between the characters, not at spaces.
   Pages are separated by a form feed on a line of its own. Headers and footers stay in the
   text. The structure is Lekto's own JSON:
-  the pages with their size, the lines and words with boxes in fractions of the page as shown.
+  the pages with their size and how far each is turned to read upright, the lines and words with
+  boxes in fractions of the page as shown (a page read across too).
   Docling is not used (`.knowledge/decisions/2026-10-14-layout-text-not-docling.md`).
 - Previews: PDFium (pypdfium2) renders, in a child, Pillow encodes WebP. All use of
   PDFium in a process shares one lock.

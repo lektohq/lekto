@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pikepdf
+import pypdfium2
 import pytest
 
 from lekto.adapters.outbound.pdfium.layout import PAGE_BREAK, LayoutParser
@@ -118,24 +119,65 @@ async def test_text_up_the_margin_is_read_along_it(tmp_path: Path) -> None:
     assert text == "Rechnung Nummer 4711\n\nSeite 1/4"
 
 
-@pytest.mark.parametrize("page", ["/Rotate 90", ""])
-async def test_a_page_whose_text_runs_across_it_is_read_that_way(tmp_path: Path, page: str) -> None:
-    """Shown turned (`/Rotate`), or not turned at all (a table printed across the page)."""
-    lines = [
-        at(100, 100, "Rechnung Nummer 4711", up=True),
-        at(120, 100, "Betrag 123,45 EUR", up=True),
+def ink(source: bytes) -> list[tuple[float, float]]:
+    """The dark points of the page as PDFium draws it, in fractions of it from its top left."""
+    with pypdfium2.PdfDocument(source) as document:
+        image = document[0].render(scale=1, grayscale=True).to_pil()
+    width, height = image.size
+    return [
+        ((index % width + 0.5) / width, (index // width + 0.5) / height)
+        for index, value in enumerate(image.tobytes())
+        if value < 128
     ]
-    text, structure = await parse(tmp_path, " ".join(lines), page)
+
+
+# Which way a line runs on the page as the PDF writes it: its text matrix, and by how many degrees
+# one turns that page clockwise to read it.
+RUNS = {
+    "right": ("1 0 0 1", 0),
+    "up": ("0 1 -1 0", 90),
+    "left": ("-1 0 0 -1", 180),
+    "down": ("0 -1 1 0", 270),
+}
+
+
+@pytest.mark.parametrize("rotation", [0, 90, 180, 270])
+@pytest.mark.parametrize("run", RUNS)
+async def test_a_page_is_as_it_is_shown_whichever_way_its_text_runs(
+    tmp_path: Path, rotation: int, run: str
+) -> None:
+    """Its size and its boxes are those of the page as shown (`/Rotate`); only its text is read
+    the way it runs (a table printed across the page)."""
+    matrix, turn = RUNS[run]
+    source = pdf(
+        f"BT /F1 10 Tf {matrix} 200 300 Tm (Rechnung Nummer 4711) Tj"
+        " 0 -20 Td (Betrag 123,45 EUR) Tj ET",
+        page=f"/Rotate {rotation}",
+    )
+    text, structure = await parse(tmp_path, source)
     assert text == "Rechnung Nummer 4711\nBetrag 123,45 EUR"
-    if page:
-        assert (structure["pages"][0]["width"], structure["pages"][0]["height"]) == (842, 595)
+    (page,) = structure["pages"]
+    assert (page["width"], page["height"]) == ((842, 595) if rotation in (90, 270) else (595, 842))
+    assert page["turn"] == (turn - rotation) % 360
+    words = [word for line in page["lines"] for word in line["words"]]
+    assert " ".join(word["text"] for word in words) == text.replace("\n", " ")
+    dark = ink(source)
+
+    def holds(box: list[float], x: float, y: float) -> bool:
+        left, top, right, bottom = box
+        return left - 0.002 <= x <= right + 0.002 and top - 0.002 <= y <= bottom + 0.002
+
+    assert dark
+    assert all(any(holds(word["box"], *point) for word in words) for point in dark)
+    for box in [item["box"] for item in (*words, *page["lines"])]:
+        assert any(holds(box, *point) for point in dark), box
 
 
 async def test_the_structure_has_pages_lines_and_words_with_boxes(tmp_path: Path) -> None:
     _, structure = await parse(tmp_path, (SAMPLES / "text.pdf").read_bytes())
     assert structure["parser"] == "layout"
     (page,) = structure["pages"]
-    assert (page["number"], page["width"], page["height"]) == (1, 595, 842)
+    assert (page["number"], page["width"], page["height"], page["turn"]) == (1, 595, 842, 0)
     first = page["lines"][0]
     assert first["text"] == "Rechnung Nummer 4711"
     assert [word["text"] for word in first["words"]] == ["Rechnung", "Nummer", "4711"]
@@ -164,4 +206,4 @@ async def test_pages_are_apart_and_one_without_text_is_empty(tmp_path: Path) -> 
     first, empty, third = text.read_text(encoding="utf-8").split(PAGE_BREAK)
     assert first == third and first.startswith("Rechnung Nummer 4711") and empty == ""
     assert result.pages == 3
-    assert result.parser.startswith("layout 3, pypdfium2 ")
+    assert result.parser.startswith("layout 4, pypdfium2 ")

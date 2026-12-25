@@ -28,6 +28,18 @@ def test_a_box_between_corners_is_cut_to_the_page() -> None:
     assert Box.clamped(0.123456, 0.5, 0.2, 0.6) == Box(0.1235, 0.5, 0.0765, 0.1)
 
 
+def test_a_place_turns_with_its_page() -> None:
+    box = Box(0.1, 0.2, 0.3, 0.05)
+    quarter, half, back = (
+        Box(0.75, 0.1, 0.05, 0.3),
+        Box(0.6, 0.75, 0.3, 0.05),
+        Box(0.2, 0.6, 0.05, 0.3),
+    )
+    assert [box.turned(degrees) for degrees in (0, 90, 180, 270)] == [box, quarter, half, back]
+    assert (box.turned(-90), quarter.turned(-90)) == (back, box)
+    assert Location(3, (box, half)).turned(180) == Location(3, (half, box))
+
+
 def test_locations_go_to_json_and_back() -> None:
     places = (Location(2, (Box(0.1, 0.2, 0.3, 0.02), Box(0.1, 0.22, 0.1, 0.02))),)
     assert locations_from_json(locations_to_json(places)) == places

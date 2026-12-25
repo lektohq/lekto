@@ -191,9 +191,9 @@ def test_a_word_without_a_sure_letter_stays_as_pdfium_reads_it() -> None:
 
 def test_the_log_counts_the_letters_read_and_the_gaps_left_with_their_pages() -> None:
     pages = [
-        Page(1, 595, 842, "", [], repaired=4),
-        Page(2, 595, 842, "", []),
-        Page(3, 595, 842, "", [], repaired=2, unrepaired=1),
+        Page(1, 595, 842, 0, "", [], repaired=4),
+        Page(2, 595, 842, 0, "", []),
+        Page(3, 595, 842, 0, "", [], repaired=2, unrepaired=1),
     ]
     assert glyph_reasons(pages) == (
         because(ReasonCode.GLYPHS_REPAIRED, count=6, pages="1, 3"),

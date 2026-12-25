@@ -1,10 +1,12 @@
 """The label check on a parsed PDF: the words of the layout parser's structure and the places
 the locator finds a quote at lie on the same page as shown, so a value is found by its quote's
-place and measured against its label."""
+place and measured against its label, the way the page reads."""
 
 import json
 from decimal import Decimal
 from pathlib import Path
+
+import pytest
 
 from lekto.adapters.outbound.pdfium import PdfiumTextLocator
 from lekto.adapters.outbound.pdfium.layout import LayoutParser
@@ -23,9 +25,15 @@ PAYSLIP = [
 ]
 
 
-async def parsed(tmp_path: Path) -> tuple[Path, dict[int, tuple[LaidWord, ...]]]:
+pytestmark = pytest.mark.parametrize(
+    "page", ["", "/Rotate 90", "/Rotate 180", "/Rotate 270"], ids=["upright", "90", "180", "270"]
+)
+"""Shown upright, or its text running down the page, upside down or up it."""
+
+
+async def parsed(tmp_path: Path, page: str) -> tuple[Path, dict[int, tuple[LaidWord, ...]]]:
     pdf = tmp_path / "payslip.pdf"
-    pdf.write_bytes(printout_pdf("Entgeltabrechnung", PAYSLIP))
+    pdf.write_bytes(printout_pdf("Entgeltabrechnung", PAYSLIP, page=page))
     text, structure = tmp_path / "content.txt", tmp_path / "content.json"
     await LayoutParser().parse(pdf, text=text, structure=structure)
     pages = layout_words(json.loads(structure.read_text(encoding="utf-8")))
@@ -33,8 +41,8 @@ async def parsed(tmp_path: Path) -> tuple[Path, dict[int, tuple[LaidWord, ...]]]
     return pdf, pages
 
 
-async def outcome(tmp_path: Path, label: str, quote: str, amount: str) -> LabelOutcome:
-    pdf, pages = await parsed(tmp_path)
+async def outcome(tmp_path: Path, page: str, label: str, quote: str, amount: str) -> LabelOutcome:
+    pdf, pages = await parsed(tmp_path, page)
     (places,) = await PdfiumTextLocator().locate(pdf, [quote])
     assert places, quote
 
@@ -44,13 +52,16 @@ async def outcome(tmp_path: Path, label: str, quote: str, amount: str) -> LabelO
     return check_label(label, pages, places, shows).outcome
 
 
-async def test_the_quote_s_place_tells_which_of_two_equal_values_is_meant(tmp_path: Path) -> None:
+async def test_the_quote_s_place_tells_which_of_two_equal_values_is_meant(
+    tmp_path: Path, page: str
+) -> None:
     gross, base = "Gesamtbrutto 3.980,00 EUR", "Grundgehalt 3.980,00 EUR"
-    assert await outcome(tmp_path, "Gesamtbrutto", gross, "3980.00") is LabelOutcome.BESIDE
-    assert await outcome(tmp_path, "Gesamtbrutto", base, "3980.00") is LabelOutcome.APART
+    assert await outcome(tmp_path, page, "Gesamtbrutto", gross, "3980.00") is LabelOutcome.BESIDE
+    assert await outcome(tmp_path, page, "Gesamtbrutto", base, "3980.00") is LabelOutcome.APART
 
 
-async def test_a_value_below_its_label_on_a_printed_page(tmp_path: Path) -> None:
-    assert await outcome(tmp_path, "Monatsbeitrag", "89,90 EUR", "89.90") is LabelOutcome.BESIDE
-    assert await outcome(tmp_path, "Betrag", "580,00 EUR", "580.00") is LabelOutcome.BESIDE
-    assert await outcome(tmp_path, "Bezuege", "580,00 EUR", "580.00") is LabelOutcome.APART
+async def test_a_value_below_its_label_on_a_printed_page(tmp_path: Path, page: str) -> None:
+    beside, apart = LabelOutcome.BESIDE, LabelOutcome.APART
+    assert await outcome(tmp_path, page, "Monatsbeitrag", "89,90 EUR", "89.90") is beside
+    assert await outcome(tmp_path, page, "Betrag", "580,00 EUR", "580.00") is beside
+    assert await outcome(tmp_path, page, "Bezuege", "580,00 EUR", "580.00") is apart

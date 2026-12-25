@@ -8,7 +8,7 @@ on its letters and digits alone. The value stands by the label on the label's li
 or below it in the same column (overlapping it, or starting within `LABEL_COLUMN` characters of
 its left edge) within `LABEL_LINES` lines. No layout is assumed beyond line and column: the line
 (the usual distance between the page's lines) and the character (the median width of one in its
-words' boxes) are measured on the page itself, as `reading.gap` measures.
+words' boxes) are measured on the page itself, turned to read upright, as `reading.gap` measures.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-judge.md`.
 """
@@ -71,36 +71,43 @@ class LabelCheck:
 
 @dataclass(frozen=True)
 class LaidWord:
-    """A word of the parsed text and its box on the page as it is shown."""
+    """A word of the parsed text and its box on the page as it is shown; `turn`: how far that
+    page is turned to read upright, clockwise in degrees."""
 
     text: str
     box: Box
+    turn: int = 0
+
+    def upright(self) -> LaidWord:
+        """The word on the page turned to read upright."""
+        return LaidWord(self.text, self.box.turned(self.turn))
 
 
 def layout_words(data: JsonValue) -> dict[int, tuple[LaidWord, ...]] | None:
     """The words of the parsed text by page, in reading order, from the structure the parser
-    writes (`content.json`: `pages`, each with its `number` and `lines`, each line with its
-    `words`, each word with `text` and `box` as `[x1, y1, x2, y2]` in fractions of the page from
-    its top left). None for a structure of another kind; a word without a usable box is left
-    out."""
+    writes (`content.json`: `pages`, each with its `number`, its `turn` to read upright and its
+    `lines`, each line with its `words`, each word with `text` and `box` as `[x1, y1, x2, y2]` in
+    fractions of the page as shown, from its top left). None for a structure of another kind; a
+    word without a usable box is left out."""
     if not isinstance(data, dict) or not isinstance(data.get("pages"), list):
         return None
     pages: dict[int, tuple[LaidWord, ...]] = {}
     for page in as_list(data.get("pages")):
         if not isinstance(page, dict) or (number := as_int(page.get("number"))) is None:
             continue
+        turn = as_int(page.get("turn")) or 0
         words = []
         for line in as_list(page.get("lines")):
             items = as_list(line.get("words")) if isinstance(line, dict) else []
             for item in items:
-                word = _laid_word(item)
+                word = _laid_word(item, turn)
                 if word is not None:
                     words.append(word)
         pages[number] = tuple(words)
     return pages
 
 
-def _laid_word(item: JsonValue) -> LaidWord | None:
+def _laid_word(item: JsonValue, turn: int) -> LaidWord | None:
     if not isinstance(item, dict) or not (text := as_text(item.get("text"))):
         return None
     corners = [
@@ -112,7 +119,7 @@ def _laid_word(item: JsonValue) -> LaidWord | None:
         box = Box.clamped(*corners)
     except ValidationError:
         return None
-    return LaidWord(text, box) if box.width > 0 and box.height > 0 else None
+    return LaidWord(text, box, turn) if box.width > 0 and box.height > 0 else None
 
 
 def grid_layout(text: str) -> JsonObject:
@@ -138,7 +145,7 @@ def grid_layout(text: str) -> JsonObject:
                     start = None
             if words:
                 lines.append({"text": " ".join(row.split()), "words": words})
-        pages.append({"number": number, "width": 595.0, "height": 842.0, "lines": lines})
+        pages.append({"number": number, "width": 595.0, "height": 842.0, "turn": 0, "lines": lines})
     return {"parser": "grid", "version": 1, "pages": pages}
 
 
@@ -282,6 +289,9 @@ def check_label(
         return LabelCheck(None, LabelOutcome.NO_LABEL)
     if not any(pages.values()):
         return LabelCheck(label, LabelOutcome.UNKNOWN)
+    turns = {page: words[0].turn for page, words in pages.items() if words}
+    pages = {page: [word.upright() for word in words] for page, words in pages.items()}
+    locations = [place.turned(turns.get(place.page, 0)) for place in locations]
     found = {page: label_places(words, label) for page, words in pages.items()}
     if not any(found.values()):
         return LabelCheck(label, LabelOutcome.LABEL_MISSING)

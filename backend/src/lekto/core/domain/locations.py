@@ -52,6 +52,19 @@ class Box:
         """The height its middle stands at."""
         return self.y + self.height / 2
 
+    def turned(self, degrees: int) -> Box:
+        """The box on its page turned clockwise by `degrees`, a multiple of 90."""
+        left, top, right, bottom = self.x, self.y, self.x + self.width, self.y + self.height
+        match degrees % 360:
+            case 90:
+                return Box.clamped(1 - bottom, left, 1 - top, right)
+            case 180:
+                return Box.clamped(1 - right, 1 - bottom, 1 - left, 1 - top)
+            case 270:
+                return Box.clamped(top, 1 - right, bottom, 1 - left)
+            case _:
+                return self
+
     def to_json(self) -> JsonObject:
         return {"x": self.x, "y": self.y, "width": self.width, "height": self.height}
 
@@ -76,6 +89,10 @@ class Location:
     def __post_init__(self) -> None:
         if self.page < 1:
             raise ValidationError("pages are numbered from 1")
+
+    def turned(self, degrees: int) -> Location:
+        """The place on its page turned clockwise by `degrees`, a multiple of 90."""
+        return Location(self.page, tuple(box.turned(degrees) for box in self.boxes))
 
     def to_json(self) -> JsonObject:
         return {"page": self.page, "boxes": [box.to_json() for box in self.boxes]}

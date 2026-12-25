@@ -7,7 +7,7 @@ between them: the words stand in the text in their order, each as a run of chara
 spaces. A word is matched with the next such run that spells it, looked for among the `REACH`
 runs after the one matched before. A word not found there is left out, and the next one is
 looked for from the same run. A stretch stands where the words it touches stand, a box per line
-(`line_boxes`).
+(`line_boxes`) in the direction the page reads.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-reading.md`.
 """
@@ -31,7 +31,7 @@ class _Placed:
     start: int
     end: int
     page: int
-    box: Box
+    word: LaidWord
 
 
 class TextPlaces:
@@ -47,7 +47,7 @@ class TextPlaces:
                 for index in range(at, min(at + REACH, len(runs))):
                     spelt, start, end = runs[index]
                     if spelt == word.text:
-                        placed.append(_Placed(start, end, number, word.box))
+                        placed.append(_Placed(start, end, number, word))
                         at = index + 1
                         break
         self._placed = placed
@@ -56,10 +56,22 @@ class TextPlaces:
     def locations(self, start: int, end: int) -> tuple[Location, ...]:
         """Where characters `start` to `end` (exclusive) of the text stand: by page, a box per
         line of the words they touch; none where no word of them was found."""
-        boxes: dict[int, list[Box]] = {}
+        return tuple(
+            Location(page, lines).turned(-turn) for page, turn, lines in self._lines(start, end)
+        )
+
+    def top(self, start: int, end: int) -> float | None:
+        """How far down its page, as it reads, the first line of the stretch stands, in fractions
+        of the page's height; None where no word of it was found."""
+        return next((lines[0].y for _, _, lines in self._lines(start, end)), None)
+
+    def _lines(self, start: int, end: int) -> list[tuple[int, int, tuple[Box, ...]]]:
+        """The lines of the words the stretch touches, by page on the page turned to read
+        upright, each page with how far it is turned."""
+        boxes: dict[tuple[int, int], list[Box]] = {}
         index = bisect_right(self._ends, start)
         while index < len(self._placed) and self._placed[index].start < end:
             item = self._placed[index]
-            boxes.setdefault(item.page, []).append(item.box)
+            boxes.setdefault((item.page, item.word.turn), []).append(item.word.upright().box)
             index += 1
-        return tuple(Location(page, line_boxes(found)) for page, found in sorted(boxes.items()))
+        return [(page, turn, line_boxes(found)) for (page, turn), found in sorted(boxes.items())]

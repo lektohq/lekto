@@ -1077,9 +1077,10 @@ async def document_text(
     summary="The parsed structure of a document",
     description=(
         "Needs read access. The structure of the text: `pages` with `number`, `width` and "
-        "`height` (points), their `lines` with `text`, `box` and `words` (each with `text` and "
-        "`box`); a box is `[x1, y1, x2, y2]` in fractions of the page as shown, from its top "
-        "left. Can be large. 409 while the document is not parsed."
+        "`height` (points), `turn` (how far to turn the page clockwise to read it upright: 0, "
+        "90, 180 or 270 degrees) and their `lines` with `text`, `box` and `words` (each with "
+        "`text` and `box`); a box is `[x1, y1, x2, y2]` in fractions of the page as shown, from "
+        "its top left. Can be large. 409 while the document is not parsed."
     ),
     response_class=Response,
     responses={

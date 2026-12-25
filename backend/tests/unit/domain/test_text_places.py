@@ -1,6 +1,7 @@
 """Where a stretch of the text stands on the pages: the words of the parsed text found in it in
 their order, a box per line of those a stretch touches."""
 
+from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.labels import LaidWord, grid_layout, layout_words
 from lekto.core.domain.locations import Box, Location
 from lekto.core.domain.text_places import TextPlaces
@@ -83,5 +84,42 @@ def test_a_word_the_text_spells_otherwise_does_not_put_the_rest_out_of_step() ->
     assert places.locations(len(text), len(text)) == ()
 
 
+def test_a_line_that_runs_down_the_page_is_one_box() -> None:
+    """Turned by 270 degrees the page reads upright: its lines stand side by side on the page as
+    shown, the first one rightmost, the words of a line one below the other."""
+    text = "IBAN DE89 3704\nBetrag 84,20"
+    lines: list[JsonValue] = [
+        {
+            "words": [
+                {"text": "IBAN", "box": [0.5, 0.1, 0.52, 0.2]},
+                {"text": "DE89", "box": [0.5, 0.22, 0.52, 0.3]},
+                {"text": "3704", "box": [0.5, 0.32, 0.52, 0.4]},
+            ]
+        },
+        {
+            "words": [
+                {"text": "Betrag", "box": [0.46, 0.1, 0.48, 0.25]},
+                {"text": "84,20", "box": [0.46, 0.27, 0.48, 0.37]},
+            ]
+        },
+    ]
+    pages = layout_words({"pages": [{"number": 1, "turn": 270, "lines": lines}]})
+    assert pages is not None
+    places = TextPlaces(text, pages)
+    assert places.locations(*at(text, "DE89 3704\nBetrag")) == (
+        Location(1, (Box(0.5, 0.22, 0.02, 0.18), Box(0.46, 0.1, 0.02, 0.15))),
+    )
+    assert places.top(*at(text, "DE89 3704\nBetrag")) == 0.48
+    assert places.top(*at(text, "84,20")) == 0.52
+
+
+def test_how_far_down_its_page_a_stretch_starts() -> None:
+    places = places_of(TEXT)
+    assert places.top(*at(TEXT, "0130 00\nBetreff")) == cells(1, 27, 34).y
+    assert places.top(*at(TEXT, "Seite 2\nLastschrift")) == cells(0, 0, 7).y
+
+
 def test_without_words_nothing_has_a_place() -> None:
-    assert TextPlaces(TEXT, {}).locations(0, len(TEXT)) == ()
+    places = TextPlaces(TEXT, {})
+    assert places.locations(0, len(TEXT)) == ()
+    assert places.top(0, len(TEXT)) is None
