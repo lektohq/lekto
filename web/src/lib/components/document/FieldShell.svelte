@@ -299,7 +299,9 @@
 	{#if calm && check}
 		<div class="flex items-center gap-2">
 			<Lightbulb class="size-4 shrink-0 text-brand" aria-hidden="true" strokeWidth={2.2} />
-			<label id={labelId} for={inputId} class="font-semibold">{@render labelText()}</label>
+			<label id={labelId} for={inputId} class="max-w-full font-semibold break-words">
+				{@render labelText()}
+			</label>
 		</div>
 		{#if reason}<p class="text-sm">{reason}</p>{/if}
 		{#if candidates.length}
@@ -312,7 +314,9 @@
 				aria-hidden="true"
 				strokeWidth={2.2}
 			/>
-			<label id={labelId} for={inputId} class="font-semibold">{@render labelText()}</label>
+			<label id={labelId} for={inputId} class="max-w-full font-semibold break-words">
+				{@render labelText()}
+			</label>
 		</div>
 		{#if reason}<p class="text-sm">{reason}</p>{/if}
 		{#if anew !== null}
@@ -375,7 +379,11 @@
 		{/if}
 	{:else}
 		<div class="flex items-center gap-2">
-			<label id={labelId} for={inputId} class="text-sm font-medium text-muted-foreground">
+			<label
+				id={labelId}
+				for={inputId}
+				class="max-w-full text-sm font-medium break-words text-muted-foreground"
+			>
 				{@render labelText()}
 			</label>
 			<span class="ml-auto flex flex-wrap items-center justify-end gap-1">

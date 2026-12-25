@@ -1,17 +1,18 @@
 // The layout rules of web/DESIGN.md in a browser, for every area at the narrowest width a page
-// must reflow to, a phone's, a laptop's and a desktop's: nothing scrolls sideways, no step of a
-// run breaks its name letter by letter, every control is a finger's size on the phone (44
-// pixels, a larger invisible hit area counts) and at least 24 pixels wider, no page logs an
-// error, and none falls to the error page. Every area, with something in it: the spec creates
-// what the pages show (a contact, a type with a title pattern, a tag, a rule, a webhook, a
-// paused mailbox with a mail rule, a paused intake folder with a folder rule, a document, a
-// document in the trash, a deleted user where the instance has none yet) and deletes it again,
-// as far as the API lets it: a deleted user stays deleted, at most one per instance. The deleted
-// users stand unfolded when measured, the trash also in its selection mode (`STATES`). And
-// every frame a page opens, one of each: the navigation sheet and the filter sheet of the
-// phone, a dialog, a form dialog, an editor, a question, a menu. In a window lower than the
-// sidebar beside the documents, the sidebar scrolls and none of its parts is cut. Signs in as
-// the admin of the environment, as `areas.spec.ts` does. CI runs it
+// must reflow to, a phone's, a laptop's and a desktop's: nothing scrolls sideways, no text sticks
+// out of the box that holds it, no step of a run breaks its name letter by letter, every control
+// is a finger's size on the phone (44 pixels, a larger invisible hit area counts) and at least 24
+// pixels wider, no page logs an error, and none falls to the error page. Every area, with
+// something in it: the spec creates what the pages show (a contact, a type with a title pattern
+// and a field, a tag, a space, a rule, a webhook, a paused mailbox with a mail rule, a paused
+// intake folder with a folder rule, all but the webhook with a word in their names that is wider
+// than a phone; a document, a document in the trash, a deleted user where the instance has none
+// yet) and deletes it again, as far as the API lets it: a deleted user stays deleted, at most one
+// per instance. The deleted users stand unfolded when measured, the trash also in its selection
+// mode (`STATES`). And every frame a page opens, one of each: the navigation sheet and the filter
+// sheet of the phone, a dialog, a form dialog, an editor, a question, a menu. In a window lower
+// than the sidebar beside the documents, the sidebar scrolls and none of its parts is cut. Signs
+// in as the admin of the environment, as `areas.spec.ts` does. CI runs it
 // (`.github/workflows/ci.yml`, job `e2e`). `tests/layout-paths.test.ts` holds the pages and tabs
 // it measures against those of the app.
 //
@@ -21,6 +22,8 @@ import { signIn, test } from './fixtures.ts';
 import { watch } from './watch.ts';
 
 const NAME = `e2e-layout-${Date.now()}`;
+/** A name with a word of 60 characters. */
+const LONG = `${NAME} ${'Muster'.repeat(10)}`;
 
 const PATHS = [
 	'/ui/',
@@ -81,7 +84,9 @@ const ERROR_PAGE = 'error-page';
 const made = {
 	contact: '',
 	type: '',
+	field: '',
 	tag: '',
+	space: '',
 	rule: '',
 	webhook: '',
 	mailbox: '',
@@ -147,6 +152,41 @@ async function squeezed(page: Page) {
 			}
 		}
 		return found;
+	});
+}
+
+/** The texts of `root` that stick out sideways of the box that holds them, also where a card
+ * cuts them off and the page grows no wider. */
+async function spilled(root: Locator) {
+	return root.evaluate((root) => {
+		const found = new Set<string>();
+		const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+		while (texts.nextNode()) {
+			const text = texts.currentNode as Text;
+			// The labels of a chart place themselves.
+			if (!text.data.trim() || text.parentElement?.closest('svg, .sr-only')) continue;
+			const range = document.createRange();
+			range.selectNodeContents(text);
+			let { left, right } = range.getBoundingClientRect();
+			if (left === right) continue;
+			for (let box = text.parentElement; box && box !== root; box = box.parentElement) {
+				const { display, overflowX, position } = getComputedStyle(box);
+				if (display === 'inline' || display === 'contents') continue;
+				// A row that scrolls sideways may reach the edges of the screen.
+				if (overflowX === 'auto' || overflowX === 'scroll') break;
+				const edges = box.getBoundingClientRect();
+				if (overflowX !== 'visible') {
+					left = Math.max(left, edges.left);
+					right = Math.min(right, edges.right);
+				} else if (left < edges.left - 1 || right > edges.right + 1) {
+					found.add(`"${text.data.trim().slice(0, 40)}" sticks out of its box`);
+					break;
+				}
+				// A box with a place of its own may stand over an edge (the time between two steps).
+				if (position === 'absolute' || position === 'fixed') break;
+			}
+		}
+		return [...found];
 	});
 }
 
@@ -250,7 +290,7 @@ const FRAMES: Frame[] = [
 		path: () => '/ui/admin/master-data',
 		open: (page) =>
 			page
-				.getByRole('button', { name: new RegExp(`${NAME} Muster`) })
+				.getByRole('button', { name: new RegExp(NAME) })
 				.first()
 				.click()
 	},
@@ -271,18 +311,23 @@ const frameOf = (page: Page) =>
 	page.locator('[role="dialog"], [role="alertdialog"], [role="menu"]').last();
 
 test.beforeAll(async ({ admin }) => {
-	made.contact = (await admin.call('post', '/contacts', { name: `${NAME} Muster GmbH` })).id;
-	made.tag = (await admin.call('post', '/tags', { name: `${NAME} tag` })).id;
+	made.contact = (await admin.call('post', '/contacts', { name: LONG })).id;
+	made.tag = (await admin.call('post', '/tags', { name: LONG })).id;
 	// A type with a title pattern has a rule of its own, which the list of rules shows.
 	made.type = (
-		await admin.call('post', '/document-types', {
-			name: `${NAME} type`,
-			title_pattern: '{{ contact }}'
+		await admin.call('post', '/document-types', { name: LONG, title_pattern: '{{ contact }}' })
+	).id;
+	made.field = (
+		await admin.call('post', '/fields', {
+			name: LONG,
+			data_type: 'text',
+			document_type_ids: [made.type]
 		})
 	).id;
+	made.space = (await admin.call('post', '/spaces', { name: LONG })).id;
 	made.rule = (
 		await admin.call('post', '/rules', {
-			name: `${NAME} rule`,
+			name: LONG,
 			triggers: ['change'],
 			conditions: { all: [{ field: 'contact', op: 'missing' }] },
 			actions: [{ type: 'add_tags', tag_ids: [made.tag] }],
@@ -298,7 +343,7 @@ test.beforeAll(async ({ admin }) => {
 	).id;
 	made.mailbox = (
 		await admin.call('post', '/mailboxes', {
-			name: `${NAME} mailbox`,
+			name: LONG,
 			host: 'imap.example.invalid',
 			port: 993,
 			security: 'tls',
@@ -312,7 +357,7 @@ test.beforeAll(async ({ admin }) => {
 	made.mailRule = (
 		await admin.call('post', '/mail-rules', {
 			mailbox_id: made.mailbox,
-			name: `${NAME} mail rule`,
+			name: LONG,
 			user_id: me.user.id,
 			enabled: false
 		})
@@ -320,7 +365,7 @@ test.beforeAll(async ({ admin }) => {
 	// Never read: its path is not there.
 	made.folder = (
 		await admin.call('post', '/intake-folders', {
-			name: `${NAME} folder`,
+			name: LONG,
 			path: `/${NAME}`,
 			enabled: false
 		})
@@ -328,7 +373,7 @@ test.beforeAll(async ({ admin }) => {
 	made.folderRule = (
 		await admin.call('post', '/folder-rules', {
 			folder_id: made.folder,
-			name: `${NAME} folder rule`,
+			name: LONG,
 			user_id: me.user.id,
 			enabled: false
 		})
@@ -352,6 +397,7 @@ test.beforeAll(async ({ admin }) => {
 			spaces: removal.blocking_spaces.map(({ space_id }) => ({ space_id, remove: true }))
 		});
 	}
+	await admin.call('post', `/documents/${made.document}/move`, { space_id: made.space });
 	await admin.call('patch', `/documents/${made.document}`, {
 		contact_id: made.contact,
 		document_type_id: made.type,
@@ -376,6 +422,8 @@ test.afterAll(async ({ admin }) => {
 	await admin.discard('/intake-folders', made.folder);
 	await admin.discard('/webhooks', made.webhook);
 	await admin.discard('/rules', made.rule);
+	await admin.discard('/spaces', made.space);
+	await admin.discard('/fields', made.field);
 	await admin.discard('/document-types', made.type);
 	await admin.discard('/tags', made.tag);
 	await admin.discard('/contacts', made.contact);
@@ -406,6 +454,7 @@ for (const size of WIDTHS) {
 			const { overflow, small } = await measure(page.locator('html'), size.target);
 			if (overflow > 1) findings.push(`${name}: ${overflow} px wider than the window`);
 			for (const control of small) findings.push(`${name}: ${control}`);
+			for (const text of await spilled(page.locator('html'))) findings.push(`${name}: ${text}`);
 			for (const step of await squeezed(page)) findings.push(`${name}: ${step}`);
 		}
 		// What a page opens above itself: the frame alone, the page behind it was measured.
@@ -421,6 +470,7 @@ for (const size of WIDTHS) {
 			const { overflow, small } = await measure(layer, size.target);
 			if (overflow > 1) findings.push(`${frame.name}: ${overflow} px wider than itself`);
 			for (const control of small) findings.push(`${frame.name}: ${control}`);
+			for (const text of await spilled(layer)) findings.push(`${frame.name}: ${text}`);
 		}
 		expect(findings).toEqual([]);
 		expect(problems).toEqual([]);

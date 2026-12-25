@@ -196,7 +196,9 @@
 	{#if !retention}
 		{#if !problem}<Loading class="text-sm" />{/if}
 	{:else}
-		<dl class="grid gap-x-6 gap-y-4 text-sm sm:grid-cols-[10rem_minmax(0,1fr)]">
+		<dl
+			class="grid grid-cols-1 gap-x-6 gap-y-4 text-sm break-words sm:grid-cols-[10rem_minmax(0,1fr)]"
+		>
 			{#if editable && resubmission}
 				<dt class="font-medium">{m.rule_field_resubmission()}</dt>
 				<dd class="flex flex-col gap-1">

@@ -28,7 +28,7 @@
 	const describe = (condition: ConditionNode) => describeCondition(condition, lookup);
 </script>
 
-<dl class="grid gap-x-6 gap-y-4 sm:grid-cols-[10rem_1fr]">
+<dl class="grid grid-cols-1 gap-x-6 gap-y-4 break-words sm:grid-cols-[10rem_minmax(0,1fr)]">
 	<dt class="text-sm font-medium text-muted-foreground">{m.rule_triggers()}</dt>
 	<dd>{describeTriggers(model.triggers, model.date, lookup)}</dd>
 	<dt class="text-sm font-medium text-muted-foreground">{m.rule_conditions()}</dt>

@@ -36,7 +36,7 @@
 
 <Card.Root as="li" size="row" class={cn('relative flex flex-wrap items-center gap-3', className)}>
 	{@render lead?.()}
-	<div class="flex min-w-0 flex-1 flex-col gap-1">
+	<div class="flex min-w-0 flex-1 flex-col gap-1 break-words">
 		<span class="flex flex-wrap items-center gap-2">
 			{#if href !== undefined}
 				<a

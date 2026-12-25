@@ -117,13 +117,13 @@
 		{#if toggle}
 			{@render steady()}
 		{:else}
-			<span class="min-w-0 truncate">{@render children()}</span>
+			<span class="relative min-w-0 truncate">{@render children()}</span>
 		{/if}
 	</button>
 {:else}
 	<span class={look} {...rest}>
 		{@render marked()}
-		<span class="min-w-0 truncate">{@render children()}</span>
+		<span class="relative min-w-0 truncate">{@render children()}</span>
 		{#if onremove}
 			<ChipRemove {size} {busy} label={removeLabel} onclick={onremove} />
 		{/if}

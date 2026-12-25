@@ -87,7 +87,9 @@
 		ondelete={() => (removing = true)}
 	>
 		{#snippet badges()}
-			<Badge variant="note">{channel.texts.badge(place)}</Badge>
+			<Badge variant="note" class="max-w-full">
+				<span class="truncate">{channel.texts.badge(place)}</span>
+			</Badge>
 		{/snippet}
 	</RuleHeader>
 

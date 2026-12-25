@@ -73,7 +73,9 @@
 	<Button
 		type="button"
 		variant={phone.current ? 'outline' : 'ghost'}
-		class={phone.current ? 'mt-2 text-destructive' : 'text-destructive hover:text-destructive'}
+		class={phone.current
+			? 'mt-2 py-1.5 wrap-anywhere whitespace-normal text-destructive max-sm:h-auto max-sm:min-h-11'
+			: 'text-destructive hover:text-destructive'}
 		aria-label={phone.current ? undefined : deleteTitle}
 		disabled={held}
 		onclick={() => (deleting = true)}

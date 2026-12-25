@@ -78,7 +78,7 @@
 		<!-- On a phone under the tags, two lines at most; the badge only without a title above. -->
 		<span class="flex min-w-0 flex-col items-start gap-1 text-sm sm:hidden">
 			{#if !grouped}<LaneBadge lane={document.lane} class="shrink-0" />{/if}
-			<span class="line-clamp-2 text-muted-foreground">{waiting}</span>
+			<span class="line-clamp-2 max-w-full break-words text-muted-foreground">{waiting}</span>
 		</span>
 	{:else if item.tab === 'new'}
 		<span class="flex items-center gap-1.5 text-sm font-medium text-brand">
@@ -100,7 +100,10 @@
 		{#if deciding}
 			<!-- On a desktop at the end of the row: what it waits for, the lane at the outer right. -->
 			<span class="hidden max-w-sm min-w-0 shrink items-center gap-3 sm:flex">
-				<CutText text={waiting} class="line-clamp-2 text-sm text-muted-foreground" />
+				<CutText
+					text={waiting}
+					class="line-clamp-2 min-w-0 text-sm break-words text-muted-foreground"
+				/>
 				<LaneBadge lane={document.lane} class="shrink-0" />
 			</span>
 		{:else if item.tab === 'new'}

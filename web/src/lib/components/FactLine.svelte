@@ -15,8 +15,8 @@
 </script>
 
 {#each facts as fact, index (index)}
-	{#if index > 0}<span class="sr-only">, </span><span class="px-1.5" aria-hidden="true">
-			·
+	{#if index > 0}<span class="relative">
+			<span class="sr-only">, </span><span class="px-1.5" aria-hidden="true">·</span>
 		</span>{/if}<Tip text={fact.tooltip}>
 		{#snippet children(props)}<span {...props}>{fact.text}</span>{/snippet}
 	</Tip>

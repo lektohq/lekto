@@ -272,7 +272,7 @@
 					<LaneBadge lane={document.lane} />
 				{/if}
 			</div>
-			<p class="text-sm text-muted-foreground">
+			<p class="text-sm break-words text-muted-foreground">
 				{document.original_filename} · {m.doc_received({ date: formatDate(document.created_at) })}
 				{#if space}
 					· {spaceLabel(space, users, user?.id)} ·
