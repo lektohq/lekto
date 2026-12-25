@@ -22,6 +22,7 @@ import {
 import { memberOf, spaceOf, userOf } from '#lib/testing/master-data.ts';
 import { followsReach } from '#lib/testing/reach.ts';
 import { choose, optionsOf, selectedValue } from '#lib/testing/select.ts';
+import { left } from '#lib/testing/layers.ts';
 import Page from './+page.svelte';
 
 type Space = components['schemas']['SpaceOut'];
@@ -335,8 +336,8 @@ describe('spaces', () => {
 describe('while the spaces load again', () => {
 	const row = () => screen.queryByRole('button', { name: 'Haushalt' });
 	const closed = async () => {
-		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('alertdialog');
+		await left('dialog');
 	};
 
 	it('the dialog of a new one is closed', async () => {
@@ -484,7 +485,7 @@ describe('while the spaces load again', () => {
 				within(dialog).queryByRole('button', { name: m.members_remove({ name: 'erika' }) })
 			).toBeNull()
 		);
-		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+		await left('alertdialog');
 		// The row is gone with its button: the focus goes on at who to add.
 		const add = within(dialog).getByLabelText(m.members_add());
 		await waitFor(() => expect(document.activeElement).toBe(add));

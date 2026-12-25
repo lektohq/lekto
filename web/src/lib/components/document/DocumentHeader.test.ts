@@ -352,12 +352,12 @@ describe('DocumentHeader', () => {
 			// Within the person's own spaces the form stays.
 			await move(JOHNS);
 			await waitFor(() => expect(onchanged).toHaveBeenCalledTimes(1));
-			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			await left('dialog');
 
 			await move(ERIKAS);
 			await answerUnsaved(m.cancel());
 			// Back in the form.
-			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			await left('dialog');
 			expect(calls(fetchMock)).toEqual(['POST /api/v1/documents/doc-1/move']);
 
 			await move(ERIKAS);
@@ -425,7 +425,7 @@ describe('the keys of the document (`lib/shortcuts.ts`)', () => {
 		const user = userEvent.setup();
 		await user.keyboard('#');
 		await answerUnsaved(m.cancel());
-		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+		await left('alertdialog');
 		expect(fetchMock).not.toHaveBeenCalled();
 
 		await takeFromMenu(more(), new RegExp(m.trash_move()));

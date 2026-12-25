@@ -43,6 +43,7 @@ describe('TotpCard', () => {
 		await user.click(within(dialog).getByRole('button', { name: m.totp_setup() }));
 		expect((await screen.findByText(SETUP.secret)).textContent).toContain(SETUP.secret);
 		expect(sent).toEqual([{ password: 'wrong' }, { password: 'correct horse battery' }]);
+		await left(dialog);
 		// The code took the place of the button: one reads on from the card's title, and after
 		// "Cancel" the button has the focus again.
 		const title = screen.getByRole('heading', { name: `${m.totp_title()} ${m.totp_off()}` });

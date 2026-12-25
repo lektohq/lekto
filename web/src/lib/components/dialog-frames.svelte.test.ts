@@ -8,6 +8,7 @@ import { ReasonError } from '#lib/errors.ts';
 import { low, phone } from '#lib/phone.svelte.ts';
 import { reasonText, type Reason } from '#lib/reasons.ts';
 import { leave } from '#lib/testing/leaving.ts';
+import { left } from '#lib/testing/layers.ts';
 import CodeDialog from './CodeDialog.svelte';
 import EditorShell from './EditorShell.svelte';
 import FormDialog from './FormDialog.svelte';
@@ -302,7 +303,7 @@ describe('deleting in a dialog', () => {
 					.map((button) => button.textContent.trim())
 			).toEqual([m.cancel(), word]);
 			await user.click(within(asked).getByRole('button', { name: m.cancel() }));
-			await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+			await left('alertdialog');
 			expect(ondelete).not.toHaveBeenCalled();
 			expect(props.open).toBe(true);
 			// Back where the person was.
@@ -326,7 +327,7 @@ describe('deleting in a dialog', () => {
 			expect(screen.getByRole('alertdialog')).toBeTruthy();
 			expect(props.open).toBe(true);
 			finish();
-			await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+			await left('alertdialog');
 			expect(props.open).toBe(!closes);
 		}
 	);
@@ -439,7 +440,7 @@ describe('closing a dialog with a form', () => {
 			await question();
 			leave(LIST);
 			expect(props.open).toBe(false);
-			await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+			await left('alertdialog');
 		}
 	);
 
@@ -482,7 +483,7 @@ describe('closing a dialog with a form', () => {
 			await user.click(press('Create'));
 			await screen.findByRole('alert');
 			await user.click(press(m.cancel()));
-			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			await left('dialog');
 			props.open = true;
 			await screen.findByRole('dialog');
 			expect(screen.queryByRole('alert')).toBeNull();
@@ -603,7 +604,7 @@ describe('a second way to finish a dialog', () => {
 		await user.click(button('Reject'));
 		await screen.findByRole('alert');
 		await user.click(button(m.cancel()));
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		props.open = true;
 		await screen.findByRole('dialog');
 		expect(screen.queryByRole('alert')).toBeNull();

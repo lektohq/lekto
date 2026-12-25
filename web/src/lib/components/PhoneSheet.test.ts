@@ -3,6 +3,7 @@ import { createRawSnippet } from 'svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import PhoneSheet from './PhoneSheet.svelte';
 import { elapse, fakeTime } from '#lib/testing/time.ts';
+import { left } from '#lib/testing/layers.ts';
 
 const close = createRawSnippet(() => ({
 	render: () => '<button type="button">Schließen</button>'
@@ -77,7 +78,7 @@ describe('PhoneSheet', () => {
 		// It slides out on its own; the closing animation is off.
 		await waitFor(() => expect(dialog.getAttribute('style')).toContain('animation: none'));
 		await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 	});
 
 	it('closes when flicked down, however short', async () => {

@@ -36,6 +36,7 @@ import { choose } from '#lib/testing/select.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { folderOf, mailboxOf, webhookOf, deliveryOf } from '#lib/testing/system.ts';
 import { settled } from '#lib/testing/time.ts';
+import { left } from '#lib/testing/layers.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
@@ -644,7 +645,7 @@ describe.each(INTAKE)('the page of $name, which runs', (page) => {
 		const save = await screen.findByRole('button', { name: m.save() });
 		holdReads(api);
 		await user.click(save);
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		expect(await heading('Zuhause')).toBeTruthy();
 	});
 
@@ -664,7 +665,7 @@ describe.each(INTAKE)('the page of $name, which runs', (page) => {
 		await waitFor(() => expect(document.querySelector('h1')?.textContent).toContain(OTHER.name));
 		holdReads(api);
 		saved.resolve(page.channel('c1', FIRST.name));
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		expect(document.querySelector('h1')?.textContent).toContain(OTHER.name);
 	});
 

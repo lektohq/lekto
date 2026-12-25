@@ -1,5 +1,5 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
-import { render, screen, waitFor, within } from '@testing-library/svelte';
+import { render, screen, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
@@ -8,6 +8,7 @@ import { mostFirst, valuesByKind } from '#lib/filter-values.ts';
 import { NO_FILTERS, type Filters } from '#lib/filters.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { lookupOf } from '#lib/testing/master-data.ts';
+import { left } from '#lib/testing/layers.ts';
 
 // The language of the lists is Swedish, which puts "Ä" after "Z".
 vi.mock('#lib/i18n.ts', async (original) => ({
@@ -167,7 +168,7 @@ describe('one order wherever the filters show their values', () => {
 			expect.stringMatching(/ Ärzte Muster 2$/)
 		]);
 		await user.keyboard('{Escape}');
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 
 		const tags = await open(m.facet_tags());
 		expect(

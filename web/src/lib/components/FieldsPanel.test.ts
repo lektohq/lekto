@@ -14,6 +14,7 @@ import { type Routes, fakeApi, holdReads, held, calls } from '#lib/testing/api.t
 import { fieldOf } from '#lib/testing/master-data.ts';
 import { settled } from '#lib/testing/time.ts';
 import { testPage } from '#lib/testing/page-state.svelte.ts';
+import { left } from '#lib/testing/layers.ts';
 import { goto } from '$app/navigation';
 
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
@@ -172,7 +173,7 @@ describe('FieldsPanel', () => {
 		holdReads(fetchMock);
 		await userEvent.click(within(confirm).getByRole('button', { name: m.delete_title() }));
 		// Gone at once, before the list is loaded again.
-		await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		expect(screen.queryByText('Rechnungsnummer')).toBeNull();
 		expect(calls(fetchMock)).toContain('DELETE /api/v1/fields/f1');
 	});

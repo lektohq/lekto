@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
+import { left } from '#lib/testing/layers.ts';
 import CodeDialog from './CodeDialog.svelte';
 
 const PROPS = { title: 'Turn on', description: 'The code from the app.', submitLabel: 'Turn on' };
@@ -20,7 +21,7 @@ describe('CodeDialog', () => {
 		await user.type(field, '12 345');
 		await user.click(submit);
 		expect(onsubmit).toHaveBeenCalledWith('12345');
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		expect(field.value).toBe('');
 
 		await rerender({ open: true });
@@ -36,7 +37,7 @@ describe('CodeDialog', () => {
 		const field = within(dialog).getByLabelText(m.totp_code()) as HTMLInputElement;
 		await user.type(field, '12345');
 		await user.click(within(dialog).getByRole('button', { name: m.cancel() }));
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		expect(field.value).toBe('');
 		expect(onsubmit).not.toHaveBeenCalled();
 	});

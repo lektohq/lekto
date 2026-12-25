@@ -103,10 +103,7 @@ describe('TagPicker on a phone', () => {
 		const dialog = await screen.findByRole('dialog');
 		await user.type(within(dialog).getByRole('searchbox'), 'Bank');
 		await user.click(within(dialog).getByRole('button', { name: m.picker_done() }));
-		await waitFor(() => {
-			expect(screen.queryByRole('dialog')).toBeNull();
-			expect(document.body.style.pointerEvents).not.toBe('none');
-		});
+		await left('dialog');
 		await user.click(add);
 		const again = await screen.findByRole('dialog');
 		expect((within(again).getByRole('searchbox') as HTMLInputElement).value).toBe('');
@@ -142,7 +139,7 @@ describe('TagPicker on a phone', () => {
 		await user.type(search, 'Versicherungsmakler ');
 		await user.click(within(dialog).getByText(m.create_named({ name: 'Versicherungsmakler' })));
 		// The picker gives way to the tag dialog, the name filled in.
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		expect(masterDataDialogs.nested).toMatchObject([
 			{ kind: 'contact-groups', name: 'Versicherungsmakler' }
 		]);
@@ -250,7 +247,7 @@ describe('TagPicker wider than a phone', () => {
 		await user.click(boxes[2]);
 		expect(props.selected).toEqual(['g1', 'g3']);
 		await user.click(within(popover).getByText(m.picker_done()));
-		await waitFor(() => expect(screen.queryByRole('dialog', hidden)).toBeNull());
+		await left('dialog');
 	});
 
 	it('gives the focus back to its button when it closes', async () => {
@@ -262,7 +259,7 @@ describe('TagPicker wider than a phone', () => {
 		const wrapper = document.querySelector<HTMLElement>('[data-bits-floating-content-wrapper]')!;
 		await waitFor(() => expect(wrapper.style.zIndex).not.toBe(''));
 		await user.keyboard('{Escape}');
-		await waitFor(() => expect(screen.queryByRole('dialog', hidden)).toBeNull());
+		await left('dialog');
 		await waitFor(() => expect(document.activeElement).toBe(add));
 	});
 
@@ -375,7 +372,7 @@ describe('TagPicker with one choice', () => {
 		]);
 		await user.click(radios()[2]);
 		expect(props.selected).toEqual(['p3']);
-		await waitFor(() => expect(screen.queryByRole('dialog', hidden)).toBeNull());
+		await left('dialog');
 		expect(within(field()).queryByRole('button', { name: m.picker_add_topic_label() })).toBeNull();
 		await user.click(
 			within(field()).getByRole('button', { name: m.picker_change({ name: 'Health' }) })
@@ -384,7 +381,7 @@ describe('TagPicker with one choice', () => {
 		expect(radios().map((radio) => radio.checked)).toEqual([false, false, true]);
 		await user.click(radios()[0]);
 		expect(props.selected).toEqual(['p1']);
-		await waitFor(() => expect(screen.queryByRole('dialog', hidden)).toBeNull());
+		await left('dialog');
 		await user.click(
 			within(field()).getByRole('button', { name: m.rule_remove_value({ name: 'Work' }) })
 		);
@@ -403,7 +400,7 @@ describe('TagPicker with one choice', () => {
 		expect(props.selected).toEqual(['p2']);
 		expect(screen.queryByRole('dialog', hidden)).not.toBeNull();
 		await user.click(radios()[1]);
-		await waitFor(() => expect(screen.queryByRole('dialog', hidden)).toBeNull());
+		await left('dialog');
 		expect(props.selected).toEqual(['p2']);
 	});
 
@@ -416,7 +413,7 @@ describe('TagPicker with one choice', () => {
 		expect(within(sheet).queryByRole('button', { name: m.picker_done() })).toBeNull();
 		await user.click(within(sheet).getByRole('radio', { name: 'Health' }));
 		expect(props.selected).toEqual(['p3']);
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 	});
 
 	it('offers an admin no creating where it is not to', async () => {

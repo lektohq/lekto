@@ -11,6 +11,7 @@ import { calls, fakeApi } from '#lib/testing/api.ts';
 import { phone } from '#lib/phone.svelte.ts';
 import MaintenanceDialog from './MaintenanceDialog.svelte';
 import { jobsSummaryOf } from '#lib/testing/system.ts';
+import { left } from '#lib/testing/layers.ts';
 
 const summary = jobsSummaryOf({
 	'pipeline.relate': { running: 1, due: 41, done: 12 },
@@ -75,7 +76,7 @@ describe('the maintenance dialog', () => {
 		const dialog = await screen.findByRole('alertdialog');
 		await userEvent.click(within(dialog).getByRole('button', { name: m.maintenance_run() }));
 		await waitFor(() => expect(success).toHaveBeenCalledWith(m.maintenance_queued_none()));
-		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+		await left('alertdialog');
 		// The closed dialog still holds the page's pointer events for a moment.
 		const user = userEvent.setup();
 		const pages = screen.getByText(m.maintenance_pages_name()).closest('li') as HTMLElement;

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/svelte';
+import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
@@ -41,7 +41,7 @@ describe('AssignmentList', () => {
 			{ id: 'invoice', required: true },
 			{ id: 'letter', required: false }
 		]);
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 	});
 
 	it('shows the assigned ones with required and remove, and adds from a search', async () => {

@@ -154,7 +154,7 @@ describe('the settings', () => {
 		const ask = await screen.findByRole('alertdialog');
 		holdReads(api);
 		await user.click(within(ask).getByRole('button', { name: m.oidc_unlink() }));
-		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+		await left('alertdialog');
 		expect(screen.getByText(m.oidc_not_linked())).toBeTruthy();
 		expect(screen.queryByRole('button', { name: m.oidc_unlink() })).toBeNull();
 	});

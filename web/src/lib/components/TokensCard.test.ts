@@ -382,7 +382,7 @@ describe('TokensCard', () => {
 		const ask = await screen.findByRole('alertdialog');
 		holdReads(api);
 		await user.click(within(ask).getByRole('button', { name: m.token_revoke() }));
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		expect(screen.queryByText('Skript')).toBeNull();
 		expect(screen.getByText('Kalender')).toBeTruthy();
 		await waitFor(() =>

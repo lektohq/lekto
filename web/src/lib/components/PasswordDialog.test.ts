@@ -1,7 +1,8 @@
-import { render, screen, waitFor, within } from '@testing-library/svelte';
+import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
+import { left } from '#lib/testing/layers.ts';
 import PasswordDialog from './PasswordDialog.svelte';
 
 const PROPS = { title: 'Muster ID', description: 'Your password first.', submitLabel: 'Link' };
@@ -21,7 +22,7 @@ describe('PasswordDialog', () => {
 		await user.type(field, 'correct horse');
 		await user.click(submit);
 		expect(onsubmit).toHaveBeenCalledWith('correct horse');
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		expect(field.value).toBe('');
 
 		await rerender({ open: true });
@@ -37,7 +38,7 @@ describe('PasswordDialog', () => {
 		const field = within(dialog).getByLabelText(m.password_current()) as HTMLInputElement;
 		await user.type(field, 'correct horse');
 		await user.click(within(dialog).getByRole('button', { name: m.cancel() }));
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		expect(field.value).toBe('');
 
 		await rerender({ open: true });

@@ -28,6 +28,7 @@ import {
 } from '#lib/testing/filter-bar.ts';
 import { choose, optionsOf } from '#lib/testing/select.ts';
 import { settled } from '#lib/testing/time.ts';
+import { left } from '#lib/testing/layers.ts';
 
 describe('FilterPanel', () => {
 	it('shows a row for each kind with what is chosen as chips that let it go', async () => {
@@ -243,7 +244,7 @@ describe('FilterPanel', () => {
 		await rerender({ filters: { ...NO_FILTERS, contacts: ['mitte', 'süd'] } });
 		expect(rows(list())).toEqual(before);
 		await user.click(within(contacts).getByRole('button', { name: m.facet_done() }));
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		contacts = await dialog(user, m.facet_contact());
 		expect(rows(list())).toEqual([
 			'S Süd Wasser 3',
@@ -419,7 +420,7 @@ describe('FilterPanel', () => {
 			inbox: false
 		});
 		await user.click(within(spaces).getByRole('button', { name: m.facet_done() }));
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		// Not in the inbox: the chip says so; a tap in the dialog lets it go.
 		expect(
 			within(row(m.facet_status())).getByRole('button', {
@@ -604,7 +605,7 @@ describe('FilterPanel', () => {
 			const { user, sealed, onchange, conditions } = await changedThenCleared();
 			await user.click(within(conditions).getByRole('button', { name: m.filter_dialog_clear() }));
 			await user.keyboard('{Escape}'); // seals at once what still waits
-			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			await left('dialog');
 			await settled();
 			expect(sealed).toEqual([]);
 			expect(onchange.mock.calls.map(([filters]) => filters.conditions)).toEqual([null]);
@@ -771,7 +772,7 @@ describe('FilterPanel', () => {
 			const conditions = await dialog(user, m.facet_conditions());
 			await completeCondition(user, conditions);
 			await user.keyboard('{Escape}'); // closes before the moment of the seal is up
-			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			await left('dialog');
 			await settled();
 			await settled();
 			return { told, onchange };

@@ -19,6 +19,7 @@ import { elapse, fakeTime, fixedDate } from '#lib/testing/time.ts';
 import { formatMoment } from '#lib/i18n.ts';
 import Page from './+page.svelte';
 import { webhookOf, deliveryOf } from '#lib/testing/system.ts';
+import { left } from '#lib/testing/layers.ts';
 
 type Delivery = components['schemas']['DeliveryOut'];
 
@@ -275,7 +276,7 @@ describe('the page of a webhook', () => {
 		});
 		expect(within(secret).getByText(line)).toBeTruthy();
 		await user.click(within(secret).getByRole('button', { name: m.secret_done() }));
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		expect(screen.getByText(line)).toBeTruthy();
 	});
 

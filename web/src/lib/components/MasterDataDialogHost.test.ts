@@ -428,7 +428,7 @@ describe('saving', () => {
 		await user.click(screen.getByRole('button', { name: m.save() }));
 		expect(await screen.findByText(m.reason_type_has_values(refused))).toBeTruthy();
 		await user.click(screen.getByRole('button', { name: m.save() }));
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		expect(changes()).toEqual([change, change]);
 		expect(await sentTo(fetchMock, change)).toMatchObject({
 			name: 'Lohn',
@@ -970,7 +970,7 @@ describe('a contact’s logo', () => {
 		// Nothing of the logo under its own label.
 		expect(screen.queryByText(m.logo_title())).toBeNull();
 		masterDataDialogs.close();
-		await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		// A new contact: its initials beside the name as it is typed.
 		masterDataDialogs.open('contacts');
 		await user.type(await screen.findByLabelText(m.field_name()), 'Süd Bank');
@@ -1134,7 +1134,7 @@ describe('creating from a search', () => {
 			from_document_id: null
 		});
 		expect(masterDataDialogs.changed).toBe(changed + 1);
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		expect(masterDataDialogs.nested).toEqual([]);
 	});
 
@@ -1161,7 +1161,7 @@ describe('creating from a search', () => {
 		expect(within(dialog).getByDisplayValue('Mahnung')).toBeTruthy();
 		await user.keyboard('{Escape}');
 		expect(await made).toBeNull();
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		expect(changes()).toEqual([]);
 	});
 });
@@ -1213,9 +1213,7 @@ describe('stacked dialogs', () => {
 		const nested = await screen.findByRole('dialog', { name: m.master_add_contact_group() });
 		expect(within(nested).getByDisplayValue('Makler')).toBeTruthy();
 		await user.keyboard('{Escape}');
-		await waitFor(() =>
-			expect(screen.queryByRole('dialog', { name: m.master_add_contact_group() })).toBeNull()
-		);
+		await left('dialog', m.master_add_contact_group());
 		expect(masterDataDialogs.nested).toEqual([]);
 		expect(masterDataDialogs.request).not.toBeNull();
 		expect(screen.getByDisplayValue('Nord Muster Versicherungsgruppe')).toBeTruthy();

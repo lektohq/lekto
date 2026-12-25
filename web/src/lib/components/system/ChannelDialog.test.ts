@@ -22,6 +22,7 @@ import { optionsOf } from '#lib/testing/select.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { folderOf, mailboxOf } from '#lib/testing/system.ts';
 import { settled } from '#lib/testing/time.ts';
+import { left } from '#lib/testing/layers.ts';
 import FolderDialog from './FolderDialog.svelte';
 import MailboxDialog from './MailboxDialog.svelte';
 
@@ -298,7 +299,7 @@ describe.each(CHANNELS)('the dialog of a $name', (channel) => {
 		await user.click(await screen.findByRole('button', { name: channel.deleteTitle() }));
 		const ask = await screen.findByRole('alertdialog');
 		await user.click(within(ask).getByRole('button', { name: m.delete_title() }));
-		await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		expect(screen.queryByRole('alertdialog')).toBeNull();
 	});
 

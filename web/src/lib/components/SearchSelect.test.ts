@@ -40,7 +40,7 @@ describe('SearchSelect', () => {
 		await user.type(within(sheet).getByLabelText(m.assignment_search()), 'stadt');
 		await user.click(within(sheet).getByRole('option', { name: 'Stadtwerke' }));
 		expect(onchange).toHaveBeenLastCalledWith('c1');
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		expect(trigger.textContent).toContain('Stadtwerke');
 	});
 

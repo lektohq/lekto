@@ -7,6 +7,7 @@ import { gotoWithState } from '#lib/held-state.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { arrive, follow, HERE, leave } from '#lib/testing/leaving.ts';
 import { unsaved } from '#lib/unsaved.svelte.ts';
+import { left } from '#lib/testing/layers.ts';
 import UnsavedGuard from './UnsavedGuard.svelte';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
@@ -24,7 +25,7 @@ async function discard() {
 async function stay() {
 	const question = await screen.findByRole('alertdialog', { name: m.unsaved_title() });
 	await userEvent.click(within(question).getByRole('button', { name: m.cancel() }));
-	await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+	await left('alertdialog');
 }
 
 describe('UnsavedGuard', () => {
@@ -215,7 +216,7 @@ describe('UnsavedGuard', () => {
 		expect(await screen.findAllByRole('alertdialog')).toHaveLength(1);
 		await discard();
 		await waitFor(() => expect(go).toHaveBeenCalledTimes(1));
-		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+		await left('alertdialog');
 		expect(leave(LIST, { type: 'popstate', delta: -1 })).toBe(false);
 		// Arrived: both guard again.
 		arrive();

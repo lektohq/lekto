@@ -21,6 +21,7 @@ import {
 	inTurn
 } from '#lib/testing/api.ts';
 import { settled, fixedDate, FAR_EAST } from '#lib/testing/time.ts';
+import { left } from '#lib/testing/layers.ts';
 import KeepingCard from './KeepingCard.svelte';
 
 const document = documentOf({ title: 'Strom', space_id: 'home' });
@@ -307,14 +308,14 @@ describe('KeepingCard', () => {
 		await userEvent.clear(note);
 		await userEvent.type(note, 'Mahnung prüfen');
 		await userEvent.click(within(later).getByRole('button', { name: m.document_resubmit() }));
-		await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		expect(screen.getByText('Mahnung prüfen')).toBeTruthy();
 
 		expect(screen.queryByRole('button', { name: m.retention_reset() })).toBeNull();
 		await userEvent.click(screen.getByRole('button', { name: m.keeping_change_retention() }));
 		await userEvent.click(screen.getByRole('button', { name: m.retention_for_good_label() }));
 		await userEvent.click(screen.getByRole('button', { name: m.keeping_apply() }));
-		await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		// Set by hand now.
 		expect(screen.getByRole('button', { name: m.retention_reset() })).toBeTruthy();
 	});

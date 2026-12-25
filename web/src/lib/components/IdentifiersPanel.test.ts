@@ -17,6 +17,7 @@ import { pipelineOf } from '#lib/testing/pipeline.ts';
 import { reasonOf } from '#lib/testing/reasons.ts';
 import { choose } from '#lib/testing/select.ts';
 import { settled } from '#lib/testing/time.ts';
+import { left } from '#lib/testing/layers.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/app-navigation.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
@@ -280,7 +281,7 @@ describe('IdentifiersPanel', () => {
 		await user.click(
 			within(ask).getByRole('button', { name: m.open_confirm_recommended_do({ count: '1' }) })
 		);
-		await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+		await left('alertdialog');
 		expect(confirmedRecommended).toBe(1);
 	});
 
@@ -425,7 +426,7 @@ describe('IdentifiersPanel', () => {
 		expect(testPage.state.beam).toBeUndefined();
 		expect(testPage.state.identifier).toBeTruthy();
 		history.back();
-		await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 	});
 
 	it('opens the dialog a reload brings back, and closes it when it is decided meanwhile', async () => {

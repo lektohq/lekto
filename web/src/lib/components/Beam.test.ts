@@ -567,7 +567,7 @@ describe('Beam', () => {
 			render(Beam);
 			await screen.findByRole('dialog', { name: 'Erstes' });
 			goTo(LIST);
-			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			await left('dialog');
 			goTo(LIST, {}, marked(0));
 			await waitFor(() => expect(again).not.toBeNull());
 			expect(await screen.findByRole('dialog', { name: '…' })).toBeTruthy();

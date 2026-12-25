@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { session } from '#lib/session.svelte.ts';
@@ -14,6 +14,7 @@ import { keptFor } from '#lib/testing/documents.ts';
 import { documentTypeOf, tagAt, tagOf } from '#lib/testing/master-data.ts';
 import WithDialogs from '#lib/testing/WithDialogs.svelte';
 import { testPage } from '#lib/testing/page-state.svelte.ts';
+import { left } from '#lib/testing/layers.ts';
 import { goto } from '$app/navigation';
 
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
@@ -342,7 +343,7 @@ describe('TagsPanel', () => {
 		const ask = await screen.findByRole('alertdialog');
 		holdReads(fetchMock);
 		await user.click(within(ask).getByRole('button', { name: m.delete_title() }));
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		expect(screen.queryByText('Paid')).toBeNull();
 		expect(screen.getByText('Work')).toBeTruthy();
 	});

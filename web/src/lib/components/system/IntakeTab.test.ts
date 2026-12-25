@@ -150,8 +150,8 @@ describe('IntakeTab', () => {
 	])('while the list loads again, the dialog of a $name', (channel) => {
 		const path = `${channel.api}/${channel.stored.id}`;
 		const closed = async () => {
-			await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			await left('alertdialog');
+			await left('dialog');
 		};
 		async function standing() {
 			const api = fakeApi({
@@ -438,7 +438,7 @@ describe('the row of a channel', () => {
 		render(IntakeTab);
 		await user.click(await screen.findByRole('button', { name: edit }));
 		await user.click(await screen.findByRole('button', { name: m.cancel() }));
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		await user.click(screen.getByRole('button', { name: add() }));
 		const dialog = await screen.findByRole('dialog', { name: add() });
 		expect((within(dialog).getByLabelText(m.field_name()) as HTMLInputElement).value).toBe('');

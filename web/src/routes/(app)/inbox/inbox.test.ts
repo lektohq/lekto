@@ -525,7 +525,7 @@ describe('inbox rows', () => {
 		holdReads(api);
 		await user.click(within(again).getByRole('button', { name: m.inbox_all_seen_confirm() }));
 		await waitFor(() => expect(calls(api)).toContain('POST /api/v1/inbox/seen'));
-		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+		await left('alertdialog');
 		await waitFor(() => expect(document.body.style.pointerEvents).not.toBe('none'));
 	});
 
@@ -818,7 +818,7 @@ describe('uploading in the inbox', () => {
 			expect(within(dialog).queryAllByLabelText(m.upload_choose())).toEqual([]);
 			await user.upload(field, [pdf('a.pdf')]);
 			await waitFor(() => expect(calls(api)).toContain('POST /api/v1/documents'));
-			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			await left('dialog');
 			await waitFor(() => expect(document.body.style.pointerEvents).not.toBe('none'));
 			expect(
 				append.mock.calls.map(([name, value]) => [name, value instanceof File ? value.name : value])

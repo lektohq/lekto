@@ -21,6 +21,7 @@ import { follow, leave } from '#lib/testing/leaving.ts';
 import { webhookOf } from '#lib/testing/system.ts';
 import { settled } from '#lib/testing/time.ts';
 import { WEBHOOK_LIMITS } from '#lib/webhooks.ts';
+import { left } from '#lib/testing/layers.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 
@@ -29,7 +30,7 @@ async function heldBack(): Promise<boolean> {
 	if (!leave(new URL('http://lekto/ui/documents'))) return false;
 	const question = await screen.findByRole('alertdialog', { name: m.unsaved_title() });
 	await userEvent.click(within(question).getByRole('button', { name: m.cancel() }));
-	await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+	await left('alertdialog');
 	return true;
 }
 

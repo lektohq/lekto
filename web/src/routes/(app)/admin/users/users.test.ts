@@ -22,6 +22,7 @@ import {
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { choose } from '#lib/testing/select.ts';
 import { roleSummary, type Role } from '#lib/roles.ts';
+import { left } from '#lib/testing/layers.ts';
 import Page from './+page.svelte';
 
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
@@ -292,7 +293,7 @@ describe('the deleted users', () => {
 		// The list is read anew: Mustermann stands among the kept users, the dialog is closed.
 		expect(await screen.findByRole('button', { name: 'Mustermann' })).toBeTruthy();
 		expect(calls(api).filter((call) => call === 'GET /api/v1/users')).toHaveLength(2);
-		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+		await left('alertdialog');
 		await waitFor(() =>
 			expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Mustermann' }))
 		);
@@ -324,7 +325,7 @@ describe('the deleted users', () => {
 		const dialog = await screen.findByRole('alertdialog');
 		await userEvent.click(within(dialog).getByRole('button', { name: m.user_restore() }));
 		const name = await screen.findByRole('button', { name: 'Mustermann' });
-		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+		await left('alertdialog');
 		await waitFor(() => expect(document.activeElement).toBe(name));
 	});
 });
@@ -349,8 +350,8 @@ describe('while the lists load again', () => {
 		return { user, api };
 	}
 	const closed = async () => {
-		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('alertdialog');
+		await left('dialog');
 	};
 
 	it('the dialog of a new user is closed', async () => {
@@ -594,7 +595,7 @@ describe('the roles', () => {
 		expect(within(other).queryByRole('checkbox', { name: 'john' })).toBeNull();
 		expect(within(other).queryByRole('checkbox', { name: 'max' })).toBeNull();
 		await user.keyboard('{Escape}');
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		await user.click(screen.getByRole('button', { name: 'Master data' }));
 		const held = await screen.findByRole('dialog');
 		expect(within(held).getByRole('checkbox', { name: 'john' })).toBeTruthy();

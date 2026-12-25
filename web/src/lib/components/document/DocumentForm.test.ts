@@ -66,6 +66,7 @@ import {
 } from '#lib/testing/master-data.ts';
 import type { Proposal } from '#lib/proposals.ts';
 import { logEntry } from '#lib/testing/pipeline.ts';
+import { left } from '#lib/testing/layers.ts';
 
 type Document = components['schemas']['DocumentDetails'];
 
@@ -1724,12 +1725,6 @@ describe('the topic', () => {
 		userEvent.click(
 			within(topicField()!).getByRole('button', { name: m.rule_remove_value({ name }) })
 		);
-	// A closed dialog gives the page its pointer back a moment later.
-	const closed = () =>
-		waitFor(() => {
-			expect(screen.queryByRole('dialog')).toBeNull();
-			expect(globalThis.document.body.style.pointerEvents).not.toBe('none');
-		});
 	const topicChoices = async () => {
 		await userEvent.click(topicOpener());
 		await waitFor(() => expect(options().length).toBeGreaterThan(0));
@@ -1753,7 +1748,7 @@ describe('the topic', () => {
 			topic_id: WORK
 		});
 		await userEvent.click(await screen.findByRole('button', { name: m.cancel() }));
-		await closed();
+		await left('dialog');
 		await choose(userEvent, select(m.field_contact()), BANK);
 		expect(await topicChoices()).toEqual(['Arbeit']);
 		await choose(userEvent, select(m.field_contact()), m.value_unset());
@@ -1820,7 +1815,7 @@ describe('the topic', () => {
 	const sentPatch = async () => {
 		await userEvent.click(screen.getByRole('button', { name: m.edit_review() }));
 		await userEvent.click(await screen.findByRole('button', { name: m.cancel() }));
-		await closed();
+		await left('dialog');
 		return sentTo(fetchMock, 'POST /api/v1/documents/doc-1/dry-run');
 	};
 

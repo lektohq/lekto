@@ -72,6 +72,27 @@ describe('the tests', () => {
 		expect(offenders((source) => line(source, TURN), { files: tests })).toEqual([]);
 	});
 
+	it('waits with left() for a layer to go, which takes along what closes with it', () => {
+		// The question above a dialog hides it from a query by its role: gone it seems while both
+		// still stand.
+		const GONE =
+			/\b(?:waitFor|elapseUntil)\(\s*(?:async )?\(\) =>\s*\{?\s*expect\([^;]*?queryByRole\(\s*'(?:alertdialog|dialog|listbox|menu)'[^;]*?\)\s*\)\.toBeNull\(\)/;
+		for (const wait of [
+			"await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());",
+			"await waitFor(() =>\n\texpect(screen.queryByRole('menu', { name: 'More' })).toBeNull()\n);",
+			"await elapseUntil(() => {\n\texpect(screen.queryByRole('alertdialog')).toBeNull();\n});"
+		])
+			expect(GONE.test(wait), wait).toBe(true);
+		for (const other of [
+			"await left('dialog');",
+			"expect(screen.queryByRole('dialog')).toBeNull();",
+			"await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeNull());",
+			"await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());"
+		])
+			expect(GONE.test(other), other).toBe(false);
+		expect(offenders((source) => GONE.exec(source)?.[0] ?? null, { files: tests })).toEqual([]);
+	});
+
 	it('writes a number a test looks for through formatNumber, never with its separator typed', () => {
 		// A negative expectation on `'1.724'` (a German number in an English run) can never fail.
 		const TYPED = /\b\w+: ['"]\d+(?:\.\d{3})+['"]/;

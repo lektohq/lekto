@@ -9,6 +9,7 @@ import { calls, fakeApi, held, inTurn, json, noContent, problem } from '#lib/tes
 import { documentOf, OWNER, trashOf } from '#lib/testing/documents.ts';
 import { isOff } from '#lib/testing/greyed.ts';
 import { signIn } from '#lib/testing/session.ts';
+import { left } from '#lib/testing/layers.ts';
 import TrashTwin from './TrashTwin.svelte';
 
 const USERS = [{ id: OWNER, username: 'ben', role: 'user' }] as never[];
@@ -124,7 +125,7 @@ describe('a file that lies in the trash and came in again', () => {
 		await userEvent.click(screen.getByRole('button', { name: m.trash_discard() }));
 		const dialog = await screen.findByRole('alertdialog');
 		await userEvent.click(within(dialog).getByRole('button', { name: m.cancel() }));
-		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+		await left('alertdialog');
 		expect(calls(api)).not.toContain('POST /api/v1/documents/new/discard');
 		expect(onleave).not.toHaveBeenCalled();
 	});

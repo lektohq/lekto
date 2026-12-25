@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { m } from '#lib/paraglide/messages.js';
-import { openMenu } from '#lib/testing/layers.ts';
+import { left, openMenu } from '#lib/testing/layers.ts';
 import { contactOf } from '#lib/testing/master-data.ts';
 import { meOf, signIn } from '#lib/testing/session.ts';
 import { accountOf, fullUserOf, linkOf, profileOf } from '#lib/testing/users.ts';
@@ -466,7 +466,7 @@ describe('UserManage', () => {
 			await user.click(screen.getByRole('button', { name: open }));
 			const ask = await screen.findByRole('alertdialog');
 			await user.click(within(ask).getByRole('button', { name: confirm }));
-			await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+			await left('alertdialog');
 			expect(screen.queryByRole('button', { name: open })).toBeNull();
 		}
 		expect(screen.getByText(new RegExp(m.user_totp_off()))).toBeTruthy();
@@ -498,7 +498,7 @@ describe('UserManage', () => {
 			await user.click(await screen.findByRole('button', { name: open }));
 			const ask = await screen.findByRole('alertdialog');
 			await user.click(within(ask).getByRole('button', { name: confirm }));
-			await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+			await left('alertdialog');
 		}
 		await vi.waitFor(() => expect(reads.asked).toBe(3));
 		reads.answer(account, 2);

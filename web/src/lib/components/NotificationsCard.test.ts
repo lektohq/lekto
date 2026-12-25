@@ -19,6 +19,7 @@ import { signIn } from '#lib/testing/session.ts';
 import { pushDeviceOf } from '#lib/testing/users.ts';
 import NotificationsCard from './NotificationsCard.svelte';
 import { settled } from '#lib/testing/time.ts';
+import { left } from '#lib/testing/layers.ts';
 
 afterEach(() => session.clear());
 
@@ -203,7 +204,7 @@ describe('NotificationsCard', () => {
 			);
 			const ask = await screen.findByRole('alertdialog');
 			await user.click(within(ask).getByRole('button', { name: m.notifications_remove() }));
-			await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+			await left('alertdialog');
 		}
 
 		it('is gone at once, before the list is read again', async () => {

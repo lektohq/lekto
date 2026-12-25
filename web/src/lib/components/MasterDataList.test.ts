@@ -21,6 +21,7 @@ import { signIn } from '#lib/testing/session.ts';
 import { tooltipOf } from '#lib/testing/tooltip.ts';
 import WithDialogs from '#lib/testing/WithDialogs.svelte';
 import { testPage } from '#lib/testing/page-state.svelte.ts';
+import { left } from '#lib/testing/layers.ts';
 import { goto } from '$app/navigation';
 
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
@@ -300,7 +301,7 @@ describe('a contact changed in the background, opened from the list', () => {
 		await waitFor(() => expect(dialog.textContent).toContain(said));
 		expect(sent).toEqual([3]);
 		masterDataDialogs.close();
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		dialog = await open(user);
 		await user.click(within(dialog).getByRole('button', { name: m.save() }));
 		await waitFor(() => expect(sent).toEqual([3, 4]));
@@ -358,7 +359,7 @@ describe('an item deleted in its dialog', () => {
 			const ask = await screen.findByRole('alertdialog');
 			holdReads(fetchMock);
 			await user.click(within(ask).getByRole('button', { name: m.delete_title() }));
-			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			await left('dialog');
 			expect(screen.queryByText(name)).toBeNull();
 		}
 	);

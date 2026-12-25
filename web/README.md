@@ -391,7 +391,8 @@ which says once what counts as a component, a module or a test, and which classe
 carries, each apart from its variants (`sm:`, `hover:`). `tests/test-hygiene.test.ts` and
 `tests/own-fetch.test.ts` hold how a test is written:
 
-- It waits for a signal or on fake time (`lib/testing/time.ts`), never a fixed while.
+- It waits for a signal or on fake time (`lib/testing/time.ts`), never a fixed while; for a dialog
+  or a menu to close with `left()` (`lib/testing/layers.ts`), which takes along what closes with it.
 - It answers the API through `fakeApi` (`lib/testing/api.ts`), route by route: a request without a
   route fails the test, and so does an answer the API would not give. `fakeApi` holds its status and
   body against `openapi.json` (`lib/testing/answers.ts`), so an answer is whole: a builder's

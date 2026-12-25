@@ -25,6 +25,7 @@ import { signIn } from '#lib/testing/session.ts';
 import { previewRoutes } from '#lib/testing/templates.ts';
 import { settled } from '#lib/testing/time.ts';
 import WithDialogs from '#lib/testing/WithDialogs.svelte';
+import { left } from '#lib/testing/layers.ts';
 import FieldDialog from './FieldDialog.svelte';
 
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
@@ -361,7 +362,7 @@ describe('a field computed from a template', () => {
 			assignment: 'template',
 			template: 'RE-{{ document_date | date: "%Y" }}'
 		});
-		await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 	});
 
 	it('lets an admin compute it anew on every document of its types, and leads to the jobs', async () => {

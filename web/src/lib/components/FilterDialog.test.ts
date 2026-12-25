@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/svelte';
+import { render, screen, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { createRawSnippet } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -6,6 +6,7 @@ import { formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import { dialog, panel, rows } from '#lib/testing/filter-bar.ts';
+import { left } from '#lib/testing/layers.ts';
 import FilterDialog from './FilterDialog.svelte';
 
 // The dialog of a row of the filter bar, and on a phone its sheet; the cases of the picker
@@ -51,7 +52,7 @@ describe('FilterDialog', () => {
 		await user.click(clear);
 		expect(onclear).toHaveBeenCalledOnce();
 		await user.click(within(box).getByRole('button', { name: m.facet_done() }));
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 	});
 
 	it('is a sheet from the bottom on a phone, "Done" in its head, no field in focus', async () => {
@@ -82,7 +83,7 @@ describe('FilterDialog', () => {
 		const contacts = await dialog(user, m.facet_contact());
 		await user.type(within(contacts).getByLabelText(m.facet_search_contacts()), 'nord');
 		await user.click(within(contacts).getByRole('button', { name: m.facet_done() }));
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		const again = await dialog(user, m.facet_contact());
 		const search = within(again).getByLabelText(m.facet_search_contacts()) as HTMLInputElement;
 		expect(search.value).toBe('');

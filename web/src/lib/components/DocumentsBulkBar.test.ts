@@ -258,7 +258,7 @@ describe('the selection bar of the documents', () => {
 		const dialog = await screen.findByRole('alertdialog', { name: title(usageLabel(5)) });
 		expect(sent).toEqual([]);
 		await userEvent.click(within(dialog).getByRole('button', { name: m.cancel() }));
-		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+		await left('alertdialog');
 		expect(sent).toEqual([]);
 		await takeFromMenu(more(), label());
 		await userEvent.click(

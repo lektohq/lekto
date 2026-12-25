@@ -930,7 +930,7 @@ describe('the archive page', () => {
 		vi.mocked(goto).mockClear();
 		holdReads(api);
 		await user.click(within(ask).getByRole('button', { name: m.delete_title() }));
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		expect(screen.queryAllByRole('link', { name: 'Zu bezahlen' })).toEqual([]);
 		expect(screen.getAllByRole('link', { name: 'Steuer' }).length).toBeGreaterThan(0);
 		await waitFor(() => expect(goto).toHaveBeenCalled());
