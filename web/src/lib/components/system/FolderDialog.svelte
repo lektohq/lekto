@@ -201,14 +201,15 @@
 			<Button
 				type="button"
 				variant="outline"
-				disabled={!dialog.form.path.trim() || dialog.testing}
+				busy={dialog.testing}
+				disabled={!dialog.form.path.trim()}
 				onclick={dialog.test}
 			>
 				<FolderSearch aria-hidden="true" />
 				{m.folder_check()}
 			</Button>
 			{#if folder?.enabled}
-				<Button type="button" variant="outline" disabled={dialog.running} onclick={dialog.runNow}>
+				<Button type="button" variant="outline" busy={dialog.running} onclick={dialog.runNow}>
 					<RefreshCw aria-hidden="true" />
 					{m.folder_scan()}
 				</Button>

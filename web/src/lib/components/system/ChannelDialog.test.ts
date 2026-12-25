@@ -1,7 +1,7 @@
 // What the dialog of a mailbox and the dialog of an intake folder do the same way: the footer, the
 // test of the connection or the check of the paths, and what happens when the dialog is shown
 // another object.
-import { render, screen, within } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -17,6 +17,7 @@ import {
 	type Sent,
 	held
 } from '#lib/testing/api.ts';
+import { isOff } from '#lib/testing/greyed.ts';
 import { optionsOf } from '#lib/testing/select.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { folderOf, mailboxOf } from '#lib/testing/system.ts';
@@ -237,16 +238,21 @@ describe.each(CHANNELS)('the dialog of a $name', (channel) => {
 		);
 	});
 
-	it('frees the run button once the run is asked for', async () => {
+	it('holds the run button while it asks for the run, and frees it once it has', async () => {
 		const user = userEvent.setup();
 		const said = vi.spyOn(toast, 'success');
+		const asking = held();
+		serve(channel, { [`POST ${channel.api}/${channel.id}/${channel.run}`]: asking.route });
 		channel.show(noHandlers());
-		const button = (await screen.findByRole('button', {
-			name: channel.runButton()
-		})) as HTMLButtonElement;
+		const button = await screen.findByRole('button', { name: channel.runButton() });
 		await user.click(button);
-		await vi.waitFor(() => expect(said).toHaveBeenCalledWith(channel.queuedText()));
-		await vi.waitFor(() => expect(button.disabled).toBe(false));
+		expect(isOff(button)).toBe(true);
+		expect(document.activeElement).toBe(button);
+		await user.click(button);
+		expect(asking.asked).toBe(1);
+		asking.answer(null);
+		await waitFor(() => expect(said).toHaveBeenCalledWith(channel.queuedText()));
+		await waitFor(() => expect(isOff(button)).toBe(false));
 	});
 
 	it('says why the next run could not be asked for, and can be asked again', async () => {
@@ -319,12 +325,13 @@ describe.each(CHANNELS)('the dialog of a $name', (channel) => {
 		channel.show(noHandlers());
 		const asking = await screen.findByLabelText(channel.askingField());
 		await user.click(testButton());
+		expect(isOff(testButton())).toBe(true);
 		await user.type(asking, 'x'); // what it asks with changes while the test runs
 		test.answer(channel.found);
 		await settled();
 		expect(screen.queryByText(channel.foundText())).toBeNull();
 		expect(screen.queryByText(channel.busyText())).toBeNull();
-		expect(testButton().disabled).toBe(false);
+		expect(isOff(testButton())).toBe(false);
 	});
 
 	it('keeps what is typed when the page reads the same object anew', async () => {

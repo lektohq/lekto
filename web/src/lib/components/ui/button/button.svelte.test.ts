@@ -51,11 +51,13 @@ describe('a button while its action runs', () => {
 	});
 
 	it('is what every button of the app takes for it, never `disabled`', () => {
-		// `busy`, `busy !== null`, `run.busy`, alone or as one of several reasons (`empty || busy`).
+		// `busy`, `busy !== null`, `run.busy`, or the name the code has for it, alone or as one of
+		// several reasons (`empty || busy`).
+		const RUNS = /^(?:\w+\.)*(?:busy|checking|deleting|running|saving|sending|testing)\b/;
 		const isBusy = (code: Node, source: string): boolean =>
 			code.operator === '||'
 				? [code.left, code.right].some((side) => isBusy(side as Node, source))
-				: /^(?:\w+\.)*busy\b/.test(source.slice(code.start as number, code.end as number));
+				: RUNS.test(source.slice(code.start as number, code.end as number));
 		const still = (source: string) => {
 			const hit = elementsOf(source, 'Button', 'IconButton').find((node) =>
 				attributesOf(node)
@@ -68,13 +70,15 @@ describe('a button while its action runs', () => {
 		for (const sample of [
 			'<Button disabled={busy}>x</Button>',
 			'<Button onclick={() => retry(job)} disabled={busy !== null}>x</Button>',
-			'<IconButton {label} disabled={!value || run.busy || over}>x</IconButton>'
+			'<IconButton {label} disabled={!value || run.busy || over}>x</IconButton>',
+			'<Button disabled={!form.path || dialog.testing}>x</Button>'
 		]) {
 			expect(still(sample), sample).not.toBeNull();
 		}
 		for (const sample of [
 			'<Button {busy} disabled={!value || over} onclick={() => save(busy)}>x</Button>',
 			"<Button busy={busy === 'take'} disabled={acting && busy !== 'take'}>x</Button>",
+			'<Button {busy} disabled={loading || chosen === 0}>x</Button>',
 			'<!-- <Button disabled={busy}> --><Button disabled>x</Button>'
 		]) {
 			expect(still(sample), sample).toBeNull();

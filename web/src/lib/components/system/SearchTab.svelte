@@ -269,7 +269,7 @@
 					>
 						{m.search_check_title()}
 					</SectionTitle>
-					<Button variant="outline" disabled={checking} onclick={runCheck}>
+					<Button variant="outline" busy={checking} onclick={runCheck}>
 						<ListChecks aria-hidden="true" />{m.search_check_button()}
 					</Button>
 				</div>

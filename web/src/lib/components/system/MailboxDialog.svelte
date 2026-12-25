@@ -257,14 +257,15 @@
 			<Button
 				type="button"
 				variant="outline"
-				disabled={!testable || dialog.testing}
+				busy={dialog.testing}
+				disabled={!testable}
 				onclick={dialog.test}
 			>
 				<PlugZap aria-hidden="true" />
 				{m.mail_test()}
 			</Button>
 			{#if mailbox?.enabled}
-				<Button type="button" variant="outline" disabled={dialog.running} onclick={dialog.runNow}>
+				<Button type="button" variant="outline" busy={dialog.running} onclick={dialog.runNow}>
 					<RefreshCw aria-hidden="true" />
 					{m.mailbox_fetch()}
 				</Button>

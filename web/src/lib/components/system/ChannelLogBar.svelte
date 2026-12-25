@@ -48,7 +48,7 @@
 	<Alert.Root variant="note" class="flex flex-wrap items-center justify-between gap-3">
 		<Alert.Description>{waiting}</Alert.Description>
 		{#if enabled}
-			<Button size="sm" disabled={running} onclick={onrun}>
+			<Button size="sm" busy={running} onclick={onrun}>
 				<RefreshCw aria-hidden="true" />
 				{runLabel}
 			</Button>

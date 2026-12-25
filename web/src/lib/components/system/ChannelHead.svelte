@@ -53,7 +53,7 @@
 				{m.edit_do()}
 			</Button>
 			{#if channel.enabled}
-				<Button variant="outline" disabled={running} onclick={onrun}>
+				<Button variant="outline" busy={running} onclick={onrun}>
 					<RefreshCw aria-hidden="true" />
 					{runLabel}
 				</Button>
