@@ -2,7 +2,8 @@
  * Reasons the API gives with a code (a check's, a rule note's), in the user's
  * language. Every code has its message `reason_<code>`; a code without one fails `pnpm check`,
  * a message whose placeholders the API does not give fails a test (`x-reasons` of the OpenAPI
- * document). A code this UI does not know yet (a newer API) shows the API's English text.
+ * document). A code this UI does not know yet (a tab open over an update) shows the API's English
+ * text where that stands beside it, else the code.
  */
 import type { components } from '#lib/api/schema.ts';
 import { fieldLabel } from '#lib/describe.ts';
@@ -841,36 +842,36 @@ function write(value: unknown, kind: ReasonKind | undefined, options: ReasonOpti
 				})
 			);
 		case 'reason':
-			return nested(value, options);
+			return isReason(value) ? reasonText(value, options) : String(value ?? '');
 		default:
 			return String(value ?? '');
 	}
 }
 
-/** A reason inside another (its parameter of the kind `reason`); its English text where this UI
- * does not know its code. */
-function nested(value: unknown, options: ReasonOptions): string {
-	const reason = value as Reason | null;
-	if (!reason || typeof reason !== 'object' || !known(reason.code)) return String(value ?? '');
-	return reasonText(reason, options);
+const isReason = (value: unknown): value is Reason =>
+	typeof value === 'object' && value !== null && 'code' in value;
+
+/** Whether this UI has the words for the reason, and for those within it. */
+function known(reason: Reason): boolean {
+	const ours = ['text', 'error'].includes(reason.code) || Object.hasOwn(REASONS, reason.code);
+	return ours && Object.values(reason.params).every((value) => !isReason(value) || known(value));
 }
 
-function known(code: string): code is ReasonCode {
-	return code === 'text' || code === 'error' || Object.hasOwn(REASONS, code);
-}
-
-/** One reason in the user's language. */
+/** One reason in the user's language; its code where this UI does not know it. */
 export function reasonText(reason: Reason, options: ReasonOptions = {}): string {
 	const params = reason.params;
 	let text: string;
 	if (reason.code === 'text') text = String(params.text ?? '');
 	else if (reason.code === 'error') text = String(params.detail ?? '');
 	else {
-		const { message, kinds } = REASONS[reason.code];
+		const entry = own<ReasonEntry>(REASONS, reason.code);
 		const inputs = Object.fromEntries(
-			Object.entries(params).map(([name, value]) => [name, write(value, kinds[name], options)])
+			Object.entries(params).map(([name, value]) => [
+				name,
+				write(value, entry?.kinds[name], options)
+			])
 		);
-		text = message(inputs);
+		text = entry?.message(inputs) ?? m.reason_not_known({ code: reason.code });
 	}
 	if (reason.subject) text = m.reason_about({ subject: reason.subject, text });
 	if (reason.rule) text = m.reason_by_rule({ rule: reason.rule, text });
@@ -882,14 +883,14 @@ export function reasonText(reason: Reason, options: ReasonOptions = {}): string 
 
 /**
  * The reasons in the user's language, joined as the API joins them; `fallback` (the API's
- * English text) without reasons or where a code is unknown here.
+ * English text) without reasons or where this UI does not know one of them.
  */
 export function reasonsText(
 	reasons: readonly Reason[] | null | undefined,
 	fallback: string | null | undefined,
 	options: ReasonOptions = {}
 ): string | null {
-	if (!reasons?.length || !reasons.every((reason) => known(reason.code))) return fallback ?? null;
+	if (!reasons?.length || (fallback && !reasons.every(known))) return fallback ?? null;
 	return reasons.map((reason) => reasonText(reason, options)).join('; ');
 }
 

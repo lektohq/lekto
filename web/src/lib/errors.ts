@@ -4,7 +4,7 @@ import { fieldKey } from '#lib/check-fields.ts';
 import { formatNumber } from '#lib/i18n.ts';
 import { ApiError } from '#lib/api/problem.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { type Reason, reasonsText } from '#lib/reasons.ts';
+import { type Reason, reasonsText, reasonText } from '#lib/reasons.ts';
 import { reloadApp } from '#lib/unsaved.svelte.ts';
 
 /** A refusal the API reported within an answer of 200 (one decision of several): its reason. */
@@ -62,9 +62,7 @@ export function describeError(error: unknown): string {
 	}
 	if (error instanceof FormIncomplete) return m.form_invalid();
 	if (error instanceof PartGone) return m.part_gone();
-	if (error instanceof ReasonError) {
-		return reasonsText([error.reason], null) ?? m.error_unexpected({ status: 200 });
-	}
+	if (error instanceof ReasonError) return reasonText(error.reason);
 	// fetch rejects with a TypeError when the server cannot be reached; any other TypeError is
 	// a fault in the code and no sign of the network.
 	if (isNetworkError(error)) return m.error_network();

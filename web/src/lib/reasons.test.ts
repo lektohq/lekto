@@ -233,5 +233,21 @@ describe('a reason in the user language', () => {
 		expect(reasonsText([known, unknown], 'English')).toBe('English');
 		expect(reasonsText([], 'English')).toBe('English');
 		expect(reasonsText(undefined, null)).toBeNull();
+		// Within a reason it knows, too.
+		const within = { code: 'date_none_from_model', params: { why: unknown } } as unknown as Reason;
+		expect(reasonsText([within], 'English')).toBe('English');
+	});
+
+	it('names the code where no English text stands beside it, alone and within a reason', () => {
+		setLocale('de', { reload: false });
+		const unknown = { code: 'from_the_future', params: {}, rule: 'Prüfen' } as unknown as Reason;
+		const why = { code: 'from_the_future', params: {} };
+		expect(reasonText(unknown)).toBe(
+			'Regel „Prüfen“: Grund „from_the_future“ (im Klartext nach dem Neuladen)'
+		);
+		expect(reasonsText([unknown], null)).toBe(reasonText(unknown));
+		expect(
+			reasonText({ code: 'date_none_from_model', params: { why } } as unknown as Reason)
+		).toContain('(Grund „from_the_future“ (im Klartext nach dem Neuladen))');
 	});
 });
