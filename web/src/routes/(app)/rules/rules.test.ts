@@ -17,7 +17,7 @@ import {
 	problem,
 	type Routes
 } from '#lib/testing/api.ts';
-import { fieldOf, lookupOf } from '#lib/testing/master-data.ts';
+import { fieldOf, lookupOf, spaceOf } from '#lib/testing/master-data.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { followsReach } from '#lib/testing/reach.ts';
 import { mailRuleOf, ruleOf } from '#lib/testing/rules.ts';
@@ -74,6 +74,36 @@ describe('the rules', () => {
 		expect(screen.getByText('Eingang').closest('li')?.textContent).toContain(
 			m.rule_trigger_ingest()
 		);
+	});
+
+	it('are switched and edited in the list by who may change them, the others see their state', async () => {
+		start(
+			[
+				ruleOf({ id: 'r1', name: 'Haushalt', scope: 'space', space_id: 'home' }),
+				ruleOf({ id: 'r2', name: 'Lesend', scope: 'space', space_id: 'read' }),
+				ruleOf({ id: 'r3', name: 'Global', enabled: false })
+			],
+			{
+				'GET /api/v1/spaces': () => [
+					spaceOf({ id: 'home', name: 'Haushalt' }),
+					spaceOf({ id: 'read', name: 'Lesen', role: 'read' })
+				]
+			}
+		);
+		const row = async (name: string) =>
+			within((await screen.findByRole('link', { name: m.rule_open({ name }) })).closest('li')!);
+		const own = await row('Haushalt');
+		expect(await own.findByRole('switch')).toBeTruthy();
+		expect(own.getByRole('link', { name: m.rule_edit_title({ name: 'Haushalt' }) })).toBeTruthy();
+		for (const [name, state] of [
+			['Lesend', m.rule_on()],
+			['Global', m.rule_off()]
+		]) {
+			const theirs = await row(name);
+			expect(theirs.getByText(state)).toBeTruthy();
+			expect(theirs.queryByRole('switch')).toBeNull();
+			expect(theirs.queryByRole('link', { name: m.rule_edit_title({ name }) })).toBeNull();
+		}
 	});
 
 	it('are asked for those of all users while an admin includes them, and only then', async () => {

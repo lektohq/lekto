@@ -216,6 +216,9 @@ describe('spaces', () => {
 		);
 		const dialog = await screen.findByRole('dialog');
 		expect(within(dialog).queryByLabelText(m.field_name())).toBeNull();
+		// Nor is it deleted: it goes with its user.
+		const remove = { name: m.space_delete({ name: JOHN.name }) };
+		expect(within(dialog).queryByRole('button', remove)).toBeNull();
 		await user.type(within(dialog).getByLabelText(m.space_description()), 'Arbeit');
 		await user.click(within(dialog).getByRole('button', { name: m.save() }));
 		await waitFor(() => expect(calls(api)).toContain('PATCH /api/v1/spaces/john'));

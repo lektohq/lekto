@@ -3,6 +3,7 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
@@ -197,6 +198,47 @@ describe('the settings', () => {
 			expect(assign).toHaveBeenCalledWith('https://idp.example/authorize?state=s')
 		);
 		expect(sent).toEqual([{ password: 'wrong' }, { password: 'right' }]);
+	});
+
+	it('sends the browser to no address of the provider that is no web address', async () => {
+		const assign = vi.fn();
+		vi.stubGlobal('location', { ...window.location, assign });
+		const said = vi.spyOn(toast, 'error').mockImplementation(() => '');
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				...masterData(),
+				'GET /api/v1/auth/me': () => ME,
+				'GET /api/v1/auth/me/profile': () => PROFILE,
+				'GET /api/v1/auth/oidc': () => ({ enabled: true, display_name: 'Muster ID' }),
+				'POST /api/v1/auth/oidc/link': () => ({ authorization_url: 'javascript:alert(1)' })
+			})
+		);
+		goTo('/ui/settings?tab=sign-in');
+		render(Page);
+		await userEvent.click(await screen.findByRole('button', { name: m.oidc_link() }));
+		const dialog = await screen.findByRole('dialog');
+		await userEvent.type(within(dialog).getByLabelText(m.password_current()), 'right');
+		await userEvent.click(within(dialog).getByRole('button', { name: m.oidc_link() }));
+		await waitFor(() => expect(said).toHaveBeenCalledExactlyOnceWith(m.oidc_link_bad_url()));
+		expect(assign).not.toHaveBeenCalled();
+	});
+
+	it('neither links nor unlinks an account without a password, and says why', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				...masterData(),
+				'GET /api/v1/auth/me': () => ({ ...ME, has_password: false, linked_accounts: [linkOf()] }),
+				'GET /api/v1/auth/me/profile': () => PROFILE,
+				'GET /api/v1/auth/oidc': () => ({ enabled: true, display_name: 'Muster ID' })
+			})
+		);
+		goTo('/ui/settings?tab=sign-in');
+		render(Page);
+		expect(await screen.findByText(m.oidc_unlink_needs_password())).toBeTruthy();
+		expect(screen.queryByRole('button', { name: m.oidc_link() })).toBeNull();
+		expect(screen.queryByRole('button', { name: m.oidc_unlink() })).toBeNull();
 	});
 });
 

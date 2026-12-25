@@ -11,6 +11,7 @@ import { formatNumber } from '#lib/i18n.ts';
 import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
+import { forgetPipeline } from '#lib/pipeline.ts';
 import { session } from '#lib/session.svelte.ts';
 import {
 	documentOf,
@@ -26,7 +27,7 @@ import {
 	trashOf
 } from '#lib/testing/documents.ts';
 import { factsOf, foundOf } from '#lib/testing/facts.ts';
-import { pipelineOf } from '#lib/testing/pipeline.ts';
+import { graphOf, nodeState, pipelineOf } from '#lib/testing/pipeline.ts';
 import { reasonOf } from '#lib/testing/reasons.ts';
 import {
 	calls,
@@ -44,6 +45,7 @@ import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { followsReach } from '#lib/testing/reach.ts';
 import { returnTo } from '#lib/return-to.svelte.ts';
 import type { InboxPlace } from '#lib/step-places.svelte.ts';
+import type { Vision } from '#lib/vision.ts';
 import Page from './+page.svelte';
 import { streamEvents } from '#lib/testing/events.ts';
 import { elapse, fakeTime, settled } from '#lib/testing/time.ts';
@@ -144,6 +146,7 @@ beforeEach(() => {
 			disconnect() {}
 		}
 	);
+	forgetPipeline();
 	goTo('/ui/documents/doc-1?tab=properties', { id: 'doc-1' });
 	vi.mocked(goto).mockClear();
 	signIn('user', { id: OWNER });
@@ -901,6 +904,78 @@ describe('the keys of the page (`lib/shortcuts.ts`)', () => {
 			'/ui/documents/doc-1?tab=processing',
 			'/ui/documents/doc-1?tab=properties'
 		]);
+	});
+});
+
+describe('opened by a reader', () => {
+	const read = () => documentOf({ lane: 'green', access: 'read' });
+
+	it('asks for nothing the API gives an editor alone', async () => {
+		const refused = () => problem(403);
+		const api = serve(read, {
+			'GET /api/v1/documents/doc-1/review': refused,
+			'GET /api/v1/documents/doc-1/reading': refused
+		});
+		render(Page);
+		expect(await screen.findByRole('heading', { level: 1, name: read().title })).toBeTruthy();
+		await settled();
+		expect(calls(api)).not.toContain('GET /api/v1/documents/doc-1/review');
+		expect(calls(api)).not.toContain('GET /api/v1/documents/doc-1/reading');
+	});
+
+	it('stays where it is at E, which leads an editor into the form', async () => {
+		serve(read);
+		render(Page);
+		await screen.findByRole('heading', { level: 1, name: read().title });
+		await userEvent.keyboard('e');
+		await settled();
+		expect(goto).not.toHaveBeenCalled();
+	});
+});
+
+describe('the advice to read it with the vision model', () => {
+	const MODEL: Vision = { model: 'qwen-vl', endpoint: 'chat.muster.example', read: 'request' };
+	const graph = graphOf({ receive: [], ocr: ['receive'] });
+	const poor = (changes: Partial<Document> = {}) =>
+		documentOf({
+			lane: 'red',
+			processing: processingOf({
+				status: 'review',
+				nodes: graph.map(({ node }) => nodeState(node))
+			}),
+			...changes
+		});
+
+	/** The advice on the page of `document`, whose text recognition found nothing. */
+	async function advised(
+		document: Document,
+		vision: Vision | null = MODEL
+	): Promise<HTMLElement | null> {
+		serve(() => document, {
+			'GET /api/v1/pipeline': () => pipelineOf({ nodes: graph, vision }),
+			'GET /api/v1/documents/doc-1/reading': () => ({
+				vision: false,
+				asked: false,
+				pages: [],
+				advice: 'no_text'
+			})
+		});
+		render(Page);
+		await screen.findByRole('heading', { level: 1, name: document.title });
+		await settled();
+		return screen.queryByText(m.vision_advice_no_text());
+	}
+
+	it('stands above the document of who may change it', async () => {
+		expect(await advised(poor())).not.toBeNull();
+	});
+
+	it('does not stand where no model is set up', async () => {
+		expect(await advised(poor(), null)).toBeNull();
+	});
+
+	it('does not stand in the trash, where nothing is read anew', async () => {
+		expect(await advised(poor({ trash: trashOf() }))).toBeNull();
 	});
 });
 

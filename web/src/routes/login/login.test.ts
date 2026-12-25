@@ -3,11 +3,13 @@ import { render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
+import { home } from '#lib/navigation.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import Page from './+page.svelte';
+import { load } from './+page.ts';
 import { problem, fakeApi, type Route, inTurn, sentTo } from '#lib/testing/api.ts';
-import { sessionOf } from '#lib/testing/session.ts';
+import { meOf, sessionOf } from '#lib/testing/session.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 
@@ -47,6 +49,46 @@ async function enterPassword() {
 	await user.click(screen.getByRole('button', { name: m.login_submit() }));
 	return user;
 }
+
+describe('before the sign-in page shows', () => {
+	/** What it loads at `/ui/login?next=…`, for whom the API says is signed in. */
+	function loaded(next: string, me: Route) {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/auth/me': me,
+				'GET /api/v1/auth/oidc': () => ({ enabled: true, display_name: 'Muster ID' })
+			})
+		);
+		const url = new URL(`http://lekto/ui/login?next=${encodeURIComponent(next)}`);
+		return load({ url } as Parameters<typeof load>[0]);
+	}
+
+	// Another site as an address, and as a path a browser takes for one.
+	const ELSEWHERE = ['https://muster.example/ui/', '//muster.example/ui/'];
+
+	it('who is signed in already goes on to the page they came from', async () => {
+		await expect(loaded('/ui/rules?tab=mail', () => meOf())).rejects.toMatchObject({
+			status: 307,
+			location: '/ui/rules?tab=mail'
+		});
+	});
+
+	it.each(ELSEWHERE)('nobody signed in is led to another site (%s)', async (next) => {
+		await expect(loaded(next, () => meOf())).rejects.toMatchObject({
+			status: 307,
+			location: home()
+		});
+	});
+
+	it.each(ELSEWHERE)('nor will they be once they signed in (%s)', async (next) => {
+		expect(await loaded(next, () => problem(401))).toEqual({
+			next: home(),
+			error: null,
+			oidc: 'Muster ID'
+		});
+	});
+});
 
 describe('sign-in page', () => {
 	it('signs in and returns to the page the user came from', async () => {

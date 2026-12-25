@@ -16,9 +16,11 @@ import {
 	noContent,
 	problem,
 	type Route,
-	type Routes
+	type Routes,
+	sentTo
 } from '#lib/testing/api.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
+import { choose } from '#lib/testing/select.ts';
 import { roleSummary, type Role } from '#lib/roles.ts';
 import Page from './+page.svelte';
 
@@ -98,6 +100,48 @@ describe('the users', () => {
 			m.user_created_on({ date: formatDate(USERS[0].created_at!) })
 		);
 		expect(line.className).not.toContain('truncate');
+	});
+});
+
+describe('a new user', () => {
+	/** What is sent as `fill` filled the dialog of a new user in. */
+	async function sent(fill: (field: (label: string) => HTMLElement) => Promise<void>) {
+		const api = fakeApi({
+			...masterData(),
+			'GET /api/v1/roles': () => ROLES,
+			'GET /api/v1/users': () => USERS,
+			'POST /api/v1/users': () => USERS[1]
+		});
+		vi.stubGlobal('fetch', api);
+		render(Page);
+		await userEvent.click(await screen.findByRole('button', { name: m.user_new() }));
+		const dialog = await screen.findByRole('dialog');
+		await fill((label) => within(dialog).getByLabelText(label));
+		await userEvent.click(within(dialog).getByRole('button', { name: m.create() }));
+		return sentTo(api, 'POST /api/v1/users');
+	}
+
+	it('is made with the role, the name and the password one gave', async () => {
+		expect(
+			await sent(async (field) => {
+				await userEvent.type(field(m.login_username()), ' jane ');
+				await userEvent.type(field(m.profile_display_name()), ' Jane Doe ');
+				await choose(userEvent, field(m.user_role()), 'admin');
+				await userEvent.type(field(m.user_start_password()), ' correct horse ');
+			})
+		).toEqual({
+			username: 'jane',
+			display_name: 'Jane Doe',
+			role: 'admin',
+			password: ' correct horse '
+		});
+	});
+
+	it('is a user without a name or a password of their own unless one gives them', async () => {
+		expect(await sent((field) => userEvent.type(field(m.login_username()), 'jane'))).toEqual({
+			username: 'jane',
+			role: 'user'
+		});
 	});
 });
 
@@ -397,6 +441,16 @@ describe('while the lists load again', () => {
 
 describe('the roles', () => {
 	it('start with Admin, built in, then each role with what it gives and who has it', async () => {
+		// An admin who was deleted is none any more.
+		const gone = { active: false, deleted_at: '2026-12-01T08:00:00Z' };
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				...masterData(),
+				'GET /api/v1/roles': () => ROLES,
+				'GET /api/v1/users': () => [...USERS, fullUserOf({ id: 'u3', role: 'admin', ...gone })]
+			})
+		);
 		goTo('/ui/admin/users?tab=roles');
 		render(Page);
 		expect(await screen.findByRole('button', { name: m.role_new() })).toBeTruthy();
