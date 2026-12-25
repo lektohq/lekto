@@ -5,8 +5,9 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import userEvent from '@testing-library/user-event';
 import { goto } from '$app/navigation';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MAX_DOCUMENTS } from '#lib/bulk.ts';
+import { MAX_CHOSEN, MAX_DOCUMENTS } from '#lib/bulk.ts';
 import { POLL } from '#lib/bulk.svelte.ts';
+import { events } from '#lib/events.svelte.ts';
 import { formatNumber } from '#lib/i18n.ts';
 import { inbox } from '#lib/inbox.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
@@ -684,7 +685,7 @@ describe('choosing documents of the inbox to process them again', () => {
 		finished_at: null
 	};
 
-	function open(tab = 'review', { waiting = 137, more = true } = {}) {
+	function open(tab = 'review', { waiting = 137, more = true, items = REVIEW } = {}) {
 		const sent: { query: string; body: unknown }[] = [];
 		const summary = summaryOf({ review: waiting, intervene: 1 });
 		const api = fakeApi({
@@ -693,7 +694,9 @@ describe('choosing documents of the inbox to process them again', () => {
 				items:
 					url.searchParams.get('tab') === 'intervene'
 						? [inboxItem('intervene', { id: 'd9', title: 'Wasser' })]
-						: REVIEW,
+						: url.searchParams.has('cursor')
+							? [inboxItem('review', { id: 'd3', title: 'Abfall' }, { group: 'document_type' })]
+							: items,
 				next_cursor: more ? 'c1' : null
 			}),
 			'GET /api/v1/inbox/summary': () => summary,
@@ -831,6 +834,61 @@ describe('choosing documents of the inbox to process them again', () => {
 			expect(screen.queryByRole('menuitem', { name: all })).toBeNull();
 			cleanup();
 		}
+	});
+
+	it('offers all where more are loaded than one action takes by id', async () => {
+		const count = MAX_CHOSEN + 1;
+		const items = Array.from({ length: count }, (_, at) =>
+			inboxItem('review', { id: `n${at}`, title: `Nr. ${at}` }, { group: 'contact' })
+		);
+		const sent = open('review', { waiting: count, more: false, items });
+		await userEvent.click(await mode());
+		await pick(0, m.bulk_select_loaded());
+		const act = () => within(bar(count)).getByRole('button', { name: m.bulk_reprocess() });
+		expect(act().hasAttribute('disabled')).toBe(true);
+		expect(bar(count).textContent).toContain(
+			m.bulk_chosen_limit({ max: formatNumber(MAX_CHOSEN) })
+		);
+		await pick(count, m.bulk_select_tab({ count: formatNumber(count), tab: m.inbox_review() }));
+		expect(act().hasAttribute('disabled')).toBe(false);
+		await reprocess(count);
+		await waitFor(() => expect(sent).toHaveLength(1));
+		expect(sent[0].query).toContain('inbox_tab=review');
+	});
+
+	it('keeps the pages and the choice over a reconnect', async () => {
+		open();
+		await userEvent.click(await mode());
+		await userEvent.click(screen.getByRole('button', { name: m.load_more() }));
+		await userEvent.click(await screen.findByText('Abfall'));
+		await userEvent.click(screen.getByText('Strom'));
+		const lists = () =>
+			calls(fetch as ReturnType<typeof fakeApi>).filter((call) =>
+				call.startsWith('GET /api/v1/inbox?')
+			);
+		const asked = lists().length;
+		events.generation += 1;
+		await waitFor(() => expect(lists()).toHaveLength(asked + 2));
+		await settled();
+		expect(bar(2)).toBeTruthy();
+		expect([...boxes('Strom'), ...boxes('Abfall')]).toEqual([true, true]);
+	});
+
+	it('keeps what is chosen while an action runs, and lets go of what it took', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+		open();
+		await user.click(await mode());
+		await user.click(screen.getByText('Strom'));
+		await reprocess(1, user);
+		// The bar counts what the action took, not what is chosen meanwhile.
+		await waitFor(() =>
+			expect(bar(137).textContent).toContain(m.bulk_running({ done: '12', total: '137' }))
+		);
+		await fireEvent.click(screen.getAllByText('Gas')[0].closest('li')!);
+		await vi.advanceTimersByTimeAsync(POLL);
+		await waitFor(() => expect(bar(1)).toBeTruthy());
+		expect([...boxes('Gas'), ...boxes('Strom')]).toEqual([true, true, false]);
 	});
 
 	it('starts with X on a document and ends with the tab', async () => {

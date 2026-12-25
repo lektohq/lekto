@@ -25,6 +25,7 @@
 	import UploadDialog from '#lib/components/UploadDialog.svelte';
 	import UploadSummary from '#lib/components/UploadSummary.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import { MAX_CHOSEN } from '#lib/bulk.ts';
 	import { BulkRun, type BulkAction, type BulkSelection } from '#lib/bulk.svelte.ts';
 	import { Chosen } from '#lib/chosen.svelte.ts';
 	import { coalesced, LIST_PAUSE_MS } from '#lib/coalesce.ts';
@@ -112,9 +113,14 @@
 	$effect(() => {
 		void tab;
 		void scope.allUsers;
-		void events.generation;
 		void list.reload();
 	});
+
+	// After a reconnect the pages shown so far stay, and with them what is chosen.
+	onChange(
+		() => events.generation,
+		() => void refreshed()
+	);
 
 	// Again when an admin switches the reach.
 	onChange(
@@ -170,19 +176,26 @@
 
 	// Documents chosen to be processed again (web/DESIGN.md, "Inbox"), in the selection mode of
 	// the tabs of what a person decides: by id, a document in several groups once, or every one
-	// under the tab (`all`). Another tab or reach ends the mode; what left the list is let go of.
+	// under the tab (`all`). Another tab or reach ends the mode; what left the tab is let go of,
+	// and what an action took once it ends: what was chosen while it ran stays.
 	const CHOOSING: readonly (InboxTab | null)[] = ['review', 'intervene'];
 	const deciding = $derived(CHOOSING.includes(tab) ? (tab as 'review' | 'intervene') : null);
 	let selectionMode = $state(false);
 	const selecting = $derived(selectionMode && deciding !== null);
 	const chosen = new Chosen();
 	let all = $state(false);
-	const run = new BulkRun(() => {
-		letGo();
-		void changed();
+	const run = new BulkRun((taken) => {
+		if (taken) chosen.drop(taken);
+		else all = false;
+		void Promise.all([refreshed(), inbox.refresh()]);
 	});
 	const loaded = $derived(documentsOnce(list.items));
 	const total = $derived(deciding === null ? null : (inbox.summary?.[deciding] ?? null));
+	// "Alle … auswählen" is worth offering: more stand there than are loaded, or more are loaded
+	// than one action takes by id.
+	const beyondLoaded = $derived(
+		total !== null && ((list.hasMore && total > loaded.length) || loaded.length > MAX_CHOSEN)
+	);
 	const isChosen = (id: string) => all || chosen.has(id);
 
 	function choose(id: string, on: boolean) {
@@ -198,6 +211,11 @@
 	function chooseRow(event: MouseEvent, id: string) {
 		if (event.target instanceof Element && event.target.closest('label, input')) return;
 		choose(id, !isChosen(id));
+	}
+
+	function chooseAll() {
+		chosen.clear();
+		all = true;
 	}
 
 	function letGo() {
@@ -220,8 +238,8 @@
 	}
 
 	async function refreshed() {
-		await list.refresh();
-		if (!run.busy) chosen.keep(documentsOnce(list.items));
+		const before = loaded;
+		if (await list.refresh()) chosen.follow(before, loaded, list.hasMore);
 	}
 
 	// After seen or new again the list starts over.
@@ -315,13 +333,13 @@
 	{#if deciding !== null}
 		<InboxBulkBar
 			tab={deciding === 'review' ? m.inbox_review() : m.inbox_intervene()}
-			count={all ? (total ?? loaded.length) : chosen.size}
+			count={run.operation?.total ?? (all ? (total ?? loaded.length) : chosen.size)}
 			{all}
-			total={list.hasMore && total !== null && total > loaded.length ? total : null}
+			total={beyondLoaded ? total : null}
 			{run}
 			start={(action: BulkAction) => run.start(selection(), action)}
 			onloaded={() => !all && chosen.addAll(loaded)}
-			onall={() => (all = true)}
+			onall={chooseAll}
 			onclear={letGo}
 			onend={endSelecting}
 		/>

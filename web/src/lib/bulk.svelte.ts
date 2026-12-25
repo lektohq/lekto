@@ -43,12 +43,13 @@ export class BulkRun {
 	last = $state<BulkOperation | null>(null);
 	#stopped = false;
 	#timer: ReturnType<typeof setTimeout> | undefined;
-	#ondone: () => void;
+	#ondone: (taken: readonly string[] | null) => void;
 	// The documents of the running action by id, if it took them so: deleting them is undone.
 	#ids: string[] | null = null;
 
-	/** `ondone` hears of an action that ended: the list loads again. */
-	constructor(ondone: () => void) {
+	/** `ondone` hears of an action that ended, with the documents it took by id (null: by a
+	 * filter): the list loads again. */
+	constructor(ondone: (taken: readonly string[] | null) => void) {
 		this.#ondone = ondone;
 	}
 
@@ -100,7 +101,7 @@ export class BulkRun {
 					if (this.#stopped) return;
 					this.operation = null;
 					reportError(error);
-					this.#ondone();
+					this.#ondone(this.#ids);
 					return;
 				}
 			}
@@ -126,7 +127,7 @@ export class BulkRun {
 		} else {
 			toast.success(done(operation) ?? result);
 		}
-		this.#ondone();
+		this.#ondone(this.#ids);
 	}
 
 	/** Deleted: in the trash, with the way there and, for documents chosen by id, back; the

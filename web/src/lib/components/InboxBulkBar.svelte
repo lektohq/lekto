@@ -35,7 +35,7 @@
 		count: number;
 		/** Every document under the tab is, also those not loaded yet. */
 		all: boolean;
-		/** How many stand under the tab where not all of them are loaded, else null. */
+		/** How many stand under the tab where the loaded ones are not the way to all, else null. */
 		total: number | null;
 		run: BulkRun;
 		/** Starts the action on the choice. */
@@ -79,6 +79,8 @@
 	<BulkHint {run}>
 		{#if all}
 			{m.bulk_all_tab({ tab })}
+		{:else if tooMany && beyond}
+			{m.reason_bulk_too_many({ max: formatNumber(MAX_CHOSEN) })}
 		{:else if tooMany}
 			{m.bulk_chosen_limit({ max: formatNumber(MAX_CHOSEN) })}
 		{:else if beyond}

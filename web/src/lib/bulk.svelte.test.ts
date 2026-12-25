@@ -55,7 +55,7 @@ describe('an action on many documents, as the page follows it', () => {
 		await vi.advanceTimersByTimeAsync(POLL);
 		expect(polls).toHaveLength(2);
 		expect(run.busy).toBe(false);
-		expect(ondone).toHaveBeenCalledOnce();
+		expect(ondone).toHaveBeenCalledExactlyOnceWith(['d1', 'd2']);
 		run.stop();
 	});
 

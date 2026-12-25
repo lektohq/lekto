@@ -1502,9 +1502,10 @@ each document once.
 - **Processing many again:** "Prüfen" and "Eingreifen" have the selection mode of the documents
   list ("Choosing many"): "Auswählen" (on a phone its icon) at the end of the row of tabs, and
   `InboxBulkBar` with "Neu verarbeiten …" as its one action. A document in several groups is
-  marked in each and counts once. The chooser offers "Geladene auswählen", while more stand under
-  the tab than are loaded "Alle 137 unter „Prüfen“ auswählen", and "Keine auswählen". Another tab
-  ends the mode.
+  marked in each and counts once. The chooser offers "Geladene auswählen", "Keine auswählen", and
+  "Alle 137 unter „Prüfen“ auswählen" while more stand under the tab than are loaded, or more are
+  loaded than one action takes by id. A document that leaves the tab is let go of; what is chosen
+  while an action runs stays when it ends. Another tab ends the mode.
 
 ### Computed fields
 
