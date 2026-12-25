@@ -1,9 +1,10 @@
 import { render, screen, within } from '@testing-library/svelte';
+import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { reasonText, type Reason } from '#lib/reasons.ts';
 import { documentOf } from '#lib/testing/documents.ts';
-import { calls, fakeApi } from '#lib/testing/api.ts';
+import { calls, fakeApi, held, problem } from '#lib/testing/api.ts';
 import BulkSkipped from './BulkSkipped.svelte';
 
 const reason = (code: Reason['code'], params: Reason['params'] = {}): Reason => ({ code, params });
@@ -61,7 +62,52 @@ describe('the skipped documents of an action on many', () => {
 			});
 		const asked = calls(api);
 		expect(asked).toHaveLength(1);
-		expect(asked[0]).toBe('GET /api/v1/documents?ids=d1&ids=d2&ids=d3&ids=d4&limit=50');
+		// Hidden ones are named too.
+		expect(asked[0]).toBe('GET /api/v1/documents?ids=d1&ids=d2&ids=d3&ids=d4&hidden=any&limit=50');
+	});
+
+	/** The dialog of two skipped documents, the titles answered by `titles`. */
+	function twoSkipped(titles: () => unknown) {
+		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/documents': titles }));
+		const busy = reason('being_processed', { id: 'd1' });
+		const gone = reason('skip_not_available');
+		render(BulkSkipped, {
+			operation: {
+				skipped: [
+					{ document_id: 'd1', reason: busy },
+					{ document_id: 'd2', reason: gone }
+				]
+			},
+			onclose: vi.fn()
+		});
+		return { busy, gone };
+	}
+	const strom = { items: [documentOf({ id: 'd1', title: 'Strom 2026' })], next_cursor: null };
+
+	it('says while the titles load only why, not that a document is not available', async () => {
+		const titles = held();
+		const { busy, gone } = twoSkipped(titles.route);
+		const dialog = await screen.findByRole('dialog', { name: m.bulk_details_title() });
+		await vi.waitFor(() => expect(titles.asked).toBe(1));
+		expect(dialog.textContent).toContain(reasonText(busy));
+		expect(dialog.textContent).toContain(reasonText(gone));
+		expect(dialog.textContent).not.toContain(m.bulk_unknown_document());
+		titles.answer(strom);
+		await within(dialog).findByRole('button', { name: m.beam_open_named({ title: 'Strom 2026' }) });
+		expect(within(dialog).getAllByText(m.bulk_unknown_document())).toHaveLength(1);
+	});
+
+	it('says that the titles did not load, with a way to try again', async () => {
+		const answers = [() => problem(500), () => strom];
+		const { busy } = twoSkipped(() => answers.shift()!());
+		const dialog = await screen.findByRole('dialog', { name: m.bulk_details_title() });
+		const retry = await within(dialog).findByRole('button', { name: m.retry() });
+		expect(dialog.textContent).toContain(reasonText(busy));
+		expect(dialog.textContent).not.toContain(m.bulk_unknown_document());
+		await userEvent.click(retry);
+		await within(dialog).findByRole('button', { name: m.beam_open_named({ title: 'Strom 2026' }) });
+		expect(within(dialog).queryByRole('alert')).toBeNull();
+		expect(within(dialog).getAllByText(m.bulk_unknown_document())).toHaveLength(1);
 	});
 
 	it('names them by the titles the page knows, without asking; one that is gone opens nothing', async () => {
