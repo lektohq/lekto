@@ -4,6 +4,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { reasonText, type Reason } from '#lib/reasons.ts';
 import { documentOf } from '#lib/testing/documents.ts';
 import { calls, fakeApi } from '#lib/testing/api.ts';
+import { settled } from '#lib/testing/time.ts';
 import BulkSkipped from './BulkSkipped.svelte';
 
 const reason = (code: Reason['code'], params: Reason['params'] = {}): Reason => ({ code, params });
@@ -34,6 +35,28 @@ describe('the skipped documents of an action on many', () => {
 		expect(dialog.textContent).toContain(reasonText(busy));
 		expect(dialog.textContent).toContain(m.bulk_unknown_document());
 		expect(dialog.textContent).toContain(reasonText(gone));
+	});
+
+	it('names one the list does not bring as the page knows it', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({ 'GET /api/v1/documents': () => ({ items: [], next_cursor: null, total: 0 }) })
+		);
+		render(BulkSkipped, {
+			operation: {
+				skipped: [
+					{ document_id: 'd1', reason: reason('no_write_access_to_document', { id: 'd1' }) }
+				]
+			},
+			known: [{ id: 'd1', title: 'Werbung' }],
+			onclose: vi.fn()
+		});
+		const dialog = await screen.findByRole('dialog', { name: m.bulk_details_title() });
+		await settled();
+		expect(
+			within(dialog).getByRole('button', { name: m.beam_open_named({ title: 'Werbung' }) })
+		).toBeTruthy();
+		expect(dialog.textContent).not.toContain(m.bulk_unknown_document());
 	});
 
 	it('asks for all titles in one request', async () => {
