@@ -147,6 +147,7 @@ const OWN_KEYS = new Map([
 	['/src/lib/components/PageViewer.svelte', '`=`, the `+` without Shift of an English keyboard'],
 	['/src/lib/global-keys.ts', 'Esc that lets go of G, and the modifiers G waits through'],
 	['/src/lib/tips.svelte.ts', 'Tab, which moves the focus'],
+	['/src/lib/components/InfoTip.svelte', 'Enter and Space on its button, no `button` element'],
 	['/src/lib/disabled-when.ts', 'the keys that press or open the control it holds'],
 	['/src/lib/focus-keeper.ts', 'a key still held, which pressed what is gone']
 ]);

@@ -474,6 +474,7 @@
 						offered={(tag) => !notParents.has(tag.id)}
 						creating={false}
 						single
+						disabled={readonly}
 					/>
 				</Field.Field>
 				{@render iconField()}
@@ -563,6 +564,7 @@
 						onchange={(next) => (groupIds = next)}
 						oncreated={ontagcreated}
 						creating={draft === null}
+						disabled={readonly}
 					/>
 				</Field.Field>
 			{/if}
@@ -584,6 +586,7 @@
 							selected={topicIds}
 							onchange={(next) => (topicIds = next)}
 							oncreated={ontagcreated}
+							disabled={readonly}
 						/>
 					</Field.Field>
 				{/if}
@@ -596,6 +599,7 @@
 					/>
 					<ChipInput
 						bind:values={aliases}
+						disabled={readonly}
 						labelledby="{uid}-aliases-label"
 						describedby="{uid}-aliases-hint"
 						addLabel={m.alias_add()}

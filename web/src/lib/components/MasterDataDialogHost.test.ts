@@ -282,6 +282,25 @@ describe('who may create but not maintain', () => {
 		}
 	});
 
+	it('explains the fields of a contact it only sees, whose chips stand without + and ✕', async () => {
+		signIn('user', { roles: ['manage:contacts_create'] });
+		render(WithDialogs);
+		const contact = { ...CONTACT, aliases: ['Nord Muster'], group_ids: ['g1'] };
+		openContact(contact);
+		const dialog = await screen.findByRole('dialog', { name: CONTACT.name });
+		const about = m.hint_about({ name: m.master_aliases() });
+		const hint = within(dialog).getByRole('button', { name: about });
+		expect(hint.matches(':disabled')).toBe(false);
+		const chips = (name: string) => within(dialog).getByRole('group', { name });
+		for (const [name, chip] of [
+			[m.master_groups(), 'Insurer'],
+			[m.master_aliases(), 'Nord Muster']
+		]) {
+			expect(chips(name).textContent).toContain(chip);
+			expect(within(chips(name)).queryByRole('button')).toBeNull();
+		}
+	});
+
 	it('creates a contact without what maintaining covers: its topics and identifiers', async () => {
 		signIn('user', { roles: ['manage:contacts_create'] });
 		render(WithDialogs);

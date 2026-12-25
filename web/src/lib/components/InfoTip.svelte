@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-ui.md`.
 	import Info from '@lucide/svelte/icons/info';
 	import { Popover } from 'bits-ui';
 	import type { Snippet } from 'svelte';
@@ -10,8 +11,10 @@
 	// and keeps inside the window, turning to the side with room: never cut off by a column or the
 	// window. It opens while the mouse is over the button or the box (so links in
 	// it can be followed) and on a click, a tap or Enter; Escape or a click elsewhere closes it.
-	// Opened by hand, the focus goes into the box; on hover it stays where it is. The button is
-	// the info icon, or with `trigger` what stands there, styled by `buttonClass`.
+	// Opened by hand, the focus goes into the box and comes back from it; on hover it stays where it
+	// is. The button is the info icon, or with `trigger` what stands there, styled by `buttonClass`.
+	// It is no `button` element: a `fieldset` that is off (a dialog one may only read) would
+	// switch it off too.
 	let {
 		label,
 		id,
@@ -37,7 +40,7 @@
 	let open = $state(false);
 	// Opened by a click or a key, not by the mouse passing.
 	let byHand = $state(false);
-	let button = $state<HTMLButtonElement | null>(null);
+	let button = $state<HTMLElement | null>(null);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
 	// One box of help at a time (`tips.svelte.ts`): opening closes a tooltip or another info tip,
@@ -46,7 +49,6 @@
 		close: () => {
 			clearTimeout(timer);
 			open = false;
-			byHand = false;
 		}
 	};
 	$effect(() => {
@@ -81,20 +83,29 @@
 		byHand = true;
 		open = true;
 	}
+
+	function keydown(event: KeyboardEvent) {
+		if (event.key !== 'Enter' && event.key !== ' ') return;
+		event.preventDefault(); // the space bar would scroll the page
+		click();
+	}
 </script>
 
-<button
+<span
 	bind:this={button}
-	type="button"
+	role="button"
+	tabindex="0"
+	data-help
 	aria-label={label}
 	aria-expanded={open}
 	aria-controls={open ? id : undefined}
 	onpointerenter={enter}
 	onpointerleave={leave}
 	onclick={click}
+	onkeydown={keydown}
 	data-open={open || undefined}
 	class={cn(
-		'shrink-0 rounded-full transition-colors',
+		'shrink-0 cursor-default rounded-full transition-colors select-none',
 		trigger
 			? buttonClass
 			: cn(
@@ -110,8 +121,8 @@
 	{:else}
 		<Info class={size === 'sm' ? 'size-3.5' : 'size-4'} aria-hidden="true" />
 	{/if}
-</button>
-<Popover.Root bind:open onOpenChange={(next) => next || (byHand = false)}>
+</span>
+<Popover.Root bind:open>
 	<Popover.Portal>
 		<Popover.Content
 			{id}
@@ -122,7 +133,7 @@
 			collisionPadding={8}
 			trapFocus={byHand}
 			onOpenAutoFocus={(event) => byHand || event.preventDefault()}
-			onCloseAutoFocus={(event) => byHand || event.preventDefault()}
+			onCloseAutoFocus={(event) => event.preventDefault()}
 			onInteractOutside={(event) => {
 				// The button toggles itself.
 				if (button?.contains(event.target as Node)) event.preventDefault();

@@ -924,9 +924,10 @@ list pages the same way (see [Lists](#lists)).
 - **Only to read:** who may create a kind of master data but not maintain it opens an entry that
   exists to read it (`MasterDataDialog`, `FieldDialog` with `readonly`): the title is its name,
   the description says who may change it ("Nur zum Ansehen: ändern darf, wer Kontakte pflegt"),
-  the fields stand in a `fieldset disabled`, a template shows as its text (`TemplateInput`
-  `readonly`), and nothing saves, deletes, exports or computes anew: no form, no footer, "Fertig"
-  in the phone's bar, as an `EditorShell` without `action`. A field's values stay a list to read.
+  the fields stand in a `fieldset disabled`, chips without ✕ and without what adds one (`TagPicker`,
+  `ChipInput` `disabled`), a template shows as its text (`TemplateInput` `readonly`), and nothing
+  saves, deletes, exports or computes anew: no form, no footer, "Fertig" in the phone's bar, as an
+  `EditorShell` without `action`. A field's values stay a list to read.
 - **An action in the head:** `EditorShell` `headAction` stands left of the X, an `IconButton`
   only ("Exportieren", see [Presets](#presets)); on the phone beside the tabs, or alone at the
   end of a row without them.
@@ -1082,6 +1083,8 @@ picker (the dialog a field opens for a name not there yet) stands in it.
     the entry's dialog).
   - **The options of a picker** (swatches, icons): one `TipGroup` around the grid, each option a
     `TipOption`; one box for the grid, not one per option.
+- **The info button acts in a form that is off too** (a dialog one may only read): it is a
+  `role="button"`, which a disabled `fieldset` leaves alone.
 - Information is never available only through hover. On the phone a tooltip's content must also be
   reachable another way (label, sheet, detail).
 - **One box at a time**: a tooltip or an info tip that opens closes the one

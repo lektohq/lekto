@@ -12,9 +12,11 @@
 	// the next, leaving the input adds it too; pasted lines become one chip each; a value there
 	// already (in any case) is not added again; Escape leaves the input and not the dialog. It
 	// takes what the API takes: `maxlength` per value, `max` values (the dashed chip goes at the
-	// limit); what does not fit stays in the input.
+	// limit); what does not fit stays in the input. `disabled` leaves the chips only, as in
+	// `TagPicker`.
 	let {
 		values = $bindable([]),
+		disabled = false,
 		labelledby,
 		describedby,
 		addLabel,
@@ -23,6 +25,8 @@
 		max
 	}: {
 		values?: string[];
+		/** Chips only: nothing to add or remove. */
+		disabled?: boolean;
 		labelledby?: string;
 		describedby?: string;
 		/** The dashed chip ("Spelling"). */
@@ -80,7 +84,9 @@
 	{#each values as value, index (index)}
 		<Chip
 			removeLabel={m.alias_remove({ name: value })}
-			onremove={() => (values = values.filter((_, other) => other !== index))}
+			onremove={disabled
+				? undefined
+				: () => (values = values.filter((_, other) => other !== index))}
 		>
 			{value}
 		</Chip>
@@ -100,7 +106,7 @@
 				adding = false;
 			}}
 		/>
-	{:else if values.length < max}
+	{:else if !disabled && values.length < max}
 		<Chip variant="add" onclick={start}>
 			{#snippet icon()}<Plus class="size-4 shrink-0" aria-hidden="true" />{/snippet}
 			{addLabel}
