@@ -3,6 +3,7 @@ import type { Values } from '#lib/masterdata-api.ts';
 import {
 	DraftNames,
 	draftField,
+	draftFields,
 	draftId,
 	draftItem,
 	draftTags,
@@ -143,5 +144,109 @@ describe('a thing an import makes, in its editor', () => {
 			'type-here',
 			draftId('document_type', 'Kontoauszug')
 		]);
+	});
+});
+
+describe('a change made in the editor of a tag or field an import makes', () => {
+	const parent = presetThingOf({ kind: 'tag', name: 'Wohnen' });
+	const tag = presetThingOf({
+		kind: 'tag',
+		name: 'Miete',
+		settings: {
+			parent: 'Wohnen',
+			shown: false,
+			color: 'red',
+			retention: { base: 'field', field: 'Fällig am', shift: { years: 10 } }
+		}
+	});
+	const state = presetThingOf({
+		kind: 'field',
+		name: 'Stand',
+		settings: { data_type: 'choice', assignment: 'template', template: '{{title}}' }
+	});
+	const refused = presetThingOf({
+		kind: 'tag',
+		name: 'Fremd',
+		refused: { code: 'preset_unassigned', params: { kind: 'contact', name: 'X' } }
+	});
+	const within = new DraftNames(
+		presetPreviewOf([parent, tag, state, refused, FIELD]),
+		new Decisions(),
+		LOOKUP
+	);
+
+	it('opens a tag as the preset has it and keeps every setting changed', () => {
+		const item = draftItem(tag, within);
+		expect(item).toMatchObject({
+			parent_id: draftId('tag', 'Wohnen'),
+			shown: false,
+			color: 'red'
+		});
+		const values = {
+			icon: 'home',
+			retention: { never: true },
+			parent_id: item.parent_id,
+			assignment: 'manual',
+			shown: true,
+			color: 'blue'
+		} as unknown as Values;
+		expect(itemSettings(tag, values, item, within)).toEqual({
+			icon: 'home',
+			retention: { never: true },
+			parent: 'Wohnen',
+			assignment: 'manual',
+			shown: true,
+			color: 'blue'
+		});
+	});
+
+	it('opens a field with its assignment and template and keeps its choices', () => {
+		const field = draftField(state, within);
+		expect(field).toMatchObject({ assignment: 'template', template: '{{title}}' });
+		expect(
+			fieldSettings(
+				state,
+				{
+					data_type: 'choice',
+					description: null,
+					assignment: 'template',
+					template: '{{correspondent}}',
+					position: 0,
+					document_type_ids: null,
+					required: false,
+					required_document_type_ids: [],
+					choices: ['Neu', 'Alt']
+				},
+				within
+			)
+		).toMatchObject({ template: '{{correspondent}}', choices: ['Neu', 'Alt'] });
+	});
+
+	it('offers what is made under its own id, a refused one not at all', () => {
+		expect(draftFields(LOOKUP, within).map((field) => field.id)).toEqual([
+			draftId('field', 'Stand'),
+			draftId('field', 'Fällig am')
+		]);
+		expect(draftTags(LOOKUP, within).map((each) => each.name)).toEqual(['Haus', 'Wohnen', 'Miete']);
+	});
+
+	it('takes a name for the one assigned here, and for the one the import decided on', () => {
+		const mapped = presetThingOf({ kind: 'tag', name: 'Alt', target: 'map' });
+		const reference = presetReferenceOf({
+			kind: 'tag',
+			name: 'Neu',
+			placeholder: false,
+			existing_id: 'found',
+			target: 'map',
+			id: 'chosen'
+		});
+		const assigned = new DraftNames(
+			presetPreviewOf([mapped], [reference]),
+			new Decisions([
+				{ kind: 'tag', name: 'Alt', target: 'map', id: 'mine', overwrite: false, enabled: true }
+			]),
+			LOOKUP
+		);
+		expect([assigned.id('tag', 'Alt'), assigned.id('tag', 'Neu')]).toEqual(['mine', 'chosen']);
 	});
 });

@@ -1,16 +1,18 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import {
 	counts,
 	countsText,
 	decided,
 	Decisions,
+	exportPreset,
 	fileName,
 	KIND_NAMES,
 	KIND_TITLES,
 	namedBy,
 	optionsOf
 } from '#lib/presets.ts';
+import { calls, fakeApi } from '#lib/testing/api.ts';
 import { lookupOf } from '#lib/testing/master-data.ts';
 import { presetThingOf, presetPreviewOf } from '#lib/testing/presets.ts';
 
@@ -112,7 +114,7 @@ describe('presets', () => {
 			presetThingOf({ name: 'A', target: 'create' }),
 			presetThingOf({ name: 'B', target: 'existing', status: 'different', overwrite: true }),
 			presetThingOf({ name: 'C', target: 'existing', status: 'different', overwrite: false }),
-			presetThingOf({ name: 'D', target: 'existing', status: 'same' }),
+			presetThingOf({ name: 'D', target: 'existing', status: 'same', overwrite: true }),
 			presetThingOf({ name: 'E', target: 'map' }),
 			presetThingOf({ name: 'F', target: 'skip' }),
 			presetThingOf({
@@ -131,6 +133,20 @@ describe('presets', () => {
 		expect(countsText(counts(presetPreviewOf([presetThingOf({ target: 'skip' })])))).toEqual([]);
 	});
 
+	it.each([
+		[{ kind: 'document_type', id: 'x', fields: true }, '/api/v1/document-types/x/export'],
+		[{ kind: 'tag', id: 'x' }, '/api/v1/tags/x/export'],
+		[{ kind: 'field', id: 'x' }, '/api/v1/fields/x/export'],
+		[{ kind: 'rule', id: 'x' }, '/api/v1/rules/x/export'],
+		[{ kind: 'webhook', id: 'x' }, '/api/v1/webhooks/x/export'],
+		[{ kind: 'lens', id: 'x' }, '/api/v1/lenses/x/export']
+	] as const)('exports %o from its own place', async (what, path) => {
+		const api = fakeApi({ [`GET ${path}`]: () => ({ yaml: 'preset' }) });
+		vi.stubGlobal('fetch', api);
+		expect(await exportPreset(what)).toBe('preset');
+		expect(calls(api)[0].split('?')[0]).toBe(`GET ${path}`);
+	});
+
 	it('says which things of the preview bring one along', () => {
 		const preview = presetPreviewOf([
 			presetThingOf({ name: 'Rechnung', needs: [{ kind: 'field', name: 'betrag' }] }),
@@ -138,6 +154,17 @@ describe('presets', () => {
 		]);
 		expect(namedBy(preview, { kind: 'field', name: 'Betrag' })).toEqual(['Rechnung']);
 		expect(namedBy(preview, { kind: 'document_type', name: 'Rechnung' })).toEqual([]);
+	});
+
+	it('offers to assign to only the spaces one may write to', () => {
+		const lookup = lookupOf({
+			spaces: [
+				{ id: 's1', name: 'Haus', role: 'edit' },
+				{ id: 's2', name: 'Verein', role: 'read' }
+			]
+		});
+		const found = optionsOf('space', { ...lookup, lenses: [] }, undefined);
+		expect(found.map((option) => option.value)).toEqual(['s1']);
 	});
 
 	it('offers to assign only ones of the same kind, as the pickers name them', () => {
