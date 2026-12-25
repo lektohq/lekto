@@ -276,8 +276,6 @@
 	const told = $derived(
 		filters.conditions === null || conditionsOfRef(filters.conditions) !== undefined
 	);
-	// A new editor of the conditions after "Auswahl leeren", which lets them go.
-	let conditionsRun = $state(0);
 	let conditionsBody = $state<ReturnType<typeof FilterConditions>>();
 	// The places of the chips in the dialog: most first as the counts stood when it opened, kept
 	// while it is open; a choice, which changes the counts, moves none of them (web/DESIGN.md,
@@ -537,11 +535,7 @@
 	count={counting ? (facets?.total ?? null) : null}
 	onclear={kindChosen
 		? () => {
-				if (kind === 'conditions') {
-					// A change still on its way to the filters must not set them again.
-					conditionsBody?.discard();
-					conditionsRun += 1;
-				}
+				if (kind === 'conditions') conditionsBody?.clear();
 				onchange(cleared(filters, kind));
 			}
 		: undefined}
@@ -591,9 +585,7 @@
 		/>
 		<p class="text-sm text-muted-foreground">{m.filter_status_hint()}</p>
 	{:else if through && told}
-		{#key conditionsRun}
-			<FilterConditions bind:this={conditionsBody} {filters} {lookup} {lenses} {onchange} />
-		{/key}
+		<FilterConditions bind:this={conditionsBody} {filters} {lookup} {lenses} {onchange} />
 	{:else}
 		<Loading />
 	{/if}

@@ -100,11 +100,13 @@
 		apply.flush();
 	});
 
-	/** Let go of what is still on its way to the filters: the seal that waits is dropped, and the
-	 * answer of one already asked is not taken. For the panel to call before it clears the
-	 * conditions, so that no change of the person's seals them again. */
-	export function discard() {
-		apply.cancel();
+	/** Lets every condition go; the answer of a seal already asked is not taken. For the panel to
+	 * call as it clears the conditions of the filters, which follow a moment later. */
+	export function clear() {
+		tree = newTree();
+		problem = null;
+		taken = null;
+		applied = JSON.stringify(null);
 		begin();
 	}
 
