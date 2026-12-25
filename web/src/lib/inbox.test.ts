@@ -4,12 +4,12 @@ import { getLocale, setLocale } from '#lib/paraglide/runtime.js';
 import { signIn } from '#lib/testing/session.ts';
 import { scope } from '#lib/scope.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
-import { events } from '#lib/events.svelte.ts';
+import { events, NODE_EVENTS } from '#lib/events.svelte.ts';
 import { summaryOf } from '#lib/testing/documents.ts';
 import { streamEvents } from '#lib/testing/events.ts';
 import { elapse, fakeTime } from '#lib/testing/time.ts';
 import { badgeLabel, badgeText, badgeTone, inbox } from './inbox.svelte.ts';
-import { calls, fakeApi } from '#lib/testing/api.ts';
+import { calls, fakeApi, held } from '#lib/testing/api.ts';
 
 const summary = summaryOf;
 
@@ -118,6 +118,46 @@ describe('inbox summary', () => {
 		]);
 		inbox.stop();
 		expect([inbox.summary, inbox.own, inbox.failure]).toEqual([null, null, null]);
+	});
+
+	it('drops the answer for the scope that was left, however late it comes', async () => {
+		const late = held();
+		api = fakeApi({
+			'GET /api/v1/inbox/summary': (_, url) =>
+				url.searchParams.has('all_users') ? late.route() : summary({ review: 1 })
+		});
+		vi.stubGlobal('fetch', api);
+		scope.set(true);
+		const first = inbox.refresh();
+		await vi.waitFor(() => expect(late.asked).toBe(1));
+		scope.set(false);
+		await inbox.refresh();
+		late.answer(summary({ review: 7 }));
+		await first;
+		expect([inbox.open, inbox.own]).toEqual([1, 1]);
+	});
+
+	it('takes nothing of an answer that comes after signing out', async () => {
+		const late = held();
+		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/inbox/summary': late.route }));
+		const first = inbox.refresh();
+		await vi.waitFor(() => expect(late.asked).toBe(1));
+		inbox.stop();
+		late.answer(summary({ review: 7 }));
+		await first;
+		expect([inbox.summary, inbox.own]).toEqual([null, null]);
+	});
+
+	it('is not fetched for what only says how far a document has come', async () => {
+		fakeTime();
+		const send = streamEvents();
+		onTestFinished(() => events.stop());
+		inbox.start();
+		await elapse(0);
+		const before = calls(api).length;
+		for (const type of NODE_EVENTS) send(type, { document_id: 'd1' });
+		await elapse(10_000);
+		expect(calls(api)).toHaveLength(before);
 	});
 
 	it('keeps the last summary while the server cannot be reached', async () => {
