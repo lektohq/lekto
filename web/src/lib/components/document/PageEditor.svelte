@@ -58,6 +58,7 @@
 		turn,
 		unchanged,
 		type Stack,
+		type Versions,
 		TURNED,
 		pageRange,
 		summaryOf
@@ -111,8 +112,8 @@
 	/** The document the part that replaces makes the next version of, in a merge. */
 	let target = $state('');
 	let grid = $state<HTMLElement | null>(null);
-	/** How many versions each document on the stack has, once known (the number of the next). */
-	let versions = $state<Record<string, number>>({});
+	/** The versions each document on the stack has, once known (for the number of the next). */
+	let versions = $state<Record<string, Versions>>({});
 	/** The file of each document its pages on the stack are of: the API refuses to take them from
 	 * another it has by now. */
 	let originals: Record<string, string> = {};
@@ -185,7 +186,9 @@
 		void api
 			.GET('/api/v1/documents/{id}/files', { params: { path: { id } } })
 			.then(({ data }) => {
-				if (data) versions = { ...versions, [id]: data.versions.length };
+				if (!data) return;
+				const last = Math.max(1, ...data.versions.map((version) => version.number));
+				versions = { ...versions, [id]: { count: data.versions.length, last } };
 			})
 			.catch(() => {});
 	}

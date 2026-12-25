@@ -154,7 +154,7 @@ describe('summaryOf', () => {
 		const { becomes, gone } = summaryOf([bill], {
 			target: 'd1',
 			replacing: 0,
-			versions: { d1: 2 }
+			versions: { d1: { count: 2, last: 2 } }
 		});
 		expect(becomes(0)).toBe(m.page_edit_version_of({ version: '3', title: 'Rechnung' }));
 		expect(becomes(1)).toBe(m.page_edit_new());
@@ -167,15 +167,24 @@ describe('summaryOf', () => {
 	});
 
 	it('deletes the document no part replaces', () => {
-		const { gone } = summaryOf([bill], { target: 'd1', replacing: null, versions: { d1: 1 } });
+		const { gone } = summaryOf([bill], { target: 'd1', replacing: null, versions: {} });
 		expect(gone).toEqual({ titles: ['Rechnung'], line: m.page_edit_gone_lost() });
+	});
+
+	it('numbers the new version after the last one, also where numbers below it are free', () => {
+		const versions = { d1: { count: 2, last: 3 }, d2: { count: 1, last: 5 } };
+		const next = (documents: (typeof bill)[]) =>
+			summaryOf(documents, { target: 'd1', replacing: 0, versions }).becomes(0);
+		expect(next([bill])).toBe(m.page_edit_version_of({ version: '4', title: 'Rechnung' }));
+		// In a merge the other's one version comes between.
+		expect(next([bill, policy])).toBe(m.page_edit_version_of({ version: '5', title: 'Rechnung' }));
 	});
 
 	it('counts the versions of every merged document and deletes those that are not the goal', () => {
 		const { becomes, gone } = summaryOf([bill, policy], {
 			target: 'd2',
 			replacing: 0,
-			versions: { d1: 2, d2: 3 }
+			versions: { d1: { count: 2, last: 2 }, d2: { count: 3, last: 3 } }
 		});
 		expect(becomes(0)).toBe(m.page_edit_version_of({ version: '6', title: 'Police' }));
 		expect(gone).toEqual({ titles: ['Rechnung'], line: m.merge_moved({ target: 'Police' }) });

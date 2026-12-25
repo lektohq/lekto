@@ -276,6 +276,27 @@ describe('PageEditor', () => {
 		expect(JSON.parse(String(sent?.get('originals')))).toEqual({ 'doc-1': DOCUMENT.sha256 });
 	});
 
+	it('gives the number after the last version, whatever is free below it', async () => {
+		const user = userEvent.setup();
+		fetchMock = fakeApi({
+			'GET /api/v1/documents/doc-1/files': () =>
+				filesOf({ versions: [versionOf(1, { current: false }), versionOf(3)] })
+		});
+		vi.stubGlobal('fetch', fetchMock);
+		open();
+		await user.click(page(1));
+		await user.click(page(2));
+		await user.click(screen.getByRole('button', { name: m.page_edit_remove() }));
+		await user.click(screen.getByRole('button', { name: m.page_edit_next() }));
+		await user.click(screen.getByRole('button', { name: m.page_edit_apply() }));
+		expect(rows()).toEqual([
+			[
+				`${m.page_edit_part({ number: '1' })} · ${m.page_edit_part_page({ page: '1' })}`,
+				`${m.page_edit_version_of({ version: '4', title: '2022/11' })} ${m.page_edit_kept_decisions()}`
+			]
+		]);
+	});
+
 	it('asks before Escape loses the work on the pages, while there is something to undo', async () => {
 		const user = userEvent.setup();
 		open();

@@ -201,17 +201,24 @@ export function partRanges(stack: Stack): [number, number][] {
 	});
 }
 
+/** The versions of a document: how many it has and the highest number among them, which a
+ * document restored after a merge has left gaps below. */
+export interface Versions {
+	count: number;
+	last: number;
+}
+
 /** What applying the parts makes of the documents whose pages are on the stack (the edited one
  * first; more than one is a merge): `replacing`, the part that becomes the next version of the
- * document `target` (in a merge; else of the edited one), `versions`, how many versions each
- * has, once known. */
+ * document `target` (in a merge; else of the edited one), `versions`, those each has, once
+ * known. */
 export function summaryOf(
 	documents: readonly { id: string; title: string }[],
 	{
 		target,
 		replacing,
 		versions
-	}: { target: string; replacing: number | null; versions: Readonly<Record<string, number>> }
+	}: { target: string; replacing: number | null; versions: Readonly<Record<string, Versions>> }
 ): {
 	/** What the part at `index` becomes. */
 	becomes: (index: number) => string;
@@ -220,9 +227,10 @@ export function summaryOf(
 } {
 	const merging = documents.length > 1;
 	const goal = (merging && documents.find((item) => item.id === target)) || documents[0];
-	// In a merge every document's versions become the goal's first, so the next follows all.
+	// In a merge the versions of the others follow the goal's last one, the new one follows them.
+	const others = documents.filter((item) => item.id !== goal.id);
 	const version = documents.every((item) => item.id in versions)
-		? documents.reduce((sum, item) => sum + versions[item.id], 0) + 1
+		? others.reduce((sum, item) => sum + versions[item.id].count, versions[goal.id].last) + 1
 		: null;
 	const becomes = (index: number) => {
 		if (replacing !== index) return m.page_edit_new();
@@ -231,7 +239,6 @@ export function summaryOf(
 			: m.page_edit_version_of({ version: String(version), title: goal.title });
 	};
 	if (merging) {
-		const others = documents.filter((item) => item.id !== goal.id);
 		return {
 			becomes,
 			gone: {
