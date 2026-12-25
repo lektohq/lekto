@@ -46,8 +46,13 @@
 	// with its document as far as the viewer may read it.
 	const id = $derived(page.params.id ?? '');
 	let renewing = $state(false);
-	// The new secret to show once, with the webhook it is for: the page may show another by then.
-	let secret = $state<{ webhook: string; value: string | null } | null>(null);
+	// The new secret to show once, with the webhook it is for: the page may show another by then;
+	// `oldUntil`: until when the old one still signs beside it.
+	let secret = $state<{
+		webhook: string;
+		value: string | null;
+		oldUntil: string | null;
+	} | null>(null);
 	let busy = $state(false);
 	let switching = $state(false);
 
@@ -98,6 +103,18 @@
 		back: PAGES.webhooks
 	});
 	const webhook = $derived(hook.channel);
+	/** `moment` while it is still to come. */
+	const ahead = (moment: string | null | undefined, now: number) =>
+		moment && Date.parse(moment) > now ? moment : null;
+	// Until when the webhook's old secret signs beside the new one; null once that ended, also
+	// while the page stays open.
+	let now = $state(Date.now());
+	const oldSecretUntil = $derived(ahead(webhook?.previous_secret_valid_until, now));
+	$effect(() => {
+		if (!oldSecretUntil) return;
+		const end = setTimeout(() => (now = Date.now()), Date.parse(oldSecretUntil) - Date.now());
+		return () => clearTimeout(end);
+	});
 	const deliveries = hook.log.pager;
 	const summary = $derived(hook.summary);
 
@@ -136,7 +153,11 @@
 		const renewed = await unwrap(
 			api.POST('/api/v1/webhooks/{id}/secret', { params: { path: { id: asked } } })
 		);
-		secret = { webhook: name, value: renewed.secret };
+		secret = {
+			webhook: name,
+			value: renewed.secret,
+			oldUntil: ahead(renewed.previous_secret_valid_until, Date.now())
+		};
 		await hook.load(asked);
 	}
 
@@ -203,6 +224,11 @@
 					</span>
 				{/if}
 				<span class="font-mono text-sm break-all text-muted-foreground">{webhook.url}</span>
+				{#if oldSecretUntil}
+					<span class="text-sm text-muted-foreground">
+						{m.webhook_old_secret_until({ time: formatMoment(oldSecretUntil) })}
+					</span>
+				{/if}
 				{#if switchedOffFailing(webhook)}
 					<span class="text-sm text-destructive">
 						{m.webhook_failing({ count: formatNumber(webhook.failed_streak) })}
@@ -345,4 +371,12 @@
 	title={m.webhook_secret_title({ name: secret?.webhook ?? '' })}
 	description={m.webhook_secret_hint()}
 	onclose={() => (secret = null)}
-/>
+>
+	{#snippet extra()}
+		{#if secret?.oldUntil}
+			<p class="text-sm text-muted-foreground">
+				{m.webhook_old_secret_until({ time: formatMoment(secret.oldUntil) })}
+			</p>
+		{/if}
+	{/snippet}
+</SecretDialog>

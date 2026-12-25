@@ -1427,7 +1427,8 @@ above the footer, on the phone under the bar on top.
   lose (a code) is `guarded={false}`.
 - **A secret shown once** (`SecretDialog`) is guarded the same way until it was copied, in words of
   its own: "Hast Du es gesichert?" with "Ist gesichert", the button that also closes the dialog
-  unasked.
+  unasked. Beside a webhook's renewed secret, and on the webhook's page, stands until when the old
+  one still holds, as long as it does.
 - **A change is the person's own:** what they changed since the form started. What a form
   starts with (the model's suggestions in the inbox) is no change, even where it differs from
   the stored document.

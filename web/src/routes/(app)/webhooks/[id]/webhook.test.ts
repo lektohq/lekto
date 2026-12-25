@@ -13,6 +13,8 @@ import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, held } from '#lib/testing/api.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { choose } from '#lib/testing/select.ts';
+import { elapse, fakeTime, fixedDate } from '#lib/testing/time.ts';
+import { formatMoment } from '#lib/i18n.ts';
 import Page from './+page.svelte';
 import { webhookOf } from '#lib/testing/system.ts';
 
@@ -229,6 +231,66 @@ describe('the page of a webhook', () => {
 			name: m.webhook_secret_title({ name: 'Test' })
 		});
 		expect(within(shown).getByTestId('secret').textContent).toBe('whsec_beispiel');
+	});
+
+	it('says until when the old secret holds, beside the new one and on the page', async () => {
+		fixedDate('2026-12-24T10:00:00Z');
+		const until = '2026-12-25T10:00:00Z';
+		let shown = webhook;
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/webhooks/hook': () => shown,
+				'GET /api/v1/webhooks/hook/deliveries/summary': () => summary,
+				'GET /api/v1/webhooks/hook/deliveries': () => page([], 0),
+				'POST /api/v1/webhooks/hook/secret': () => {
+					shown = webhookOf({ previous_secret_valid_until: until });
+					return { ...shown, secret: 'whsec_beispiel' };
+				}
+			})
+		);
+		const user = userEvent.setup();
+		render(Page);
+		await user.click(
+			await screen.findByRole('button', { name: m.webhook_renew({ name: 'Test' }) })
+		);
+		const line = m.webhook_old_secret_until({ time: formatMoment(until) });
+		expect(screen.queryByText(line)).toBeNull();
+		const ask = await screen.findByRole('alertdialog');
+		await user.click(within(ask).getByRole('button', { name: m.webhook_renew_do() }));
+		const secret = await screen.findByRole('dialog', {
+			name: m.webhook_secret_title({ name: 'Test' })
+		});
+		expect(within(secret).getByText(line)).toBeTruthy();
+		await user.click(within(secret).getByRole('button', { name: m.secret_done() }));
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		expect(screen.getByText(line)).toBeTruthy();
+	});
+
+	it('says nothing of an old secret once it ended, also while the page stays open', async () => {
+		fakeTime();
+		vi.setSystemTime('2026-12-24T10:00:00Z');
+		const until = '2026-12-24T10:05:00Z';
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/webhooks/hook': () => webhookOf({ previous_secret_valid_until: until }),
+				'GET /api/v1/webhooks/hook/deliveries/summary': () => summary,
+				'GET /api/v1/webhooks/hook/deliveries': () => page([], 0)
+			})
+		);
+		const line = m.webhook_old_secret_until({ time: formatMoment(until) });
+		const { unmount } = render(Page);
+		await vi.waitFor(() => expect(screen.getByText(line)).toBeTruthy());
+		await elapse(4 * 60_000);
+		expect(screen.getByText(line)).toBeTruthy();
+		await elapse(60_000);
+		expect(screen.queryByText(line)).toBeNull();
+		unmount();
+		// The API names the moment also after it.
+		render(Page);
+		await vi.waitFor(() => expect(screen.getByText(webhook.url)).toBeTruthy());
+		expect(screen.queryByText(line)).toBeNull();
 	});
 
 	it('says so when the choice leaves no delivery', async () => {
