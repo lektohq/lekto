@@ -1358,11 +1358,9 @@ describe('the design system (web/DESIGN.md)', () => {
 	});
 
 	it('writes a list through formatList', () => {
-		// "Formats": one way each. A list of names is "A, B und C" in the user's language.
-		const own = /new Intl\.ListFormat\(/;
-		expect(offenders((source) => line(source, own), { except: ['/src/lib/i18n.ts'] })).toEqual([]);
-		// The texts of the filing name people, those of the filters values and groups: no list of
-		// them joined by hand.
+		// "Formats": one way each. A list of names is "A, B und C" in the user's language. The texts
+		// of the filing name people, those of the filters values and groups: no list of them joined
+		// by hand.
 		const listing =
 			/\/(?:filing|filters|filter-[\w-]+|suggestions|period-label)\.ts$|\/(?:Filter\w+|ActiveFilters|ChosenFilterChip|PeriodFacet)\.svelte$/;
 		const named = Object.entries(product).filter(([path]) => listing.test(path));
@@ -2596,9 +2594,47 @@ describe('the design system (web/DESIGN.md)', () => {
 
 	it('formats in the language of the UI through lib/i18n.ts, never by a locale of its own', () => {
 		// DESIGN.md, "Formats": dates, numbers and lists follow the UI language.
-		const own =
-			/resolvedOptions\(\)\.timeZone|documentElement\.lang\b(?!\s*=)|toLocaleDateString\(/;
-		expect(offenders((source) => line(source, own), { except: ['/src/lib/i18n.ts'] })).toEqual([]);
+		const locale = /resolvedOptions\(\)\.timeZone|documentElement\.lang\b(?!\s*=)/;
+		expect(offenders((source) => line(source, locale), { except: ['/src/lib/i18n.ts'] })).toEqual(
+			[]
+		);
+		// A type of `Intl` formats nothing.
+		const formats = (source: string, path: string): string | null =>
+			nodesOf(
+				treeOf(path.endsWith('.ts') ? asComponent(source) : source),
+				({ type, name }) =>
+					type === 'Identifier' && /^(?:Intl|toLocale\w*String)$/.test(name ?? ''),
+				['TSQualifiedName']
+			)[0]?.name ?? null;
+		for (const own of [
+			'now.toLocaleString()',
+			'now?.toLocaleTimeString([], options)',
+			"new Intl.DateTimeFormat('de').format(now)",
+			'Intl.NumberFormat().format(3)',
+			'(({ NumberFormat }) => NumberFormat().format(3))(Intl)'
+		]) {
+			expect(formats(`const text = ${own};`, 'own.ts'), own).not.toBeNull();
+			expect(formats(`<p>{${own}}</p>`, 'Own.svelte'), own).not.toBeNull();
+		}
+		for (const other of [
+			'let type: Intl.ListFormatType;',
+			'// Intl.NumberFormat, toLocaleString()',
+			'const lower = name.toLocaleLowerCase();'
+		]) {
+			expect(formats(other, 'other.ts'), other).toBeNull();
+		}
+		expect(
+			offenders(formats, {
+				except: [
+					'/src/lib/i18n.ts',
+					'/src/lib/dates.ts',
+					// Sorts by the alphabet of the UI language (`listLocale`).
+					'/src/lib/identifiers.ts',
+					// Asks whether the browser knows the server's time zone.
+					'/src/lib/server-day.svelte.ts'
+				]
+			})
+		).toEqual([]);
 	});
 
 	it('takes today from the server’s day, never from the browser’s clock', () => {

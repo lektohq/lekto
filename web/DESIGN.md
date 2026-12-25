@@ -2631,7 +2631,9 @@ within a sentence ("A, B und C"; never an `Intl.ListFormat` of one's own; a shor
 on its own, a cell, a line of values, a tooltip, takes `join(', ')`), `browserZone`, `quoted` for a
 quoted name („…“, “…”). A number a message counts with (`count`, `total`, `done`, `pages`, …) is
 written `formatNumber(…)` where the message is called ("12.345 Mails"), never raw or as `String(…)`;
-no component reads a locale or a time zone of its own, and no quotation mark stands in code.
+no component reads a locale or a time zone of its own, nothing beside `lib/i18n.ts` and
+`lib/dates.ts` formats with `Intl` or `toLocale…String` (`design-system.test.ts`), and no quotation
+mark stands in code.
 
 A text with a number right before what it counts has its singular beside it, `<key>_one` ("1
 Dokument", never "1 Dokumente"); a text counts one thing, two of them are two texts. A reason of the
