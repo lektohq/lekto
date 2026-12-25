@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
@@ -6,7 +6,7 @@ import { signIn } from '#lib/testing/session.ts';
 import type { ProfileData } from '#lib/profile.ts';
 import { session } from '#lib/session.svelte.ts';
 import ProfileForm from './ProfileForm.svelte';
-import { fakeApi, masterData } from '#lib/testing/api.ts';
+import { fakeApi, held, masterData, problem } from '#lib/testing/api.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 
@@ -135,6 +135,54 @@ describe('ProfileForm', () => {
 		expect(body.declined_numbers).toEqual([
 			{ contact_id: 'insurer', kind: 'customer_number', value: 'K3003' }
 		]);
+	});
+
+	it('keeps what is typed while it saves, and takes over the rest', async () => {
+		const slow = held();
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				...masterData({ contacts }),
+				'PATCH /api/v1/auth/me/profile': slow.route
+			})
+		);
+		const ondirty = vi.fn();
+		const onsaved = vi.fn();
+		render(ProfileForm, { data, part: 'person', ondirty, onsaved });
+		const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
+		const name = field(m.profile_display_name());
+		const mail = field(m.profile_email());
+		await fireEvent.input(name, { target: { value: 'Erika Muster ' } });
+		expect(ondirty).toHaveBeenLastCalledWith(true);
+		await userEvent.click(screen.getByRole('button', { name: m.save() }));
+		// What is on its way is nothing unsaved, what is typed now is.
+		expect(ondirty).toHaveBeenLastCalledWith(false);
+		await fireEvent.input(mail, { target: { value: 'jane@mail.example' } });
+		expect(ondirty).toHaveBeenLastCalledWith(true);
+		// The API trims what it stores.
+		slow.answer({ ...stored, display_name: 'Erika Muster' });
+		await waitFor(() => expect(onsaved).toHaveBeenCalledOnce());
+		expect(name.value).toBe('Erika Muster');
+		expect(mail.value).toBe('jane@mail.example');
+		expect(ondirty).toHaveBeenLastCalledWith(true);
+	});
+
+	it('keeps everything as unsaved when saving fails', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				...masterData({ contacts }),
+				'PATCH /api/v1/auth/me/profile': () => problem(503)
+			})
+		);
+		const ondirty = vi.fn();
+		render(ProfileForm, { data, part: 'person', ondirty });
+		const name = screen.getByLabelText(m.profile_display_name()) as HTMLInputElement;
+		await fireEvent.input(name, { target: { value: 'Jane Doe' } });
+		await userEvent.click(screen.getByRole('button', { name: m.save() }));
+		expect(await screen.findByRole('alert')).toBeTruthy();
+		expect(name.value).toBe('Jane Doe');
+		expect(ondirty).toHaveBeenLastCalledWith(true);
 	});
 
 	it('edits another user’s profile for an admin', async () => {
