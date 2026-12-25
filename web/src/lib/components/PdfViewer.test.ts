@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { BASE } from '#lib/base.ts';
@@ -13,10 +13,11 @@ import {
 	held,
 	inTurn,
 	offline,
-	pdfWorker
+	pdfWorker,
+	problem
 } from '#lib/testing/api.ts';
 import { updated } from '#lib/testing/app-state.ts';
-import { settled } from '#lib/testing/time.ts';
+import { elapse, fakeTime, settled } from '#lib/testing/time.ts';
 
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
@@ -132,6 +133,24 @@ describe('PdfViewer', () => {
 		expect(await screen.findByText(m.pdf_missing())).toBeTruthy();
 	});
 
+	it('takes the original where no archived file is, and none where the server fails', async () => {
+		const both = [...SOURCES, '/api/v1/documents/d1/original'];
+		const original = { 'GET /api/v1/documents/d1/original': bytes };
+		pdfjs.getDocument.mockReturnValue(task());
+		const onsource = vi.fn();
+		serve(() => problem(404), original);
+		const shown = render(PdfViewer, { sources: both, label: 'PDF', onsource });
+		await vi.waitFor(() => expect(pdfjs.getDocument).toHaveBeenCalledOnce());
+		expect(onsource.mock.calls).toEqual([['/api/v1/documents/d1/original']]);
+		shown.unmount();
+
+		const api = serve(() => problem(503, { detail: 'boom' }), original);
+		render(PdfViewer, { sources: both, label: 'PDF', onsource });
+		expect(await screen.findByText('boom')).toBeTruthy();
+		expect(calls(api)).not.toContain('GET /api/v1/documents/d1/original');
+		expect(onsource).toHaveBeenCalledOnce();
+	});
+
 	it('hands pdf.js its worker only once it is there: pdf.js would not ask for it again', async () => {
 		serve(bytes, { 'GET /worker.js': inTurn(offline, () => new Response('')) });
 		pdfjs.getDocument.mockReturnValue(task());
@@ -154,18 +173,18 @@ describe('PdfViewer', () => {
 describe('the pages of a file', () => {
 	/** How wide a page stands in the window, which jsdom does not lay out. */
 	let width: number;
-	/** Says of a page whether it is near the view, as the observer of the viewer does. */
-	let move: (number: number, near: boolean) => void;
+	/** What the viewer hears of its pages, once it watches them. */
+	let seen: ((entries: { target: Element; isIntersecting: boolean }[]) => void) | null;
 
 	beforeEach(() => {
 		width = 800;
+		seen = null;
 		vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(() => width);
 		vi.stubGlobal(
 			'IntersectionObserver',
 			class {
-				constructor(seen: (entries: { target: Element; isIntersecting: boolean }[]) => void) {
-					move = (number, near) =>
-						seen([{ target: screen.getAllByRole('img')[number - 1], isIntersecting: near }]);
+				constructor(heard: NonNullable<typeof seen>) {
+					seen = heard;
 				}
 				observe() {}
 				unobserve() {}
@@ -180,20 +199,32 @@ describe('the pages of a file', () => {
 		serve(bytes);
 	});
 
-	/** A page as pdf.js hands it out: its size in points, and its drawings, each answered by the
-	 * test. */
+	/** Says of a page whether it is near the view, as the browser does once the viewer watches. */
+	async function move(number: number, near: boolean) {
+		if (!seen) await vi.waitFor(() => expect(seen).toBeTruthy());
+		seen!([{ target: screen.getAllByRole('img')[number - 1], isIntersecting: near }]);
+	}
+
+	/** A page as pdf.js hands it out: its size in points, and its drawings with their pixels, each
+	 * answered by the test. */
 	function paper(width: number, height: number) {
-		const drawings: { done: () => void; fail: (error: Error) => void; cancel: Mock }[] = [];
+		const drawings: {
+			pixels: [number, number];
+			done: () => void;
+			fail: (error: Error) => void;
+			cancel: Mock;
+		}[] = [];
 		return {
 			drawings,
 			getViewport: ({ scale }: { scale: number }) => ({
 				width: width * scale,
 				height: height * scale
 			}),
-			render: () => {
+			render: ({ canvas }: { canvas: HTMLCanvasElement }) => {
 				const { promise, resolve, reject } = Promise.withResolvers<void>();
 				const cancel = vi.fn(() => reject(new Error('Rendering cancelled')));
-				drawings.push({ done: resolve, fail: reject, cancel });
+				const pixels: [number, number] = [canvas.width, canvas.height];
+				drawings.push({ pixels, done: resolve, fail: reject, cancel });
 				return { promise, cancel };
 			}
 		};
@@ -253,14 +284,13 @@ describe('the pages of a file', () => {
 		const second = paper(600, 800);
 		show(paper(600, 800), second);
 		await screen.findAllByRole('img');
-		await waitFor(() => expect(move).toBeTruthy());
-		move(2, true);
+		await move(2, true);
 		await waitFor(() => expect(second.drawings).toHaveLength(1));
 		second.drawings[0].fail(new Error('Unknown font.'));
 		expect(await screen.findByText(missing('2', '2'))).toBeTruthy();
 		expect(names()).toEqual([whole('1', '2'), missing('2', '2')]);
-		move(2, false);
-		move(2, true);
+		await move(2, false);
+		await move(2, true);
 		await waitFor(() => expect(second.drawings).toHaveLength(2));
 		second.drawings[1].done();
 		await waitFor(() => expect(names()).toEqual([whole('1', '2'), whole('2', '2')]));
@@ -270,8 +300,7 @@ describe('the pages of a file', () => {
 		const page = paper(600, 800);
 		show(page);
 		await screen.findAllByRole('img');
-		await waitFor(() => expect(move).toBeTruthy());
-		move(1, true);
+		await move(1, true);
 		await waitFor(() => expect(page.drawings).toHaveLength(1));
 		await zoomed(1000);
 		await waitFor(() => expect(page.drawings).toHaveLength(2));
@@ -284,5 +313,85 @@ describe('the pages of a file', () => {
 		page.drawings[2].fail(new Error('Out of memory.'));
 		await settled();
 		expect(names()).toEqual([whole('1', '1')]);
+	});
+
+	/** The canvases of the pages, by their pixels. */
+	const canvases = () =>
+		[...document.querySelectorAll('canvas')].map(({ width, height }) => [width, height]);
+
+	it('are drawn again only for another width or another density of the screen', async () => {
+		const page = paper(600, 800);
+		show(page);
+		await screen.findAllByRole('img');
+		await move(1, true);
+		await waitFor(() => expect(page.drawings).toHaveLength(1));
+		page.drawings[0].done();
+		await waitFor(() => expect(canvases()).toEqual([[800, 1066]]));
+		await move(1, false);
+		await move(1, true);
+		await settled();
+		expect(page.drawings).toHaveLength(1);
+
+		vi.stubGlobal('devicePixelRatio', 2);
+		await move(1, false);
+		await move(1, true);
+		await waitFor(() => expect(page.drawings).toHaveLength(2));
+		expect(page.drawings[1].pixels).toEqual([1600, 2133]);
+	});
+
+	it('get at most sixteen million pixels, a longer one coarser in its own shape', async () => {
+		// A receipt forty times as long as it is wide: 800 pixels across would be 25.6 million.
+		const receipt = paper(100, 4000);
+		show(receipt);
+		await screen.findAllByRole('img');
+		await move(1, true);
+		await waitFor(() => expect(receipt.drawings).toHaveLength(1));
+		const [across, down] = receipt.drawings[0].pixels;
+		expect(across * down).toBeLessThanOrEqual(16_000_000);
+		expect(across * down).toBeGreaterThan(15_900_000);
+		expect(down / across).toBeCloseTo(40, 0);
+	});
+
+	it('give their pixels back once ten others were looked at, and are drawn anew on return', async () => {
+		const pages = Array.from({ length: 11 }, () => paper(600, 800));
+		show(...pages);
+		await screen.findAllByRole('img');
+		for (const [index, page] of pages.entries()) {
+			await move(index + 1, true);
+			await waitFor(() => expect(page.drawings).toHaveLength(1));
+			page.drawings[0].done();
+			await waitFor(() => expect(canvases()[index]).toEqual([800, 1066]));
+			await move(index + 1, false);
+		}
+		expect(canvases()).toEqual([[0, 0], ...Array.from({ length: 10 }, () => [800, 1066])]);
+		await move(1, true);
+		await waitFor(() => expect(pages[0].drawings).toHaveLength(2));
+	});
+
+	it('wait with their drawing until the zoom rests', async () => {
+		fakeTime();
+		const second = paper(600, 800);
+		show(paper(600, 800), second);
+		await vi.waitFor(() => expect(names()).toHaveLength(2));
+		await move(1, true); // it watches from here on
+		const zoomIn = () => fireEvent.keyDown(screen.getByRole('document'), { key: '+' });
+		await zoomIn();
+		await move(2, true);
+		await elapse(100);
+		await zoomIn();
+		await elapse(100);
+		expect(second.drawings).toEqual([]);
+		await elapse(100);
+		expect(second.drawings).toHaveLength(1);
+	});
+
+	it('are drawn no further once the viewer closed', async () => {
+		const page = paper(600, 800);
+		const { unmount } = show(page);
+		await screen.findAllByRole('img');
+		await move(1, true);
+		await waitFor(() => expect(page.drawings).toHaveLength(1));
+		unmount();
+		expect(page.drawings[0].cancel).toHaveBeenCalledOnce();
 	});
 });
