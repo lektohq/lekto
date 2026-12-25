@@ -703,7 +703,8 @@ still decided in its dialog, opened from its title: the actions stay out of the 
 identifiers are a `ui/table` on a desktop; on a phone they are rows built as the rows of the master
 data (`MasterRow`): the value as the title with the badge of its source, below it kind · contact,
 the number of documents bare and a chevron at the end. The whole row opens the identifier or, while
-some are chosen, chooses it.
+some are chosen, chooses it. Another source, another kind or other words let go of what is chosen, so
+that no action reaches what the list shows no more; another page keeps it.
 
 The documents list chooses in a **selection mode**: outside it the cards and
 rows carry no box and no bar shows. A button with `ListChecks` (`outline`, "Auswählen",

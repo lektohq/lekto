@@ -62,6 +62,7 @@
 	// shows those alone, and "Empfohlene übernehmen" confirms every one recommended to confirm,
 	// over all pages, after asking. Rejecting is never done at once.
 	let { query = '' }: { query?: string } = $props();
+	const words = $derived(query.trim());
 
 	type Source = '' | OpenIdentifier['source'];
 	const SIZE = 50;
@@ -74,6 +75,7 @@
 	let kind = $state('');
 	let counts = $state<OpenPage['counts']>({ learned: 0, suggested: 0 });
 	let kinds = $state<OpenPage['kinds']>({});
+	// Chosen across the pages of one list; another source, kind or words let go of them.
 	let chosen = $state<Record<string, OpenIdentifier>>({});
 	let busy = $state(false);
 	// The open dialog lives in the history entry (`page.state.identifier`): the back button
@@ -112,7 +114,6 @@
 			}
 		};
 		// Words go in the body, never in an address (web/DESIGN.md).
-		const words = query.trim();
 		const found = await learnOpenRefs(
 			unwrap(
 				words
@@ -137,7 +138,8 @@
 	// Again for other words, a moment after the last key.
 	const again = coalesced(() => void list.reload(), TYPING_PAUSE_MS);
 	$effect(() => {
-		void query;
+		void words;
+		chosen = {};
 		again();
 		// The first time at once; the list is no dependency of the effect.
 		untrack(() => {
@@ -157,6 +159,7 @@
 	function show(next: string) {
 		onlyRecommended = next === 'recommended';
 		source = onlyRecommended ? '' : (next as Source);
+		chosen = {};
 		void list.reload();
 	}
 
@@ -186,6 +189,7 @@
 
 	function narrow(next: string) {
 		kind = next;
+		chosen = {};
 		void list.reload();
 	}
 
@@ -358,7 +362,7 @@
 		loading={!list.loaded}
 		empty={!list.empty
 			? null
-			: openTotal(counts) === 0 && !query.trim()
+			: openTotal(counts) === 0 && !words
 				? m.open_none()
 				: m.open_none_found()}
 		onretry={() => list.retry()}

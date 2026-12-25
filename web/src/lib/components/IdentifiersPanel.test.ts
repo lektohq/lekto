@@ -10,6 +10,7 @@ import { session } from '#lib/session.svelte.ts';
 import { fakeBack, goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import IdentifiersPanel from './IdentifiersPanel.svelte';
 import { type Routes, fakeApi, holdReads, problem, held } from '#lib/testing/api.ts';
+import { choose } from '#lib/testing/select.ts';
 import { settled } from '#lib/testing/time.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/app-navigation.ts'));
@@ -316,6 +317,67 @@ describe('IdentifiersPanel', () => {
 		await vi.waitFor(() =>
 			expect(decisions).toEqual([{ kind: 'customer_number', value: '12345678', action: 'reject' }])
 		);
+	});
+
+	/** The selection bar while `count` are chosen, or null. */
+	const chosenBar = (count: string) =>
+		screen.queryByRole('region', { name: m.selection_selected({ count }) });
+
+	it('decides only what the list still shows once it is narrowed otherwise', async () => {
+		const user = userEvent.setup();
+		render(IdentifiersPanel);
+		await rows();
+		await user.click(screen.getByRole('checkbox', { name: m.open_select({ value: '12345678' }) }));
+		await user.click(screen.getByRole('button', { name: new RegExp(`^${m.open_suggestions()}`) }));
+		await user.click(
+			await screen.findByRole('checkbox', { name: m.open_select({ value: SUGGESTION.written }) })
+		);
+		await user.click(screen.getByRole('button', { name: m.open_reject() }));
+		await vi.waitFor(() =>
+			expect(decisions).toEqual([{ kind: 'iban', value: SUGGESTION.value, action: 'reject' }])
+		);
+	});
+
+	it('lets go of the chosen ones for another source, another kind or other words', async () => {
+		const user = userEvent.setup();
+		const { rerender } = render(IdentifiersPanel, { query: 'nord' });
+		const chooseOne = async () => {
+			await rows();
+			await user.click(
+				screen.getByRole('checkbox', { name: m.open_select({ value: '12345678' }) })
+			);
+			expect(chosenBar('1')).toBeTruthy();
+		};
+		await chooseOne();
+		await user.click(screen.getByRole('button', { name: new RegExp(`^${m.open_learned()}`) }));
+		expect(chosenBar('1')).toBeNull();
+		await chooseOne();
+		await choose(user, screen.getByLabelText(m.open_kind()), 'customer_number');
+		expect(chosenBar('1')).toBeNull();
+		await chooseOne();
+		await rerender({ query: 'nord ' }); // the same words
+		expect(chosenBar('1')).toBeTruthy();
+		await rerender({ query: 'nord 5678' });
+		expect(chosenBar('1')).toBeNull();
+	});
+
+	it('keeps the chosen ones of a page while another is shown', async () => {
+		serve({
+			'GET /api/v1/identifiers/open': (request, url) => ({
+				...openPage(request, url),
+				items: url.searchParams.get('offset') === '0' ? [CUSTOMER] : [DOMAIN],
+				total: 51
+			})
+		});
+		const user = userEvent.setup();
+		render(IdentifiersPanel);
+		await rows();
+		await user.click(screen.getByRole('checkbox', { name: m.open_select({ value: '12345678' }) }));
+		await user.click(screen.getByRole('button', { name: m.pagination_page({ page: '2' }) }));
+		await user.click(
+			await screen.findByRole('checkbox', { name: m.open_select({ value: DOMAIN.value }) })
+		);
+		expect(chosenBar('2')).toBeTruthy();
 	});
 
 	it('opens one with where it stands and takes it over', async () => {
