@@ -58,9 +58,4 @@ export class DrawnPages<T> {
 		for (const [other] of gone) this.#drawn.delete(other);
 		return gone;
 	}
-
-	/** The page is no longer drawn (its drawing was cancelled, or it went with the viewer). */
-	drop(number: number): void {
-		this.#drawn.delete(number);
-	}
 }
