@@ -12,6 +12,7 @@ import importlib
 from pathlib import Path
 
 import lekto
+from tests.source_files import python_files
 
 WAYS = {
     "the event stream, document.updated": (
@@ -110,7 +111,7 @@ def _places() -> set[tuple[str, str]]:
     values (and so says for whom), by module and name."""
     root = Path(lekto.__file__).parent
     places: set[tuple[str, str]] = set()
-    for path in sorted(root.rglob("*.py")):
+    for path in python_files(root, at_least=400):
         module = ".".join(("lekto", *path.relative_to(root).with_suffix("").parts))
         found: set[str] = set()
         _deciding(ast.parse(path.read_text(encoding="utf-8")), None, found)

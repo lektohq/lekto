@@ -268,7 +268,7 @@ TAG_FIELDS: dict[ConditionField, TagScope] = {
     ConditionField.TOPIC: TagScope.TOPIC,
 }
 """The conditions on tags (a topic is one), and the scope of the tags each names."""
-_ID_FIELDS = frozenset(
+ID_FIELDS = frozenset(
     {
         ConditionField.CONTACT,
         ConditionField.DOCUMENT_TYPE,
@@ -278,6 +278,7 @@ _ID_FIELDS = frozenset(
         *TAG_FIELDS,
     }
 )
+"""The conditions whose values are ids."""
 _ORDERED = frozenset({Operator.IS, Operator.GT, Operator.LT, Operator.PRESENT, Operator.MISSING})
 FIELD_TYPE_OPERATORS: dict[FieldType, frozenset[Operator]] = {
     FieldType.TEXT: frozenset(
@@ -370,7 +371,7 @@ class Condition:
             items = [self.value]
         for item in items:
             self._check_value(item)
-        if self.field in _ID_FIELDS:
+        if self.field in ID_FIELDS:
             # Every id in one spelling.
             ids = [str(require_uuid(item, self.field.value)) for item in items]
             object.__setattr__(self, "value", ids if self.op is Operator.IN else ids[0])
@@ -383,7 +384,7 @@ class Condition:
 
     def _check_value(self, value: JsonValue) -> None:
         match self.field:
-            case id_field if id_field in _ID_FIELDS:
+            case id_field if id_field in ID_FIELDS:
                 require_uuid(value, self.field.value)
             case ConditionField.CHANNEL:
                 if not isinstance(value, str) or value not in {

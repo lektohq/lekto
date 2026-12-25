@@ -277,7 +277,7 @@ class Visibility:
     (`_slim`); the SDK checks arguments against the schemas as they were registered."""
 
     def __init__(self, specs: Mapping[str, ToolSpec]) -> None:
-        self._specs = specs
+        self.specs = specs
 
     async def __call__(
         self, ctx: ServerRequestContext[Any, Any], call_next: CallNext
@@ -286,7 +286,7 @@ class Visibility:
         if ctx.method == "tools/call":
             params = ctx.params or {}
             name = str(params.get("name"))
-            spec = self._specs.get(name)
+            spec = self.specs.get(name)
             if spec is None:
                 # In the words the server answers a name it lacks.
                 refusal: str | None = f"Unknown tool: {name}"
@@ -313,7 +313,7 @@ class Visibility:
         return result
 
     def _sees(self, name: object, principal: Principal | None) -> bool:
-        spec = self._specs.get(name) if isinstance(name, str) else None
+        spec = self.specs.get(name) if isinstance(name, str) else None
         if spec is None:
             return False
         # A tool whose try only reads is listed for a caller who may try it.

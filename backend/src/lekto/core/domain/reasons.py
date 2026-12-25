@@ -1865,6 +1865,24 @@ def reasons_to_json(reasons: Iterable[Reason]) -> list[JsonValue]:
     return [reason.to_json() for reason in reasons]
 
 
+def read_reason(value: JsonValue, text: str | None = None) -> Reason:
+    """A stored reason. One this version cannot read (a code of a newer version, parameters
+    that do not fit) stays a reason, for what hangs on it: as written in `text`, the English
+    stored next to it, or else one that names its code, still with its subject, rule and field."""
+    try:
+        return Reason.from_json(value)
+    except ValidationError:
+        if text:
+            return written(text)
+    found = as_object(value) or {}
+    return replace(
+        written(f"a reason this version of Lekto cannot read: {found.get('code')}"),
+        subject=as_text(found.get("subject")),
+        rule=as_text(found.get("rule")),
+        field=as_text(found.get("field")),
+    )
+
+
 def reasons_from_json(data: JsonValue, text: str | None) -> tuple[Reason, ...]:
     """The reasons stored next to their English `text`: as written where there are none (stored
     before reasons had codes) or they cannot be read (a code of a newer version)."""

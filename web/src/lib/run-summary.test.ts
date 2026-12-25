@@ -134,6 +134,26 @@ describe('headlineOf', () => {
 		expect(past.action).toBeNull();
 	});
 
+	it('names the space of the person who looks as theirs, not as handed over', () => {
+		const shown = stepsAt(
+			NODES,
+			[nodeState('judge', 'uncertain'), nodeState('file', null, 'waiting')],
+			[entry('judge', 3, 'uncertain', spaceOpen)],
+			3,
+			'review'
+		);
+		const headline = headlineOf(
+			{ number: 3, current: true, status: 'review' },
+			shown,
+			JOHNS,
+			lookup,
+			{ id: ERIKA, admin: true }
+		);
+		expect(headline.detail).toBe(
+			m.run_why_space({ choice: m.filing_move({ space: m.space_personal() }) })
+		);
+	});
+
 	it('names uncertain fields and asks for the review', () => {
 		const output = { fields: [{ field: 'document_date', outcome: 'uncertain', confidence: 0 }] };
 		const shown = stepsAt(

@@ -371,4 +371,4 @@ async def test_a_number_the_patterns_miss_is_an_identifier_of_the_report(world: 
     (shown,) = [item for item in report.identifiers if item.found.key == number.key]
     assert shown.found.contact_id is None and not shown.found.in_text
     assert shown.found.spans  # where it stands, as its kind writes it
-    assert all(item.fact.key != number.key for item in report.decided)
+    assert report.decided == ()

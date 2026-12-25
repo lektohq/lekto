@@ -16,6 +16,7 @@ from lekto.adapters.inbound.mcp.registry import Tools, principal_of
 from lekto.adapters.inbound.mcp.tools.listing import LIST_MAX, LIST_SIZE
 from lekto.adapters.inbound.schemas import MAX_POSITION
 from lekto.core.domain.ids import short_id
+from lekto.core.domain.pipeline import Lane
 from lekto.core.domain.rights import TokenRight
 from lekto.core.domain.trash import TrashReason
 from lekto.core.services.documents import DocumentView
@@ -51,7 +52,7 @@ class DeletedOut(BaseModel):
 class RestoredOut(BaseModel):
     id: str
     title: str
-    lane: str | None  # none while processing that ran when it went to the trash runs again
+    lane: Lane | None  # none while processing that ran when it went to the trash runs again
 
 
 def span(kept: timedelta) -> str:
@@ -120,7 +121,7 @@ def add_trash_tools(tools: Tools, context: ApiContext) -> None:
             RestoredOut(
                 id=short_id(document.id),
                 title=document.title,
-                lane=None if document.lane is None else document.lane.value,
+                lane=document.lane,
             )
         )
 

@@ -24,7 +24,7 @@ from lekto.core.domain.documents import DocumentChanges
 from lekto.core.domain.errors import ConcurrencyError
 from lekto.core.domain.fields import FieldType, Money
 from lekto.core.domain.identifiers import IdentifierKind
-from lekto.core.domain.ids import DocumentId, RuleId, TagId, new_id
+from lekto.core.domain.ids import ApiTokenId, DocumentId, RuleId, TagId, new_id
 from lekto.core.ports.repository import DateEventMark, DateSource
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from tests import builders
@@ -54,7 +54,7 @@ from tests.contracts.mail_records import (
 from tests.contracts.mailboxes import MailboxRepositoryContract
 from tests.contracts.processing_facts import ProcessingFactsContract
 from tests.contracts.push import PushDeviceRepositoryContract, PushPreferencesRepositoryContract
-from tests.contracts.rules import RuleRepositoriesContract
+from tests.contracts.rules import RuleRepositoriesContract, global_rule, simple
 from tests.contracts.tasks import TaskRepositoryContract
 from tests.contracts.unit_of_work import UnitOfWorkContract, owner_with_space
 from tests.contracts.wakeup import WakeupContract
@@ -365,9 +365,17 @@ CHUNKED: dict[str, tuple[str, ChunkedQuery]] = {
             [DateEventMark(id, DateSource(), NOW.date()) for id in _two(scene)]
         ),
     ),
+    "users._entities": ("user_roles", lambda uow, scene: uow.users.list_all()),
+    "rules._entities": ("rule_versions", lambda uow, scene: uow.rules.list_all()),
+    "push.remove_for_tokens": (
+        "push_devices",
+        lambda uow, scene: uow.push_devices.remove_for_tokens(
+            [ApiTokenId(new_id()), ApiTokenId(new_id())]
+        ),
+    ),
 }
 """Each chunked query by the function that cuts: the table it reads or writes, and a call with
-two keys."""
+two keys; there are two users and two rules."""
 
 
 def test_every_chunked_query_has_a_case() -> None:
@@ -379,6 +387,10 @@ def test_every_chunked_query_has_a_case() -> None:
 async def test_every_chunked_query_runs_a_round_for_each_key(database: Database, name: str) -> None:
     table, query = CHUNKED[name]
     scene = await inbox(SqlUnitOfWorkFactory(database))
+    async with SqlUnitOfWork(database) as uow:
+        for rule in ("First", "Second"):
+            await uow.rules.add(global_rule(scene.owner, simple(rule)))
+        await uow.commit()
     statements: list[str] = []
 
     def record(*args: object) -> None:
@@ -432,6 +444,11 @@ class TestSqliteDateEventMarksOneKeyPerQuery(DateEventMarkRepositoryContract):
 
 
 class TestSqlitePushDevices(PushDeviceRepositoryContract):
+    pass
+
+
+@pytest.mark.usefixtures("one_key_per_query")
+class TestSqlitePushDevicesOneKeyPerQuery(PushDeviceRepositoryContract):
     pass
 
 

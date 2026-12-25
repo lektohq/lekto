@@ -40,6 +40,7 @@ import httpx2
 from PIL import Image
 
 from lekto.adapters.outbound.http_client import (
+    NO_ANSWER,
     ProtocolError,
     anthropic,
     failure_text,
@@ -455,7 +456,7 @@ def _ask(
         )
         with client as http:
             response = http.post(url, json=body, headers=headers)
-    except httpx2.TimeoutException:
+    except NO_ANSWER:
         raise VisionError(f"the vision language model gave no answer within {timeout:g} s") from (
             None
         )

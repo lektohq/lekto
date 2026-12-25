@@ -37,6 +37,7 @@ from lekto.core.domain.identifiers.learning import LEARN_FROM
 from lekto.core.domain.ids import ContactId, new_id
 from lekto.core.services.classification.prompts import FACT_KINDS
 from tests.repository import BACKEND
+from tests.source_files import python_files
 
 K = IdentifierKind
 
@@ -184,7 +185,7 @@ def test_no_code_outside_the_catalog_names_a_kind() -> None:
     kinds' own modules, the migrations and a few named places spell a kind out."""
     naming = sorted(
         str(path.relative_to(SRC))
-        for path in SRC.rglob("*.py")
+        for path in python_files(SRC, at_least=400)
         if not path.is_relative_to(SRC / "core/domain/identifiers")
         and "migrations" not in path.parts
         and NAMED.search(path.read_text())

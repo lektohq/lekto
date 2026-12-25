@@ -26,7 +26,7 @@ from lekto.adapters.inbound.mcp.tools.documents import (
 from lekto.core.domain.classification import SPACE
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.ids import short_id
-from lekto.core.domain.inbox import DONE_PERIOD, InboxTab
+from lekto.core.domain.inbox import DONE_PERIOD, Departure, InboxTab
 from lekto.core.domain.rights import TokenRight
 
 INBOX_SIZE = 20
@@ -35,7 +35,7 @@ INBOX_MAX = 50
 
 
 class DoneOut(BaseModel):
-    how: str
+    how: Departure
     at: datetime
     by: str | None
     via_token: str | None
@@ -47,14 +47,14 @@ class ReviewOut(BaseModel):
 
 
 class InboxItemOut(NamedDocument):
-    tab: str
+    tab: InboxTab
     open: list[OpenOut]
     reviews: list[ReviewOut]
     done: DoneOut | None
 
 
 class InboxOut(BaseModel):
-    counts: dict[str, int]
+    counts: dict[InboxTab, int]
     items: list[InboxItemOut]
     next_after: str | None
 
@@ -94,12 +94,12 @@ def add_inbox_tools(tools: Tools, context: ApiContext) -> None:
         people = await names_of_people(context, user)
         return compact(
             InboxOut(
-                counts={tab.value: count for tab, count in summary.counts.items()},
+                counts=dict(summary.counts),
                 items=[
                     InboxItemOut.of(
                         item.document,
                         names,
-                        tab=item.state.tab.value,
+                        tab=item.state.tab,
                         open=[open_out(node, names) for node in item.open],
                         reviews=[
                             ReviewOut(
@@ -112,7 +112,7 @@ def add_inbox_tools(tools: Tools, context: ApiContext) -> None:
                             None
                             if item.state.done is None
                             else DoneOut(
-                                how=item.state.done.how.value,
+                                how=item.state.done.how,
                                 at=item.state.done.at,
                                 by=people.get(item.state.done.by, FORMER_ACCOUNT),
                                 via_token=(

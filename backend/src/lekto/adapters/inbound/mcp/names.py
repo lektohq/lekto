@@ -26,6 +26,7 @@ from lekto.core.domain.ids import (
     short_id,
 )
 from lekto.core.domain.master_data import TagScope
+from lekto.core.domain.pipeline import Lane
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.sorting import sort_key
 from lekto.core.domain.spaces import Space
@@ -177,7 +178,7 @@ class NamedDocument(BaseModel):
 class FiledDocument(NamedDocument):
     """A document as lists and searches show it: with its lane, topic and tags."""
 
-    lane: str | None
+    lane: Lane | None
     topic: str | None
     tags: list[str]
 
@@ -186,7 +187,7 @@ class FiledDocument(NamedDocument):
         return super().of(
             document,
             names,
-            lane=None if document.lane is None else document.lane.value,
+            lane=document.lane,
             topic=names.topic(document.topic_id),
             tags=names.tag_names(document.tag_ids),
             **more,

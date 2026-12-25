@@ -13,7 +13,7 @@ from datetime import datetime
 
 import httpx2
 
-from lekto.adapters.outbound.http_client import async_client, failure_text, read_bounded
+from lekto.adapters.outbound.http_client import NO_ANSWER, async_client, failure_text, read_bounded
 from lekto.core.domain.releases import Release
 from lekto.core.ports.releases import ReleaseFeed, ReleaseFeedError
 
@@ -47,7 +47,7 @@ class GitHubReleaseFeed(ReleaseFeed):
                 ):
                     status = response.status_code
                     body = await read_bounded(response, MAX_BYTES) if status == 200 else b""
-        except (TimeoutError, httpx2.TimeoutException) as failure:
+        except NO_ANSWER as failure:
             raise ReleaseFeedError(f"no answer within {TIMEOUT:g} seconds") from failure
         except httpx2.HTTPError as failure:
             raise ReleaseFeedError(failure_text(failure)) from failure

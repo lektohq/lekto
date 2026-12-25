@@ -17,7 +17,7 @@ from lekto.core.domain.ids import FieldId, new_id
 from lekto.core.domain.pipeline import Lane, Node
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.users import User
-from lekto.core.services.automation import AutomationService, Flow, Month, Period, Times
+from lekto.core.services.automation import Flow, Month, Period, Times
 from tests import builders
 from tests.builders import FAILED, NOW, UNCERTAIN
 from tests.unit.services.support import World
@@ -71,10 +71,6 @@ async def seed(
     return document
 
 
-def service(world: World) -> AutomationService:
-    return AutomationService(world.uow, world.clock, zone=world.zone)
-
-
 async def test_the_report_counts_lanes_flow_and_who_decided(world: World) -> None:
     owner = await world.user()
     await seed(world, owner)
@@ -83,7 +79,7 @@ async def test_the_report_counts_lanes_flow_and_who_decided(world: World) -> Non
     await seed(world, owner, lane=Lane.RED)
     await seed(world, owner, channel=Channel.MIGRATION)  # not by default
 
-    report = await service(world).report(Actor(owner.id), zone=UTC)
+    report = await world.automation.report(Actor(owner.id), zone=UTC)
 
     assert report.channels == {Channel.WEB, Channel.API, Channel.MAIL, Channel.FOLDER}
     assert report.lanes == {Lane.GREEN: 2, Lane.YELLOW: 1, Lane.RED: 1}
@@ -93,7 +89,7 @@ async def test_the_report_counts_lanes_flow_and_who_decided(world: World) -> Non
         Flow(Lane.RED, Lane.RED, 1),
     )
     assert (report.decided, report.untouched) == (2, 1)
-    every = await service(world).report(
+    every = await world.automation.report(
         Actor(owner.id), channels={Channel.WEB, Channel.MIGRATION}, zone=UTC
     )
     assert every.lanes[Lane.GREEN] == 3
@@ -103,17 +99,19 @@ async def test_a_document_in_the_trash_leaves_the_numbers(world: World) -> None:
     owner = await world.user()
     await seed(world, owner)
     gone = await seed(world, owner, verdicts={CONTACT: Verdict.TAKEN})
-    report = await service(world).report(Actor(owner.id), zone=UTC)
+    report = await world.automation.report(Actor(owner.id), zone=UTC)
     assert (report.lanes[Lane.GREEN], report.decided) == (2, 1)
 
     await world.documents.delete(Actor(owner.id), gone.id)
 
-    report = await service(world).report(Actor(owner.id), zone=UTC)
+    # Built anew each time: it keeps a report for a while (`Kept`).
+    report = await world.wired().automation.report(Actor(owner.id), zone=UTC)
     assert (report.lanes[Lane.GREEN], report.decided) == (1, 0)
     assert report.flow == (Flow(Lane.GREEN, Lane.GREEN, 1),)
     restored = await world.trash.restore(Actor(owner.id), gone.id)
     assert restored.document.trash is None
-    assert (await service(world).report(Actor(owner.id), zone=UTC)).lanes[Lane.GREEN] == 2
+    report = await world.wired().automation.report(Actor(owner.id), zone=UTC)
+    assert report.lanes[Lane.GREEN] == 2
 
 
 async def test_times_are_median_and_p90_per_document_and_step(world: World) -> None:
@@ -126,7 +124,7 @@ async def test_times_are_median_and_p90_per_document_and_step(world: World) -> N
             steps={Node.RECEIVE: SECOND, Node.SIGNAL_LLM: seconds * SECOND},
         )
 
-    report = await service(world).report(Actor(owner.id), zone=UTC)
+    report = await world.automation.report(Actor(owner.id), zone=UTC)
 
     assert report.duration == Times(5, 30 * SECOND, 1000 * SECOND)
     assert report.work == Times(5, 31 * SECOND, 1001 * SECOND)
@@ -136,7 +134,7 @@ async def test_times_are_median_and_p90_per_document_and_step(world: World) -> N
 
 async def test_no_documents_no_times(world: World) -> None:
     owner = await world.user()
-    report = await service(world).report(Actor(owner.id), zone=UTC)
+    report = await world.automation.report(Actor(owner.id), zone=UTC)
     assert report.duration == Times(0, None, None)
     assert report.lanes == {Lane.GREEN: 0, Lane.YELLOW: 0, Lane.RED: 0}
     assert len(report.months) == 12
@@ -148,7 +146,7 @@ async def test_the_months_begin_in_the_viewers_time_zone(world: World) -> None:
     await seed(world, owner, stopped=datetime(2026, 9, 30, 22, 30, tzinfo=UTC))
     await seed(world, owner, lane=Lane.YELLOW, stopped=datetime(2026, 8, 15, tzinfo=UTC))
 
-    report = await service(world).report(Actor(owner.id), zone=BERLIN)
+    report = await world.automation.report(Actor(owner.id), zone=BERLIN)
 
     assert [month.start for month in report.months][-3:] == [
         date(2026, 8, 1),
@@ -166,7 +164,7 @@ async def test_the_current_month_is_the_one_in_the_viewers_time_zone(world: Worl
     owner = await world.user()
     world.clock.set(datetime(2026, 9, 30, 23, 30, tzinfo=UTC))
     for zone, month in ((UTC, 9), (BERLIN, 10)):
-        report = await service(world).report(Actor(owner.id), zone=zone)
+        report = await world.automation.report(Actor(owner.id), zone=zone)
         assert report.months[-1].start == date(2026, month, 1)
 
 
@@ -178,13 +176,13 @@ async def test_the_period_limits_what_is_counted(world: World) -> None:
 
     counted = {
         period: sum(
-            (await service(world).report(Actor(owner.id), period=period, zone=UTC)).lanes.values()
+            (await world.automation.report(Actor(owner.id), period=period, zone=UTC)).lanes.values()
         )
         for period in Period
     }
 
     assert counted == {Period.DAYS_30: 1, Period.MONTHS_12: 2, Period.ALL: 3}
-    every = await service(world).report(Actor(owner.id), period=Period.ALL, zone=UTC)
+    every = await world.automation.report(Actor(owner.id), period=Period.ALL, zone=UTC)
     assert every.months[0].start == date(2024, 7, 1)  # from the first month with documents
     assert every.since is None
 
@@ -210,7 +208,7 @@ async def test_verdicts_per_field_with_custom_fields_by_name(world: World) -> No
         verdicts={CONTACT: Verdict.CORRECTED, SPACE: Verdict.TAKEN, FACTS: Verdict.CORRECTED},
     )
 
-    report = await service(world).report(Actor(owner.id), zone=UTC)
+    report = await world.automation.report(Actor(owner.id), zone=UTC)
 
     fields = {item.field: item for item in report.fields}
     # The facts after the fields every document has, before the custom ones.
@@ -238,7 +236,7 @@ async def test_signals_hit_and_the_language_model_reads_the_date(world: World) -
     )
     await seed(world, owner, verdicts={DOCUMENT_DATE: Verdict.ADDED, CONTACT: Verdict.ADDED})
 
-    report = await service(world).signals(Actor(owner.id), zone=UTC)
+    report = await world.automation.signals(Actor(owner.id), zone=UTC)
 
     found = {(item.field, item.signal): item for item in report.signals}
     assert list(found) == [(CONTACT, llm), (CONTACT, classifier), (DOCUMENT_DATE, llm)]
@@ -249,7 +247,7 @@ async def test_signals_hit_and_the_language_model_reads_the_date(world: World) -
 
 async def test_a_report_is_kept_for_a_minute(world: World) -> None:
     owner = await world.user()
-    automation = service(world)
+    automation = world.automation
     await seed(world, owner)
     assert (await automation.report(Actor(owner.id), zone=UTC)).lanes[Lane.GREEN] == 1
 

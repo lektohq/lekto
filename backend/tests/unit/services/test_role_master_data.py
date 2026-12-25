@@ -23,7 +23,7 @@ from lekto.core.domain.rights import (
     Upkeep,
 )
 from lekto.core.domain.users import Role, User
-from lekto.core.services.profiles import ProfileChanges, ProfileService
+from lekto.core.services.profiles import ProfileChanges
 from tests.contracts.images import image
 from tests.unit.services.support import World
 
@@ -204,9 +204,7 @@ async def test_a_conflict_names_to_who_maintains_contacts_only_what_they_see(wor
     admin, clerk = await _maintainer(world)
     erika = await world.user("erika")
     iban = Identifier(IdentifierKind.IBAN, "DE89370400440532013000")
-    await ProfileService(world.uow, world.clock, zone=world.zone).update(
-        Actor(erika.id), erika.id, ProfileChanges(identifiers=[iban])
-    )
+    await world.profiles.update(Actor(erika.id), erika.id, ProfileChanges(identifiers=[iban]))
     await _with_hidden(world, admin)
     bakery = await world.master_data.create_contact(Actor(admin.id), "Bakery")
     hidden = Identifier(IdentifierKind.CUSTOMER_NUMBER, "4711")

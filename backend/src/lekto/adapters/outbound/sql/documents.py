@@ -37,7 +37,6 @@ from lekto.adapters.outbound.sql.repositories import (
     SqlRepository,
     Values,
     chunks,
-    read_reason,
     reason_column,
     stored_reasons,
 )
@@ -80,7 +79,7 @@ from lekto.core.domain.pipeline import (
     Processing,
     ProcessingStatus,
 )
-from lekto.core.domain.reasons import reasons_to_json
+from lekto.core.domain.reasons import read_reason, reasons_to_json
 from lekto.core.domain.resubmission import Resubmission
 from lekto.core.domain.retention import Retention, RetentionOrigin
 from lekto.core.domain.retention_periods import RetentionBasis
@@ -742,9 +741,9 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
             ],
         )
 
-    async def _delete_children(self, ids: list[UUID]) -> None:
+    async def _delete_children(self, id: UUID) -> None:
         for table in (t.document_tags, t.document_fields, t.document_questions):
-            await self._tx.write(delete(table).where(table.c.document_id.in_(ids)))
+            await self._tx.write(delete(table).where(table.c.document_id == id))
 
 
 _IN_USE = t.documents.c.trashed_at.is_(None)

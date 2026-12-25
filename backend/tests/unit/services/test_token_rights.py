@@ -21,7 +21,6 @@ from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role, User
 from lekto.core.ports.repository import CountBy, DocumentFilter
 from lekto.core.services.auth import Principal
-from lekto.core.services.profiles import ProfileService
 from tests import builders
 from tests.builders import UNCERTAIN, Returns, incoming
 from tests.mails import LOGIN
@@ -143,10 +142,9 @@ async def test_managing_opens_users_profiles_and_the_migration(world: World) -> 
     assert seen[owner.id].role is None  # as a user sees them
     assert (await world.users.get(plain, owner.id)).role is None
 
-    profiles = ProfileService(world.uow, world.clock, zone=world.zone)
-    await profiles.get(manager, owner.id)
+    await world.profiles.get(manager, owner.id)
     with pytest.raises(PermissionDeniedError):
-        await profiles.get(plain, owner.id)
+        await world.profiles.get(plain, owner.id)
 
     pipeline = world.pipeline()
     await pipeline.receive(

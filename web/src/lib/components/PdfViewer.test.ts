@@ -6,6 +6,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { pdfjsAssets } from '../../../vite-pdfjs.js';
 import PdfViewer from './PdfViewer.svelte';
 import { type Route, fakeApi, held, offline } from '#lib/testing/api.ts';
+import { settled } from '#lib/testing/time.ts';
 
 // pdf.js replaced: the test watches only how a document is opened and dropped.
 const pdfjs = vi.hoisted(() => ({
@@ -24,7 +25,6 @@ function task() {
 	};
 }
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const SOURCES = ['/api/v1/documents/d1/archive'];
 
 /** The API whose archived file of the document is `answer`. */
@@ -57,7 +57,7 @@ describe('PdfViewer', () => {
 		await vi.waitFor(() => expect(download.asked).toBe(1));
 		unmount();
 		download.answer(bytes());
-		await settle();
+		await settled();
 		expect(pdfjs.getDocument).not.toHaveBeenCalled();
 	});
 
@@ -69,7 +69,7 @@ describe('PdfViewer', () => {
 		await vi.waitFor(() => expect(pdfjs.getDocument).toHaveBeenCalledOnce());
 		unmount();
 		loading.open();
-		await settle();
+		await settled();
 		expect(loading.destroy).toHaveBeenCalled();
 	});
 

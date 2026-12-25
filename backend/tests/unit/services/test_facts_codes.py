@@ -14,7 +14,6 @@ from lekto.core.domain.identifiers import Identifier, IdentifierKind
 from lekto.core.domain.identifiers.iban import iban_valid
 from lekto.core.domain.ids import ContactId
 from lekto.core.domain.master_data import Contact
-from lekto.core.domain.pipeline import Node
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.users import Role
 from lekto.core.ports.codes import CodeReading
@@ -166,7 +165,7 @@ async def test_read_codes_reads_the_facts_of_documents_from_before(world: World)
     # Processing and log stay as they were.
     async with world.uow() as uow:
         log = await uow.processing_log.list_for(document.id)
-    assert all(entry.node is not Node.SIGNAL_FACTS for entry in log)
+    assert log == []
 
 
 async def test_the_report_lists_the_document_s_numbers(world: World) -> None:

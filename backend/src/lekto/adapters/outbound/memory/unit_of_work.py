@@ -406,6 +406,9 @@ class MemoryUnitOfWork(UnitOfWork):
         `_check_references` to refuse. Without a base version: a cascade conflicts with no
         change."""
         while gone:
+            if DOCUMENTS.name in gone and not committing:
+                documents = gone[DOCUMENTS.name]
+                self._log[:] = [run for run in self._log if run.document_id not in documents]
             more: dict[str, set[UUID]] = {}
             for reference in REFERENCES:
                 ids = gone.get(reference.target.name)
@@ -456,7 +459,7 @@ class MemoryUnitOfWork(UnitOfWork):
                             f"{reference.table.name} {row.id} refers to "
                             f"{reference.target.name} {id}, which does not exist"
                         )
-        documents = {row.id for row in self._rows(DOCUMENTS)} | removed.get(DOCUMENTS.name, set())
+        documents = {row.id for row in self._rows(DOCUMENTS)}
         for run in self._log:
             if run.document_id not in documents:
                 raise ConflictError(f"a processing log entry refers to document {run.document_id}")

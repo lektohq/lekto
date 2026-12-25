@@ -7,17 +7,14 @@ import pypdfium2
 
 from lekto.adapters.outbound.pdfium.chars import Geometry, page_chars
 from lekto.adapters.outbound.pdfium.library import LOCK
-from lekto.adapters.outbound.weasyprint import WeasyPrintMailRenderer
-from tests.builders import DEFAULT_SETTINGS
-from tests.integration.services import default_parser
+from tests.integration.services import default_mail_renderer, default_parser
 from tests.mails import plain_mail
 
 
 async def test_the_ligatures_of_a_mail_keep_their_letters(tmp_path: Path) -> None:
     mail, pdf = tmp_path / "mail.eml", tmp_path / "mail.pdf"
     mail.write_bytes(plain_mail("Muster Schifffahrt", "Kaffee offen, Effizienz und Rabatt"))
-    renderer = WeasyPrintMailRenderer("de", timeout=DEFAULT_SETTINGS.mail_render_timeout)
-    await renderer.render(mail, pdf)
+    await default_mail_renderer("de").render(mail, pdf)
     text = tmp_path / "content.txt"
     await default_parser().parse(pdf, text=text, structure=tmp_path / "content.json")
     content = text.read_text(encoding="utf-8")

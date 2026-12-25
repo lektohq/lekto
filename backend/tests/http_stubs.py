@@ -8,6 +8,25 @@ from typing import Any
 import httpx2
 
 
+class CountedBody(httpx2.AsyncByteStream):
+    """A body in chunks, each after `delay` seconds; `read` counts the bytes handed out."""
+
+    def __init__(self, chunks: Sequence[bytes], delay: float = 0) -> None:
+        self._chunks = chunks
+        self._delay = delay
+        self.read = 0
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        for chunk in self._chunks:
+            if self._delay:
+                await asyncio.sleep(self._delay)
+            self.read += len(chunk)
+            yield chunk
+
+    async def aclose(self) -> None:
+        pass
+
+
 def answering(
     status: int = 200, seen: list[httpx2.Request] | None = None, **answer: Any
 ) -> httpx2.MockTransport:

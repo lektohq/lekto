@@ -13,21 +13,23 @@ from lekto.adapters.inbound.mcp.names import FORMER_ACCOUNT, Names, member_label
 from lekto.adapters.inbound.mcp.output import compact
 from lekto.adapters.inbound.mcp.registry import Tools, principal_of
 from lekto.adapters.inbound.schemas import maybe
+from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import SpaceId
-from lekto.core.domain.lenses import Lens
+from lekto.core.domain.lenses import Lens, RelativePeriod
 from lekto.core.domain.rights import Actor, TokenRight
+from lekto.core.domain.spaces import SpaceRole
 
 
 class MemberOut(BaseModel):
     name: str
-    role: str
+    role: SpaceRole
 
 
 class SpaceOut(BaseModel):
     name: str
     personal: bool | None
     description: str | None
-    role: str | None  # yours
+    role: SpaceRole | None  # yours
     members: list[MemberOut]
 
 
@@ -38,7 +40,7 @@ class SpacesOut(BaseModel):
 class LensFactOut(BaseModel):
     """A fact the documents have; with no value any of the kind."""
 
-    kind: str
+    kind: IdentifierKind
     value: str | None = None
 
 
@@ -57,7 +59,7 @@ class LensOut(BaseModel):
     field_from: str | None  # with `field`: its date, or a day of its period, from then
     field_to: str | None
     facts: list[LensFactOut]
-    document_period: str | None
+    document_period: RelativePeriod | None
     document_date_from: str | None
     document_date_to: str | None
 
@@ -84,9 +86,9 @@ def add_space_tools(tools: Tools, context: ApiContext) -> None:
                         name=space_label(space, people),
                         personal=True if space.personal_of is not None else None,
                         description=space.description,
-                        role=None if (role := space.role_of(user.id)) is None else role.value,
+                        role=space.role_of(user.id),
                         members=[
-                            MemberOut(name=people.get(id, FORMER_ACCOUNT), role=role.value)
+                            MemberOut(name=people.get(id, FORMER_ACCOUNT), role=role)
                             for id, role in space.members.items()
                             if id != user.id
                         ],
@@ -136,12 +138,12 @@ def _lens(lens: Lens, names: Names) -> LensOut:
         field_to=None if chosen.field_to is None else chosen.field_to.isoformat(),
         facts=[
             LensFactOut(
-                kind=fact.kind.value,
+                kind=fact.kind,
                 value=fact.value,
             )
             for fact in chosen.facts
         ],
-        document_period=None if chosen.relative_period is None else chosen.relative_period.value,
+        document_period=chosen.relative_period,
         document_date_from=None if chosen.date_from is None else chosen.date_from.isoformat(),
         document_date_to=None if chosen.date_to is None else chosen.date_to.isoformat(),
     )

@@ -7,9 +7,6 @@ from typing import Any
 
 import pytest
 
-from lekto.adapters.outbound.memory import (
-    FakeClassifier,
-)
 from lekto.core.domain.classifier import OWN_SPACE
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import EmbeddingsError
@@ -29,7 +26,6 @@ from lekto.core.services.classification.signals import (
     NeighboursSignal,
     sender_line,
 )
-from lekto.core.services.classifier import ClassifierService
 from tests import builders
 from tests.unit.services.classification_support import (
     output,
@@ -120,9 +116,8 @@ async def test_the_classifier_proposes_with_its_probabilities(world: World) -> N
     utility = builders.contact("Stadtwerke")
     bank = builders.contact("Beispielbank")
     await world.add(utility, bank)
-    service = ClassifierService(
-        world.uow, world.object_store, world.clock, FakeClassifier(), builders.CLASSIFIER
-    )
+    service = world.classifier
+    assert service is not None
     signal = ClassifierSignal(world.object_store, service, world.uow)
     document = await world.stored(owner, "Stadtwerke Stromrechnung Zählerstand")
     assert output(await signal.run(document))[ABSTAINED] == "no model is trained yet"
@@ -147,9 +142,8 @@ async def test_the_classifier_names_spaces_among_the_uploader_s_candidates(world
     owner, stranger = await world.user(), await world.user()
     shared = builders.space(owner, "Haushalt")
     await world.add(shared)
-    service = ClassifierService(
-        world.uow, world.object_store, world.clock, FakeClassifier(), builders.CLASSIFIER
-    )
+    service = world.classifier
+    assert service is not None
     for number in range(2):
         for text, space in (("Stadtwerke Stromrechnung", None), ("Beispielbank Saldo", shared)):
             document = await world.stored(owner, f"{text} {number}")

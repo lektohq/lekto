@@ -13,7 +13,7 @@ from lekto.adapters.inbound.mcp.names import Names
 from lekto.adapters.inbound.mcp.output import compact
 from lekto.adapters.inbound.mcp.registry import Tools, principal_of
 from lekto.core.domain.fields import FieldType
-from lekto.core.domain.identifiers import IdentifierSource
+from lekto.core.domain.identifiers import IdentifierKind, IdentifierSource
 from lekto.core.domain.ids import TagId
 from lekto.core.domain.master_data import Contact, TagScope
 from lekto.core.domain.rights import TokenRight
@@ -25,7 +25,7 @@ PATH_SEPARATOR = " / "
 
 
 class IdentifierOut(BaseModel):
-    kind: str
+    kind: IdentifierKind
     value: str
     learned: bool | None  # training found it; else entered by hand
     topic: str | None
@@ -60,7 +60,7 @@ class DocumentTypesOut(BaseModel):
 
 class FieldOut(BaseModel):
     name: str
-    type: str
+    type: FieldType
     description: str | None
     choices: list[str]
     document_types: list[str] | None  # none: every type
@@ -122,7 +122,7 @@ def add_master_data_tools(tools: Tools, context: ApiContext) -> None:
         out = _contact(contact, names, counts.get(contact.id, 0))
         out.identifiers = [
             IdentifierOut(
-                kind=item.kind.value,
+                kind=item.kind,
                 value=item.value,
                 learned=True if item.source is IdentifierSource.LEARNED else None,
                 topic=names.topic(item.topic_id),
@@ -175,7 +175,7 @@ def add_master_data_tools(tools: Tools, context: ApiContext) -> None:
                 fields=[
                     FieldOut(
                         name=item.name,
-                        type=item.data_type.value,
+                        type=item.data_type,
                         description=item.description,
                         choices=list(item.choices),
                         document_types=(

@@ -7,6 +7,7 @@ import StepDetails, { type DetailContext } from './StepDetails.svelte';
 import { calls, fakeApi } from '#lib/testing/api.ts';
 import { metadataOf, filesOf } from '#lib/testing/documents.ts';
 import { lookupOf } from '#lib/testing/master-data.ts';
+import { settled } from '#lib/testing/time.ts';
 import { tooltipOf } from '#lib/testing/tooltip.ts';
 
 type LogEntry = components['schemas']['LogEntry'];
@@ -142,7 +143,7 @@ describe('StepDetails', () => {
 		// The view builds its context anew on every change; the same document asks for nothing.
 		await rerender({ ...props, context: { ...context, poor: [1] } });
 		await rerender({ ...props, entry: entry('parse', 2, { pages: 2, characters: 18 }) });
-		await new Promise((resolve) => setTimeout(resolve, 0));
+		await settled();
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 		// Another document: its text.
 		await rerender({ ...props, context: { ...context, documentId: 'doc-2' } });

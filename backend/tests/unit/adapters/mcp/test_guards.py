@@ -44,7 +44,7 @@ async def test_every_tool_of_the_server_has_its_spec() -> None:
     (visibility,) = [part for part in server.middleware if isinstance(part, Visibility)]
     added = {tool.name for tool in await server.list_tools()}
     assert len(added) > 20, sorted(added)
-    assert added == set(visibility._specs)
+    assert added == set(visibility.specs)
     named = [parts for name in added if (parts := split_name(name)) is not None]
     assert {domain for domain, _ in named} == set(DOMAINS)
     assert {verb for _, verb in named} == set(VERBS)

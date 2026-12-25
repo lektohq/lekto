@@ -171,11 +171,12 @@ def test_the_json_of_an_answer_is_the_whole_or_its_last_object() -> None:
     assert answer_json("no json") is None
 
 
-def test_a_call_with_a_document_tells_the_part_of_its_answer_read() -> None:
+def test_a_call_tells_the_part_of_its_answer_read() -> None:
     """For the processing tab, which strikes through what Lekto discarded."""
     answer = '{"a": 1} Wait — corrected: {"a": 2}'
     call = ModelCall(system="s", document="<doc>", task="t", answer=answer, model="m", usage={})
     at = answer.index('{"a": 2}')
     assert call.read_part() == (at, at + 8)
     assert replace(call, answer='{"a": 2}').read_part() is None  # read whole
-    assert replace(call, document="", user="a page").read_part() is None  # the VLM's
+    assert replace(call, document="", user="a page").read_part() == (at, at + 8)  # the VLM's
+    assert replace(call, answer="").read_part() is None  # not there yet

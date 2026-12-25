@@ -13,6 +13,7 @@ from tests.source_files import python_files
 INTEGRATION = Path(tests.integration.__file__).parent
 HELPERS = {
     "default_locator",
+    "default_mail_renderer",
     "default_parser",
     "default_renderer",
     "folder_store",

@@ -1,6 +1,7 @@
 """A webhook receiver on the loopback interface: a minimal HTTP server that records requests."""
 
 import asyncio
+import ssl
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -29,18 +30,22 @@ class LocalReceiver:
     """Use as `async with LocalReceiver() as receiver`. `answer` maps a request to a status code
     and headers; the path `/slow` is never answered, and the path `/trickle` is answered one header
     line at a time, every 0.1 seconds for 30 seconds, each pause well below any timeout a test
-    sets."""
+    sets. It speaks HTTPS with `tls`."""
 
     def __init__(
-        self, answer: Callable[[Received], tuple[int, dict[str, str]]] = default_answer
+        self,
+        answer: Callable[[Received], tuple[int, dict[str, str]]] = default_answer,
+        *,
+        tls: ssl.SSLContext | None = None,
     ) -> None:
         self.received: list[Received] = []
         self._answer = answer
+        self._tls = tls
         self._server: asyncio.Server | None = None
         self._port = 0
 
     async def __aenter__(self) -> LocalReceiver:
-        self._server = await asyncio.start_server(self._serve, "127.0.0.1", 0)
+        self._server = await asyncio.start_server(self._serve, "127.0.0.1", 0, ssl=self._tls)
         self._port = self._server.sockets[0].getsockname()[1]
         return self
 
@@ -52,7 +57,7 @@ class LocalReceiver:
 
     @property
     def url(self) -> str:
-        return f"http://127.0.0.1:{self._port}"
+        return f"{'http' if self._tls is None else 'https'}://127.0.0.1:{self._port}"
 
     @property
     def unreachable_url(self) -> str:

@@ -862,7 +862,7 @@ class ModelCallOut(BaseModel):
     read: AnswerPartOut | None = Field(
         description="The part of `answer` Lekto read where it read a part: the last JSON object "
         "of an answer that is no JSON as a whole (a model that corrected itself); the rest was "
-        "discarded. Null where it read the whole answer, and for a call without a document."
+        "discarded. Null where it read the whole answer."
     )
     model: str = Field(examples=["qwen3:8b"])
     input_tokens: int | None = Field(
