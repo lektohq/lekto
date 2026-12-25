@@ -128,7 +128,7 @@ the building blocks.
 | Component      | For                                                                        | DESIGN.md                                          |
 | -------------- | -------------------------------------------------------------------------- | -------------------------------------------------- |
 | `ui/tooltip`   | Every tooltip; one at a time                                               | [Help and tooltips](DESIGN.md#help-and-tooltips)   |
-| `Tip`          | The app's tooltip on something that is no control (a name, a count, a bar) | [Help and tooltips](DESIGN.md#help-and-tooltips)   |
+| `Tip`          | The app's tooltip on an element (button, name, bar), built when first used | [Help and tooltips](DESIGN.md#help-and-tooltips)   |
 | `TipProps`     | Hands a `Tip`'s trigger props to an element that stands already            | [Help and tooltips](DESIGN.md#help-and-tooltips)   |
 | `TipGroup`     | One tooltip for the options of a picker                                    | [Help and tooltips](DESIGN.md#help-and-tooltips)   |
 | `TipOption`    | An option of a picker in a `TipGroup`                                      | [Help and tooltips](DESIGN.md#help-and-tooltips)   |

@@ -121,7 +121,6 @@ describe('the name of a year', () => {
 		const label = m.facet_year_count({ year: String(YEAR), count: formatNumber(12345) });
 		const bar = screen.getByRole('button', { name: label });
 		expect(bar.hasAttribute('title')).toBe(false);
-		expect(bar.hasAttribute('data-tooltip-trigger')).toBe(true);
 		expect(await tooltipOf(user, bar)).toContain(label);
 	});
 });

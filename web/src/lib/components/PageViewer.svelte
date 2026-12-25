@@ -8,6 +8,7 @@
 	import LayoutGrid from '@lucide/svelte/icons/layout-grid';
 	import Minus from '@lucide/svelte/icons/minus';
 	import Plus from '@lucide/svelte/icons/plus';
+	import { mergeProps } from 'bits-ui';
 	import { getContext, onMount, tick, type Snippet } from 'svelte';
 	import Segmented from '#lib/components/Segmented.svelte';
 	import type { Mark, Place } from '#lib/document-view.ts';
@@ -33,11 +34,10 @@
 	import IconButton from '#lib/components/IconButton.svelte';
 	import { isKey, SHORTCUTS, wayOf } from '#lib/shortcuts.ts';
 	import { keyshortcuts } from '#lib/shortcut-hints.svelte.ts';
-	import ShortcutKeys from '#lib/components/ShortcutKeys.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import Loading from '#lib/components/Loading.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
+	import Tip from '#lib/components/Tip.svelte';
 
 	// The pages of a document side by side, wrapping into rows: the zoom decides how many stand
 	// in a row (`viewer/zoom.ts`). Ctrl or ⌘ with the wheel, a pinch, the buttons and the keys
@@ -376,26 +376,19 @@
 		</IconButton>
 		<!-- The zoom as a button that resets it: what it does as tooltip, the percent as its face
 		     and first in its name. -->
-		<Tooltip.Root>
-			<Tooltip.Trigger>
-				{#snippet child({ props })}
-					<Button
-						{...props}
-						variant="ghost"
-						class="min-w-14 px-2 tabular-nums"
-						aria-label={m.pdf_zoom_reset_at({ percent: formatPercent(zoom) })}
-						aria-keyshortcuts={keyshortcuts(SHORTCUTS.twoPages)}
-						onclick={() => choose('two')}
-					>
-						{formatPercent(zoom)}
-					</Button>
-				{/snippet}
-			</Tooltip.Trigger>
-			<Tooltip.Content>
-				{m.pdf_zoom_reset()}
-				<ShortcutKeys shortcut={SHORTCUTS.twoPages} plain class="ml-1.5" />
-			</Tooltip.Content>
-		</Tooltip.Root>
+		<Tip text={m.pdf_zoom_reset()} shortcut={SHORTCUTS.twoPages}>
+			{#snippet children(props)}
+				<Button
+					{...mergeProps(props, { onclick: () => choose('two') })}
+					variant="ghost"
+					class="min-w-14 px-2 tabular-nums"
+					aria-label={m.pdf_zoom_reset_at({ percent: formatPercent(zoom) })}
+					aria-keyshortcuts={keyshortcuts(SHORTCUTS.twoPages)}
+				>
+					{formatPercent(zoom)}
+				</Button>
+			{/snippet}
+		</Tip>
 		<IconButton
 			onclick={() => zoomTo(zoom * 1.25, center())}
 			label={m.pdf_zoom_in()}

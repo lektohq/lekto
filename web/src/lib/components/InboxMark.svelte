@@ -1,9 +1,9 @@
 <script lang="ts">
 	import Inbox from '@lucide/svelte/icons/inbox';
 	import { documentHref } from '#lib/addresses.ts';
+	import Tip from '#lib/components/Tip.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.ts';
-	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 
 	// "In the inbox" at a document of the archive that stands open there: a link to the document
 	// as opened from the inbox (to the document, not to the inbox), with its
@@ -17,30 +17,21 @@
 	}: { id: string; badge?: boolean; class?: string } = $props();
 </script>
 
-{#snippet mark(props: Record<string, unknown>)}
-	<a
-		{...props}
-		href={documentHref(id, 'inbox')}
-		class={cn(
-			'relative inline-flex shrink-0 items-center gap-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors after:absolute after:-inset-2.5 max-sm:hit-area',
-			badge
-				? 'size-6 justify-center border border-primary/30 bg-primary/10 text-brand hover:bg-primary/20'
-				: 'h-7 border bg-card px-2 text-brand hover:border-primary sm:px-2.5',
-			className
-		)}
-	>
-		<Inbox class="size-3.5 shrink-0" aria-hidden="true" />
-		<span class={badge ? 'sr-only' : 'max-sm:sr-only'}>{m.in_inbox()}</span>
-	</a>
-{/snippet}
-
-{#if badge}
-	<Tooltip.Root>
-		<Tooltip.Trigger>
-			{#snippet child({ props })}{@render mark(props)}{/snippet}
-		</Tooltip.Trigger>
-		<Tooltip.Content>{m.in_inbox()}</Tooltip.Content>
-	</Tooltip.Root>
-{:else}
-	{@render mark({})}
-{/if}
+<Tip text={badge ? m.in_inbox() : null}>
+	{#snippet children(props)}
+		<a
+			{...props}
+			href={documentHref(id, 'inbox')}
+			class={cn(
+				'relative inline-flex shrink-0 items-center gap-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors after:absolute after:-inset-2.5 max-sm:hit-area',
+				badge
+					? 'size-6 justify-center border border-primary/30 bg-primary/10 text-brand hover:bg-primary/20'
+					: 'h-7 border bg-card px-2 text-brand hover:border-primary sm:px-2.5',
+				className
+			)}
+		>
+			<Inbox class="size-3.5 shrink-0" aria-hidden="true" />
+			<span class={badge ? 'sr-only' : 'max-sm:sr-only'}>{m.in_inbox()}</span>
+		</a>
+	{/snippet}
+</Tip>

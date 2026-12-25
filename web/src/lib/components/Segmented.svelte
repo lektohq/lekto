@@ -20,11 +20,11 @@
 <script lang="ts">
 	import AlertDot from '#lib/components/AlertDot.svelte';
 	import SteadyText from '#lib/components/SteadyText.svelte';
+	import Tip from '#lib/components/Tip.svelte';
 	import { disabledWhen } from '#lib/disabled-when.ts';
 	import { slidingPill } from '#lib/sliding-pill.ts';
 	import { centred, sideways, SIDEWAYS_FADE } from '#lib/sideways.ts';
 	import { cn } from '#lib/utils.ts';
-	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import { mergeProps } from 'bits-ui';
 
 	// One of a few ways to show something (one or two pages, grid or list, a part of a prompt):
@@ -150,16 +150,9 @@
 		{#each options as option (option.value)}
 			{@const tip =
 				option.hint ?? (names === 'hidden' || names.startsWith('@') ? option.label : undefined)}
-			{#if tip}
-				<Tooltip.Root>
-					<Tooltip.Trigger>
-						{#snippet child({ props })}{@render entry(option, props)}{/snippet}
-					</Tooltip.Trigger>
-					<Tooltip.Content>{tip}</Tooltip.Content>
-				</Tooltip.Root>
-			{:else}
-				{@render entry(option, {})}
-			{/if}
+			<Tip text={tip}>
+				{#snippet children(props)}{@render entry(option, props)}{/snippet}
+			</Tip>
 		{/each}
 	</div>
 </div>

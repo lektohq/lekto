@@ -20,13 +20,13 @@
 	import Segmented from '#lib/components/Segmented.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import SelectionBar from '#lib/components/SelectionBar.svelte';
+	import Tip from '#lib/components/Tip.svelte';
 	import { usageLabel } from '#lib/components/UsageCount.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { ChoiceBox } from '#lib/components/ui/choice/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import * as Table from '#lib/components/ui/table/index.ts';
-	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import { describeError } from '#lib/errors.ts';
 	import { shown } from '#lib/facts.ts';
 	import { formatDate, formatNumber } from '#lib/i18n.ts';
@@ -271,12 +271,13 @@
 {#snippet advice(item: OpenIdentifier, tip: boolean)}
 	{@const advised = item.recommendation}
 	{#if advised && tip}
-		<Tooltip.Root>
-			<Tooltip.Trigger type="button" class="rounded-full">
-				<AdviceBadge advice={advised} spoken />
-			</Tooltip.Trigger>
-			<Tooltip.Content>{reasonText(advised.reason)}</Tooltip.Content>
-		</Tooltip.Root>
+		<Tip text={reasonText(advised.reason)}>
+			{#snippet children(props)}
+				<button {...props} type="button" class="rounded-full">
+					<AdviceBadge advice={advised} spoken />
+				</button>
+			{/snippet}
+		</Tip>
 	{:else if advised}
 		<AdviceBadge advice={advised} spoken />
 	{:else}

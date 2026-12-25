@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import LayoutGrid from '@lucide/svelte/icons/layout-grid';
 import List from '@lucide/svelte/icons/list';
 import { describe, expect, it, vi } from 'vitest';
+import { tooltipOf } from '#lib/testing/tooltip.ts';
 import Segmented from './Segmented.svelte';
 
 const OPTIONS = [
@@ -48,13 +49,13 @@ describe('Segmented', () => {
 		expect(onchange).not.toHaveBeenCalled();
 	});
 
-	it('names icons only by their label, read out and on hover', () => {
+	it('names icons only by their label, read out and on hover', async () => {
 		render(Segmented, { label: 'Layout', value: 'list', options: OPTIONS, names: 'hidden' });
 		const list = screen.getByRole('button', { name: 'List' });
 		// On hover a tooltip says it (web/DESIGN.md: no native title on a button).
 		expect(list.hasAttribute('title')).toBe(false);
-		expect(list.hasAttribute('data-tooltip-trigger')).toBe(true);
 		expect(list.textContent?.trim()).toBe('');
+		expect(await tooltipOf(userEvent.setup(), list)).toBe('List');
 	});
 
 	it('is as wide as a finger on a phone, with its icon alone too', () => {

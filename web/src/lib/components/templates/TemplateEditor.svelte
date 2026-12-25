@@ -39,7 +39,7 @@
 	} from '#lib/templates/values.ts';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
-	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
+	import Tip from '#lib/components/Tip.svelte';
 	import { mergeProps } from 'bits-ui';
 
 	type Preview = components['schemas']['TemplatePreviewOut'];
@@ -230,21 +230,18 @@
 					<span class="mr-1 text-xs text-muted-foreground">{m.template_filters()}</span>
 					{#each chips as chip (chip.name)}
 						<!-- What it inserts, on hover. -->
-						<Tooltip.Root>
-							<Tooltip.Trigger>
-								{#snippet child({ props })}
-									<Button
-										{...mergeProps(props, { onclick: () => filter(chip.insert) })}
-										variant="outline"
-										size="sm"
-										class="font-mono"
-									>
-										{chip.name}
-									</Button>
-								{/snippet}
-							</Tooltip.Trigger>
-							<Tooltip.Content class="font-mono">{chip.insert}</Tooltip.Content>
-						</Tooltip.Root>
+						<Tip text={chip.insert} class="font-mono">
+							{#snippet children(props)}
+								<Button
+									{...mergeProps(props, { onclick: () => filter(chip.insert) })}
+									variant="outline"
+									size="sm"
+									class="font-mono"
+								>
+									{chip.name}
+								</Button>
+							{/snippet}
+						</Tip>
 					{/each}
 					<a
 						href={TEMPLATES_GUIDE}

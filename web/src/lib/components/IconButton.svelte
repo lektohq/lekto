@@ -8,18 +8,18 @@
 	import { mergeProps } from 'bits-ui';
 	import type { Snippet } from 'svelte';
 	import type { HTMLAnchorAttributes, HTMLButtonAttributes } from 'svelte/elements';
-	import ShortcutKeys from '#lib/components/ShortcutKeys.svelte';
+	import Tip from '#lib/components/Tip.svelte';
 	import { Button, type ButtonVariant } from '#lib/components/ui/button/index.ts';
 	import { keyshortcuts } from '#lib/shortcut-hints.svelte.ts';
 	import type { Shortcut } from '#lib/shortcuts.ts';
-	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import { cn } from '#lib/utils.ts';
 
 	// A button with an icon only (web/DESIGN.md, "Buttons"): `label` is its name and its tooltip.
 	// A rectangle like every button: 40 px (`default`) on pages and in bars, 32 px (`sm`) in rows
 	// and cards. On a phone it takes 44 px, a small one by a larger invisible hit area. Spread a
 	// trigger's props on it (a menu's "…") to open something; they are merged with the tooltip's.
-	// A `shortcut` stands in the tooltip beside the name, while it acts (`ShortcutKeys`).
+	// A `shortcut` stands in the tooltip beside the name, while it acts. The tooltip is built when
+	// the pointer or a focus first comes (`Tip`), not with the button: a list has hundreds.
 	let {
 		label,
 		hint,
@@ -30,7 +30,7 @@
 		shortcut,
 		class: className,
 		ref = $bindable(null),
-		children,
+		children: icon,
 		...rest
 	}: HTMLButtonAttributes &
 		HTMLAnchorAttributes & {
@@ -54,37 +54,18 @@
 	const look = $derived(cn(size === 'sm' ? '' : 'max-sm:size-11', className));
 </script>
 
-{#if tooltip}
-	<Tooltip.Root>
-		<Tooltip.Trigger>
-			{#snippet child({ props })}
-				<Button
-					bind:ref
-					{...mergeProps(props, rest)}
-					aria-label={label}
-					aria-keyshortcuts={keyshortcuts(shortcut)}
-					{variant}
-					size={size === 'sm' ? 'icon-sm' : 'icon'}
-					class={look}
-				>
-					{@render children()}
-				</Button>
-			{/snippet}
-		</Tooltip.Trigger>
-		<Tooltip.Content {side}>
-			{hint ?? label}
-			<ShortcutKeys {shortcut} plain class="ml-1.5" />
-		</Tooltip.Content>
-	</Tooltip.Root>
-{:else}
-	<Button
-		bind:ref
-		{...rest}
-		aria-label={label}
-		{variant}
-		size={size === 'sm' ? 'icon-sm' : 'icon'}
-		class={look}
-	>
-		{@render children()}
-	</Button>
-{/if}
+<Tip text={tooltip ? (hint ?? label) : null} {side} {shortcut}>
+	{#snippet children(props)}
+		<Button
+			bind:ref
+			{...mergeProps(props, rest)}
+			aria-label={label}
+			aria-keyshortcuts={keyshortcuts(shortcut)}
+			{variant}
+			size={size === 'sm' ? 'icon-sm' : 'icon'}
+			class={look}
+		>
+			{@render icon()}
+		</Button>
+	{/snippet}
+</Tip>

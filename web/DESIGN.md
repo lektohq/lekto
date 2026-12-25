@@ -320,7 +320,7 @@ hand.
 and a size (`default` 40 px, `sm` 32 px), optionally a shorter `hint` as tooltip. Spread a menu
 trigger's props on it to open a menu. Icon buttons are rectangles like every button. There is no
 round "+". The account's avatar in the header is no icon button: round as every avatar, its initial
-on `primary`, its name as a `ui/tooltip`. Plain `<button>`s are allowed only for whole-row targets
+on `primary`, its name as its tooltip. Plain `<button>`s are allowed only for whole-row targets
 and chips, never as look-alikes of `Button`.
 
 **Menus:** several actions of one object go into a menu: "…" for the rest, "Herunterladen" for
@@ -1106,7 +1106,7 @@ picker (the dialog a field opens for a name not there yet) stands in it.
   like, and the legend of a chart. Help text holds
   about 200 characters; `messages.test.ts` refuses one above 220 (a key ending in `_info` or
   `_hint`). Longer explanations belong in the documentation.
-- **Tooltip** (`ui/tooltip`): the name of an icon button (through `IconButton`), the names of the
+- **Tooltip** (`Tip`): the name of an icon button (through `IconButton`), the names of the
   options of `Segmented`, the inbox mark of a card, the name and count of a bar of the period
   axis (a year, "Früher", "Später", a month), the path of a tag on its chip, and the name and key of a
   button or a tab with a shortcut ("Keyboard shortcuts").
@@ -1134,8 +1134,10 @@ picker (the dialog a field opens for a name not there yet) stands in it.
 - **A focus opens a tooltip only when Tab brought it.** A dialog or the Beam that hands the focus
   back to the button that opened it leaves its tooltip closed; so does a focus set by a script.
   A pointer resting where it clicked opens no box either, also when the dialog it opened closes
-  beneath it; it opens once the pointer moved. Tooltips are built with `ui/tooltip` only, which
-  keeps these rules.
+  beneath it; it opens once the pointer moved.
+- **Tooltips are built with `Tip` and `TipGroup` only**, which keep these rules. `Tip` builds the box
+  when the pointer or a focus by Tab first comes, not with its element: a list has hundreds of icon
+  buttons (`design-system.test.ts`).
 
 ### Resubmission and retention
 

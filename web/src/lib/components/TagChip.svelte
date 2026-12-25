@@ -46,7 +46,6 @@
 	import { mergeProps } from 'bits-ui';
 	import LucideIcon from '#lib/components/LucideIcon.svelte';
 	import Tip from '#lib/components/Tip.svelte';
-	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import * as Popover from '#lib/components/ui/popover/index.ts';
 	import type { Tag } from '#lib/masterdata.svelte.ts';
 	import { disabledWhen } from '#lib/disabled-when.ts';
@@ -134,51 +133,48 @@
 {/snippet}
 
 {#if pressed !== undefined}
-	<Tooltip.Root>
-		<Tooltip.Trigger>
-			{#snippet child({ props })}
-				<button
-					{...mergeProps(props, { onclick })}
-					type="button"
-					aria-pressed={excluded ? 'mixed' : pressed}
-					{@attach disabledWhen(disabled)}
-					{style}
+	<Tip text={tooltip ?? path}>
+		{#snippet children(props)}
+			<button
+				{...mergeProps(props, { onclick })}
+				type="button"
+				aria-pressed={excluded ? 'mixed' : pressed}
+				{@attach disabledWhen(disabled)}
+				{style}
+				class={cn(
+					// The chosen chip's ring takes the place of the faint one.
+					chipLook(look, tag.color, !pressed),
+					size === 'sm' ? 'h-6 px-2 text-xs' : 'h-8 px-3 text-sm',
+					'relative transition-shadow max-sm:hit-area',
+					// Chosen: 2 px of `primary` at the pill's edge and 2 px of the card inside it,
+					// all within the pill (web/DESIGN.md, "Chips"); an edged chip's own edge is one
+					// of the 2 px.
+					pressed &&
+						!excluded &&
+						(look !== 'tag'
+							? 'border-primary ring-3 inset-ring-1 ring-card inset-ring-primary ring-inset'
+							: 'ring-4 inset-ring-2 ring-card inset-ring-primary ring-inset'),
+					excluded && left,
+					'disabled:cursor-default disabled:opacity-50 aria-disabled:cursor-default aria-disabled:opacity-50'
+				)}
+			>
+				{@render mark()}
+				{#if tag.icon}
+					<LucideIcon name={tag.icon} class={size === 'sm' ? 'size-3' : 'size-3.5'} />
+				{/if}
+				<span
 					class={cn(
-						// The chosen chip's ring takes the place of the faint one.
-						chipLook(look, tag.color, !pressed),
-						size === 'sm' ? 'h-6 px-2 text-xs' : 'h-8 px-3 text-sm',
-						'relative transition-shadow max-sm:hit-area',
-						// Chosen: 2 px of `primary` at the pill's edge and 2 px of the card inside it,
-						// all within the pill (web/DESIGN.md, "Chips"); an edged chip's own edge is one
-						// of the 2 px.
-						pressed &&
-							!excluded &&
-							(look !== 'tag'
-								? 'border-primary ring-3 inset-ring-1 ring-card inset-ring-primary ring-inset'
-								: 'ring-4 inset-ring-2 ring-card inset-ring-primary ring-inset'),
-						excluded && left,
-						'disabled:cursor-default disabled:opacity-50 aria-disabled:cursor-default aria-disabled:opacity-50'
+						'steady-weight min-w-0 [--steady-weight:var(--font-weight-semibold)]',
+						pressed && 'font-semibold'
 					)}
+					{@attach steadyText}
 				>
-					{@render mark()}
-					{#if tag.icon}
-						<LucideIcon name={tag.icon} class={size === 'sm' ? 'size-3' : 'size-3.5'} />
-					{/if}
-					<span
-						class={cn(
-							'steady-weight min-w-0 [--steady-weight:var(--font-weight-semibold)]',
-							pressed && 'font-semibold'
-						)}
-						{@attach steadyText}
-					>
-						<span class="truncate">{tag.name}</span>
-					</span>
-					{@render end?.()}
-				</button>
-			{/snippet}
-		</Tooltip.Trigger>
-		<Tooltip.Content>{tooltip ?? path}</Tooltip.Content>
-	</Tooltip.Root>
+					<span class="truncate">{tag.name}</span>
+				</span>
+				{@render end?.()}
+			</button>
+		{/snippet}
+	</Tip>
 {:else}
 	<Tip text={tip}>
 		{#snippet children(props)}

@@ -1,10 +1,10 @@
-import { render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { createRawSnippet } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import IconButton from '#lib/components/IconButton.svelte';
 import InfoTip from '#lib/components/InfoTip.svelte';
-import { elapse, fakeTime } from '#lib/testing/time.ts';
+import { elapse, fakeTime, settled } from '#lib/testing/time.ts';
 
 const icon = createRawSnippet(() => ({ render: () => '<svg aria-hidden="true"></svg>' }));
 const text = createRawSnippet(() => ({ render: () => '<p>Was die Herkunft heißt</p>' }));
@@ -61,6 +61,29 @@ describe('the boxes of help (web/DESIGN.md, "Help and tooltips")', () => {
 		await user.pointer({ target: document.body, coords: { x: 200, y: 200 } });
 		await user.pointer({ target: button, coords: { x: 12, y: 12 } });
 		await vi.waitFor(() => expect(boxes()).toEqual(['Bearbeiten']));
+	});
+
+	it('comes with the pointer or a focus by Tab, not with its button: a list has hundreds', async () => {
+		const user = userEvent.setup();
+		const buttons = ['Bearbeiten', 'Löschen'].map((label) => {
+			render(IconButton, { label, children: icon });
+			return screen.getByRole('button', { name: label });
+		});
+		const built = () => buttons.map((button) => button.hasAttribute('data-tooltip-trigger'));
+		// Neither a finger nor a focus that a script set brings it: they open none.
+		await fireEvent.pointerEnter(buttons[0], { pointerType: 'touch' });
+		buttons[1].focus();
+		buttons[1].blur();
+		await settled();
+		expect(built()).toEqual([false, false]);
+		await user.hover(buttons[1]);
+		await waitFor(() => expect(boxes()).toEqual(['Löschen']));
+		expect(built()).toEqual([false, true]);
+		document.body.focus();
+		await user.tab();
+		expect(document.activeElement).toBe(buttons[0]);
+		await waitFor(() => expect(boxes()).toEqual(['Bearbeiten']));
+		expect(built()).toEqual([true, true]);
 	});
 
 	it('opens a tooltip on a focus Tab brings, not on one a dialog hands back', async () => {

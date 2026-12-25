@@ -30,7 +30,6 @@
 	import ProcessingProgress from '#lib/components/ProcessingProgress.svelte';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import { documentApi, tabHref } from '#lib/document-view.ts';
 	import { reportError } from '#lib/errors.ts';
 	import { documentsLink } from '#lib/filters.ts';
@@ -67,6 +66,7 @@
 	import { unsaved } from '#lib/unsaved.svelte.ts';
 	import PageEditor from '#lib/components/document/PageEditorOnDemand.svelte';
 	import VersionUpload from '#lib/components/document/VersionUpload.svelte';
+	import Tip from '#lib/components/Tip.svelte';
 
 	type Document = components['schemas']['DocumentDetails'];
 
@@ -486,17 +486,11 @@
 	trigger: Snippet<[Record<string, unknown>]>,
 	shortcut: Shortcut | undefined = undefined
 )}
-	<Tooltip.Root disabled={!phone.current && !hinted(shortcut)}>
-		<Tooltip.Trigger>
-			{#snippet child({ props })}
-				{@render trigger({ ...props, 'aria-keyshortcuts': keyshortcuts(shortcut) })}
-			{/snippet}
-		</Tooltip.Trigger>
-		<Tooltip.Content>
-			{label}
-			<ShortcutKeys {shortcut} plain class="ml-1.5" />
-		</Tooltip.Content>
-	</Tooltip.Root>
+	<Tip text={phone.current || hinted(shortcut) ? label : null} {shortcut}>
+		{#snippet children(props)}
+			{@render trigger({ ...props, 'aria-keyshortcuts': keyshortcuts(shortcut) })}
+		{/snippet}
+	</Tip>
 {/snippet}
 
 <MoveDialog

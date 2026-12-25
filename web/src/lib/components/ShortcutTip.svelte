@@ -1,8 +1,7 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-keyboard.md`.
 	import type { Snippet } from 'svelte';
-	import ShortcutKeys from '#lib/components/ShortcutKeys.svelte';
-	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
+	import Tip from '#lib/components/Tip.svelte';
 	import { hinted, keyshortcuts } from '#lib/shortcut-hints.svelte.ts';
 	import type { Shortcut } from '#lib/shortcuts.ts';
 
@@ -12,7 +11,7 @@
 	let {
 		shortcut,
 		label,
-		children
+		children: button
 	}: {
 		shortcut: Shortcut;
 		/** The button's name, as it stands on it. */
@@ -21,18 +20,8 @@
 	} = $props();
 </script>
 
-{#if hinted(shortcut)}
-	<Tooltip.Root>
-		<Tooltip.Trigger>
-			{#snippet child({ props })}
-				{@render children({ ...props, 'aria-keyshortcuts': keyshortcuts(shortcut) })}
-			{/snippet}
-		</Tooltip.Trigger>
-		<Tooltip.Content>
-			{label}
-			<ShortcutKeys {shortcut} plain class="ml-1.5" />
-		</Tooltip.Content>
-	</Tooltip.Root>
-{:else}
-	{@render children({})}
-{/if}
+<Tip text={hinted(shortcut) ? label : null} {shortcut}>
+	{#snippet children(props)}
+		{@render button({ ...props, 'aria-keyshortcuts': keyshortcuts(shortcut) })}
+	{/snippet}
+</Tip>

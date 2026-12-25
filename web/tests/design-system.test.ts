@@ -746,13 +746,19 @@ describe('the design system (web/DESIGN.md)', () => {
 		).toEqual([]);
 	});
 
-	it('builds tooltips with ui/tooltip, which shows one at a time and none on a returned focus', () => {
+	it('builds tooltips with `Tip` and `TipGroup`: one at a time, none on a returned focus, and none before it is wanted', () => {
 		expect(
 			offenders((source, path) =>
 				path.startsWith('/src/lib/components/ui/tooltip/')
 					? null
 					: line(source, /\bTooltip\b[^;]*from 'bits-ui'/)
 			)
+		).toEqual([]);
+		// The box comes with the pointer or a focus; the pages have hundreds of buttons.
+		expect(
+			offenders((source) => line(source, /from '[^']*\/ui\/tooltip\//), {
+				except: ['Tip', 'TipGroup', 'TipOption'].map((name) => `/src/lib/components/${name}.svelte`)
+			})
 		).toEqual([]);
 	});
 

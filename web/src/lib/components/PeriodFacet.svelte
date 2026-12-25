@@ -16,8 +16,8 @@
 	import { phone } from '#lib/phone.svelte.ts';
 	import { serverDay } from '#lib/server-day.svelte.ts';
 	import Chip from '#lib/components/Chip.svelte';
+	import Tip from '#lib/components/Tip.svelte';
 	import { QUICK_PICKS } from '#lib/period-label.ts';
-	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import { mergeProps } from 'bits-ui';
 
 	type Period = Pick<Filters, 'dateFrom' | 'dateTo' | 'period'>;
@@ -378,31 +378,28 @@
      before or after the axis); its name and count as a tooltip ("Help and tooltips"). -->
 {#snippet stop(place: number, label: string, pressed: boolean, count: number)}
 	{@const beyond = beyondAt(place)}
-	<Tooltip.Root>
-		<Tooltip.Trigger>
-			{#snippet child({ props })}
-				<button
-					{...mergeProps(props, {
-						onclick: () => (beyond ? pickAll(beyond) : pick(place)),
-						onkeydown: (event: KeyboardEvent) => step(event, place),
-						onfocus: () => (focused = place)
-					})}
-					type="button"
-					data-year={beyond ? undefined : place}
-					data-earlier={beyond && beyond === earlier ? '' : undefined}
-					data-later={beyond && beyond === later ? '' : undefined}
-					data-small-target
-					aria-pressed={pressed}
-					aria-label={label}
-					tabindex={place === tabbable ? 0 : -1}
-					class="flex h-full items-end justify-center rounded-sm hover:bg-secondary focus-visible:bg-secondary"
-				>
-					{@render bar(count, pressed)}
-				</button>
-			{/snippet}
-		</Tooltip.Trigger>
-		<Tooltip.Content>{label}</Tooltip.Content>
-	</Tooltip.Root>
+	<Tip text={label}>
+		{#snippet children(props)}
+			<button
+				{...mergeProps(props, {
+					onclick: () => (beyond ? pickAll(beyond) : pick(place)),
+					onkeydown: (event: KeyboardEvent) => step(event, place),
+					onfocus: () => (focused = place)
+				})}
+				type="button"
+				data-year={beyond ? undefined : place}
+				data-earlier={beyond && beyond === earlier ? '' : undefined}
+				data-later={beyond && beyond === later ? '' : undefined}
+				data-small-target
+				aria-pressed={pressed}
+				aria-label={label}
+				tabindex={place === tabbable ? 0 : -1}
+				class="flex h-full items-end justify-center rounded-sm hover:bg-secondary focus-visible:bg-secondary"
+			>
+				{@render bar(count, pressed)}
+			</button>
+		{/snippet}
+	</Tip>
 {/snippet}
 
 <div class="flex flex-col gap-2.5">
@@ -553,39 +550,36 @@
 						: month.name}
 					<!-- Its name and count as a tooltip, as a year's ("Help and tooltips"); without counts
 					     its bar is two fifths high, as a year's. -->
-					<Tooltip.Root>
-						<Tooltip.Trigger>
-							{#snippet child({ props })}
-								<button
-									{...mergeProps(props, {
-										onclick: () =>
-											onchange(fixed(active ? yearPeriod(focus ?? 0) : monthPeriod(month.month)))
-									})}
-									type="button"
-									aria-pressed={active}
-									aria-label={label}
-									data-small-target
-									{@attach disabledWhen(month.count === 0 && !active)}
-									class="flex h-full flex-col items-center justify-end gap-0.5 text-nano text-muted-foreground disabled:opacity-50 aria-disabled:opacity-50"
-								>
-									<span
-										aria-hidden="true"
-										class={[
-											'min-h-0.5 w-full max-w-2.5 rounded-sm',
-											active ? 'bg-brand' : month.count > 0 ? 'bg-primary/70' : 'bg-border'
-										]}
-										style:height={showCounts
-											? `${Math.round((month.count / monthMost) * MONTH_HEIGHT)}px`
-											: month.count > 0
-												? `${Math.round(WITHOUT_COUNTS * MONTH_HEIGHT)}px`
-												: undefined}
-									></span>
-									<span class={active ? 'font-semibold text-brand' : ''}>{month.letter}</span>
-								</button>
-							{/snippet}
-						</Tooltip.Trigger>
-						<Tooltip.Content>{label}</Tooltip.Content>
-					</Tooltip.Root>
+					<Tip text={label}>
+						{#snippet children(props)}
+							<button
+								{...mergeProps(props, {
+									onclick: () =>
+										onchange(fixed(active ? yearPeriod(focus ?? 0) : monthPeriod(month.month)))
+								})}
+								type="button"
+								aria-pressed={active}
+								aria-label={label}
+								data-small-target
+								{@attach disabledWhen(month.count === 0 && !active)}
+								class="flex h-full flex-col items-center justify-end gap-0.5 text-nano text-muted-foreground disabled:opacity-50 aria-disabled:opacity-50"
+							>
+								<span
+									aria-hidden="true"
+									class={[
+										'min-h-0.5 w-full max-w-2.5 rounded-sm',
+										active ? 'bg-brand' : month.count > 0 ? 'bg-primary/70' : 'bg-border'
+									]}
+									style:height={showCounts
+										? `${Math.round((month.count / monthMost) * MONTH_HEIGHT)}px`
+										: month.count > 0
+											? `${Math.round(WITHOUT_COUNTS * MONTH_HEIGHT)}px`
+											: undefined}
+								></span>
+								<span class={active ? 'font-semibold text-brand' : ''}>{month.letter}</span>
+							</button>
+						{/snippet}
+					</Tip>
 				{/each}
 			</div>
 		{/if}

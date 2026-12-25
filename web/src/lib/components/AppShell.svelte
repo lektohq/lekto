@@ -28,7 +28,6 @@
 	import Segmented from '#lib/components/Segmented.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import IconButton from '#lib/components/IconButton.svelte';
-	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import * as Sheet from '#lib/components/ui/sheet/index.ts';
 	import { Switch } from '#lib/components/ui/switch/index.ts';
@@ -59,6 +58,7 @@
 	import { Separator } from '#lib/components/ui/separator/index.ts';
 	import LanguageChoices from '#lib/components/LanguageChoices.svelte';
 	import ThemeChoices from '#lib/components/ThemeChoices.svelte';
+	import Tip from '#lib/components/Tip.svelte';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 
 	let { children }: { children: Snippet } = $props();
@@ -322,22 +322,19 @@
 						     (web/DESIGN.md, "Navigation"). -->
 						<DropdownMenu.Trigger>
 							{#snippet child({ props: menu })}
-								<Tooltip.Root>
-									<Tooltip.Trigger>
-										{#snippet child({ props: tip })}
-											<button
-												{...mergeProps(menu, tip)}
-												type="button"
-												class="relative grid size-10 shrink-0 place-items-center rounded-full bg-primary text-md font-semibold text-primary-foreground uppercase select-none hover:bg-primary/80 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-hidden"
-												aria-label={accountName}
-											>
-												{username.slice(0, 1)}
-												{#if scope.allUsers}{@render allUsersMark()}{/if}
-											</button>
-										{/snippet}
-									</Tooltip.Trigger>
-									<Tooltip.Content side="bottom">{accountName}</Tooltip.Content>
-								</Tooltip.Root>
+								<Tip text={accountName} side="bottom">
+									{#snippet children(tip)}
+										<button
+											{...mergeProps(menu, tip)}
+											type="button"
+											class="relative grid size-10 shrink-0 place-items-center rounded-full bg-primary text-md font-semibold text-primary-foreground uppercase select-none hover:bg-primary/80 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-hidden"
+											aria-label={accountName}
+										>
+											{username.slice(0, 1)}
+											{#if scope.allUsers}{@render allUsersMark()}{/if}
+										</button>
+									{/snippet}
+								</Tip>
 							{/snippet}
 						</DropdownMenu.Trigger>
 						<DropdownMenu.Content align="end" class="w-64">
