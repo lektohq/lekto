@@ -2440,7 +2440,9 @@ A number and its unit never break apart: the messages join them with a
 no-break space (U+00A0): "12 MB", "300 dpi", "87 %", "5 Min.", "S. 3" (`messages.test.ts`).
 A number typed into a field is read and shown in the UI language: the groups
 go and the decimal separator is the language's (`readNumber`, `shownNumber`); "1.234,5" in
-German is 1234.5.
+German is 1234.5. A number or an amount of a document is never rounded: it stands with every
+digit, an amount with at least those of its currency (`formatDecimal`, `formatMoney`:
+"0,2875 €", "12,50 €").
 
 Identifiers stand as they are printed wherever they are shown: an IBAN in groups of four
 (`DE89 3704 0044 0532 0130 00`), whether the API sends it as kept or as written; other values as

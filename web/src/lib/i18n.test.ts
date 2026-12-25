@@ -3,6 +3,7 @@ import { getLocale, setLocale } from '#lib/paraglide/runtime.js';
 import {
 	browserZone,
 	formatDate,
+	formatDecimal,
 	formatList,
 	formatMoment,
 	formatMoney,
@@ -47,9 +48,27 @@ describe('formatDate', () => {
 	});
 });
 
+describe('formatDecimal', () => {
+	it('writes every digit the API sends, before the separator and after it', () => {
+		expect(formatDecimal('0.28754')).toBe('0.28754');
+		expect(formatDecimal('0.0004')).toBe('0.0004');
+		expect(formatDecimal('12345678901234567.89')).toBe('12,345,678,901,234,567.89');
+	});
+
+	it('writes as few as asked for', () => {
+		expect(formatDecimal('0.28754', { maximumFractionDigits: 1 })).toBe('0.3');
+	});
+});
+
 describe('formatMoney', () => {
 	it('writes a known currency as the browser does', () => {
 		expect(formatMoney('12.5', 'EUR')).toBe('€12.50');
+		expect(formatMoney('1200', 'JPY')).toBe('¥1,200');
+	});
+
+	it('rounds no price per unit', () => {
+		expect(formatMoney('0.2875', 'EUR')).toBe('€0.2875');
+		expect(formatMoney('0.2875', 'EURO')).toBe('0.2875 EURO');
 	});
 
 	it('writes an unknown currency plainly instead of failing', () => {

@@ -97,9 +97,15 @@ export function formatNumber(value: number, options?: Intl.NumberFormatOptions):
 	return new Intl.NumberFormat(formatLocale(), options).format(value);
 }
 
+/** The most digits after the separator every browser writes; without it `Intl` rounds to three,
+ * an amount to those of its currency. */
+const EVERY_DIGIT: Intl.NumberFormatOptions = { maximumFractionDigits: 20 };
+
 /** A decimal text of the API (`"12345678901234567.89"`) in the user's format, with every digit. */
 export function formatDecimal(text: string, options?: Intl.NumberFormatOptions): string {
-	return new Intl.NumberFormat(formatLocale(), options).format(text as `${number}`);
+	return new Intl.NumberFormat(formatLocale(), { ...EVERY_DIGIT, ...options }).format(
+		text as `${number}`
+	);
 }
 
 /** The decimal and group separators of the user's format ("," and "." in German). */
@@ -160,14 +166,13 @@ export function formatPercent(value: number): string {
 }
 
 /**
- * An amount of money; `amount` is the API's exact decimal text, `currency` an ISO 4217 code.
- * A currency the browser does not know as a code is written plainly after the amount.
+ * An amount of money, with every digit and at least those of its currency ("0,2875 €",
+ * "12,50 €"); `amount` is the API's exact decimal text, `currency` an ISO 4217 code. A currency
+ * the browser does not know as a code is written plainly after the amount.
  */
 export function formatMoney(amount: string, currency: string): string {
 	try {
-		return new Intl.NumberFormat(formatLocale(), { style: 'currency', currency }).format(
-			amount as `${number}`
-		);
+		return formatDecimal(amount, { style: 'currency', currency });
 	} catch {
 		return `${formatDecimal(amount, { minimumFractionDigits: 2 })} ${currency}`;
 	}

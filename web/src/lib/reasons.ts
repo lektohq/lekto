@@ -772,8 +772,7 @@ export const ACTIONS: Record<string, () => string> = {
  * or a period, written as the language writes it; the API's English text where it cannot be. */
 function writeTyped(typed: { type?: unknown; value?: unknown; text?: unknown }): string {
 	const { type, value } = typed;
-	if (type === 'number' && Number.isFinite(Number(value)))
-		return formatDecimal(String(value), { maximumFractionDigits: 20 });
+	if (type === 'number' && Number.isFinite(Number(value))) return formatDecimal(String(value));
 	if (type === 'amount' && isMoney(value)) return formatMoney(value.amount, value.currency);
 	if (type === 'date' && isIsoDay(String(value))) return formatDate(String(value));
 	if (type === 'period' && isPeriod(value) && writePeriod(value.start, value.end))
