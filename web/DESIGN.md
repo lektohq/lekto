@@ -227,8 +227,10 @@ phone the page scrolls.
 - **Start page:** the overview at `/`, reached by the logo; it has no menu entry.
 - **Header items:** logo (the owl's head before the wordmark "lekto", see
   [Logo and owl](#logo-and-owl)), menu, search (the field where the header has room,
-  `searchPlaces`: from `2xl`, for admins from 1720 px; otherwise the magnifier), user menu
-  (avatar, round, its name as tooltip); while there is no connection, the badge "Offline" beside the logo ([App](#app)).
+  `searchPlaces`: from `md` to `lg`, where the menu is behind its button, and from `2xl`, beside a
+  menu of more than six areas from 1720 px; otherwise the magnifier), user menu (avatar, round,
+  its name as tooltip); while there is no connection, the badge "Offline" beside the logo
+  ([App](#app)).
 - **User menu:** name and role, the admin switch "Alle Nutzer einbeziehen", language and appearance
   (`LanguageChoices`, `ThemeChoices`: radio groups of the menu; in the phone's sheet each a
   `Segmented`; the appearances listed once, `THEME_OPTIONS` in
@@ -1464,8 +1466,10 @@ removing a space member and a relation. The dialog names the object and the cons
 use what goes, one sentence of it says what becomes of them, without a number or a name: "Regeln, die
 es nennen, werden pausiert.", or that they go with it. The options of a field say the same in an
 `Alert` `note` below them once a saved one is taken out or renamed.
-Destructive actions are in editors and on detail pages, not in list rows. Putting a document in
-the trash is no such action: it can be undone, so it does not ask ([Trash](#trash)).
+Destructive actions are in editors and on detail pages, not in list rows. Only a row without an
+editor of its own carries its action itself, as an icon button: a member of a space (✕), a device
+that gets notifications (trash can), a space one may leave ("Verlassen"). Putting a document in the
+trash is no such action: it can be undone, so it does not ask ([Trash](#trash)).
 
 The row that is gone takes the focus with it. `focusAfterDelete` (`lib/after-delete.ts`) gives it to
 the button that makes a new entry of the list (for a member or a relation, the field that adds one),
@@ -2378,7 +2382,7 @@ worker, and Lekto works as a website.
     up.
   - _Sperrbildschirm_: "Titel der Dokumente zeigen" (on), else only how many.
   - _Geräte_: name, "dieses Gerät", when last delivered, removed through a trash button and a
-    confirmation, as the tokens are.
+    confirmation.
 - **A notification** is worded by the service worker in the device's language
   (`lib/push-text.ts`): "3 Dokumente warten auf Dich" with up to three titles, or the name of the
   mailbox or webhook. A tap opens the document if it is one, else the inbox or the page of what
