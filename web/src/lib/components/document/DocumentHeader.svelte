@@ -62,6 +62,7 @@
 	import HiddenBanner from '#lib/components/document/HiddenBanner.svelte';
 	import DocumentResubmitDialog from '#lib/components/document/DocumentResubmitDialog.svelte';
 	import { heldForTrash, trashDocument } from '#lib/trash.ts';
+	import { stillHere } from '#lib/still-here.ts';
 	import { unsaved } from '#lib/unsaved.svelte.ts';
 	import PageEditor from '#lib/components/document/PageEditorOnDemand.svelte';
 	import VersionUpload from '#lib/components/document/VersionUpload.svelte';
@@ -153,8 +154,7 @@
 	const replaceable = $derived(canReplaceFile(document, user));
 	const pagesEditable = $derived(canEditPages(document, user));
 
-	async function edited(result: components['schemas']['EditedDocuments'], target: string | null) {
-		toast.success(result.merged.length > 0 ? m.merge_done() : m.page_edit_done());
+	async function edited(target: string | null) {
 		if (target === null) {
 			await leave();
 		} else if (target !== document.id) {
@@ -227,7 +227,15 @@
 	const unhide = () => act(() => showDocument(document));
 	// Into the trash without asking: the toast takes it back ("Rückgängig"). What is typed in the
 	// form and not saved asks before.
-	const remove = () => unsaved.before(() => act(() => trashDocument(document), leave));
+	const remove = () => {
+		const still = here();
+		return unsaved.before(() =>
+			act(
+				() => trashDocument(document),
+				() => still() && leave()
+			)
+		);
+	};
 
 	async function readWithVision() {
 		await readPagesAgain(document.id);
@@ -235,6 +243,7 @@
 		onchanged();
 	}
 
+	const here = stillHere(() => document.id);
 	async function leave() {
 		onleave?.();
 		await leaveDocument(Boolean(inbox));

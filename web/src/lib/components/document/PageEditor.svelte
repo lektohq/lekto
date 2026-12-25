@@ -16,7 +16,6 @@
 	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api/client.ts';
 	import { apiError } from '#lib/api/problem.ts';
-	import type { components } from '#lib/api/schema.ts';
 	import DocumentChoice from '#lib/components/document/DocumentChoice.svelte';
 	import SelectionChooser from '#lib/components/SelectionChooser.svelte';
 	import { forgetParts, showPages, type BeamPart } from '#lib/beam.svelte.ts';
@@ -38,7 +37,7 @@
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { pageImageHref } from '#lib/document-view.ts';
-	import { describeError } from '#lib/errors.ts';
+	import { describeError, reportError } from '#lib/errors.ts';
 	import { GRID_KEYS, nextTile } from '#lib/grid-keys.ts';
 	import { quoted, formatNumber } from '#lib/i18n.ts';
 	import type { Candidate, Mergeable } from '#lib/merge.ts';
@@ -66,8 +65,8 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.ts';
 	import { phone } from '#lib/phone.svelte.ts';
+	import { stillHere } from '#lib/still-here.ts';
 
-	type Edited = components['schemas']['EditedDocuments'];
 	/** What was added: a file from the device, or another document (a merge). */
 	type Source = { file: File } | { document: Mergeable };
 
@@ -91,9 +90,8 @@
 		document: Mergeable;
 		/** Documents whose pages are on the stack from the start (merging from the list). */
 		mergeWith?: readonly Mergeable[];
-		/** After the edit, with the documents it left and the one a part replaced (null: none,
-		 * the document is gone). */
-		onedited: (edited: Edited, target: string | null) => void;
+		/** After the edit, with the document a part replaced (null: none, the document is gone). */
+		onedited: (target: string | null) => void | Promise<void>;
 	} = $props();
 
 	let history = new History([]);
@@ -116,6 +114,8 @@
 	let versions = $state<Record<string, number>>({});
 	/** The summary "Übernehmen" asks with. */
 	let confirming = $state(false);
+	// Who left while the edit was on its way hears of it from a toast only.
+	const here = stillHere(() => document.id);
 
 	const count = $derived(document.page_count ?? 0);
 	const parts = $derived(partsOf(stack));
@@ -402,6 +402,16 @@
 
 	/** What the summary's "Übernehmen" does: the edit. */
 	async function apply() {
+		const still = here();
+		try {
+			await send(still);
+		} catch (problem) {
+			if (still()) throw problem;
+			reportError(problem);
+		}
+	}
+
+	async function send(still: () => boolean) {
 		const form = new FormData();
 		const place = requestPlaces(
 			sources.map((source) => 'file' in source),
@@ -419,8 +429,10 @@
 			bodySerializer: () => form
 		});
 		if (!data) throw await apiError(response, error);
+		toast.success(data.merged.length > 0 ? m.merge_done() : m.page_edit_done());
+		if (!still()) return;
 		open = false;
-		onedited(data, replacing === null ? null : merging ? target : document.id);
+		await onedited(replacing === null ? null : merging ? target : document.id);
 	}
 
 	const selected = $derived(

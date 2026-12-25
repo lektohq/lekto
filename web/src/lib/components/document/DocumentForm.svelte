@@ -11,7 +11,7 @@
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 	import Shapes from '@lucide/svelte/icons/shapes';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point';
-	import { onDestroy, untrack, type Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { goto } from '$app/navigation';
 	import { api } from '#lib/api/client.ts';
@@ -99,6 +99,7 @@
 	} from '#lib/review.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { openSpaceCheck, suggestedSpace, unseenBy, unseenHere } from '#lib/space-suggestion.ts';
+	import { stillHere } from '#lib/still-here.ts';
 	import { cn } from '#lib/utils.ts';
 	import { above, normalise, ofScope } from '#lib/tags.ts';
 	import { Choice } from '#lib/components/ui/choice/index.ts';
@@ -263,9 +264,8 @@
 	// (`saving`): what the person types after that is not in it.
 	let sent: Draft | null = null;
 	let saving = $state.raw<Draft | null>(null);
-	// The person left while an answer was on its way: only a toast tells of it then.
-	let gone = false;
-	onDestroy(() => (gone = true));
+	// Who left while an answer was on its way hears of it from a toast only.
+	const here = stillHere(() => document.id);
 	const stored = $derived(storedDraft(document, lookup.fields));
 
 	const same = (key: DraftKey, a: Draft, b: Draft) => sameIn(key, a, b, lookup.fields);
@@ -542,6 +542,7 @@
 
 	/** A green document under a review rules asked for: confirmed as it is. */
 	async function confirmReview() {
+		const still = here();
 		busy = true;
 		formError = null;
 		try {
@@ -552,16 +553,17 @@
 				})
 			);
 			toast.success(m.review_confirmed());
-			if (!gone) onconfirmed(openNext ? next : null);
+			if (still()) onconfirmed(openNext ? next : null);
 		} catch (error) {
-			if (gone) reportError(error);
-			else readProblem(error);
+			if (still()) readProblem(error);
+			else reportError(error);
 		} finally {
 			busy = false;
 		}
 	}
 
 	async function confirm() {
+		const still = here();
 		busy = true;
 		formError = null;
 		const from = $state.snapshot(draft) as Draft;
@@ -584,10 +586,10 @@
 					? leftText(target, lookup, { id: session.user?.id })
 					: m.review_confirmed()
 			);
-			if (!gone) onconfirmed(openNext ? next : null);
+			if (still()) onconfirmed(openNext ? next : null);
 		} catch (error) {
-			if (gone) reportError(error);
-			else readProblem(error);
+			if (still()) readProblem(error);
+			else reportError(error);
 		} finally {
 			saving = null;
 			busy = false;
@@ -616,6 +618,7 @@
 	}
 
 	async function save() {
+		const still = here();
 		busy = true;
 		saving = sent;
 		const enabling = session.may('manage:contacts') && enablesTopic && 'topic_id' in patch;
@@ -633,14 +636,14 @@
 			// The rules filed the document where the caller can no longer read it.
 			const left = outOfReach(result);
 			if (left) toast.info(leftText(null, lookup, { id: session.user?.id }));
-			if (gone) return;
+			if (!still()) return;
 			if (!left) onsaved(result);
 			else if (onleave) onleave();
 			else await goto(PAGES.documents);
 		} catch (error) {
 			preview = null;
-			if (gone) reportError(error);
-			else readProblem(error);
+			if (still()) readProblem(error);
+			else reportError(error);
 		} finally {
 			saving = null;
 			busy = false;
@@ -648,13 +651,14 @@
 	}
 
 	async function retry() {
+		const still = here();
 		busy = true;
 		try {
 			await retryProcessing(document.id);
 			toast.success(m.retry_started());
 		} catch (error) {
-			if (gone) reportError(error);
-			else formError = describeError(error);
+			if (still()) formError = describeError(error);
+			else reportError(error);
 		} finally {
 			busy = false;
 		}

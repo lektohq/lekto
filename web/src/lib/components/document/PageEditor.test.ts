@@ -4,10 +4,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { forgetParts, showPages } from '#lib/beam.svelte.ts';
 import { quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { fakeApi, problem } from '#lib/testing/api.ts';
+import { fakeApi, held, problem } from '#lib/testing/api.ts';
 import PageEditor from './PageEditor.svelte';
 import { documentOf, filesOf, versionOf } from '#lib/testing/documents.ts';
 import { left, takeFromMenu } from '#lib/testing/layers.ts';
+import { settled } from '#lib/testing/time.ts';
+import { toast } from 'svelte-sonner';
 
 // The Beam is the app's: here only what the editor hands it.
 vi.mock('#lib/beam.svelte.ts', async (original) => ({
@@ -244,6 +246,32 @@ describe('PageEditor', () => {
 		expect(onedited).not.toHaveBeenCalled();
 	});
 
+	it('tells who left meanwhile what became of it, and leads nobody back', async () => {
+		const success = vi.spyOn(toast, 'success').mockImplementation(() => '');
+		const failure = vi.spyOn(toast, 'error').mockImplementation(() => '');
+		const onedited = vi.fn();
+		const done = { documents: [], deleted: false, merged: [] };
+		for (const answer of [done, problem(409, { detail: 'Being processed.' })]) {
+			const slow = held();
+			fetchMock = fakeApi({
+				'POST /api/v1/documents/doc-1/edit': slow.route,
+				'GET /api/v1/documents/doc-1/files': () => filesOf()
+			});
+			vi.stubGlobal('fetch', fetchMock);
+			const user = userEvent.setup();
+			const view = render(PageEditor, { open: true, document: DOCUMENT, onedited });
+			await user.click(screen.getByRole('button', { name: m.page_cut_after({ page: '1' }) }));
+			await user.click(screen.getByRole('button', { name: m.page_edit_next_parts({ count: 2 }) }));
+			await apply(user);
+			view.unmount();
+			slow.answer(answer);
+			await settled(fetchMock);
+		}
+		expect(onedited).not.toHaveBeenCalled();
+		expect(success).toHaveBeenCalledExactlyOnceWith(m.page_edit_done());
+		expect(failure).toHaveBeenCalledExactlyOnceWith('Being processed.');
+	});
+
 	it('moves a page with Ctrl and an arrow, and undoes it', async () => {
 		const user = userEvent.setup();
 		open();
@@ -345,7 +373,7 @@ describe('PageEditor', () => {
 		]);
 		expect(JSON.parse(String(sent?.get('documents')))).toEqual(['doc-2']);
 		expect(sent?.get('target')).toBeNull();
-		expect(onedited).toHaveBeenCalledWith(expect.anything(), 'doc-1');
+		expect(onedited).toHaveBeenCalledWith('doc-1');
 	});
 
 	it('merges documents of one title: the question names each of them', async () => {

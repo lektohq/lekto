@@ -12,6 +12,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { canRestore } from '#lib/permissions.ts';
 	import { session } from '#lib/session.svelte.ts';
+	import { stillHere } from '#lib/still-here.ts';
 	import { restoreDocument, trashReason, type Trash } from '#lib/trash.ts';
 	import { toast } from 'svelte-sonner';
 
@@ -71,12 +72,15 @@
 		}
 	}
 
+	const here = stillHere(() => document.id);
+
 	async function purge() {
+		const still = here();
 		await unwrap(
 			api.DELETE('/api/v1/documents/trash/{id}', { params: { path: { id: document.id } } })
 		);
 		toast.success(m.trash_purged_one({ title: quoted(document.title) }));
-		onpurged();
+		if (still()) onpurged();
 	}
 </script>
 

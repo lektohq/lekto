@@ -10,6 +10,7 @@
 	import type { Lookup } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { session } from '#lib/session.svelte.ts';
+	import { stillHere } from '#lib/still-here.ts';
 	import { unsaved } from '#lib/unsaved.svelte.ts';
 
 	// "Verschieben" of one document: into another of `targets`, or handed over.
@@ -45,8 +46,11 @@
 			})
 		);
 
+	const here = stillHere(() => document.id);
+
 	async function move() {
 		if (!target) return;
+		const still = here();
 		const into = lookup?.spaces.find((space) => space.id === target);
 		// Handed over (a personal space the caller is no member of is not among their spaces),
 		// or into a space the caller only reads: the document leaves their hands, and the view
@@ -57,7 +61,7 @@
 				await send();
 				toast.success(leftText(target, lookup, { id: session.user?.id }));
 				open = false;
-				await onhandedover();
+				if (still()) await onhandedover();
 			});
 			return;
 		}

@@ -628,7 +628,6 @@
 	}
 
 	function merged() {
-		toast.success(m.merge_done());
 		letGo();
 		void list.refresh();
 		void loadFacets();
