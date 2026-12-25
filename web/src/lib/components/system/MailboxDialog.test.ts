@@ -69,6 +69,16 @@ describe('MailboxDialog', () => {
 		expect(testButton().disabled).toBe(true); // a new mailbox needs its password
 		await user.type(screen.getByLabelText(m.mail_password()), 'secret');
 		expect(testButton().disabled).toBe(false);
+		// Each of the two it needs besides.
+		for (const [label, text] of [
+			[m.mail_host(), 'imap.example.test'],
+			[m.mail_username(), 'haushalt@example.test']
+		]) {
+			await user.clear(screen.getByLabelText(label));
+			expect(testButton().disabled, label).toBe(true);
+			await user.type(screen.getByLabelText(label), text);
+			expect(testButton().disabled, label).toBe(false);
+		}
 		await user.click(testButton());
 		expect(await screen.findByText(m.mail_test_ok({ count: 2 }))).toBeTruthy();
 		const test = sent.find((call) => call.path === '/api/v1/mailboxes/test');

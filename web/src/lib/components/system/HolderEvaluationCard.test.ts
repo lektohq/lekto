@@ -32,7 +32,7 @@ describe('the holders against the decisions', () => {
 				'GET /api/v1/automation/holders': () =>
 					newer({
 						kinds: [
-							{ kind: 'email_domain', ...tally({ right: 2, unclear: 1 }) },
+							{ kind: 'email_domain', ...tally({ right: 2, refused_confirmed: 1, unclear: 1 }) },
 							{ kind: 'iban', ...tally({ right: 29 }) },
 							{ kind: 'lei', ...tally({ unread: 1 }) },
 							{ kind: 'customer_number', ...tally({ unread: 3 }) }
@@ -54,8 +54,13 @@ describe('the holders against the decisions', () => {
 		expect(rows[0].textContent).toContain(m.holders_of({ count: '29' }));
 		const cells = within(rows[4]).getAllByRole('cell');
 		expect(cells[1].textContent).toContain(m.holders_of({ count: '43' }));
-		expect(cells[2].className).toContain('text-lane-red-foreground');
-		expect(cells[3].className).not.toContain('text-lane-red-foreground');
+		const red = (row: HTMLElement) =>
+			within(row)
+				.getAllByRole('cell')
+				.map((cell) => cell.className.includes('text-lane-red-foreground'));
+		expect(red(rows[4])).toEqual([false, false, true, false, false, false]);
+		expect(red(rows[1])).toEqual([false, false, false, true, false, false]);
+		expect(red(rows[0])).not.toContain(true);
 		// Nothing told yet: no share, no ways wrong.
 		expect(within(rows[2]).getAllByRole('cell')[1].textContent?.trim()).toBe('–');
 	});

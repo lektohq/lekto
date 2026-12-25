@@ -39,18 +39,27 @@ describe('the search index tab', () => {
 		expect(bars.map((bar) => bar.getAttribute('aria-valuenow'))).toEqual(['98', '99']);
 		expect(screen.getByText('snowflake-arctic-embed2')).toBeTruthy();
 		expect(screen.getByText(m.search_with_embedding())).toBeTruthy();
+		const open = screen.getByText(
+			m.search_open_done_in({ duration: formatDuration(240) }).replace(/\s/g, ' ')
+		);
+		expect(open.parentElement?.textContent).toContain('75'); // running and queued
 		expect(
-			screen.getByText(m.search_open_done_in({ duration: formatDuration(240) }).replace(/\s/g, ' '))
+			screen.getByText(new RegExp(m.search_per_section({ duration: formatDuration(0.34) })))
 		).toBeTruthy();
 	});
 
 	it('shows nothing of the meaning without embeddings', async () => {
-		const plain = { ...status, model: null, dimensions: null, embedded_jobs: null };
+		// The durations of the time with embeddings are still kept.
+		const plain = { ...status, model: null, dimensions: null };
 		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/search/status': () => plain }));
 		render(SearchTab);
 		expect(await screen.findByText(m.search_in_index())).toBeTruthy();
 		expect(screen.queryByText(m.search_meaning())).toBeNull();
 		expect(screen.queryByText(m.search_with_embedding())).toBeNull();
+		expect(screen.getByText(m.search_without_embedding())).toBeTruthy();
+		expect(
+			screen.queryByText(new RegExp(m.search_per_section({ duration: formatDuration(0.34) })))
+		).toBeNull();
 		expect(screen.getAllByRole('meter')).toHaveLength(1);
 	});
 

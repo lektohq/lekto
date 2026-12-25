@@ -11,9 +11,14 @@ import { settled } from '#lib/testing/time.ts';
 
 const YAML = 'document_types:\n  - name: Fällige Rechnung\nfields:\n  - name: Betrag\n';
 
+// Besides what the file holds: what it builds on here, and what is found here by its name.
 const READ = presetPreviewOf(
-	[presetThingOf({ name: 'fällige rechnung' }), presetThingOf({ kind: 'field', name: 'Betrag' })],
-	[presetReferenceOf()]
+	[
+		presetThingOf({ name: 'fällige rechnung' }),
+		presetThingOf({ kind: 'field', name: 'Betrag' }),
+		presetThingOf({ kind: 'field', name: 'Frist', in_preset: false })
+	],
+	[presetReferenceOf(), presetReferenceOf({ name: 'Musterbank', placeholder: false })]
 );
 
 describe('the export of a thing as a preset', () => {
@@ -35,6 +40,7 @@ describe('the export of a thing as a preset', () => {
 		expect(region.textContent).toBe(YAML);
 		// What comes along, not the thing itself; a placeholder by its name.
 		expect(screen.getByText(`${m.thing_field()} Betrag`)).toBeTruthy();
+		expect(screen.queryByText(/Frist/)).toBeNull();
 		expect(screen.queryByText(/fällige rechnung/)).toBeNull();
 		expect(
 			screen.getByText(
@@ -51,7 +57,7 @@ describe('the export of a thing as a preset', () => {
 
 		await userEvent.click(screen.getByRole('button', { name: m.preset_download() }));
 		await waitFor(() => expect(clicked).toHaveBeenCalled());
-		expect(made).toHaveBeenCalled();
+		expect(await (made.mock.calls[0][0] as Blob).text()).toBe(YAML);
 	});
 
 	const THING = { kind: 'document_type', id: 'type-1', name: 'Rechnung' } as const;

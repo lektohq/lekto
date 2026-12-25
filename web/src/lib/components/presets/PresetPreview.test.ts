@@ -153,6 +153,7 @@ describe('the preview of an import', () => {
 		expect(screen.getByText(m.preset_state_waiting())).toBeTruthy();
 		const webhook = screen.getByRole('button', { name: /ntfy/ });
 		expect(webhook.getAttribute('aria-expanded')).toBe('true');
+		expect(screen.getByLabelText(m.webhook_url())).toHaveProperty('value', '');
 		expect(screen.getByText(m.preset_state_url_missing())).toBeTruthy();
 	});
 

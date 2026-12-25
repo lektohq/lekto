@@ -234,10 +234,22 @@ describe('the classifier tab', () => {
 		expect(calls(fetchMock)).toHaveLength(1);
 	});
 
-	it('draws the accuracy over the models', async () => {
+	it('draws the accuracy over the models, a line for each of the two', async () => {
 		render(Page);
-		expect(await screen.findByRole('img', { name: m.classifier_history_label() })).toBeTruthy();
+		const chart = await screen.findByRole('img', { name: m.classifier_history_label() });
 		expect(screen.queryByText(m.classifier_history_none())).toBeNull();
+		// Nothing is laid out here, so where they stand says little: each goes on from the first
+		// model to the second, and is not flat.
+		const lines = [...chart.querySelectorAll('path[stroke-width]')].map((line) =>
+			(line.getAttribute('d')?.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number)
+		);
+		expect(lines.map((line) => line.length)).toEqual([4, 4]);
+		for (const [x, y, nextX, nextY] of lines)
+			expect([x === nextX, y === nextY]).toEqual([false, false]);
+		const labels = [...chart.querySelectorAll('text')].map((label) => label.textContent?.trim());
+		expect(labels).toEqual(
+			expect.arrayContaining([0.7, 0.8, 0.9, 1].map((of) => formatPercent(of)))
+		);
 	});
 
 	it('tells the hit rate of each signal and marks the best', async () => {
@@ -246,9 +258,11 @@ describe('the classifier tab', () => {
 		const rows = Array.from(table.querySelectorAll('tbody tr'));
 		const llm = rows.find((row) => row.textContent?.includes(m.node_signal_llm()))!;
 		expect(llm.textContent).toContain(m.classifier_signal_of({ count: '3', decided: '4' }));
-		expect(llm.textContent).toContain(m.classifier_signal_best()); // the date: it alone
+		const best = (row: Element) =>
+			within(row as HTMLElement).getAllByText(m.classifier_signal_best()).length;
+		expect(best(llm)).toBe(1); // the date, it alone; not the contact, where the facts hit more
 		const facts = rows.find((row) => row.textContent?.includes(m.node_signal_facts()))!;
-		expect(facts.textContent).toContain(m.classifier_signal_best()); // the contact: all hits
+		expect(best(facts)).toBe(1); // the contact: all hits
 		// A screen reader reads the words, not "–".
 		expect(within(facts as HTMLElement).getAllByText(m.classifier_signal_none())).toHaveLength(4);
 	});

@@ -4,6 +4,7 @@ import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { formatDuration } from '#lib/duration.ts';
+import { formatPercent } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { calls, fakeApi, problem } from '#lib/testing/api.ts';
 import AutomationTab from './AutomationTab.svelte';
@@ -81,6 +82,8 @@ describe('the automation tab', () => {
 		];
 		expect(screen.getByText(yellow.join(' · '))).toBeTruthy();
 		expect(screen.getByText(m.automation_flow_running({ count: '6' }))).toBeTruthy();
+		const line = screen.getByText(new RegExp(m.automation_hits_decided({ count: '40' })));
+		expect(line.textContent).toContain(m.automation_hits_untouched({ count: '52' }));
 		expect(screen.getByRole('img', { name: m.automation_months_label() })).toBeTruthy();
 		expect(screen.getByText(m.automation_steps_signals())).toBeTruthy();
 	});
@@ -200,6 +203,9 @@ describe('the automation tab', () => {
 		expect(screen.getByText(m.automation_hits_early_one())).toBeTruthy();
 		const group = screen.getByRole('button', { name: new RegExp(m.automation_custom_fields()) });
 		expect(group.getAttribute('aria-expanded')).toBe('true');
+		// 12 of its 15 decisions as Lekto had them, over all four fields.
+		expect(group.textContent).toContain(m.automation_custom_decided({ count: '15', fields: '4' }));
+		expect(group.parentElement?.textContent).toContain(formatPercent(12 / 15));
 		expect(screen.getByText('Betrag')).toBeTruthy();
 		expect(screen.queryByText('Vertrag')).toBeNull(); // the fourth, behind "more"
 		await userEvent.click(screen.getByRole('button', { name: m.automation_custom_more_one() }));

@@ -130,11 +130,16 @@ describe('FolderDialog', () => {
 		});
 
 		it('shows the paths and what becomes of a file without changing them', async () => {
-			render(FolderDialog, { open: true, folder: STORED, onsaved: vi.fn(), ondeleted: vi.fn() });
-			const path = (await screen.findByLabelText(m.folder_path())) as HTMLInputElement;
-			expect(path.disabled).toBe(true);
-			expect((screen.getByLabelText(m.folder_failed_to()) as HTMLInputElement).disabled).toBe(true);
-			expect((screen.getByLabelText(m.folder_after()) as HTMLButtonElement).disabled).toBe(true);
+			const moving = { ...STORED, after: 'move' as const, move_to: '/intake/done' };
+			render(FolderDialog, { open: true, folder: moving, onsaved: vi.fn(), ondeleted: vi.fn() });
+			await screen.findByLabelText(m.folder_path());
+			for (const label of [
+				m.folder_path(),
+				m.folder_after(),
+				m.folder_move_to(),
+				m.folder_failed_to()
+			])
+				expect((screen.getByLabelText(label) as HTMLInputElement).disabled, label).toBe(true);
 			expect(screen.getByText(m.folder_paths_admin_only())).toBeTruthy();
 		});
 	});
