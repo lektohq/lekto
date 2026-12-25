@@ -611,6 +611,99 @@ describe('UserManage', () => {
 		expect(field.hasAttribute('aria-invalid')).toBe(false);
 	});
 
+	/** The dialog for john, with what it tells the page around. */
+	function manage() {
+		const onchanged = vi.fn();
+		render(UserManage, {
+			open: true,
+			userId: 'john',
+			roles: ROLES,
+			onchanged,
+			ondeleted: vi.fn()
+		});
+		return { user: userEvent.setup(), onchanged };
+	}
+
+	it('deactivates an active account and activates it again, saying which it is', async () => {
+		const sent: Sent[] = [];
+		let active = true;
+		serve(
+			recording(
+				{
+					'GET /api/v1/users/john': () => ({ ...account, active }),
+					'PATCH /api/v1/users/john': async (request) => {
+						active = (await request.json()).active;
+						return { ...john, active };
+					}
+				},
+				sent
+			)
+		);
+		const { user, onchanged } = manage();
+		const deactivate = await screen.findByRole('button', { name: m.user_deactivate() });
+		expect(screen.getByText(m.user_active())).toBeTruthy();
+		await user.click(deactivate);
+		const activate = await screen.findByRole('button', { name: m.user_activate() });
+		expect(screen.getByText(m.user_inactive())).toBeTruthy();
+		await user.click(activate);
+		expect(await screen.findByRole('button', { name: m.user_deactivate() })).toBeTruthy();
+		expect(sent.filter((request) => request.method === 'PATCH').map(({ body }) => body)).toEqual([
+			{ active: false },
+			{ active: true }
+		]);
+		expect(onchanged).toHaveBeenCalledTimes(2);
+	});
+
+	it('tells the page that a second factor was removed', async () => {
+		serve({
+			'GET /api/v1/users/john': () => ({ ...account, totp_enabled: true }),
+			'DELETE /api/v1/users/john/totp': () => noContent()
+		});
+		const { user, onchanged } = manage();
+		await user.click(await screen.findByRole('button', { name: m.user_totp_remove() }));
+		const ask = await screen.findByRole('alertdialog');
+		await user.click(within(ask).getByRole('button', { name: m.user_totp_remove_do() }));
+		await vi.waitFor(() => expect(onchanged).toHaveBeenCalledOnce());
+	});
+
+	it('tells the page of a saved profile', async () => {
+		const { user, onchanged } = manage();
+		await user.click(await screen.findByRole('button', { name: m.profile_title() }));
+		const name = await screen.findByLabelText<HTMLInputElement>(m.profile_display_name());
+		await user.type(name, ' Muster');
+		await user.click(within(name.closest('form')!).getByRole('button', { name: m.save() }));
+		await vi.waitFor(() => expect(onchanged).toHaveBeenCalledOnce());
+	});
+
+	it('asks before it closes over a name changed in the profile', async () => {
+		const { user } = manage();
+		await user.click(await screen.findByRole('button', { name: m.profile_title() }));
+		const name = await screen.findByLabelText<HTMLInputElement>(m.profile_display_name());
+		await user.type(name, ' Muster');
+		await user.keyboard('{Escape}');
+		expect(await screen.findByRole('alertdialog', { name: m.unsaved_title() })).toBeTruthy();
+	});
+
+	it('says why the profile is not there', async () => {
+		serve({ 'GET /api/v1/users/john/profile': () => problem(500, { detail: 'boom' }) });
+		const { user } = manage();
+		await user.click(await screen.findByRole('button', { name: m.profile_title() }));
+		expect((await screen.findByRole('alert')).textContent).toContain('boom');
+	});
+
+	it('sets the password exactly as typed, spaces too', async () => {
+		serve({ 'POST /api/v1/users/john/password': () => noContent() });
+		const { user } = manage();
+		await user.type(await screen.findByLabelText(m.user_password_reset()), ' long password ');
+		await user.click(screen.getByRole('button', { name: m.user_password_reset() }));
+		await vi.waitFor(async () =>
+			expect(await sentTo(fetchMock, 'POST /api/v1/users/john/password')).toEqual({
+				password: ' long password ',
+				revoke_tokens: false
+			})
+		);
+	});
+
 	describe('at the own account', () => {
 		const erika = fullUserOf({ id: 'erika', username: 'erika', role: 'admin' });
 		const own = accountOf({ ...erika, totp_enabled: true, linked_accounts: [linkOf()] });

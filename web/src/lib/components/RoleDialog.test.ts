@@ -5,7 +5,8 @@ import type { UserName } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { Role } from '#lib/roles.ts';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi, problem, recording, type Routes, type Sent } from '#lib/testing/api.ts';
+import type { Operation } from '#lib/token-rights.ts';
+import { fakeApi, json, problem, recording, type Routes, type Sent } from '#lib/testing/api.ts';
 import { signIn } from '#lib/testing/session.ts';
 import RoleDialog from './RoleDialog.svelte';
 
@@ -78,4 +79,32 @@ describe('a role changed by another admin since the dialog opened', () => {
 		expect(changes()).toEqual([]);
 		expect(onsaved).not.toHaveBeenCalled();
 	});
+});
+
+describe('the dialog of a role', () => {
+	const SWITCHES: Record<Operation, () => string> = {
+		'manage:intake': m.role_op_intake,
+		'manage:system': m.role_op_system,
+		'manage:private_webhooks': m.role_op_private_webhooks
+	};
+
+	it.each(Object.entries(SWITCHES))(
+		'gives a new role %s by its switch and says that it is a new one',
+		async (operation, label) => {
+			const sent: Sent[] = [];
+			const onsaved = vi.fn();
+			const made = { ...ROLE, id: 'r2', name: 'Betrieb', rights: [], members: [] };
+			vi.stubGlobal(
+				'fetch',
+				fakeApi(recording({ 'POST /api/v1/roles': () => json(made, 201) }, sent))
+			);
+			render(RoleDialog, { open: true, role: null, users: USERS, onsaved, ondeleted: vi.fn() });
+			await userEvent.click(screen.getByRole('switch', { name: new RegExp(`^${label()}`) }));
+			await userEvent.type(screen.getByLabelText(m.field_name()), 'Betrieb{Enter}');
+			await waitFor(() => expect(onsaved).toHaveBeenCalledWith(made, true));
+			expect(sent.map(({ body }) => body)).toEqual([
+				{ name: 'Betrieb', rights: [operation], members: [] }
+			]);
+		}
+	);
 });
