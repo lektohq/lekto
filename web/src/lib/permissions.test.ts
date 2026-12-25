@@ -11,7 +11,6 @@ import {
 	canDescribeSpace,
 	canEditPages,
 	canManageSpace,
-	canManageWebhook,
 	canReplaceFile,
 	canRestore,
 	editableSpaces,
@@ -147,15 +146,7 @@ describe('spaces', () => {
 	});
 });
 
-describe('webhooks, lists', () => {
-	it('lets the owner and admins manage a webhook', () => {
-		const webhook = { owner_id: 'u1' };
-		expect(canManageWebhook(webhook, me)).toBe(true);
-		expect(canManageWebhook(webhook, admin)).toBe(true);
-		expect(canManageWebhook(webhook, other)).toBe(false);
-		expect(canManageWebhook(webhook, null)).toBe(false);
-	});
-
+describe('lists', () => {
 	it('lets only admins list every user', () => {
 		expect(canListAllUsers(admin)).toBe(true);
 		expect(canListAllUsers(me)).toBe(false);

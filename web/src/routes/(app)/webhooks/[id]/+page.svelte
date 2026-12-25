@@ -25,8 +25,6 @@
 	import { rememberedPageSize } from '#lib/page-size.ts';
 	import LogCard from '#lib/components/LogCard.svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import { canManageWebhook } from '#lib/permissions.ts';
-	import { session } from '#lib/session.svelte.ts';
 	import { cn } from '#lib/utils.ts';
 	import { eventLabel, failingText, sendTest, switchedOffFailing } from '#lib/webhooks.ts';
 	import { TONE_TEXT, type Tone } from '#lib/tones.ts';
@@ -184,7 +182,8 @@
 		back={{ href: PAGES.webhooks, label: m.nav_webhooks() }}
 	>
 		{#snippet actions()}
-			{#if webhook && canManageWebhook(webhook, session.user)}
+			<!-- Whoever sees a webhook may do all of this: the API shows it to its owner and admins. -->
+			{#if webhook}
 				<Switch
 					bind:checked={() => webhook?.active ?? false, switchThis}
 					disabled={switching}
