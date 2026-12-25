@@ -41,11 +41,11 @@ import type { Mark } from '#lib/document-view.ts';
 import type { Item } from '#lib/masterdata-api.ts';
 import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 import type { Lookup } from '#lib/masterdata.svelte.ts';
-import { formatDate } from '#lib/i18n.ts';
+import { formatDate, formatMoment, quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { formatMoment } from '#lib/i18n.ts';
 import { serverDay } from '#lib/server-day.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
+import { pathLabel } from '#lib/tags.ts';
 import { choose, selectedValue } from '#lib/testing/select.ts';
 import { toast } from 'svelte-sonner';
 import { goto } from '$app/navigation';
@@ -54,6 +54,7 @@ import {
 	fieldOf,
 	lookupOf,
 	proposalOf,
+	tagAt,
 	tagOf,
 	HOME,
 	memberOf,
@@ -749,6 +750,30 @@ describe('DocumentForm', () => {
 		expect(within(note).queryByText(`(${m.field_required()})`)).toBeNull();
 	});
 
+	it('marks a field of a type as required only where the type asks for it, others by their own switch', async () => {
+		const CONTRACT = '0199a6c4-0000-7000-8000-0000000000e2';
+		const [number, note] = lookup.fields;
+		const both = lookupOf({
+			...lookup,
+			documentTypes: [...lookup.documentTypes, named(CONTRACT, 'Vertrag')],
+			fields: [
+				{ ...number, document_type_ids: [INVOICE, CONTRACT] },
+				{ ...note, required: true }
+			]
+		});
+		const document = documentOf('completed', 'green');
+		render(DocumentForm, props({ document, review: null, lookup: both }));
+		const required = () =>
+			['Rechnungsnummer', 'Notiz'].map((name) => {
+				const field = screen.getByRole('group', { name: (text) => text.startsWith(name) });
+				return within(field).queryByText(`(${m.field_required()})`) !== null;
+			});
+		expect(required()).toEqual([true, true]);
+		const type = screen.getByRole('combobox', { name: m.field_document_type() });
+		await choose(userEvent, type, CONTRACT);
+		expect(required()).toEqual([false, true]);
+	});
+
 	it('marks the quote of the field under the pointer, while the value is the checked one', async () => {
 		const onmarks = vi.fn<(marks: Mark[]) => void>();
 		const onquotes = vi.fn<(quotes: string[]) => void>();
@@ -785,6 +810,121 @@ describe('DocumentForm', () => {
 			accept_suggestions: false
 		});
 		expect(onconfirmed).toHaveBeenCalledWith('doc-2');
+	});
+
+	it('opens no next document once the person switched that off, whichever way they decide', async () => {
+		const onconfirmed = vi.fn();
+		const due = resubmissionOf({ day: serverDay.today() });
+		serve({
+			...ruleDates(),
+			'POST /api/v1/documents/doc-1/resubmission/later': () => ({ resubmission: due, rules: [] })
+		});
+		const view = render(DocumentForm, props({ onconfirmed }));
+		await userEvent.click(screen.getByRole('checkbox', { name: m.review_next_document() }));
+		await userEvent.click(screen.getByRole('button', { name: m.review_confirm() }));
+		await waitFor(() => expect(onconfirmed.mock.calls).toEqual([[null]]));
+
+		// It holds for the documents after it: one a rule put up for review, and one put off.
+		const green = { ...documentOf('completed', 'green'), confirmable: true, resubmission: due };
+		const reviews = [
+			ruleReviewOf({ text: due.note, rule: 'Wiedervorlage', by_resubmission: true })
+		];
+		await view.rerender({ document: { ...green, reviews }, review: null });
+		const box = screen.getByRole('status', { name: m.inbox_group_review() });
+		await userEvent.click(within(box).getByRole('button', { name: m.review_confirm() }));
+		await waitFor(() => expect(onconfirmed.mock.calls).toEqual([[null], [null]]));
+		await userEvent.click(within(box).getByRole('button', { name: m.resubmission_later() }));
+		await userEvent.click(await screen.findByRole('button', { name: m.document_resubmit() }));
+		await waitFor(() => expect(onconfirmed.mock.calls).toEqual([[null], [null], [null]]));
+	});
+
+	it('confirms an emptied date as none, and leaves out what Lekto computes', async () => {
+		const due = payableBy({ document_type_ids: [INVOICE] });
+		const open = reviewOf({
+			open: [
+				openNode('judge', 'unsure', [
+					openCheck('document_date', 'two dates', { suggestion: '2026-03-12' }),
+					openCheck(`field:${PAYABLE_BY}`, 'needs a value')
+				])
+			]
+		});
+		const document = { ...documentOf('review'), document_date: null };
+		const fields = [...lookup.fields, due];
+		render(DocumentForm, props({ document, review: open, lookup: { ...lookup, fields } }));
+		const date = globalThis.document.getElementById('doc-date') as HTMLInputElement;
+		expect(date.value).toBe('2026-03-12');
+		await fireEvent.input(date, { target: { value: '' } });
+		await userEvent.click(screen.getByRole('button', { name: m.review_confirm() }));
+		expect(await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/confirm')).toEqual({
+			changes: { document_date: null },
+			accept_suggestions: false
+		});
+	});
+
+	it('says what a step left open without a field, and what a rule asks of the title', () => {
+		const open = reviewOf({
+			open: [
+				openNode('fields', 'no language model'),
+				openNode('apply_rules', 'rules disagree', [
+					openCheck('title', 'two rules set it', {
+						reasons: [{ code: 'new_version_differs', params: {} }],
+						suggestion: 'Strom'
+					}),
+					openCheck('review', 'a rule asks for a look')
+				])
+			]
+		});
+		const { container } = render(DocumentForm, props({ review: open }));
+		const text = container.textContent?.replace(/\s+/g, ' ');
+		const anew = `${m.review_read_anew()}: ${quoted('Strom')}`;
+		for (const note of [
+			`${m.node_fields()}: no language model`,
+			`${m.field_title()}: ${m.reason_new_version_differs()} ${anew}`,
+			`${m.field_review()}: a rule asks for a look`
+		]) {
+			expect(text).toContain(note);
+		}
+	});
+
+	it('keeps the value of a field the type does not have in sight, in a group of its own', () => {
+		const METER = '0199a6c4-0000-7000-8000-0000000000f5';
+		const meter = fieldOf({ id: METER, name: 'Zählernummer', document_type_ids: ['contract'] });
+		const document = { ...documentOf('completed', 'green'), fields: { [METER]: 'Z-4711' } };
+		const fields = [...lookup.fields, meter];
+		render(DocumentForm, props({ document, review: null, lookup: { ...lookup, fields } }));
+		const other = screen.getByRole('region', { name: m.group_other() });
+		const input = within(other).getByRole('textbox', { name: 'Zählernummer' });
+		expect((input as HTMLInputElement).value).toBe('Z-4711');
+	});
+
+	it('takes a tag in place of the one above it, and offers none above one set', async () => {
+		const [house, roof, tax] = [
+			tagAt('house', ['Haus']),
+			tagAt('roof', ['Haus', 'Dach'], 'house'),
+			tagAt('tax', ['Steuer'])
+		];
+		const tags = [house, roof, tax];
+		const document = { ...documentOf('completed', 'green'), tag_ids: [house.id] };
+		render(DocumentForm, props({ document, review: null, lookup: lookupOf({ ...lookup, tags }) }));
+		const field = globalThis.document.getElementById('doc-tags')!;
+		const taken = () =>
+			tags
+				.map(pathLabel)
+				.filter((name) =>
+					within(field).queryByRole('button', { name: m.rule_remove_value({ name }) })
+				);
+		// The popover's checkboxes, found as elements.
+		const offered = () => [
+			...globalThis.document.querySelectorAll(
+				'[data-slot="popover-content"] input[type="checkbox"]'
+			)
+		];
+		expect(taken()).toEqual([pathLabel(house)]);
+		await userEvent.click(within(field).getByRole('button', { name: m.field_tag_add() }));
+		await waitFor(() => expect(offered()).toHaveLength(3));
+		await userEvent.click(offered().find((box) => box.ariaLabel === pathLabel(roof))!);
+		expect(taken()).toEqual([pathLabel(roof)]);
+		expect(offered().map((box) => box.ariaLabel)).toEqual([pathLabel(roof), pathLabel(tax)]);
 	});
 
 	it('confirms a green document a rule put up for review as it is', async () => {
@@ -961,7 +1101,8 @@ describe('DocumentForm', () => {
 			await settled();
 			expect(fetchMock).not.toHaveBeenCalled();
 			title().focus();
-			await userEvent.keyboard('{Control>}{Enter}{/Control}');
+			// Pressed, not released: with ⌘ held, a Mac tells nobody that Enter came up.
+			await userEvent.keyboard('{Control>}{Enter>}');
 			await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/confirm');
 			expect(fetchMock).toHaveBeenCalledOnce();
 		});
@@ -1001,6 +1142,15 @@ describe('DocumentForm', () => {
 			await userEvent.type(title(), ' neu');
 			await userEvent.click(screen.getByRole('button', { name: m.edit_review() }));
 			await waitFor(() => expect(alerts()).toEqual(expected));
+		});
+
+		it('names the fields that still need a decision', async () => {
+			const open_fields = ['document_date', `field:${NOTE}`];
+			serve({ 'POST /api/v1/documents/doc-1/confirm': () => problem(409, { open_fields }) });
+			render(DocumentForm, props());
+			await userEvent.click(screen.getByRole('button', { name: m.review_confirm() }));
+			const fields = `${m.field_date()}, Notiz`;
+			await waitFor(() => expect(alerts()).toEqual([m.review_open_fields({ fields })]));
 		});
 
 		it('stands above the buttons, with its name, where no field shows it', async () => {
@@ -1100,6 +1250,8 @@ describe('DocumentForm', () => {
 			expect(screen.getByText(m.filing_lead_move({ space: 'Haushalt' }))).toBeTruthy();
 			const option = radio(m.filing_move({ space: 'Haushalt' })) as HTMLInputElement;
 			expect(option.checked).toBe(true);
+			expect(within(option.closest('label')!).getByText(m.filing_suggested())).toBeTruthy();
+			expect(screen.getAllByText(m.filing_suggested())).toHaveLength(1);
 			expect(screen.getByText(m.filing_new_readers({ names: 'Jane Doe' }))).toBeTruthy();
 			expect(screen.getByTestId('filing-hint').textContent).toContain(
 				m.filing_hint_move_readers({ space: 'Haushalt', names: 'Jane Doe' })
@@ -1124,6 +1276,17 @@ describe('DocumentForm', () => {
 				changes: {},
 				accept_suggestions: false
 			});
+		});
+
+		it('keeps the choice when the document changes meanwhile', async () => {
+			const view = render(
+				DocumentForm,
+				props({ document: mine(), review: suggesting, lookup: household })
+			);
+			const stay = m.filing_stay({ space: m.space_personal() });
+			await userEvent.click(radio(stay));
+			await view.rerender({ document: { ...mine(), contact_id: CONTACT } });
+			expect((radio(stay) as HTMLInputElement).checked).toBe(true);
 		});
 
 		it('holds nothing of the choice once the space is settled', async () => {
@@ -1210,6 +1373,16 @@ describe('DocumentForm', () => {
 			expect(await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/confirm')).toEqual({
 				changes: {},
 				accept_suggestions: false
+			});
+		});
+
+		it('confirms the space also where another step failed', async () => {
+			const failed = reviewOf({ open: [...UNREADABLE.open, ...suggesting.open] });
+			render(DocumentForm, props({ document: mine('red'), review: failed, lookup: household }));
+			await userEvent.click(confirmButton());
+			expect(await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/confirm')).toEqual({
+				changes: {},
+				accept_suggestions: true
 			});
 		});
 
@@ -1349,6 +1522,20 @@ describe('DocumentForm', () => {
 			changes: { contact_id: CONTACT, document_type_id: INVOICE, document_date: '2026-03-12' },
 			accept_suggestions: false
 		});
+	});
+
+	it('offers to take in a file whose twin in the trash the person cannot see, not to repeat it', () => {
+		const held = reviewOf({
+			open: [
+				openNode('receive', 'its file lies in the trash', [], {
+					outcome: 'failed',
+					reasons: [{ code: 'file_in_trash_unseen', params: {} }]
+				})
+			]
+		});
+		render(DocumentForm, props({ document: documentOf('failed', 'red'), review: held }));
+		expect(screen.getByText(m.trash_held_unseen())).toBeTruthy();
+		expect(screen.queryByRole('button', { name: m.retry_node() })).toBeNull();
 	});
 
 	it('offers to repeat a failed node that leaves nothing to decide', () => {
@@ -1567,6 +1754,25 @@ describe('the topic', () => {
 		expect(await sentPatch()).toEqual({ contact_id: BANK });
 		await clearTopic('Arbeit');
 		expect(await sentPatch()).toEqual({ contact_id: BANK, topic_id: null });
+	});
+
+	it('sends the topic the document has again where the new contact does not enable it', async () => {
+		signIn('user', { id: OWNER, roles: ['manage:contacts'] });
+		const candidates = [candidateOf(HEALTH, 'Krankenversicherung', [sourceOf('signal_llm')])];
+		const named = reviewOf({
+			nodes: [nodeReviewOf('judge', [checkOf('topic', { candidates })])]
+		});
+		render(DocumentForm, props({ document: filed, lookup: topics, review: named }));
+		await choose(userEvent, select(m.field_contact()), BANK);
+		expect(topicName()).toBe('');
+		await userEvent.click(
+			within(topicCard()).getByRole('button', {
+				name: m.candidate_pick({ name: 'Krankenversicherung' })
+			})
+		);
+		// Saving enables it there; without it the API would clear the topic.
+		expect(screen.getByText(m.topic_enables_hint())).toBeTruthy();
+		expect(await sentPatch()).toEqual({ contact_id: BANK, topic_id: HEALTH });
 	});
 
 	it('lets an admin create a topic named as searched in its dialog; saving enables it at the contact', async () => {
@@ -2074,6 +2280,34 @@ describe('proposals of the document', () => {
 	afterEach(() => events.stop());
 	const unknown = reviewOf({
 		open: [openNode('judge', 'contact', [proposed('contact', 'Muster Netz')])]
+	});
+
+	it('loads the master data again once somebody made what was proposed', async () => {
+		const saved = vi.spyOn(masterDataDialogs, 'saved');
+		const open = proposalOf({ id: 'p-1', name: 'Muster Netz', status: 'open' });
+		const rejected = { ...open, status: 'rejected' as const, decided_by: 'u-x' };
+		const done = { ...open, status: 'done' as const, decided_by: 'u-x', made_id: BANK };
+		serve({
+			'GET /api/v1/proposals': inTurn(
+				() => [open],
+				() => [rejected],
+				() => [open],
+				() => [done]
+			)
+		});
+		const send = streamEvents();
+		render(DocumentForm, props({ review: unknown }));
+		const card = screen.getByRole('group', { name: m.field_contact() });
+		const changed = async (state: string) => {
+			send('proposal.changed', { proposal_id: 'p-1', proposal_kind: 'contact' });
+			await within(card).findByText(state);
+		};
+		await within(card).findByText(m.proposal_state_open());
+		await changed(m.proposal_state_rejected());
+		await changed(m.proposal_state_open());
+		expect(saved).not.toHaveBeenCalled();
+		send('proposal.changed', { proposal_id: 'p-1', proposal_kind: 'contact' });
+		await waitFor(() => expect(saved).toHaveBeenCalledOnce());
 	});
 
 	it('keeps the answer of the newest load of the proposals when an older one comes late', async () => {

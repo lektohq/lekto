@@ -48,7 +48,6 @@
 			const value = (document.fields as Record<string, unknown> | undefined)?.[id];
 			if (value === null || value === undefined || value === '') return null;
 			const field = lookup?.fields.find((entry) => entry.id === id);
-			if (field?.data_type === 'date' && typeof value === 'string') return formatDate(value);
 			return field ? fieldText(value, field) : describeValue(value, lookup);
 		}
 		return null;

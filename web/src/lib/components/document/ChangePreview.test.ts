@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
-import { formatList, formatMoney } from '#lib/i18n.ts';
+import { formatDate, formatList, formatMoney } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { documentOf } from '#lib/testing/documents.ts';
 import ChangePreview from './ChangePreview.svelte';
@@ -76,6 +76,25 @@ describe('ChangePreview', () => {
 		expect(screen.getByText('Netto')).toBeTruthy();
 		expect(screen.getByText(formatMoney('4152.02', 'EUR')).className).toContain('line-through');
 		expect(screen.getByText(formatMoney('4772.70', 'EUR'))).toBeTruthy();
+	});
+
+	it('writes a date field as a date', () => {
+		const DUE = 'f-due';
+		const dated = lookupOf({
+			...lookup,
+			fields: [{ id: DUE, name: 'Zahlbar bis', data_type: 'date' }]
+		});
+		const [first, then] = ['2026-03-26', '2026-04-09'];
+		render(ChangePreview, {
+			before: { ...before, fields: { [DUE]: first } },
+			lookup: dated,
+			preview: previewOf({
+				document: { ...before, fields: { [DUE]: then } },
+				changed: [`field:${DUE}`]
+			})
+		});
+		expect(screen.getByText(formatDate(first)).className).toContain('line-through');
+		expect(screen.getByText(formatDate(then))).toBeTruthy();
 	});
 
 	it('says in one line who keeps seeing it while that stays as it was', () => {
@@ -171,6 +190,8 @@ describe('ChangePreview', () => {
 		});
 		expect(screen.getByText(m.dryrun_rules_one())).toBeTruthy();
 		expect(screen.getByText(m.dryrun_visible())).toBeTruthy();
+		// Once, with who sees it there.
+		expect(screen.getAllByText(m.dryrun_space_label())).toHaveLength(1);
 		expect(screen.getByText('Familie')).toBeTruthy();
 		const john = screen.getByText(m.space_member_reads({ name: 'John Doe' }));
 		expect(john.parentElement?.textContent).toContain(m.dryrun_new());
