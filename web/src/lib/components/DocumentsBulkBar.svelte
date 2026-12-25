@@ -45,7 +45,8 @@
 	// reprocessing names the exact count. Into the trash goes without one for documents chosen
 	// one by one (the toast takes them back), with one naming the count for every hit; hiding and
 	// showing again go the same way. The action runs in the background (`run`, owned by the
-	// page): the bar shows how far it has come in place of its actions.
+	// page): the bar holds its actions from the click on, and shows how far it has come in their
+	// place.
 	let {
 		count,
 		all,
@@ -130,11 +131,9 @@
 	const documents = $derived(bulkDocuments(count));
 	const spaces = $derived(lookup ? spaceOptions(lookup.spaces, lookup.users, session.user) : []);
 
-	/** Start `action` on the selection; the page follows it until it ends. */
-	async function start(action: BulkAction) {
-		await run.start(selection(), action);
-		dialog = null;
-	}
+	/** Start `action` on the selection; the page follows it until it ends. A dialog it was asked
+	 * in closes itself. */
+	const start = (action: BulkAction) => run.start(selection(), action);
 
 	// Into the trash: documents chosen one by one at once, the toast takes them back; every hit
 	// of the search and filters after asking.
@@ -228,22 +227,22 @@
 {/snippet}
 
 {#snippet actions()}
-	<Button variant="outline" size="sm" disabled={held} onclick={open('tags')}>
+	<Button variant="outline" size="sm" disabled={held} busy={run.busy} onclick={open('tags')}>
 		<Tag aria-hidden="true" />
 		{m.field_tags()}
 	</Button>
-	<Button variant="outline" size="sm" disabled={held} onclick={open('contact')}>
+	<Button variant="outline" size="sm" disabled={held} busy={run.busy} onclick={open('contact')}>
 		<Users aria-hidden="true" />
 		{m.field_contact()}
 	</Button>
-	<Button variant="outline" size="sm" disabled={held} onclick={open('type')}>
+	<Button variant="outline" size="sm" disabled={held} busy={run.busy} onclick={open('type')}>
 		<Shapes aria-hidden="true" />
 		{m.bulk_type()}
 	</Button>
 	<DropdownMenu.Root>
-		<DropdownMenu.Trigger disabled={held}>
+		<DropdownMenu.Trigger disabled={held || run.busy}>
 			{#snippet child({ props })}
-				<Button {...props} variant="outline" size="sm">
+				<Button {...props} variant="outline" size="sm" disabled={held} busy={run.busy}>
 					<Ellipsis aria-hidden="true" />
 					{m.bulk_more()}
 					<ChevronDown aria-hidden="true" />
@@ -303,7 +302,7 @@
 
 <!-- What to choose at once: the page, every hit, none; and the end of the mode. -->
 {#snippet chooser()}
-	<SelectionChooser disabled={running !== null}>
+	<SelectionChooser disabled={run.busy}>
 		<DropdownMenu.Item onSelect={onpage}>{m.bulk_select_page()}</DropdownMenu.Item>
 		{#if offerAll !== null}
 			<DropdownMenu.Item onSelect={onall}>

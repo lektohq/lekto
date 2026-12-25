@@ -29,9 +29,11 @@ export function bulkDocuments(count: number): string {
 	return usageLabel(count);
 }
 
-/** What an action did: changed, and those that were so already. */
+/** What an action did: restored, deleted for good, or changed and those that were so already. */
 export function bulkResult(operation: Operation): string {
 	const changed = formatNumber(operation.changed);
+	if (operation.kind === 'restore') return m.bulk_restored({ changed });
+	if (operation.kind === 'purge') return m.bulk_purged({ changed });
 	return operation.unchanged > 0
 		? m.bulk_done_unchanged({ changed, unchanged: formatNumber(operation.unchanged) })
 		: m.bulk_done({ changed });

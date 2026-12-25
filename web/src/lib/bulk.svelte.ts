@@ -1,7 +1,9 @@
 /**
  * An action on many documents as the page follows it (`POST /documents/bulk`, then its state
  * every second until it is done or failed). The page owns the run, not the bar that shows it.
- * `stop()` ends the following; a poll in flight changes nothing after it.
+ * `stop()` ends the following; a poll in flight changes nothing after it. Taking deleted
+ * documents back ("Rückgängig" of the toast) runs beside it, on its own: it goes on once the
+ * page is left, and says how it ended.
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
@@ -14,6 +16,7 @@ import { bulkResult } from '#lib/bulk.ts';
 import { isPassing, reportError } from '#lib/errors.ts';
 import { formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { session } from '#lib/session.svelte.ts';
 import { trashedToast } from '#lib/trash.ts';
 
 export type BulkOperation = components['schemas']['BulkOperationOut'];
@@ -27,6 +30,14 @@ export interface BulkSelection {
 	words?: string;
 }
 
+/** What a page hears of the actions it runs. */
+export interface BulkPage {
+	/** Its action ended: the choice it was for is let go. */
+	onended: () => void;
+	/** Documents changed, by its action or by taking deleted ones back: the list loads again. */
+	onchanged: () => void;
+}
+
 /** How long between two polls of a running operation. */
 export const POLL = 1000;
 
@@ -38,116 +49,151 @@ export class BulkRun {
 	/** The last action that skipped documents, until the next one starts: the bar keeps its
 	 * "Details". */
 	last = $state<BulkOperation | null>(null);
-	#stopped = false;
-	#timer: ReturnType<typeof setTimeout> | undefined;
-	#ondone: () => void;
-	// The documents of the running action by id, if it took them so: deleting them is undone.
-	#ids: string[] | null = null;
+	/** An action is asked for, and not answered yet. */
+	#starting = $state(false);
+	#left = false;
+	#page: BulkPage;
 
-	/** `ondone` hears of an action that ended: the list loads again. */
-	constructor(ondone: () => void) {
-		this.#ondone = ondone;
+	constructor(page: BulkPage) {
+		this.#page = page;
 	}
 
-	/** An action runs: the bar stays, with how far it has come, until it ends. */
+	/** An action runs, from the call of `start` until it ends: the bar holds its actions, and
+	 * shows how far it has come. */
 	get busy(): boolean {
-		return this.operation !== null;
+		return this.#starting || this.operation !== null;
 	}
 
-	/** Start `action` on `selection` and follow it until it ends. Throws what the API refused. */
+	/** Start `action` on `selection` and follow it until it ends; nothing while another runs.
+	 * Throws what the API refused. */
 	async start(selection: BulkSelection, action: BulkAction): Promise<void> {
-		const { ids, query, words } = selection;
-		const operation = await unwrap(
-			api.POST('/api/v1/documents/bulk', {
-				params: { query: ids ? {} : query },
-				body: { document_ids: ids, ...(ids || !words ? {} : { q: words }), action }
-			})
-		);
-		if (this.#stopped) return;
-		this.last = null;
-		this.operation = operation;
-		this.#ids = ids;
-		this.#follow(operation.id);
+		if (this.busy) return;
+		this.#starting = true;
+		try {
+			const operation = await begin(selection, action);
+			if (this.#left) return;
+			this.last = null;
+			this.operation = operation;
+			void this.#follow(operation.id, selection.ids);
+		} finally {
+			this.#starting = false;
+		}
 	}
 
 	/** Stop following: no poll changes the state after this (the page is left). */
 	stop(): void {
-		this.#stopped = true;
-		clearTimeout(this.#timer);
+		this.#left = true;
 	}
 
-	#follow(id: string): void {
-		this.#timer = setTimeout(async () => {
-			if (this.#stopped) return;
-			try {
-				const operation = await unwrap(
-					api.GET('/api/v1/documents/bulk/{id}', { params: { path: { id } } })
-				);
-				if (this.#stopped) return;
-				this.operation = operation;
-				if (operation.status === 'done' || operation.status === 'failed') {
-					this.#finish(operation);
-					return;
-				}
-			} catch (error) {
-				// A hiccup of the connection or the server restarting: ask again. What the API
-				// refuses (the operation is gone, the session another's) is reported and ends the
-				// following; the list loads again.
-				if (!isPassing(error)) {
-					if (this.#stopped) return;
-					this.operation = null;
-					reportError(error);
-					this.#ondone();
-					return;
-				}
-			}
-			if (!this.#stopped) this.#follow(id);
-		}, POLL);
-	}
-
-	#finish(operation: BulkOperation): void {
+	/** Follow the page's action on `ids` (null: on every hit) until it ends. */
+	async #follow(id: string, ids: string[] | null): Promise<void> {
+		const ended = await endOf(
+			id,
+			() => this.#left,
+			(state) => (this.operation = state)
+		);
+		if (this.#left) return;
 		this.operation = null;
-		this.last = operation.skipped.length > 0 ? operation : null;
-		const result = bulkResult(operation);
+		if (ended) this.#say(ended, ids);
+		this.#page.onended();
+		this.#page.onchanged();
+	}
+
+	/** Take deleted documents back. Its user signing out ends it, not the page being left. */
+	async #takeBack(ids: string[]): Promise<void> {
+		const user = session.user?.id;
+		const { id } = await begin({ ids, query: {} }, { kind: 'restore' });
+		this.last = null;
+		const ended = await endOf(id, () => session.user?.id !== user);
+		if (ended) this.#say(ended, ids);
+		if (!this.#left) this.#page.onchanged();
+	}
+
+	/** Say what an action on `ids` did; the bar keeps the "Details" of what it skipped. */
+	#say(operation: BulkOperation, ids: string[] | null): void {
+		const skipped = operation.skipped.length;
+		const description = skipped > 0 ? m.bulk_skipped({ count: formatNumber(skipped) }) : undefined;
+		if (skipped > 0) this.last = operation;
 		if (operation.status === 'failed') {
-			toast.error(m.bulk_failed(), { description: result });
+			toast.error(m.bulk_failed(), { description: bulkResult(operation) });
 		} else if (operation.kind === 'delete' && operation.changed > 0) {
 			// Those that went to the trash have their way there and back, also where others did
 			// not: the bar keeps the "Details" of the skipped (`last`).
-			this.#trashed(operation);
-		} else if (operation.skipped.length > 0) {
-			toast.warning(result, {
-				description: m.bulk_skipped({ count: formatNumber(operation.skipped.length) }),
-				action: { label: m.bulk_details(), onClick: () => (this.skipped = operation) }
+			trashedToast({
+				count: operation.changed,
+				description,
+				undo: this.#back(operation, ids)
+			});
+		} else if (skipped > 0) {
+			toast.warning(bulkResult(operation), {
+				description,
+				// The page shows them.
+				...(!this.#left && {
+					action: { label: m.bulk_details(), onClick: () => (this.skipped = operation) }
+				})
 			});
 		} else {
-			toast.success(done(operation) ?? result);
+			toast.success(allDone(operation) ?? bulkResult(operation));
 		}
-		this.#ondone();
 	}
 
-	/** Deleted: in the trash, with the way there and, for documents chosen by id, back; the
-	 * skipped ones, which did not go there, stay out of it. */
-	#trashed(operation: BulkOperation): void {
-		const skipped = operation.skipped.map((entry) => entry.document_id);
-		const ids = this.#ids?.filter((id) => !skipped.includes(id)) ?? null;
-		trashedToast({
-			count: operation.changed,
-			description:
-				skipped.length > 0 ? m.bulk_skipped({ count: formatNumber(skipped.length) }) : undefined,
-			undo: ids && ids.length > 0 ? () => this.start({ ids, query: {} }, { kind: 'restore' }) : null
-		});
+	/** The way back of deleted documents chosen by id, without the skipped ones, which did not go
+	 * to the trash. */
+	#back({ skipped }: BulkOperation, ids: string[] | null): (() => Promise<void>) | null {
+		const stayed = skipped.map((entry) => entry.document_id);
+		const trashed = (ids ?? []).filter((id) => !stayed.includes(id));
+		return trashed.length > 0 ? () => this.#takeBack(trashed) : null;
 	}
 }
 
-/** What restoring and deleting for good did, in their words; null for the other actions. */
-function done(operation: BulkOperation): string | null {
-	const count = operation.changed;
-	if (operation.kind === 'restore')
+/** Ask for `action` on `selection`; throws what the API refused. */
+function begin({ ids, query, words }: BulkSelection, action: BulkAction): Promise<BulkOperation> {
+	return unwrap(
+		api.POST('/api/v1/documents/bulk', {
+			params: { query: ids ? {} : query },
+			body: { document_ids: ids, ...(ids || !words ? {} : { q: words }), action }
+		})
+	);
+}
+
+/**
+ * The operation `id` once it ended, asked for every second; `onstate` hears how it stands
+ * meanwhile. Null once `gone` says that nobody waits for it, and where the API refuses to say (the
+ * operation is gone, the session another's), which is reported.
+ */
+async function endOf(
+	id: string,
+	gone: () => boolean,
+	onstate: (operation: BulkOperation) => void = () => {}
+): Promise<BulkOperation | null> {
+	for (;;) {
+		await new Promise((resolve) => setTimeout(resolve, POLL));
+		if (gone()) return null;
+		try {
+			const operation = await unwrap(
+				api.GET('/api/v1/documents/bulk/{id}', { params: { path: { id } } })
+			);
+			if (gone()) return null;
+			if (operation.status === 'done' || operation.status === 'failed') return operation;
+			onstate(operation);
+		} catch (error) {
+			if (gone()) return null;
+			// A hiccup of the connection or the server restarting: ask again.
+			if (isPassing(error)) continue;
+			reportError(error);
+			return null;
+		}
+	}
+}
+
+/** What restoring and deleting for good did to all they were for, in a sentence; null for the
+ * other actions. */
+function allDone({ kind, changed: count }: BulkOperation): string | null {
+	if (kind === 'restore')
 		return count === 1
 			? m.trash_restored_count_one()
 			: m.trash_restored_count({ count: formatNumber(count) });
-	if (operation.kind === 'purge')
+	if (kind === 'purge')
 		return count === 1
 			? m.trash_purged_count_one()
 			: m.trash_purged_count({ count: formatNumber(count) });

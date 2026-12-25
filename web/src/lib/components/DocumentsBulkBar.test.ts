@@ -8,11 +8,11 @@ import { m } from '#lib/paraglide/messages.js';
 import { forgetPipeline } from '#lib/pipeline.ts';
 import { lookupOf } from '#lib/testing/master-data.ts';
 import { choose } from '#lib/testing/select.ts';
-import { fakeApi, ruleDates } from '#lib/testing/api.ts';
+import { fakeApi, held, ruleDates } from '#lib/testing/api.ts';
 import { BulkRun } from '#lib/bulk.svelte.ts';
 import { MAX_CHOSEN } from '#lib/bulk.ts';
 import DocumentsBulkBar from './DocumentsBulkBar.svelte';
-import { takeFromMenu, openMenu } from '#lib/testing/layers.ts';
+import { left, takeFromMenu, openMenu } from '#lib/testing/layers.ts';
 import { presetDay } from '#lib/resubmission.ts';
 import { serverDay } from '#lib/server-day.svelte.ts';
 
@@ -36,7 +36,7 @@ function renderBar(
 	all = false,
 	sums: string | null = null
 ) {
-	const run = new BulkRun(vi.fn());
+	const run = new BulkRun({ onended: vi.fn(), onchanged: vi.fn() });
 	// The page stops its run when it is left; here the test ends it.
 	onTestFinished(() => run.stop());
 	const rendered = render(DocumentsBulkBar, {
@@ -257,6 +257,50 @@ describe('the selection bar of the documents', () => {
 			)
 		);
 		await vi.waitFor(() => expect(sent).toEqual([{ document_ids: ['d1'], action: { kind } }]));
+	});
+
+	/** An action the API took, not begun yet. */
+	const taken = { id: 'op', kind: 'hide', status: 'queued', total: 2, done: 0, skipped: [] };
+
+	it('holds its actions from the click on, then shows how far the action has come', async () => {
+		const started = held();
+		vi.stubGlobal('fetch', fakeApi({ 'POST /api/v1/documents/bulk': started.route }));
+		renderBar(2);
+		more().focus();
+		await takeFromMenu(more(), m.document_hide());
+		await vi.waitFor(() => expect(started.asked).toBe(1));
+		// Held, not disabled: the focus comes back to the button of the menu.
+		const names = [m.field_tags(), m.field_contact(), m.bulk_type(), m.bulk_more()];
+		const actions = names.map((name) => screen.getByRole('button', { name }) as HTMLButtonElement);
+		expect(actions.map((each) => each.getAttribute('aria-disabled'))).toEqual(
+			names.map(() => 'true')
+		);
+		expect(actions.some((each) => each.disabled)).toBe(false);
+		expect(document.activeElement).toBe(more());
+		await userEvent.keyboard('{Enter}');
+		for (const action of actions) await userEvent.click(action);
+		expect(screen.queryByRole('menu')).toBeNull();
+		expect(screen.queryByRole('dialog')).toBeNull();
+		expect(
+			(screen.getByRole('button', { name: m.bulk_mode() }) as HTMLButtonElement).disabled
+		).toBe(true);
+		started.answer(taken);
+		await screen.findByText(m.bulk_running({ done: '0', total: '2' }));
+		expect(started.asked).toBe(1);
+		expect(screen.queryByRole('button', { name: m.bulk_more() })).toBeNull();
+	});
+
+	it('closes the dialog of an action once the API took it', async () => {
+		const started = held();
+		vi.stubGlobal('fetch', fakeApi({ 'POST /api/v1/documents/bulk': started.route }));
+		renderBar(2);
+		await userEvent.click(screen.getByRole('button', { name: m.field_contact() }));
+		const dialog = await screen.findByRole('dialog', { name: m.bulk_contact_title() });
+		await userEvent.click(within(dialog).getByRole('button', { name: m.bulk_set() }));
+		await vi.waitFor(() => expect(started.asked).toBe(1));
+		expect(within(dialog).getByRole('button', { name: m.bulk_set() })).toBeTruthy();
+		started.answer(taken);
+		await left(dialog);
 	});
 
 	it('says what the chosen documents of a lens add up to', () => {

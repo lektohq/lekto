@@ -722,8 +722,9 @@ and filters, not ids, and the bar says so (with words, how far the search reache
 does not know all its hits ("Treffer: mindestens …") offers no "Alle N Treffer auswählen", and the
 hint says why. Each action
 but "Bestätigen" opens a `FormDialog` (deleting: a `ConfirmDialog` naming the count). The
-action runs in the background, owned by the page (`BulkRun`), not by the bar: the bar shows a
-`Progress` with "412 von 1.234 …" in place of its actions; at the end a toast says what it did,
+action runs in the background, owned by the page (`BulkRun`), not by the bar: the bar holds its
+actions from the click on (`busy`), then shows a
+`Progress` with "412 von 1.234 …" in their place; at the end a toast says what it did,
 and where documents were skipped, "Details" opens them with their reasons: in the toast, and in the
 bar (the result and "Details" as a text button in its hint) until the next action starts. The mode
 stays after an action and when the filters change (the choice is let go) until the person ends it.
@@ -1419,7 +1420,8 @@ A deleted document lies in the trash (`lib/trash.ts`) until Lekto deletes it for
   "3 Dokumente liegen im Papierkorb.") with "Papierkorb" (`cancel`, on the left: the way there)
   and "Rückgängig" (`action`, on the right: restore). Where some of the chosen documents were
   skipped, the toast still says where the others lie, names how many were skipped (the bar keeps
-  their "Details") and "Rückgängig" brings back only those. Every hit of a search and filters goes
+  their "Details") and "Rückgängig" brings back only those. It runs beside the bar's next action,
+  and a toast says how it ended, also once the page is left. Every hit of a search and filters goes
   after a `ConfirmDialog` with the count, without "Rückgängig".
 - **The way there**: "Papierkorb" in the documents list's lenses, right after "Alle Dokumente"
   ([Lenses](#lenses)), with how many lie there as the lenses show theirs, in the chips too; none at

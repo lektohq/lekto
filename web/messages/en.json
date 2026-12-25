@@ -3922,6 +3922,8 @@
 	"bulk_running": "{done} of {total} …",
 	"bulk_done": "{changed} changed",
 	"bulk_done_unchanged": "{changed} changed, {unchanged} were so already",
+	"bulk_restored": "{changed} restored",
+	"bulk_purged": "{changed} deleted for good",
 	"bulk_skipped": "{count} skipped",
 	"bulk_details": "Details",
 	"bulk_details_title": "Skipped",

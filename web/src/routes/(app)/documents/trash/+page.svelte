@@ -75,10 +75,7 @@
 	const chosen = new Chosen();
 	let restoring = $state<string | null>(null);
 	let asking = $state(false);
-	const run = new BulkRun(() => {
-		chosen.clear();
-		void refresh();
-	});
+	const run = new BulkRun({ onended: () => chosen.clear(), onchanged: () => void refresh() });
 
 	const users = $derived(lookup.value?.users ?? []);
 	const admin = $derived(session.isAdmin);

@@ -1,11 +1,13 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toast } from 'svelte-sonner';
-import { fakeApi, notFound, problem, held } from '#lib/testing/api.ts';
+import { fakeApi, held, notFound, offline, problem } from '#lib/testing/api.ts';
+import { signIn } from '#lib/testing/session.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { BulkRun, POLL } from './bulk.svelte.ts';
+import { session } from '#lib/session.svelte.ts';
+import { BulkRun, POLL, type BulkOperation } from './bulk.svelte.ts';
 
-const operation = (status: string, done = 0) => ({
+const operation = (status: string, done = 0, changes: Partial<BulkOperation> = {}) => ({
 	id: 'op-1',
 	kind: 'confirm',
 	status,
@@ -16,8 +18,12 @@ const operation = (status: string, done = 0) => ({
 	skipped: [],
 	error: null,
 	created_at: '2026-10-28T12:00:00Z',
-	finished_at: null
+	finished_at: null,
+	...changes
 });
+
+/** A page that hears of the actions it runs. */
+const pageOf = () => ({ onended: vi.fn(), onchanged: vi.fn() });
 
 /** The buttons of a toast. */
 type Buttons = {
@@ -27,6 +33,7 @@ type Buttons = {
 
 afterEach(() => {
 	vi.useRealTimers();
+	vi.restoreAllMocks();
 });
 
 describe('an action on many documents, as the page follows it', () => {
@@ -44,18 +51,20 @@ describe('an action on many documents, as the page follows it', () => {
 				}
 			})
 		);
-		const ondone = vi.fn();
-		const run = new BulkRun(ondone);
+		const page = pageOf();
+		const run = new BulkRun(page);
 		await run.start({ ids: ['d1', 'd2'], query: {} }, { kind: 'confirm' });
 		expect(run.busy).toBe(true);
 		expect(run.operation?.status).toBe('queued');
 		await vi.advanceTimersByTimeAsync(POLL);
 		expect(run.operation?.done).toBe(1);
-		expect(ondone).not.toHaveBeenCalled();
+		expect(page.onended).not.toHaveBeenCalled();
+		expect(page.onchanged).not.toHaveBeenCalled();
 		await vi.advanceTimersByTimeAsync(POLL);
 		expect(polls).toHaveLength(2);
 		expect(run.busy).toBe(false);
-		expect(ondone).toHaveBeenCalledOnce();
+		expect(page.onended).toHaveBeenCalledOnce();
+		expect(page.onchanged).toHaveBeenCalledOnce();
 		run.stop();
 	});
 
@@ -79,8 +88,8 @@ describe('an action on many documents, as the page follows it', () => {
 				}
 			})
 		);
-		const ondone = vi.fn();
-		const run = new BulkRun(ondone);
+		const page = pageOf();
+		const run = new BulkRun(page);
 		await run.start({ ids: ['d1', 'd2'], query: {} }, { kind: 'confirm' });
 		await vi.advanceTimersByTimeAsync(POLL);
 		expect(run.busy).toBe(true); // the 502 passes
@@ -89,10 +98,10 @@ describe('an action on many documents, as the page follows it', () => {
 		await vi.advanceTimersByTimeAsync(POLL);
 		expect(run.busy).toBe(false);
 		expect(failed).toHaveBeenCalledOnce();
-		expect(ondone).toHaveBeenCalledOnce();
+		expect(page.onended).toHaveBeenCalledOnce();
+		expect(page.onchanged).toHaveBeenCalledOnce();
 		await vi.advanceTimersByTimeAsync(POLL * 5);
 		expect(polls).toBe(3); // not asked for ever
-		failed.mockRestore();
 	});
 
 	it('keeps the action that skipped documents until the next one starts', async () => {
@@ -111,7 +120,7 @@ describe('an action on many documents, as the page follows it', () => {
 				'GET /api/v1/documents/bulk/op-1': () => answers.shift()
 			})
 		);
-		const run = new BulkRun(vi.fn());
+		const run = new BulkRun(pageOf());
 		await run.start({ ids: ['d1', 'd2'], query: {} }, { kind: 'confirm' });
 		expect(run.last).toBeNull();
 		await vi.advanceTimersByTimeAsync(POLL);
@@ -126,7 +135,6 @@ describe('an action on many documents, as the page follows it', () => {
 		await vi.advanceTimersByTimeAsync(POLL);
 		expect(run.last).toBeNull();
 		run.stop();
-		vi.restoreAllMocks();
 	});
 
 	it('says where deleted documents lie, and takes those chosen by id back', async () => {
@@ -145,7 +153,7 @@ describe('an action on many documents, as the page follows it', () => {
 				'GET /api/v1/documents/bulk/op-1': () => answers.shift()
 			})
 		);
-		const run = new BulkRun(vi.fn());
+		const run = new BulkRun(pageOf());
 		await run.start({ ids: ['d1', 'd2'], query: {} }, { kind: 'delete' });
 		await vi.advanceTimersByTimeAsync(POLL);
 		const [text, options] = success.mock.calls[0];
@@ -159,7 +167,6 @@ describe('an action on many documents, as the page follows it', () => {
 		await vi.advanceTimersByTimeAsync(POLL);
 		expect(success).toHaveBeenLastCalledWith(m.trash_restored_count({ count: '2' }));
 		run.stop();
-		vi.restoreAllMocks();
 	});
 
 	it('says where the deleted documents lie also when others were skipped, and takes only those back', async () => {
@@ -184,7 +191,7 @@ describe('an action on many documents, as the page follows it', () => {
 				'GET /api/v1/documents/bulk/op-1': () => deleted
 			})
 		);
-		const run = new BulkRun(vi.fn());
+		const run = new BulkRun(pageOf());
 		await run.start({ ids: ['d1', 'd2', 'd3'], query: {} }, { kind: 'delete' });
 		await vi.advanceTimersByTimeAsync(POLL);
 		expect(warning).not.toHaveBeenCalled();
@@ -203,7 +210,6 @@ describe('an action on many documents, as the page follows it', () => {
 		await vi.advanceTimersByTimeAsync(0);
 		expect(sent.at(-1)).toEqual({ document_ids: ['d1', 'd2'], action: { kind: 'restore' } });
 		run.stop();
-		vi.restoreAllMocks();
 	});
 
 	it('offers no way back for every hit of a search', async () => {
@@ -216,7 +222,7 @@ describe('an action on many documents, as the page follows it', () => {
 				'GET /api/v1/documents/bulk/op-1': () => ({ ...operation('done', 2), kind: 'delete' })
 			})
 		);
-		const run = new BulkRun(vi.fn());
+		const run = new BulkRun(pageOf());
 		await run.start({ ids: null, query: {} }, { kind: 'delete' });
 		await vi.advanceTimersByTimeAsync(POLL);
 		const [, options] = success.mock.calls[0];
@@ -224,7 +230,6 @@ describe('an action on many documents, as the page follows it', () => {
 		expect(cancel?.label).toBe(m.trash_title());
 		expect(action).toBeUndefined();
 		run.stop();
-		vi.restoreAllMocks();
 	});
 
 	it('changes nothing after it is stopped, even by a poll that was in flight', async () => {
@@ -237,8 +242,8 @@ describe('an action on many documents, as the page follows it', () => {
 				'GET /api/v1/documents/bulk/op-1': poll.route
 			})
 		);
-		const ondone = vi.fn();
-		const run = new BulkRun(ondone);
+		const page = pageOf();
+		const run = new BulkRun(page);
 		await run.start({ ids: ['d1'], query: {} }, { kind: 'confirm' });
 		await vi.advanceTimersByTimeAsync(POLL);
 		expect(poll.asked).toBe(1);
@@ -248,6 +253,171 @@ describe('an action on many documents, as the page follows it', () => {
 		await vi.advanceTimersByTimeAsync(POLL * 3);
 		expect(poll.asked).toBe(1);
 		expect(run.operation?.status).toBe('queued');
-		expect(ondone).not.toHaveBeenCalled();
+		expect(page.onended).not.toHaveBeenCalled();
+		expect(page.onchanged).not.toHaveBeenCalled();
+	});
+
+	it('runs one action at a time, busy from the call on', async () => {
+		const started = held();
+		const api = fakeApi({ 'POST /api/v1/documents/bulk': started.route });
+		vi.stubGlobal('fetch', api);
+		const run = new BulkRun(pageOf());
+		const first = run.start({ ids: ['d1'], query: {} }, { kind: 'delete' });
+		expect(run.busy).toBe(true);
+		await run.start({ ids: ['d1'], query: {} }, { kind: 'delete' });
+		expect(api).toHaveBeenCalledOnce();
+		started.answer(operation('queued'));
+		await first;
+		expect(run.busy).toBe(true);
+		run.stop();
+	});
+
+	it('is free again where the API refuses an action', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'POST /api/v1/documents/bulk': () =>
+					problem(422, { code: 'bulk_too_many', params: { max: 500 } })
+			})
+		);
+		const run = new BulkRun(pageOf());
+		await expect(run.start({ ids: ['d1'], query: {} }, { kind: 'confirm' })).rejects.toThrow();
+		expect(run.busy).toBe(false);
+	});
+});
+
+describe('taking deleted documents back from the toast', () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+	});
+
+	/** Each action is an operation of its own, `op-1`, `op-2` and so on, done when first asked for
+	 * unless `stands` says how the nth stands. What was started stands in `sent`. */
+	function serve(stands: (nth: number) => Partial<BulkOperation> = () => ({})) {
+		const sent: { kind: BulkOperation['kind']; ids: string[] }[] = [];
+		const nthOf = (nth: number, status: string, changes: Partial<BulkOperation> = {}) => {
+			const { kind, ids } = sent[nth - 1];
+			const done = status === 'done' ? ids.length : 0;
+			return operation(status, done, { id: `op-${nth}`, kind, total: ids.length, ...changes });
+		};
+		const api = fakeApi(
+			{
+				'POST /api/v1/documents/bulk': async (request) => {
+					const body = await request.json();
+					sent.push({ kind: body.action.kind, ids: body.document_ids });
+					return nthOf(sent.length, 'queued');
+				}
+			},
+			(_request, url) => {
+				const nth = Number(url.pathname.split('-').at(-1));
+				return nthOf(nth, 'done', stands(nth));
+			}
+		);
+		vi.stubGlobal('fetch', api);
+		return { api, sent };
+	}
+
+	const told = () => vi.spyOn(toast, 'success').mockImplementation(() => '');
+	/** "Rückgängig" of the toast `call`. */
+	const undo = (call: unknown[] | undefined) => (call?.[1] as Buttons).action?.onClick();
+
+	it('takes back those of its own action, beside one that runs, and leaves the choice', async () => {
+		const success = told();
+		let running = true;
+		const { sent } = serve((nth) =>
+			nth === 2 && running ? { status: 'running', done: 0, changed: 0 } : {}
+		);
+		const page = pageOf();
+		const run = new BulkRun(page);
+		await run.start({ ids: ['d1'], query: {} }, { kind: 'delete' });
+		await vi.advanceTimersByTimeAsync(POLL);
+		await run.start({ ids: ['d2'], query: {} }, { kind: 'delete' });
+		page.onended.mockClear();
+		page.onchanged.mockClear();
+		undo(success.mock.calls[0]);
+		await vi.advanceTimersByTimeAsync(POLL * 2);
+		expect(success).toHaveBeenLastCalledWith(m.trash_restored_count_one());
+		expect(run.operation?.id).toBe('op-2');
+		expect(page.onchanged).toHaveBeenCalledOnce();
+		expect(page.onended).not.toHaveBeenCalled();
+		running = false;
+		await vi.advanceTimersByTimeAsync(POLL);
+		expect(run.busy).toBe(false);
+		undo(success.mock.lastCall);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(sent).toEqual([
+			{ kind: 'delete', ids: ['d1'] },
+			{ kind: 'delete', ids: ['d2'] },
+			{ kind: 'restore', ids: ['d1'] },
+			{ kind: 'restore', ids: ['d2'] }
+		]);
+		run.stop();
+	});
+
+	it.each([
+		['what came back', {}, 'success', [m.trash_restored_count({ count: '2' })]],
+		[
+			'that some were skipped',
+			{
+				changed: 1,
+				skipped: [{ document_id: 'd2', reason: { code: 'skip_not_available', params: {} } }]
+			},
+			'warning',
+			[m.bulk_restored({ changed: '1' }), { description: m.bulk_skipped({ count: '1' }) }]
+		],
+		[
+			'that it failed',
+			{ status: 'failed', changed: 0 },
+			'error',
+			[m.bulk_failed(), { description: m.bulk_restored({ changed: '0' }) }]
+		]
+	] as [string, Partial<BulkOperation>, 'success' | 'warning' | 'error', unknown[]][])(
+		'says %s, also once the page is left',
+		async (_what, end, kind, words) => {
+			const success = told();
+			serve((nth) => (nth === 2 ? end : {}));
+			const page = pageOf();
+			const run = new BulkRun(page);
+			await run.start({ ids: ['d1', 'd2'], query: {} }, { kind: 'delete' });
+			await vi.advanceTimersByTimeAsync(POLL);
+			run.stop();
+			page.onchanged.mockClear();
+			const said = kind === 'success' ? success : vi.spyOn(toast, kind).mockReturnValue('');
+			undo(success.mock.calls[0]);
+			await vi.advanceTimersByTimeAsync(POLL);
+			expect(said).toHaveBeenLastCalledWith(...words);
+			expect(page.onchanged).not.toHaveBeenCalled();
+		}
+	);
+
+	it('says that nothing came back, also once the page is left', async () => {
+		const success = told();
+		serve();
+		const run = new BulkRun(pageOf());
+		await run.start({ ids: ['d1'], query: {} }, { kind: 'delete' });
+		await vi.advanceTimersByTimeAsync(POLL);
+		run.stop();
+		const failed = vi.spyOn(toast, 'error').mockReturnValue('');
+		vi.stubGlobal('fetch', fakeApi({ 'POST /api/v1/documents/bulk': offline }));
+		undo(success.mock.calls[0]);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(failed).toHaveBeenCalledWith(m.error_network());
+	});
+
+	it('asks no longer once its user signed out', async () => {
+		const success = told();
+		signIn();
+		const { api } = serve();
+		const run = new BulkRun(pageOf());
+		await run.start({ ids: ['d1'], query: {} }, { kind: 'delete' });
+		await vi.advanceTimersByTimeAsync(POLL);
+		run.stop();
+		undo(success.mock.calls[0]);
+		await vi.advanceTimersByTimeAsync(0);
+		session.clear();
+		const asked = api.mock.calls.length;
+		await vi.advanceTimersByTimeAsync(POLL * 3);
+		expect(api).toHaveBeenCalledTimes(asked);
+		expect(success).toHaveBeenCalledOnce();
 	});
 });

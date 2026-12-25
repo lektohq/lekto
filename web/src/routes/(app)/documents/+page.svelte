@@ -620,8 +620,9 @@
 		}
 	}
 
-	// A row's menu changed its document: the list, its numbers and the lenses anew.
-	function rowChanged() {
+	// The page changed documents (a row's menu, an action on many): the list, its numbers and the
+	// lenses anew.
+	function documentsChanged() {
 		void list.refresh();
 		void loadFacets();
 		void loadLensCounts();
@@ -630,20 +631,11 @@
 
 	function merged() {
 		letGo();
-		void list.refresh();
-		void loadFacets();
-		void loadLensCounts();
-		void loadArchive();
+		documentsChanged();
 	}
 
 	// The action on the choice, followed by the page until it ends, whichever bar shows it.
-	const bulk = new BulkRun(() => {
-		letGo();
-		void list.refresh();
-		void loadFacets();
-		void loadLensCounts();
-		void loadArchive();
-	});
+	const bulk = new BulkRun({ onended: letGo, onchanged: documentsChanged });
 	onDestroy(() => bulk.stop());
 	// The bar shows from the start of the mode, and while an action runs; not in the stream.
 	const showBar = $derived((selecting || bulk.busy) && !streaming);
@@ -1493,7 +1485,7 @@ is its own. -->
 														<DocumentRowMenu
 															document={item.document}
 															href={documentHref(item.document.id, 'list')}
-															onchanged={rowChanged}
+															onchanged={documentsChanged}
 														/>
 													{/if}
 												{/snippet}
