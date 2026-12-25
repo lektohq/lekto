@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { formatList } from '#lib/i18n.ts';
+import { formatDate, formatList } from '#lib/i18n.ts';
 import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
@@ -9,7 +9,8 @@ import type { Proposal } from '#lib/proposals.ts';
 import { MAX_PROPOSAL_NOTE } from '#lib/proposals.ts';
 import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, type Routes, sentTo } from '#lib/testing/api.ts';
-import { proposalOf, userOf } from '#lib/testing/master-data.ts';
+import { documentTypeOf, proposalOf, userOf } from '#lib/testing/master-data.ts';
+import { left } from '#lib/testing/layers.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { settled } from '#lib/testing/time.ts';
 import { testPage } from '#lib/testing/page-state.svelte.ts';
@@ -189,6 +190,76 @@ describe('ProposalsPanel', () => {
 		expect(await sentTo(fetchMock, 'POST /api/v1/proposals/p2/reject')).toEqual({
 			note: m.proposal_note_exists({ name: 'Stadtwerke Beispiel GmbH' })
 		});
+	});
+
+	/** Rejects the proposal `name` in its dialog, `typed` added to the note first. */
+	async function reject(name: string, typed = '') {
+		await userEvent.click(
+			await screen.findByRole('button', { name: m.proposals_reject_named({ name }) })
+		);
+		const dialog = await screen.findByRole('dialog', {
+			name: m.proposal_reject_title({ name })
+		});
+		const note = within(dialog).getByLabelText<HTMLTextAreaElement>(m.proposal_note());
+		const found = note.value;
+		if (typed) await userEvent.type(note, typed);
+		await userEvent.click(within(dialog).getByRole('button', { name: m.proposals_reject() }));
+		await left(dialog);
+		return found;
+	}
+
+	const rejecting: Routes = {
+		'POST /api/v1/proposals/proposal-1/reject': () => ({ ...TRANSIT, status: 'rejected' }),
+		'POST /api/v1/proposals/p2/reject': () => ({ ...UTILITY, status: 'rejected' })
+	};
+
+	it('starts each note anew, and goes back to the page’s heading', async () => {
+		serve([TRANSIT, UTILITY, TYPE], rejecting);
+		const heading = document.body.appendChild(document.createElement('h1'));
+		render(ProposalsPanel);
+		await reject('Muster Verkehrsbetriebe', 'Gibt es schon.');
+		await waitFor(() => expect(document.activeElement).toBe(heading));
+		expect(await reject('Beispiel Stadtwerke')).toBe('');
+		expect(await sentTo(fetchMock, 'POST /api/v1/proposals/p2/reject')).toEqual({ note: '' });
+		heading.remove();
+	});
+
+	it('reads the list anew once one was created', async () => {
+		render(ProposalsPanel);
+		await userEvent.click(
+			await screen.findByRole('button', {
+				name: m.proposals_create_named({ name: 'Nebenkostenabrechnung' })
+			})
+		);
+		const reads = () =>
+			calls(fetchMock).filter((call) => call.startsWith('GET /api/v1/proposals')).length;
+		expect(reads()).toBe(1);
+		masterDataDialogs.finish(documentTypeOf({ id: 'new' }), masterDataDialogs.nested[0]);
+		await waitFor(() => expect(reads()).toBe(2));
+	});
+
+	it('says from when to when a name was proposed, one day once', async () => {
+		serve([TRANSIT, { ...UTILITY, proposed_at: '2026-12-20T09:00:00Z' }]);
+		render(ProposalsPanel);
+		const rows = within(await screen.findByRole('table'))
+			.getAllByRole('row')
+			.slice(1);
+		const first = formatDate(TRANSIT.created_at);
+		const last = formatDate('2026-12-20T09:00:00Z');
+		expect(within(rows[0]).getByText(first)).toBeTruthy();
+		expect(within(rows[1]).getByText(m.proposals_when({ first, last }))).toBeTruthy();
+	});
+
+	it('counts the documents of each on a phone, one as one', async () => {
+		phone.override(true);
+		serve([proposalOf(), UTILITY]);
+		render(ProposalsPanel);
+		const rows = within(
+			await screen.findByRole('list', { name: m.master_proposals() })
+		).getAllByRole('listitem');
+		expect(rows[0].textContent).toContain(m.proposals_count_one());
+		expect(rows[0].textContent).not.toContain(m.proposals_count({ count: '1' }));
+		expect(rows[1].textContent).toContain(m.proposals_count({ count: '3' }));
 	});
 
 	it('says when none is open', async () => {

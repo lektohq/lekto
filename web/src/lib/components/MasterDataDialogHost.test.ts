@@ -32,6 +32,7 @@ import {
 	tagOf
 } from '#lib/testing/master-data.ts';
 import { pipelineOf } from '#lib/testing/pipeline.ts';
+import { presetPreviewOf, presetThingOf } from '#lib/testing/presets.ts';
 import { ruleOf } from '#lib/testing/rules.ts';
 import { optionsOf } from '#lib/testing/select.ts';
 import { previewRoutes } from '#lib/testing/templates.ts';
@@ -1479,5 +1480,114 @@ describe('a new tag whose kind is changed', () => {
 		await userEvent.click(screen.getByRole('button', { name: m.create() }));
 		await waitFor(() => expect(changes()).toEqual(['POST /api/v1/tags']));
 		expect(await sentTo(fetchMock, 'POST /api/v1/tags')).toHaveProperty('assignment', 'auto');
+	});
+});
+
+describe('what a dialog of the master data sends and says', () => {
+	it('keeps the proposal a contact was made from', async () => {
+		serve({ 'POST /api/v1/contacts': () => CONTACT });
+		render(WithDialogs);
+		void masterDataDialogs.create('contacts', 'Muster', { fromProposal: 'p3' });
+		await userEvent.click(await screen.findByRole('button', { name: m.create() }));
+		await waitFor(() => expect(changes()).toEqual(['POST /api/v1/contacts']));
+		expect((await sentTo(fetchMock, 'POST /api/v1/contacts')).from_proposal_id).toBe('p3');
+	});
+
+	it.each([
+		['in the editor of a contact', () => openContact(contactOf({ id: 'c1', name: 'Nord' }))],
+		[
+			'in the dialog a picker opens for a new contact',
+			() => void masterDataDialogs.create('contacts', 'Nord')
+		]
+	])('offers a topic made %s to its identifiers at once', async (_, openDialog) => {
+		const made = tag('p3', ['Garten'], null, 'topic');
+		render(WithDialogs);
+		openDialog();
+		const reads = held();
+		// The two dialogs read the tags; what comes after the topic is made stays unanswered.
+		let answered = 0;
+		serve({
+			'GET /api/v1/contacts/c1': () => contactOf({ id: 'c1', name: 'Nord' }),
+			'GET /api/v1/tags': () => (++answered > 2 ? reads.route() : TAGS),
+			'POST /api/v1/tags': () => made
+		});
+		const chips = await screen.findByRole('group', { name: m.master_topics() });
+		await userEvent.click(within(chips).getByRole('button', { name: m.picker_add_topic_label() }));
+		const picker = await pickerNamed(m.master_topics());
+		await userEvent.type(within(picker).getByRole('searchbox', { hidden: true }), 'Garten');
+		await userEvent.click(within(picker).getByText(m.create_named({ name: 'Garten' })));
+		const dialog = await screen.findByRole('dialog', { name: m.master_add_topic() });
+		await userEvent.click(within(dialog).getByRole('button', { name: m.create() }));
+		await left(dialog);
+		await userEvent.click(
+			screen.getByRole('button', { name: new RegExp(`^${m.master_identifiers()}`) })
+		);
+		await userEvent.click(screen.getByRole('button', { name: m.identifier_add_short() }));
+		const field = screen.getByRole('group', { name: m.identifier_topic() });
+		await userEvent.click(within(field).getByRole('button', { name: m.picker_add_topic_label() }));
+		await waitFor(() => expect(document.querySelector('input[aria-label="Garten"]')).toBeTruthy());
+	});
+
+	it('names the fields every type has beside those of one', async () => {
+		serve({
+			'GET /api/v1/fields': () => [fieldOf({ id: 'f9', name: 'Notiz', document_type_ids: null })]
+		});
+		render(WithDialogs);
+		masterDataDialogs.open('document-types', PAYSLIP);
+		await userEvent.click(
+			await screen.findByRole('button', { name: new RegExp(`^${m.master_type_fields()}`) })
+		);
+		expect(screen.getByText(m.master_type_global_fields({ fields: 'Notiz' }))).toBeTruthy();
+	});
+
+	it.each([
+		['a document type', () => masterDataDialogs.open('document-types', PAYSLIP), 'document-types'],
+		['a tag', () => masterDataDialogs.open('tags', TAGS[1] as Item), 'tags']
+	])('exports %s as what it is', async (_, openDialog, path) => {
+		const id = path === 'tags' ? 't2' : PAYSLIP;
+		serve({
+			[`GET /api/v1/${path}/${id}/export`]: () => ({ yaml: 'lekto: 1' }),
+			'POST /api/v1/presets/preview': () => presetPreviewOf([presetThingOf()])
+		});
+		render(WithDialogs);
+		openDialog();
+		await userEvent.click(await screen.findByRole('button', { name: m.preset_export() }));
+		await waitFor(() =>
+			expect(calls(fetchMock).join(' ')).toContain(`GET /api/v1/${path}/${id}/export`)
+		);
+	});
+
+	it('offers no export of a contact', async () => {
+		render(WithDialogs);
+		openContact(CONTACT);
+		await screen.findByRole('dialog', { name: m.master_edit({ name: CONTACT.name }) });
+		expect(screen.queryByRole('button', { name: m.preset_export() })).toBeNull();
+	});
+
+	it.each([
+		['tags', TAGS[1], m.tag_delete_confirm],
+		['topics', TAGS[4], m.topic_delete_confirm]
+	] as const)('asks about deleting one of the %s in its own words', async (kind, item, words) => {
+		render(WithDialogs);
+		masterDataDialogs.open(kind, item as Item);
+		await userEvent.click(
+			await screen.findByRole('button', { name: m.master_delete({ name: item.name }) })
+		);
+		const ask = await screen.findByRole('alertdialog');
+		expect(within(ask).getByText(words())).toBeTruthy();
+	});
+
+	it('says of a new one that it was created, of a changed one that it was saved', async () => {
+		const done = vi.spyOn(toast, 'success').mockImplementation(() => '');
+		render(WithDialogs);
+		masterDataDialogs.open('tags', TAGS[1] as Item);
+		await userEvent.click(await screen.findByRole('button', { name: m.save() }));
+		await waitFor(() => expect(done.mock.calls).toEqual([[m.master_saved()]]));
+		masterDataDialogs.open('contact-groups');
+		await userEvent.type(await screen.findByLabelText(m.field_name()), 'Neu');
+		await userEvent.click(screen.getByRole('button', { name: m.create() }));
+		await waitFor(() =>
+			expect(done.mock.calls).toEqual([[m.master_saved()], [m.master_created()]])
+		);
 	});
 });
