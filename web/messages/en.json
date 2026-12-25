@@ -1184,6 +1184,7 @@
 	"retention_badge": "Kept: {period}",
 	"filter_hidden_too": "hidden ones too",
 	"review_read_anew": "Read anew",
+	"field_changed_meanwhile": "Changed meanwhile: {value}",
 	"review_proposed": "Model answered",
 	"review_evidence": "Quoted",
 	"review_made_contact": "“{name}” is a contact now",

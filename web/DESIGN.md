@@ -1360,6 +1360,11 @@ above the footer, on the phone under the bar on top.
 - **A change is the person's own:** what they changed since the form started. What a form
   starts with (the model's suggestions in the inbox) is no change, even where it differs from
   the stored document.
+- **The form of a document follows it.** An event loads the document again while someone types
+  (`lib/document-draft.ts`): a field the person left alone takes the new value, one they changed
+  keeps theirs, and only what they changed is sent. Where both changed the same field, a line under
+  it names the new value, `TriangleAlert` and "Inzwischen geändert: Stadtwerke Musterstadt" in
+  yellow (`meanwhile` of `FieldShell`), until both say the same.
 - Panes of the document page keep their state while hidden: showing another pane (on a phone
   the bar Seiten, Text, Angaben, Fakten) asks nothing (`keepsForm`); another tab does.
 

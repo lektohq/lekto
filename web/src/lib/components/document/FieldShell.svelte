@@ -58,6 +58,7 @@
 		byHand = false,
 		computed = false,
 		hint = null,
+		meanwhile,
 		onfocus,
 		onjump,
 		onpick,
@@ -92,6 +93,9 @@
 		computed?: boolean;
 		/** What belongs in the field (its description), under its name. */
 		hint?: string | null;
+		/** What the document got in the field while the person changed it (null: nothing any
+		 * more); undefined where nothing changed. */
+		meanwhile?: unknown;
 		onfocus: (key: string | null) => void;
 		onjump: (key: string, place: Place) => void;
 		/** Take a proposed value for the field. */
@@ -166,6 +170,7 @@
 	const hiddenPlaces = $derived(places.length - shownPlaces.length);
 	const labelId = $derived(`${inputId}-label`);
 	const hintId = $derived(`${inputId}-hint`);
+	const meanwhileId = $derived(`${inputId}-meanwhile`);
 	const sources = $derived(check && applies ? chosen(check) : []);
 	const pick = $derived(onpick ? (value: unknown) => onpick(key, value) : undefined);
 	const create = $derived(oncreate ? (name: string) => oncreate(key, name) : undefined);
@@ -271,7 +276,9 @@
 <div
 	role="group"
 	aria-labelledby={labelId}
-	aria-describedby={hint ? hintId : undefined}
+	aria-describedby={[hint && hintId, meanwhile !== undefined && meanwhileId]
+		.filter(Boolean)
+		.join(' ') || undefined}
 	data-field={key}
 	onmouseenter={() => onfocus(key)}
 	onmouseleave={leave}
@@ -385,6 +392,16 @@
 	{/if}
 	{#if hint}<p id={hintId} class="-mt-0.5 text-xs text-muted-foreground">{hint}</p>{/if}
 	{@render children()}
+	{#if meanwhile !== undefined}
+		<p
+			id={meanwhileId}
+			role="status"
+			class="flex items-start gap-2 text-sm font-medium {TONE_TEXT.yellow}"
+		>
+			<TriangleAlert class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+			<span>{m.field_changed_meanwhile({ value: shown(meanwhile) })}</span>
+		</p>
+	{/if}
 	{#if others.length > 0}
 		<ul class="flex flex-col gap-1.5 text-sm">
 			{#each others as proposal (proposal.id)}

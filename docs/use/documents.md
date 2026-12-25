@@ -149,7 +149,9 @@ computed from a template ([Template fields](../reference/templates.md#template-f
 marked **computed** and cannot be changed; Lekto keeps it current. A click on it shows its
 template, the values it read, and when and why Lekto last computed it.
 **Review changes** shows **What this change does** before you **Save**: the rules that run and
-who will see the document. Below the fields, **Filing** shows where the document lies and who
+who will see the document. When the processing, a rule or another person changes the document while
+you edit it, the fields you have not touched follow; one you changed keeps your value and names the
+new one, **Changed meanwhile: …**. Below the fields, **Filing** shows where the document lies and who
 sees it, who uploaded it, and whether a person decided the space; it is yellow at the top when
 Lekto asks where the document belongs ([Spaces and rights](spaces.md#moving-and-handing-over)).
 

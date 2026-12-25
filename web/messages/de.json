@@ -1184,6 +1184,7 @@
 	"retention_badge": "Aufbewahren: {period}",
 	"filter_hidden_too": "auch ausgeblendete",
 	"review_read_anew": "Neu gelesen",
+	"field_changed_meanwhile": "Inzwischen geändert: {value}",
 	"review_proposed": "Antwort des Modells",
 	"review_evidence": "Zitat",
 	"review_made_contact": "„{name}“ ist jetzt ein Kontakt",

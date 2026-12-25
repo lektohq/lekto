@@ -65,7 +65,18 @@
 		type Filing,
 		type Viewer
 	} from '#lib/filing.ts';
-	import { sameValue, toApi, toInput, type ApiValue, type InputValue } from '#lib/fields.ts';
+	import type { ApiValue } from '#lib/fields.ts';
+	import {
+		draftKeys,
+		draftValue,
+		keptTopic,
+		put,
+		sameIn,
+		startDraft,
+		storedDraft,
+		type Draft,
+		type DraftKey
+	} from '#lib/document-draft.ts';
 	import {
 		fieldsFor,
 		spaceOptions,
@@ -80,14 +91,11 @@
 	import { withMade } from '#lib/picking.ts';
 	import { quoted, formatNumber } from '#lib/i18n.ts';
 	import {
-		initialValue,
 		isRuleField,
 		readAnew,
 		type ReviewValue,
 		BASIC_FIELDS,
-		isBasicField,
-		storedValue,
-		type BasicField
+		isBasicField
 	} from '#lib/review.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { openSpaceCheck, suggestedSpace, unseenBy, unseenHere } from '#lib/space-suggestion.ts';
@@ -165,24 +173,15 @@
 	// The chip's text: what there is, counted; nothing for none.
 	const factsChip = $derived(factCounts ? factsSummary(factCounts) : '');
 
-	let title = $state('');
-	let date = $state('');
-	let contact = $state('');
-	let topic = $state('');
-	let documentType = $state('');
-	let tags = $state<string[]>([]);
-	let values = $state<Record<string, InputValue>>({});
-	// The filing chosen while the space check waits: a space, `other` for "Another space"
-	// (then `otherSpace`), or empty for none yet.
-	let spaceChoice = $state('');
-	let otherSpace = $state('');
+	// What the inputs hold, a field by its name in checks (`lib/document-draft.ts`).
+	let draft = $state(untrack(() => storedDraft(document, lookup.fields)));
 	let openNext = $state(true);
 	let busy = $state(false);
 	let preview = $state<Preview | null>(null);
 	let patch = $state<Patch>({});
 	let fieldErrors = $state<Record<string, string>>({});
-	// Period fields whose text cannot be read (by field id); the form does not save or confirm
-	// while there is one (`PeriodInput`).
+	// Fields whose text cannot be read, a period; the form does not save or confirm while there
+	// is one (`PeriodInput`).
 	let unreadable = $state<Record<string, boolean>>({});
 	const blocked = $derived(Object.values(unreadable).some(Boolean));
 	let formError = $state<string | null>(null);
@@ -245,140 +244,118 @@
 		)
 	);
 	// Where the document goes on confirming: empty while nothing is chosen.
-	const spaceTarget = $derived(spaceChoice === 'other' ? otherSpace : spaceChoice);
+	const spaceTarget = $derived(draft.space === 'other' ? draft.other_space : draft.space);
 	// "Move" in the filing box: there is somewhere to move it (the head's button says the same).
 	const canMove = $derived(moveTargets(lookup, session.user, document.space_id).length > 0);
 	const filingHint = $derived(
 		filing ? confirmHint(spaceTarget, document.space_id, lookup, viewer) : null
 	);
 
-	const snapshot = () =>
-		JSON.stringify([
-			title,
-			date,
-			contact,
-			topic,
-			documentType,
-			tags,
-			values,
-			spaceChoice,
-			otherSpace
-		]);
-	let baseline = $state.raw<{ id: string; form: string; reviewing: boolean } | null>(null);
+	// What the form started with, or last followed: what the person changed since is theirs.
+	// `stored` is the document as it was then.
+	let start = $state.raw<{ id: string; draft: Draft; stored: Draft } | null>(null);
+	// The fields the person changed whose stored value changed meanwhile: theirs stays, and the
+	// field names the new one.
+	let overtaken = $state<DraftKey[]>([]);
+	const stored = $derived(storedDraft(document, lookup.fields));
 
-	const set: Record<BasicField, (value: ReviewValue) => void> = {
-		contact: (value) => chooseContact(value as string),
-		topic: (value) => (topic = value as string),
-		document_type: (value) => (documentType = value as string),
-		document_date: (value) => (date = value as string),
-		tags: (value) => (tags = [...(value as string[])])
-	};
-	/** The basic fields as the form holds them now, in the form of the API. */
-	const basic: Record<BasicField, string | string[] | null> = $derived({
-		contact: contact || null,
-		topic: topic || null,
-		document_type: documentType || null,
-		document_date: date || null,
-		tags: [...tags]
-	});
+	const same = (key: DraftKey, a: Draft, b: Draft) => sameIn(key, a, b, lookup.fields);
+	/** Whether the person changed the field since the form held `since`. */
+	const changed = (key: DraftKey, since: Draft) =>
+		(unreadable[key] ?? false) || !same(key, draft, since);
+	/** The field's value as the form holds it now, in the form of the API. */
+	const current = (key: DraftKey) => draftValue(draft, key, lookup.fields);
 
-	function assign(key: string, value: ReviewValue) {
-		const id = fieldId(key);
-		if (id !== null) {
-			if (fieldOf(key)?.assignment !== 'template') values[id] = value as InputValue;
-		} else if (isBasicField(key)) set[key](value);
-	}
-
-	// The form starts from the stored state (and, for open fields, the model's suggestions),
-	// and again after the document changed, unless the user has changed something meanwhile.
-	function fromDocument() {
-		title = document.title;
-		date = document.document_date ?? '';
-		contact = document.contact_id ?? '';
-		topic = document.topic_id ?? '';
-		documentType = document.document_type_id ?? '';
-		tags = [...document.tag_ids];
-		// A template field is Lekto's: the form shows it as stored and holds no value of it.
-		values = Object.fromEntries(
-			lookup.fields
-				.filter((field) => field.assignment !== 'template')
-				.map((field) => [field.id, toInput(field.data_type, document.fields[field.id])])
+	/** The form follows the document (and, for open fields, the model's suggestions): a field the
+	 * person left alone takes the new value, one they changed keeps theirs. */
+	function follow() {
+		const next = startDraft(
+			document,
+			lookup,
+			reviewing ? decisions : [],
+			filing ? initialChoice(filing) : ''
 		);
-		spaceChoice = '';
-		otherSpace = '';
-		if (reviewing) {
-			for (const check of decisions)
-				assign(check.field, initialValue(check, document, lookup.fields));
-			if (filing) spaceChoice = initialChoice(filing);
+		const before = start?.id === document.id ? start : null;
+		const kept = draftKeys(next).filter(
+			(key) =>
+				before !== null &&
+				key in before.draft &&
+				// Without the open check there is no choice of a space.
+				(filing !== null || (key !== 'space' && key !== 'other_space')) &&
+				changed(key, before.draft)
+		);
+		overtaken = kept.filter(
+			(key) =>
+				!same(key, draft, stored) &&
+				(overtaken.includes(key) || (before !== null && !same(key, before.stored, stored)))
+		);
+		for (const key of draftKeys(next)) {
+			// One that holds the same stays as it is written.
+			const stays =
+				kept.includes(key) || (before !== null && key in draft && same(key, draft, next));
+			if (!stays) put(draft, key, next[key]);
 		}
-		baseline = { id: document.id, form: snapshot(), reviewing };
+		// The topic belongs to the document's contact, not to the one the person chose.
+		if (kept.includes('contact') && !kept.includes('topic')) chooseContact(draft.contact);
+		start = { id: document.id, draft: next, stored };
 	}
 
-	/** The field's value as the document stores it, in the form of the API. */
-	function stored(key: string): ApiValue | string[] | null {
-		const id = fieldId(key);
-		if (id !== null) return document.fields[id] ?? null;
-		return isBasicField(key) ? storedValue(document, key) : null;
+	/** What the document got meanwhile in a field the person changed (null: nothing any more);
+	 * undefined while there is nothing to tell. */
+	function meanwhile(key: DraftKey): ApiValue | string[] | null | undefined {
+		if (!overtaken.includes(key) || same(key, draft, stored)) return undefined;
+		const got = draftValue(stored, key, lookup.fields);
+		return Array.isArray(got) && got.length === 0 ? null : got;
 	}
 
 	// The topics of the chosen contact, and only those, for everyone: a topic
 	// is enabled at the contact in its dialog, or by creating one here. Another contact keeps the
 	// topic only if it enables it, as the API does.
 	const enabledTopics = $derived(
-		lookup.contacts.find((entry) => entry.id === contact)?.topic_ids ?? []
+		lookup.contacts.find((entry) => entry.id === draft.contact)?.topic_ids ?? []
 	);
 	// The tags above those set: not offered.
-	const tagsAbove = $derived(above(lookup.tags, tags));
+	const tagsAbove = $derived(above(lookup.tags, draft.tags));
 	const topicChoices = $derived(
 		ofScope(lookup.tags, 'topic').filter(
-			(option) => option.id === topic || enabledTopics.includes(option.id)
+			(option) => option.id === draft.topic || enabledTopics.includes(option.id)
 		)
 	);
-	const enablesTopic = $derived(topic !== '' && contact !== '' && !enabledTopics.includes(topic));
+	const enablesTopic = $derived(
+		draft.topic !== '' && draft.contact !== '' && !enabledTopics.includes(draft.topic)
+	);
 	// Only a contact with topics has the field: it appears when such a
 	// contact is chosen. A topic the document has stays in view.
-	const showsTopic = $derived(enabledTopics.length > 0 || topic !== '');
+	const showsTopic = $derived(enabledTopics.length > 0 || draft.topic !== '');
 	const topicCheck = $derived(evidence.get('topic')?.check);
 	// Lekto suggests a topic it did not set (a topic never waits): a card with the candidates.
 	const topicAdvice = $derived(
-		topic === '' &&
+		draft.topic === '' &&
 			topicCheck !== undefined &&
 			(topicCheck.value ?? null) === null &&
 			(topicCheck.candidates?.length ?? 0) > 0
 	);
 
 	function chooseContact(value: string) {
-		contact = value;
-		const topics = lookup.contacts.find((entry) => entry.id === value)?.topic_ids ?? [];
-		if (topic !== '' && !topics.includes(topic)) topic = '';
+		draft.contact = value;
+		draft.topic = keptTopic(lookup.contacts, value, draft.topic);
 	}
 
 	$effect(() => {
-		void document;
-		void lookup.fields;
+		void stored;
+		void lookup.contacts;
 		void reviewing;
 		void decisions;
 		void filing;
-		untrack(() => {
-			if (!edited) fromDocument();
-			else if (reviewing && baseline && !baseline.reviewing) {
-				// It came into the inbox while the user typed: their input stays, the open
-				// fields they left alone take the suggestions.
-				for (const check of decisions) {
-					if (JSON.stringify(current(check.field)) === JSON.stringify(stored(check.field))) {
-						assign(check.field, initialValue(check, document, lookup.fields));
-					}
-				}
-				if (spaceChoice === '' && filing) spaceChoice = initialChoice(filing);
-				baseline = { ...baseline, reviewing: true };
-			}
-		});
+		untrack(follow);
 	});
 
 	// Fields that fit the chosen type, and those the document has without fitting it.
-	const fitting = $derived(fieldsFor(lookup.fields, documentType || null));
-	const chosenContact = $derived(lookup.contacts.find((entry) => entry.id === contact));
-	const chosenType = $derived(lookup.documentTypes.find((entry) => entry.id === documentType));
+	const fitting = $derived(fieldsFor(lookup.fields, draft.document_type || null));
+	const chosenContact = $derived(lookup.contacts.find((entry) => entry.id === draft.contact));
+	const chosenType = $derived(
+		lookup.documentTypes.find((entry) => entry.id === draft.document_type)
+	);
 	const globalFields = $derived(fitting.filter((field) => field.document_type_ids === null));
 	const typeFields = $derived(fitting.filter((field) => field.document_type_ids !== null));
 	const otherFields = $derived(
@@ -387,9 +364,7 @@
 		)
 	);
 	const shown = $derived([...globalFields, ...typeFields, ...otherFields]);
-	const typeName = $derived(
-		lookup.documentTypes.find((entry) => entry.id === documentType)?.name ?? null
-	);
+	const typeName = $derived(chosenType?.name ?? null);
 	/** A contact or type made from the search by who may create it, in its dialog with `name` filled in
 	 * (the lists load again); null when the dialog closed without. Made from this document:
 	 * the others waiting that proposed its name are judged again, this one is the reviewer's. */
@@ -443,10 +418,11 @@
 	/** What differs from the stored document, in the form of the API (null removes a value). */
 	function buildPatch(): Patch {
 		const next: Patch = {};
-		if (title.trim() !== document.title) next.title = title.trim();
-		if ((date || null) !== document.document_date) next.document_date = date || null;
-		if ((contact || null) !== document.contact_id) next.contact_id = contact || null;
-		const chosen = topic || null;
+		const differs = (key: DraftKey) => !same(key, draft, stored);
+		if (differs('title')) next.title = draft.title.trim();
+		if (differs('document_date')) next.document_date = draft.document_date || null;
+		if (differs('contact')) next.contact_id = draft.contact || null;
+		const chosen = draft.topic || null;
 		const kept = document.topic_id ?? null;
 		if ('contact_id' in next) {
 			// Another contact keeps the topic if it enables it and clears it otherwise (the API
@@ -458,19 +434,16 @@
 				next.topic_id = chosen;
 			}
 		} else if (chosen !== kept) next.topic_id = chosen;
-		if ((documentType || null) !== document.document_type_id) {
-			next.document_type_id = documentType || null;
-		}
-		if (JSON.stringify([...tags].sort()) !== JSON.stringify([...document.tag_ids].sort())) {
-			next.tag_ids = [...tags];
-		}
-		const changed: Record<string, ApiValue | null> = {};
+		if (differs('document_type')) next.document_type_id = draft.document_type || null;
+		if (differs('tags')) next.tag_ids = [...draft.tags];
+		const custom: Record<string, ApiValue | null> = {};
 		for (const field of shown) {
-			if (field.assignment === 'template') continue;
-			const value = toApi(field.data_type, values[field.id]);
-			if (!sameValue(value, document.fields[field.id])) changed[field.id] = value;
+			const key = fieldKey(field.id);
+			if (field.assignment !== 'template' && differs(key)) {
+				custom[field.id] = current(key) as ApiValue | null;
+			}
 		}
-		if (Object.keys(changed).length > 0) next.fields = changed;
+		if (Object.keys(custom).length > 0) next.fields = custom;
 		return next;
 	}
 
@@ -480,23 +453,18 @@
 	 */
 	function buildConfirm(): Confirm {
 		const changes = buildPatch();
-		const fields: Record<string, ApiValue | null> = { ...(changes.fields ?? {}) } as Record<
-			string,
-			ApiValue | null
-		>;
+		const custom = { ...changes.fields } as Record<string, ApiValue | null>;
 		for (const check of decisions) {
 			const id = fieldId(check.field);
+			// A template field is Lekto's: the draft holds none of it, and none is sent.
 			if (id !== null) {
-				const field = lookup.fields.find((entry) => entry.id === id);
-				// A template field is Lekto's: never sent.
-				if (field?.assignment === 'template') delete fields[id];
-				else if (field) fields[id] = toApi(field.data_type, values[id]);
+				const key = fieldKey(id);
+				if (key in draft) custom[id] = current(key) as ApiValue | null;
 			} else if (isBasicField(check.field)) {
-				Object.assign(changes, { [BASIC_FIELDS[check.field]]: basic[check.field] });
+				Object.assign(changes, { [BASIC_FIELDS[check.field]]: current(check.field) });
 			}
 		}
-		if (Object.keys(fields).length > 0) changes.fields = fields;
-		else delete changes.fields;
+		if (Object.keys(custom).length > 0) changes.fields = custom;
 		const moving = hasSpace && spaceTarget !== '' && spaceTarget !== document.space_id;
 		// The suggested space is accepted as the suggestion; every other field has its decision
 		// in `changes` then.
@@ -511,9 +479,10 @@
 	const dirty = $derived(Object.keys(buildPatch()).length > 0);
 	// What the person changed since the form started, not what differs from the stored
 	// document.
-	const edited = $derived(
-		baseline !== null && baseline.id === document.id && snapshot() !== baseline.form
-	);
+	const edited = $derived.by(() => {
+		const since = start?.id === document.id ? start.draft : null;
+		return since !== null && draftKeys(since).some((key) => changed(key, since));
+	});
 	// Confirmed: what follows (a reload, the next document) asks nothing.
 	let settled = $state(false);
 
@@ -550,7 +519,7 @@
 					body: { accept_suggestions: false }
 				})
 			);
-			baseline = null;
+			start = null;
 			settled = true;
 			toast.success(m.review_confirmed());
 			onconfirmed(openNext ? next : null);
@@ -574,7 +543,7 @@
 					body
 				})
 			);
-			baseline = null;
+			start = null;
 			settled = true;
 			if (enabling) onenabled?.();
 			// Handed over, or into a space the caller only reads, where it is not green yet.
@@ -622,7 +591,7 @@
 				})
 			);
 			preview = null;
-			baseline = null;
+			start = null;
 			if (enabling) onenabled?.();
 			toast.success(m.document_saved());
 			if (!outOfReach(result)) onsaved(result);
@@ -655,7 +624,8 @@
 	function reset() {
 		fieldErrors = {};
 		formError = null;
-		fromDocument();
+		start = null;
+		follow();
 	}
 
 	// --- marks in the viewer ------------------------------------------------------------------
@@ -665,26 +635,16 @@
 		() => editable
 	);
 
-	function fieldOf(key: string): FieldDefinition | undefined {
-		const id = fieldId(key);
-		return id === null ? undefined : lookup.fields.find((field) => field.id === id);
-	}
-
-	/** The field's value as the form holds it now, in the form of the API. */
-	function current(key: string): ApiValue | string[] | null {
-		const field = fieldOf(key);
-		if (field?.assignment === 'template') return stored(key);
-		if (field) return toApi(field.data_type, values[field.id]);
-		return isBasicField(key) ? basic[key] : null;
-	}
-
-	function applies(key: string): boolean {
+	function applies(key: DraftKey): boolean {
 		const found = evidence.get(key);
-		return found ? placesApply(found.check, current(key)) : true;
+		// A template field has no input: it holds what is stored.
+		const id = fieldId(key);
+		const held = id !== null && !(key in draft) ? (document.fields[id] ?? null) : current(key);
+		return found ? placesApply(found.check, held) : true;
 	}
 
 	const marking = new FieldMarks(
-		(key) => (applies(key) ? (evidence.get(key)?.check ?? null) : null),
+		(key) => (applies(key as DraftKey) ? (evidence.get(key)?.check ?? null) : null),
 		(key) => fieldLabel(key, lookup)
 	);
 	$effect(() => onmarks(marking.marks));
@@ -696,14 +656,16 @@
 
 	// A value the signals proposed, taken with a click on its card.
 	function take(key: string, value: unknown) {
-		assign(key, value as ReviewValue);
+		if (key === 'contact') chooseContact(value as string);
+		else put(draft, key as DraftKey, value as ReviewValue);
 	}
 
 	/** A field the chosen type requires (a global one by its own switch). */
 	function required(field: FieldDefinition): boolean {
 		return field.document_type_ids === null
 			? field.required
-			: documentType !== '' && field.required_document_type_ids.includes(documentType);
+			: draft.document_type !== '' &&
+					field.required_document_type_ids.includes(draft.document_type);
 	}
 
 	function jump(key: string, place: Place) {
@@ -825,8 +787,8 @@
 				{lookup}
 				{viewer}
 				{filing}
-				bind:choice={spaceChoice}
-				bind:other={otherSpace}
+				bind:choice={draft.space}
+				bind:other={draft.other_space}
 				otherOptions={otherChoices}
 				unseen={spaceUnseen}
 				{editable}
@@ -841,6 +803,7 @@
 		>
 			<FieldShell
 				key="title"
+				meanwhile={meanwhile('title')}
 				label={m.field_title()}
 				inputId="doc-title"
 				{lookup}
@@ -850,7 +813,7 @@
 			>
 				<Input
 					id="doc-title"
-					bind:value={title}
+					bind:value={draft.title}
 					disabled={!editable}
 					aria-invalid={fieldErrors.title ? true : undefined}
 					aria-describedby={fieldErrors.title ? 'doc-title-error' : undefined}
@@ -861,6 +824,7 @@
 			</FieldShell>
 			<FieldShell
 				key="document_date"
+				meanwhile={meanwhile('document_date')}
 				label={m.field_date()}
 				inputId="doc-date"
 				evidence={evidence.get('document_date')}
@@ -871,10 +835,16 @@
 				onfocus={focus}
 				onjump={jump}
 			>
-				<DateInput id="doc-date" label={m.field_date()} bind:value={date} disabled={!editable} />
+				<DateInput
+					id="doc-date"
+					label={m.field_date()}
+					bind:value={draft.document_date}
+					disabled={!editable}
+				/>
 			</FieldShell>
 			<FieldShell
 				key="contact"
+				meanwhile={meanwhile('contact')}
 				label={m.field_contact()}
 				inputId="doc-contact"
 				evidence={evidence.get('contact')}
@@ -890,14 +860,14 @@
 				proposals={proposals.of('contact')}
 				document={document.id}
 				known={contactOptions}
-				current={contact || null}
+				current={draft.contact || null}
 			>
 				<div class="flex min-w-0 items-center gap-2">
 					{#if chosenContact}<ContactAvatar contact={chosenContact} size="md" />{/if}
 					<SearchSelect
 						id="doc-contact"
 						title={m.picker_title_contact()}
-						value={contact}
+						value={draft.contact}
 						disabled={!editable}
 						options={contactOptions}
 						placeholder={m.value_unset()}
@@ -916,11 +886,7 @@
 						proposes={proposesContacts}
 					/>
 				</div>
-				<GroupChips
-					tags={lookup.tags}
-					ids={lookup.contacts.find((entry) => entry.id === contact)?.group_ids ?? []}
-					class="mt-1.5"
-				/>
+				<GroupChips tags={lookup.tags} ids={chosenContact?.group_ids ?? []} class="mt-1.5" />
 				{#if factsChip}
 					<Button variant="link" size="inline" href={factsHref} class="mt-1.5 w-fit">
 						<ListChecks aria-hidden="true" />
@@ -931,6 +897,7 @@
 			{#if showsTopic}
 				<FieldShell
 					key="topic"
+					meanwhile={meanwhile('topic')}
 					label={m.field_topic()}
 					inputId="doc-topic"
 					evidence={evidence.get('topic')}
@@ -943,7 +910,7 @@
 					onfocus={focus}
 					onjump={jump}
 					onpick={take}
-					current={topic || null}
+					current={draft.topic || null}
 				>
 					<!-- Who may create a topic does it here, too; saving enables it at the contact (who
 					     maintains contacts). One the contact does not enable is offered to nobody. -->
@@ -954,14 +921,14 @@
 						title={m.picker_title_topic()}
 						scope="topic"
 						tags={lookup.tags}
-						selected={topic === '' ? [] : [topic]}
-						onchange={(next) => (topic = next[0] ?? '')}
+						selected={draft.topic === '' ? [] : [draft.topic]}
+						onchange={(next) => (draft.topic = next[0] ?? '')}
 						offered={(tag) => topicChoices.some((choice) => choice.id === tag.id)}
 						disabled={!editable ||
-							contact === '' ||
+							draft.contact === '' ||
 							(topicChoices.length === 0 && !session.may('manage:contacts'))}
-						placeholder={contact === '' ? m.topic_no_contact() : m.value_unset()}
-						creating={contact !== '' && session.may('manage:contacts')}
+						placeholder={draft.contact === '' ? m.topic_no_contact() : m.value_unset()}
+						creating={draft.contact !== '' && session.may('manage:contacts')}
 						single
 					/>
 					{#if enablesTopic && session.may('manage:contacts')}
@@ -971,6 +938,7 @@
 			{/if}
 			<FieldShell
 				key="document_type"
+				meanwhile={meanwhile('document_type')}
 				label={m.field_document_type()}
 				inputId="doc-type"
 				evidence={evidence.get('document_type')}
@@ -986,7 +954,7 @@
 				proposals={proposals.of('document_type')}
 				document={document.id}
 				known={typeOptions}
-				current={documentType || null}
+				current={draft.document_type || null}
 			>
 				<div class="flex min-w-0 items-center gap-2">
 					{#if chosenType?.icon}
@@ -997,7 +965,7 @@
 					<SearchSelect
 						id="doc-type"
 						title={m.picker_title_type()}
-						bind:value={documentType}
+						bind:value={draft.document_type}
 						disabled={!editable}
 						options={typeOptions}
 						placeholder={m.value_unset()}
@@ -1015,14 +983,11 @@
 						proposes={proposesTypes}
 					/>
 				</div>
-				<GroupChips
-					tags={lookup.tags}
-					ids={lookup.documentTypes.find((entry) => entry.id === documentType)?.group_ids ?? []}
-					class="mt-1.5"
-				/>
+				<GroupChips tags={lookup.tags} ids={chosenType?.group_ids ?? []} class="mt-1.5" />
 			</FieldShell>
 			<FieldShell
 				key="tags"
+				meanwhile={meanwhile('tags')}
 				label={m.field_tags()}
 				inputId="doc-tags"
 				evidence={evidence.get('tags')}
@@ -1044,8 +1009,8 @@
 					title={m.field_tags()}
 					scope="document"
 					tags={lookup.tags}
-					selected={tags}
-					onchange={(next) => (tags = normalise(lookup.tags, next))}
+					selected={draft.tags}
+					onchange={(next) => (draft.tags = normalise(lookup.tags, next))}
 					offered={(tag) => !tagsAbove.has(tag.id)}
 					disabled={!editable}
 					onpropose={proposesTags ? (name) => void proposals.propose('tag', name) : undefined}
@@ -1058,6 +1023,7 @@
 			{@const computed = field.assignment === 'template'}
 			<FieldShell
 				{key}
+				meanwhile={meanwhile(key)}
 				label={field.name}
 				inputId="field-{field.id}"
 				evidence={evidence.get(key)}
@@ -1085,11 +1051,11 @@
 				{:else}
 					<FieldValueInput
 						{field}
-						bind:value={values[field.id]}
+						bind:value={draft[key]}
 						id="field-{field.id}"
 						disabled={!editable}
 						error={fieldErrors[fieldKey(field.id)]}
-						onunreadable={(cannotRead) => (unreadable[field.id] = cannotRead)}
+						onunreadable={(cannotRead) => (unreadable[key] = cannotRead)}
 					/>
 				{/if}
 			</FieldShell>

@@ -955,6 +955,16 @@ describe('DocumentForm', () => {
 			});
 		});
 
+		it('holds nothing of the choice once the space is settled', async () => {
+			const view = render(
+				DocumentForm,
+				props({ document: mine(), review: suggesting, lookup: household })
+			);
+			await userEvent.click(radio(m.filing_stay({ space: m.space_personal() })));
+			await view.rerender({ document: mine('green'), review: null });
+			expect(leave(new URL('http://lekto/ui/inbox'))).toBe(false);
+		});
+
 		it('suggests the hand-over with what speaks for it, and warns above "Confirm"', async () => {
 			serve({
 				'POST /api/v1/documents/doc-1/confirm': () => json({ id: 'doc-1', access: null }, 202)
@@ -1577,6 +1587,182 @@ describe('the topic', () => {
 			changes: { topic_id: null },
 			accept_suggestions: false
 		});
+	});
+});
+
+describe('a document that changes while the person types', () => {
+	const PERIOD = '0199a6c4-0000-7000-8000-0000000000f3';
+	const WORK = '0199a6c4-0000-7000-8000-0000000000b1';
+	const green = documentOf('completed', 'green');
+	const title = () => globalThis.document.getElementById('doc-title') as HTMLInputElement;
+	const typeTitle = (value: string) => fireEvent.input(title(), { target: { value } });
+	const contact = () => screen.getByRole('combobox', { name: m.field_contact() });
+	const group = (name: string) => screen.getAllByRole('group', { name })[0];
+	const dryRun = async () => {
+		await userEvent.click(screen.getByRole('button', { name: m.edit_review() }));
+		return sentTo(fetchMock, 'POST /api/v1/documents/doc-1/dry-run');
+	};
+
+	it('sends what the person changed, and nothing of what changed meanwhile', async () => {
+		const view = render(DocumentForm, props({ document: green, review: null }));
+		await typeTitle('Strom');
+		await view.rerender({
+			document: {
+				...green,
+				title: 'Stromrechnung',
+				contact_id: CONTACT,
+				document_date: '2026-04-01',
+				tag_ids: ['tag-1'],
+				fields: { ...green.fields, [NOTE]: 'bezahlt' }
+			}
+		});
+		expect(title().value).toBe('Strom');
+		expect(selectedValue(contact())).toBe(CONTACT);
+		expect(await dryRun()).toEqual({ title: 'Strom' });
+	});
+
+	it('confirms without taking back what processing found meanwhile', async () => {
+		const running = { ...documentOf('processing'), lane: null, fields: {} };
+		const view = render(DocumentForm, props({ document: running, review: null }));
+		await typeTitle('Strom');
+		// It waits for the contact now, and has a date and a number.
+		await view.rerender({
+			document: {
+				...documentOf('review'),
+				document_date: '2026-04-01',
+				fields: { [NUMBER]: 'R-7' }
+			},
+			review
+		});
+		await userEvent.click(screen.getByRole('button', { name: m.review_confirm() }));
+		expect(await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/confirm')).toEqual({
+			changes: { title: 'Strom', contact_id: CONTACT },
+			accept_suggestions: false
+		});
+	});
+
+	it('keeps the person’s value in a field both changed, and names the new one there', async () => {
+		const view = render(DocumentForm, props({ document: green, review: null }));
+		await choose(userEvent, contact(), BANK);
+		await view.rerender({
+			document: { ...green, contact_id: CONTACT, document_type_id: null }
+		});
+		const told = m.field_changed_meanwhile({ value: 'Stadtwerke Musterstadt' });
+		expect(selectedValue(contact())).toBe(BANK);
+		const hint = within(group(m.field_contact())).getByText(told).closest('p')!;
+		expect(group(m.field_contact()).getAttribute('aria-describedby')).toBe(hint.id);
+		// The type nobody touched follows, without a word.
+		expect(selectedValue(screen.getByRole('combobox', { name: m.field_document_type() }))).toBe('');
+		expect(
+			within(group(m.field_document_type())).queryByText(
+				m.field_changed_meanwhile({ value: m.value_unset() })
+			)
+		).toBeNull();
+		// It stays while the person goes on, also after the next event, until both say the same.
+		await typeTitle('Strom');
+		await view.rerender({ document: { ...green, contact_id: CONTACT, document_type_id: null } });
+		expect(screen.getByText(told)).toBeTruthy();
+		await choose(userEvent, contact(), CONTACT);
+		expect(screen.queryByText(told)).toBeNull();
+	});
+
+	it('says nothing where the new value is what the person chose', async () => {
+		const view = render(DocumentForm, props({ document: green, review: null }));
+		await choose(userEvent, contact(), BANK);
+		await view.rerender({ document: { ...green, contact_id: BANK } });
+		await choose(userEvent, contact(), CONTACT);
+		expect(screen.queryByText(m.field_changed_meanwhile({ value: 'Muster Bank' }))).toBeNull();
+	});
+
+	it('says so where the value the person changed is gone', async () => {
+		const view = render(DocumentForm, props({ document: green, review: null }));
+		const number = screen.getByLabelText('Rechnungsnummer', { exact: false, selector: 'input' });
+		await fireEvent.input(number, { target: { value: 'R-8' } });
+		await view.rerender({ document: { ...green, fields: {} } });
+		expect((number as HTMLInputElement).value).toBe('R-8');
+		expect(screen.getByText(m.field_changed_meanwhile({ value: m.value_unset() }))).toBeTruthy();
+	});
+
+	it('discards back to the document as it is now', async () => {
+		const view = render(DocumentForm, props({ document: green, review: null }));
+		await choose(userEvent, contact(), BANK);
+		await view.rerender({ document: { ...green, contact_id: CONTACT } });
+		await userEvent.click(screen.getByRole('button', { name: m.edit_discard() }));
+		expect(selectedValue(contact())).toBe(CONTACT);
+		expect(
+			screen.queryByText(m.field_changed_meanwhile({ value: 'Stadtwerke Musterstadt' }))
+		).toBeNull();
+	});
+
+	it('leaves the topic of the document’s contact with that contact', async () => {
+		const topics = lookupOf({
+			...lookup,
+			contacts: [
+				{ ...named(CONTACT, 'Stadtwerke Musterstadt'), topic_ids: [WORK] },
+				named(BANK, 'Muster Bank')
+			],
+			tags: [tagOf({ id: WORK, name: 'Arbeit', scope: 'topic' })]
+		});
+		const view = render(DocumentForm, props({ document: green, review: null, lookup: topics }));
+		await choose(userEvent, contact(), BANK);
+		await view.rerender({ document: { ...green, contact_id: CONTACT, topic_id: WORK } });
+		expect(await dryRun()).toEqual({ contact_id: BANK });
+	});
+
+	it('gives a field made meanwhile its input, with the value it has', async () => {
+		const MADE = '0199a6c4-0000-7000-8000-0000000000f4';
+		const stored = { ...green, fields: { ...green.fields, [MADE]: 'da' } };
+		const view = render(DocumentForm, props({ document: stored, review: null }));
+		await typeTitle('Strom');
+		await view.rerender({
+			lookup: lookupOf({ ...lookup, fields: [...lookup.fields, { id: MADE, name: 'Neu' }] })
+		});
+		expect((within(group('Neu')).getByRole('textbox') as HTMLInputElement).value).toBe('da');
+		expect(await dryRun()).toEqual({ title: 'Strom' });
+	});
+
+	it('takes the stored value of a field Lekto no longer computes', async () => {
+		const note = (assignment: 'template' | 'manual') =>
+			lookupOf({
+				...lookup,
+				fields: lookup.fields.map((field) => (field.id === NOTE ? { ...field, assignment } : field))
+			});
+		const noted = (value: string) => ({ ...green, fields: { ...green.fields, [NOTE]: value } });
+		const view = render(DocumentForm, props({ document: noted('eins'), review: null }));
+		await view.rerender({ lookup: note('template') });
+		await view.rerender({ document: noted('zwei') });
+		await view.rerender({ lookup: note('manual') });
+		const input = within(group('Notiz')).getByRole('textbox') as HTMLInputElement;
+		expect(input.value).toBe('zwei');
+	});
+
+	it('keeps a period it cannot read, and asks before it is lost', async () => {
+		const withPeriod = lookupOf({
+			...lookup,
+			fields: [...lookup.fields, { id: PERIOD, name: 'Bezugszeitraum', data_type: 'period' }]
+		});
+		const view = render(DocumentForm, props({ document: green, review: null, lookup: withPeriod }));
+		const notation = screen.getByLabelText(m.field_period_notation()) as HTMLInputElement;
+		await fireEvent.input(notation, { target: { value: '2026-1' } });
+		await view.rerender({ document: { ...green, contact_id: CONTACT } });
+		expect(notation.value).toBe('2026-1');
+		expect(selectedValue(contact())).toBe(CONTACT);
+		expect(
+			leave(new URL('http://lekto/ui/inbox'), {
+				from: { url: new URL('http://lekto/ui/documents/doc-1') }
+			})
+		).toBe(true);
+	});
+
+	it('takes blanks at the ends of a stored text for no change', async () => {
+		render(
+			DocumentForm,
+			props({ document: { ...green, fields: { ...green.fields, [NOTE]: ' bar ' } }, review: null })
+		);
+		const button = screen.getByRole('button', { name: m.edit_review() }) as HTMLButtonElement;
+		expect(button.disabled).toBe(true);
+		await typeTitle('Strom');
+		expect(await dryRun()).toEqual({ title: 'Strom' });
 	});
 });
 
