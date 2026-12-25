@@ -49,7 +49,11 @@ test('a dialog with typed text asks before the page is left', async ({ page }) =
 	}
 
 	// A secret shown once: the back button asks whether it is stored.
-	await page.goto('/ui/settings?tab=tokens');
+	await page.goto('/ui/settings');
+	await page
+		.getByRole('navigation', { name: 'Parts of the settings' })
+		.getByRole('link', { name: 'API tokens' })
+		.click();
 	await page.getByRole('button', { name: 'New token' }).click();
 	await name.fill('Shown once');
 	await page.getByRole('button', { name: 'Create', exact: true }).click();
