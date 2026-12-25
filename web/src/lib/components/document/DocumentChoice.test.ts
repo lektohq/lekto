@@ -3,9 +3,10 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi, problem } from '#lib/testing/api.ts';
+import { calls, fakeApi, inTurn, problem } from '#lib/testing/api.ts';
 import { listedOf } from '#lib/testing/documents.ts';
 import { signIn } from '#lib/testing/session.ts';
+import { settled } from '#lib/testing/time.ts';
 import DocumentChoice from './DocumentChoice.svelte';
 
 const listed = (id: string, title: string, changes: Parameters<typeof listedOf>[0] = {}) =>
@@ -40,6 +41,31 @@ describe('DocumentChoice', () => {
 		await user.click(screen.getByRole('radio', { name: /scan_0412/ }));
 		await user.click(screen.getByRole('button', { name: m.pick_document_add() }));
 		expect(onpick).toHaveBeenCalledWith(expect.objectContaining({ id: 'doc-2' }));
+	});
+
+	it('says that the documents did not load, instead of that there are none, and tries again', async () => {
+		const fetchMock = fakeApi({
+			'GET /api/v1/documents': inTurn(
+				() => problem(503, { detail: 'Busy.' }),
+				() => ({ items: [listed('doc-1', 'Grundsteuerbescheid 2026')], next_cursor: null })
+			),
+			'POST /api/v1/documents/search': () => problem(503, { detail: 'Busy.' })
+		});
+		vi.stubGlobal('fetch', fetchMock);
+		render(DocumentChoice, { open: true, there: [], onpick: vi.fn() });
+		const user = userEvent.setup();
+		expect(await screen.findByRole('alert')).toBeTruthy();
+		// Nor does a search that does not answer either find "none".
+		await user.type(screen.getByRole('searchbox'), 'Grundsteuer');
+		await waitFor(() =>
+			expect(calls(fetchMock).some((call) => call.startsWith('POST'))).toBe(true)
+		);
+		await settled(fetchMock);
+		expect(screen.getByRole('alert')).toBeTruthy();
+		expect(screen.queryByText(m.pick_document_empty())).toBeNull();
+		await user.click(screen.getByRole('button', { name: m.retry() }));
+		expect(await screen.findByRole('radio', { name: /Grundsteuerbescheid 2026/ })).toBeTruthy();
+		expect(screen.queryByRole('alert')).toBeNull();
 	});
 
 	it('does not add a choice the search took out of the list', async () => {

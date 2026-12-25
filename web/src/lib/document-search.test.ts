@@ -51,6 +51,14 @@ describe('the documents a picker finds for what was typed', () => {
 		await vi.waitFor(() => expect(shown).toEqual([[doc('b', 'Mietvertrag')]]));
 	});
 
+	it('finds nothing where neither the search answers nor the newest ones are read', async () => {
+		vi.stubGlobal('fetch', fakeApi({ 'POST /api/v1/documents/search': () => problem(503) }));
+		const { shown, to } = picker();
+		searchTyped('miet', { ...to, recent: () => null });
+		await vi.advanceTimersByTimeAsync(TYPING_PAUSE_MS);
+		await vi.waitFor(() => expect(shown).toEqual([null]));
+	});
+
 	it('keeps what was found until the answer, and shows nothing found without a text', async () => {
 		const fetchMock = fakeApi({ 'POST /api/v1/documents/search': () => ({ items: [] }) });
 		vi.stubGlobal('fetch', fetchMock);

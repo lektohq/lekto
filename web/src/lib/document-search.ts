@@ -25,13 +25,13 @@ export async function newestDocuments(
  * most `HIT_LIMIT`), and where the search does not answer, those of the newest ones whose title holds
  * the text. For an effect that reads the text: it returns the effect's cleanup. What was found
  * before stays until the answer is there; without a text nothing is found (`null`: show the
- * newest).
+ * newest), nor where neither answers.
  */
 export function searchTyped<T extends { title: string }>(
 	typed: string,
 	to: {
-		/** The newest documents, to fall back on. */
-		recent: () => readonly T[];
+		/** The newest documents, to fall back on; null: not read. */
+		recent: () => readonly T[] | null;
 		/** What the picker keeps of a hit. */
 		read: (document: Hit) => T;
 		show: (found: T[] | null) => void;
@@ -55,9 +55,9 @@ export function searchTyped<T extends { title: string }>(
 			},
 			() => {
 				const wanted = text.toLocaleLowerCase();
-				if (current) {
-					to.show(to.recent().filter((item) => item.title.toLocaleLowerCase().includes(wanted)));
-				}
+				if (!current) return;
+				const recent = to.recent();
+				to.show(recent?.filter((item) => item.title.toLocaleLowerCase().includes(wanted)) ?? null);
 			}
 		);
 	}, TYPING_PAUSE_MS);

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi, inTurn, noAnswer } from '#lib/testing/api.ts';
+import { fakeApi, inTurn, noAnswer, problem } from '#lib/testing/api.ts';
 import { lookupOf } from '#lib/testing/master-data.ts';
 import { logEntry } from '#lib/testing/pipeline.ts';
 import { signIn } from '#lib/testing/session.ts';
@@ -58,6 +58,31 @@ describe('ComputedField', () => {
 		await waitFor(() => expect(popovers()).toHaveLength(1));
 		expect(screen.queryByText('12.03.2026')).toBeNull();
 		expect(screen.queryByText(m.computed_latest())).toBeNull();
+	});
+
+	it('says that what the template reads did not load, and asks again; a log one may not read is none', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'POST /api/v1/templates/preview': inTurn(
+					() => problem(503, { detail: 'Busy.' }),
+					() => PAYABLE_PREVIEW
+				),
+				'GET /api/v1/documents/doc-1/log': () => problem(403)
+			})
+		);
+		render(ComputedField, {
+			field: due,
+			documentId: 'doc-1',
+			value: '2026-03-26',
+			id: `field-${PAYABLE_BY}`,
+			lookup: lookupOf({ fields: [due] })
+		});
+		await userEvent.click(document.getElementById(`field-${PAYABLE_BY}`)!);
+		expect(await screen.findByRole('alert', { hidden: true })).toBeTruthy();
+		await userEvent.click(screen.getByText(m.retry()));
+		expect(await screen.findByText('12.03.2026')).toBeTruthy();
+		expect(screen.queryByRole('alert', { hidden: true })).toBeNull();
 	});
 
 	it.each([
