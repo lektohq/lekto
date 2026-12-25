@@ -24,6 +24,7 @@ import { formatMoney, formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { returnTo } from '#lib/return-to.svelte.ts';
 import { scope } from '#lib/scope.svelte.ts';
+import { SLOW_AFTER } from '#lib/search-note.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 import { OWNER, lensOf, listedOf } from '#lib/testing/documents.ts';
 import { contactOf } from '#lib/testing/master-data.ts';
@@ -1692,6 +1693,121 @@ describe('the sums of a lens', () => {
 	it('offer for all hits no field of a type the filters leave out', async () => {
 		const offered = await offeredForAll('lens=l1&not_type=invoice', '15');
 		expect(offered.map((option) => option.value)).toStrictEqual(['f2']);
+	});
+});
+
+describe('the number of hits', () => {
+	const found = (total: number, more: object = {}) => ({
+		items: [{ document: listedOf({ id: 'h1', title: `Fund ${total}` }), score: 0.9, snippet: [] }],
+		estimated_total: total,
+		word_total: total,
+		total_at_least: false,
+		next_offset: null,
+		semantic: false,
+		mode: 'words',
+		reason: null,
+		meaning_pending: false,
+		...more
+	});
+	const byWords = { code: 'search_embed_timeout', params: { seconds: 5 } };
+	const told = (total: number) =>
+		screen.queryByText(m.search_total({ count: formatNumber(total) }));
+
+	/** The list of 160 documents; what is searched for then waits for the test to answer. */
+	async function archive() {
+		const search = held();
+		vi.stubGlobal(
+			'fetch',
+			archiveApi({
+				'GET /api/v1/pipeline': () => ({
+					nodes: [],
+					vision: null,
+					logo_fetch: false,
+					meaning_search: true
+				}),
+				'GET /api/v1/documents': () => ({
+					items: [listedOf({ id: 'd1', title: 'Eins' })],
+					next_cursor: null
+				}),
+				'GET /api/v1/documents/count': () => ({ total: 160 }),
+				'POST /api/v1/documents/search': search.route
+			})
+		);
+		render(Page);
+		await vi.waitFor(() => screen.getByText('Eins'));
+		const searchFor = async (words: string) => {
+			const asked = search.asked;
+			testPage.state = { words, by: OWNER };
+			await vi.waitFor(() => expect(search.asked).toBe(asked + 1));
+		};
+		return { search, searchFor };
+	}
+
+	it('stands by a search once it is known, never that of the list or the search before', async () => {
+		const { search, searchFor } = await archive();
+		await searchFor('Strom');
+		expect(told(160)).toBeNull();
+		search.answer(found(3));
+		await vi.waitFor(() => expect(told(3)).toBeTruthy());
+		await searchFor('Gas');
+		expect(told(3)).toBeNull();
+		search.answer(found(0), 1);
+		await vi.waitFor(() => expect(told(0)).toBeTruthy());
+	});
+
+	it('goes with the reach it was counted for', async () => {
+		signIn('admin', { id: OWNER });
+		onTestFinished(() => scope.set(false));
+		const { search, searchFor } = await archive();
+		await searchFor('Strom');
+		search.answer(found(3));
+		await vi.waitFor(() => expect(told(3)).toBeTruthy());
+		scope.set(true);
+		await vi.waitFor(() => expect(search.asked).toBe(2));
+		expect(told(3)).toBeNull();
+	});
+
+	it('is that of the newest search, also where the one before is answered last', async () => {
+		const { search, searchFor } = await archive();
+		await searchFor('Strom');
+		await searchFor('Gas');
+		search.answer(found(3, { reason: byWords, meaning_pending: true }), 1);
+		await vi.waitFor(() => expect(told(3)).toBeTruthy());
+		search.answer(found(99, { mode: 'hybrid' }));
+		await answered();
+		expect(told(3)).toBeTruthy();
+		// Nor does it take the hint of the newest away.
+		expect(screen.getByText(m.search_meaning_pending(), { exact: false })).toBeTruthy();
+	});
+
+	it('offers no action on all of them before it is known', async () => {
+		const { search, searchFor } = await archive();
+		const user = userEvent.setup();
+		await user.click(screen.getAllByRole('button', { name: m.bulk_mode() })[0]);
+		await searchFor('Strom');
+		const menu = () =>
+			within(screen.getByRole('region', { name: /ausgewählt|selected/ })).getByRole('button', {
+				name: m.bulk_mode()
+			});
+		await openMenu(menu());
+		await screen.findByRole('menuitem', { name: m.bulk_select_page() });
+		expect(
+			screen.queryByRole('menuitem', { name: m.bulk_select_all({ count: '160' }) })
+		).toBeNull();
+		search.answer(found(12));
+		await screen.findByRole('menuitem', { name: m.bulk_select_all({ count: '12' }) });
+	});
+
+	it('comes with a word that it takes long, also from the list', async () => {
+		fakeTime();
+		const { search, searchFor } = await archive();
+		await searchFor('Strom');
+		expect(screen.queryByText(m.search_slow())).toBeNull();
+		await elapse(SLOW_AFTER);
+		expect(screen.getByText(m.search_slow())).toBeTruthy();
+		search.answer(found(3));
+		await vi.waitFor(() => expect(told(3)).toBeTruthy());
+		expect(screen.queryByText(m.search_slow())).toBeNull();
 	});
 });
 

@@ -408,18 +408,31 @@
 	// nothing of it where the installation has no search by meaning.
 	const searchNote = new SearchNote();
 	let meaning = $state(false);
-	// What the words of a search found, where the meaning took part: the meaning ranks every
-	// document, so the hits beyond are "similar ones by meaning", not a count of hits.
-	let worded = $state<{ total: number; meaning: boolean } | null>(null);
-	// The total of a search is a lower bound, and so is that of its words: with a filter the
-	// index does not hold, it has more hits than the search checks. No action takes all of them
-	// then.
-	let atLeast = $state(false);
+	/** How many documents an answer counted. */
+	interface Tally {
+		/** Of which: as `asking` was then. */
+		of: string;
+		total: number;
+		/** What the words of a search found, where the meaning took part: the meaning ranks every
+		 * document, so the hits beyond are "similar ones by meaning", not a count of hits. */
+		words: number | null;
+		/** The total of a search is a lower bound, and so is that of its words: with a filter the
+		 * index does not hold, it has more hits than the search checks. No action takes all of them
+		 * then. */
+		atLeast: boolean;
+	}
+	// The numbers of the last answer count for the documents it was asked for, and for no others:
+	// not as the hits of a search still on its way.
+	let lastTally = $state.raw<Tally | null>(null);
+	const asking = $derived(JSON.stringify([documentsOf(params, query), scope.allUsers]));
+	const tally = $derived(lastTally?.of === asking ? lastTally : null);
 
 	// One page of documents at a time, 50 to a page or as chosen and remembered (25, 50, 100);
 	// the page stands in the link (`?page=`). The list counts its documents as the filters do; a
-	// search estimates its hits.
+	// search estimates its hits. Of an answer that a later request overtook nothing is taken.
+	const newest = latest();
 	const list = new Pager<Item>(async (offset, limit) => {
+		const [current, of] = [newest(), asking];
 		const base = apiQuery(filters, scope.allUsers);
 		if (searching) {
 			const words = query;
@@ -438,14 +451,21 @@
 					body: { q: words }
 				})
 			);
-			searchNote.answered(words, data);
-			worded = { total: data.word_total, meaning: data.mode === 'hybrid' };
-			atLeast = data.total_at_least;
+			const total = data.estimated_total;
+			if (current()) {
+				searchNote.answered(words, data);
+				lastTally = {
+					of,
+					total,
+					words: data.mode === 'hybrid' ? data.word_total : null,
+					atLeast: data.total_at_least
+				};
+			}
 			const items = data.items.map((hit) => ({ document: hit.document, snippet: hit.snippet }));
-			return { items, total: data.estimated_total };
+			return { items, total };
 		}
 		const listed = listQuery();
-		const [data, counted] = await Promise.all([
+		const [data, { total }] = await Promise.all([
 			unwrap(
 				api.GET('/api/v1/documents', {
 					params: {
@@ -461,10 +481,8 @@
 			),
 			unwrap(api.GET('/api/v1/documents/count', { params: { query: listed } }))
 		]);
-		return {
-			items: data.items.map((document) => ({ document, snippet: [] })),
-			total: counted.total
-		};
+		if (current()) lastTally = { of, total, words: null, atLeast: false };
+		return { items: data.items.map((document) => ({ document, snippet: [] })), total };
 	}, rememberedPageSize('documents'));
 
 	const pageNumber = $derived(pageOf(page.url.searchParams));
@@ -483,9 +501,7 @@
 	}
 
 	// How many documents the filters leave: estimated while searching, unknown until then.
-	const shownCount = $derived(
-		searching ? (list.loaded ? list.total : null) : (facets?.total ?? null)
-	);
+	const shownCount = $derived((searching ? tally : facets)?.total ?? null);
 
 	// Documents chosen for an action on many (web/DESIGN.md, "Choosing many"), in the selection
 	// mode the button beside the sort turns on: by id across the pages, or every hit of the
@@ -496,9 +512,7 @@
 	let allHits = $state(false);
 	const pageIds = $derived(list.items.map((item) => item.document.id));
 	const isChosen = (id: string) => allHits || chosen.has(id);
-	const hits = $derived(
-		!list.loaded ? null : searching ? Math.min(list.total, MAX_HITS) : list.total
-	);
+	const hits = $derived(tally && (searching ? Math.min(tally.total, MAX_HITS) : tally.total));
 	const chosenCount = $derived(allHits ? (hits ?? 0) : chosen.size);
 	const beyondPage = $derived(!allHits && hits !== null && hits > pageIds.length);
 
@@ -645,7 +659,7 @@
 	const showBar = $derived((selecting || bulk.busy) && !streaming);
 
 	// While a search waits for its first page, the hint says when it takes long.
-	$effect(() => searchNote.waiting(meaning && searching && list.loading && !list.loaded));
+	$effect(() => searchNote.waiting(meaning && searching && list.loading && !tally));
 	// The index is not reachable: the list without words still works.
 	const indexDown = $derived(
 		list.error instanceof ApiError &&
@@ -653,13 +667,17 @@
 	);
 	const note = $derived(meaning && searching ? searchNote.about(query) : null);
 
-	/** Which list an address and the words show: its filters and the sort that holds there, not
-	 * its page and its layout. */
-	function keyOfList(params: URLSearchParams, words: string): string {
+	/** Which documents an address and the words show, in no order: not its sort, its page nor its
+	 * layout. */
+	function documentsOf(params: URLSearchParams, words: string): string {
 		const beside = ['page', 'layout', 'sort', 'sort_field'];
-		const shown = [...params].filter(([name]) => !beside.includes(name));
+		return JSON.stringify([[...params].filter(([name]) => !beside.includes(name)), words]);
+	}
+
+	/** Which list they show: its documents in the sort that holds there. */
+	function keyOfList(params: URLSearchParams, words: string): string {
 		const order = [sortOf(params, words !== ''), sortFieldOf(params, words !== '')];
-		return JSON.stringify([shown, order, words]);
+		return JSON.stringify([documentsOf(params, words), order]);
 	}
 
 	// Another list (words, filters, sort) loads at the page of its address: the first (`go`), or
@@ -1067,12 +1085,12 @@ row of filters, on a desktop narrow by the title. -->
 	<DocumentsBulkBar
 		count={chosenCount}
 		all={allHits}
-		offerAll={beyondPage && hits !== null && (searching ? !atLeast : hits <= MAX_DOCUMENTS)
+		offerAll={beyondPage && hits !== null && (searching ? !tally?.atLeast : hits <= MAX_DOCUMENTS)
 			? hits
 			: null}
-		unknown={searching && list.loaded && atLeast}
+		unknown={tally?.atLeast}
 		limit={!allHits && !searching && hits !== null && hits > MAX_DOCUMENTS ? MAX_DOCUMENTS : null}
-		capped={allHits && searching && list.loaded && list.total > MAX_HITS ? MAX_HITS : null}
+		capped={allHits && searching && tally && tally.total > MAX_HITS ? MAX_HITS : null}
 		{selection}
 		run={bulk}
 		{lookup}
@@ -1160,22 +1178,20 @@ is its own. -->
 				{/if}
 			</IconButton>
 			<PageTitle>{lens?.name ?? m.nav_documents()}</PageTitle>
-			{#if searching && list.loaded}
-				<p class="text-sm text-muted-foreground" aria-live="polite">
-					{#if !worded?.meaning || list.total <= worded.total}
-						{(atLeast ? m.search_total_at_least : m.search_total)({
-							count: formatNumber(list.total)
+			<p class="text-sm text-muted-foreground" aria-live="polite">
+				{#if searching && tally}
+					{#if tally.words === null || tally.total <= tally.words}
+						{(tally.atLeast ? m.search_total_at_least : m.search_total)({
+							count: formatNumber(tally.total)
 						})}
-					{:else if worded.total > 0}
-						{(atLeast ? m.search_total_meaning_at_least : m.search_total_meaning)({
-							count: formatNumber(worded.total)
+					{:else if tally.words > 0}
+						{(tally.atLeast ? m.search_total_meaning_at_least : m.search_total_meaning)({
+							count: formatNumber(tally.words)
 						})}
 					{:else}
 						{m.search_meaning_only()}
 					{/if}
-				</p>
-			{:else if facets && !searching}
-				<p class="text-sm text-muted-foreground" aria-live="polite">
+				{:else if facets && !searching}
 					{m.documents_total({ count: formatNumber(facets.total) })}
 					{#each summed as field (field.id)}
 						{@const text = sums && sumText(sums, field)}
@@ -1187,8 +1203,8 @@ is its own. -->
 							</span>
 						{/if}
 					{/each}
-				</p>
-			{/if}
+				{/if}
+			</p>
 			<div class="ml-auto flex items-center gap-2">
 				{@render searchForm(true)}
 				{#if lens && lookup}
