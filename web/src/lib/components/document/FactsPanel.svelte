@@ -146,12 +146,12 @@
 		const enabled = contacts.find((contact) => contact.id === attachContact)?.topic_ids ?? [];
 		return ofScope(lookup?.tags ?? [], 'topic').filter((tag) => enabled.includes(tag.id));
 	});
+	/** The document's topic where that contact has it, else none. */
+	const ownTopic = () => attachTopics.find((tag) => tag.id === topicId)?.id ?? '';
 	$effect(() => {
 		const topics = attachTopics;
 		untrack(() => {
-			if (topics.some((tag) => tag.id === attachTopic)) return;
-			const own = topics.some((tag) => tag.id === topicId);
-			attachTopic = own && topicId ? topicId : '';
+			if (!topics.some((tag) => tag.id === attachTopic)) attachTopic = ownTopic();
 		});
 	});
 	const topicName = (id: string | null | undefined) => {
@@ -230,7 +230,7 @@
 		attaching = attaching === id ? null : id;
 		target = facts.contact_id ? 'document' : 'other';
 		other = '';
-		attachTopic = topicId ?? '';
+		attachTopic = ownTopic();
 	}
 
 	async function attach(item: FoundIdentifier) {

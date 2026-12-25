@@ -5,6 +5,7 @@ import { session } from '#lib/session.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { calls, fakeApi, sentTo } from '#lib/testing/api.ts';
 import { factsOf, numberOf } from '#lib/testing/facts.ts';
+import { isOff } from '#lib/testing/greyed.ts';
 import { contactOf, lookupOf, tagOf } from '#lib/testing/master-data.ts';
 import type { Facts } from '#lib/facts.ts';
 import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
@@ -354,6 +355,40 @@ describe('FactsPanel', () => {
 			kind: 'customer_number',
 			value: '12345678',
 			topic_id: 'p2',
+			from_document_id: 'doc-1'
+		});
+	});
+
+	it('waits for the other contact, and points to the document’s topic where that one has it', async () => {
+		const topic = (id: string, name: string) => tagOf({ id, name, scope: 'topic' });
+		const withTopics = lookupOf({
+			...lookup,
+			contacts: [
+				{ ...lookup.contacts[0], topic_ids: ['p2'] },
+				{ ...lookup.contacts[1], topic_ids: ['p1', 'p3'] }
+			],
+			tags: [topic('p1', 'Arbeit'), topic('p2', 'Kranken'), topic('p3', 'Recht')]
+		});
+		render(FactsPanel, props({ lookup: withTopics, topicId: 'p1' }));
+		const user = userEvent.setup();
+		await user.click(screen.getAllByRole('button', { name: pinAny })[0]);
+		const taken = (name: string) =>
+			screen.queryByRole('button', { name: m.picker_change({ name }) }) !== null;
+		const attach = () => screen.getByRole('button', { name: m.facts_attach() });
+		// The document's contact does not have the document's topic.
+		expect(taken('Arbeit')).toBe(false);
+		expect(isOff(attach())).toBe(false);
+
+		await user.click(screen.getByRole('radio', { name: m.facts_attach_other() }));
+		expect(isOff(attach())).toBe(true);
+		await choose(user, screen.getByLabelText(m.facts_attach_other(), { selector: 'button' }), BANK);
+		expect(isOff(attach())).toBe(false);
+		expect(taken('Arbeit')).toBe(true);
+		await user.click(attach());
+		expect(await sentTo(fetchMock, `POST /api/v1/contacts/${BANK}/identifiers`)).toEqual({
+			kind: 'customer_number',
+			value: '12345678',
+			topic_id: 'p1',
 			from_document_id: 'doc-1'
 		});
 	});
