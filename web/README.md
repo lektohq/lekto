@@ -48,8 +48,9 @@ without a console error (a CSP violation is one) and creates and removes a conta
 webhook and an API token; `webhooks.spec.ts` creates a webhook on its page, tests, changes and
 deletes it; `rules.spec.ts` does the same with a rule; `keyboard.spec.ts` drives the keyboard shortcuts
 (the dialog, G and a letter, J, K, Shift+Enter and Esc through two documents of its own,
-Ctrl+Enter in a dialog, the switch); `leaving.spec.ts` goes back and reloads with typed text in a
-dialog; `layout.spec.ts` measures every area and
+Ctrl+Enter in a dialog, the switch); `focus.spec.ts` presses what lets go of the focus in a
+browser (a tab, a page of a list, what is disabled or goes by it, what closes); `leaving.spec.ts`
+goes back and reloads with typed text in a dialog; `layout.spec.ts` measures every area and
 every frame at four widths against the layout rules of `DESIGN.md` ("Enforcement"), with data
 of its own; a worker beside the API takes its document out of processing; `texts.spec.ts` reads
 what the libraries say on a German page (a date field with its calendar, a toast) and fails on
