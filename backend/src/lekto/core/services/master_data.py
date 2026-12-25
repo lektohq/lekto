@@ -908,7 +908,8 @@ class MasterDataService:
         belong to it besides the global ones, each required (True) or optional. A field taken off
         narrows its scope as `change_field` does: ConflictError while documents of the type have a
         value for it or the type's title pattern uses it; ValidationError for a field of no other
-        type or a global one. One transaction; returns the fields that changed."""
+        type or a global one, or a template field that would close a cycle; one the type takes is
+        computed on its documents. One transaction; returns the fields that changed."""
         async with self._uow() as uow:
             await require_right(uow, actor, TokenRight.MANAGE_FIELDS)
             document_type = await uow.document_types.get(id)
@@ -920,7 +921,8 @@ class MasterDataService:
         self, uow: UnitOfWork, document_type: DocumentType, fields: Mapping[FieldId, bool]
     ) -> list[FieldDefinition]:
         """Make `fields` the type's fields besides the global ones (`assign_fields`), in `uow`
-        without committing; the fields that changed."""
+        without committing; the fields that changed. A template field with another scope must
+        close no cycle and is computed anew, as in `change_field`."""
         if len(fields) > MAX_TYPE_FIELDS:
             raise ValidationError(because(ReasonCode.INPUT_TOO_MANY, max=MAX_TYPE_FIELDS))
         id = document_type.id
@@ -933,6 +935,7 @@ class MasterDataService:
                 raise ValidationError(because(ReasonCode.FIELD_IS_GLOBAL, field=name))
         pattern = document_type.title_pattern
         changed: list[FieldDefinition] = []
+        computed: list[FieldDefinition] = []
         for definition in definitions.values():
             scope = definition.document_type_ids
             if scope is None:
@@ -971,6 +974,11 @@ class MasterDataService:
             definition.require(types=required)
             await uow.fields.update(definition)
             changed.append(definition)
+            if definition.is_computed and new_scope != scope:
+                computed.append(definition)
+        for definition in computed:
+            await check_templates(uow, self._templates, definitions, definition)
+            await queue_recompute(uow, self._now(), field=definition.id)
         return changed
 
     # --- reading (every signed-in user) ----------------------------------------------------------

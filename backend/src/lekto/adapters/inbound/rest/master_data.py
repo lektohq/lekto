@@ -644,8 +644,9 @@ async def tag_retention_outlook(
         + " Exactly these fields belong to the type besides the global ones, each "
         "required or optional; in one transaction. A field taken off is no longer for the "
         "type: 409 while documents of the type have a value for it or the type's title "
-        "pattern uses it; 422 for a field of no other type, or a global one. Returns the "
-        "fields of the type, global ones aside."
+        "pattern uses it; 422 for a field of no other type, or a global one. A job computes a "
+        "template field the type takes on its documents; 422 if template fields then read each "
+        "other in a cycle. Returns the fields of the type, global ones aside."
     ),
     response_model=list[FieldOut],
     responses=problem_responses(401, 403, 404, 409, 422),

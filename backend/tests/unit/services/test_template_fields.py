@@ -432,6 +432,49 @@ async def test_a_scope_sent_unchanged_computes_nothing_anew(setup: Setup) -> Non
     assert await setup.value(document, double) == Decimal(2)
 
 
+async def test_a_type_that_takes_a_template_field_has_it_computed_on_its_documents(
+    setup: Setup,
+) -> None:
+    data = setup.world.master_data
+    invoice, reminder = [await setup.rules.document_type(name) for name in (INVOICE, REMINDER)]
+    gross = await setup.field("Brutto")
+    double = await setup.field("Doppelt", "{{ field.brutto | times: 2 }}", types=[invoice.id])
+    document = await setup.document(kind=reminder.id, fields={gross.id: Decimal(4)})
+    await setup.settle()
+    assert await setup.value(document, double) is None
+    await data.assign_fields(setup.admin, reminder.id, {double.id: False})
+    await setup.settle()
+    assert await setup.value(document, double) == Decimal(8)
+    # Only required from now on: nothing is computed anew.
+    async with setup.world.uow() as uow:
+        stored = await uow.documents.get(document.id)
+        stored.fields.pop(double.id)
+        await uow.documents.update(stored)
+        await uow.commit()
+    await data.change_document_type(setup.admin, reminder.id, fields={double.id: True})
+    await setup.settle()
+    assert await setup.value(document, double) is None
+
+
+async def test_a_type_takes_no_template_field_that_closes_a_cycle(setup: Setup) -> None:
+    data = setup.world.master_data
+    invoice, reminder = [await setup.rules.document_type(name) for name in (INVOICE, REMINDER)]
+    total = await setup.field("Summe", types=[invoice.id])
+    due = await setup.field("Offen", "{{ related.rechnung.field.summe }}", types=[reminder.id])
+    # As long as no reminder has it, it reads none of its own values.
+    await data.change_field(
+        setup.admin,
+        total.id,
+        assignment=Assignment.TEMPLATE,
+        template="{{ related.mahnung.field.summe }}",
+    )
+    with pytest.raises(ValidationError) as refused:
+        await data.assign_fields(setup.admin, reminder.id, {due.id: False, total.id: False})
+    assert refused.value.reason.code is ReasonCode.TEMPLATE_FIELDS_CYCLE
+    async with setup.world.uow() as uow:
+        assert (await uow.fields.get(total.id)).document_type_ids == frozenset({invoice.id})
+
+
 async def test_switching_a_field_the_model_reads_counts_the_values_of_people(setup: Setup) -> None:
     """Also those they entered before the model looked again and left the field open."""
     created = await setup.world.master_data.create_field(
