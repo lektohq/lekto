@@ -1,5 +1,4 @@
 <script lang="ts">
-	import Info from '@lucide/svelte/icons/info';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -82,7 +81,6 @@
 
 	{#if wantedSpace !== null}
 		<Alert.Root variant="note" role="status">
-			<Info />
 			<Alert.Description>{m.rule_prefilled_resubmission()}</Alert.Description>
 		</Alert.Root>
 	{/if}

@@ -2102,6 +2102,30 @@ describe('the design system (web/DESIGN.md)', () => {
 		expect(action.test('bg-lane-yellow text-lane-yellow-foreground')).toBe(false);
 	});
 
+	it('gives an alert with a tone no second icon', () => {
+		// DESIGN.md, "Alerts": the variant brings its icon.
+		const second = (source: string): string | null => {
+			const icons = new Set(
+				[...source.matchAll(/import (\w+) from '@lucide\/svelte\/icons\//g)].map(([, name]) => name)
+			);
+			for (const alert of elementsOf(source, 'Alert.Root')) {
+				if (!attributesOf(alert).some(({ name }) => name === 'variant')) continue;
+				const icon = (alert.fragment as { nodes: Node[] }).nodes.find(({ name }) =>
+					icons.has(name ?? '')
+				);
+				if (icon) return `<${icon.name} />`;
+			}
+			return null;
+		};
+		expect(offenders(second, { files: components })).toEqual([]);
+		const alert = (attributes: string) =>
+			`<script>import Info from '@lucide/svelte/icons/info';</script>` +
+			`<Alert.Root${attributes}><Info /><Alert.Title>x</Alert.Title></Alert.Root>`;
+		expect(second(alert(' variant="note"'))).toBe('<Info />');
+		// A plain one brings none.
+		expect(second(alert(''))).toBeNull();
+	});
+
 	it('keeps the buttons in an alert in their variant, never in its tone', () => {
 		// DESIGN.md, "Alerts": a button in an alert is a Button of its variants.
 		const tone =

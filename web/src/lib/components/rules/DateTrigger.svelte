@@ -1,5 +1,4 @@
 <script lang="ts">
-	import Info from '@lucide/svelte/icons/info';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
@@ -189,7 +188,6 @@
 		</p>
 	{:else}
 		<Alert.Root variant="note" role="status">
-			<Info />
 			<Alert.Description>
 				<span>
 					{schedule

@@ -1,5 +1,4 @@
 <script lang="ts">
-	import Info from '@lucide/svelte/icons/info';
 	import { untrack } from 'svelte';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
@@ -149,7 +148,6 @@
 		</p>
 	{:else if rules}
 		<Alert.Root variant="note" role="status">
-			<Info />
 			<Alert.Description>
 				<span>
 					{m.resubmit_no_rule()}
