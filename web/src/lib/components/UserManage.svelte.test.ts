@@ -24,6 +24,7 @@ import {
 	held
 } from '#lib/testing/api.ts';
 import type { Role } from '#lib/roles.ts';
+import { isOff } from '#lib/testing/greyed.ts';
 import { settled } from '#lib/testing/time.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
@@ -321,6 +322,42 @@ describe('UserManage', () => {
 		expect(
 			screen.getByRole('button', { name: m.user_role_remove({ name: 'Intake' }) })
 		).toBeTruthy();
+	});
+
+	it('waits with the ✕ of a role until it is taken, then goes on to what adds one', async () => {
+		const user = userEvent.setup();
+		const saving = held();
+		let stored = { ...account, roles: ['r1'] };
+		serve({
+			'GET /api/v1/users/john': () => stored,
+			'PATCH /api/v1/users/john': async (request) => {
+				await saving.route();
+				stored = { ...stored, ...(await request.json()) };
+				return stored;
+			}
+		});
+		render(UserManage, {
+			open: true,
+			userId: 'john',
+			roles: ROLES,
+			onchanged: vi.fn(),
+			ondeleted: vi.fn()
+		});
+		const remove = await screen.findByRole('button', {
+			name: m.user_role_remove({ name: 'Master data' })
+		});
+		remove.focus();
+		await user.keyboard('{Enter}');
+		await vi.waitFor(() => expect(saving.asked).toBe(1));
+		expect(document.activeElement).toBe(remove);
+		await user.keyboard('{Enter}');
+		await user.click(remove);
+		saving.answer();
+		await vi.waitFor(() => expect(remove.isConnected).toBe(false));
+		expect(saving.asked).toBe(1);
+		const add = screen.getByRole('button', { name: m.user_role() });
+		expect(document.activeElement).toBe(add);
+		await vi.waitFor(() => expect(isOff(add)).toBe(false));
 	});
 
 	it('shows the account in parts, each keeping what was typed', async () => {

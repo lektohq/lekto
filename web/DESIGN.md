@@ -2170,10 +2170,10 @@ or a dialog reach nothing, and a screen reader stands nowhere.
 
 - **A control disabled while it has the focus is held.** It keeps the focus, says `aria-disabled`,
   looks disabled and takes no click and no key, until the focus leaves it; only then it is
-  `disabled`. `Button` (with its `busy` for the time its action runs), `Switch`, `Select`,
-  `SearchSelect`, `Segmented`, `Chip` and the trigger of a menu do so from `disabled`. A `<button>` or
-  `<select>` of one's own says `{@attach disabledWhen(off)}` (`lib/disabled-when.ts`) in the place of
-  `disabled={off}`.
+  `disabled`. `Button` and `Chip` (with their `busy` for the time their action runs, for a chip also
+  its ✕), `Switch`, `Select`, `SearchSelect`, `Segmented` and the trigger of a menu do so from
+  `disabled`. A `<button>` or `<select>` of one's own says `{@attach disabledWhen(off)}`
+  (`lib/disabled-when.ts`) in the place of `disabled={off}`.
 - **What leaves the page hands the focus on** (`lib/focus-keeper.ts`, for the whole app): to what
   comes in its place, else to the same control of the next row or chip, else of the one before, else
   to what follows in a named group (`role="group"`: the button that adds another), else to the

@@ -273,7 +273,8 @@
 					{#if admin}
 						<Chip
 							removeLabel={m.user_role_remove({ name: m.role_admin() })}
-							onremove={busy || adminProvided
+							{busy}
+							onremove={adminProvided
 								? undefined
 								: () => (own ? ask('admin') : void setRole('user'))}
 						>
@@ -286,7 +287,8 @@
 					{#each held as role (role.id)}
 						<Chip
 							removeLabel={m.user_role_remove({ name: role.name })}
-							onremove={busy || provided
+							{busy}
+							onremove={provided
 								? undefined
 								: () => void setRoles((held) => held.filter((id) => id !== role.id))}
 						>
@@ -300,7 +302,7 @@
 						<DropdownMenu.Root>
 							<DropdownMenu.Trigger disabled={busy}>
 								{#snippet child({ props })}
-									<Chip {...props} variant="add">
+									<Chip {...props} variant="add" disabled={false} {busy}>
 										{#snippet icon()}<Plus class="size-4 shrink-0" aria-hidden="true" />{/snippet}
 										{m.user_role()}
 									</Chip>

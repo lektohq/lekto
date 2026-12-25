@@ -25,6 +25,7 @@
 		href,
 		current = false,
 		disabled = false,
+		busy = false,
 		onclick,
 		onremove,
 		removeLabel = '',
@@ -43,6 +44,8 @@
 		current?: boolean;
 		/** A chip that does nothing now; it keeps the focus it has. */
 		disabled?: boolean;
+		/** Its action runs: the chip, or its ✕, waits in its place, with the focus it has. */
+		busy?: boolean;
 		onclick?: (event: MouseEvent) => void;
 		onremove?: () => void;
 		removeLabel?: string;
@@ -109,7 +112,7 @@
 		{onclick}
 		class={look}
 		{...rest}
-		{@attach disabledWhen(disabled)}
+		{@attach disabledWhen(disabled, busy)}
 	>
 		{@render marked()}
 		{#if toggle}
@@ -123,7 +126,7 @@
 		{@render marked()}
 		<span class="min-w-0 truncate">{@render children()}</span>
 		{#if onremove}
-			<ChipRemove {size} label={removeLabel} onclick={onremove} />
+			<ChipRemove {size} {busy} label={removeLabel} onclick={onremove} />
 		{/if}
 	</span>
 {/if}
