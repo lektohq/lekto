@@ -4,6 +4,7 @@
  * (`#lib/mail-rules.ts`), with the conditions on a file and no steps afterwards.
  */
 import type { components } from '#lib/api/schema.ts';
+import { tooLong } from '#lib/characters.ts';
 import { formatNumber, quoted } from '#lib/i18n.ts';
 import type { IntakeSpace } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -134,7 +135,7 @@ export function validate(
 	for (const item of conditionsOf(form.conditions)) {
 		const value = item.value.trim();
 		if (value === '') problems[item.key] = m.rule_error_value();
-		else if (value.length > FOLDER_VALUE_MAX) {
+		else if (tooLong(value, FOLDER_VALUE_MAX)) {
 			problems[item.key] = m.rule_error_text_long({ max: formatNumber(FOLDER_VALUE_MAX) });
 		} else if (item.op === 'matches' && !isPathPattern(value)) {
 			problems[item.key] = m.rule_error_pattern({ max: formatNumber(LIMITS.stars) });

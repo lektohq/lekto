@@ -21,4 +21,11 @@ describe('addChips', () => {
 			left: 'Cccc Ee'
 		});
 	});
+
+	it('counts an emoji as one character, as the API does', () => {
+		expect(addChips([], '😀😀😀\n😀😀😀😀', { maxlength: 3, max: 3 })).toEqual({
+			values: ['😀😀😀'],
+			left: '😀😀😀😀'
+		});
+	});
 });

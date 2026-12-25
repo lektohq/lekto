@@ -9,7 +9,7 @@
  */
 import { fieldKey } from '#lib/check-fields.ts';
 import type { components } from '#lib/api/schema.ts';
-import { characters } from '#lib/characters.ts';
+import { tooLong } from '#lib/characters.ts';
 import { everyOf } from '#lib/every-of.ts';
 import {
 	conditionsOf,
@@ -885,7 +885,7 @@ export function validate(model: RuleModel, fields: readonly FieldInfo[]): Record
 	const problems: Record<string, Problem> = {};
 	const name = model.name.trim();
 	if (name === '') problems.name = { code: 'name' };
-	else if (characters(name).length > LIMITS.name)
+	else if (tooLong(name, LIMITS.name))
 		problems.name = { code: 'name_long', params: { max: LIMITS.name } };
 	if (
 		!Number.isInteger(model.priority) ||
@@ -1072,7 +1072,7 @@ function checkStepValue(op: Operator, value: Value): Problem | null {
 
 function checkText(value: Value, max: number): Problem | null {
 	if (typeof value !== 'string' || value.trim() === '') return { code: 'value' };
-	return characters(value).length > max ? { code: 'text_long', params: { max } } : null;
+	return tooLong(value, max) ? { code: 'text_long', params: { max } } : null;
 }
 
 function checkFieldValue(field: FieldInfo, value: Value): Problem | null {
@@ -1228,7 +1228,7 @@ function checkAction(action: ActionNode, fields: readonly FieldInfo[]): Problem 
 		case 'set_resubmission':
 			return (
 				checkDate(dateFromApi(action.date), fields) ??
-				(characters(action.note).length > LIMITS.text
+				(tooLong(action.note, LIMITS.text)
 					? { code: 'text_long', params: { max: LIMITS.text } }
 					: null)
 			);

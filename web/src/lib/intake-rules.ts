@@ -4,6 +4,7 @@
  * space they file for, where the API's errors lie, the bodies of a save and a dry run, a rule in
  * one line. Each channel adds its conditions and its actions.
  */
+import { tooLong } from '#lib/characters.ts';
 import { formatNumber } from '#lib/i18n.ts';
 import type { IntakeSpace } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -86,7 +87,7 @@ export function headProblems<C extends TreeCondition>(
 	const problems: Record<string, string> = {};
 	const name = form.name.trim();
 	if (name === '') problems.name = m.rule_error_name();
-	else if (name.length > LIMITS.name) {
+	else if (tooLong(name, LIMITS.name)) {
 		problems.name = m.rule_error_text_long({ max: formatNumber(LIMITS.name) });
 	}
 	const priority = Number(form.priority);

@@ -385,11 +385,12 @@ describe.each(FORM_CHANNELS)('the form of a $name rule', (channel) => {
 		});
 		const stored = channel.formOf(true);
 		expect(channel.validate(stored)).toEqual({});
-		stored.name = 'x'.repeat(LIMITS.name + 1);
+		// An emoji is one character, as the API counts.
+		stored.name = '😀'.repeat(LIMITS.name + 1);
 		expect(channel.validate(stored).name).toBe(
 			m.rule_error_text_long({ max: formatNumber(LIMITS.name) })
 		);
-		stored.name = ` ${'x'.repeat(LIMITS.name)} `;
+		stored.name = ` ${'😀'.repeat(LIMITS.name)} `;
 		expect(channel.validate(stored).name).toBeUndefined();
 		for (const priority of ['1.5', 'x', String(LIMITS.priorityMin - 1)]) {
 			stored.priority = priority;

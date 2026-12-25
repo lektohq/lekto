@@ -3,6 +3,7 @@
  * form of the editor as the API takes it, and a rule in one line for the list.
  */
 import type { components } from '#lib/api/schema.ts';
+import { tooLong } from '#lib/characters.ts';
 import { everyOf } from '#lib/every-of.ts';
 import type { IntakeSpace } from '#lib/masterdata.svelte.ts';
 import {
@@ -269,7 +270,7 @@ export function validate(
 			if (!isKeyword(value)) problems[item.key] = m.mail_rule_error_keyword();
 		} else if (value === '') {
 			problems[item.key] = m.rule_error_value();
-		} else if (item.field !== 'folder' && value.length > MAIL_TEXT_MAX) {
+		} else if (item.field !== 'folder' && tooLong(value, MAIL_TEXT_MAX)) {
 			problems[item.key] = m.rule_error_text_long({ max: formatNumber(MAIL_TEXT_MAX) });
 		}
 	}

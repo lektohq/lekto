@@ -308,6 +308,18 @@ describe('the limits of the forms', () => {
 		).toEqual([]);
 	});
 
+	it('counts the characters of a text as the API does, never by its length in JavaScript', () => {
+		const own = /\b(?:value|text|name|note|title|template)\.length\s*(?:>|<=)\s*[A-Za-z]/;
+		expect(line('if (name.length > LIMITS.name) {', own)).not.toBeNull();
+		expect(line('if (tooLong(name, LIMITS.name)) {', own)).toBeNull();
+		expect(
+			offenders((source) => line(source, own), {
+				// A keyword is of ASCII alone: there both count the same.
+				except: ['/src/lib/mail-traits.ts']
+			})
+		).toEqual([]);
+	});
+
 	it('gives the template editors no limit of their own', () => {
 		const own = /maxlength = \d|maxlength \?\? \d/;
 		expect(

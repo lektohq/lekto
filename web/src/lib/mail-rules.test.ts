@@ -298,14 +298,14 @@ describe('changing the field of a condition', () => {
 });
 
 describe('the length of a condition text', () => {
-	it('refuses a text above the limit and accepts one at it', () => {
+	it('refuses a text above the limit and accepts one at it, an emoji as one character', () => {
 		const form = formOf(null, 'm1');
 		form.name = 'R';
 		form.userId = 'u1';
 		const condition = form.conditions.items[0] as MailConditionNode;
-		condition.value = 'x'.repeat(MAIL_TEXT_MAX);
+		condition.value = '😀'.repeat(MAIL_TEXT_MAX);
 		expect(validate(form)[condition.key]).toBeUndefined();
-		condition.value = 'x'.repeat(MAIL_TEXT_MAX + 1);
+		condition.value = '😀'.repeat(MAIL_TEXT_MAX + 1);
 		expect(validate(form)[condition.key]).toBe(
 			m.rule_error_text_long({ max: formatNumber(MAIL_TEXT_MAX) })
 		);

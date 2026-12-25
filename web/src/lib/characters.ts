@@ -3,3 +3,8 @@
 export function characters(text: string): string[] {
 	return Array.from(text);
 }
+
+/** Whether the API refuses `text` as longer than `max`. */
+export function tooLong(text: string, max: number): boolean {
+	return characters(text).length > max;
+}
