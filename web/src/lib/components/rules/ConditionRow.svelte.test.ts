@@ -39,16 +39,19 @@ describe('a condition on the mail', () => {
 });
 
 describe('a condition on the intake folder', () => {
-	it('names "Ordner" as its subject and the part in a second choice, the folder for admins', () => {
+	it('names "Ordner" as its subject and the part in a second choice, the folder for admins', async () => {
 		const condition = $state({ ...newCondition('folder_filename'), value: 'scan' });
-		render(ConditionRow, { condition, lookup, onremove: vi.fn() });
+		const { rerender } = render(ConditionRow, { condition, lookup, onremove: vi.fn() });
 		expect(screen.getByLabelText(m.rule_condition_subject()).textContent).toContain(
 			m.rule_field_folder()
 		);
 		const part = screen.getByLabelText(m.rule_condition_folder_part());
 		expect(part.textContent).toContain(m.folder_rule_field_filename());
+		const parts = async () => (await optionsOf(part)).map(({ value }) => value);
 		// Nobody loaded the folders: the folder itself is no choice.
-		expect(part.textContent).not.toContain(m.rule_folder_part_folder());
+		expect(await parts()).toEqual(['folder_subfolder', 'folder_filename']);
+		await rerender({ lookup: { ...lookup, folders: [{ id: 'scanner', name: 'Scanner' }] } });
+		expect(await parts()).toContain('folder');
 	});
 
 	it('explains a pattern of paths and heeds no case there', () => {
@@ -57,6 +60,18 @@ describe('a condition on the intake folder', () => {
 		expect(condition.op).toBe('matches');
 		expect(screen.getByLabelText(m.hint_about({ name: m.rule_path_pattern() }))).toBeTruthy();
 		expect(screen.queryByText(m.rule_case_sensitive())).toBeNull();
+	});
+});
+
+describe('a condition whose subject has parts', () => {
+	it.each([
+		['mail', m.rule_field_mail, 'mail_sender'],
+		['folder', m.rule_field_folder, 'folder_subfolder']
+	] as const)('starts at the %s with a part everybody may choose', async (_, subject, first) => {
+		const condition = $state(newCondition('contact'));
+		render(ConditionRow, { condition, lookup, onremove: vi.fn() });
+		await choose(userEvent, screen.getByLabelText(m.rule_condition_subject()), subject());
+		expect(condition.field).toBe(first);
 	});
 });
 

@@ -1,5 +1,5 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '#lib/api/problem.ts';
 import type { JobKind } from '#lib/jobs.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -131,6 +131,12 @@ describe('applying a rule', () => {
 			async () => undefined
 		);
 		expect(last.done).toBe(2);
+		// Also while it waits to ask again: then it asks no more, and the page it left stays.
+		const [asked, told] = [vi.fn(async () => application('running', 2)), vi.fn()];
+		const gone = new AbortController();
+		const wait = async () => gone.abort();
+		await follow(application('running', 1), asked, told, gone.signal, wait);
+		expect([asked, told].map((mock) => mock.mock.calls.length)).toEqual([0, 0]);
 	});
 
 	it('counts what a queued application waits for: the pipeline and the other applications', () => {

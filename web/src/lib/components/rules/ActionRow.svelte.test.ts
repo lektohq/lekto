@@ -22,7 +22,7 @@ import {
 import { session } from '#lib/session.svelte.ts';
 import ActionRow from './ActionRow.svelte';
 import { quoted } from '#lib/i18n.ts';
-import { optionsOf } from '#lib/testing/select.ts';
+import { choose, optionsOf } from '#lib/testing/select.ts';
 import { fieldOf, lookupOf, memberOf } from '#lib/testing/master-data.ts';
 import { namesOffered } from '#lib/testing/fake-template-editor.ts';
 import { previewRoutes, previewOf, openTemplateEditor } from '#lib/testing/templates.ts';
@@ -110,11 +110,19 @@ describe('sending through a webhook', () => {
 });
 
 describe('steps that ask and check', () => {
-	it('asks with a name, a time in minutes and what happens without an answer', () => {
-		row(newAction('ask_webhook'));
+	it('asks with a name, a time in minutes and what happens without an answer', async () => {
+		const action = row(newAction('ask_webhook'));
 		expect(screen.getByLabelText(m.rule_ask_name())).toBeTruthy();
 		expect((screen.getByLabelText(m.rule_ask_timeout()) as HTMLInputElement).value).toBe('5');
 		expect(screen.getByText(m.rule_ask_name_hint())).toBeTruthy();
+		const without = screen.getByLabelText(m.rule_ask_missing());
+		expect(await optionsOf(without)).toEqual([
+			{ value: 'red', label: m.rule_missing_red() },
+			{ value: 'yellow', label: m.rule_missing_yellow() },
+			{ value: 'continue', label: m.rule_missing_continue() }
+		]);
+		await choose(userEvent, without, 'continue');
+		expect(action).toMatchObject({ missing: 'continue' });
 	});
 
 	it('checks what a step before brought', () => {
