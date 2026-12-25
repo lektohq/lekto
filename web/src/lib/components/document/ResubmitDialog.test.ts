@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { isoDayUtc, utcDay, DAY_MS } from '#lib/dates.ts';
 import { quoted } from '#lib/i18n.ts';
 import { fakeApi, recording, type Sent, ruleDates } from '#lib/testing/api.ts';
+import { left } from '#lib/testing/layers.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { presetDay, weekdayDate } from '#lib/resubmission.ts';
 import { serverDay } from '#lib/server-day.svelte.ts';
@@ -58,6 +59,25 @@ describe('ResubmitDialog', () => {
 		cleanup();
 		open({ day: '2020-03-15' });
 		expect(screen.getByRole('button', { name: m.resubmit_week() }).ariaPressed).toBe('true');
+	});
+
+	it('starts anew each time it opens, and sends the note without the blanks around it', async () => {
+		const action = vi.fn(async () => {});
+		const given = { title: m.document_resubmit(), submitLabel: m.document_resubmit(), action };
+		const { rerender } = render(ResubmitDialog, { ...given, open: true });
+		await userEvent.click(screen.getByRole('button', { name: m.resubmit_tomorrow() }));
+		await userEvent.type(screen.getByLabelText(m.resubmit_note()), 'Mahnung');
+		await rerender({ ...given, open: false });
+		await left('dialog');
+		await rerender({ ...given, open: true });
+		expect((await screen.findByRole('button', { name: m.resubmit_week() })).ariaPressed).toBe(
+			'true'
+		);
+		expect(screen.getByLabelText(m.resubmit_note())).toHaveProperty('value', '');
+		await userEvent.type(screen.getByLabelText(m.resubmit_note()), ' Kündigen ');
+		await userEvent.click(screen.getByRole('button', { name: m.document_resubmit() }));
+		const day = presetDay('week', serverDay.today());
+		await vi.waitFor(() => expect(action).toHaveBeenCalledExactlyOnceWith(day, 'Kündigen'));
 	});
 
 	it('takes a day of one’s own, never one before today', async () => {

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { events } from '#lib/events.svelte.ts';
 import { formatDate } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { fakeApi, type Route, held, inTurn } from '#lib/testing/api.ts';
+import { calls, fakeApi, type Route, held, inTurn, problem } from '#lib/testing/api.ts';
 import { streamEvents } from '#lib/testing/events.ts';
 import { goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import { settled } from '#lib/testing/time.ts';
@@ -119,5 +119,32 @@ describe('SeriesBar', () => {
 		await settled();
 		expect(screen.getByText(m.series_expected({ date: formatDate('2026-12-15') }))).toBeTruthy();
 		expect(screen.queryByText(m.series_expected({ date: formatDate('2026-11-15') }))).toBeNull();
+	});
+
+	it('reads anew for its own document only, and shows nothing old once that fails', async () => {
+		const api = fakeApi({
+			'GET /api/v1/documents/d2/series': inTurn(
+				() => ({
+					number: null,
+					cadence: 'monthly',
+					documents: 9,
+					previous: null,
+					next: null,
+					next_date: null,
+					next_period: null,
+					state: null
+				}),
+				() => problem(500)
+			)
+		});
+		vi.stubGlobal('fetch', api);
+		const emit = streamEvents();
+		render(SeriesBar, { props: { documentId: 'd2', documentTitle: 'x' } });
+		expect(await screen.findByText(m.series_title())).toBeTruthy();
+		emit('document.updated', { document_id: 'd1', fields: ['contact_id'] });
+		await settled(api);
+		expect(calls(api)).toHaveLength(1);
+		emit('document.updated', { document_id: 'd2', fields: ['contact_id'] });
+		await waitFor(() => expect(screen.queryByText(m.series_title())).toBeNull());
 	});
 });

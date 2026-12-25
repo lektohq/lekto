@@ -137,6 +137,33 @@ describe('StepDetails', () => {
 		);
 	});
 
+	it('counts a text that comes in pieces as a whole, and one too long for that not at all', async () => {
+		const text = 'first\n\f\nsecond page';
+		const cut = 9;
+		const serve = (total_length: number) => {
+			fetchMock = fakeApi({
+				'GET /api/v1/documents/doc-1/text': (request) => {
+					const offset = Number(new URL(request.url).searchParams.get('offset'));
+					return offset === 0
+						? { text: text.slice(0, cut), offset, total_length, next_offset: cut }
+						: { text: text.slice(cut), offset, total_length, next_offset: null };
+				}
+			});
+			vi.stubGlobal('fetch', fetchMock);
+			return render(StepDetails, {
+				props: { entry: entry('parse', 2, { pages: 2, characters: 18 }), lookup, context }
+			});
+		};
+		const { unmount } = serve(text.length);
+		expect(await screen.findByText(m.details_characters())).toBeTruthy();
+		expect(screen.getByText(m.details_page_characters({ page: '2', count: '11' }))).toBeTruthy();
+		unmount();
+		serve(400_001);
+		await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+		await settled(fetchMock);
+		expect(screen.queryByText(m.details_characters())).toBeNull();
+	});
+
 	it('asks for the text once, not again for every change of the processing view', async () => {
 		const props = { entry: entry('parse', 2, { pages: 2, characters: 18 }), lookup, context };
 		const { rerender } = render(StepDetails, { props });

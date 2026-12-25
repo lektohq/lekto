@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { events } from '#lib/events.svelte.ts';
 import {
@@ -392,6 +393,41 @@ describe('RelationsCard', () => {
 		await waitFor(() =>
 			expect(posted).toEqual([{ document_id: 'invoice' }, { document_id: 'later' }])
 		);
+	});
+
+	it('says why a suggestion could not be accepted, and shows how it stands now', async () => {
+		const failure = vi.spyOn(toast, 'error').mockImplementation(() => '');
+		serve(
+			inTurn(
+				() => suggested,
+				() => ({ ...suggested, suggested: [] })
+			),
+			{
+				'POST /api/v1/documents/reminder/relations': () => problem(409, { detail: 'It is gone.' })
+			}
+		);
+		render(RelationsCard, { props: { documentId: 'reminder', lookup: null } });
+		await userEvent.click(
+			await screen.findByRole('button', { name: m.relations_accept({ title: 'Rechnung 4711' }) })
+		);
+		expect(await screen.findByText(m.relations_none())).toBeTruthy();
+		expect(failure).toHaveBeenCalledExactlyOnceWith('It is gone.');
+	});
+
+	it('offers no answer to a suggestion whose newer document one may not edit', async () => {
+		const [first] = suggested.suggested;
+		serve(() => ({
+			...suggested,
+			suggested: [first, { ...first, document: other('order', 'Auftrag 0815'), changeable: false }]
+		}));
+		render(RelationsCard, { props: { documentId: 'reminder', lookup: null } });
+		expect(await screen.findByText('Auftrag 0815')).toBeTruthy();
+		const offered = (title: string) =>
+			[m.relations_accept({ title }), m.relations_reject({ title })].map(
+				(name) => screen.queryAllByRole('button', { name }).length
+			);
+		expect(offered('Rechnung 4711')).toEqual([1, 1]);
+		expect(offered('Auftrag 0815')).toEqual([0, 0]);
 	});
 
 	it('offers nothing to change to a reader', async () => {

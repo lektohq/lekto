@@ -1,10 +1,12 @@
-import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import type { ComponentProps } from 'svelte';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'svelte-sonner';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatDate } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { documentOf, keptFor, resubmissionOf, retentionOf } from '#lib/testing/documents.ts';
+import { isOff } from '#lib/testing/greyed.ts';
 import { lookupOf } from '#lib/testing/master-data.ts';
 import { weekdayDate } from '#lib/resubmission.ts';
 import {
@@ -198,6 +200,41 @@ describe('KeepingCard', () => {
 		expect(list.getByText(m.retention_source_tag({ name: 'Steuer' }))).toBeTruthy();
 		expect(list.getAllByText(m.retention_holds())).toHaveLength(1);
 		expect(list.getByText(formatDate('2032-12-31'))).toBeTruthy();
+	});
+
+	it('marks of two tags the one whose period holds', async () => {
+		const tag = (source_id: string, years: number) => ({
+			origin: 'tag',
+			source_id,
+			period: keptFor(years),
+			until: `${2026 + years}-12-31`,
+			kept_for_good: false
+		});
+		serve({
+			'GET /api/v1/documents/doc-1/retention': () => ({
+				...retention,
+				retention: { ...retention.retention, origin: 'tag', source_id: 'tax' },
+				sources: [tag('car', 6), tag('tax', 10)]
+			})
+		});
+		render(KeepingCard, { document, lookup, editable: false, onchanged: vi.fn() });
+		const row = (await screen.findByText(m.retention_holds())).closest('li')!;
+		expect(row.textContent).toContain(m.retention_source_tag({ name: 'Steuer' }));
+	});
+
+	it('keeps the resubmission, with the reason, when removing it fails', async () => {
+		const failure = vi.spyOn(toast, 'error').mockImplementation(() => '');
+		serve({
+			'DELETE /api/v1/documents/doc-1/resubmission': () => problem(409, { detail: 'In the trash.' })
+		});
+		const onchanged = vi.fn();
+		render(KeepingCard, { document, lookup, editable: true, onchanged });
+		const remove = await screen.findByRole('button', { name: m.keeping_remove() });
+		await userEvent.click(remove);
+		await waitFor(() => expect(failure).toHaveBeenCalledExactlyOnceWith('In the trash.'));
+		await waitFor(() => expect(isOff(remove)).toBe(false));
+		expect(screen.getByText(weekdayDate('2026-01-15'))).toBeTruthy();
+		expect(onchanged).not.toHaveBeenCalled();
 	});
 
 	it('says of a period that keeps for good that it does, not that a date is missing', async () => {
