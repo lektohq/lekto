@@ -40,12 +40,12 @@ value as the positive one beside it, a number through `formatNumber` (a number w
 `tests/design-system.test.ts` fails on it).
 
 The specs (`tests/e2e`) run against the API serving the built UI; the admin at the API and in the
-UI, and documents out of processing, come from `fixtures.ts`, and what a spec makes it deletes
-again. `smoke.spec.ts` creates a
-user through the admin of the environment, signs in with password and TOTP, navigates, reloads and
-signs out. `build.spec.ts` looks at what the build holds: the policies the page and its workers
-run under, the files loaded by their names, one file of icons, the licences of what it carries.
-`areas.spec.ts` signs in as that admin (without a second factor), opens every area
+UI, and documents out of processing, come from `fixtures.ts`. What a spec makes it deletes again,
+and what it deletes in the UI has to be gone at the API too (`expectDeleted`). `smoke.spec.ts`
+creates a user through the admin of the environment, signs in with password and TOTP, navigates,
+reloads and signs out. `build.spec.ts` looks at what the build holds: the policies the page and its
+workers run under, the files loaded by their names, one file of icons, the licences of what it
+carries. `areas.spec.ts` signs in as that admin (without a second factor), opens every area
 without a console error (a CSP violation is one) and creates and removes a contact, a space, a
 webhook and an API token; `webhooks.spec.ts` creates a webhook on its page, tests, changes and
 deletes it; `rules.spec.ts` does the same with a rule; `keyboard.spec.ts` drives the keyboard shortcuts

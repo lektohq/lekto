@@ -44,11 +44,14 @@ export class Api {
 		return response.status() === 204 ? null : await response.json();
 	}
 
-	/** Deletes what a spec made, if it got so far (`id`) and the test has not deleted it itself. */
-	async discard(path: string, id: string): Promise<void> {
+	/** Deletes what a spec made, if it got so far (`id`). `gone` after a test that has passed and
+	 * deletes it itself: then there is nothing left to delete. */
+	async discard(path: string, id: string, gone = false): Promise<void> {
 		if (!id) return;
-		const gone = await this.request.delete(`/api/v1${path}/${id}`, { headers: this.headers });
-		expect([204, 404], `delete ${path}/${id}: ${await gone.text()}`).toContain(gone.status());
+		const answer = await this.request.delete(`/api/v1${path}/${id}`, { headers: this.headers });
+		const what = `delete ${path}/${id}${gone ? ', which the test deleted' : ''}`;
+		const expected = gone ? [404] : [204, 404];
+		expect(expected, `${what}: ${await answer.text()}`).toContain(answer.status());
 	}
 
 	/** Deletes documents a spec uploaded: into the trash, then out of it for good, so that nothing
@@ -106,6 +109,20 @@ export async function signIn(page: Page): Promise<void> {
 	await page.locator('input[type="password"]').fill(ADMIN_PASSWORD);
 	await page.keyboard.press('Enter');
 	await page.waitForURL('**/ui/');
+}
+
+/** What a test deletes in the UI is gone: from the page, and from what the API lists at `path`. The
+ * page alone says little: a list that loads shows no name either. */
+export async function expectDeleted(
+	page: Page,
+	admin: Api,
+	path: string,
+	name: string
+): Promise<void> {
+	await expect(page.getByText(name)).toHaveCount(0);
+	const listed = (await admin.call('get', path)) as { name: string }[];
+	const names = listed.map((entry) => entry.name);
+	expect(names, `still listed at ${path}`).not.toContain(name);
 }
 
 /** The documents `shown` as the browser sees them once they have an archive: the OCR node done,

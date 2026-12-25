@@ -3,10 +3,10 @@
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-navigation.md`.
 import { expect } from '@playwright/test';
-import { signIn, test } from './fixtures.ts';
+import { expectDeleted, signIn, test } from './fixtures.ts';
 import { watch } from './watch.ts';
 
-test('a dialog with typed text asks before the page is left', async ({ page }) => {
+test('a dialog with typed text asks before the page is left', async ({ page, admin }) => {
 	const problems = watch(page);
 	await signIn(page);
 
@@ -69,7 +69,7 @@ test('a dialog with typed text asks before the page is left', async ({ page }) =
 	await page.getByRole('button', { name: 'Shown once', exact: true }).click();
 	await page.getByRole('button', { name: 'Revoke “Shown once”' }).click();
 	await page.getByRole('alertdialog').getByRole('button', { name: 'Revoke' }).click();
-	await expect(page.getByText('Shown once')).toHaveCount(0);
+	await expectDeleted(page, admin, '/auth/tokens', 'Shown once');
 
 	// A reload: the browser's own question.
 	await page.goto('/ui/spaces');

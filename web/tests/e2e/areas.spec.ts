@@ -3,12 +3,12 @@
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-e2e.md`.
 import { expect } from '@playwright/test';
-import { signIn, test } from './fixtures.ts';
+import { expectDeleted, signIn, test } from './fixtures.ts';
 import { watch } from './watch.ts';
 
 const NAME = `e2e-${Date.now()}`;
 
-test('every area opens, and the dialogs create things', async ({ page }) => {
+test('every area opens, and the dialogs create things', async ({ page, admin }) => {
 	const problems = watch(page);
 
 	await signIn(page);
@@ -42,7 +42,7 @@ test('every area opens, and the dialogs create things', async ({ page }) => {
 	await page.getByRole('button', { name: `Edit ${NAME}` }).click();
 	await page.getByRole('button', { name: `Delete “${NAME}”` }).click();
 	await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
-	await expect(page.getByText(NAME)).toHaveCount(0);
+	await expectDeleted(page, admin, '/contacts', NAME);
 
 	// Spaces: a space, deleted from its editor.
 	await page.goto('/ui/spaces');
@@ -53,7 +53,7 @@ test('every area opens, and the dialogs create things', async ({ page }) => {
 	await page.getByRole('button', { name: `Edit ${NAME}` }).click();
 	await page.getByRole('button', { name: `Delete “${NAME}”` }).click();
 	await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
-	await expect(page.getByText(NAME)).toHaveCount(0);
+	await expectDeleted(page, admin, '/spaces', NAME);
 
 	// Webhooks: create on its page (secret shown once), delete from the list.
 	await page.goto('/ui/webhooks/new');
@@ -67,7 +67,7 @@ test('every area opens, and the dialogs create things', async ({ page }) => {
 	await page.getByRole('button', { name: `Delete “${NAME}”` }).click();
 	await page.getByRole('alertdialog').getByRole('button', { name: `Delete` }).click();
 	await page.waitForURL('**/ui/webhooks');
-	await expect(page.getByText(NAME)).toHaveCount(0);
+	await expectDeleted(page, admin, '/webhooks', NAME);
 
 	// Settings: an API token (shown once), then revoked.
 	await page.goto('/ui/settings?tab=tokens');
@@ -80,7 +80,7 @@ test('every area opens, and the dialogs create things', async ({ page }) => {
 	await page.getByRole('button', { name: NAME, exact: true }).click();
 	await page.getByRole('button', { name: `Revoke “${NAME}”` }).click();
 	await page.getByRole('alertdialog').getByRole('button', { name: 'Revoke' }).click();
-	await expect(page.getByText(NAME)).toHaveCount(0);
+	await expectDeleted(page, admin, '/auth/tokens', NAME);
 
 	expect(problems).toEqual([]);
 });

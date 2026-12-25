@@ -4,7 +4,7 @@
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-e2e.md`.
 import { expect } from '@playwright/test';
-import { seenArchived, signIn, test } from './fixtures.ts';
+import { expectDeleted, seenArchived, signIn, test } from './fixtures.ts';
 import { watch } from './watch.ts';
 
 const NAME = `e2e-keys-${Date.now()}`;
@@ -23,7 +23,10 @@ test.afterAll(async ({ admin }) => {
 	await admin.discardDocuments(...documents);
 });
 
-test('the shortcuts lead through the areas, the documents and the dialogs', async ({ page }) => {
+test('the shortcuts lead through the areas, the documents and the dialogs', async ({
+	page,
+	admin
+}) => {
 	const problems = watch(page);
 	await signIn(page);
 
@@ -105,7 +108,7 @@ test('the shortcuts lead through the areas, the documents and the dialogs', asyn
 		)
 		.toBe(true);
 	await page.keyboard.press('ControlOrMeta+Enter');
-	await expect(page.getByText(NAME)).toHaveCount(0);
+	await expectDeleted(page, admin, '/contacts', NAME);
 
 	// Switched off, a single key does nothing, and the dialog says so.
 	await page.goto('/ui/settings?tab=profile');

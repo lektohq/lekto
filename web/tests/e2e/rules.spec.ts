@@ -5,7 +5,7 @@
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-e2e.md`.
 import { expect, type Locator, type Page } from '@playwright/test';
-import { signIn, test } from './fixtures.ts';
+import { expectDeleted, signIn, test } from './fixtures.ts';
 import { watch } from './watch.ts';
 
 const NAME = `e2e-rule-${Date.now()}`;
@@ -24,9 +24,12 @@ test.beforeAll(async ({ admin }) => {
 	await admin.call('patch', `/documents/${created.document}`, { contact_id: created.contact });
 });
 
+// The rule, where the test stopped before deleting it.
+test.afterEach(({ admin }, { status }) =>
+	admin.discard('/rules', created.rule, status === 'passed')
+);
+
 test.afterAll(async ({ admin }) => {
-	// The rule too, where the test stopped before deleting it.
-	await admin.discard('/rules', created.rule);
 	await admin.discardDocuments(created.document);
 	await admin.discard('/tags', created.tag);
 	await admin.discard('/contacts', created.contact);
@@ -169,7 +172,7 @@ test('a rule is built, dry-run, applied, changed and deleted', async ({ page, ad
 	await page.getByRole('button', { name: `Delete “${NAME} v2”` }).click();
 	await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
 	await page.waitForURL('**/ui/rules');
-	await expect(page.getByText(`${NAME} v2`)).toHaveCount(0);
+	await expectDeleted(page, admin, '/rules?include_disabled=true', `${NAME} v2`);
 
 	expect(problems).toEqual([]);
 });

@@ -3,17 +3,17 @@
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-e2e.md`.
 import { expect } from '@playwright/test';
-import { signIn, test } from './fixtures.ts';
+import { expectDeleted, signIn, test } from './fixtures.ts';
 import { watch } from './watch.ts';
 
 const NAME = `e2e-webhook-${Date.now()}`;
 
-/** The webhook the test made, once it has one: deleted afterwards if the test did not. */
+/** The webhook the test made, once it has one: deleted afterwards if the test did not get so far. */
 let made = '';
 
-test.afterAll(({ admin }) => admin.discard('/webhooks', made));
+test.afterEach(({ admin }, { status }) => admin.discard('/webhooks', made, status === 'passed'));
 
-test('a webhook is created, tested, changed and deleted', async ({ page }) => {
+test('a webhook is created, tested, changed and deleted', async ({ page, admin }) => {
 	const problems = watch(page);
 	await signIn(page);
 
@@ -102,7 +102,7 @@ test('a webhook is created, tested, changed and deleted', async ({ page }) => {
 	await page.getByRole('button', { name: `Delete “${NAME} v2”` }).click();
 	await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
 	await page.waitForURL('**/ui/webhooks');
-	await expect(page.getByText(`${NAME} v2`)).toHaveCount(0);
+	await expectDeleted(page, admin, '/webhooks', `${NAME} v2`);
 
 	expect(problems).toEqual([]);
 });
