@@ -29,22 +29,17 @@
 	let folderOpen = $state(false);
 	let folderEditing = $state<folders.IntakeFolder | null>(null);
 
-	onMount(() => {
-		void mail.load();
-		void folder.load();
-	});
-
-	// The end of a run shows in its row at once, and after a break of the stream the lists load
-	// anew.
-	onMount(() => events.on('mailbox.fetched', () => void mail.load()));
-	onMount(() => events.on('intake_folder.scanned', () => void folder.load()));
+	// The lists load when the tab opens and after a break of the stream; the end of a run shows in
+	// its row at once.
 	$effect(() => {
-		if (events.generation === 0) return;
+		void events.generation;
 		untrack(() => {
 			void mail.load();
 			void folder.load();
 		});
 	});
+	onMount(() => events.on('mailbox.fetched', () => void mail.load()));
+	onMount(() => events.on('intake_folder.scanned', () => void folder.load()));
 
 	let newMailbox = $state<HTMLElement | null>(null);
 	let newFolder = $state<HTMLElement | null>(null);

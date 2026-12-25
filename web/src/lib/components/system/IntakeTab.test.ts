@@ -1,7 +1,9 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { calls, fakeApi, holdReads, noContent, held, problem } from '#lib/testing/api.ts';
+import { events } from '#lib/events.svelte.ts';
+import { calls, fakeApi, holdReads, inTurn, noContent, held, problem } from '#lib/testing/api.ts';
+import { FakeEventSource, streamEvents } from '#lib/testing/events.ts';
 import { isOff } from '#lib/testing/greyed.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
@@ -185,6 +187,88 @@ describe('IntakeTab', () => {
 			await waitFor(() =>
 				expect(document.activeElement).toBe(screen.getByRole('button', { name: channel.add() }))
 			);
+		});
+	});
+
+	describe('while it is open', () => {
+		const mailbox = (on: boolean) =>
+			screen.findByRole('switch', {
+				name: (on ? m.mailbox_switch_off : m.mailbox_switch_on)({ name: 'Haushalt' })
+			});
+		const folder = (on: boolean) =>
+			screen.findByRole('switch', {
+				name: (on ? m.folder_switch_off : m.folder_switch_on)({ name: 'Scanner' })
+			});
+		afterEach(() => events.stop());
+
+		it('reads the mailboxes after a fetch, the folders after a run, and both after a break', async () => {
+			const emit = streamEvents();
+			const api = fakeApi({
+				'GET /api/v1/mailboxes': inTurn(
+					() => [MAILBOX],
+					() => [{ ...MAILBOX, enabled: false }],
+					() => [MAILBOX]
+				),
+				'GET /api/v1/intake-folders': inTurn(
+					() => [FOLDER],
+					() => [{ ...FOLDER, enabled: false }],
+					() => [FOLDER]
+				)
+			});
+			vi.stubGlobal('fetch', api);
+			render(IntakeTab);
+			expect(await mailbox(true)).toBeTruthy();
+			expect(await folder(true)).toBeTruthy();
+			FakeEventSource.last.onopen?.(); // the first: nothing passed unheard
+			emit('mailbox.fetched', { mailbox_id: 'm1' });
+			expect(await mailbox(false)).toBeTruthy();
+			expect(await folder(true)).toBeTruthy();
+			emit('intake_folder.scanned', { folder_id: 'f1' });
+			expect(await folder(false)).toBeTruthy();
+			expect(await mailbox(false)).toBeTruthy();
+			FakeEventSource.last.onerror?.();
+			FakeEventSource.last.onopen?.();
+			expect(await mailbox(true)).toBeTruthy();
+			expect(await folder(true)).toBeTruthy();
+		});
+
+		it('reads each list once when it opens, also where the stream broke before', async () => {
+			streamEvents();
+			FakeEventSource.last.onopen?.();
+			FakeEventSource.last.onerror?.();
+			FakeEventSource.last.onopen?.();
+			const api = fakeApi({
+				'GET /api/v1/mailboxes': () => [MAILBOX],
+				'GET /api/v1/intake-folders': () => [FOLDER]
+			});
+			vi.stubGlobal('fetch', api);
+			render(IntakeTab);
+			expect(await mailbox(true)).toBeTruthy();
+			await settled();
+			expect(calls(api)).toEqual(['GET /api/v1/mailboxes', 'GET /api/v1/intake-folders']);
+		});
+
+		it('keeps the rows below the problem when they cannot be read anew, and reads them on request', async () => {
+			const emit = streamEvents();
+			vi.stubGlobal(
+				'fetch',
+				fakeApi({
+					'GET /api/v1/mailboxes': () => [MAILBOX],
+					'GET /api/v1/intake-folders': inTurn(
+						() => [FOLDER],
+						() => problem(500, { detail: 'boom' }),
+						() => [{ ...FOLDER, enabled: false }]
+					)
+				})
+			);
+			render(IntakeTab);
+			expect(await folder(true)).toBeTruthy();
+			emit('intake_folder.scanned', { folder_id: 'f1' });
+			expect((await screen.findByRole('alert')).textContent).toContain('boom');
+			expect(await folder(true)).toBeTruthy();
+			await userEvent.click(screen.getByRole('button', { name: m.retry() }));
+			expect(await folder(false)).toBeTruthy();
+			expect(screen.queryByRole('alert')).toBeNull();
 		});
 	});
 
