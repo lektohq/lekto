@@ -1,7 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { createRawSnippet } from 'svelte';
-import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { left } from '#lib/testing/layers.ts';
 import InfoTip from './InfoTip.svelte';
 
@@ -32,7 +32,7 @@ describe('InfoTip', () => {
 			// Placed by no layout here, it is hidden from roles.
 			const box = await screen.findByRole('dialog', { hidden: true });
 			expect(box.getAttribute('aria-label')).toBe('Token');
-			await vi.waitFor(() => expect(box.contains(document.activeElement)).toBe(true));
+			await waitFor(() => expect(box.contains(document.activeElement)).toBe(true));
 			await user.keyboard('{Escape}');
 			await left('dialog');
 			expect(document.activeElement).toBe(button);
@@ -58,7 +58,7 @@ describe('InfoTip', () => {
 				await user.click(button);
 			}
 			const box = await screen.findByRole('dialog', { hidden: true });
-			await vi.waitFor(() => expect(box.contains(document.activeElement)).toBe(way === 'a key'));
+			await waitFor(() => expect(box.contains(document.activeElement)).toBe(way === 'a key'));
 			// Beside the box, which has no size here.
 			await user.pointer({
 				keys: '[MouseLeft]',

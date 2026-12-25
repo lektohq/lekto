@@ -1,4 +1,5 @@
 // Why it is built so: `.knowledge/closed/audit-frontend-lib-b.md`.
+import { waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '#lib/api/client.ts';
 import { CSRF_HEADER, setSessionHooks } from '#lib/api/fetch.ts';
@@ -252,7 +253,7 @@ describe('asking anew who is signed in', () => {
 		server[ME] = holding('erika', 'theirs');
 		const goesOn = vi.fn();
 		void session.load().then(goesOn, goesOn);
-		await vi.waitFor(() => expect(events.replaced).toHaveBeenCalledOnce());
+		await waitFor(() => expect(events.replaced).toHaveBeenCalledOnce());
 		await settled(fetchMock);
 		expect(goesOn).not.toHaveBeenCalled();
 		expect(session.user).toBeNull();
@@ -307,7 +308,7 @@ describe('asking anew who is signed in', () => {
 		const { response } = await api.GET('/api/v1/mailboxes');
 
 		expect(response.status).toBe(403);
-		await vi.waitFor(() => expect(session.may('manage:intake')).toBe(false));
+		await waitFor(() => expect(session.may('manage:intake')).toBe(false));
 		expect(session.may('manage:tags')).toBe(true);
 		expect(session.may('manage:contacts')).toBe(true);
 		expect(fetchMock).toHaveBeenCalledTimes(3);
@@ -394,7 +395,7 @@ describe('the shortcuts of a single key', () => {
 		const late = held();
 		server[PREFERENCES] = late.route;
 		const changes = [session.setCharacterKeys(false), session.setCharacterKeys(true)];
-		await vi.waitFor(() => expect(late.asked).toBe(2));
+		await waitFor(() => expect(late.asked).toBe(2));
 		for (const at of [0, 1]) {
 			late.answer(problem(500), at);
 			await expect(changes[at]).rejects.toThrow();
@@ -406,7 +407,7 @@ describe('the shortcuts of a single key', () => {
 		const late = held();
 		server[PREFERENCES] = late.route;
 		const off = session.setCharacterKeys(false);
-		await vi.waitFor(() => expect(late.asked).toBe(1));
+		await waitFor(() => expect(late.asked).toBe(1));
 		session.clear();
 		expect(session.characterKeys).toBe(true);
 		late.answer({ character_keys: false });
@@ -419,7 +420,7 @@ describe('the shortcuts of a single key', () => {
 		server[PREFERENCES] = late.route;
 		const off = session.setCharacterKeys(false);
 		const on = session.setCharacterKeys(true);
-		await vi.waitFor(() => expect(late.asked).toBe(2));
+		await waitFor(() => expect(late.asked).toBe(2));
 		late.answer({ character_keys: true }, 1);
 		await on;
 		late.answer({ character_keys: false });
@@ -431,7 +432,7 @@ describe('the shortcuts of a single key', () => {
 		const late = held();
 		server[PREFERENCES] = late.route;
 		const off = session.setCharacterKeys(false);
-		await vi.waitFor(() => expect(late.asked).toBe(1));
+		await waitFor(() => expect(late.asked).toBe(1));
 		server[ME] = () => meOf({ preferences: { character_keys: true } });
 		await session.load();
 		expect(session.characterKeys).toBe(false);
@@ -444,7 +445,7 @@ describe('the shortcuts of a single key', () => {
 		const late = held();
 		server[ME] = late.route;
 		const reading = session.load();
-		await vi.waitFor(() => expect(late.asked).toBe(1));
+		await waitFor(() => expect(late.asked).toBe(1));
 		server[PREFERENCES] = () => ({ character_keys: false });
 		await session.setCharacterKeys(false);
 		late.answer(meOf({ preferences: { character_keys: true } }));

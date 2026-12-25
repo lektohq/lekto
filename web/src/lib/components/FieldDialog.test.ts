@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -187,7 +187,7 @@ describe('the editor of a field', () => {
 		await rerender({ draft: draft() });
 		expect(description.value).toBe('Nicht die Kundennummer');
 		await userEvent.click(screen.getByRole('button', { name: m.preset_draft_take() }));
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(ontake).toHaveBeenCalledWith(
 				expect.objectContaining({ description: 'Nicht die Kundennummer' })
 			)
@@ -200,7 +200,7 @@ describe('the editor of a field', () => {
 		render(FieldDialog, { open: true, types: [], draft: { field, ontake }, onsaved: vi.fn() });
 		await userEvent.type(screen.getByLabelText(m.field_def_choices()), '{Enter}im Jahr');
 		await userEvent.click(screen.getByRole('button', { name: m.preset_draft_take() }));
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(ontake).toHaveBeenCalledWith(
 				expect.objectContaining({ data_type: 'choice', choices: ['monatlich', 'im Jahr'] })
 			)
@@ -251,7 +251,7 @@ describe('the editor of a field', () => {
 		const late = held();
 		serve({ 'GET /api/v1/fields/f1/values': late.route });
 		open(NUMBER);
-		await vi.waitFor(() => expect(late.asked).toBe(1));
+		await waitFor(() => expect(late.asked).toBe(1));
 		// Another field opens while the values of the first are on their way.
 		masterDataDialogs.open('fields', AMOUNT);
 		await screen.findByDisplayValue('Betrag');
@@ -327,7 +327,7 @@ describe('a field computed from a template', () => {
 			assignment: 'template',
 			template: TEMPLATE
 		});
-		await vi.waitFor(() => expect(success).toHaveBeenCalledWith(m.master_created()));
+		await waitFor(() => expect(success).toHaveBeenCalledWith(m.master_created()));
 		// Not saved yet: the preview asks by the data type.
 		expect(await sentTo(fetchMock, 'POST /api/v1/templates/preview')).toMatchObject({
 			purpose: 'field',
@@ -377,8 +377,8 @@ describe('a field computed from a template', () => {
 			name: m.field_recompute_title({ name: 'Zahlbar bis' })
 		});
 		await userEvent.click(within(ask).getByRole('button', { name: m.field_recompute_confirm() }));
-		await vi.waitFor(() => expect(calls(fetchMock)).toContain('POST /api/v1/fields/f4/recompute'));
-		await vi.waitFor(() => expect(success).toHaveBeenCalled());
+		await waitFor(() => expect(calls(fetchMock)).toContain('POST /api/v1/fields/f4/recompute'));
+		await waitFor(() => expect(success).toHaveBeenCalled());
 		const [said, options] = success.mock.calls[0];
 		expect(said).toBe(m.field_recompute_started({ name: 'Zahlbar bis', count: 340 }));
 		// It stays over what is typed meanwhile: leaving the page asks and closes it.
@@ -422,7 +422,7 @@ describe('a field computed from a template', () => {
 		// Nothing to ask before saving: "Alle neu berechnen" stays.
 		expect(await within(dialog).findByRole('button', { name: m.field_recompute() })).toBeTruthy();
 		await userEvent.click(within(dialog).getByRole('button', { name: m.save() }));
-		await vi.waitFor(() => expect(calls(fetchMock)).toContain('PATCH /api/v1/fields/f4'));
+		await waitFor(() => expect(calls(fetchMock)).toContain('PATCH /api/v1/fields/f4'));
 		expect(calls(fetchMock)).not.toContain('POST /api/v1/fields/f4/switch-preview');
 	});
 
@@ -492,7 +492,7 @@ describe('a field computed from a template', () => {
 		});
 		const dialog = await edit();
 		const tab = await within(dialog).findByText(m.master_tab_values());
-		await vi.waitFor(() => expect(tab.closest('button')?.textContent).toContain('312'));
+		await waitFor(() => expect(tab.closest('button')?.textContent).toContain('312'));
 		await userEvent.click(tab);
 		// 340 documents of its types, 312 with a value.
 		expect(await within(dialog).findByText('28')).toBeTruthy();
@@ -548,7 +548,7 @@ describe('a field computed from a template', () => {
 			'GET /api/v1/fields/f5/values': noValues
 		});
 		await edit();
-		await vi.waitFor(() => expect(late.asked).toBe(1));
+		await waitFor(() => expect(late.asked).toBe(1));
 		masterDataDialogs.open('fields', other);
 		await screen.findByDisplayValue('Netto');
 		late.answer({ total: 312 });

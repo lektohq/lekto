@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
@@ -126,22 +126,22 @@ describe('UserManage', () => {
 		expect(within(menu).getByText(m.role_admin_line())).toBeTruthy();
 		expect(within(menu).queryByText('Master data')).toBeNull();
 		await fireEvent.click(within(menu).getByRole('menuitem', { name: /^Intake/ }));
-		await vi.waitFor(() => expect(patches).toEqual([{ roles: ['r1', 'r2'] }]));
+		await waitFor(() => expect(patches).toEqual([{ roles: ['r1', 'r2'] }]));
 
 		await user.click(
 			await screen.findByRole('button', { name: m.user_role_remove({ name: 'Master data' }) })
 		);
-		await vi.waitFor(() => expect(patches.at(-1)).toEqual({ roles: ['r2'] }));
+		await waitFor(() => expect(patches.at(-1)).toEqual({ roles: ['r2'] }));
 
 		await fireEvent.click(
 			within(await openRoleMenu()).getByRole('menuitem', { name: new RegExp(m.role_admin()) })
 		);
-		await vi.waitFor(() => expect(patches.at(-1)).toEqual({ role: 'admin' }));
+		await waitFor(() => expect(patches.at(-1)).toEqual({ role: 'admin' }));
 		expect(await screen.findByText(m.user_roles_admin_hint())).toBeTruthy();
 		await user.click(
 			await screen.findByRole('button', { name: m.user_role_remove({ name: m.role_admin() }) })
 		);
-		await vi.waitFor(() => expect(patches.at(-1)).toEqual({ role: 'user' }));
+		await waitFor(() => expect(patches.at(-1)).toEqual({ role: 'user' }));
 	});
 
 	it('keeps the roles the identity provider gives, and still offers Admin', async () => {
@@ -237,7 +237,7 @@ describe('UserManage', () => {
 		await user.click(
 			await screen.findByRole('button', { name: m.user_role_remove({ name: 'Intake' }) })
 		);
-		await vi.waitFor(() => expect(told).toHaveBeenCalledWith('no'));
+		await waitFor(() => expect(told).toHaveBeenCalledWith('no'));
 		// The roles without the one removed went out, and the dialog still shows both.
 		expect(sent.filter((request) => request.method === 'PATCH')).toEqual([
 			{ method: 'PATCH', path: '/api/v1/users/john', body: { roles: ['r1'] } }
@@ -278,7 +278,7 @@ describe('UserManage', () => {
 		await user.click(
 			await screen.findByRole('button', { name: m.user_role_remove({ name: 'Master data' }) })
 		);
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(sent.filter((request) => request.method === 'PATCH')).toEqual([
 				{ method: 'PATCH', path: '/api/v1/users/john', body: { roles: [] } }
 			])
@@ -306,7 +306,7 @@ describe('UserManage', () => {
 		await user.click(
 			await screen.findByRole('button', { name: m.user_role_remove({ name: 'Master data' }) })
 		);
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(
 				screen.queryByRole('button', { name: m.user_role_remove({ name: 'Master data' }) })
 			).toBeNull()
@@ -340,16 +340,16 @@ describe('UserManage', () => {
 		});
 		remove.focus();
 		await user.keyboard('{Enter}');
-		await vi.waitFor(() => expect(saving.asked).toBe(1));
+		await waitFor(() => expect(saving.asked).toBe(1));
 		expect(document.activeElement).toBe(remove);
 		await user.keyboard('{Enter}');
 		await user.click(remove);
 		saving.answer();
-		await vi.waitFor(() => expect(remove.isConnected).toBe(false));
+		await waitFor(() => expect(remove.isConnected).toBe(false));
 		expect(saving.asked).toBe(1);
 		const add = screen.getByRole('button', { name: m.user_role() });
 		expect(document.activeElement).toBe(add);
-		await vi.waitFor(() => expect(isOff(add)).toBe(false));
+		await waitFor(() => expect(isOff(add)).toBe(false));
 	});
 
 	it('shows the account in parts, each keeping what was typed', async () => {
@@ -489,7 +489,7 @@ describe('UserManage', () => {
 			ondeleted: vi.fn()
 		});
 		const linked = { ...account, linked_accounts: [linkOf()] };
-		await vi.waitFor(() => expect(reads.asked).toBe(1));
+		await waitFor(() => expect(reads.asked).toBe(1));
 		reads.answer({ ...linked, totp_enabled: true });
 		for (const [open, confirm] of [
 			[m.user_totp_remove(), m.user_totp_remove_do()],
@@ -500,7 +500,7 @@ describe('UserManage', () => {
 			await user.click(within(ask).getByRole('button', { name: confirm }));
 			await left('alertdialog');
 		}
-		await vi.waitFor(() => expect(reads.asked).toBe(3));
+		await waitFor(() => expect(reads.asked).toBe(3));
 		reads.answer(account, 2);
 		reads.answer(linked, 1); // read before the link was removed
 		await settled();
@@ -554,7 +554,7 @@ describe('UserManage', () => {
 		const ask = await screen.findByRole('alertdialog', { name: m.unsaved_title() });
 		expect(props.open).toBe(true);
 		await user.click(within(ask).getByRole('button', { name: m.unsaved_discard() }));
-		await vi.waitFor(() => expect(props.open).toBe(false));
+		await waitFor(() => expect(props.open).toBe(false));
 	});
 
 	it('says that the account is not theirs to manage where the API names only the person', async () => {
@@ -593,7 +593,7 @@ describe('UserManage', () => {
 		const reset = screen.getByRole('button', { name: m.user_password_reset() });
 		await user.type(field, 'short');
 		await user.click(reset);
-		await vi.waitFor(() => expect(field.getAttribute('aria-invalid')).toBe('true'));
+		await waitFor(() => expect(field.getAttribute('aria-invalid')).toBe('true'));
 		const said = document.getElementById(field.getAttribute('aria-describedby')!);
 		expect(said?.textContent?.trim()).toBe(m.reason_password_too_short({ min: '12' }));
 		const RESET = 'POST /api/v1/users/john/password';
@@ -602,7 +602,7 @@ describe('UserManage', () => {
 		await user.type(field, ' but longer');
 		await user.click(screen.getByRole('checkbox', { name: m.password_revoke_tokens() }));
 		await user.click(reset);
-		await vi.waitFor(() => expect(field.value).toBe(''));
+		await waitFor(() => expect(field.value).toBe(''));
 		expect(await sentTo(fetchMock, RESET)).toEqual({
 			password: 'short but longer',
 			revoke_tokens: true
@@ -663,7 +663,7 @@ describe('UserManage', () => {
 		await user.click(await screen.findByRole('button', { name: m.user_totp_remove() }));
 		const ask = await screen.findByRole('alertdialog');
 		await user.click(within(ask).getByRole('button', { name: m.user_totp_remove_do() }));
-		await vi.waitFor(() => expect(onchanged).toHaveBeenCalledOnce());
+		await waitFor(() => expect(onchanged).toHaveBeenCalledOnce());
 	});
 
 	it('tells the page of a saved profile', async () => {
@@ -672,7 +672,7 @@ describe('UserManage', () => {
 		const name = await screen.findByLabelText<HTMLInputElement>(m.profile_display_name());
 		await user.type(name, ' Muster');
 		await user.click(within(name.closest('form')!).getByRole('button', { name: m.save() }));
-		await vi.waitFor(() => expect(onchanged).toHaveBeenCalledOnce());
+		await waitFor(() => expect(onchanged).toHaveBeenCalledOnce());
 	});
 
 	it('asks before it closes over a name changed in the profile', async () => {
@@ -696,7 +696,7 @@ describe('UserManage', () => {
 		const { user } = manage();
 		await user.type(await screen.findByLabelText(m.user_password_reset()), ' long password ');
 		await user.click(screen.getByRole('button', { name: m.user_password_reset() }));
-		await vi.waitFor(async () =>
+		await waitFor(async () =>
 			expect(await sentTo(fetchMock, 'POST /api/v1/users/john/password')).toEqual({
 				password: ' long password ',
 				revoke_tokens: false
@@ -750,13 +750,13 @@ describe('UserManage', () => {
 			expect(changes()).toEqual([]);
 			// Refused, the question stays, and nothing has changed.
 			await user.click(within(ask).getByRole('button', { name: m.user_own_admin_do() }));
-			await vi.waitFor(() => expect(told).toHaveBeenCalledWith('the last admin'));
+			await waitFor(() => expect(told).toHaveBeenCalledWith('the last admin'));
 			expect(session.isAdmin).toBe(true);
 			expect(goto).not.toHaveBeenCalled();
 
 			gone = true;
 			await user.click(within(ask).getByRole('button', { name: m.user_own_admin_do() }));
-			await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/ui/'));
+			await waitFor(() => expect(goto).toHaveBeenCalledWith('/ui/'));
 			expect(changes().at(-1)?.body).toEqual({ role: 'user' });
 			expect(session.isAdmin).toBe(false);
 			expect(over).not.toHaveBeenCalled();
@@ -769,10 +769,10 @@ describe('UserManage', () => {
 			await user.click(screen.getByRole('button', { name: m.user_role_remove({ name: 'Admin' }) }));
 			const ask = await screen.findByRole('alertdialog', { name: m.user_own_admin() });
 			await user.click(within(ask).getByRole('button', { name: m.user_own_admin_do() }));
-			await vi.waitFor(() => expect(answer.asked).toBe(1));
+			await waitFor(() => expect(answer.asked).toBe(1));
 			cleanup();
 			answer.answer({ ...erika, role: 'user' });
-			await vi.waitFor(() => expect(session.isAdmin).toBe(false));
+			await waitFor(() => expect(session.isAdmin).toBe(false));
 			await settled();
 			expect(goto).not.toHaveBeenCalled();
 		});
@@ -789,7 +789,7 @@ describe('UserManage', () => {
 			expect(within(ask).getByText(m.user_own_deactivate_back())).toBeTruthy();
 			expect(changes()).toEqual([]);
 			await user.click(within(ask).getByRole('button', { name: m.user_deactivate() }));
-			await vi.waitFor(() => expect(over).toHaveBeenCalledOnce());
+			await waitFor(() => expect(over).toHaveBeenCalledOnce());
 			expect(changes().map((request) => request.body)).toEqual([{ active: false }]);
 			expect(goto).not.toHaveBeenCalled();
 		});

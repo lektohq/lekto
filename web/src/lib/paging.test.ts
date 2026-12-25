@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
+import { waitFor } from '@testing-library/svelte';
+import { describe, expect, it } from 'vitest';
 import { PagedList, Pager } from './paging.svelte.ts';
 
 const pages: Record<string, { items: number[]; next: string | null }> = {
@@ -240,7 +241,7 @@ describe('Pager', () => {
 		const far = paged.go(9);
 		answers[0]({ items: [], total: 4 });
 		// The last page is asked for, and still on its way.
-		await vi.waitFor(() => expect(answers).toHaveLength(2));
+		await waitFor(() => expect(answers).toHaveLength(2));
 		const first = paged.go(1);
 		answers[2]({ items: ['new'], total: 1 });
 		await first;

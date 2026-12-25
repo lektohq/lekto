@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { createRawSnippet } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
@@ -26,7 +26,7 @@ describe('a button while its action runs', () => {
 		expect(onclick).toHaveBeenCalledTimes(1);
 
 		props.busy = true;
-		await vi.waitFor(() => expect(button.getAttribute('aria-disabled')).toBe('true'));
+		await waitFor(() => expect(button.getAttribute('aria-disabled')).toBe('true'));
 		expect(button.disabled).toBe(false);
 		expect(document.activeElement).toBe(button);
 		await userEvent.click(button);
@@ -34,7 +34,7 @@ describe('a button while its action runs', () => {
 		expect(onclick).toHaveBeenCalledTimes(1);
 
 		props.busy = false;
-		await vi.waitFor(() => expect(button.hasAttribute('aria-disabled')).toBe(false));
+		await waitFor(() => expect(button.hasAttribute('aria-disabled')).toBe(false));
 		await userEvent.click(button);
 		expect(onclick).toHaveBeenCalledTimes(2);
 	});

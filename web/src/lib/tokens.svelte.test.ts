@@ -1,3 +1,4 @@
+import { waitFor } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { session } from '#lib/session.svelte.ts';
 import { fakeApi, held, problem } from '#lib/testing/api.ts';
@@ -61,7 +62,7 @@ describe('the tokens, read once for all that show them', () => {
 		const read = held();
 		const fetchMock = api(read.route);
 		const opened = Promise.all([tokens.load(true), tokens.load(), tokens.load(true)]);
-		await vi.waitFor(() => expect(read.asked).toBe(1));
+		await waitFor(() => expect(read.asked).toBe(1));
 		// What was read before stays meanwhile.
 		expect(tokens.list).toEqual([]);
 		read.answer([tokenOf('upload')]);
@@ -103,7 +104,7 @@ describe('the tokens, read once for all that show them', () => {
 		const late = held();
 		api(late.route);
 		const first = tokens.load();
-		await vi.waitFor(() => expect(late.asked).toBe(1));
+		await waitFor(() => expect(late.asked).toBe(1));
 		signIn('user', { id: 'after' });
 		api(() => []);
 		await tokens.load();
@@ -117,7 +118,7 @@ describe('the tokens, read once for all that show them', () => {
 		const late = held();
 		api(late.route);
 		const first = tokens.load();
-		await vi.waitFor(() => expect(late.asked).toBe(1));
+		await waitFor(() => expect(late.asked).toBe(1));
 		signIn('user', { id: 'next' });
 		api(() => [tokenOf('upload')]);
 		await tokens.load();

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { goto } from '$app/navigation';
@@ -111,7 +111,7 @@ describe('StreamView', () => {
 		render(StreamView, { props: { query: apiQuery(NO_FILTERS), lookup: null } });
 		const table = await screen.findByRole('table', { name: m.stream_lanes() });
 		const scroller = table.closest('[data-stream-scroller]')!;
-		await vi.waitFor(() => expect(scroller.scrollLeft).toBe(200));
+		await waitFor(() => expect(scroller.scrollLeft).toBe(200));
 	});
 
 	it('folds a stretch without documents and marks a document in processing', async () => {
@@ -200,7 +200,7 @@ describe('StreamView', () => {
 		scroller.scrollLeft = 120;
 
 		await rerender({ query, lookup: null, version: 1 });
-		await vi.waitFor(() => expect(calls(api)).toHaveLength(2));
+		await waitFor(() => expect(calls(api)).toHaveLength(2));
 		await settled();
 		expect(within(table()).getByRole('link', { name: /Abschlag c/ })).toBeTruthy();
 		expect(within(table()).getByRole('button', { name: m.stream_fewer() })).toBeTruthy();
@@ -212,8 +212,8 @@ describe('StreamView', () => {
 			lookup: null,
 			version: 1
 		});
-		await vi.waitFor(() => expect(calls(api)).toHaveLength(3));
-		await vi.waitFor(() =>
+		await waitFor(() => expect(calls(api)).toHaveLength(3));
+		await waitFor(() =>
 			expect(within(table()).queryByRole('link', { name: /Abschlag c/ })).toBeNull()
 		);
 		expect(scroller.scrollLeft).toBe(0);
@@ -246,7 +246,7 @@ describe('StreamView', () => {
 		const props = { query: apiQuery(NO_FILTERS), lookup: null };
 		const { rerender } = render(StreamView, { props });
 		await rerender({ ...props, query: apiQuery({ ...NO_FILTERS, contacts: ['c1'] }) });
-		await vi.waitFor(() => expect(slow.asked).toBe(2));
+		await waitFor(() => expect(slow.asked).toBe(2));
 		const stream = (id: string) => ({ lanes: [series([doc(id, '2026-07-15')])], truncated: false });
 		slow.answer(stream('new'), 1);
 		expect(await screen.findByRole('link', { name: /Abschlag new/ })).toBeTruthy();

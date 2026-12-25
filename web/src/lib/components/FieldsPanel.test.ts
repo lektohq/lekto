@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
@@ -135,7 +135,7 @@ describe('FieldsPanel', () => {
 				url.searchParams.has('all_users') ? [field('Betrag')] : slow.route()
 		});
 		render(FieldsPanel);
-		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+		await waitFor(() => expect(fetchMock).toHaveBeenCalled());
 		scope.set(true);
 		expect(await screen.findByText('Betrag')).toBeTruthy();
 		slow.answer([field('Rechnungsnummer')]);

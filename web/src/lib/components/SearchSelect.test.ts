@@ -6,7 +6,7 @@ import { phone } from '#lib/phone.svelte.ts';
 import { left } from '#lib/testing/layers.ts';
 import { choose, selectedValue } from '#lib/testing/select.ts';
 import SearchSelect from './SearchSelect.svelte';
-import { elapse, fakeTime } from '#lib/testing/time.ts';
+import { elapse, elapseUntil, fakeTime } from '#lib/testing/time.ts';
 
 const OPTIONS = [
 	{ value: 'c1', label: 'Stadtwerke', keywords: 'SWM Energie' },
@@ -102,7 +102,7 @@ describe('SearchSelect', () => {
 		const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
 		const { trigger } = field();
 		await fireEvent.click(trigger);
-		await vi.waitFor(() => screen.getByLabelText(m.assignment_search()));
+		await elapseUntil(() => screen.getByLabelText(m.assignment_search()));
 		await elapse(1000);
 		expect(scroll).not.toHaveBeenCalled();
 		scroll.mockRestore();

@@ -1,5 +1,6 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
-import { describe, expect, it, vi } from 'vitest';
+import { waitFor } from '@testing-library/svelte';
+import { describe, expect, it } from 'vitest';
 import {
 	fakeApi,
 	held,
@@ -45,7 +46,7 @@ describe('the fake API of the tests', () => {
 		const read = async () => (await api(new Request('http://lekto/api/v1/tags'))).json();
 		expect(await read()).toEqual(first);
 		const waiting = [read(), read()];
-		await vi.waitFor(() => expect(late.asked).toBe(2));
+		await waitFor(() => expect(late.asked).toBe(2));
 		late.answer(third, 1);
 		late.answer(second);
 		expect(await Promise.all(waiting)).toEqual([second, third]);

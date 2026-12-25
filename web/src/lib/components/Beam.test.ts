@@ -22,7 +22,7 @@ import { leaveBeam, openBeam, showPages } from '#lib/beam.svelte.ts';
 import { contactOf, documentTypeOf, fieldOf } from '#lib/testing/master-data.ts';
 import { goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
-import { elapse, fakeTime, settled } from '#lib/testing/time.ts';
+import { elapse, elapseUntil, fakeTime, settled } from '#lib/testing/time.ts';
 import { left } from '#lib/testing/layers.ts';
 import { session } from '#lib/session.svelte.ts';
 import Beam from './Beam.svelte';
@@ -314,7 +314,7 @@ describe('Beam', () => {
 		serve({ ...second, 'GET /api/v1/documents/a': first.route });
 		goTo(LIST, {}, { beam: beam(0) });
 		const { rerender } = render(Beam);
-		await vi.waitFor(() => expect(first.asked).toBe(1));
+		await waitFor(() => expect(first.asked).toBe(1));
 		goTo(LIST, {}, { beam: beam(1) });
 		const sheet = await screen.findByRole('dialog', { name: 'Wasser' });
 		first.answer(problem(500, { detail: 'boom' }));
@@ -329,7 +329,7 @@ describe('Beam', () => {
 		serve({ ...second, 'GET /api/v1/contacts/c1': contact.route });
 		goTo(LIST, {}, { beam: beam(0) });
 		render(Beam);
-		await vi.waitFor(() => expect(contact.asked).toBe(1));
+		await waitFor(() => expect(contact.asked).toBe(1));
 		goTo(LIST, {}, { beam: beam(1) });
 		const sheet = await screen.findByRole('dialog', { name: 'Wasser' });
 		await waitFor(() => expect(sheet.textContent).toContain('Wasserwerk'));
@@ -345,12 +345,12 @@ describe('Beam', () => {
 		const asked = vi.mocked(fetch) as ReturnType<typeof fakeApi>;
 		const searches = () =>
 			calls(asked).filter((call) => call === 'POST /api/v1/documents/a/search-places');
-		await vi.waitFor(() => expect(searches()).toHaveLength(1));
+		await waitFor(() => expect(searches()).toHaveLength(1));
 		await settled(asked);
 		goTo(LIST);
 		await left('dialog');
 		goTo(LIST, {}, { beam: { ...beam(0), source } });
-		await vi.waitFor(() => expect(searches()).toHaveLength(2));
+		await waitFor(() => expect(searches()).toHaveLength(2));
 	});
 
 	it('leaves ← → to the pages, to fields and to the keys of the browser', async () => {
@@ -372,7 +372,7 @@ describe('Beam', () => {
 	it('closes where the parts of an edit are gone', async () => {
 		goTo(LIST, {}, { beam: { ids: [], parts: 'parts-gone', index: 0, from: 'PDF bearbeiten' } });
 		render(Beam);
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(goto).toHaveBeenLastCalledWith('http://lekto/ui/documents?tag=t1', {
 				shallow: true,
 				replace: true,
@@ -444,10 +444,10 @@ describe('Beam', () => {
 		});
 		goTo('/ui/inbox', {}, { beam: { ...beam(0), from: 'Eingang', source: { kind: 'review' } } });
 		render(Beam);
-		const sheet = await vi.waitFor(() =>
+		const sheet = await elapseUntil(() =>
 			screen.getByRole('dialog', { name: 'Stromrechnung März' })
 		);
-		await vi.waitFor(() => expect(sheet.querySelectorAll('[data-mark="found"]')).toHaveLength(2));
+		await elapseUntil(() => expect(sheet.querySelectorAll('[data-mark="found"]')).toHaveLength(2));
 		await elapse(BEAM_REVEAL_WAIT);
 		expect(scroll).toHaveBeenCalledOnce();
 		names.answer([fieldOf({ id: 'f1', name: 'Betrag' })]);

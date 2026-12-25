@@ -1,3 +1,4 @@
+import { waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale, setLocale } from '#lib/paraglide/runtime.js';
@@ -129,7 +130,7 @@ describe('inbox summary', () => {
 		vi.stubGlobal('fetch', api);
 		scope.set(true);
 		const first = inbox.refresh();
-		await vi.waitFor(() => expect(late.asked).toBe(1));
+		await waitFor(() => expect(late.asked).toBe(1));
 		scope.set(false);
 		await inbox.refresh();
 		late.answer(summary({ review: 7 }));
@@ -141,7 +142,7 @@ describe('inbox summary', () => {
 		const late = held();
 		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/inbox/summary': late.route }));
 		const first = inbox.refresh();
-		await vi.waitFor(() => expect(late.asked).toBe(1));
+		await waitFor(() => expect(late.asked).toBe(1));
 		inbox.stop();
 		late.answer(summary({ review: 7 }));
 		await first;

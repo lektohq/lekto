@@ -6,6 +6,7 @@ import { m } from '#lib/paraglide/messages.js';
 import Logo from './Logo.svelte';
 import OnDemand from './OnDemand.svelte';
 import { updated } from '#lib/testing/app-state.ts';
+import { elapseUntil } from '#lib/testing/time.ts';
 
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
@@ -27,7 +28,7 @@ describe('a part loaded when it is wanted', () => {
 		expect(screen.queryByRole('img')).toBeNull();
 		await rerender({ load, wanted: true });
 		expect(load).toHaveBeenCalledOnce();
-		await vi.waitFor(() => expect(screen.getByRole('img')).toBeTruthy());
+		await elapseUntil(() => expect(screen.getByRole('img')).toBeTruthy());
 	});
 
 	it('leaves "Lädt …" in its place until it is there, and over the page nothing', async () => {
@@ -40,7 +41,7 @@ describe('a part loaded when it is wanted', () => {
 		expect(screen.queryByRole('status')).toBeNull();
 		await rerender({ load: () => promise, wanted: true, onfail: undefined });
 		resolve(await part());
-		await vi.waitFor(() => expect(screen.getByRole('img')).toBeTruthy());
+		await elapseUntil(() => expect(screen.getByRole('img')).toBeTruthy());
 		expect(screen.queryByRole('status')).toBeNull();
 	});
 
@@ -56,9 +57,9 @@ describe('a part loaded when it is wanted', () => {
 	it('says in its place that its file did not arrive, and loads it again when asked', async () => {
 		const load = gone();
 		render(OnDemand, { load, wanted: true });
-		await vi.waitFor(() => expect(screen.getByText(m.error_network())).toBeTruthy());
+		await elapseUntil(() => expect(screen.getByText(m.error_network())).toBeTruthy());
 		await fireEvent.click(screen.getByRole('button', { name: m.retry() }));
-		await vi.waitFor(() => expect(screen.getByRole('img')).toBeTruthy());
+		await elapseUntil(() => expect(screen.getByRole('img')).toBeTruthy());
 		expect(screen.queryByRole('alert')).toBeNull();
 		expect(load).toHaveBeenCalledTimes(2);
 	});
@@ -67,7 +68,7 @@ describe('a part loaded when it is wanted', () => {
 		forgetRetries();
 		const load = gone().mockRejectedValueOnce(new TypeError('Failed to fetch the module'));
 		render(OnDemand, { load, wanted: true });
-		await vi.waitFor(() => expect(screen.getByText(m.error_retrying())).toBeTruthy());
+		await elapseUntil(() => expect(screen.getByText(m.error_retrying())).toBeTruthy());
 		await vi.advanceTimersByTimeAsync(10 * RETRY_FIRST_MS);
 		expect(load).toHaveBeenCalledTimes(3);
 		expect(screen.getByRole('img')).toBeTruthy();
@@ -78,12 +79,12 @@ describe('a part loaded when it is wanted', () => {
 		const load = gone();
 		const onfail = vi.fn();
 		const { rerender } = render(OnDemand, { load, wanted: true, onfail });
-		await vi.waitFor(() => expect(failed).toHaveBeenCalledWith(m.error_network()));
+		await elapseUntil(() => expect(failed).toHaveBeenCalledWith(m.error_network()));
 		expect(onfail).toHaveBeenCalledOnce();
 		expect(screen.queryByRole('alert')).toBeNull();
 		await rerender({ load, wanted: false, onfail });
 		await rerender({ load, wanted: true, onfail });
-		await vi.waitFor(() => expect(screen.getByRole('img')).toBeTruthy());
+		await elapseUntil(() => expect(screen.getByRole('img')).toBeTruthy());
 		expect(load).toHaveBeenCalledTimes(2);
 	});
 
@@ -91,13 +92,13 @@ describe('a part loaded when it is wanted', () => {
 		vi.spyOn(updated, 'check').mockResolvedValue(true);
 		const failed = vi.spyOn(toast, 'error').mockImplementation(() => '');
 		const inPlace = render(OnDemand, { load: gone(), wanted: true });
-		await vi.waitFor(() => expect(screen.getByText(m.part_gone())).toBeTruthy());
+		await elapseUntil(() => expect(screen.getByText(m.part_gone())).toBeTruthy());
 		expect(screen.getByRole('button', { name: m.app_update_reload() })).toBeTruthy();
 		expect(screen.queryByRole('button', { name: m.retry() })).toBeNull();
 		inPlace.unmount();
 
 		render(OnDemand, { load: gone(), wanted: true, onfail: vi.fn() });
-		await vi.waitFor(() =>
+		await elapseUntil(() =>
 			expect(failed).toHaveBeenCalledWith(m.part_gone(), {
 				action: expect.objectContaining({ label: m.app_update_reload() })
 			})
@@ -113,7 +114,7 @@ describe('a part loaded when it is wanted', () => {
 		expect(failed).not.toHaveBeenCalled();
 		expect(screen.queryByRole('alert')).toBeNull();
 		await rerender({ load, wanted: true });
-		await vi.waitFor(() => expect(screen.getByRole('img')).toBeTruthy());
+		await elapseUntil(() => expect(screen.getByRole('img')).toBeTruthy());
 	});
 
 	it('is loaded only when wanted where it is not to be loaded ahead', async () => {

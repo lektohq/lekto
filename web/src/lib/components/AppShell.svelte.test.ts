@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/svelte';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { createRawSnippet, flushSync, tick } from 'svelte';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -111,11 +111,11 @@ async function signOutWhile(reading: boolean): Promise<number> {
 	render(AppShell, { children });
 
 	await signOut();
-	await vi.waitFor(() => expect(logout).toHaveBeenCalled());
+	await waitFor(() => expect(logout).toHaveBeenCalled());
 	// The page asks again while the session holds, and the answers come.
 	await settled();
 	loggedOut();
-	await vi.waitFor(() => expect(gone).toBe(true));
+	await waitFor(() => expect(gone).toBe(true));
 	await settled();
 	leave();
 	return askedSignedOut;
@@ -150,7 +150,7 @@ it('forgets the remembered filters on signing out: nothing of them stays on the 
 
 	await signOut();
 
-	await vi.waitFor(() => expect(logout).toHaveBeenCalled());
+	await waitFor(() => expect(logout).toHaveBeenCalled());
 	expect(rememberedFilters(id)).toBeNull();
 	expect(localStorage.getItem('lekto.documents.filters')).toBeNull();
 });
@@ -166,7 +166,7 @@ it('gives the device up before the session ends: no more notifications of this p
 	await signOut();
 
 	// The device first, then the session.
-	await vi.waitFor(() => expect(order).toEqual(['device', 'session']));
+	await waitFor(() => expect(order).toEqual(['device', 'session']));
 });
 
 it('leaves none of the files shared with the app on the device', async () => {
@@ -179,13 +179,13 @@ it('leaves none of the files shared with the app on the device', async () => {
 
 	// Not signed out: they stay for who is still signed in.
 	await signOut();
-	await vi.waitFor(() => expect(logout).toHaveBeenCalledTimes(1));
+	await waitFor(() => expect(logout).toHaveBeenCalledTimes(1));
 	await settled();
 	expect(await device.keys()).toEqual([SHARED_CACHE]);
 
 	logout.mockResolvedValue();
 	await signOut();
-	await vi.waitFor(() => expect(goto).toHaveBeenCalled());
+	await waitFor(() => expect(goto).toHaveBeenCalled());
 	expect(await device.keys()).toEqual([]);
 });
 
@@ -207,7 +207,7 @@ it('asks before it signs out over what is unsaved: the session holds where one s
 
 	await signOut();
 	await answer(m.unsaved_discard());
-	await vi.waitFor(() => expect(goto).toHaveBeenCalled());
+	await waitFor(() => expect(goto).toHaveBeenCalled());
 	expect(logout).toHaveBeenCalledTimes(1);
 });
 
@@ -257,7 +257,7 @@ it('says "Offline" while there is no connection', async () => {
 	expect((await screen.findByText(m.offline())).getAttribute('role')).toBe('status');
 	connected.mockReturnValue(true);
 	window.dispatchEvent(new Event('online'));
-	await vi.waitFor(() => expect(screen.queryByText(m.offline())).toBeNull());
+	await waitFor(() => expect(screen.queryByText(m.offline())).toBeNull());
 });
 
 it('marks the inbox as the current area for a document opened from there', () => {

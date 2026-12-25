@@ -15,7 +15,7 @@ import { calls, fakeApi, held } from '#lib/testing/api.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { reasonOf } from '#lib/testing/reasons.ts';
 import { choose } from '#lib/testing/select.ts';
-import { elapse, fakeTime, fixedDate } from '#lib/testing/time.ts';
+import { elapse, elapseUntil, fakeTime, fixedDate } from '#lib/testing/time.ts';
 import { formatMoment } from '#lib/i18n.ts';
 import Page from './+page.svelte';
 import { webhookOf, deliveryOf } from '#lib/testing/system.ts';
@@ -196,7 +196,7 @@ describe('the page of a webhook', () => {
 		await userEvent.click(
 			screen.getByRole('button', { name: new RegExp(`^${m.delivery_view_problems()}`) })
 		);
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(calls(api)).toContain(
 				'GET /api/v1/webhooks/hook/deliveries?outcome=retrying&outcome=gave_up&outcome=dropped&offset=0&limit=25'
 			)
@@ -206,7 +206,7 @@ describe('the page of a webhook', () => {
 			screen.getByRole('combobox', { name: m.delivery_event() }),
 			'webhook.test'
 		);
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(calls(api)).toContain(
 				'GET /api/v1/webhooks/hook/deliveries/summary?event_type=webhook.test'
 			)
@@ -294,7 +294,7 @@ describe('the page of a webhook', () => {
 		);
 		const line = m.webhook_old_secret_until({ time: formatMoment(until) });
 		const { unmount } = render(Page);
-		await vi.waitFor(() => expect(screen.getByText(line)).toBeTruthy());
+		await elapseUntil(() => expect(screen.getByText(line)).toBeTruthy());
 		await elapse(4 * 60_000);
 		expect(screen.getByText(line)).toBeTruthy();
 		await elapse(60_000);
@@ -302,7 +302,7 @@ describe('the page of a webhook', () => {
 		unmount();
 		// The API names the moment also after it.
 		render(Page);
-		await vi.waitFor(() => expect(screen.getByText(webhook.url)).toBeTruthy());
+		await elapseUntil(() => expect(screen.getByText(webhook.url)).toBeTruthy());
 		expect(screen.queryByText(line)).toBeNull();
 	});
 

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/svelte';
+import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { calls, fakeApi, problem } from '#lib/testing/api.ts';
@@ -101,8 +101,8 @@ describe('OriginCard', () => {
 	it('shows nothing for a document no channel brought', async () => {
 		answer = { mail: null, folder: null };
 		render(OriginCard, { props: { documentId: 'd2' } });
-		await vi.waitFor(() => expect(api).toHaveBeenCalled());
-		await vi.waitFor(() => expect(screen.queryByText(m.origin_title())).toBeNull());
+		await waitFor(() => expect(api).toHaveBeenCalled());
+		await waitFor(() => expect(screen.queryByText(m.origin_title())).toBeNull());
 	});
 
 	it('keeps a load error on the card, with a way to try again', async () => {

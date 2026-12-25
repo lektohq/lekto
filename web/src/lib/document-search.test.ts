@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeApi, problem, sentTo, calls } from '#lib/testing/api.ts';
 import { listedOf, searchPageOf } from '#lib/testing/documents.ts';
+import { elapseUntil } from '#lib/testing/time.ts';
 import { TYPING_PAUSE_MS } from './coalesce.ts';
 import { searchTyped } from './document-search.ts';
 
@@ -32,7 +33,7 @@ describe('the documents a picker finds for what was typed', () => {
 		searchTyped(' Strom ', to);
 		expect(fetchMock).not.toHaveBeenCalled();
 		await vi.advanceTimersByTimeAsync(TYPING_PAUSE_MS);
-		await vi.waitFor(() => expect(shown).toEqual([[doc('c', 'Stromrechnung April')]]));
+		await elapseUntil(() => expect(shown).toEqual([[doc('c', 'Stromrechnung April')]]));
 		expect(await sentTo(fetchMock, 'POST /api/v1/documents/search')).toEqual({ q: 'Strom' });
 		expect(calls(fetchMock)[0]).toContain('semantic_ratio=0');
 	});
@@ -47,7 +48,7 @@ describe('the documents a picker finds for what was typed', () => {
 		const { shown, to } = picker();
 		searchTyped('miet', to);
 		await vi.advanceTimersByTimeAsync(TYPING_PAUSE_MS);
-		await vi.waitFor(() => expect(shown).toEqual([[doc('b', 'Mietvertrag')]]));
+		await elapseUntil(() => expect(shown).toEqual([[doc('b', 'Mietvertrag')]]));
 	});
 
 	it('finds nothing where neither the search answers nor the newest ones are read', async () => {
@@ -55,7 +56,7 @@ describe('the documents a picker finds for what was typed', () => {
 		const { shown, to } = picker();
 		searchTyped('miet', { ...to, recent: () => null });
 		await vi.advanceTimersByTimeAsync(TYPING_PAUSE_MS);
-		await vi.waitFor(() => expect(shown).toEqual([null]));
+		await elapseUntil(() => expect(shown).toEqual([null]));
 	});
 
 	it('keeps what was found until the answer, and shows nothing found without a text', async () => {
@@ -68,7 +69,7 @@ describe('the documents a picker finds for what was typed', () => {
 		searchTyped('st', to);
 		expect(shown).toEqual([]);
 		await vi.advanceTimersByTimeAsync(TYPING_PAUSE_MS);
-		await vi.waitFor(() => expect(shown).toEqual([[]]));
+		await elapseUntil(() => expect(shown).toEqual([[]]));
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 		expect(searchTyped('  ', to)).toBeUndefined();
 		expect(shown).toEqual([[], null]);

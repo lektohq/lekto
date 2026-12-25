@@ -1,11 +1,11 @@
-import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { m } from '#lib/paraglide/messages.js';
 import { left } from '#lib/testing/layers.ts';
 import { arrive, leave } from '#lib/testing/leaving.ts';
-import { elapse, fakeTime } from '#lib/testing/time.ts';
+import { elapse, elapseUntil, fakeTime } from '#lib/testing/time.ts';
 import SecretDialog from './SecretDialog.svelte';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
@@ -41,7 +41,7 @@ describe('SecretDialog', () => {
 		fakeTime();
 		const onclose = vi.fn();
 		render(SecretDialog, { secret: 'once', title: 'Token', description: '', onclose });
-		const dialog = await vi.waitFor(() => screen.getByRole('dialog', { name: 'Token' }));
+		const dialog = await elapseUntil(() => screen.getByRole('dialog', { name: 'Token' }));
 		const beside = document.querySelector('[data-slot="dialog-overlay"]')!;
 		await fireEvent.pointerDown(beside, {
 			button: 0,
@@ -70,7 +70,7 @@ describe('SecretDialog', () => {
 
 		await user.click(screen.getByRole('button', { name: m.secret_copy() }));
 		await user.keyboard('{Escape}');
-		await vi.waitFor(() => expect(onclose).toHaveBeenCalledOnce());
+		await waitFor(() => expect(onclose).toHaveBeenCalledOnce());
 		expect(screen.queryByRole('alertdialog')).toBeNull();
 	});
 
@@ -84,7 +84,7 @@ describe('SecretDialog', () => {
 			await screen.findByRole('button', { name: m.apple_shortcut_copy({ what: field.label }) })
 		);
 		await user.keyboard('{Escape}');
-		await vi.waitFor(() => expect(onclose).toHaveBeenCalledOnce());
+		await waitFor(() => expect(onclose).toHaveBeenCalledOnce());
 		expect(screen.queryByRole('alertdialog')).toBeNull();
 	});
 
@@ -140,7 +140,7 @@ describe('SecretDialog', () => {
 			arrive();
 		});
 		await fireEvent.click(stored);
-		await vi.waitFor(() => expect(onclose).toHaveBeenCalledOnce());
+		await waitFor(() => expect(onclose).toHaveBeenCalledOnce());
 		expect(ondone).not.toHaveBeenCalled();
 	});
 });

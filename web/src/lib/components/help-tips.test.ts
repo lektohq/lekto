@@ -4,7 +4,7 @@ import { createRawSnippet } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import IconButton from '#lib/components/IconButton.svelte';
 import InfoTip from '#lib/components/InfoTip.svelte';
-import { elapse, fakeTime, settled } from '#lib/testing/time.ts';
+import { elapse, elapseUntil, fakeTime, settled } from '#lib/testing/time.ts';
 
 const icon = createRawSnippet(() => ({ render: () => '<svg aria-hidden="true"></svg>' }));
 const text = createRawSnippet(() => ({ render: () => '<p>Was die Herkunft heißt</p>' }));
@@ -60,7 +60,7 @@ describe('the boxes of help (web/DESIGN.md, "Help and tooltips")', () => {
 		expect(boxes()).toEqual([]);
 		await user.pointer({ target: document.body, coords: { x: 200, y: 200 } });
 		await user.pointer({ target: button, coords: { x: 12, y: 12 } });
-		await vi.waitFor(() => expect(boxes()).toEqual(['Bearbeiten']));
+		await elapseUntil(() => expect(boxes()).toEqual(['Bearbeiten']));
 	});
 
 	it('comes with the pointer or a focus by Tab, not with its button: a list has hundreds', async () => {
@@ -98,6 +98,6 @@ describe('the boxes of help (web/DESIGN.md, "Help and tooltips")', () => {
 		button.blur();
 		await user.tab();
 		expect(document.activeElement).toBe(button);
-		await vi.waitFor(() => expect(boxes()).toEqual(['Bearbeiten']));
+		await elapseUntil(() => expect(boxes()).toEqual(['Bearbeiten']));
 	});
 });

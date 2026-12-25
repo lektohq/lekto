@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatDate, formatNumber } from '#lib/i18n.ts';
@@ -111,7 +111,7 @@ describe('MailboxDialog', () => {
 		await user.type(screen.getByLabelText(m.mail_password()), 'secret');
 		expect(create.disabled).toBe(false);
 		await user.click(create);
-		await vi.waitFor(() => expect(onsaved).toHaveBeenCalled());
+		await waitFor(() => expect(onsaved).toHaveBeenCalled());
 		expect(sent.find((call) => call.path === '/api/v1/mailboxes')).toEqual({
 			method: 'POST',
 			path: '/api/v1/mailboxes',
@@ -142,7 +142,7 @@ describe('MailboxDialog', () => {
 		await user.type(screen.getByLabelText(m.mail_password()), 'secret');
 		await choose(user, screen.getByLabelText(m.mail_start()), 'since_date');
 		await user.click(screen.getByRole('button', { name: m.create() }));
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(sent.find((call) => call.path === '/api/v1/mailboxes')?.body).toMatchObject({
 				start: 'since_date',
 				since: '2026-12-15'
@@ -172,7 +172,7 @@ describe('MailboxDialog', () => {
 		await user.clear(screen.getByLabelText(m.field_name()));
 		await user.type(screen.getByLabelText(m.field_name()), 'Zuhause');
 		await user.click(screen.getByRole('button', { name: m.save() }));
-		await vi.waitFor(() => expect(onsaved).toHaveBeenCalled());
+		await waitFor(() => expect(onsaved).toHaveBeenCalled());
 		const patch = sent.find((call) => call.method === 'PATCH');
 		expect(patch?.path).toBe('/api/v1/mailboxes/m1');
 		expect(patch?.body).toEqual({
@@ -230,7 +230,7 @@ describe('MailboxDialog', () => {
 		expect(screen.queryByLabelText(m.mail_start_day())).toBeNull();
 		await choose(user, field(m.mail_body_type()), 'Brief');
 		await user.click(screen.getByRole('button', { name: m.save() }));
-		await vi.waitFor(() => expect(onsaved).toHaveBeenCalled());
+		await waitFor(() => expect(onsaved).toHaveBeenCalled());
 		expect(saved()).toEqual({
 			name: 'Zuhause',
 			host: 'mail.example.test',
@@ -254,7 +254,7 @@ describe('MailboxDialog', () => {
 		await choose(user, field(m.mail_start()), 'unread');
 		await choose(user, field(m.mail_start()), 'since_date');
 		await user.click(screen.getByRole('button', { name: m.save() }));
-		await vi.waitFor(() => expect(onsaved).toHaveBeenCalled());
+		await waitFor(() => expect(onsaved).toHaveBeenCalled());
 		expect(saved()).toMatchObject({ since: '2026-01-05' });
 	});
 

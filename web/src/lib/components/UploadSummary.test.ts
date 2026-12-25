@@ -8,7 +8,7 @@ import { fakeApi, held, inTurn, noAnswer, problem } from '#lib/testing/api.ts';
 import { acceptedOf } from '#lib/testing/documents.ts';
 import { uploads } from '#lib/upload.svelte.ts';
 import UploadSummary from './UploadSummary.svelte';
-import { elapse, fakeTime } from '#lib/testing/time.ts';
+import { elapse, elapseUntil, fakeTime } from '#lib/testing/time.ts';
 
 const pdf = (name: string) => ({
 	file: new File(['%PDF-1.7'], name, { type: 'application/pdf' }),
@@ -46,7 +46,7 @@ describe('UploadSummary', () => {
 				{ name: 'Scans/.DS_Store', reason: 'hidden' }
 			]
 		});
-		const summary = await vi.waitFor(() =>
+		const summary = await elapseUntil(() =>
 			screen.getByRole('region', { name: m.upload_summary_label() })
 		);
 		const line = [
@@ -55,7 +55,7 @@ describe('UploadSummary', () => {
 			m.upload_summary_skipped({ count: 2 })
 		].join(', ');
 		// Shown, and said once all files are through.
-		await vi.waitFor(() => expect(within(summary).getAllByText(line)).toHaveLength(2));
+		await elapseUntil(() => expect(within(summary).getAllByText(line)).toHaveLength(2));
 		expect(summary.querySelector('[aria-live="polite"]')?.textContent).toBe(line);
 		const twin = within(summary).getByText('twin.pdf').closest('li')!;
 		expect(within(twin).getByText(m.upload_duplicate())).toBeTruthy();

@@ -99,12 +99,12 @@ describe('KeepingCard', () => {
 		).toBeTruthy();
 		expect(screen.getByText(m.resubmission_no_rule_short(), { exact: false })).toBeTruthy();
 		await userEvent.click(screen.getByRole('button', { name: m.keeping_remove() }));
-		await vi.waitFor(() => expect(onchanged).toHaveBeenCalled());
+		await waitFor(() => expect(onchanged).toHaveBeenCalled());
 		expect(
 			sent.some((call) => call.method === 'DELETE' && call.path.endsWith('/resubmission'))
 		).toBe(true);
 		// The button went with what it removed: the focus stands on the card.
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(globalThis.document.activeElement).toBe(
 				screen.getByRole('region', { name: m.keeping_title() })
 			)
@@ -284,10 +284,10 @@ describe('KeepingCard', () => {
 		await userEvent.click(screen.getByRole('button', { name: m.keeping_change_retention() }));
 		await userEvent.click(screen.getByRole('button', { name: m.retention_for_good_label() }));
 		await userEvent.click(screen.getByRole('button', { name: m.keeping_apply() }));
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(sent.find((call) => call.method === 'PUT')?.body).toEqual({ never: true })
 		);
-		await vi.waitFor(() => expect(onchanged).toHaveBeenCalled());
+		await waitFor(() => expect(onchanged).toHaveBeenCalled());
 		expect(screen.queryByRole('button', { name: m.retention_reset() })).toBeNull();
 	});
 
@@ -336,12 +336,12 @@ describe('KeepingCard', () => {
 		});
 		render(KeepingCard, { document, lookup, editable: true, onchanged });
 		await userEvent.click(await screen.findByRole('button', { name: m.retention_reset() }));
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(
 				sent.some((call) => call.method === 'DELETE' && call.path.endsWith('/retention'))
 			).toBe(true)
 		);
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(globalThis.document.activeElement).toBe(
 				screen.getByRole('region', { name: m.keeping_title() })
 			)
@@ -383,7 +383,7 @@ describe('KeepingCard', () => {
 		});
 		const given = { document, lookup, editable: false, onchanged: vi.fn() };
 		const { rerender } = render(KeepingCard, given);
-		await vi.waitFor(() => expect(late.asked).toBe(1));
+		await waitFor(() => expect(late.asked).toBe(1));
 		await rerender({ ...given, document: { ...document } });
 		expect(await screen.findByText(m.retention_sources())).toBeTruthy();
 		late.answer({ ...retention, retention: { ...retention.retention, until: '2030-12-31' } });
@@ -398,7 +398,7 @@ describe('KeepingCard', () => {
 		});
 		const given = { document, lookup, editable: false, onchanged: vi.fn() };
 		const { rerender } = render(KeepingCard, given);
-		await vi.waitFor(() => expect(late.asked).toBe(1));
+		await waitFor(() => expect(late.asked).toBe(1));
 		await rerender({ ...given, document: { ...document } });
 		expect(await screen.findByText(m.retention_sources())).toBeTruthy();
 		late.answer(problem(500));

@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -8,7 +8,7 @@ import { m } from '#lib/paraglide/messages.js';
 import DocumentText from './DocumentText.svelte';
 import { streamEvents } from '#lib/testing/events.ts';
 import { isOff } from '#lib/testing/greyed.ts';
-import { elapse, fakeTime, settled } from '#lib/testing/time.ts';
+import { elapse, elapseUntil, fakeTime, settled } from '#lib/testing/time.ts';
 
 let answer: object = {};
 let fetchMock = fakeApi();
@@ -37,7 +37,7 @@ function answers(answer: (offset: number) => object) {
 
 /** Page `number` of the text, once it is drawn. */
 function pageOf(number: number): Promise<HTMLElement> {
-	return vi.waitFor(() => {
+	return elapseUntil(() => {
 		const found = document.querySelector<HTMLElement>(`[data-page="${number}"]`);
 		expect(found).not.toBeNull();
 		return found!;
@@ -97,7 +97,7 @@ describe('DocumentText', () => {
 		const send = streamEvents();
 		render(DocumentText, { documentId: 'doc-1' });
 		send('document.node_completed', { document_id: 'doc-1', node: 'parse', run: 1, outcome: 'ok' });
-		await vi.waitFor(() => expect(slow.asked).toBe(2));
+		await waitFor(() => expect(slow.asked).toBe(2));
 		const whole = (text: string) => ({
 			text,
 			offset: 0,
@@ -155,7 +155,7 @@ describe('DocumentText', () => {
 			answers(pieces);
 			render(DocumentText, { documentId: 'doc-1' });
 			await copy(user);
-			await vi.waitFor(async () => {
+			await waitFor(async () => {
 				const copied = await navigator.clipboard.readText();
 				expect([copied.length, copied.slice(-END.length)]).toEqual([MOST + END.length, END]);
 			});
@@ -170,7 +170,7 @@ describe('DocumentText', () => {
 			);
 			render(DocumentText, { documentId: 'doc-1' });
 			await copy(user);
-			await vi.waitFor(() => expect(failure).toHaveBeenCalledExactlyOnceWith('is being processed'));
+			await waitFor(() => expect(failure).toHaveBeenCalledExactlyOnceWith('is being processed'));
 			expect(write).not.toHaveBeenCalled();
 		});
 	});
@@ -220,7 +220,7 @@ describe('DocumentText', () => {
 		render(DocumentText, { documentId: 'doc-1', onpage });
 		await pageOf(3);
 		window.dispatchEvent(new Event('scroll'));
-		await vi.waitFor(() => expect(onpage).toHaveBeenLastCalledWith(2, 3));
+		await waitFor(() => expect(onpage).toHaveBeenLastCalledWith(2, 3));
 	});
 
 	it('follows the scrolling once a frame, and not while it is hidden', async () => {

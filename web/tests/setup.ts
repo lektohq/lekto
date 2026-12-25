@@ -6,9 +6,10 @@ import { keepFocus } from '#lib/focus-keeper.ts';
 import { serverDay } from '#lib/server-day.svelte.ts';
 import { runningTest, takeSlips, type Slip } from '#lib/testing/api.ts';
 import { CATALOG } from '#lib/testing/fact-kinds.ts';
+import { PATIENCE_MS } from '#lib/testing/time.ts';
 
 // How long `waitFor` and `find*` wait for what a test expects, the same for every test.
-configure({ asyncUtilTimeout: 10_000 });
+configure({ asyncUtilTimeout: PATIENCE_MS });
 
 // The kinds of facts, which the app loads with the user, are there from the start.
 factKinds.set(CATALOG);

@@ -190,7 +190,7 @@ describe('the master data page by the rights of the user', () => {
 		expect(asked()).toEqual([]);
 		cleanup();
 		open('contacts', ['manage:tags_create']);
-		await vi.waitFor(() => expect(asked()).not.toEqual([]));
+		await waitFor(() => expect(asked()).not.toEqual([]));
 	});
 
 	it('leaves an unnamed tab, and the identifiers of a user, to the first tab', () => {

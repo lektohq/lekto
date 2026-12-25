@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { formatPercent } from '#lib/i18n.ts';
@@ -127,7 +127,7 @@ describe('PageViewer', () => {
 			],
 			loading: false
 		});
-		await vi.waitFor(() => expect(scroll).toHaveBeenCalledOnce());
+		await waitFor(() => expect(scroll).toHaveBeenCalledOnce());
 		// Revealed once: a later fit does not scroll there again.
 		await rerender({ sizes: [{ width: 600, height: 800 }] });
 		expect(scroll).toHaveBeenCalledOnce();

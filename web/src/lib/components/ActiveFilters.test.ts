@@ -189,7 +189,7 @@ describe('ActiveFilters', () => {
 		const filters = { ...NO_FILTERS, conditions: 'r0' };
 		render(ActiveFilters, { filters, lookup: withFields, onchange });
 		await userEvent.click(screen.getByRole('button', { name: /Betrag/ }));
-		await vi.waitFor(() => expect(told).toHaveBeenCalled());
+		await waitFor(() => expect(told).toHaveBeenCalled());
 		expect(told.mock.calls[0]?.[0]).toContain('boom');
 		expect(onchange).not.toHaveBeenCalled();
 		expect(screen.getByRole('button', { name: /Betrag/ })).toBeTruthy();

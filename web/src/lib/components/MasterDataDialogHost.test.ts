@@ -36,7 +36,7 @@ import { presetPreviewOf, presetThingOf } from '#lib/testing/presets.ts';
 import { ruleOf } from '#lib/testing/rules.ts';
 import { optionsOf } from '#lib/testing/select.ts';
 import { previewRoutes } from '#lib/testing/templates.ts';
-import { elapse, fakeTime, settled } from '#lib/testing/time.ts';
+import { elapse, elapseUntil, fakeTime, settled } from '#lib/testing/time.ts';
 import { usageLabel } from '#lib/components/UsageCount.svelte';
 import { newPeriod } from '#lib/resubmission.ts';
 import { describeDate } from '#lib/rules/describe.ts';
@@ -788,16 +788,16 @@ describe('retention', () => {
 		const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 		render(WithDialogs);
 		masterDataDialogs.open('document-types', PAYSLIP);
-		await vi.waitFor(() => expect(screen.getByDisplayValue('Lohnabrechnung')).toBeTruthy());
+		await elapseUntil(() => expect(screen.getByDisplayValue('Lohnabrechnung')).toBeTruthy());
 		await forPeriod(user);
 		await elapse(300);
-		await vi.waitFor(() =>
+		await elapseUntil(() =>
 			expect(screen.getByText(m.retention_outlook({ documents: usageLabel(120) }))).toBeTruthy()
 		);
 		expect(outlook).toHaveBeenCalledTimes(1);
 		expect(screen.getByRole('button', { name: m.save() }).hasAttribute('disabled')).toBe(false);
 		await user.clear(screen.getByLabelText(m.rule_date_count()));
-		await vi.waitFor(() =>
+		await elapseUntil(() =>
 			expect(screen.getByRole('button', { name: m.save() }).hasAttribute('disabled')).toBe(true)
 		);
 		// Past the moment the outlook waits for a change to settle.
@@ -949,7 +949,7 @@ describe('a contact’s logo', () => {
 		await screen.findByDisplayValue(CONTACT.name);
 		const input = document.querySelector('input[type="file"]') as HTMLInputElement;
 		await userEvent.upload(input, new File(['x'], 'logo.png', { type: 'image/png' }));
-		await vi.waitFor(() => expect(told).toHaveBeenCalled());
+		await waitFor(() => expect(told).toHaveBeenCalled());
 		expect(told.mock.calls[0]?.[0]).toContain('boom');
 	});
 
@@ -1245,7 +1245,7 @@ describe('the editor', () => {
 		await user.click(remove);
 		confirm = await screen.findByRole('alertdialog');
 		await user.click(within(confirm).getByRole('button', { name: m.delete_title() }));
-		await vi.waitFor(() => expect(masterDataDialogs.request).toBeNull());
+		await waitFor(() => expect(masterDataDialogs.request).toBeNull());
 		expect(masterDataDialogs.changed).toBe(changed + 1);
 		expect(changes()).toEqual(['DELETE /api/v1/tags/t3', 'DELETE /api/v1/tags/t3']);
 	});
@@ -1272,7 +1272,7 @@ describe('the editor', () => {
 		await user.type(screen.getByLabelText(m.field_name()), 'Health care');
 		await user.click(screen.getByRole('button', { name: m.save() }));
 		expect(await sentTo(fetchMock, 'PATCH /api/v1/tags/t2')).toMatchObject({ name: 'Health care' });
-		await vi.waitFor(() => expect(masterDataDialogs.request).toBeNull());
+		await waitFor(() => expect(masterDataDialogs.request).toBeNull());
 	});
 });
 

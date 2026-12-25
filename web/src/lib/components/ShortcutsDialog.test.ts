@@ -1,5 +1,5 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
-import { render, screen, within } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
@@ -39,7 +39,7 @@ describe('the dialog "Tastenkürzel"', () => {
 		expect(screen.getAllByText(m.shortcuts_this_page())).toHaveLength(2);
 		// Its list takes the focus, not the link in its footer: the keys scroll it.
 		const dialog = screen.getByRole('dialog', { name: m.shortcuts_title() });
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(document.activeElement).toBe(
 				within(dialog).getByRole('region', { name: m.shortcuts_title() })
 			)

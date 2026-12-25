@@ -1,5 +1,5 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
-import { render, screen, within } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
@@ -76,9 +76,9 @@ describe('the page "System"', () => {
 		expect(loaded).not.toContain('classifier');
 
 		goTo('/ui/system?tab=automation');
-		await vi.waitFor(() => expect(loaded).toContain('automation'));
+		await waitFor(() => expect(loaded).toContain('automation'));
 		expect(loaded).not.toContain('classifier');
 		goTo('/ui/system?tab=classifier');
-		await vi.waitFor(() => expect(loaded).toContain('classifier'));
+		await waitFor(() => expect(loaded).toContain('classifier'));
 	});
 });

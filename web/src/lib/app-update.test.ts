@@ -1,6 +1,6 @@
 // The way to a new version: a toast offers it, "Reload" lets the waiting worker take over, and
 // what is unsaved asks before.
-import { render, screen, within } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'svelte-sonner';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -41,12 +41,12 @@ async function startBeside(waiting: string): Promise<void> {
 	});
 	vi.stubGlobal('location', { ...window.location, reload });
 	startAppUpdates();
-	await vi.waitFor(() => expect(heard.length).toBeGreaterThan(0));
+	await waitFor(() => expect(heard.length).toBeGreaterThan(0));
 }
 
 /** Taps "Reload" in the toast; whether the toast stays. */
 async function tapReload(): Promise<boolean> {
-	await vi.waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
+	await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
 	const { action } = vi.mocked(toast).mock.calls[0][1] as unknown as {
 		action: { onClick: (event: MouseEvent) => void };
 	};
@@ -65,7 +65,7 @@ it('lets the waiting version take over on "Reload", then loads the page anew', a
 	takeOver(); // reloaded in another tab: this one stays as it is
 	expect(reload).not.toHaveBeenCalled();
 	await tapReload();
-	await vi.waitFor(() => expect(heard).toEqual(['version', 'skip-waiting']));
+	await waitFor(() => expect(heard).toEqual(['version', 'skip-waiting']));
 	expect(reload).not.toHaveBeenCalled();
 	takeOver();
 	expect(reload).toHaveBeenCalledTimes(1);
@@ -73,7 +73,7 @@ it('lets the waiting version take over on "Reload", then loads the page anew', a
 
 it('says nothing where the page already runs the waiting version', async () => {
 	await startBeside(version);
-	await vi.waitFor(() => expect(heard).toEqual(['version', 'skip-waiting']));
+	await waitFor(() => expect(heard).toEqual(['version', 'skip-waiting']));
 	expect(toast).not.toHaveBeenCalled();
 });
 
@@ -85,12 +85,12 @@ it('asks before it over what is unsaved: nothing takes over where one stays', as
 
 	expect(await tapReload()).toBe(true); // the toast stays for later
 	await answer(m.cancel());
-	await vi.waitFor(() => expect(unsaved.owner).toBeNull());
+	await waitFor(() => expect(unsaved.owner).toBeNull());
 	expect(heard).toEqual(['version']);
 
 	await tapReload();
 	await answer(m.unsaved_discard());
-	await vi.waitFor(() => expect(heard).toEqual(['version', 'skip-waiting']));
+	await waitFor(() => expect(heard).toEqual(['version', 'skip-waiting']));
 	takeOver();
 	expect(reload).toHaveBeenCalledTimes(1);
 	expect(leave(null, { type: 'leave' })).toBe(false); // the browser asks no second time

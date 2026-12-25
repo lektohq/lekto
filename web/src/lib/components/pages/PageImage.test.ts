@@ -1,4 +1,4 @@
-import { render } from '@testing-library/svelte';
+import { render, waitFor } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import PageImage from './PageImage.svelte';
 import { settled } from '#lib/testing/time.ts';
@@ -10,7 +10,7 @@ describe('PageImage', () => {
 		vi.stubGlobal('createImageBitmap', draw);
 		const onsize = vi.fn();
 		const { container } = render(PageImage, { src: 'data:image/png;base64,AAAA', onsize });
-		await vi.waitFor(() => expect(draw).toHaveBeenCalled());
+		await waitFor(() => expect(draw).toHaveBeenCalled());
 		await settled(draw);
 		expect(onsize).not.toHaveBeenCalled();
 		expect(container.querySelector('canvas')?.getAttribute('width')).toBe('3');
@@ -25,10 +25,10 @@ describe('PageImage', () => {
 		vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
 		const onsize = vi.fn();
 		const view = render(PageImage, { src: 'data:image/png;base64,AAAA', onsize });
-		await vi.waitFor(() => expect(draw).toHaveBeenCalledTimes(1));
+		await waitFor(() => expect(draw).toHaveBeenCalledTimes(1));
 		draw.mockResolvedValue(after);
 		await view.rerender({ src: 'data:image/png;base64,BBBB' });
-		await vi.waitFor(() => expect(onsize).toHaveBeenCalledExactlyOnceWith(20, 20));
+		await waitFor(() => expect(onsize).toHaveBeenCalledExactlyOnceWith(20, 20));
 		slow.resolve(before);
 		await settled(draw);
 		expect(before.close).toHaveBeenCalledOnce();

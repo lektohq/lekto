@@ -122,12 +122,12 @@ describe('the selection bar of the documents', () => {
 		const { dialog, step } = await reprocessDialog(40);
 		const warning = m.bulk_reprocess_model({ calls: formatNumber(80) });
 		// From the text recognition on, the model is asked too.
-		await vi.waitFor(() => expect(dialog.textContent).toContain(warning));
-		await vi.waitFor(() => expect(step.textContent).toContain(NODE_LABELS.ocr()));
+		await waitFor(() => expect(dialog.textContent).toContain(warning));
+		await waitFor(() => expect(step.textContent).toContain(NODE_LABELS.ocr()));
 		await choose(userEvent.setup(), step, 'judge');
 		expect(dialog.textContent).not.toContain(warning);
 		await userEvent.click(within(dialog).getByRole('button', { name: m.reprocess_title() }));
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(sent).toEqual([
 				{ document_ids: ['d1'], action: { kind: 'reprocess', from_node: 'judge' } }
 			])
@@ -143,7 +143,7 @@ describe('the selection bar of the documents', () => {
 		renderBar(3);
 		const { dialog, step } = await reprocessDialog(3);
 		const warning = m.reprocess_vision_primary({ endpoint: vision.endpoint, model: 'vlm' });
-		await vi.waitFor(() => expect(dialog.textContent).toContain(warning));
+		await waitFor(() => expect(dialog.textContent).toContain(warning));
 		expect(dialog.textContent).not.toContain(m.bulk_reprocess_vision());
 		await choose(userEvent.setup(), step, 'judge');
 		expect(dialog.textContent).not.toContain(warning);
@@ -153,7 +153,7 @@ describe('the selection bar of the documents', () => {
 		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/pipeline': () => pipelineOf({ nodes: GRAPH }) }));
 		renderBar(3);
 		const { dialog, step } = await reprocessDialog(3);
-		await vi.waitFor(() => expect(step.textContent).toContain(NODE_LABELS.ocr()));
+		await waitFor(() => expect(step.textContent).toContain(NODE_LABELS.ocr()));
 		expect(dialog.textContent).not.toContain(m.bulk_reprocess_model({ calls: '6' }));
 	});
 
@@ -218,7 +218,7 @@ describe('the selection bar of the documents', () => {
 		});
 		expect(within(dialog).getByText(m.resubmit_many())).toBeTruthy();
 		await userEvent.click(within(dialog).getByRole('button', { name: m.document_resubmit() }));
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(sent).toEqual([
 				{
 					document_ids: ['d1'],
@@ -231,15 +231,13 @@ describe('the selection bar of the documents', () => {
 	it('hides the chosen documents', async () => {
 		const sent = serveBulk(2);
 		await takeFromMenu(more(), m.document_hide());
-		await vi.waitFor(() =>
-			expect(sent).toEqual([{ document_ids: ['d1'], action: { kind: 'hide' } }])
-		);
+		await waitFor(() => expect(sent).toEqual([{ document_ids: ['d1'], action: { kind: 'hide' } }]));
 	});
 
 	it('shows the chosen documents again', async () => {
 		const sent = serveBulk(2);
 		await takeFromMenu(more(), m.document_unhide());
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(sent).toEqual([{ document_ids: ['d1'], action: { kind: 'unhide' } }])
 		);
 	});
@@ -267,7 +265,7 @@ describe('the selection bar of the documents', () => {
 				{ name: label() }
 			)
 		);
-		await vi.waitFor(() => expect(sent).toEqual([{ document_ids: ['d1'], action: { kind } }]));
+		await waitFor(() => expect(sent).toEqual([{ document_ids: ['d1'], action: { kind } }]));
 	});
 
 	/** An action the API took, not begun yet. */
@@ -279,7 +277,7 @@ describe('the selection bar of the documents', () => {
 		renderBar(2);
 		more().focus();
 		await takeFromMenu(more(), m.document_hide());
-		await vi.waitFor(() => expect(started.asked).toBe(1));
+		await waitFor(() => expect(started.asked).toBe(1));
 		// Held, not disabled: the focus comes back to the button of the menu.
 		const names = [m.field_tags(), m.field_contact(), m.bulk_type(), m.bulk_more()];
 		const actions = names.map((name) => screen.getByRole('button', { name }) as HTMLButtonElement);
@@ -308,7 +306,7 @@ describe('the selection bar of the documents', () => {
 		await userEvent.click(screen.getByRole('button', { name: m.field_contact() }));
 		const dialog = await screen.findByRole('dialog', { name: m.bulk_contact_title() });
 		await userEvent.click(within(dialog).getByRole('button', { name: m.bulk_set() }));
-		await vi.waitFor(() => expect(started.asked).toBe(1));
+		await waitFor(() => expect(started.asked).toBe(1));
 		expect(within(dialog).getByRole('button', { name: m.bulk_set() })).toBeTruthy();
 		started.answer(taken);
 		await left(dialog);
@@ -438,7 +436,7 @@ describe('the selection bar of the documents', () => {
 			const dialog = await screen.findByRole('dialog', { name: title() });
 			await fill(dialog);
 			await userEvent.click(within(dialog).getByRole('button', { name: submit() }));
-			await vi.waitFor(() => expect(sent).toEqual([{ document_ids: ['d1'], action }]));
+			await waitFor(() => expect(sent).toEqual([{ document_ids: ['d1'], action }]));
 		}
 	);
 
@@ -476,7 +474,7 @@ describe('the selection bar of the documents', () => {
 		await left(dialog);
 		dialog = await contact();
 		await userEvent.click(submitIn(dialog, m.bulk_set()));
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(sent).toEqual([
 				{ document_ids: ['d1'], action: { kind: 'set_contact', contact_id: null } }
 			])
@@ -499,7 +497,7 @@ describe('the selection bar of the documents', () => {
 		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/pipeline': () => pipelineOf({ nodes: GRAPH }) }));
 		renderBar(count);
 		const { dialog, step } = await reprocessDialog(count);
-		await vi.waitFor(() => expect(step.textContent).toContain(NODE_LABELS.ocr()));
+		await waitFor(() => expect(step.textContent).toContain(NODE_LABELS.ocr()));
 		const warning = m.bulk_reprocess_model({ calls: formatNumber(count * MODEL_CALLS) });
 		expect(dialog.textContent?.includes(warning)).toBe(warned);
 	});
@@ -509,7 +507,7 @@ describe('the selection bar of the documents', () => {
 		await userEvent.click(screen.getByRole('button', { name: m.field_contact() }));
 		const dialog = await screen.findByRole('dialog', { name: m.bulk_contact_title() });
 		await userEvent.click(within(dialog).getByRole('button', { name: m.bulk_set() }));
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(sent).toEqual([
 				{ document_ids: ['d1'], action: { kind: 'set_contact', contact_id: null } }
 			])

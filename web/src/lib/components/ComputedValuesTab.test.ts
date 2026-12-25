@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/svelte';
+import { render, screen, waitFor } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { fakeApi, held, problem } from '#lib/testing/api.ts';
 import { fieldOf } from '#lib/testing/master-data.ts';
@@ -30,7 +30,7 @@ describe('the values a template field computed', () => {
 			})
 		);
 		const { rerender } = render(ComputedValuesTab, tab());
-		await vi.waitFor(() => expect(before.asked).toBe(1));
+		await waitFor(() => expect(before.asked).toBe(1));
 		await rerender(tab(fieldOf({ id: 'f2', name: 'Net' })));
 		before.answer(refused());
 		await settled();

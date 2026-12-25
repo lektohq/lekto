@@ -191,7 +191,7 @@ describe('DocumentFiles', () => {
 		await userEvent.clear(field);
 		await userEvent.type(field, '2026-06-30T09:15');
 		await userEvent.click(within(dialog).getByText(m.save()));
-		await vi.waitFor(() => expect(onchanged).toHaveBeenCalledOnce());
+		await waitFor(() => expect(onchanged).toHaveBeenCalledOnce());
 		expect(await sentTo(fetchMock, 'PATCH /api/v1/documents/doc-1')).toEqual({
 			created_at: new Date('2026-06-30T09:15').toISOString()
 		});
@@ -379,7 +379,7 @@ describe('DocumentFiles', () => {
 		});
 		expect(dialog.textContent).toContain(m.version_replace_text({ number: '1' }));
 		await user.click(within(dialog).getByRole('button', { name: m.version_replace() }));
-		await vi.waitFor(() => expect(onchanged).toHaveBeenCalledOnce());
+		await waitFor(() => expect(onchanged).toHaveBeenCalledOnce());
 		expect(posted[0]).toContain('multipart/form-data');
 	});
 

@@ -1,8 +1,9 @@
+import { waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { forgetRefs, refOf, refValue } from '#lib/fact-refs.svelte.ts';
 import { knowRef } from '#lib/testing/refs.ts';
 import { fakeApi, problem, held, noAnswer } from '#lib/testing/api.ts';
-import { settled } from '#lib/testing/time.ts';
+import { elapseUntil, settled } from '#lib/testing/time.ts';
 
 beforeEach(forgetRefs);
 
@@ -23,7 +24,7 @@ describe('the values behind references', () => {
 		await vi.advanceTimersByTimeAsync(6_000); // the first wait, at its longest
 		expect(refValue('iban', 'r1')).toBeUndefined(); // asked again: the first never arrived
 		vi.useRealTimers();
-		await vi.waitFor(() => expect(refValue('iban', 'r1')).toBe('DE89 3704 0044 0532 0130 00'));
+		await elapseUntil(() => expect(refValue('iban', 'r1')).toBe('DE89 3704 0044 0532 0130 00'));
 		expect(api).toHaveBeenCalledTimes(2);
 	});
 
@@ -31,7 +32,7 @@ describe('the values behind references', () => {
 		const api = fakeApi({ 'GET /api/v1/identifiers/refs/iban/r9': () => problem(422) });
 		vi.stubGlobal('fetch', api);
 		expect(refValue('iban', 'r9')).toBeUndefined();
-		await vi.waitFor(() => expect(refValue('iban', 'r9')).toBeNull());
+		await waitFor(() => expect(refValue('iban', 'r9')).toBeNull());
 		expect(refValue('iban', 'r9')).toBeNull(); // not asked again: the refusal stays
 		await settled();
 		expect(api).toHaveBeenCalledTimes(1);
@@ -49,7 +50,7 @@ describe('the values behind references', () => {
 		await knowRef('iban', 'r1', 'DE89 3704 0044 0532 0130 00');
 		expect(refValue('iban', 'r1')).toBe('DE89 3704 0044 0532 0130 00');
 		expect(refValue('iban', 'r2')).toBeUndefined(); // asks
-		await vi.waitFor(() => expect(api).toHaveBeenCalledTimes(1));
+		await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
 		forgetRefs();
 		late.answer({ kind: 'iban', ref: 'r2', value: 'DE02 1203 0000 0000 2020 51' });
 		await settled();
@@ -63,7 +64,7 @@ describe('the values behind references', () => {
 		const api = fakeApi({ 'POST /api/v1/identifiers/refs': late.route }, noAnswer);
 		vi.stubGlobal('fetch', api);
 		const made = refOf('iban', 'DE89 3704 0044 0532 0130 00');
-		await vi.waitFor(() => expect(api).toHaveBeenCalledTimes(1));
+		await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
 		forgetRefs();
 		late.answer({ kind: 'iban', ref: 'r1', value: 'DE89370400440532013000' });
 		expect(await made).toBe('r1');

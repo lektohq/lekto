@@ -48,7 +48,7 @@ import type { InboxPlace } from '#lib/step-places.svelte.ts';
 import type { Vision } from '#lib/vision.ts';
 import Page from './+page.svelte';
 import { streamEvents } from '#lib/testing/events.ts';
-import { elapse, fakeTime, settled } from '#lib/testing/time.ts';
+import { elapse, elapseUntil, fakeTime, settled } from '#lib/testing/time.ts';
 
 type Document = components['schemas']['DocumentDetails'];
 
@@ -427,7 +427,7 @@ describe('the document view and seen', () => {
 		fakeTime(); // the page gathers a burst for a while (`coalesced`): it passes at once
 		const api = serve(() => documentOf({ lane: null }));
 		render(Page);
-		await vi.waitFor(() => expect(seen(api)).toHaveLength(1));
+		await elapseUntil(() => expect(seen(api)).toHaveLength(1));
 		for (const node of ['signal_llm', 'signal_classifier', 'signal_neighbours', 'signal_facts']) {
 			emit?.('document.node_started', { document_id: 'doc-1', node, run: 1 });
 			emit?.('document.node_completed', { document_id: 'doc-1', node, run: 1, outcome: 'ok' });
@@ -469,11 +469,11 @@ describe('the document view and seen', () => {
 			'GET /api/v1/inbox/order': inbox.route
 		});
 		render(Page);
-		await vi.waitFor(() => screen.getByRole('heading', { level: 1, name: documentOf().title }));
+		await elapseUntil(() => screen.getByRole('heading', { level: 1, name: documentOf().title }));
 		await elapse(1000);
 		expect(seen(api)).toHaveLength(0);
 		inbox.answer(standing('new', 'doc-0', 'doc-1'));
-		await vi.waitFor(() => expect(seen(api)).toHaveLength(1));
+		await elapseUntil(() => expect(seen(api)).toHaveLength(1));
 		expect(screen.getByText(m.doc_inbox_position({ position: 2, total: 2 }))).toBeTruthy();
 	});
 });
@@ -537,7 +537,7 @@ describe('the inbox a document was opened from', () => {
 			'GET /api/v1/inbox/order': () => standing('review', ...ids)
 		});
 		render(Page);
-		await vi.waitFor(() => screen.getByText(position(1, 3)));
+		await elapseUntil(() => screen.getByText(position(1, 3)));
 		// Someone confirmed doc-2 elsewhere: it turned green.
 		ids = ['doc-1', 'doc-3'];
 		emit?.('document.lane_changed', { document_id: 'doc-2', old: 'yellow', new: 'green' });
@@ -567,7 +567,7 @@ describe('the inbox a document was opened from', () => {
 			)
 		});
 		render(Page);
-		await vi.waitFor(() => screen.getByText(position(1, 3)));
+		await elapseUntil(() => screen.getByText(position(1, 3)));
 		emit?.('document.updated', { document_id: 'doc-3', fields: ['title'] });
 		await elapse(1000);
 		emit?.('document.lane_changed', { document_id: 'doc-2', old: 'yellow', new: 'green' });
@@ -585,7 +585,7 @@ describe('the inbox a document was opened from', () => {
 			'GET /api/v1/inbox/order': () => standing('review', 'doc-1', 'doc-2')
 		});
 		render(Page);
-		await vi.waitFor(() => screen.getByText(position(1, 2)));
+		await elapseUntil(() => screen.getByText(position(1, 2)));
 		emit?.('document.deleted', { document_id: 'doc-2' });
 		await elapse(1000);
 		expect(screen.getByText(position(1, 1))).toBeTruthy();
@@ -724,10 +724,10 @@ describe('the document tab', () => {
 		});
 		render(Page);
 		const shown = (name: string) => screen.queryByRole('button', { name: new RegExp(name) });
-		await vi.waitFor(() => expect(shown('EBeschV')).not.toBeNull());
+		await elapseUntil(() => expect(shown('EBeschV')).not.toBeNull());
 		// A dialog saved a contact: the facts alone are read; then an event reads the document.
 		masterDataDialogs.changed += 1;
-		await vi.waitFor(() => expect(slow.asked).toBe(1));
+		await elapseUntil(() => expect(slow.asked).toBe(1));
 		emit?.('document.updated', { document_id: 'doc-1', fields: ['fields'] });
 		await elapse(1000);
 		expect(shown('12345')).not.toBeNull();
@@ -1071,7 +1071,7 @@ describe('opened from the document list', () => {
 			calls(api).filter((call) => call.startsWith('POST /api/v1/documents/search')).length;
 		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '' }, '');
 		const { unmount } = render(Page);
-		await vi.waitFor(() => screen.getByText(m.doc_list_position({ position: 1, total: 2 })));
+		await elapseUntil(() => screen.getByText(m.doc_list_position({ position: 1, total: 2 })));
 		ids = ['doc-1', 'doc-2', 'doc-9'];
 		emit?.('document.received', { document_id: 'doc-9' });
 		await elapse(1000);
@@ -1080,7 +1080,7 @@ describe('opened from the document list', () => {
 
 		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '' }, 'Strom');
 		render(Page);
-		await vi.waitFor(() => screen.getByText(m.doc_list_position({ position: 1, total: 3 })));
+		await elapseUntil(() => screen.getByText(m.doc_list_position({ position: 1, total: 3 })));
 		emit?.('document.updated', { document_id: 'doc-2', fields: ['title'] });
 		await elapse(1000);
 		expect(searched()).toBe(1);

@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'svelte-sonner';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -360,7 +360,7 @@ describe('IdentifiersEditor, where a learned one stands', () => {
 		editor([row('iban', 'DE89370400440532013000', 'learned')]);
 		await user.click(line(/^DE89/));
 		await user.click(screen.getByRole('button', { name: m.identifier_whence() }));
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(testPage.state.beam).toMatchObject({
 				ids: ['d1', 'd2'],
 				index: 0,
@@ -372,7 +372,7 @@ describe('IdentifiersEditor, where a learned one stands', () => {
 		places = [];
 		goTo('/ui/admin/master-data');
 		await user.click(screen.getByRole('button', { name: m.identifier_whence() }));
-		await vi.waitFor(() => expect(info).toHaveBeenCalledWith(m.identifier_whence_none()));
+		await waitFor(() => expect(info).toHaveBeenCalledWith(m.identifier_whence_none()));
 		expect(testPage.state.beam).toBeUndefined();
 	});
 });

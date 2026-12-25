@@ -13,7 +13,7 @@ import { isOff } from '#lib/testing/greyed.ts';
 import { choose } from '#lib/testing/select.ts';
 import JobsTab from './JobsTab.svelte';
 import { jobsSummaryOf } from '#lib/testing/system.ts';
-import { elapse, fakeTime } from '#lib/testing/time.ts';
+import { elapse, elapseUntil, fakeTime } from '#lib/testing/time.ts';
 
 const summary = jobsSummaryOf({
 	'contacts.logo': { failed: 1, done: 41 },
@@ -331,7 +331,7 @@ describe('the jobs tab', () => {
 			calls(api).filter((call) => call.split('?')[0] === `GET /api/v1/jobs${path}`).length;
 		const all = () => [asked(''), asked('/summary'), asked('/durations')];
 		const { unmount } = render(JobsTab);
-		await vi.waitFor(() => expect(all()).toEqual([1, 1, 1]));
+		await elapseUntil(() => expect(all()).toEqual([1, 1, 1]));
 		await elapse(5000);
 		expect(all()).toEqual([2, 2, 1]);
 		await elapse(55_000);
@@ -357,12 +357,12 @@ describe('the jobs tab', () => {
 		);
 		render(JobsTab);
 		const works = () => screen.getByText(m.jobs_worker_active());
-		await vi.waitFor(() => expect(works()).toBeTruthy());
+		await elapseUntil(() => expect(works()).toBeTruthy());
 		await elapse(5000);
-		await vi.waitFor(() => expect(screen.getByRole('alert').textContent).toContain('boom'));
+		await elapseUntil(() => expect(screen.getByRole('alert').textContent).toContain('boom'));
 		expect(works()).toBeTruthy();
 		await elapse(5000);
-		await vi.waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+		await elapseUntil(() => expect(screen.queryByRole('alert')).toBeNull());
 	});
 
 	it('shows the done jobs with their times and how long each kind takes', async () => {

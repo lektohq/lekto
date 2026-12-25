@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { renderSVG } from 'uqr';
 import { describe, expect, it, vi } from 'vitest';
@@ -35,7 +35,7 @@ describe('TotpCard', () => {
 		const field = within(dialog).getByLabelText(m.password_current());
 		await user.type(field, 'wrong');
 		await user.click(within(dialog).getByRole('button', { name: m.totp_setup() }));
-		await vi.waitFor(() => expect(dialog.textContent).toContain(m.reason_wrong_password()));
+		await waitFor(() => expect(dialog.textContent).toContain(m.reason_wrong_password()));
 		expect(screen.queryByText(SETUP.secret)).toBeNull();
 
 		await user.clear(field);
@@ -47,9 +47,9 @@ describe('TotpCard', () => {
 		// The code took the place of the button: one reads on from the card's title, and after
 		// "Cancel" the button has the focus again.
 		const title = screen.getByRole('heading', { name: `${m.totp_title()} ${m.totp_off()}` });
-		await vi.waitFor(() => expect(document.activeElement).toBe(title));
+		await waitFor(() => expect(document.activeElement).toBe(title));
 		await user.click(screen.getByRole('button', { name: m.cancel() }));
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(document.activeElement).toBe(screen.getByRole('button', { name: m.totp_setup() }))
 		);
 	});

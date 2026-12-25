@@ -4,7 +4,7 @@
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
 import { describe, expect, it } from 'vitest';
-import { line, offenders, tests } from './sources.ts';
+import { line, offenders, testing, tests } from './sources.ts';
 import thisFile from './test-hygiene.test.ts?raw';
 
 describe('the tests', () => {
@@ -70,6 +70,21 @@ describe('the tests', () => {
 		);
 		expect(TURN.test('setTimeout(() => leave(), 0);')).toBe(false);
 		expect(offenders((source) => line(source, TURN), { files: tests })).toEqual([]);
+	});
+
+	it('waits as long as the setup says: with waitFor, on the fake clock with elapseUntil', () => {
+		// What Vitest brings to wait gives up after a second, whatever `tests/setup.ts` says.
+		const SHORT = /\bvi\s*\.\s*wait(?:For|Until)\(|\bexpect\s*\.\s*poll\(/;
+		expect(SHORT.test('await vi.waitFor(() => expect(api).toHaveBeenCalled());')).toBe(true);
+		expect(SHORT.test('await vi\n\t.waitUntil(() => done);')).toBe(true);
+		expect(SHORT.test('await expect.poll(() => api.mock.calls).toHaveLength(1);')).toBe(true);
+		expect(SHORT.test('await waitFor(() => expect(api).toHaveBeenCalled());')).toBe(false);
+		expect(
+			offenders((source) => line(source, SHORT), {
+				files: { ...tests, ...testing },
+				except: ['/src/lib/testing/time.ts']
+			})
+		).toEqual([]);
 	});
 
 	it('waits with left() for a layer to go, which takes along what closes with it', () => {

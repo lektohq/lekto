@@ -1,3 +1,4 @@
+import { waitFor } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { NO_FILTERS, parseFilters, quickPick, relativePeriod, yearPeriod } from './filters.ts';
 import {
@@ -264,7 +265,7 @@ describe('the conditions and the status of a lens', () => {
 		);
 		const filters = { ...NO_FILTERS, conditions: 'ref-refused' };
 		expect(lensReady(filters)).toBe(false); // asks the API
-		await vi.waitFor(() => expect(lensUnreadable(filters)).toBe(true));
+		await waitFor(() => expect(lensUnreadable(filters)).toBe(true));
 		expect(lensReady(filters)).toBe(false);
 		await knowConditions('ref-read', { all: [], not: false });
 		expect(lensUnreadable({ ...NO_FILTERS, conditions: 'ref-read' })).toBe(false);

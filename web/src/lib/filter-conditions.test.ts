@@ -1,3 +1,4 @@
+import { waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	changeConditions,
@@ -9,7 +10,7 @@ import {
 import { NO_FILTERS } from '#lib/filters.ts';
 import { knowConditions, sealedAs } from '#lib/testing/refs.ts';
 import { fakeApi, inTurn, problem, held, noAnswer } from '#lib/testing/api.ts';
-import { settled } from '#lib/testing/time.ts';
+import { elapseUntil, settled } from '#lib/testing/time.ts';
 
 const EMPTY = { all: [], not: false };
 
@@ -24,8 +25,8 @@ describe('the conditions behind their references', () => {
 		vi.stubGlobal('fetch', api);
 		expect(conditionsOfRef('r1')).toBeUndefined();
 		expect(conditionsOfRef('r2')).toBeUndefined();
-		await vi.waitFor(() => expect(conditionsOfRef('r1')).toEqual(EMPTY));
-		await vi.waitFor(() => expect(conditionsOfRef('r2')).toBeNull());
+		await waitFor(() => expect(conditionsOfRef('r1')).toEqual(EMPTY));
+		await waitFor(() => expect(conditionsOfRef('r2')).toBeNull());
 		expect(api).toHaveBeenCalledTimes(2);
 	});
 
@@ -45,7 +46,7 @@ describe('the conditions behind their references', () => {
 		await vi.advanceTimersByTimeAsync(6_000); // the first wait, at its longest
 		expect(conditionsOfRef('r9')).toBeUndefined(); // asked again: the first never arrived
 		vi.useRealTimers();
-		await vi.waitFor(() => expect(conditionsOfRef('r9')).toEqual(EMPTY));
+		await elapseUntil(() => expect(conditionsOfRef('r9')).toEqual(EMPTY));
 		expect(api).toHaveBeenCalledTimes(2);
 	});
 
@@ -62,7 +63,7 @@ describe('the conditions behind their references', () => {
 		await knowConditions('r1', EMPTY);
 		expect(conditionsOfRef('r1')).toEqual(EMPTY);
 		expect(conditionsOfRef('r2')).toBeUndefined(); // asks
-		await vi.waitFor(() => expect(api).toHaveBeenCalledTimes(1));
+		await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
 		forgetConditions();
 		late.answer({ ref: 'r2', conditions: EMPTY });
 		await settled();
@@ -121,7 +122,7 @@ describe('the changes of the conditions', () => {
 			})
 		);
 		add();
-		await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+		await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
 		forgetConditions();
 		const next = add();
 		await next.done;

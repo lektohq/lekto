@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/svelte';
+import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkText, type PathCheck } from '#lib/intake-folders.ts';
@@ -110,7 +110,7 @@ describe('FolderDialog', () => {
 		await user.type(await screen.findByLabelText(m.field_name()), 'Scanner');
 		await user.type(screen.getByLabelText(m.folder_path()), '/inbox');
 		await user.click(screen.getByRole('button', { name: m.create() }));
-		await vi.waitFor(() => expect(onsaved).toHaveBeenCalled());
+		await waitFor(() => expect(onsaved).toHaveBeenCalled());
 		expect(sent.find((call) => call.path === '/api/v1/intake-folders')?.body).toMatchObject({
 			name: 'Scanner',
 			path: '/inbox',
@@ -173,7 +173,7 @@ describe('a stored folder in its dialog', () => {
 		await choose(user, await field(m.mail_interval()), '15');
 		await choose(user, await field(m.mail_fallback()), 'max');
 		await user.click(save());
-		await vi.waitFor(() => expect(onsaved).toHaveBeenCalled());
+		await waitFor(() => expect(onsaved).toHaveBeenCalled());
 		expect(sent.find((call) => call.method === 'PATCH')?.body).toEqual({
 			name: 'Neu',
 			path: '/inbox/neu',
@@ -233,7 +233,7 @@ describe('a stored folder in its dialog', () => {
 		await screen.findByText(checkText(FOUND[0]));
 		broken = true;
 		await user.click(check);
-		await vi.waitFor(() => expect(screen.queryByText(checkText(FOUND[0]))).toBeNull());
+		await waitFor(() => expect(screen.queryByText(checkText(FOUND[0]))).toBeNull());
 		expect(screen.getByRole('status').textContent?.trim()).not.toBe('');
 	});
 

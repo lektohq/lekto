@@ -1,5 +1,5 @@
 // The frame of the signed-in app: what it asks when it starts.
-import { fireEvent, render } from '@testing-library/svelte';
+import { fireEvent, render, waitFor } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { events } from '#lib/events.svelte.ts';
@@ -56,7 +56,7 @@ describe('the app frame', () => {
 		);
 		vi.stubGlobal('fetch', api);
 		render(Layout, { children: createRawSnippet(() => ({ render: () => '<p>Seite</p>' })) });
-		await vi.waitFor(() => expect(subscription!.unsubscribe).toHaveBeenCalledOnce());
+		await waitFor(() => expect(subscription!.unsubscribe).toHaveBeenCalledOnce());
 	});
 
 	it('asks who is signed in as the browser brings its page back as it was left', async () => {
@@ -78,7 +78,7 @@ describe('the app frame', () => {
 		await settled(api);
 		expect(asked()).toBe(0);
 		await fireEvent(window, new PageTransitionEvent('pageshow', { persisted: true }));
-		await vi.waitFor(() => expect(asked()).toBe(1));
+		await waitFor(() => expect(asked()).toBe(1));
 	});
 });
 
@@ -105,7 +105,7 @@ describe('the load of the signed-in pages', () => {
 		const loading = (load as (event: { url: URL }) => Promise<void>)({
 			url: new URL('http://localhost/ui/documents')
 		}).then(() => (done = true));
-		await vi.waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(3));
+		await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(3));
 		expect(done).toBe(false);
 		answer({ time: '07:00', time_zone: 'America/New_York' });
 		await loading;
@@ -131,11 +131,11 @@ describe('the number on the app’s icon', () => {
 				fakeApi({ ...masterData(), 'GET /api/v1/inbox/summary': summary.route }, noAnswer)
 			);
 			render(Layout, { children: createRawSnippet(() => ({ render: () => '<p>Seite</p>' })) });
-			await vi.waitFor(() => expect(summary.asked).toBe(1));
+			await waitFor(() => expect(summary.asked).toBe(1));
 			expect(icon.setAppBadge).not.toHaveBeenCalled();
 			expect(icon.clearAppBadge).not.toHaveBeenCalled();
 			summary.answer(summaryOf({ new: own }));
-			await vi.waitFor(() => expect(inbox.own).toBe(own));
+			await waitFor(() => expect(inbox.own).toBe(own));
 			expect(icon.setAppBadge.mock.calls).toEqual(own > 0 ? [[own]] : []);
 			expect(icon.clearAppBadge).toHaveBeenCalledTimes(own > 0 ? 0 : 1);
 		}

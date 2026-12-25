@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
@@ -47,7 +47,7 @@ async function decided(removal: Route, remove: Route, there: () => object[] = ()
 	render(UserDeleteDialog, { open: true, userId: 'john', username: 'john', ondeleted: vi.fn() });
 	const dialog = await screen.findByRole('alertdialog');
 	const targets = () => within(dialog).queryAllByLabelText(m.user_delete_choose_space());
-	await vi.waitFor(() => expect(targets()).toHaveLength(2));
+	await waitFor(() => expect(targets()).toHaveLength(2));
 	await choose(user, targets()[0], 'home');
 	await choose(user, targets()[1], 'archive');
 	const confirm = within(dialog).getByRole('button', {
@@ -108,7 +108,7 @@ describe('deleting a user whose spaces are decided', () => {
 			name: m.user_delete_named({ name: 'john' })
 		});
 		const groups = () => within(dialog).getAllByRole('group');
-		await vi.waitFor(() => expect(groups()).toHaveLength(3));
+		await waitFor(() => expect(groups()).toHaveLength(3));
 		const [mine, theirs, attic] = groups();
 		// Nothing to choose where an empty space can only go along.
 		expect(within(attic).getByText(m.user_delete_remove())).toBeTruthy();
@@ -183,7 +183,7 @@ describe('deleting a user whose spaces are decided', () => {
 			() => there
 		);
 		await user.click(confirm);
-		await vi.waitFor(() => expect(selectedValue(targets()[1])).toBe(''));
+		await waitFor(() => expect(selectedValue(targets()[1])).toBe(''));
 		expect(selectedValue(targets()[0])).toBe('home');
 		const labels = (await optionsOf(targets()[1])).map((choice) => choice.label);
 		expect(labels).toEqual([m.user_delete_choose_space(), 'Haushalt']);

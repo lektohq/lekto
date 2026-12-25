@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { isoDayUtc, utcDay, DAY_MS } from '#lib/dates.ts';
@@ -45,7 +45,7 @@ describe('ResubmitDialog', () => {
 		expect(screen.getByRole('button', { name: m.resubmit_week() }).ariaPressed).toBe('true');
 		expect(screen.getByText(m.resubmit_rules({ rules: quoted('Wiedervorlage') }))).toBeTruthy();
 		await userEvent.click(screen.getByRole('button', { name: m.document_resubmit() }));
-		await vi.waitFor(() => expect(action).toHaveBeenCalledWith(day, 'Zahlung prüfen'));
+		await waitFor(() => expect(action).toHaveBeenCalledWith(day, 'Zahlung prüfen'));
 	});
 
 	it('keeps the day the document has while only the note is changed, and starts anew from a past one', async () => {
@@ -53,9 +53,7 @@ describe('ResubmitDialog', () => {
 		expect(screen.getByLabelText(m.resubmit_day())).toHaveProperty('value', '2999-03-15');
 		await userEvent.type(screen.getByLabelText(m.resubmit_note()), ' zum Quartal');
 		await userEvent.click(screen.getByRole('button', { name: m.document_resubmit() }));
-		await vi.waitFor(() =>
-			expect(action).toHaveBeenCalledWith('2999-03-15', 'Kündigen zum Quartal')
-		);
+		await waitFor(() => expect(action).toHaveBeenCalledWith('2999-03-15', 'Kündigen zum Quartal'));
 		cleanup();
 		open({ day: '2020-03-15' });
 		expect(screen.getByRole('button', { name: m.resubmit_week() }).ariaPressed).toBe('true');
@@ -77,7 +75,7 @@ describe('ResubmitDialog', () => {
 		await userEvent.type(screen.getByLabelText(m.resubmit_note()), ' Kündigen ');
 		await userEvent.click(screen.getByRole('button', { name: m.document_resubmit() }));
 		const day = presetDay('week', serverDay.today());
-		await vi.waitFor(() => expect(action).toHaveBeenCalledExactlyOnceWith(day, 'Kündigen'));
+		await waitFor(() => expect(action).toHaveBeenCalledExactlyOnceWith(day, 'Kündigen'));
 	});
 
 	it('takes a day of one’s own, never one before today', async () => {
@@ -95,7 +93,7 @@ describe('ResubmitDialog', () => {
 		await fireEvent.input(input, { target: { value: '2999-12-31' } });
 		expect((submit as HTMLButtonElement).disabled).toBe(false);
 		await userEvent.click(submit);
-		await vi.waitFor(() => expect(action).toHaveBeenCalledWith('2999-12-31', ''));
+		await waitFor(() => expect(action).toHaveBeenCalledWith('2999-12-31', ''));
 	});
 
 	it('calls no day cleared one before today, and holds the button', async () => {
@@ -122,7 +120,7 @@ describe('ResubmitDialog', () => {
 		expect(input.getAttribute('aria-invalid')).toBeNull();
 		await userEvent.click(screen.getByRole('button', { name: m.resubmit_tomorrow() }));
 		await userEvent.click(screen.getByRole('button', { name: m.document_resubmit() }));
-		await vi.waitFor(() => expect(action).toHaveBeenCalledWith('2026-12-16', ''));
+		await waitFor(() => expect(action).toHaveBeenCalledWith('2026-12-16', ''));
 	});
 
 	it('keeps the day chosen and asks for the run once while its caller reads anew', async () => {

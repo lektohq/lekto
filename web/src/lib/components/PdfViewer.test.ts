@@ -17,7 +17,7 @@ import {
 	problem
 } from '#lib/testing/api.ts';
 import { updated } from '#lib/testing/app-state.ts';
-import { elapse, fakeTime, settled } from '#lib/testing/time.ts';
+import { elapse, elapseUntil, fakeTime, settled } from '#lib/testing/time.ts';
 
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
@@ -67,7 +67,7 @@ describe('PdfViewer', () => {
 		const download = held();
 		serve(download.route);
 		const { unmount } = render(PdfViewer, { sources: SOURCES, label: 'PDF' });
-		await vi.waitFor(() => expect(download.asked).toBe(1));
+		await waitFor(() => expect(download.asked).toBe(1));
 		unmount();
 		download.answer(bytes());
 		await settled();
@@ -79,7 +79,7 @@ describe('PdfViewer', () => {
 		const loading = task();
 		pdfjs.getDocument.mockReturnValue(loading);
 		const { unmount } = render(PdfViewer, { sources: SOURCES, label: 'PDF' });
-		await vi.waitFor(() => expect(pdfjs.getDocument).toHaveBeenCalledOnce());
+		await waitFor(() => expect(pdfjs.getDocument).toHaveBeenCalledOnce());
 		unmount();
 		loading.open();
 		await settled();
@@ -90,7 +90,7 @@ describe('PdfViewer', () => {
 		serve(bytes);
 		pdfjs.getDocument.mockReturnValue(task());
 		render(PdfViewer, { sources: SOURCES, label: 'PDF' });
-		await vi.waitFor(() => expect(pdfjs.getDocument).toHaveBeenCalledOnce());
+		await waitFor(() => expect(pdfjs.getDocument).toHaveBeenCalledOnce());
 		const options = pdfjs.getDocument.mock.calls[0][0] as Record<string, unknown>;
 		expect(options.iccUrl).toBe(`${BASE}/pdfjs/iccs/`);
 		const served = servedFiles();
@@ -119,7 +119,7 @@ describe('PdfViewer', () => {
 		expect(destroy).not.toHaveBeenCalled();
 		await userEvent.click(screen.getByRole('button', { name: m.retry() }));
 		expect(destroy).toHaveBeenCalledOnce();
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(calls(fetchMock).filter((call) => call.endsWith('/archive'))).toHaveLength(2)
 		);
 	});
@@ -142,7 +142,7 @@ describe('PdfViewer', () => {
 		const onsource = vi.fn();
 		serve(() => problem(404), original);
 		const shown = render(PdfViewer, { sources: both, label: 'PDF', onsource });
-		await vi.waitFor(() => expect(pdfjs.getDocument).toHaveBeenCalledOnce());
+		await waitFor(() => expect(pdfjs.getDocument).toHaveBeenCalledOnce());
 		expect(onsource.mock.calls).toEqual([['/api/v1/documents/d1/original']]);
 		shown.unmount();
 
@@ -160,7 +160,7 @@ describe('PdfViewer', () => {
 		expect(await screen.findByText(m.error_network())).toBeTruthy();
 		expect(pdfjs.getDocument).not.toHaveBeenCalled();
 		await userEvent.click(screen.getByRole('button', { name: m.retry() }));
-		await vi.waitFor(() => expect(pdfjs.getDocument).toHaveBeenCalledOnce());
+		await waitFor(() => expect(pdfjs.getDocument).toHaveBeenCalledOnce());
 	});
 
 	it('offers to load the app anew where an update took pdf.js away', async () => {
@@ -203,7 +203,7 @@ describe('the pages of a file', () => {
 
 	/** Says of a page whether it is near the view, as the browser does once the viewer watches. */
 	async function move(number: number, near: boolean) {
-		if (!seen) await vi.waitFor(() => expect(seen).toBeTruthy());
+		if (!seen) await elapseUntil(() => expect(seen).toBeTruthy());
 		seen!([{ target: screen.getAllByRole('img')[number - 1], isIntersecting: near }]);
 	}
 
@@ -374,7 +374,7 @@ describe('the pages of a file', () => {
 		fakeTime();
 		const second = paper(600, 800);
 		show(paper(600, 800), second);
-		await vi.waitFor(() => expect(names()).toHaveLength(2));
+		await elapseUntil(() => expect(names()).toHaveLength(2));
 		await move(1, true); // it watches from here on
 		const zoomIn = () => fireEvent.keyDown(screen.getByRole('document'), { key: '+' });
 		await zoomIn();

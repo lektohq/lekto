@@ -30,7 +30,7 @@ describe('setting when a document came in', () => {
 		expect(field.type).toBe('datetime-local');
 		await fireEvent.input(field, { target: { value: '2026-10-27T09:15' } });
 		await fireEvent.click(screen.getByRole('button', { name: m.save() }));
-		await vi.waitFor(() => expect(onchanged).toHaveBeenCalled());
+		await waitFor(() => expect(onchanged).toHaveBeenCalled());
 		expect(body).toEqual({ created_at: new Date('2026-10-27T09:15').toISOString() });
 	});
 

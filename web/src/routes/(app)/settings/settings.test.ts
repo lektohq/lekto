@@ -188,7 +188,7 @@ describe('the settings', () => {
 		expect((submit as HTMLButtonElement).disabled).toBe(true);
 		await user.type(within(dialog).getByLabelText(m.password_current()), 'wrong');
 		await user.click(submit);
-		await vi.waitFor(() => expect(dialog.textContent).toContain(m.reason_wrong_password()));
+		await waitFor(() => expect(dialog.textContent).toContain(m.reason_wrong_password()));
 		expect(assign).not.toHaveBeenCalled();
 		const password = within(dialog).getByLabelText(m.password_current());
 		await user.clear(password);

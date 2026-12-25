@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/svelte';
+import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'svelte-sonner';
 import { describe, expect, it, vi } from 'vitest';
@@ -38,7 +38,7 @@ describe('ConfirmDialog', () => {
 		await userEvent.click(button('Delete'));
 		expect(question()).not.toBeNull();
 		action.answer();
-		await vi.waitFor(() => expect(question()).toBeNull());
+		await waitFor(() => expect(question()).toBeNull());
 	});
 
 	it('stays where the action fails, with the reason, and can be confirmed again', async () => {
@@ -47,7 +47,7 @@ describe('ConfirmDialog', () => {
 		ask(action.run);
 		await userEvent.click(button('Delete'));
 		action.refuse();
-		await vi.waitFor(() => expect(error).toHaveBeenCalled());
+		await waitFor(() => expect(error).toHaveBeenCalled());
 		expect(question()).not.toBeNull();
 		await userEvent.click(button('Delete'));
 		expect(action.run).toHaveBeenCalledTimes(2);
@@ -77,7 +77,7 @@ describe('ConfirmDialog', () => {
 		await userEvent.click(button('Delete'));
 		// The place that asks closes it (the page under it changed) and asks something else.
 		props.open = false;
-		await vi.waitFor(() => expect(question()).toBeNull());
+		await waitFor(() => expect(question()).toBeNull());
 		const second = held();
 		[props.title, props.onconfirm, props.open] = ['Delete “B”?', second.run, true];
 		await screen.findByRole('alertdialog', { name: 'Delete “B”?' });

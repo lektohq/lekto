@@ -76,7 +76,7 @@ describe('a new rule', () => {
 			testPage.url = new URL(`http://lekto/ui/rules/new?for=resubmission&space=${wanted}`);
 			render(Page);
 			await screen.findByLabelText(m.field_name());
-			await vi.waitFor(() =>
+			await waitFor(() =>
 				expect(screen.getByLabelText(m.rule_scope()).textContent).toContain(m.space_personal())
 			);
 		}
@@ -85,7 +85,7 @@ describe('a new rule', () => {
 	it('asks nothing on leaving what was only filled in', async () => {
 		testPage.url = new URL('http://lekto/ui/rules/new?for=resubmission&space=home');
 		render(Page);
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(screen.getByLabelText(m.rule_scope()).textContent).toContain('Haushalt')
 		);
 		expect(leave(new URL('http://lekto/ui/rules'), { from: { url: testPage.url } })).toBe(false);

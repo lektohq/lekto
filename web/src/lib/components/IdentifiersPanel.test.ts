@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/svelte';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { usageLabel } from '#lib/components/UsageCount.svelte';
@@ -16,7 +16,7 @@ import { contactOf } from '#lib/testing/master-data.ts';
 import { pipelineOf } from '#lib/testing/pipeline.ts';
 import { reasonOf } from '#lib/testing/reasons.ts';
 import { choose } from '#lib/testing/select.ts';
-import { settled } from '#lib/testing/time.ts';
+import { elapseUntil, settled } from '#lib/testing/time.ts';
 import { left } from '#lib/testing/layers.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/app-navigation.ts'));
@@ -191,7 +191,7 @@ describe('IdentifiersPanel', () => {
 		// The filter it opens names the value without asking.
 		expect(refValue('customer_number', CUSTOMER.ref)).toBe(CUSTOMER.value);
 		// The logo comes from the contacts, which the list does not carry.
-		await vi.waitFor(() => expect(found[1].querySelector('img')?.getAttribute('src')).toBe(LOGO));
+		await waitFor(() => expect(found[1].querySelector('img')?.getAttribute('src')).toBe(LOGO));
 		expect(found[0].querySelector('img')?.getAttribute('src')).toBe(LOGO);
 		// What the sources mean stands behind the info button beside them, not above the list.
 		expect(
@@ -241,11 +241,11 @@ describe('IdentifiersPanel', () => {
 		).toBe('BUTTON');
 		expect(within(domain).getByText(m.open_advise_none())).toBeTruthy();
 		await user.click(screen.getByRole('button', { name: new RegExp(`^${m.open_recommended()}`) }));
-		await vi.waitFor(() => {
+		await waitFor(() => {
 			const last = fetchMock.mock.calls.at(-1)?.[0];
 			expect(new URL(last!.url).searchParams.get('recommended')).toBe('true');
 		});
-		await vi.waitFor(async () => expect(await rows()).toHaveLength(1));
+		await waitFor(async () => expect(await rows()).toHaveLength(1));
 	});
 
 	it('confirms every recommended one at once, after asking with their number', async () => {
@@ -261,8 +261,8 @@ describe('IdentifiersPanel', () => {
 		await user.click(
 			within(dialog).getByRole('button', { name: m.open_confirm_recommended_do({ count: '1' }) })
 		);
-		await vi.waitFor(() => expect(confirmedRecommended).toBe(1));
-		await vi.waitFor(() =>
+		await waitFor(() => expect(confirmedRecommended).toBe(1));
+		await waitFor(() =>
 			expect(
 				screen.queryByRole('button', { name: m.open_confirm_recommended({ count: '1' }) })
 			).toBeNull()
@@ -298,7 +298,7 @@ describe('IdentifiersPanel', () => {
 		expect(lists()).toHaveLength(1);
 		await rerender({ query: 'nord' });
 		await vi.advanceTimersByTimeAsync(250);
-		await vi.waitFor(() => expect(lists()).toHaveLength(2));
+		await elapseUntil(() => expect(lists()).toHaveLength(2));
 		// The words go in the body, never in the address.
 		const [request] = lists()[1];
 		expect(new URL(request.url).pathname).toBe('/api/v1/identifiers/open/search');
@@ -313,7 +313,7 @@ describe('IdentifiersPanel', () => {
 		await user.click(screen.getByRole('checkbox', { name: m.open_select_all() }));
 		const bar = screen.getByRole('region', { name: m.selection_selected({ count: '2' }) });
 		await user.click(within(bar).getByRole('button', { name: m.open_confirm() }));
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(decisions).toEqual([
 				{ kind: 'email_domain', value: 'stadtwerke-nord.example', action: 'confirm' },
 				{ kind: 'customer_number', value: '12345678', action: 'confirm' }
@@ -328,7 +328,7 @@ describe('IdentifiersPanel', () => {
 		await rows();
 		await user.click(screen.getByRole('checkbox', { name: m.open_select({ value: '12345678' }) }));
 		await user.click(screen.getByRole('button', { name: m.open_reject() }));
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(decisions).toEqual([{ kind: 'customer_number', value: '12345678', action: 'reject' }])
 		);
 	});
@@ -347,7 +347,7 @@ describe('IdentifiersPanel', () => {
 			await screen.findByRole('checkbox', { name: m.open_select({ value: SUGGESTION.written }) })
 		);
 		await user.click(screen.getByRole('button', { name: m.open_reject() }));
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(decisions).toEqual([{ kind: 'iban', value: SUGGESTION.value, action: 'reject' }])
 		);
 	});
@@ -399,7 +399,7 @@ describe('IdentifiersPanel', () => {
 		expect(await within(dialog).findByText('1234 5678')).toBeTruthy();
 		expect(dialog.textContent).toContain('Rechnung Oktober');
 		await user.click(within(dialog).getByRole('button', { name: m.open_confirm() }));
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(decisions).toEqual([
 				{ kind: 'customer_number', value: '12345678', action: 'confirm', contact_id: null }
 			])
@@ -459,7 +459,7 @@ describe('IdentifiersPanel', () => {
 			}
 		);
 		render(IdentifiersPanel);
-		await vi.waitFor(() => expect(testPage.state.identifier).toBeUndefined());
+		await waitFor(() => expect(testPage.state.identifier).toBeUndefined());
 	});
 
 	it('says of one the list does not show that it did not load, and loads it on another try', async () => {
@@ -484,7 +484,7 @@ describe('IdentifiersPanel', () => {
 		expect(await within(dialog).findByText(m.open_places_none())).toBeTruthy();
 		expect(within(dialog).queryByRole('alert')).toBeNull();
 		await user.click(reject);
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(decisions).toEqual([
 				{ kind: 'iban', value: SUGGESTION.value, action: 'reject', contact_id: null }
 			])
@@ -505,7 +505,7 @@ describe('IdentifiersPanel', () => {
 			// Until it is known, and where Lekto fetches none, the text says nothing of a logo.
 			await within(dialog).findByText(m.open_dialog_hint_suggested_contact());
 			expect(dialog.textContent).not.toMatch(/logo/i);
-			await vi.waitFor(() => expect(pipeline.asked).toBe(1));
+			await waitFor(() => expect(pipeline.asked).toBe(1));
 			pipeline.answer(pipelineOf({ logo_fetch: fetches }));
 			await settled();
 			const told = fetches
@@ -521,7 +521,7 @@ describe('IdentifiersPanel', () => {
 		render(IdentifiersPanel);
 		await rows();
 		await user.click(screen.getByRole('button', { name: new RegExp(`^${m.open_learned()}`) }));
-		await vi.waitFor(async () => expect(await rows()).toHaveLength(1));
+		await waitFor(async () => expect(await rows()).toHaveLength(1));
 	});
 
 	it('says that another page did not load, and asks for that page again', async () => {
@@ -544,7 +544,7 @@ describe('IdentifiersPanel', () => {
 		expect(await rows()).toHaveLength(2);
 		down = false;
 		await user.click(within(alert).getByRole('button', { name: m.retry() }));
-		await vi.waitFor(async () => expect(await rows()).toHaveLength(1));
+		await waitFor(async () => expect(await rows()).toHaveLength(1));
 		expect(screen.getByRole('button', { name: m.pagination_page({ page: '2' }) })).toHaveProperty(
 			'ariaCurrent',
 			'page'
@@ -565,9 +565,9 @@ describe('IdentifiersPanel', () => {
 		await rows();
 		const learned = () => screen.getByRole('button', { name: new RegExp(`^${m.open_learned()}`) });
 		await user.click(learned());
-		await vi.waitFor(() => expect(late.asked).toBe(1));
+		await waitFor(() => expect(late.asked).toBe(1));
 		await user.click(screen.getByRole('button', { name: new RegExp(`^${m.open_suggested()}`) }));
-		await vi.waitFor(async () => expect(await rows()).toHaveLength(1));
+		await waitFor(async () => expect(await rows()).toHaveLength(1));
 		late.answer({
 			items: [CUSTOMER],
 			total: 1,
@@ -587,7 +587,7 @@ describe('IdentifiersPanel', () => {
 		render(IdentifiersPanel);
 		await rows();
 		await user.click(screen.getByRole('button', { name: new RegExp(`^${m.open_suggestions()}`) }));
-		await vi.waitFor(() => expect(screen.getByText(m.open_column_target())).toBeTruthy());
+		await waitFor(() => expect(screen.getByText(m.open_column_target())).toBeTruthy());
 		const [row] = await rows();
 		expect(row.textContent).toContain('John Doe');
 		expect(row.textContent).toContain(m.open_target_profile());
@@ -599,7 +599,7 @@ describe('IdentifiersPanel', () => {
 		await user.click(
 			within(dialog).getByRole('button', { name: m.open_confirm_profile({ person: 'John Doe' }) })
 		);
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(decisions).toEqual([
 				{ kind: 'iban', value: SUGGESTION.value, action: 'confirm', contact_id: null }
 			])
@@ -649,20 +649,20 @@ describe('IdentifiersPanel', () => {
 		const dialog = await screen.findByRole('dialog');
 		const before = reads();
 		await user.click(within(dialog).getByRole('button', { name: m.open_reject() }));
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(decisions).toEqual([
 				{ kind: 'customer_number', value: '12345678', action: 'reject', contact_id: null }
 			])
 		);
-		await vi.waitFor(() => expect(chosenBar('1')).toBeTruthy());
-		await vi.waitFor(() => expect(reads()).toBeGreaterThan(before));
+		await waitFor(() => expect(chosenBar('1')).toBeTruthy());
+		await waitFor(() => expect(reads()).toBeGreaterThan(before));
 	});
 
 	it('reads the list anew after deciding on the chosen ones', async () => {
 		const user = await chooseBoth();
 		const before = reads();
 		await user.click(screen.getByRole('button', { name: m.open_reject() }));
-		await vi.waitFor(() => expect(reads()).toBeGreaterThan(before));
+		await waitFor(() => expect(reads()).toBeGreaterThan(before));
 	});
 
 	it('lets go of every chosen one of the page with the same box', async () => {
@@ -680,7 +680,7 @@ describe('IdentifiersPanel', () => {
 		await user.click(
 			within(ask).getByRole('button', { name: m.open_confirm_recommended_do({ count: '1' }) })
 		);
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(screen.queryByRole('region', { name: /ausgewählt|selected/ })).toBeNull()
 		);
 	});
@@ -690,7 +690,7 @@ describe('IdentifiersPanel', () => {
 		render(IdentifiersPanel);
 		await rows();
 		await choose(user, screen.getByLabelText(m.open_kind()), 'iban');
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(calls(fetchMock).at(-1)).toContain('/api/v1/identifiers/open?kind=iban&')
 		);
 	});

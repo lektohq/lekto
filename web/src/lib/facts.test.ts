@@ -1,4 +1,5 @@
 // Why it is built so: `.knowledge/closed/audit-frontend-lib-a.md`.
+import { waitFor } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import {
 	codeSpans,
@@ -298,7 +299,7 @@ describe('a fact of the filter', () => {
 			fakeApi({ 'GET /api/v1/identifiers/refs/invoice_number/gone': () => problem(422) })
 		);
 		expect(factFilterLabel('invoice_number:gone')).toBe(`${kindLabel('invoice_number')} …`);
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(factFilterLabel('invoice_number:gone')).toBe(kindLabel('invoice_number'))
 		);
 	});

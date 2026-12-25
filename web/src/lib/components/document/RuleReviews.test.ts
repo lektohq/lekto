@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatDate, formatMoment } from '#lib/i18n.ts';
@@ -86,7 +86,7 @@ describe('RuleReviews', () => {
 			'Zahlung prüfen'
 		);
 		await userEvent.click(screen.getByRole('button', { name: m.document_resubmit() }));
-		await vi.waitFor(() => expect(onlater).toHaveBeenCalled());
+		await waitFor(() => expect(onlater).toHaveBeenCalled());
 		expect(sent.find((call) => call.method === 'POST')?.body).toEqual({
 			day: presetDay('week', serverDay.today()),
 			note: 'Zahlung prüfen'

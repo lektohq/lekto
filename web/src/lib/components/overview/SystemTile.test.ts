@@ -6,7 +6,7 @@ import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, inTurn, problem, type Route } from '#lib/testing/api.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { jobsSummaryOf } from '#lib/testing/system.ts';
-import { elapse, fakeTime } from '#lib/testing/time.ts';
+import { elapse, elapseUntil, fakeTime } from '#lib/testing/time.ts';
 import SystemTile from './SystemTile.svelte';
 
 const FAILED = jobsSummaryOf({ 'contacts.logo': { failed: 2, done: 10 } });
@@ -36,7 +36,7 @@ describe('SystemTile', () => {
 		fakeTime();
 		const api = serve(() => FAILED);
 		const { unmount } = render(SystemTile);
-		await vi.waitFor(() => expect(tile().getByText('2')).toBeTruthy());
+		await elapseUntil(() => expect(tile().getByText('2')).toBeTruthy());
 		expect(calls(api)).toHaveLength(1);
 		await elapse(30_000);
 		expect(calls(api)).toHaveLength(2);
@@ -55,12 +55,12 @@ describe('SystemTile', () => {
 			)
 		);
 		render(SystemTile);
-		await vi.waitFor(() => expect(tile().getByText('2')).toBeTruthy());
+		await elapseUntil(() => expect(tile().getByText('2')).toBeTruthy());
 		await elapse(30_000);
-		await vi.waitFor(() => expect(tile().getByRole('alert').textContent).toContain('boom'));
+		await elapseUntil(() => expect(tile().getByRole('alert').textContent).toContain('boom'));
 		expect(tile().getByText('2')).toBeTruthy();
 		await elapse(30_000);
-		await vi.waitFor(() => expect(tile().getByText(m.overview_jobs_ok())).toBeTruthy());
+		await elapseUntil(() => expect(tile().getByText(m.overview_jobs_ok())).toBeTruthy());
 		expect(tile().queryByRole('alert')).toBeNull();
 	});
 });

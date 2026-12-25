@@ -55,7 +55,7 @@ describe('HiddenBanner', () => {
 		expect(screen.getByText(m.hidden_banner_title({ date: formatDate(since) }))).toBeTruthy();
 		expect(screen.getByText(m.hidden_by({ name: 'Erika' }), { exact: false })).toBeTruthy();
 		await userEvent.click(screen.getByRole('button', { name: m.document_unhide() }));
-		await vi.waitFor(() => expect(given.onshown).toHaveBeenCalled());
+		await waitFor(() => expect(given.onshown).toHaveBeenCalled());
 		expect(sent.map((call) => `${call.method} ${call.path}`)).toContain(
 			'DELETE /api/v1/documents/doc-1/hidden'
 		);
@@ -85,7 +85,7 @@ describe('HiddenBanner', () => {
 			await screen.findByText(m.hidden_by_rule({ rule: quoted('Alte Belege') }), { exact: false })
 		).toBeTruthy();
 		render(HiddenBanner, props({ rule_id: 'other', rule_version: 1 }));
-		await vi.waitFor(() => expect(sent.at(-1)?.path).toBe('/api/v1/rules/other'));
+		await waitFor(() => expect(sent.at(-1)?.path).toBe('/api/v1/rules/other'));
 		await settled();
 		expect(screen.getByText(m.hidden_by_some_rule(), { exact: false })).toBeTruthy();
 	});
@@ -137,7 +137,7 @@ describe('HiddenBanner', () => {
 			await screen.findByText(m.hidden_by_rule({ rule: quoted('Alte Belege') }), { exact: false })
 		).toBeTruthy();
 		await rerender({ ...given, hidden: { ...given.hidden, rule_id: 'new', rule_version: 1 } });
-		await vi.waitFor(() => expect(next.asked).toBe(1));
+		await waitFor(() => expect(next.asked).toBe(1));
 		expect(screen.queryByText(quoted('Alte Belege'), { exact: false })).toBeNull();
 		expect(screen.getByText(m.hidden_by_some_rule(), { exact: false })).toBeTruthy();
 	});

@@ -1,5 +1,5 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
-import { render, screen } from '@testing-library/svelte';
+import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
@@ -194,7 +194,7 @@ describe('sign-in page', () => {
 		const user = await enterPassword();
 		await user.click(await screen.findByRole('button', { name: m.login_back() }));
 
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(document.activeElement).toBe(screen.getByLabelText(m.login_username()))
 		);
 		expect(screen.getByLabelText<HTMLInputElement>(m.login_username()).value).toBe('john');

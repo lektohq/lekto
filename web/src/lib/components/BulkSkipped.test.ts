@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
@@ -97,7 +97,7 @@ describe('the skipped documents of an action on many', () => {
 		);
 		const skipped = [{ document_id: 'd1', reason: reason('skip_not_available') }];
 		render(BulkSkipped, { operation: { skipped }, onclose: vi.fn() });
-		await vi.waitFor(() => expect(asked).toBeTruthy());
+		await waitFor(() => expect(asked).toBeTruthy());
 		expect(asked?.searchParams.get('all_users')).toBe(allUsers);
 	});
 
@@ -123,7 +123,7 @@ describe('the skipped documents of an action on many', () => {
 		const titles = held();
 		const { busy, gone } = twoSkipped(titles.route);
 		const dialog = await screen.findByRole('dialog', { name: m.bulk_details_title() });
-		await vi.waitFor(() => expect(titles.asked).toBe(1));
+		await waitFor(() => expect(titles.asked).toBe(1));
 		expect(dialog.textContent).toContain(reasonText(busy));
 		expect(dialog.textContent).toContain(reasonText(gone));
 		expect(dialog.textContent).not.toContain(m.bulk_unknown_document());

@@ -221,7 +221,7 @@ describe.each(CHANNELS)('the dialog of a $name', (channel) => {
 		const handlers = noHandlers();
 		channel.show(handlers);
 		await user.click(await screen.findByRole('button', { name: m.save() }));
-		await vi.waitFor(() => expect(handlers.onsaved).toHaveBeenCalledOnce());
+		await waitFor(() => expect(handlers.onsaved).toHaveBeenCalledOnce());
 		expect(handlers.ondeleted).not.toHaveBeenCalled();
 		const calls = sent.map((call) => `${call.method} ${call.path}`);
 		expect(calls).toContain(`PATCH ${channel.api}/${channel.id}`);
@@ -233,7 +233,7 @@ describe.each(CHANNELS)('the dialog of a $name', (channel) => {
 		const said = vi.spyOn(toast, 'success');
 		channel.show(noHandlers());
 		await user.click(await screen.findByRole('button', { name: channel.runButton() }));
-		await vi.waitFor(() => expect(said).toHaveBeenCalledWith(channel.queuedText()));
+		await waitFor(() => expect(said).toHaveBeenCalledWith(channel.queuedText()));
 		expect(sent.map((call) => `${call.method} ${call.path}`)).toContain(
 			`POST ${channel.api}/${channel.id}/${channel.run}`
 		);
@@ -269,10 +269,10 @@ describe.each(CHANNELS)('the dialog of a $name', (channel) => {
 		channel.show(noHandlers());
 		const button = await screen.findByRole('button', { name: channel.runButton() });
 		await user.click(button);
-		await vi.waitFor(() => expect(refused).toHaveBeenCalledExactlyOnceWith('boom'));
+		await waitFor(() => expect(refused).toHaveBeenCalledExactlyOnceWith('boom'));
 		expect(said).not.toHaveBeenCalled();
 		await user.click(button);
-		await vi.waitFor(() => expect(said).toHaveBeenCalledExactlyOnceWith(channel.queuedText()));
+		await waitFor(() => expect(said).toHaveBeenCalledExactlyOnceWith(channel.queuedText()));
 	});
 
 	it('says why its test failed, and shows what the next one finds instead', async () => {
@@ -310,7 +310,7 @@ describe.each(CHANNELS)('the dialog of a $name', (channel) => {
 		await user.click(await screen.findByRole('button', { name: channel.deleteTitle() }));
 		const ask = await screen.findByRole('alertdialog');
 		await user.click(within(ask).getByRole('button', { name: m.delete_title() }));
-		await vi.waitFor(() => expect(handlers.ondeleted).toHaveBeenCalledExactlyOnceWith(channel.id));
+		await waitFor(() => expect(handlers.ondeleted).toHaveBeenCalledExactlyOnceWith(channel.id));
 		expect(handlers.onsaved).not.toHaveBeenCalled();
 		expect(sent.map((call) => `${call.method} ${call.path}`)).toContain(
 			`DELETE ${channel.api}/${channel.id}`
@@ -362,7 +362,7 @@ describe.each(CHANNELS)('the dialog of a $name', (channel) => {
 		);
 		await user.type(field(channel.own.label()), 'x');
 		await shown.another('Zweites');
-		await vi.waitFor(() => expect(field(m.field_name()).value).toBe('Zweites'));
+		await waitFor(() => expect(field(m.field_name()).value).toBe('Zweites'));
 		expect(field(channel.own.label()).value).toBe(channel.own.initial);
 	});
 
@@ -391,7 +391,7 @@ describe.each(CHANNELS)('the dialog of a $name', (channel) => {
 		expect(failure.parentElement!.textContent).toContain(channel.peoplePartText());
 		peopleFail = false;
 		await user.click(screen.getByRole('button', { name: m.retry() }));
-		await vi.waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+		await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
 		expect(sent.filter((call) => call.path === '/api/v1/users')).toHaveLength(2);
 	});
 

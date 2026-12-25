@@ -62,6 +62,7 @@ import { FakeEventSource, streamEvents } from '#lib/testing/events.ts';
 import { fakeBack, fakeGoto, goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import {
 	elapse,
+	elapseUntil,
 	FAR_EAST,
 	fakeTime,
 	fixedDate,
@@ -174,7 +175,7 @@ describe('the archive page', () => {
 		render(Page);
 		const quiet = async () => {
 			await elapse(1000);
-			await vi.waitFor(() =>
+			await waitFor(() =>
 				expect(api.mock.settledResults.some((result) => result.type === 'incomplete')).toBe(false)
 			);
 		};
@@ -360,7 +361,7 @@ describe('the archive page', () => {
 				await elapse(1000);
 				expect(scrolled).toEqual([]); // not before they stand
 				answer();
-				await vi.waitFor(() => screen.getByText('Eins'));
+				await elapseUntil(() => screen.getByText('Eins'));
 				await elapse(1000);
 				expect(scrolled).toEqual([{ y: 1500, rows: 2 }]);
 			}
@@ -407,7 +408,7 @@ describe('the archive page', () => {
 			const { scrolled, answer } = serve();
 			render(Page);
 			answer();
-			await vi.waitFor(() => screen.getByText('Eins'));
+			await elapseUntil(() => screen.getByText('Eins'));
 			await elapse(1000);
 			expect(scrolled).toEqual([]);
 		});
@@ -599,7 +600,7 @@ describe('the archive page', () => {
 		expect(listed()).toHaveLength(1);
 		// The stream opens again after a break.
 		FakeEventSource.last.onopen?.();
-		await vi.waitFor(() => expect(listed()).toHaveLength(2));
+		await waitFor(() => expect(listed()).toHaveLength(2));
 		expect(listed().at(-1)).toContain('offset=50');
 		expect(goto).not.toHaveBeenCalled();
 	});
@@ -655,14 +656,14 @@ describe('the archive page', () => {
 		expect(all.textContent).toContain(m.bulk_all_hits());
 
 		await takeFromMenu(within(all).getByRole('button', { name: m.bulk_more() }), m.bulk_confirm());
-		await vi.waitFor(() => expect(sent).toHaveLength(1));
+		await elapseUntil(() => expect(sent).toHaveLength(1));
 		expect(sent[0]).toEqual({
 			query: '',
 			body: { document_ids: null, action: { kind: 'confirm' } }
 		});
 		// The bar follows the action until it ends; then the choice is let go.
 		await vi.advanceTimersByTimeAsync(POLL);
-		await vi.waitFor(() =>
+		await elapseUntil(() =>
 			expect(
 				screen.queryByRole('region', { name: m.selection_selected({ count: formatNumber(120) }) })
 			).toBeNull()
@@ -698,7 +699,7 @@ describe('the archive page', () => {
 		const bar = screen.getByRole('region', { name: m.selection_selected({ count: '1' }) });
 		await takeFromMenu(within(bar).getByRole('button', { name: m.bulk_more() }), m.trash_move());
 		expect(screen.queryByRole('alertdialog')).toBeNull();
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(sent).toEqual([{ document_ids: ['d2'], action: { kind: 'delete' } }])
 		);
 	});
@@ -743,7 +744,7 @@ describe('the archive page', () => {
 		expect(listed().at(-1)).toContain('limit=25');
 		const size = screen.getByRole('button', { name: m.pagination_size({ size: '25' }) });
 		await takeFromMenu(size, m.pagination_size({ size: '100' }), 'menuitemradio');
-		await vi.waitFor(() => expect(listed().at(-1)).toContain('limit=100'));
+		await waitFor(() => expect(listed().at(-1)).toContain('limit=100'));
 		expect(rememberedPageSize('documents')).toBe(100);
 	});
 
@@ -993,9 +994,7 @@ describe('the archive page', () => {
 		// Beside the list (the phone's chips show no numbers).
 		const texts = (name: RegExp) =>
 			screen.getAllByRole('link', { name }).map((link) => link.textContent ?? '');
-		await vi.waitFor(() =>
-			expect(texts(/Zu bezahlen/).some((text) => text.includes('7'))).toBe(true)
-		);
+		await waitFor(() => expect(texts(/Zu bezahlen/).some((text) => text.includes('7'))).toBe(true));
 		expect(texts(/Strom/).some((text) => text.includes('12'))).toBe(true);
 		const all = new RegExp(m.lens_all());
 		expect(texts(all).some((text) => text.includes(formatNumber(1234)))).toBe(true);
@@ -1071,7 +1070,7 @@ describe('the archive page', () => {
 		vi.stubGlobal('fetch', api);
 		render(Page);
 		const groupOf = (name: string) =>
-			vi.waitFor(() => within(screen.getByRole('region', { name })).getByText('Strom'));
+			elapseUntil(() => within(screen.getByRole('region', { name })).getByText('Strom'));
 		const soon = m.lens_group_soon({ days: formatNumber(DUE_SOON_DAYS) });
 		await groupOf(soon);
 		await elapse(9 * 60_000);
@@ -1108,7 +1107,7 @@ describe('the archive page', () => {
 			})
 		);
 		render(Page);
-		await vi.waitFor(() => {
+		await waitFor(() => {
 			expect(urls.facets).toBeDefined();
 			expect(urls.sums).toBeDefined();
 		});
@@ -1132,7 +1131,7 @@ describe('the archive page', () => {
 		});
 		vi.stubGlobal('fetch', api);
 		render(Page);
-		await vi.waitFor(() => expect(calls(api)).toContain('GET /api/v1/lenses'));
+		await waitFor(() => expect(calls(api)).toContain('GET /api/v1/lenses'));
 		await answered(api);
 		const sums = () => calls(api).filter((call) => call.startsWith('GET /api/v1/documents/sums'));
 		expect(sums()).toHaveLength(0);
@@ -1187,7 +1186,7 @@ describe('the archive page', () => {
 		});
 		expect(screen.getByText(m.lens_changed())).toBeTruthy();
 		await user.click(keep);
-		await vi.waitFor(() => expect(patched).toHaveLength(1));
+		await waitFor(() => expect(patched).toHaveLength(1));
 		expect(patched[0]).toMatchObject({ filter: { tag_ids: ['t1', 't2'] }, query: null });
 		await user.click(screen.getByRole('button', { name: m.lens_discard() }));
 		expect(vi.mocked(goto)).toHaveBeenLastCalledWith('?lens=l1&tag=t1', searching(''));
@@ -1329,7 +1328,7 @@ describe('the archive page', () => {
 		expect(screen.getByText(m.search_meaning_pending(), { exact: false })).toBeTruthy();
 		FakeEventSource.last.send('search.meaning_ready', { query: 'Weihnachten' });
 		await user.click(await screen.findByRole('button', { name: m.search_with_meaning() }));
-		await vi.waitFor(() => expect(screen.queryByText(tooLate(), { exact: false })).toBeNull());
+		await waitFor(() => expect(screen.queryByText(tooLate(), { exact: false })).toBeNull());
 		const searches = calls(api).filter((call) => call.startsWith('POST /api/v1/documents/search'));
 		expect(searches[0]).not.toContain('semantic_ratio');
 		expect(searches.at(-1)).not.toContain('semantic_ratio');
@@ -1384,7 +1383,7 @@ describe('the archive page', () => {
 		fakeTime(); // the pause after typing passes at once
 		const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 		render(Page);
-		expect(await vi.waitFor(() => screen.getByText(m.search_none()))).toBeTruthy();
+		expect(await elapseUntil(() => screen.getByText(m.search_none()))).toBeTruthy();
 		const [field] = screen.getAllByRole('searchbox', { name: m.documents_search_label() });
 		await user.type(field, 'x');
 		await elapse(1000);
@@ -1423,7 +1422,7 @@ describe('the archive page', () => {
 		vi.stubGlobal('fetch', fetchMock);
 		render(Page);
 		await screen.findByRole('heading', { level: 1 });
-		await vi.waitFor(() => expect(calls(fetchMock).length).toBeGreaterThan(0));
+		await waitFor(() => expect(calls(fetchMock).length).toBeGreaterThan(0));
 		expect(calls(fetchMock).some((call) => call.includes('/documents/search'))).toBe(false);
 	});
 
@@ -1700,15 +1699,15 @@ describe('the menu of a row', () => {
 		await openRowMenu('Strom');
 		const counted = () =>
 			calls(api).filter((call) => call.startsWith('GET /api/v1/documents/trash/count')).length;
-		await vi.waitFor(() => expect(counted()).toBeGreaterThan(0));
+		await waitFor(() => expect(counted()).toBeGreaterThan(0));
 		const before = counted();
 		await userEvent.click(await screen.findByRole('menuitem', { name: m.trash_move() }));
-		await vi.waitFor(() => expect(calls(api)).toContain('DELETE /api/v1/documents/d1'));
+		await waitFor(() => expect(calls(api)).toContain('DELETE /api/v1/documents/d1'));
 		expect(success).toHaveBeenCalledWith(
 			m.trash_toast_one({ title: quoted('Strom') }),
 			expect.objectContaining({ action: expect.objectContaining({ label: m.trash_undo() }) })
 		);
-		await vi.waitFor(() => expect(counted()).toBeGreaterThan(before));
+		await waitFor(() => expect(counted()).toBeGreaterThan(before));
 		success.mockRestore();
 	});
 
@@ -1718,7 +1717,7 @@ describe('the menu of a row', () => {
 		const { unmount } = render(Page);
 		await openRowMenu('Strom');
 		await userEvent.click(screen.getByRole('menuitem', { name: m.trash_move() }));
-		await vi.waitFor(() => expect(said).toHaveBeenCalled());
+		await elapseUntil(() => expect(said).toHaveBeenCalled());
 		unmount();
 		await answered(api);
 		const before = calls(api).length;
@@ -1741,7 +1740,7 @@ describe('the menu of a row', () => {
 		await openRowMenu('Strom');
 		fakeTime(); // the wait for a burst passes at once
 		await fireEvent.click(screen.getByRole('menuitem', { name: m.trash_move() }));
-		await vi.waitFor(() => expect(calls(api)).toContain('DELETE /api/v1/documents/d1'));
+		await elapseUntil(() => expect(calls(api)).toContain('DELETE /api/v1/documents/d1'));
 		send('document.trashed', { document_id: 'd1' });
 		await elapse(1000);
 		expect(pathsOf(calls(api).slice(before))).toEqual([
@@ -1803,7 +1802,7 @@ describe('the sums of a lens', () => {
 		});
 		vi.stubGlobal('fetch', api);
 		render(Page);
-		await vi.waitFor(() => expect(sumRequests(api)).toHaveLength(1));
+		await waitFor(() => expect(sumRequests(api)).toHaveLength(1));
 		testPage.url = new URL('http://lekto/ui/documents?lens=l1&tag=t1');
 		expect(await screen.findByText(formatMoney('10.00', 'EUR'))).toBeTruthy();
 		slow.answer(EUROS('1204.80'));
@@ -1892,7 +1891,7 @@ describe('what is done to the chosen documents', () => {
 	const bar = () => screen.getByRole('region', { name: /ausgewählt|selected/ });
 	/** How many the bar says are chosen. */
 	const counted = (count: number) =>
-		vi.waitFor(() =>
+		waitFor(() =>
 			screen.getByRole('region', { name: m.selection_selected({ count: formatNumber(count) }) })
 		);
 	const chooser = () => within(bar()).getByRole('button', { name: m.bulk_mode() });
@@ -1929,7 +1928,7 @@ describe('what is done to the chosen documents', () => {
 	async function confirmed(api: ReturnType<typeof archiveApi>) {
 		await takeFromMenu(more(), m.bulk_confirm());
 		const asked = () => calls(api).filter((call) => call.startsWith('POST /api/v1/documents/bulk'));
-		await vi.waitFor(() => expect(asked()).toHaveLength(1));
+		await waitFor(() => expect(asked()).toHaveLength(1));
 		const { action, ...chosen } = await sentTo(api, 'POST /api/v1/documents/bulk');
 		expect(action).toEqual({ kind: 'confirm' });
 		return { query: asked()[0].split('?')[1] ?? '', ...chosen };
@@ -2003,7 +2002,7 @@ describe('what is done to the chosen documents', () => {
 		await selecting();
 		await userEvent.click(await box('d1'));
 		goTo('/ui/documents?layout=stream');
-		await vi.waitFor(() => expect(screen.queryByRole('checkbox')).toBeNull());
+		await waitFor(() => expect(screen.queryByRole('checkbox')).toBeNull());
 		expect(screen.queryByRole('region', { name: /ausgewählt|selected/ })).toBeNull();
 	});
 
@@ -2014,14 +2013,14 @@ describe('what is done to the chosen documents', () => {
 		await userEvent.click(await box('d3'));
 		await counted(2);
 		await takeFromMenu(more(), m.bulk_merge());
-		await vi.waitFor(() => expect(editor.given?.open).toBe(true));
+		await waitFor(() => expect(editor.given?.open).toBe(true));
 		expect(editor.given?.document.id).toBe('d2');
 		expect(editor.given?.mergeWith.map(({ id }) => id)).toEqual(['d3']);
 		const lists = () => calls(api).filter((call) => /^GET \/api\/v1\/documents\?/.test(call));
 		const before = lists().length;
 		editor.given?.onedited();
 		await counted(0);
-		await vi.waitFor(() => expect(lists().length).toBeGreaterThan(before));
+		await waitFor(() => expect(lists().length).toBeGreaterThan(before));
 	});
 });
 
@@ -2050,11 +2049,11 @@ describe('the number of hits', () => {
 			})
 		);
 		render(Page);
-		await vi.waitFor(() => screen.getByText('Eins'));
+		await elapseUntil(() => screen.getByText('Eins'));
 		const searchFor = async (words: string) => {
 			const asked = search.asked;
 			testPage.state = { words, by: OWNER };
-			await vi.waitFor(() => expect(search.asked).toBe(asked + 1));
+			await elapseUntil(() => expect(search.asked).toBe(asked + 1));
 		};
 		return { search, searchFor };
 	}
@@ -2064,11 +2063,11 @@ describe('the number of hits', () => {
 		await searchFor('Strom');
 		expect(told(160)).toBeNull();
 		search.answer(found(3));
-		await vi.waitFor(() => expect(told(3)).toBeTruthy());
+		await waitFor(() => expect(told(3)).toBeTruthy());
 		await searchFor('Gas');
 		expect(told(3)).toBeNull();
 		search.answer(found(0), 1);
-		await vi.waitFor(() => expect(told(0)).toBeTruthy());
+		await waitFor(() => expect(told(0)).toBeTruthy());
 	});
 
 	it('goes with the reach it was counted for', async () => {
@@ -2077,9 +2076,9 @@ describe('the number of hits', () => {
 		const { search, searchFor } = await archive();
 		await searchFor('Strom');
 		search.answer(found(3));
-		await vi.waitFor(() => expect(told(3)).toBeTruthy());
+		await waitFor(() => expect(told(3)).toBeTruthy());
 		scope.set(true);
-		await vi.waitFor(() => expect(search.asked).toBe(2));
+		await waitFor(() => expect(search.asked).toBe(2));
 		expect(told(3)).toBeNull();
 	});
 
@@ -2088,7 +2087,7 @@ describe('the number of hits', () => {
 		await searchFor('Strom');
 		await searchFor('Gas');
 		search.answer(found(3, { reason: TOO_LATE, meaning_pending: true }), 1);
-		await vi.waitFor(() => expect(told(3)).toBeTruthy());
+		await waitFor(() => expect(told(3)).toBeTruthy());
 		search.answer(found(99, { mode: 'hybrid' }));
 		await answered();
 		expect(told(3)).toBeTruthy();
@@ -2122,7 +2121,7 @@ describe('the number of hits', () => {
 		await elapse(SLOW_AFTER);
 		expect(screen.getByText(m.search_slow())).toBeTruthy();
 		search.answer(found(3));
-		await vi.waitFor(() => expect(told(3)).toBeTruthy());
+		await elapseUntil(() => expect(told(3)).toBeTruthy());
 		expect(screen.queryByText(m.search_slow())).toBeNull();
 	});
 });
@@ -2340,7 +2339,7 @@ describe('a selection by link', () => {
 			);
 		expect(named('/api/v1/documents')).toBe(true);
 		expect(named('/api/v1/documents/count')).toBe(true);
-		await vi.waitFor(() => expect(named('/api/v1/documents/facets')).toBe(true));
+		await waitFor(() => expect(named('/api/v1/documents/facets')).toBe(true));
 		expect(screen.getByText(m.selection_chip({ count: 2 }))).toBeTruthy();
 
 		await user.click(screen.getByRole('button', { name: m.selection_chip_remove() }));

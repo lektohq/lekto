@@ -1,4 +1,5 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
+import { waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { focusLeft, listKeys } from './list-keys.ts';
 
@@ -58,7 +59,7 @@ describe('the keys of a list', () => {
 		press('j');
 		press('x');
 		expect(actions.choose).toHaveBeenCalledWith('b');
-		await vi.waitFor(() => expect(focused()?.listItem).toBe('b'));
+		await waitFor(() => expect(focused()?.listItem).toBe('b'));
 	});
 
 	it('keep the focus on an item that choosing draws anew, its box for its link', async () => {
@@ -70,7 +71,7 @@ describe('the keys of a list', () => {
 		item.querySelector('a')!.focus();
 		press('x');
 		expect(actions.choose).toHaveBeenCalledWith('a');
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(document.activeElement).toBe(item.querySelector('input[type="checkbox"]'))
 		);
 	});
