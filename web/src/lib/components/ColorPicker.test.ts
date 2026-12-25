@@ -131,6 +131,23 @@ describe('ColorPicker', () => {
 		expect(onunreadable).toHaveBeenLastCalledWith(false);
 	});
 
+	it('closes "More colours" again when a swatch is chosen', async () => {
+		const user = userEvent.setup();
+		render(ColorPicker, { id: 'color', value: null });
+		await user.click(screen.getByRole('button', { name: m.color_more() }));
+		await user.click(screen.getByRole('radio', { name: m.color_teal() }));
+		expect(screen.queryByLabelText(m.color_own_hex())).toBeNull();
+		expect(screen.getByRole('button', { name: m.color_more() })).toBeTruthy();
+	});
+
+	it('shows the colour set from elsewhere, not what was typed before', async () => {
+		const { rerender } = render(ColorPicker, { id: 'color', value: '#123456' });
+		const hex = screen.getByLabelText(m.color_own_hex()) as HTMLInputElement;
+		await fireEvent.input(hex, { target: { value: '#12' } });
+		await rerender({ value: '#abcdef' });
+		expect(hex.value).toBe('#abcdef');
+	});
+
 	it('opens with an own colour shown', () => {
 		render(ColorPicker, { id: 'color', value: '#a1b2c3' });
 		expect((screen.getByLabelText(m.color_own_hex()) as HTMLInputElement).value).toBe('#a1b2c3');

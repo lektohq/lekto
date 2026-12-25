@@ -71,6 +71,21 @@ describe('DateInput', () => {
 		await waitFor(() => expect(day.textContent?.trim()).toBe('20'));
 	});
 
+	it('offers no day before the earliest one in the calendar', async () => {
+		render(DateInput, { value: '2026-10-26', min: '2026-10-10', label: 'Due' });
+		await fireEvent.click(screen.getByRole('button'));
+		const day = async (number: string) =>
+			waitFor(() => {
+				const cell = [...document.querySelectorAll<HTMLElement>('[data-bits-day]')].find(
+					(each) => !each.hasAttribute('data-outside-month') && each.textContent?.trim() === number
+				);
+				expect(cell).toBeTruthy();
+				return cell as HTMLElement;
+			});
+		expect((await day('9')).getAttribute('aria-disabled')).toBe('true');
+		expect((await day('10')).getAttribute('aria-disabled')).not.toBe('true');
+	});
+
 	it('names its parts, its calendar and the month buttons in the UI’s words', async () => {
 		render(DateInput, { value: '', label: 'Geburtsdatum' });
 		const field = screen.getByRole('group', { name: 'Geburtsdatum' });

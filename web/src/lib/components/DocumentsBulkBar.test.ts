@@ -16,7 +16,8 @@ import { BulkRun, type BulkAction } from '#lib/bulk.svelte.ts';
 import { HOME, JOHN, householdOf } from '#lib/testing/master-data.ts';
 import type { Lookup } from '#lib/masterdata.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
-import { MAX_CHOSEN } from '#lib/bulk.ts';
+import { MAX_CHOSEN, MODEL_CALLS, WARN_ABOVE } from '#lib/bulk.ts';
+import { isOff } from '#lib/testing/greyed.ts';
 import DocumentsBulkBar from './DocumentsBulkBar.svelte';
 import { left, takeFromMenu, openMenu } from '#lib/testing/layers.ts';
 import { presetDay } from '#lib/resubmission.ts';
@@ -245,7 +246,12 @@ describe('the selection bar of the documents', () => {
 
 	it.each([
 		['hide', () => m.document_hide(), (documents: string) => m.bulk_hide_title({ documents })],
-		['unhide', () => m.document_unhide(), (documents: string) => m.bulk_unhide_title({ documents })]
+		[
+			'unhide',
+			() => m.document_unhide(),
+			(documents: string) => m.bulk_unhide_title({ documents })
+		],
+		['delete', () => m.trash_move(), (documents: string) => m.bulk_trash_title({ documents })]
 	])('asks, with the count, before it does %s to every hit', async (kind, label, title) => {
 		const sent = serveBulk(5, true);
 		await takeFromMenu(more(), label());
@@ -435,6 +441,68 @@ describe('the selection bar of the documents', () => {
 			await vi.waitFor(() => expect(sent).toEqual([{ document_ids: ['d1'], action }]));
 		}
 	);
+
+	/** The dialog of an action on many, opened by `open`. */
+	async function opened(open: () => Promise<unknown>, title: string) {
+		await open();
+		return screen.findByRole('dialog', { name: title });
+	}
+	const submitIn = (dialog: HTMLElement, name: string) =>
+		within(dialog).getByRole('button', { name }) as HTMLButtonElement;
+
+	it('changes no tags before one is chosen, and starts empty again after "Cancel"', async () => {
+		serveBulk(2, false, LOOKUP);
+		const tags = () => opened(DIALOGS.change_tags.open, m.bulk_tags_title());
+		let dialog = await tags();
+		expect(isOff(submitIn(dialog, m.bulk_change()))).toBe(true);
+		const adding = await picker(dialog, m.bulk_add(), m.field_tag_add());
+		await userEvent.click(within(adding).getByLabelText('Paid'));
+		await userEvent.click(within(adding).getByText(m.picker_done()));
+		await left(adding);
+		expect(isOff(submitIn(dialog, m.bulk_change()))).toBe(false);
+		await userEvent.click(submitIn(dialog, m.cancel()));
+		await left(dialog);
+		dialog = await tags();
+		expect(within(dialog).queryByText('Paid')).toBeNull();
+		expect(isOff(submitIn(dialog, m.bulk_change()))).toBe(true);
+	});
+
+	it('forgets the contact chosen before "Cancel"', async () => {
+		const sent = serveBulk(2, false, LOOKUP);
+		const contact = () => opened(DIALOGS.set_contact.open, m.bulk_contact_title());
+		let dialog = await contact();
+		await DIALOGS.set_contact.fill(dialog);
+		await userEvent.click(submitIn(dialog, m.cancel()));
+		await left(dialog);
+		dialog = await contact();
+		await userEvent.click(submitIn(dialog, m.bulk_set()));
+		await vi.waitFor(() =>
+			expect(sent).toEqual([
+				{ document_ids: ['d1'], action: { kind: 'set_contact', contact_id: null } }
+			])
+		);
+	});
+
+	it('moves nothing before a space is chosen', async () => {
+		signIn('user', { id: JOHN });
+		serveBulk(2, false, LOOKUP);
+		const dialog = await opened(DIALOGS.move.open, m.bulk_move_title());
+		expect(isOff(submitIn(dialog, m.move_title()))).toBe(true);
+		await DIALOGS.move.fill(dialog);
+		expect(isOff(submitIn(dialog, m.move_title()))).toBe(false);
+	});
+
+	it.each([
+		[WARN_ABOVE, false],
+		[WARN_ABOVE + 1, true]
+	])('warns what the model costs above a number of documents: %i', async (count, warned) => {
+		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/pipeline': () => pipelineOf({ nodes: GRAPH }) }));
+		renderBar(count);
+		const { dialog, step } = await reprocessDialog(count);
+		await vi.waitFor(() => expect(step.textContent).toContain(NODE_LABELS.ocr()));
+		const warning = m.bulk_reprocess_model({ calls: formatNumber(count * MODEL_CALLS) });
+		expect(dialog.textContent?.includes(warning)).toBe(warned);
+	});
 
 	it('takes the contact away where none is chosen', async () => {
 		const sent = serveBulk(2, false, LOOKUP);

@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { toast } from 'svelte-sonner';
 import { iconLabel } from '#lib/icons/labels.ts';
 import type { Contact, Tag } from '#lib/masterdata.svelte.ts';
 import { TAG_KINDS, type Item, type SimpleKind } from '#lib/masterdata-api.ts';
@@ -937,6 +938,18 @@ describe('a contact’s logo', () => {
 		expect(changes()).toContain('DELETE /api/v1/contacts/c1/logo');
 		expect(await screen.findByText(m.logo_none())).toBeTruthy();
 		expect(document.querySelector('[data-initials]')?.textContent?.trim()).toBe('NV');
+	});
+
+	it('says why a logo could not be uploaded', async () => {
+		const told = vi.spyOn(toast, 'error').mockImplementation(() => '');
+		serve({ 'PUT /api/v1/contacts/c1/logo': () => problem(400, { detail: 'boom' }) });
+		render(WithDialogs);
+		masterDataDialogs.open('contacts', CONTACT as unknown as Item);
+		await screen.findByDisplayValue(CONTACT.name);
+		const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+		await userEvent.upload(input, new File(['x'], 'logo.png', { type: 'image/png' }));
+		await vi.waitFor(() => expect(told).toHaveBeenCalled());
+		expect(told.mock.calls[0]?.[0]).toContain('boom');
 	});
 
 	it('puts a contact’s logo beside its name on a phone, what to do with it below', async () => {

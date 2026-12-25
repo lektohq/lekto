@@ -23,6 +23,7 @@ import { contactOf, documentTypeOf, fieldOf } from '#lib/testing/master-data.ts'
 import { goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { elapse, fakeTime, settled } from '#lib/testing/time.ts';
+import { left } from '#lib/testing/layers.ts';
 import { session } from '#lib/session.svelte.ts';
 import Beam from './Beam.svelte';
 
@@ -291,6 +292,94 @@ describe('Beam', () => {
 			state: { words: 'Strom' },
 			persistState: true
 		});
+	});
+
+	it('says why its document could not be read', async () => {
+		serve({ 'GET /api/v1/documents/a': () => problem(500, { detail: 'boom' }) });
+		goTo(LIST, {}, { beam: beam(0) });
+		render(Beam);
+		const sheet = await screen.findByRole('dialog');
+		await waitFor(() => expect(sheet.textContent).toContain('boom'));
+	});
+
+	/** The second document, with a contact of its own. */
+	const second: Routes = {
+		'GET /api/v1/documents/b': () =>
+			documentOf({ id: 'b', title: 'Wasser', contact_id: 'c2', processing: READING }),
+		'GET /api/v1/contacts/c2': () => contactOf({ id: 'c2', name: 'Wasserwerk' })
+	};
+
+	it('keeps quiet about a document it has moved on from', async () => {
+		const first = held();
+		serve({ ...second, 'GET /api/v1/documents/a': first.route });
+		goTo(LIST, {}, { beam: beam(0) });
+		const { rerender } = render(Beam);
+		await vi.waitFor(() => expect(first.asked).toBe(1));
+		goTo(LIST, {}, { beam: beam(1) });
+		const sheet = await screen.findByRole('dialog', { name: 'Wasser' });
+		first.answer(problem(500, { detail: 'boom' }));
+		await settled();
+		expect(sheet.textContent).not.toContain('boom');
+		await rerender({});
+	});
+
+	it('keeps the names of its document when those of the one before come late', async () => {
+		processing = READING;
+		const contact = held();
+		serve({ ...second, 'GET /api/v1/contacts/c1': contact.route });
+		goTo(LIST, {}, { beam: beam(0) });
+		render(Beam);
+		await vi.waitFor(() => expect(contact.asked).toBe(1));
+		goTo(LIST, {}, { beam: beam(1) });
+		const sheet = await screen.findByRole('dialog', { name: 'Wasser' });
+		await waitFor(() => expect(sheet.textContent).toContain('Wasserwerk'));
+		contact.answer(contactOf({ id: 'c1', name: 'Stadtwerke' }));
+		await settled();
+		expect(sheet.textContent).toContain('Wasserwerk');
+	});
+
+	it('asks anew what to mark once it was closed', async () => {
+		const source = { kind: 'search', words: 'Strom Rechnung' } as const;
+		goTo(LIST, {}, { beam: { ...beam(0), source } });
+		render(Beam);
+		const asked = vi.mocked(fetch) as ReturnType<typeof fakeApi>;
+		const searches = () =>
+			calls(asked).filter((call) => call === 'POST /api/v1/documents/a/search-places');
+		await vi.waitFor(() => expect(searches()).toHaveLength(1));
+		await settled(asked);
+		goTo(LIST);
+		await left('dialog');
+		goTo(LIST, {}, { beam: { ...beam(0), source } });
+		await vi.waitFor(() => expect(searches()).toHaveLength(2));
+	});
+
+	it('leaves ← → to the pages, to fields and to the keys of the browser', async () => {
+		processing = READING;
+		goTo(LIST, {}, { beam: beam(0) });
+		render(Beam);
+		const sheet = await screen.findByRole('dialog', { name: 'Stromrechnung März' });
+		const pages = await within(sheet).findByRole('document');
+		vi.mocked(goto).mockClear();
+		await fireEvent.keyDown(pages, { key: 'ArrowRight' });
+		for (const modifier of ['altKey', 'ctrlKey', 'metaKey']) {
+			await fireEvent.keyDown(sheet, { key: 'ArrowRight', [modifier]: true });
+		}
+		expect(goto).not.toHaveBeenCalled();
+		await fireEvent.keyDown(sheet, { key: 'ArrowRight' });
+		expect(goto).toHaveBeenCalledOnce();
+	});
+
+	it('closes where the parts of an edit are gone', async () => {
+		goTo(LIST, {}, { beam: { ids: [], parts: 'parts-gone', index: 0, from: 'PDF bearbeiten' } });
+		render(Beam);
+		await vi.waitFor(() =>
+			expect(goto).toHaveBeenLastCalledWith('http://lekto/ui/documents?tag=t1', {
+				shallow: true,
+				replace: true,
+				state: {},
+				persistState: true
+			})
+		);
 	});
 
 	it('marks each place of its source, the own one with its kind and a halo', async () => {

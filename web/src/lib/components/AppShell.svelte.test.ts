@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { cleanup, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { createRawSnippet, flushSync, tick } from 'svelte';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -8,7 +8,7 @@ import { conditionsOfRef } from '#lib/filter-conditions.svelte.ts';
 import { NO_FILTERS } from '#lib/filters.ts';
 import { rememberFilters, rememberedFilters } from '#lib/listing.ts';
 import { leaveDevice } from '#lib/push-device.ts';
-import { takeFromMenu } from '#lib/testing/layers.ts';
+import { openMenu, takeFromMenu } from '#lib/testing/layers.ts';
 import { knowConditions, knowRef } from '#lib/testing/refs.ts';
 import { refValue } from '#lib/fact-refs.svelte.ts';
 import { fakeApi, problem } from '#lib/testing/api.ts';
@@ -18,6 +18,7 @@ import { session } from '#lib/session.svelte.ts';
 import { keepShare } from '#lib/shared-files.ts';
 import { fakeCaches } from '#lib/testing/caches.ts';
 import { signIn } from '#lib/testing/session.ts';
+import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { settled } from '#lib/testing/time.ts';
 import AppShell from './AppShell.svelte';
 import UnsavedGuard from './UnsavedGuard.svelte';
@@ -208,4 +209,55 @@ it('asks before it signs out over what is unsaved: the session holds where one s
 	await answer(m.unsaved_discard());
 	await vi.waitFor(() => expect(goto).toHaveBeenCalled());
 	expect(logout).toHaveBeenCalledTimes(1);
+});
+
+/** The switch of "All users" in the account's menu, or on a phone in the sheet; null where the
+ * caller gets none. */
+async function allUsersSwitch(onPhone: boolean) {
+	phone.override(onPhone);
+	render(AppShell, { children });
+	if (!onPhone) {
+		const name = m.account_menu({ username: 'john' });
+		const menu = await openMenu(screen.getByRole('button', { name }));
+		expect(within(menu).getByRole('menuitem', { name: m.sign_out() })).toBeTruthy();
+		return within(menu).queryByRole('menuitemcheckbox', { name: new RegExp(m.all_users()) });
+	}
+	await userEvent.click(screen.getByRole('button', { name: m.nav_open() }));
+	const sheet = await screen.findByRole('dialog');
+	expect(within(sheet).getByRole('button', { name: m.sign_out() })).toBeTruthy();
+	return within(sheet).queryByRole('switch', { name: new RegExp(m.all_users()) });
+}
+
+it.each([
+	['in the account menu', false],
+	['in the sheet of a phone', true]
+])('offers an admin, and nobody else, to see all users %s', async (_, onPhone) => {
+	signIn('user');
+	expect(await allUsersSwitch(onPhone)).toBeNull();
+	cleanup();
+	signIn('admin');
+	expect(await allUsersSwitch(onPhone)).toBeTruthy();
+});
+
+it('says "Offline" while there is no connection', async () => {
+	signIn('user');
+	const connected = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+	render(AppShell, { children });
+	expect(screen.queryByText(m.offline())).toBeNull();
+	connected.mockReturnValue(false);
+	window.dispatchEvent(new Event('offline'));
+	expect((await screen.findByText(m.offline())).getAttribute('role')).toBe('status');
+	connected.mockReturnValue(true);
+	window.dispatchEvent(new Event('online'));
+	await vi.waitFor(() => expect(screen.queryByText(m.offline())).toBeNull());
+});
+
+it('marks the inbox as the current area for a document opened from there', () => {
+	signIn('user');
+	goTo('/ui/documents/d1?from=inbox');
+	render(AppShell, { children });
+	const nav = screen.getByRole('navigation', { name: m.nav_main() });
+	const link = (name: string) => within(nav).getByRole('link', { name });
+	expect(link(m.nav_inbox()).getAttribute('aria-current')).toBe('page');
+	expect(link(m.nav_documents()).getAttribute('aria-current')).toBeNull();
 });

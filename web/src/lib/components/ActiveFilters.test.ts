@@ -5,7 +5,8 @@ import { monthPeriod, NO_FILTERS, type Filters } from '#lib/filters.ts';
 import { formatDate } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
-import { held } from '#lib/testing/api.ts';
+import { fakeApi, held, problem } from '#lib/testing/api.ts';
+import { toast } from 'svelte-sonner';
 import { lookupOf } from '#lib/testing/master-data.ts';
 import {
 	BETRAG,
@@ -167,6 +168,31 @@ describe('ActiveFilters', () => {
 			await settled();
 			expect(onchange.mock.calls).toEqual([[NO_FILTERS]]);
 		});
+	});
+
+	it('shows what a lens keeps as chips only: none to let go, and no reset', () => {
+		const filters = { ...NO_FILTERS, contacts: ['nord'] };
+		render(ActiveFilters, { filters, lookup, readonly: true });
+		expect(screen.getByText('Nord')).toBeTruthy();
+		expect(screen.queryByRole('button')).toBeNull();
+	});
+
+	it('keeps a condition and says why where the rest cannot be sealed', async () => {
+		const told = vi.spyOn(toast, 'error').mockImplementation(() => '');
+		sealing();
+		await knowConditions('r0', { all: [BETRAG, FAELLIG], not: false });
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({ 'POST /api/v1/documents/conditions': () => problem(500, { detail: 'boom' }) })
+		);
+		const onchange = vi.fn<Change>();
+		const filters = { ...NO_FILTERS, conditions: 'r0' };
+		render(ActiveFilters, { filters, lookup: withFields, onchange });
+		await userEvent.click(screen.getByRole('button', { name: /Betrag/ }));
+		await vi.waitFor(() => expect(told).toHaveBeenCalled());
+		expect(told.mock.calls[0]?.[0]).toContain('boom');
+		expect(onchange).not.toHaveBeenCalled();
+		expect(screen.getByRole('button', { name: /Betrag/ })).toBeTruthy();
 	});
 
 	it('shows nothing while nothing is chosen, and no lane', () => {

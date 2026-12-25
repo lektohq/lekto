@@ -3,7 +3,7 @@ import { userEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { toast } from 'svelte-sonner';
 import { m } from '#lib/paraglide/messages.js';
-import { fakeApi, noContent, recording, type Sent, ruleDates } from '#lib/testing/api.ts';
+import { fakeApi, noContent, problem, recording, type Sent, ruleDates } from '#lib/testing/api.ts';
 import { presetDay } from '#lib/resubmission.ts';
 import { serverDay } from '#lib/server-day.svelte.ts';
 import DocumentRowMenu from './DocumentRowMenu.svelte';
@@ -69,6 +69,22 @@ describe('DocumentRowMenu', () => {
 		expect(sent.map((call) => `${call.method} ${call.path}`)).toContain(
 			'DELETE /api/v1/documents/doc-1/hidden'
 		);
+	});
+
+	it('says why it could not be hidden, and leaves the list as it is', async () => {
+		const told = vi.spyOn(toast, 'error').mockImplementation(() => '');
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'PUT /api/v1/documents/doc-1/hidden': () => problem(500, { detail: 'boom' })
+			})
+		);
+		const onchanged = vi.fn();
+		render(DocumentRowMenu, { document: document(false), href: '/ui/documents/doc-1', onchanged });
+		await takeFromMenu(trigger(), m.document_hide());
+		await vi.waitFor(() => expect(told).toHaveBeenCalled());
+		expect(told.mock.calls[0]?.[0]).toContain('boom');
+		expect(onchanged).not.toHaveBeenCalled();
 	});
 
 	it('takes it out of the trash again with "Undo" of the toast, and reads the list anew', async () => {

@@ -5,6 +5,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { reasonText, type Reason } from '#lib/reasons.ts';
 import { listedOf } from '#lib/testing/documents.ts';
 import { calls, fakeApi, held, problem } from '#lib/testing/api.ts';
+import { signIn } from '#lib/testing/session.ts';
 import BulkSkipped from './BulkSkipped.svelte';
 
 const reason = (code: Reason['code'], params: Reason['params'] = {}): Reason => ({ code, params });
@@ -62,6 +63,42 @@ describe('the skipped documents of an action on many', () => {
 		expect(asked).toHaveLength(1);
 		// Hidden ones are named too.
 		expect(asked[0]).toBe('GET /api/v1/documents?ids=d1&ids=d2&ids=d3&ids=d4&hidden=any&limit=50');
+	});
+
+	it('names the first fifty and counts the rest', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({ 'GET /api/v1/documents': () => ({ items: [], next_cursor: null }) })
+		);
+		const skipped = Array.from({ length: 52 }, (_, at) => ({
+			document_id: `d${at}`,
+			reason: reason('skip_not_available')
+		}));
+		render(BulkSkipped, { operation: { skipped }, onclose: vi.fn() });
+		const dialog = await screen.findByRole('dialog', { name: m.bulk_details_title() });
+		expect(within(dialog).getAllByRole('listitem')).toHaveLength(50);
+		expect(dialog.textContent).toContain(m.bulk_details_more({ count: '2' }));
+	});
+
+	it.each([
+		['user', null],
+		['admin', 'true']
+	] as const)('asks for the titles as far as the action reached: %s', async (role, allUsers) => {
+		signIn(role);
+		let asked: URL | undefined;
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/documents': (_request, url) => {
+					asked = url;
+					return { items: [], next_cursor: null };
+				}
+			})
+		);
+		const skipped = [{ document_id: 'd1', reason: reason('skip_not_available') }];
+		render(BulkSkipped, { operation: { skipped }, onclose: vi.fn() });
+		await vi.waitFor(() => expect(asked).toBeTruthy());
+		expect(asked?.searchParams.get('all_users')).toBe(allUsers);
 	});
 
 	/** The dialog of two skipped documents, the titles answered by `titles`. */
