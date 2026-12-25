@@ -1,6 +1,6 @@
 // The row of an action, with its model in `$state` as the pages hold it: what the model
 // changes, the row shows.
-import { render, screen, waitFor, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { saveErrors } from '#lib/rules/errors.ts';
@@ -23,7 +23,7 @@ import { session } from '#lib/session.svelte.ts';
 import ActionRow from './ActionRow.svelte';
 import { quoted } from '#lib/i18n.ts';
 import { choose, optionsOf } from '#lib/testing/select.ts';
-import { fieldOf, lookupOf, memberOf } from '#lib/testing/master-data.ts';
+import { fieldOf, lookupOf, memberOf, tagOf } from '#lib/testing/master-data.ts';
 import { namesOffered } from '#lib/testing/fake-template-editor.ts';
 import { previewRoutes, previewOf, openTemplateEditor } from '#lib/testing/templates.ts';
 import type { ComponentProps } from 'svelte';
@@ -761,5 +761,62 @@ describe('the resubmission, hiding and the trash', () => {
 		expect(screen.getByText(m.rule_hide_hint())).toBeTruthy();
 		row(newAction('trash'));
 		expect(screen.getByText(m.rule_trash_hint())).toBeTruthy();
+	});
+});
+
+describe('what a step holds after one change', () => {
+	const more = lookupOf({
+		fields: lookup.fields,
+		tags: [tagOf({ id: 't1', name: 'Steuer' }), tagOf({ id: 't2', name: 'Miete' })]
+	});
+
+	it.each([
+		[
+			'the tags to remove',
+			newAction('remove_tags', { tag_ids: ['t1', 't2'] }),
+			{ tag_ids: ['t2'] }
+		],
+		['the tags to add', newAction('add_tags', { tag_ids: ['t1', 't2'] }), { tag_ids: ['t2'] }]
+	])('takes a tag off %s', async (_, action, expected) => {
+		const held = row(action, { lookup: more });
+		await userEvent.click(
+			screen.getByRole('button', { name: m.rule_remove_value({ name: 'Steuer' }) })
+		);
+		expect(held).toMatchObject(expected);
+	});
+
+	it('empties the topic when it is taken off', async () => {
+		const held = row(newAction('set_topic', { topic_id: 'o1' }), {
+			lookup: lookupOf({ tags: [tagOf({ id: 'o1', name: 'Wohnen', scope: 'topic' })] })
+		});
+		await userEvent.click(
+			screen.getByRole('button', { name: m.rule_remove_value({ name: 'Wohnen' }) })
+		);
+		expect(held.topic_id).toBe('');
+	});
+
+	it('starts another field anew, as a fixed value', async () => {
+		const held = row(
+			newAction('set_field', { field_id: 'n', value: '{{title}}', templated: true })
+		);
+		await choose(userEvent.setup(), screen.getByLabelText(m.rule_condition_field()), 'Netto');
+		expect(held).toMatchObject({ field_id: 'f1', templated: false });
+		expect(held.value).not.toBe('{{title}}');
+	});
+
+	it('waits as many minutes as typed', async () => {
+		const held = row(newAction('ask_webhook'));
+		await fireEvent.input(screen.getByLabelText(m.rule_ask_timeout()), { target: { value: '2' } });
+		expect(held.timeout_seconds).toBe(120);
+	});
+
+	it('forgets that a template could not be read once it is a fixed value again', async () => {
+		previews();
+		const onunreadable = vi.fn();
+		row(newAction('set_field', { field_id: 'n', value: '{{title}}', templated: true }), {
+			onunreadable
+		});
+		await userEvent.click(screen.getByRole('button', { name: m.rule_value_fixed() }));
+		expect(onunreadable).toHaveBeenCalledExactlyOnceWith(false);
 	});
 });

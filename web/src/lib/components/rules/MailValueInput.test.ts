@@ -60,3 +60,18 @@ describe('the value of a mark of a mail', () => {
 		}
 	});
 });
+
+describe('a keyword', () => {
+	it('is chosen among those given', async () => {
+		const onchange = vi.fn();
+		render(MailValueInput, {
+			trait: 'keyword',
+			value: '',
+			keywords: ['Rechnung', 'Steuer'],
+			label: 'Value',
+			onchange
+		});
+		await choose(userEvent.setup(), screen.getByRole('combobox', { name: 'Value' }), 'Steuer');
+		expect(onchange).toHaveBeenLastCalledWith('Steuer');
+	});
+});

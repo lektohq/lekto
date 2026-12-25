@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { FOLDER_VALUE_MAX, formOf, newCondition } from '#lib/folder-rules.ts';
@@ -94,5 +94,19 @@ describe('the editor of a folder rule', () => {
 		show();
 		const value = screen.getByLabelText(m.rule_condition_value());
 		expect(value.getAttribute('maxlength')).toBe(String(FOLDER_VALUE_MAX));
+	});
+});
+
+describe('the space of a folder rule', () => {
+	it('is forgotten with its action', async () => {
+		const given = formOf(null, 'f1');
+		given.space = true;
+		given.spaceId = 's1';
+		const form = show({}, given);
+		const row = screen
+			.getByLabelText(m.rule_action_set_space())
+			.closest<HTMLElement>('[data-rule-row]')!;
+		await userEvent.click(within(row).getByRole('button', { name: m.rule_remove() }));
+		expect([form.space, form.spaceId]).toEqual([false, '']);
 	});
 });

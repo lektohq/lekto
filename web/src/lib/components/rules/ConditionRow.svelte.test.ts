@@ -1,10 +1,13 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
-import { tick } from 'svelte';
-import { describe, expect, it, vi } from 'vitest';
+import { tick, type ComponentProps } from 'svelte';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FILTER_CONDITION_FIELDS } from '#lib/filter-tree.ts';
 import type { Tag } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { phone } from '#lib/phone.svelte.ts';
+import { session } from '#lib/session.svelte.ts';
+import { signIn } from '#lib/testing/session.ts';
 import { changeOperator, newCondition, type Operator } from '#lib/rules/model.ts';
 import ConditionRow from './ConditionRow.svelte';
 import { lookupOf, tagOf } from '#lib/testing/master-data.ts';
@@ -17,6 +20,11 @@ const lookup = lookupOf({
 	fields: [],
 	spaces: [],
 	users: []
+});
+
+afterEach(() => {
+	phone.override(null);
+	session.clear();
 });
 
 describe('a condition on the mail', () => {
@@ -227,5 +235,128 @@ describe('a condition of the filters', () => {
 		]);
 		await choose(user, screen.getByLabelText(m.rule_condition_value()), 'Erledigt');
 		expect(condition.value).toBe('l1');
+	});
+});
+
+describe('what a condition holds after one change', () => {
+	const tags = lookupOf({
+		...lookup,
+		tags: [tagOf({ id: 't1', name: 'Steuer' }), tagOf({ id: 't2', name: 'Miete' })],
+		contacts: [
+			{ id: 'c1', name: 'Stadtwerke', aliases: [] },
+			{ id: 'c2', name: 'Versorger', aliases: [] }
+		]
+	});
+
+	/** The row of `given`, held in `$state` as a page holds it. */
+	function row(
+		given: ReturnType<typeof newCondition>,
+		more: Partial<ComponentProps<typeof ConditionRow>> = {}
+	) {
+		const condition = $state(given);
+		render(ConditionRow, { condition, lookup: tags, onremove: vi.fn(), ...more });
+		return condition;
+	}
+
+	const value = () => screen.getByLabelText(m.rule_condition_value()) as HTMLInputElement;
+	const values = () => screen.getAllByLabelText(m.rule_condition_value()) as HTMLInputElement[];
+
+	it('keeps the part of the mail when "Mail" is chosen again', async () => {
+		phone.override(true);
+		const condition = row({ ...newCondition('mail_cc'), value: 'john@example.test' });
+		await choose(userEvent, screen.getByLabelText(m.rule_condition_subject()), m.rule_field_mail());
+		expect(condition).toMatchObject({ field: 'mail_cc', value: 'john@example.test' });
+	});
+
+	it('takes no pattern as the first comparison of a filter', async () => {
+		const condition = row(newCondition('contact'), {
+			subjects: FILTER_CONDITION_FIELDS,
+			lenses: []
+		});
+		await choose(
+			userEvent,
+			screen.getByLabelText(m.rule_condition_subject()),
+			m.rule_field_folder()
+		);
+		expect(condition.field).toBe('folder_subfolder');
+		expect(condition.op).not.toBe('matches');
+	});
+
+	it('compares what a step brought after or before with a number or a date', async () => {
+		row({ ...newCondition('step'), path: 'answer.due', op: 'gt', value: '' });
+		const kinds = await optionsOf(screen.getByLabelText(m.rule_value_kind()));
+		expect(kinds.map((kind) => kind.value)).toEqual(['number', 'date']);
+	});
+
+	it('takes the path of a step without the blanks around it', async () => {
+		const condition = row(newCondition('step'));
+		await fireEvent.input(screen.getByLabelText(m.rule_step_path()), {
+			target: { value: ' answer.due ' }
+		});
+		expect(condition.path).toBe('answer.due');
+	});
+
+	it('looks for the kind of fact chosen', async () => {
+		const condition = row(newCondition('fact'));
+		const kind = screen.getByLabelText(m.facts_add_kind());
+		const other = (await optionsOf(kind)).find(
+			(option) => option.value !== 'invoice_number' && option.value !== ''
+		)!.value;
+		await choose(userEvent, kind, other);
+		expect(condition.factKind).toBe(other);
+	});
+
+	it('takes the contact chosen instead of the one before', async () => {
+		const condition = row({ ...newCondition('contact'), value: 'c1' });
+		await choose(userEvent, value(), 'Versorger');
+		expect(condition.value).toBe('c2');
+	});
+
+	it('empties the date of a condition with its field', async () => {
+		const condition = row({ ...newCondition('document_date'), op: 'gt', value: '2026-10-26' });
+		await fireEvent.input(value(), { target: { value: '' } });
+		expect(condition.value).toBe('');
+	});
+
+	it('keeps several tags where one of them is taken off "is one of"', async () => {
+		const condition = row({ ...newCondition('tags'), op: 'in', value: ['t1', 't2'] });
+		await userEvent.click(
+			screen.getByRole('button', { name: m.rule_remove_value({ name: 'Steuer' }) })
+		);
+		expect(condition.value).toEqual(['t2']);
+	});
+
+	it('makes no new tag while choosing one for a condition', async () => {
+		signIn('admin');
+		row({ ...newCondition('tags'), op: 'contains', value: '' });
+		await userEvent.click(screen.getByRole('button', { name: m.field_tag_add() }));
+		expect(await screen.findByLabelText(m.assignment_search())).toBeTruthy();
+		expect(screen.queryByLabelText(m.picker_search_create())).toBeNull();
+	});
+
+	it('chooses every one of several values', async () => {
+		const condition = row({ ...newCondition('channel'), op: 'in', value: [] });
+		const boxes = screen.getAllByRole('checkbox');
+		await userEvent.click(boxes[0]);
+		await userEvent.click(boxes[1]);
+		expect(condition.value).toHaveLength(2);
+	});
+
+	it('changes, removes and adds one of several typed values', async () => {
+		const condition = row({ ...newCondition('fact'), op: 'in', value: ['a', 'b', 'a'] });
+		await fireEvent.input(values()[1], { target: { value: 'x' } });
+		expect(condition.value).toEqual(['a', 'x', 'a']);
+		await userEvent.click(
+			screen.getAllByRole('button', { name: m.rule_remove_value({ name: 'a' }) })[0]
+		);
+		expect(condition.value).toEqual(['x', 'a']);
+		await userEvent.click(screen.getByRole('button', { name: m.rule_add_value() }));
+		expect(condition.value).toEqual(['x', 'a', '']);
+	});
+
+	it('heeds the case of a pattern where asked to', async () => {
+		const condition = row({ ...newCondition('text'), op: 'matches', value: 'a' });
+		await userEvent.click(screen.getByRole('checkbox', { name: m.rule_case_sensitive() }));
+		expect(condition.caseSensitive).toBe(true);
 	});
 });

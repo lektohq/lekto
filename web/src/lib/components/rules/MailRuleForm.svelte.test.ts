@@ -1,16 +1,18 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { formOf, newCondition } from '#lib/mail-rules.ts';
+import { formOf, newCondition, STEP_LABELS } from '#lib/mail-rules.ts';
 import type { Mailbox } from '#lib/mailboxes.ts';
 import { MAIL_TEXT_MAX } from '#lib/mail-traits.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { userOf, intakeSpaceOf, documentTypeOf } from '#lib/testing/master-data.ts';
-import { choose } from '#lib/testing/select.ts';
+import { choose, optionsOf } from '#lib/testing/select.ts';
+import { isOff } from '#lib/testing/greyed.ts';
 import MailRuleForm from './MailRuleForm.svelte';
 
 const mailboxes = [
-	{ id: 'm1', name: 'Household', folders: ['INBOX'], status: { keywords: [] } }
+	{ id: 'm1', name: 'Household', folders: ['INBOX'], status: { keywords: [] } },
+	{ id: 'm2', name: 'Office', folders: ['Archiv'], status: { keywords: [] } }
 ] as unknown as Mailbox[];
 const users = [userOf({ id: 'u1', username: 'erika', display_name: 'Erika' })];
 const spaces = [
@@ -92,5 +94,54 @@ describe('the editor of a mail rule', () => {
 		show();
 		const value = screen.getByLabelText(m.rule_condition_value());
 		expect(value.getAttribute('maxlength')).toBe(String(MAIL_TEXT_MAX));
+	});
+});
+
+describe('the actions of a mail rule', () => {
+	const steps = () => formOf(null, 'm1', '');
+	const step = (action: 'flag' | 'read' | 'unread' | 'trash', value = '') => ({
+		key: action,
+		action,
+		value
+	});
+	/** A button of the row of the step named so. */
+	const inStep = (label: string, name: string) =>
+		within(screen.getByText(label).closest<HTMLElement>('[data-rule-row]')!).getByRole('button', {
+			name
+		});
+
+	it('offers no person once nothing is taken from the mail', () => {
+		const given = steps();
+		given.parts = 'nothing';
+		show({}, given);
+		expect(document.querySelector('#mail-rule-user')).toBeNull();
+	});
+
+	it('moves no step below the one that ends the list, removes and changes the one chosen', async () => {
+		const given = steps();
+		given.steps = [step('read'), step('flag', 'red'), step('trash')];
+		const form = show({}, given);
+		expect(isOff(inStep(STEP_LABELS.read(), m.rule_move_down()))).toBe(false);
+		expect(isOff(inStep(STEP_LABELS.flag(), m.rule_move_down()))).toBe(true);
+		const flag = screen.getByLabelText(STEP_LABELS.flag());
+		const other = (await optionsOf(flag))
+			.map((option) => option.value)
+			.find((v) => v && v !== 'red')!;
+		await choose(userEvent.setup(), flag, other);
+		expect(form.steps[1].value).toBe(other);
+		await userEvent.click(inStep(STEP_LABELS.flag(), m.rule_remove()));
+		expect(form.steps.map((item) => item.action)).toEqual(['read', 'trash']);
+	});
+
+	it('offers the folders of the mailbox of the rule', async () => {
+		const condition = newCondition('folder');
+		const given = formOf(null, 'm2', '');
+		given.conditions.items = [condition];
+		show({}, given);
+		const names = (await optionsOf(screen.getByLabelText(m.rule_condition_value()))).map(
+			(option) => option.value
+		);
+		expect(names).toContain('Archiv');
+		expect(names).not.toContain('INBOX');
 	});
 });
