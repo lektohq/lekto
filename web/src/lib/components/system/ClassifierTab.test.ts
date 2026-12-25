@@ -319,10 +319,8 @@ describe('the choice of decisions', () => {
 	it('says in their card that they could not be read, where a choice overtook the first', async () => {
 		const first = held();
 		serve(undefined, {
-			'GET /api/v1/automation/signals': (request, url) =>
-				url.searchParams.get('via') === 'token'
-					? problem(500, { detail: 'boom' })
-					: first.route(request, url)
+			'GET /api/v1/automation/signals': (_request, url) =>
+				url.searchParams.get('via') === 'token' ? problem(500, { detail: 'boom' }) : first.route()
 		});
 		render(Page);
 		await userEvent.click(await screen.findByRole('button', { name: m.decided_by_token() }));
