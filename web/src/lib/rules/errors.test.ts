@@ -267,6 +267,61 @@ describe('errors of saving', () => {
 		});
 	});
 
+	describe('in a condition step', () => {
+		const first = newCondition('text');
+		const inner = newCondition('text');
+		const tree = newGroup('all', [first, newGroup('any', [inner])]);
+		const step = newAction('condition', { conditions: tree });
+		const stepped = newModel();
+		stepped.actions = [newAction('hide'), step];
+		const placed = (detail: string) => saveErrors(refusal(422, { detail }), stepped);
+
+		it.each([
+			['actions[1].conditions.all[0]', first.key],
+			['actions[1].conditions.all[1].any[0]', inner.key],
+			[
+				'actions.1.condition.conditions.AllGroup[ConditionSchema].all.0.ConditionSchema.op',
+				first.key
+			],
+			['actions[1].conditions', tree.key],
+			// None of the step's conditions, or no conditions at all: its action.
+			['actions[1].conditions.all[7]', step.key],
+			['actions[1]', step.key],
+			['actions[0].conditions.all[0]', stepped.actions[0].key]
+		])('finds the block at %s', (path, key) => {
+			expect(keyAt(path, stepped)).toBe(key);
+		});
+
+		it('stand at the condition they name, however the API joins its place', () => {
+			// Reading the rule names the step, then the place in it; checking its fields both at once.
+			const said = { byKey: { [inner.key]: "'DE00' is not a valid IBAN" }, general: null };
+			expect(placed("actions[1]: conditions.all[1].any[0]: 'DE00' is not a valid IBAN")).toEqual(
+				said
+			);
+			expect(placed("actions[1].conditions.all[1].any[0]: 'DE00' is not a valid IBAN")).toEqual(
+				said
+			);
+			expect(placed('actions[1]: no step before it is named asked')).toEqual({
+				byKey: { [step.key]: 'no step before it is named asked' },
+				general: null
+			});
+		});
+
+		it('are those of its kinds of blocks alone', () => {
+			const at = 'actions.1.condition.conditions.AllGroup[ConditionSchema].all';
+			expect(
+				placed(
+					[
+						`${at}.0.AllGroup[ConditionSchema].all: Field required`,
+						`${at}.0.ConditionSchema.op: Input should be 'is'`,
+						`${at}.1.ConditionSchema.field: Field required`,
+						'actions.1.condition.conditions.AnyGroup[ConditionSchema].any: Field required'
+					].join('; ')
+				)
+			).toEqual({ byKey: { [first.key]: "Input should be 'is'" }, general: null });
+		});
+	});
+
 	it("says a value templates do not know in the user's language, at its action", () => {
 		// The API's own message has a code and names its place.
 		const params = { at: 'actions[0]', value: 'contct', known: ['contact', 'title'] };

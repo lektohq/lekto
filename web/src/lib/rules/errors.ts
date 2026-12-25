@@ -1,9 +1,11 @@
 /**
  * Errors of saving a rule, next to the block they concern. The API names the place in a 422
- * (`conditions.all[1].any[0]: …`, `actions[2]: …`; request validation also names schema parts
- * in between), the missing id in a 404 (its reason's `kind` and `id`) and the space in a 403. A 422
- * that names no place gives its reason with a code (an invalid pattern, a tag of the wrong
- * kind): it stands in the user's language, an invalid pattern at the conditions that hold it.
+ * (`conditions.all[1].any[0]: …`, `actions[2]: …`, in a condition step
+ * `actions[2].conditions.all[0]: …` or `actions[2]: conditions.all[0]: …`; request validation
+ * also names schema parts in between), the missing id in a 404 (its reason's `kind` and `id`)
+ * and the space in a 403. A 422 that names no place gives its reason with a code (an invalid
+ * pattern, a tag of the wrong kind): it stands in the user's language, an invalid pattern at the
+ * conditions that hold it.
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-rules.md`.
  */
@@ -63,16 +65,26 @@ export function keyInTree<C extends TreeCondition>(
 	return node.key;
 }
 
-/** The key of the block at `path`, or null. */
+/** The conditions `path` leads into, the rule's or those of one of its steps, with the rest of
+ * the place below them; null for a place outside of any. */
+function treeAt(path: string, model: RuleModel): { tree: GroupNode; rest: string[] } | null {
+	const parts = partsOf(path);
+	const start = parts.indexOf('conditions');
+	const rest = parts.slice(start + 1);
+	if (start === 0) return { tree: model.conditions, rest };
+	const step = parts[0] === 'actions' ? model.actions[Number(parts[1])] : undefined;
+	return start > 0 && step?.type === 'condition' ? { tree: step.conditions, rest } : null;
+}
+
+/** The key of the block at `path`, or null; a step's where it leads to none of its conditions. */
 export function keyAt(path: string, model: RuleModel): string | null {
-	const [head, ...rest] = partsOf(path);
+	const [head, at] = partsOf(path);
 	if (head === 'name' || head === 'priority' || head === 'triggers' || head === 'date') return head;
-	if (head === 'actions') {
-		const index = Number(rest[0]);
-		return Number.isInteger(index) ? (model.actions[index]?.key ?? null) : 'actions';
-	}
-	if (head !== 'conditions') return null;
-	return keyInTree(rest, model.conditions);
+	const found = treeAt(path, model);
+	const key = found && keyInTree(found.rest, found.tree);
+	if (key !== null || head !== 'actions') return key;
+	const index = Number(at);
+	return Number.isInteger(index) ? (model.actions[index]?.key ?? null) : 'actions';
 }
 
 /** The places of a document rule's form. */
@@ -172,16 +184,22 @@ export function saveErrorsAt(
 type DetailPart = { path: string | null; message: string };
 type ProblemReason = NonNullable<NonNullable<ApiError['problem']>['reason']>;
 
-/** The errors of a 422's detail, each with its place where it names one. "; " joins them, but
- * may stand in a message too: a part without a place continues the one before. */
+/** The errors of a 422's detail, each with its place where it names one; the place in a step's
+ * conditions may stand after the step's own. "; " joins them, but may stand in a message too: a
+ * part without a place continues the one before. */
 function partsOfDetail(detail: string, places: Places): DetailPart[] {
-	const placed = new RegExp(`^((?:${places.heads.join('|')})\\b[\\w.[\\]-]*): (.+)$`);
+	const below = '\\b[\\w.[\\]-]*';
+	const placed = new RegExp(
+		`^((?:${places.heads.join('|')})${below})(?:: (conditions${below}))?: (.+)$`
+	);
 	const errors: DetailPart[] = [];
 	for (const part of detail.split('; ')) {
 		const match = placed.exec(part);
 		const last = errors.at(-1);
-		if (match) errors.push({ path: match[1], message: match[2] });
-		else if (last) last.message += `; ${part}`;
+		if (match) {
+			const [, place, within, message] = match;
+			errors.push({ path: within ? `${place}.${within}` : place, message });
+		} else if (last) last.message += `; ${part}`;
 		else errors.push({ path: null, message: part });
 	}
 	return errors;
@@ -234,9 +252,10 @@ export function partsOf(path: string): string[] {
 /** Whether the schema parts on `path` (`AllGroup[ConditionSchema]`, `ConditionSchema`) are the
  * kinds of the blocks there. */
 function fits(path: string, model: RuleModel): boolean {
-	const [head, ...rest] = partsOf(path);
-	if (head !== 'conditions') return true;
-	let node: GroupNode | RuleModel['conditions']['items'][number] = model.conditions;
+	const found = treeAt(path, model);
+	if (!found) return true;
+	const { rest } = found;
+	let node: GroupNode | GroupNode['items'][number] = found.tree;
 	for (let i = 0; i < rest.length; i++) {
 		const part = rest[i];
 		const group = /^(All|Any)Group/.exec(part)?.[1]?.toLowerCase();
