@@ -875,6 +875,36 @@ async def test_a_mailbox_nothing_decides_for_holds_while_a_rule_can_take_its_mai
     assert names == {f"Rechnung {number}.eml" for number in range(delivered)}
 
 
+async def test_the_waiting_mails_of_every_folder_come_before_new_ones(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """New mails of the first folder would push the waiting ones of the second out of what the
+    records keep before their turn comes."""
+    kept = 3
+    for module in (intake_domain, intake_module):
+        monkeypatch.setattr(module, "KEPT_RECORDS", kept)
+    monkeypatch.setattr(intake_module, "MAX_PER_RUN", 2)
+    admin, person, mailbox = await _setup(
+        world, everything=False, start=FetchStart.ALL, folders=("INBOX", "Belege")
+    )
+    service = world.mail_intake()
+    names = set()
+    for folder in ("Belege", "INBOX"):
+        for number in range(kept):
+            _deliver(world, mails.plain_mail(f"{folder} {number}"), folder=folder)
+            names.add(f"{folder} {number}.eml")
+        await _fetch(world, service)  # with those of INBOX the mailbox holds already
+        world.clock.advance(mailbox.interval)
+    assert {record.folder for record in await _records(world, mailbox)} == {"Belege"}
+
+    await _rule(world, admin, mailbox, user_id=person.id)
+    while await service.run_next_job():
+        async with world.uow() as uow:
+            await uow.mail_records.forget_beyond(mailbox.id, keep=kept, now=world.clock.now())
+            await uow.commit()
+    assert {document.original_filename for document in await world.visible(person.id)} == names
+
+
 async def test_a_mailbox_holds_only_for_mails_that_wait(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:

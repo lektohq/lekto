@@ -81,6 +81,7 @@ from lekto.core.domain.users import User
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.identity import DecryptionError, SecretCipher
 from lekto.core.ports.mail_server import (
+    FolderMails,
     MailInfo,
     MailSearch,
     MailServer,
@@ -183,11 +184,26 @@ class MailIntakeService(
         return _Count()
 
     async def _read(self, channel: Mailbox, count: _Count) -> None:
+        """The waiting mails of every folder first, then the new ones: these would push the
+        waiting ones, also another folder's, out of what the records keep (`KEPT_RECORDS`). A
+        folder that is missing ends the run after the new mails of those before it."""
         login = self._login(channel)
         count.room = await self._room(channel)
+        read: list[tuple[str, FolderMails]] = []
+        missing: MailServerError | None = None
         async with self._server.session(login) as session:
             for folder in channel.folders:
-                await self._folder(session, channel, folder, count)
+                try:
+                    read.append((folder, await self._folder(session, channel, folder, count)))
+                except MailServerError as error:
+                    if error.reason.code is not ReasonCode.MAIL_FOLDER_MISSING:
+                        raise
+                    missing = error
+                    break
+            for folder, found in read:
+                await self._new(session, channel, folder, found, count)
+        if missing is not None:
+            raise missing
 
     def _known(self, error: Exception) -> Reason | None:
         if isinstance(error, DecryptionError):
@@ -261,15 +277,25 @@ class MailIntakeService(
 
     async def _folder(
         self, session: MailSession, mailbox: Mailbox, folder: str, count: _Count
-    ) -> None:
-        """The folder's waiting mails first, then its new ones: these would push the waiting ones
-        out of what the records keep (`KEPT_RECORDS`)."""
+    ) -> FolderMails:
+        """What the folder holds; its steps still due and its waiting mails are done."""
         search = _search(mailbox)
         found = await session.search(folder, search)
         count.keywords.update(found.keywords)
         count.own_keywords = found.own_keywords and count.own_keywords is not False
         await self._steps_due(session, mailbox, folder, found.uidvalidity, count)
         await self._waiting(session, mailbox, folder, found.uidvalidity, count)
+        return found
+
+    async def _new(
+        self,
+        session: MailSession,
+        mailbox: Mailbox,
+        folder: str,
+        found: FolderMails,
+        count: _Count,
+    ) -> None:
+        """The folder's mails not fetched before."""
         async with self._uow() as uow:
             known = await uow.mail_records.known_uids(mailbox.id, folder, found.uidvalidity)
         new = [uid for uid in found.uids if uid not in known]

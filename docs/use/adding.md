@@ -64,7 +64,8 @@ or add reaches any server Lekto's network reaches: give the role only to people 
 - A mail no rule took waits for one: a rule switched on later takes it at the next fetch. This
   holds for the latest 500 mails of a mailbox. While no rule is on and the fallback is nothing,
   Lekto therefore stops reading at 500 mails, says so at the mailbox, and reads on once a rule
-  is on. So a new mailbox loses nothing while you write its first rule.
+  is on. So a new mailbox loses nothing while you write its first rule. One exception: a mailbox
+  that takes the unread mails leaves out what you read elsewhere while it is stopped.
 - A rule's conditions look at the **Sender**, the **Recipient (To/Cc)**, the **Subject**, the
   **Folder**, the **Attachments**, the **Keywords**, the **Flag** and the **Importance**. Before
   you switch a rule on, Lekto shows what it would do with the mails it fetched last.
