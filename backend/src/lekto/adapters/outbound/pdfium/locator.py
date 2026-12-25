@@ -3,8 +3,8 @@
 Each page's text is matched character by character, first with case and spacing evened out
 (a line break counts as a space, a hyphen at the end of a line joins the word), then, for a
 quote still not found, on its letters and digits alone. PDFium gives the boxes of the matched
-characters, one per line; they are turned into fractions of the page as shown, its rotation
-applied.
+characters, one per line the way most of the page's text runs (`chars.reading_turn`); they are
+turned into fractions of the page as shown, its rotation applied.
 
 A quote found neither way is looked for once more in the page's lines as they stand, as the
 parse node reads them (`layout`). A quote found on no page is looked for in the lines with the
@@ -33,6 +33,7 @@ from lekto.adapters.outbound.pdfium.chars import (
     Geometry,
     page_chars,
     page_fractions,
+    reading_turn,
 )
 from lekto.adapters.outbound.pdfium.child import DEFAULT_TIMEOUT, run_child
 from lekto.adapters.outbound.pdfium.fixed_pitch import page_lines
@@ -153,19 +154,23 @@ class _Search:
         if not chars.strip():
             return
         strict, loose = _normalize(chars, loose=False), _normalize(chars, loose=True)
-        geometry = Geometry.of(page)
+        turned: _Turned | None = None
         lined: _Lined | None = None
         for index, text in enumerate(self.texts):
             limit = MAX_PLACES - len(self.found[index])
+            if limit <= 0:
+                continue
             matches = _matches(strict, loose, text, limit)
+            if turned is None:
+                turned = _Turned.of(page, textpage)
             for first, last in matches:
-                boxes = _boxes(textpage, first, last, geometry)
+                boxes = turned.boxes(textpage, first, last)
                 if boxes:
                     self.found[index].append(Location(number, boxes))
-            if matches or limit <= 0:
+            if matches:
                 continue
             if lined is None:
-                lined = _Lined.of(page, textpage, geometry, None)
+                lined = _Lined.of(page, textpage, turned, None)
                 if words := lined.gapped():
                     self.gapped[number] = words
             self.found[index].extend(Location(number, boxes) for boxes in lined.places(text, limit))
@@ -191,7 +196,7 @@ class _Search:
         textpage: pypdfium2.PdfTextPage,
     ) -> None:
         """The texts `missing` in the lines of a page, its gaps read by `reader`."""
-        lined = _Lined.of(page, textpage, Geometry.of(page), reader)
+        lined = _Lined.of(page, textpage, _Turned.of(page, textpage), reader)
         for index in self.missing(number):
             self.found[index].extend(
                 Location(number, boxes) for boxes in lined.places(self.texts[index], MAX_PLACES)
@@ -260,8 +265,6 @@ def _matches(
     strict: _Normalized, loose: _Normalized, text: str, limit: int
 ) -> list[tuple[int, int]]:
     """Character ranges (first, last) of the page where `text` stands, at most `limit`."""
-    if limit <= 0:
-        return []
     for page, is_loose in ((strict, False), (loose, True)):
         needle = _normalize(text, loose=is_loose).text.strip()
         if not needle or (is_loose and len(needle) < _SHORTEST_LOOSE):
@@ -277,27 +280,55 @@ def _matches(
 
 
 @dataclass(frozen=True)
+class _Turned:
+    """A page turned clockwise by `turn` for most of its text to be upright, in `geometry`: only
+    there do the boxes of one line stand beside each other."""
+
+    turn: int
+    geometry: Geometry
+
+    @classmethod
+    def of(cls, page: pypdfium2.PdfPage, textpage: pypdfium2.PdfTextPage) -> _Turned:
+        shown = Geometry.of(page)
+        turn = reading_turn(textpage, shown)
+        return cls(turn, shown.turned(turn))
+
+    def shown(self, boxes: Sequence[Box]) -> tuple[Box, ...]:
+        """One box per line of `boxes`, on the page as shown."""
+        return tuple(box.turned(-self.turn) for box in line_boxes(boxes))
+
+    def boxes(self, textpage: pypdfium2.PdfTextPage, first: int, last: int) -> tuple[Box, ...]:
+        """The boxes of the characters from `first` to `last`, as PDFium counts them."""
+        found = [
+            self.geometry.fraction_box(*textpage.get_rect(index))
+            for index in range(textpage.count_rects(first, last - first + 1))
+        ]
+        return self.shown([box for box in found if box and box.width > 0 and box.height > 0])
+
+
+@dataclass(frozen=True)
 class _Lined:
-    """The upright characters of a page in its lines, top to bottom and each left to right
-    (`page_lines`, as the parse node reads them), spelt evened out (`strict`: a gap wider than
-    `WORD_GAP` of the characters' height and the end of a line count as a space) and on letters
-    and digits alone (`loose`), each with the character every one of its letters comes from."""
+    """The upright characters of a page turned to be read, in its lines, top to bottom and each
+    left to right (`page_lines`, as the parse node reads them), spelt evened out (`strict`: a gap
+    wider than `WORD_GAP` of the characters' height and the end of a line count as a space) and on
+    letters and digits alone (`loose`), each with the character every one of its letters comes
+    from."""
 
     strict: tuple[str, list[Char]]
     loose: tuple[str, list[Char]]
-    size: tuple[float, float]
+    page: _Turned
 
     @classmethod
     def of(
         cls,
         page: pypdfium2.PdfPage,
         textpage: pypdfium2.PdfTextPage,
-        geometry: Geometry,
+        turned: _Turned,
         reader: Reader | None,
     ) -> _Lined:
-        upright, _ = page_chars(textpage, geometry)
-        chars = filled(upright, page, geometry, reader).chars
-        return cls(_spelt(chars, loose=False), _spelt(chars, loose=True), geometry.size)
+        upright, _ = page_chars(textpage, turned.geometry)
+        chars = filled(upright, page, turned.geometry, reader).chars
+        return cls(_spelt(chars, loose=False), _spelt(chars, loose=True), turned)
 
     def places(self, text: str, limit: int) -> list[tuple[Box, ...]]:
         """The boxes of each place `text` stands at in the lines, at most `limit`."""
@@ -309,7 +340,7 @@ class _Lined:
             start = spelt.find(needle)
             while start >= 0 and len(places) < limit:
                 matched = origin[start : start + len(needle)]
-                boxes = line_boxes([box for char in matched if (box := self._box(char))])
+                boxes = self.page.shown([box for char in matched if (box := self._box(char))])
                 if boxes:
                     places.append(boxes)
                 start = spelt.find(needle, start + len(needle))
@@ -326,10 +357,10 @@ class _Lined:
         ]
 
     def _box(self, char: Char) -> Box | None:
-        width, height = self.size
-        if width <= 0 or height <= 0:
+        size = self.page.geometry.size
+        if min(size) <= 0:
             return None
-        box = Box.clamped(*page_fractions(char.left, char.bottom, char.right, char.top, self.size))
+        box = Box.clamped(*page_fractions(char.left, char.bottom, char.right, char.top, size))
         return box if box.width > 0 and box.height > 0 else None
 
 
@@ -356,14 +387,3 @@ def _spelt(chars: list[Char], *, loose: bool) -> tuple[str, list[Char]]:
             out.append(" ")
             origin.append(line.chars[-1])
     return "".join(out), origin
-
-
-def _boxes(
-    textpage: pypdfium2.PdfTextPage, first: int, last: int, geometry: Geometry
-) -> tuple[Box, ...]:
-    boxes = []
-    for index in range(textpage.count_rects(first, last - first + 1)):
-        box = geometry.fraction_box(*textpage.get_rect(index))
-        if box is not None and box.width > 0 and box.height > 0:
-            boxes.append(box)
-    return line_boxes(boxes)
