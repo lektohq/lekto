@@ -57,12 +57,17 @@ describe('a file that lies in the trash and came in again', () => {
 		await waitFor(() => expect(calls(api)).toContain('POST /api/v1/documents/new/accept'));
 	});
 
-	it('restores the old one in its place, and goes there', async () => {
+	it('restores the old one in its place, goes there and says that the new one is deleted', async () => {
+		const said = vi.spyOn(toast, 'success').mockImplementation(() => '');
 		const onreplaced = vi.fn();
 		render(TrashTwin, props({ onreplaced }));
 		await userEvent.click(await screen.findByRole('button', { name: m.trash_restore_old() }));
 		await waitFor(() => expect(onreplaced).toHaveBeenCalledWith('old'));
 		expect(calls(api)).toContain('POST /api/v1/documents/old/restore?replacing=new');
+		expect(said).toHaveBeenCalledExactlyOnceWith(
+			m.trash_restored_one({ title: quoted(OLD.title) }),
+			{ description: m.trash_new_deleted() }
+		);
 	});
 
 	it('does one thing at a time, and says when it failed', async () => {

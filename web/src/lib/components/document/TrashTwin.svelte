@@ -117,7 +117,9 @@
 		act('restore', async () => {
 			if (!twin) return;
 			await restoreDocument(twin.id, documentId);
-			toast.success(m.trash_restored_one({ title: quoted(twin.title) }));
+			toast.success(m.trash_restored_one({ title: quoted(twin.title) }), {
+				description: m.trash_new_deleted()
+			});
 			onreplaced?.(twin.id);
 		});
 
