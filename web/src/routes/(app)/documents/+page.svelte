@@ -48,12 +48,12 @@
 	import FilterPanel from '#lib/components/FilterPanel.svelte';
 	import InboxMark from '#lib/components/InboxMark.svelte';
 	import LensChanges from '#lib/components/LensChanges.svelte';
-	import LensEditor, { type LensDraft } from '#lib/components/LensEditor.svelte';
+	import type { LensDraft } from '#lib/components/LensEditor.svelte';
 	import LensOrder from '#lib/components/LensOrder.svelte';
 	import Lenses from '#lib/components/Lenses.svelte';
-	import PresetImportDialog, {
-		type PresetWay
-	} from '#lib/components/presets/PresetImportDialog.svelte';
+	import OnDemand from '#lib/components/OnDemand.svelte';
+	import type { PresetWay } from '#lib/components/presets/PresetImportDialog.svelte';
+	import PresetImportDialog from '#lib/components/presets/PresetImportOnDemand.svelte';
 	import Segmented from '#lib/components/Segmented.svelte';
 	import SortMenu from '#lib/components/SortMenu.svelte';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
@@ -1577,19 +1577,27 @@ is its own. -->
 
 <BulkSkipped operation={skipped} onclose={() => (skipped = null)} />
 
-{#if lookup}
-	<LensEditor
-		bind:open={editorOpen}
-		initial={editing}
-		{draft}
-		{lookup}
-		sample={list.items[0]?.document ?? null}
-		today={serverDay.today()}
-		{lenses}
-		onsaved={saved}
-		ondeleted={deleted}
-	/>
-{/if}
+<OnDemand
+	load={() => import('#lib/components/LensEditor.svelte')}
+	wanted={editorOpen}
+	onfail={() => (editorOpen = false)}
+>
+	{#snippet children(LensEditor)}
+		{#if lookup}
+			<LensEditor
+				bind:open={editorOpen}
+				initial={editing}
+				{draft}
+				{lookup}
+				sample={list.items[0]?.document ?? null}
+				today={serverDay.today()}
+				{lenses}
+				onsaved={saved}
+				ondeleted={deleted}
+			/>
+		{/if}
+	{/snippet}
+</OnDemand>
 
 <LensOrder bind:open={ordering} {lenses} onchanged={() => void loadLenses()} />
 <PresetImportDialog

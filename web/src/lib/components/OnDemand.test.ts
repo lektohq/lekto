@@ -3,15 +3,13 @@ import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { forgetRetries, RETRY_FIRST_MS } from '#lib/backoff.ts';
 import { m } from '#lib/paraglide/messages.js';
-import appShell from './AppShell.svelte?raw';
-import Loading from './Loading.svelte';
+import Logo from './Logo.svelte';
 import OnDemand from './OnDemand.svelte';
 import { updated } from '#lib/testing/app-state.ts';
-import layout from '../../routes/(app)/+layout.svelte?raw';
 
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
-const part = () => Promise.resolve({ default: Loading as never });
+const part = () => Promise.resolve({ default: Logo as never });
 /** The part's file does not arrive the first time. */
 const gone = () =>
 	vi
@@ -30,10 +28,24 @@ describe('a part loaded when it is wanted', () => {
 		const load = vi.fn(part);
 		const { rerender } = render(OnDemand, { load, wanted: false });
 		expect(load).not.toHaveBeenCalled();
-		expect(screen.queryByRole('status')).toBeNull();
+		expect(screen.queryByRole('img')).toBeNull();
 		await rerender({ load, wanted: true });
 		expect(load).toHaveBeenCalledOnce();
-		await vi.waitFor(() => expect(screen.getByRole('status')).toBeTruthy());
+		await vi.waitFor(() => expect(screen.getByRole('img')).toBeTruthy());
+	});
+
+	it('leaves "Lädt …" in its place until it is there, and over the page nothing', async () => {
+		const { promise, resolve } = Promise.withResolvers<Awaited<ReturnType<typeof part>>>();
+		const { rerender } = render(OnDemand, { load: () => promise, wanted: false });
+		expect(screen.queryByRole('status')).toBeNull();
+		await rerender({ load: () => promise, wanted: true });
+		expect(screen.getByRole('status').textContent).toBe(m.loading());
+		await rerender({ load: () => promise, wanted: true, onfail: () => {} });
+		expect(screen.queryByRole('status')).toBeNull();
+		await rerender({ load: () => promise, wanted: true, onfail: undefined });
+		resolve(await part());
+		await vi.waitFor(() => expect(screen.getByRole('img')).toBeTruthy());
+		expect(screen.queryByRole('status')).toBeNull();
 	});
 
 	it('is loaded ahead once the page stands, so that the first opening does not wait', async () => {
@@ -50,7 +62,7 @@ describe('a part loaded when it is wanted', () => {
 		render(OnDemand, { load, wanted: true });
 		await vi.waitFor(() => expect(screen.getByText(m.error_network())).toBeTruthy());
 		await fireEvent.click(screen.getByRole('button', { name: m.retry() }));
-		await vi.waitFor(() => expect(screen.getByRole('status')).toBeTruthy());
+		await vi.waitFor(() => expect(screen.getByRole('img')).toBeTruthy());
 		expect(screen.queryByRole('alert')).toBeNull();
 		expect(load).toHaveBeenCalledTimes(2);
 	});
@@ -62,7 +74,7 @@ describe('a part loaded when it is wanted', () => {
 		await vi.waitFor(() => expect(screen.getByText(m.error_retrying())).toBeTruthy());
 		await vi.advanceTimersByTimeAsync(10 * RETRY_FIRST_MS);
 		expect(load).toHaveBeenCalledTimes(3);
-		expect(screen.getByRole('status')).toBeTruthy();
+		expect(screen.getByRole('img')).toBeTruthy();
 	});
 
 	it('takes back what opened it where it opens over the page, says so, and loads it on the next', async () => {
@@ -75,7 +87,7 @@ describe('a part loaded when it is wanted', () => {
 		expect(screen.queryByRole('alert')).toBeNull();
 		await rerender({ load, wanted: false, onfail });
 		await rerender({ load, wanted: true, onfail });
-		await vi.waitFor(() => expect(screen.getByRole('status')).toBeTruthy());
+		await vi.waitFor(() => expect(screen.getByRole('img')).toBeTruthy());
 		expect(load).toHaveBeenCalledTimes(2);
 	});
 
@@ -105,7 +117,7 @@ describe('a part loaded when it is wanted', () => {
 		expect(failed).not.toHaveBeenCalled();
 		expect(screen.queryByRole('alert')).toBeNull();
 		await rerender({ load, wanted: true });
-		await vi.waitFor(() => expect(screen.getByRole('status')).toBeTruthy());
+		await vi.waitFor(() => expect(screen.getByRole('img')).toBeTruthy());
 	});
 
 	it('is loaded only when wanted where it is not to be loaded ahead', async () => {
@@ -113,12 +125,5 @@ describe('a part loaded when it is wanted', () => {
 		render(OnDemand, { load, wanted: false, ahead: false });
 		await vi.advanceTimersByTimeAsync(3000);
 		expect(load).not.toHaveBeenCalled();
-	});
-
-	it('is how the shell takes the Beam and the dialogs of the master data', () => {
-		expect(appShell).toContain("import('#lib/components/Beam.svelte')");
-		expect(appShell).not.toMatch(/^\s*import Beam from/m);
-		expect(layout).toContain("import('#lib/components/MasterDataDialogHost.svelte')");
-		expect(layout).not.toMatch(/^\s*import MasterDataDialogHost from/m);
 	});
 });

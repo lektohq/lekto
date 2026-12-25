@@ -2439,12 +2439,15 @@ worker, and Lekto works as a website.
   "Lekto versucht es von selbst erneut." below the problem. It does not say "restarting". Any
   other problem waits for the person.
 - **Parts loaded on demand** (`OnDemand`, `loadPart`: the Beam, the dialogs of the master data,
-  "PDF bearbeiten", the template editor, the PDF viewer): a file that does not arrive never takes
-  the page with it. Its problem stands in its place (`LoadProblem`); what opens over the page
-  closes again and says so in a toast, and the next click loads it anew. Where an update took the
-  file away no retry helps: "Lekto wurde aktualisiert. Lade die Seite neu." with "Neu laden",
-  which asks before it loses what is not saved. The same where a page comes in place of an answer
-  (a proxy that asks to sign in again): "Die Antwort kam nicht von Lekto. Lade die Seite neu."
+  the import of presets, the editor of a lens, the conditions of the filter bar, "PDF bearbeiten",
+  the template editor, the PDF viewer): no page loads one with its first picture
+  (`design-system.test.ts`). Until a part is there "Lädt …" stands in its place. A file that does
+  not arrive never takes the page with it. Its problem stands in the part's place
+  (`LoadProblem`); what opens over the page closes again and says so in a toast, and the next
+  click loads it anew. Where an update took the file away no retry helps: "Lekto wurde
+  aktualisiert. Lade die Seite neu." with "Neu laden", which asks before it loses what is not
+  saved. The same where a page comes in place of an answer (a proxy that asks to sign in again):
+  "Die Antwort kam nicht von Lekto. Lade die Seite neu."
 
 ## Touch targets
 

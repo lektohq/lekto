@@ -8,6 +8,8 @@ import type { userEvent } from '@testing-library/user-event';
 import { tick } from 'svelte';
 import { vi, type Mock } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
+// The panel loads them when their dialog opens; no test waits for that.
+import '#lib/components/FilterConditions.svelte';
 import FilterPanel from '#lib/components/FilterPanel.svelte';
 import { NO_FILTERS, type Filters } from '#lib/filters.ts';
 import { formatDate } from '#lib/i18n.ts';
@@ -133,7 +135,7 @@ export async function completeCondition(
 	user: ReturnType<typeof userEvent.setup>,
 	conditions: HTMLElement
 ) {
-	await choose(user, within(conditions).getByLabelText(m.rule_condition_field()), 'Zähler');
+	await choose(user, await within(conditions).findByLabelText(m.rule_condition_field()), 'Zähler');
 	await choose(user, within(conditions).getByLabelText(m.rule_condition_operator()), 'present');
 }
 

@@ -2,14 +2,16 @@
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
 	import { onMount, untrack, type Component, type Snippet } from 'svelte';
 	import { loadPart } from '#lib/app-part.ts';
+	import Loading from '#lib/components/Loading.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import { describeError, reportError } from '#lib/errors.ts';
 
 	// A part of the app whose code is loaded when it is first wanted, not with every page before
 	// its first picture (the Beam, the dialogs of the master data, a tab with charts). Once the page
-	// stands and the browser is idle it is loaded ahead. Where the code does not arrive the page
-	// stays as it is: the problem stands in the part's place, with the way to try again, or, for
-	// what opens over the page (`onfail`), in a toast.
+	// stands and the browser is idle it is loaded ahead. Until it is there "Lädt …" stands in its
+	// place. Where the code does not arrive the page stays as it is: the problem stands in the
+	// part's place, with the way to try again, or, for what opens over the page (`onfail`), in a
+	// toast.
 	let {
 		load,
 		wanted,
@@ -78,4 +80,6 @@
 	{/if}
 {:else if problem}
 	<LoadProblem {problem} onretry={fetch} />
+{:else if wanted && !onfail}
+	<Loading />
 {/if}

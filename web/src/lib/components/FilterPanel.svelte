@@ -6,12 +6,13 @@
 	import ChosenFilterChip from '#lib/components/ChosenFilterChip.svelte';
 	import ContactAvatar from '#lib/components/ContactAvatar.svelte';
 	import FacetChips, { type ChipItem } from '#lib/components/FacetChips.svelte';
-	import FilterConditions from '#lib/components/FilterConditions.svelte';
+	import type FilterConditions from '#lib/components/FilterConditions.svelte';
 	import FilterDialog from '#lib/components/FilterDialog.svelte';
 	import FilterSearch from '#lib/components/FilterSearch.svelte';
 	import FilterValues, { type FilterValue } from '#lib/components/FilterValues.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import Loading from '#lib/components/Loading.svelte';
+	import OnDemand from '#lib/components/OnDemand.svelte';
 	import PeriodFacet from '#lib/components/PeriodFacet.svelte';
 	import TagChip from '#lib/components/TagChip.svelte';
 	import TypeIcon from '#lib/components/TypeIcon.svelte';
@@ -584,9 +585,15 @@
 			onstep={stepStatus}
 		/>
 		<p class="text-sm text-muted-foreground">{m.filter_status_hint()}</p>
-	{:else if through && told}
-		<FilterConditions bind:this={conditionsBody} {filters} {lookup} {lenses} {onchange} />
 	{:else}
-		<Loading />
+		<OnDemand load={() => import('#lib/components/FilterConditions.svelte')} wanted>
+			{#snippet children(Conditions)}
+				{#if through && told}
+					<Conditions bind:this={conditionsBody} {filters} {lookup} {lenses} {onchange} />
+				{:else}
+					<Loading />
+				{/if}
+			{/snippet}
+		</OnDemand>
 	{/if}
 </FilterDialog>

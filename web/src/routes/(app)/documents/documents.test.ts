@@ -38,6 +38,8 @@ import {
 	noContent,
 	problem
 } from '#lib/testing/api.ts';
+// The page loads it when it first opens; no test waits for that.
+import '#lib/components/LensEditor.svelte';
 import Page from './+page.svelte';
 import { FakeEventSource, streamEvents } from '#lib/testing/events.ts';
 import { fakeBack, fakeGoto, goTo, testPage } from '#lib/testing/page-state.svelte.ts';

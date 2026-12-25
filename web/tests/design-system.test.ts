@@ -1173,6 +1173,63 @@ describe('the design system (web/DESIGN.md)', () => {
 		expect(offenders((source) => bare(source), { except: ['/src/lib/icons/load.ts'] })).toEqual([]);
 	});
 
+	it('takes no part that opens later with the first picture of a page', () => {
+		// "App", "Parts loaded on demand": each is imported where it is wanted, and by no page as it
+		// stands, neither itself nor through another module. `/dev/components` shows them all.
+		const PARTS = [
+			'Beam',
+			'FilterConditions',
+			'IconPickerPanel',
+			'LensEditor',
+			'MasterDataDialogHost',
+			'ShortcutsDialog',
+			'document/PageEditor',
+			'presets/PresetImportDialog',
+			'system/AutomationTab',
+			'system/ClassifierTab'
+		].map((name) => `/src/lib/components/${name}.svelte`);
+		// The dialogs in `MasterDataDialogHost`.
+		const DIALOGS = ['FieldDialog', 'MasterDataDialog'].map(
+			(name) => `/src/lib/components/${name}.svelte`
+		);
+		const found = (from: string, pattern: RegExp) => {
+			const code = product[from].replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|^\s*\/\/.*$/gm, '');
+			return [...code.matchAll(pattern)].map(([, name]) =>
+				name.startsWith('#') ? `/src/${name.slice(1)}` : new URL(name, `file://${from}`).pathname
+			);
+		};
+		const later = Object.keys(components).flatMap((path) =>
+			found(path, /\bload=\{\(\) => import\(\s*'([^']+)'\s*\)/g)
+		);
+		expect([...new Set(later)].sort()).toEqual(PARTS);
+
+		const direct = new Map(
+			Object.keys(product).map((path) => [
+				path,
+				found(path, /^\s*(?:import|export)\s+(?!type\b)(?:[^;'"]*?\bfrom\s+)?'([#.][^']+)'/gm)
+			])
+		);
+		const taken = (path: string, all = new Set<string>()) => {
+			if (!all.has(path)) {
+				all.add(path);
+				for (const next of direct.get(path) ?? []) taken(next, all);
+			}
+			return all;
+		};
+		const pages = Object.keys(components).filter((path) =>
+			/\/\+(?:page|layout)\.svelte$/.test(path)
+		);
+		const early = pages
+			.filter((page) => !page.includes('/dev/'))
+			.flatMap((page) => {
+				const all = taken(page);
+				return [...PARTS, ...DIALOGS].filter((part) => all.has(part)).map((part) => [page, part]);
+			});
+		expect(early).toEqual([]);
+		// It looks through a page's modules: each stands on the shell's building blocks.
+		expect(taken('/src/routes/(app)/documents/+page.svelte').size).toBeGreaterThan(200);
+	});
+
 	it('keeps what was read before under the problem of a failed reload', () => {
 		// "States": `PanelState` puts the problem above it. A branch beside `LoadProblem` takes it
 		// away, unless its condition says that nothing is read (`&& !…`), or it only says "Lädt".

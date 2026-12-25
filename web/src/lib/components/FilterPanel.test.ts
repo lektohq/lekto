@@ -461,7 +461,7 @@ describe('FilterPanel', () => {
 		const { onchange } = panel(NO_FILTERS, true, { lookup: withCounter });
 		const conditions = await dialog(user, m.facet_conditions());
 		// A condition without its field waits.
-		expect(within(conditions).getByText(m.filter_conditions_waiting())).toBeTruthy();
+		expect(await within(conditions).findByText(m.filter_conditions_waiting())).toBeTruthy();
 		await completeCondition(user, conditions);
 		await waitFor(() =>
 			expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, conditions: 'r1' })
@@ -647,7 +647,7 @@ describe('FilterPanel', () => {
 			const clear = within(conditions).getByRole('button', { name: m.filter_dialog_clear() });
 			await user.click(clear);
 			await waitFor(() => expect(isOff(clear)).toBe(true)); // the filters hold none
-			expect(within(conditions).getByText(m.filter_conditions_waiting())).toBeTruthy();
+			expect(await within(conditions).findByText(m.filter_conditions_waiting())).toBeTruthy();
 			await completeCondition(user, conditions);
 			await waitFor(() => expect(sealed).toEqual([{ all: [ZAEHLER], not: false }]));
 		});
