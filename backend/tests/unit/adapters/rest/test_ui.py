@@ -2,7 +2,7 @@
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from pathlib import Path
 
 import httpx2
@@ -10,7 +10,7 @@ import pytest
 
 from lekto.adapters.inbound.problems import PROBLEM_JSON
 from lekto.adapters.inbound.rest import PREFIX
-from lekto.adapters.inbound.rest.headers import UI_HEADERS
+from lekto.adapters.inbound.rest.headers import UI_FILE_HEADERS, UI_HEADERS
 from lekto.adapters.inbound.rest.ui import IMMUTABLE, REVALIDATE
 from tests.unit.adapters.rest.support import api_with
 
@@ -41,8 +41,8 @@ async def client(build: Path) -> AsyncIterator[httpx2.AsyncClient]:
         yield api.client
 
 
-def assert_secured(response: httpx2.Response) -> None:
-    for name, value in UI_HEADERS.items():
+def assert_secured(response: httpx2.Response, headers: Mapping[str, str] = UI_HEADERS) -> None:
+    for name, value in headers.items():
         assert response.headers[name] == value
 
 
@@ -72,7 +72,7 @@ async def test_hashed_files_are_cached_for_good(client: httpx2.AsyncClient) -> N
     assert response.text == SCRIPT
     assert response.headers["content-type"].startswith("text/javascript")
     assert response.headers["cache-control"] == IMMUTABLE
-    assert_secured(response)
+    assert_secured(response, UI_FILE_HEADERS)
 
 
 async def test_empty_segments_change_nothing(client: httpx2.AsyncClient) -> None:
@@ -175,6 +175,18 @@ async def test_an_unchanged_file_is_not_sent_again(client: httpx2.AsyncClient) -
     assert other.status_code == 200
     broken = await client.get("/ui/favicon.svg", headers={"If-Modified-Since": "yesterday"})
     assert broken.status_code == 200
+
+
+async def test_a_worker_reaches_this_site_only(client: httpx2.AsyncClient) -> None:
+    """Under the policy of its own file, also of one the browser has from before."""
+    first = await client.get("/ui/service-worker.js")
+    policy = first.headers["content-security-policy"]
+    assert {"default-src 'none'", "connect-src 'self'"} <= set(policy.split("; "))
+    again = await client.get(
+        "/ui/service-worker.js", headers={"If-None-Match": first.headers["etag"]}
+    )
+    assert again.status_code == 304
+    assert again.headers["content-security-policy"] == policy
 
 
 async def test_the_api_keeps_its_paths(client: httpx2.AsyncClient) -> None:

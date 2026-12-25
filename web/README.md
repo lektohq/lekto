@@ -43,7 +43,8 @@ The specs (`tests/e2e`) run against the API serving the built UI; the admin at t
 UI, and documents out of processing, come from `fixtures.ts`, and what a spec makes it deletes
 again. `smoke.spec.ts` creates a
 user through the admin of the environment, signs in with password and TOTP, navigates, reloads and
-signs out. `areas.spec.ts` signs in as that admin (without a second factor), opens every area
+signs out. `build.spec.ts` looks at what the build holds: the policy its workers run under.
+`areas.spec.ts` signs in as that admin (without a second factor), opens every area
 without a console error (a CSP violation is one) and creates and removes a contact, a space, a
 webhook and an API token; `webhooks.spec.ts` creates a webhook on its page, tests, changes and
 deletes it; `rules.spec.ts` does the same with a rule; `keyboard.spec.ts` drives the keyboard shortcuts
@@ -105,7 +106,9 @@ The API's documentation (`/api/v1/docs`) is Swagger UI from `swagger-ui-dist`: t
 `vite-swagger.js` emits its script and style under `/ui/swagger/`; the page loads nothing from a
 CDN, and the API serves it with a Content-Security-Policy of its own. The Content-Security-Policy
 of the app (`vite.config.ts`) allows `worker-src 'self'` and `style-src-attr 'unsafe-inline'`;
-scripts, style elements and images stay `'self'` only.
+scripts, style elements and images stay `'self'` only. A worker runs under the policy of its own
+file, which the API sends with it (`UI_FILE_HEADERS` in the REST adapter): this site only, and
+WebAssembly for the decoders of PDF.js. `build.spec.ts` holds both.
 
 ## Template editor
 

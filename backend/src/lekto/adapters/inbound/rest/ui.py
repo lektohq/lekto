@@ -4,7 +4,8 @@ Files of the build are served as they are; every other page path gets `index.htm
 routes in the browser. Hashed files below `_app/immutable/` never change and may be cached for
 good; everything else is revalidated (`ETag`, `Last-Modified`, 304). The content security policy
 comes from the page itself (a meta tag with the hashes of its start script); the headers add
-what a meta tag cannot carry. No page sends a `Referer`.
+what a meta tag cannot carry, and give the other files a policy of their own, under which the
+workers run. No page sends a `Referer`.
 """
 
 import os
@@ -16,7 +17,7 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, RedirectResponse, Response
 from starlette.routing import BaseRoute, Route
 
-from lekto.adapters.inbound.rest.headers import UI_HEADERS
+from lekto.adapters.inbound.rest.headers import UI_FILE_HEADERS, UI_HEADERS
 from lekto.adapters.inbound.rest.problems import problem
 
 UI_PREFIX = "/ui"
@@ -43,12 +44,17 @@ def ui_routes(directory: Path) -> list[BaseRoute]:
         # Without empty segments: `//_app/x` is `_app/x`.
         path = "/".join(part for part in request.path_params["path"].split("/") if part)
         found = await run_in_threadpool(_find, root, path)
-        if found is not None:
+        headers = UI_HEADERS
+        if found is not None and found != index:
             cache = IMMUTABLE if path.startswith(_IMMUTABLE_DIRECTORY) else REVALIDATE
-            return await _file(request, found, cache)
-        if _is_page(path):
-            return await _file(request, index, REVALIDATE)
-        return _secured(problem(404, "There is no such file of the web UI."))
+            response = await _file(request, found, cache)
+            headers = UI_FILE_HEADERS
+        elif found == index or _is_page(path):
+            response = await _file(request, index, REVALIDATE)
+        else:
+            response = problem(404, "There is no such file of the web UI.")
+        response.headers.update(headers)
+        return response
 
     return [
         Route("/", start, methods=["GET"], include_in_schema=False),
@@ -87,8 +93,8 @@ async def _file(request: Request, file: Path, cache: str) -> Response:
             for name, value in response.headers.items()
             if name in ("etag", "last-modified", "cache-control")
         }
-        return _secured(Response(status_code=304, headers=kept))
-    return _secured(response)
+        return Response(status_code=304, headers=kept)
+    return response
 
 
 def _not_modified(request: Request, response: Response) -> bool:
@@ -106,8 +112,3 @@ def _not_modified(request: Request, response: Response) -> bool:
         return parsedate_to_datetime(modified) <= parsedate_to_datetime(since)
     except TypeError, ValueError:
         return False
-
-
-def _secured(response: Response) -> Response:
-    response.headers.update(UI_HEADERS)
-    return response

@@ -107,3 +107,30 @@ export async function signIn(page: Page): Promise<void> {
 	await page.keyboard.press('Enter');
 	await page.waitForURL('**/ui/');
 }
+
+/** The documents `shown` as the browser sees them once they have an archive: the OCR node done,
+ * the original served as the archive. */
+export async function seenArchived(page: Page, shown: (string | null)[]) {
+	const ids = shown.join('|');
+	await page.route(new RegExp(`/api/v1/documents/(${ids})$`), async (route) => {
+		if (route.request().method() !== 'GET') return route.fallback();
+		const response = await route.fetch();
+		const found = (await response.json()) as {
+			processing: { nodes: { node: string; status: string; outcome: string | null }[] };
+		};
+		found.processing.nodes = found.processing.nodes.map((state) =>
+			state.node === 'ocr' ? { ...state, status: 'done', outcome: 'ok' } : state
+		);
+		await route.fulfill({ response, json: found });
+	});
+	await page.route(new RegExp(`/api/v1/documents/(${ids})/archive$`), async (route) =>
+		route.fulfill({
+			response: await route.fetch({
+				url: route
+					.request()
+					.url()
+					.replace(/archive$/, 'original')
+			})
+		})
+	);
+}

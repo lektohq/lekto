@@ -3,8 +3,8 @@
 // switch that turns the shortcuts of a single key off (web/DESIGN.md, "Keyboard shortcuts").
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-e2e.md`.
-import { expect, type Page } from '@playwright/test';
-import { signIn, test } from './fixtures.ts';
+import { expect } from '@playwright/test';
+import { seenArchived, signIn, test } from './fixtures.ts';
 import { watch } from './watch.ts';
 
 const NAME = `e2e-keys-${Date.now()}`;
@@ -16,33 +16,6 @@ test.beforeAll(async ({ admin }) => {
 	// Two documents to step through.
 	documents = await admin.uploadProcessed(`${NAME}-one`, `${NAME}-two`);
 });
-
-/** The documents `shown` as the browser sees them once they have an archive: the OCR node done,
- * the original served as the archive. */
-async function seenArchived(page: Page, shown: (string | null)[]) {
-	const ids = shown.join('|');
-	await page.route(new RegExp(`/api/v1/documents/(${ids})$`), async (route) => {
-		if (route.request().method() !== 'GET') return route.fallback();
-		const response = await route.fetch();
-		const found = (await response.json()) as {
-			processing: { nodes: { node: string; status: string; outcome: string | null }[] };
-		};
-		found.processing.nodes = found.processing.nodes.map((state) =>
-			state.node === 'ocr' ? { ...state, status: 'done', outcome: 'ok' } : state
-		);
-		await route.fulfill({ response, json: found });
-	});
-	await page.route(new RegExp(`/api/v1/documents/(${ids})/archive$`), async (route) =>
-		route.fulfill({
-			response: await route.fetch({
-				url: route
-					.request()
-					.url()
-					.replace(/archive$/, 'original')
-			})
-		})
-	);
-}
 
 test.afterAll(async ({ admin }) => {
 	// The admin keeps the shortcuts on, whatever the spec left.
