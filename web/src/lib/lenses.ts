@@ -7,7 +7,7 @@
  * the days of a quick pick today. Its conditions stand in the URL by their reference, which the
  * lens gives with them (`conditions_ref`); saving takes them as written from that reference.
  *
- * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents-lists.md`.
  */
 
 import { api } from '#lib/api/client.ts';

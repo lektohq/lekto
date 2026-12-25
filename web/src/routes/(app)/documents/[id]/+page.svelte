@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes-documents.md`.
 	import { toast } from 'svelte-sonner';
 	import { PAGES, documentHref, originOf } from '#lib/addresses.ts';
 	import { latest } from '#lib/latest.ts';

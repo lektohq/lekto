@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes-documents.md`.
 	import { PAGES, documentHref } from '#lib/addresses.ts';
 	import { Chosen } from '#lib/chosen.svelte.ts';
 	import { scrollBehavior } from '#lib/motion.ts';

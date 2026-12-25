@@ -6,7 +6,7 @@
  * lens, conditions just sealed) it keeps; a reference it has not met (after F5, a remembered
  * filter) it asks the API about, once (again after a failure that passes: `ref-cache`).
  *
- * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents-lists.md`.
  */
 import { api } from '#lib/api/client.ts';
 import { unwrap } from '#lib/api/call.ts';

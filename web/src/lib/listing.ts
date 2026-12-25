@@ -8,7 +8,7 @@
  * the filters as their query string, for opening the documents without any (the page decides
  * when they apply).
  *
- * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents-lists.md`.
  */
 
 import type { components } from '#lib/api/schema.ts';

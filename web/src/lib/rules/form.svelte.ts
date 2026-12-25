@@ -3,6 +3,8 @@
  * checked before it goes to the API, its problems stand by their keys (`errors`) and as one
  * line above the buttons (`general`), and a save the API refused puts its problems there too,
  * each next to the block it names. Who went on before the answer came is told by a toast alone.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-rules.md`.
  */
 import { toast } from 'svelte-sonner';
 import { reportError } from '#lib/errors.ts';

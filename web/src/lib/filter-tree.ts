@@ -5,7 +5,7 @@
  * search finds, and no pattern (`FilterField` of the API). A condition is complete when the
  * rules' editor would save it; only complete ones apply.
  *
- * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents-lists.md`.
  */
 import Bookmark from '@lucide/svelte/icons/bookmark';
 import Folder from '@lucide/svelte/icons/folder';

@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes-documents.md`.
 	import CheckCheck from '@lucide/svelte/icons/check-check';
 	import Upload from '@lucide/svelte/icons/upload';
 	import { onMount } from 'svelte';

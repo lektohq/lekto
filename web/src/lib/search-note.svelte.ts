@@ -5,7 +5,7 @@
  * while its meaning is still being made stays by words for the same query (more pages, a
  * refresh after events) until the person asks for the meaning or searches for something else.
  *
- * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents-lists.md`.
  */
 import type { Reason } from '#lib/reasons.ts';
 

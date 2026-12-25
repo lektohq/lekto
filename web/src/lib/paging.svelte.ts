@@ -1,4 +1,4 @@
-// Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents-lists.md`.
 import { pageCount } from '#lib/pagination.ts';
 
 /** A list that loads page by page ("load more"), with loading, empty and error states. */

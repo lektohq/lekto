@@ -7,7 +7,7 @@
  *     const countOf = (query: Query) =>
  *         round.once(['count', query], () => unwrap(api.GET('/api/v1/documents/count', …)));
  *
- * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents-lists.md`.
  */
 export class Round {
 	#asked = new Map<string, Promise<unknown>>();

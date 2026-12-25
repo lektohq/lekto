@@ -1,5 +1,6 @@
 <script lang="ts">
-	// Why it is built so: `.knowledge/plans/trash.md`.
+	// Why it is built so: `.knowledge/plans/trash.md`,
+	// `.knowledge/architecture/lekto-reasons-web-routes-documents.md`.
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import X from '@lucide/svelte/icons/x';

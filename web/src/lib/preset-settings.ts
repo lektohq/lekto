@@ -2,6 +2,8 @@
  * What a preset writes of a thing, in the words of the UI: the name of each setting, and its value
  * as the editor of the thing says it (a data type, a period, the conditions and steps of a rule,
  * the filter of a lens).
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-masterdata.md`.
  */
 import { COLOR_LABELS } from '#lib/color-labels.ts';
 import { ASSIGNMENT_LABELS, fieldTypeLabel, isFieldType } from '#lib/fields.ts';

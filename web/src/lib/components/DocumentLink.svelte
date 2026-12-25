@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-lists.md`.
 	import type { Snippet } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { cn } from '#lib/utils.ts';

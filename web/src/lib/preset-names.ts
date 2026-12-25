@@ -3,6 +3,8 @@
  * (`backend/src/lekto/core/domain/preset_names.py`). For the texts of the rules, the periods and
  * the filters, which take the API's form, each name here is its own id: `withIds` puts it where
  * the id stands, `lookupOfNames` is the master data it is found in.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-masterdata.md`.
  */
 import { isFieldType } from '#lib/fields.ts';
 import { texts } from '#lib/json.ts';

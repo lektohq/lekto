@@ -3,7 +3,7 @@
  * per table in this browser: wherever that table shows, the same choice
  * holds. Without storage the default holds.
  *
- * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents-lists.md`.
  */
 import { STORED, store, stored } from '#lib/stored.ts';
 

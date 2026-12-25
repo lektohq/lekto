@@ -4,7 +4,7 @@
  * while none of their kind is chosen), one topic (likewise) and two tags. A value narrows when it
  * holds some of the documents of the choice, not all of them.
  *
- * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents-lists.md`.
  */
 import type { KindValue } from '#lib/filter-values.ts';
 import type { Filters } from '#lib/filters.ts';

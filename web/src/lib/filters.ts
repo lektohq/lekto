@@ -2,7 +2,7 @@
  * The filters of the document view (list and search), as they stand in the page's URL. No lane
  * (the API keeps the filter).
  *
- * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents-lists.md`.
  */
 import { PAGES } from '#lib/addresses.ts';
 import type { components } from '#lib/api/schema.ts';

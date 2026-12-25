@@ -5,7 +5,7 @@
  * documents back ("Rückgängig" of the toast) runs beside it, on its own: it goes on once the
  * page is left, and says how it ended.
  *
- * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents-lists.md`.
  */
 import { toast } from 'svelte-sonner';
 import { api } from '#lib/api/client.ts';

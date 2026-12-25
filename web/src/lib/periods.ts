@@ -5,7 +5,7 @@
  * and the German ones (`KW 17/2026`, `Q2 2026`, `03/2026`, `März 2026`, `31.03.2026`), and a span
  * of any two (`01.03.2026–14.03.2026`).
  *
- * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents-lists.md`.
  */
 import { isIsoDay, isoDayUtc, pad2, utcDay, DAY_MS } from '#lib/dates.ts';
 import type { Period } from '#lib/fields.ts';
