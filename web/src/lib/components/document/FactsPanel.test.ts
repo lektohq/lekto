@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { session } from '#lib/session.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { calls, fakeApi, sentTo } from '#lib/testing/api.ts';
-import { factsOf } from '#lib/testing/facts.ts';
+import { factsOf, numberOf } from '#lib/testing/facts.ts';
 import { contactOf, lookupOf, tagOf } from '#lib/testing/master-data.ts';
 import type { Facts } from '#lib/facts.ts';
 import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
@@ -414,6 +414,21 @@ describe('FactsPanel', () => {
 			kind: 'invoice_number',
 			value: 'R-1001'
 		});
+	});
+
+	it('lets nobody correct or add a fact who may not edit the document', () => {
+		const asked = (editable: boolean) => {
+			const facts = { ...FACTS, numbers: [numberOf('invoice_number', '4711')], editable };
+			const view = render(FactsPanel, props({ facts }));
+			const decides = screen.queryAllByRole('button', {
+				name: new RegExp(m.facts_decide_value_label({ value: '.*' }))
+			});
+			const adds = screen.queryAllByRole('button', { name: m.facts_add() });
+			view.unmount();
+			return [decides.length, adds.length];
+		};
+		expect(asked(true)).toEqual([4, 1]); // the number and the three identifiers
+		expect(asked(false)).toEqual([0, 0]);
 	});
 
 	it("opens the contact's dialog from its name, for admins", async () => {

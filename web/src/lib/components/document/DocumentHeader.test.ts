@@ -6,6 +6,7 @@ import { documentOf, filesOf, OWNER, processingOf, trashOf } from '#lib/testing/
 import { left, openMenu, takeFromMenu } from '#lib/testing/layers.ts';
 import { graphOf, nodeState } from '#lib/testing/pipeline.ts';
 import { signIn } from '#lib/testing/session.ts';
+import { settled } from '#lib/testing/time.ts';
 import type { components } from '#lib/api/schema.ts';
 import { formatDate, quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -137,6 +138,18 @@ describe('DocumentHeader', () => {
 		await openMenu(more());
 		await screen.findByRole('menuitem', { name: m.trash_move() });
 		expect(screen.queryByRole('menuitem', { name: new RegExp(m.vision_read()) })).toBeNull();
+	});
+
+	it('asks from the advice on the page too, but no reader', async () => {
+		const reader = { ...document('failed'), access: 'read' };
+		const { component, unmount } = render(DocumentHeader, props({ document: reader }));
+		component.startVision();
+		await settled();
+		expect(screen.queryByRole('alertdialog')).toBeNull();
+		unmount();
+
+		render(DocumentHeader, props()).component.startVision();
+		expect(await screen.findByRole('alertdialog', { name: m.vision_title() })).toBeTruthy();
 	});
 
 	it('is not marked without advice', async () => {

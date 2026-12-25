@@ -667,6 +667,56 @@ describe('DocumentForm', () => {
 		});
 	});
 
+	describe('who may only read', () => {
+		it('finds every field off: what the API would refuse is not offered', () => {
+			const TOPIC = '0199a6c4-0000-7000-8000-0000000000b1';
+			const kinds = ['text', 'number', 'boolean', 'date', 'period', 'amount', 'choice'] as const;
+			const full = lookupOf({
+				...lookup,
+				contacts: [{ ...named(CONTACT, 'Stadtwerke Musterstadt'), topic_ids: [TOPIC] }],
+				tags: [
+					tagOf({ id: TOPIC, name: 'Wohnung', scope: 'topic' }),
+					tagOf({ id: 'tax', name: 'Steuer', scope: 'document' })
+				],
+				fields: kinds.map((kind) =>
+					fieldOf({ id: kind, name: kind, data_type: kind, choices: ['eins', 'zwei'] })
+				)
+			});
+			const filed = { contact_id: CONTACT, topic_id: TOPIC, tag_ids: ['tax'] };
+			const document = { ...documentOf('review'), ...filed };
+			/** What takes something now, each by the field it stands in, or by its name. */
+			const open = (editable: boolean) => {
+				const { container, unmount } = render(
+					DocumentForm,
+					props({ document, lookup: full, editable })
+				);
+				const controls = [...container.querySelectorAll('input, button')]
+					.filter((control) => !isOff(control))
+					.map(
+						(control) => control.closest('[id^="doc-"], [id^="field-"]')?.id ?? control.ariaLabel
+					);
+				unmount();
+				return new Set(controls);
+			};
+			// Every one of them takes something for who edits the document.
+			const basics = ['title', 'date', 'contact', 'topic', 'type', 'tags'];
+			const all = [...basics.map((part) => `doc-${part}`), ...kinds.map((kind) => `field-${kind}`)];
+			expect([...open(true)]).toEqual(expect.arrayContaining(all));
+			// A reader only goes to the place on the page a value was read from.
+			expect([...open(false)]).toEqual([m.source_jump({ page: 1 })]);
+		});
+
+		it('confirms no review of a rule', () => {
+			const reviews = [ruleReviewOf()];
+			const green = { ...documentOf('completed', 'green'), reviews, confirmable: true };
+			render(DocumentForm, props({ document: green, review: null, editable: false }));
+			const box = screen.getByRole('status', { name: m.inbox_group_review() });
+			expect(within(box).getByText('Kündigungsfrist endet')).toBeTruthy();
+			expect(within(box).queryByRole('button', { name: m.review_confirm() })).toBeNull();
+			expect(screen.getByText(m.edit_read_only())).toBeTruthy();
+		});
+	});
+
 	it('tells where a green value comes from, and marks required fields', async () => {
 		const green = reviewOf({
 			nodes: [
