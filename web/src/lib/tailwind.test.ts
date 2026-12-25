@@ -1,11 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { buttonVariants } from '#lib/components/ui/button/index.ts';
 import { cn } from '#lib/utils.ts';
-import { tv } from './tailwind.ts';
+import css from '../app.css?raw';
+import { BORDER_WIDTHS, TEXT_STEPS, tv } from './tailwind.ts';
 
 describe('class merging', () => {
+	it('knows every font size and every width of an edge that app.css adds', () => {
+		const added = (pattern: RegExp) => new Set([...css.matchAll(pattern)].map(([, name]) => name));
+		expect(added(/--text-(\w+(?:-\w+)*):/g)).toEqual(new Set(TEXT_STEPS));
+		const widths = added(/@utility border-([\w-]+) \{[^}]*\bborder-width:/g);
+		expect(widths).toEqual(new Set(BORDER_WIDTHS));
+	});
+
 	it('keeps a text colour beside a step of the type scale', () => {
-		for (const step of ['nano', 'micro', 'meta', 'field', 'md', 'figure', 'title']) {
+		for (const step of TEXT_STEPS) {
 			expect(cn('text-primary-foreground', `text-${step}`)).toBe(
 				`text-primary-foreground text-${step}`
 			);
