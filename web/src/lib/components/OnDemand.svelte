@@ -1,46 +1,65 @@
-<script lang="ts">
+<script lang="ts" generics="Part extends Component<never>">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
-	import { onMount, type Component } from 'svelte';
-	import { toast } from 'svelte-sonner';
-	import { m } from '#lib/paraglide/messages.js';
+	import { onMount, untrack, type Component, type Snippet } from 'svelte';
+	import { loadPart } from '#lib/app-part.ts';
+	import LoadProblem from '#lib/components/LoadProblem.svelte';
+	import { describeError, reportError } from '#lib/errors.ts';
 
-	// A part every page may open (the Beam, the dialogs of the master data): its code is loaded
-	// when it is first wanted, not with every page before its first picture. Once the page
-	// stands and the browser is idle it is loaded ahead. A tab from before an update no longer finds the file of a part it
-	// never loaded: it says so, and a reload brings the new app.
+	// A part of the app whose code is loaded when it is first wanted, not with every page before
+	// its first picture (the Beam, the dialogs of the master data, a tab with charts). Once the page
+	// stands and the browser is idle it is loaded ahead. Where the code does not arrive the page
+	// stays as it is: the problem stands in the part's place, with the way to try again, or, for
+	// what opens over the page (`onfail`), in a toast.
 	let {
 		load,
-		wanted
+		wanted,
+		ahead = true,
+		onfail,
+		children
 	}: {
 		/** The import of the part (`() => import('…svelte')`). */
-		load: () => Promise<{ default: Component }>;
+		load: () => Promise<{ default: Part }>;
 		/** Something asks for the part now. */
 		wanted: boolean;
+		/** Load it before it is wanted. */
+		ahead?: boolean;
+		/** What asked for the part takes that back, so that asking again loads it again. */
+		onfail?: () => void;
+		/** How the part is drawn, where it takes something; without, it takes nothing. */
+		children?: Snippet<[Part]>;
 	} = $props();
 
 	/** How long the page may stand before the part is loaded ahead without an idle moment. */
 	const AHEAD_MS = 3000;
 
-	let Part = $state<Component | null>(null);
+	let Loaded = $state.raw<Part | null>(null);
+	/** Why it did not arrive; it stays until the part does. */
+	let problem = $state<string | null>(null);
 	let pending: Promise<void> | null = null;
 
 	function fetch() {
-		pending ??= load().then(
+		pending ??= loadPart(load).then(
 			(module) => {
-				Part = module.default;
+				Loaded = module.default;
 			},
-			() => {
+			(error: unknown) => {
 				pending = null;
-				if (wanted) toast.error(m.part_load_failed());
+				if (!wanted) return;
+				if (!onfail) problem = describeError(error);
+				else {
+					reportError(error);
+					onfail();
+				}
 			}
 		);
 	}
 
 	$effect(() => {
-		if (wanted && !Part) fetch();
+		if (wanted && !Loaded) untrack(fetch);
 	});
 
 	onMount(() => {
+		if (!ahead) return;
 		if ('requestIdleCallback' in window) {
 			const idle = window.requestIdleCallback(fetch, { timeout: AHEAD_MS });
 			return () => window.cancelIdleCallback(idle);
@@ -50,4 +69,13 @@
 	});
 </script>
 
-{#if Part}<Part />{/if}
+{#if Loaded}
+	{#if children}
+		{@render children(Loaded)}
+	{:else}
+		{@const Bare = Loaded as unknown as Component}
+		<Bare />
+	{/if}
+{:else if problem}
+	<LoadProblem {problem} onretry={fetch} />
+{/if}

@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { loadPart } from '#lib/app-part.ts';
+	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import TemplateText from '#lib/components/templates/TemplateText.svelte';
+	import { describeError } from '#lib/errors.ts';
 	import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
 	import type { EditorHandle } from '#lib/templates/codemirror.ts';
 	import { filtersFor } from '#lib/templates/liquid.ts';
@@ -54,32 +57,42 @@
 	} = $props();
 
 	let host = $state<HTMLDivElement | null>(null);
+	/** Why the editor did not arrive; it stays until the editor does. */
+	let problem = $state<string | null>(null);
+	let attempt = $state(0);
 
 	$effect(() => {
+		void attempt;
 		const parent = host;
 		if (!parent || readonly) return;
 		let stopped = false;
 		let mounted: EditorHandle | null = null;
-		void import('#lib/templates/codemirror.ts').then(({ mountTemplateEditor }) => {
-			if (stopped) return;
-			mounted = mountTemplateEditor({
-				parent,
-				value: untrack(() => value),
-				onchange: (next) => (value = next),
-				completions: () => ({
-					names: templateNames(purpose, steps, others, dated),
-					fields: fields.map((field) => ({ key: field.key, name: field.name })),
-					filters: filtersFor(purpose)
-				}),
-				id,
-				label,
-				invalid: untrack(() => invalid),
-				reason: untrack(() => reason),
-				maxlength,
-				autofocus
-			});
-			handle = mounted;
-		});
+		loadPart(() => import('#lib/templates/codemirror.ts')).then(
+			({ mountTemplateEditor }) => {
+				if (stopped) return;
+				problem = null;
+				mounted = mountTemplateEditor({
+					parent,
+					value: untrack(() => value),
+					onchange: (next) => (value = next),
+					completions: () => ({
+						names: templateNames(purpose, steps, others, dated),
+						fields: fields.map((field) => ({ key: field.key, name: field.name })),
+						filters: filtersFor(purpose)
+					}),
+					id,
+					label,
+					invalid: untrack(() => invalid),
+					reason: untrack(() => reason),
+					maxlength,
+					autofocus
+				});
+				handle = mounted;
+			},
+			(error: unknown) => {
+				if (!stopped) problem = describeError(error);
+			}
+		);
 		return () => {
 			stopped = true;
 			mounted?.destroy();
@@ -121,5 +134,10 @@
 		</div>
 	{:else if !handle}
 		<div class="px-4 py-[0.65rem] text-sm leading-normal"><TemplateText text={value} /></div>
+		{#if problem}
+			<div class="border-t px-4 py-3">
+				<LoadProblem {problem} onretry={() => (attempt += 1)} />
+			</div>
+		{/if}
 	{/if}
 </div>

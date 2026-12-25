@@ -1,8 +1,11 @@
-import { render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { forgetRetries, RETRY_FIRST_MS } from '#lib/backoff.ts';
 import { m } from '#lib/paraglide/messages.js';
 import LoadProblem from './LoadProblem.svelte';
+import UnsavedGuard from './UnsavedGuard.svelte';
+
+vi.mock('$app/navigation', () => import('#lib/testing/leaving.ts'));
 
 beforeEach(() => {
 	forgetRetries();
@@ -45,6 +48,21 @@ describe('LoadProblem', () => {
 		unmount();
 		vi.advanceTimersByTime(10 * 60_000);
 		expect(onretry).toHaveBeenCalledTimes(2);
+	});
+
+	it('offers to load the app anew where an update took a file of it away, asking before', async () => {
+		vi.useRealTimers();
+		const reload = vi.fn();
+		vi.stubGlobal('location', { ...window.location, reload });
+		render(UnsavedGuard, { dirty: true });
+		render(LoadProblem, { problem: m.part_gone(), onretry: vi.fn() });
+		expect(screen.queryByRole('button', { name: m.retry() })).toBeNull();
+		const again = screen.getByRole('button', { name: m.app_update_reload() });
+		await fireEvent.click(again);
+		const question = await screen.findByRole('alertdialog', { name: m.unsaved_title() });
+		expect(reload).not.toHaveBeenCalled();
+		await fireEvent.click(within(question).getByRole('button', { name: m.unsaved_discard() }));
+		await waitFor(() => expect(reload).toHaveBeenCalledOnce());
 	});
 
 	it('does not try by itself what it cannot try at all', () => {

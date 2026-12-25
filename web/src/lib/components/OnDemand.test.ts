@@ -1,13 +1,23 @@
-import { render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen } from '@testing-library/svelte';
 import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { forgetRetries, RETRY_FIRST_MS } from '#lib/backoff.ts';
 import { m } from '#lib/paraglide/messages.js';
 import appShell from './AppShell.svelte?raw';
 import Loading from './Loading.svelte';
 import OnDemand from './OnDemand.svelte';
+import { updated } from '#lib/testing/app-state.ts';
 import layout from '../../routes/(app)/+layout.svelte?raw';
 
+vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
+
 const part = () => Promise.resolve({ default: Loading as never });
+/** The part's file does not arrive the first time. */
+const gone = () =>
+	vi
+		.fn<typeof part>()
+		.mockRejectedValueOnce(new TypeError('Failed to fetch dynamically imported module'))
+		.mockImplementation(part);
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
@@ -35,18 +45,74 @@ describe('a part loaded when it is wanted', () => {
 		expect(load).toHaveBeenCalledOnce();
 	});
 
-	it('says so when its file is gone (a tab from before an update), and tries again when asked', async () => {
+	it('says in its place that its file did not arrive, and loads it again when asked', async () => {
+		const load = gone();
+		render(OnDemand, { load, wanted: true });
+		await vi.waitFor(() => expect(screen.getByText(m.error_network())).toBeTruthy());
+		await fireEvent.click(screen.getByRole('button', { name: m.retry() }));
+		await vi.waitFor(() => expect(screen.getByRole('status')).toBeTruthy());
+		expect(screen.queryByRole('alert')).toBeNull();
+		expect(load).toHaveBeenCalledTimes(2);
+	});
+
+	it('goes on trying by itself while the server cannot be reached', async () => {
+		forgetRetries();
+		const load = gone().mockRejectedValueOnce(new TypeError('Failed to fetch the module'));
+		render(OnDemand, { load, wanted: true });
+		await vi.waitFor(() => expect(screen.getByText(m.error_retrying())).toBeTruthy());
+		await vi.advanceTimersByTimeAsync(10 * RETRY_FIRST_MS);
+		expect(load).toHaveBeenCalledTimes(3);
+		expect(screen.getByRole('status')).toBeTruthy();
+	});
+
+	it('takes back what opened it where it opens over the page, says so, and loads it on the next', async () => {
 		const failed = vi.spyOn(toast, 'error').mockImplementation(() => '');
-		const load = vi
-			.fn<typeof part>()
-			.mockRejectedValueOnce(new TypeError('Failed to fetch dynamically imported module'))
-			.mockImplementation(part);
-		const { rerender } = render(OnDemand, { load, wanted: true });
-		await vi.waitFor(() => expect(failed).toHaveBeenCalledWith(m.part_load_failed()));
-		await rerender({ load, wanted: false });
-		await rerender({ load, wanted: true });
+		const load = gone();
+		const onfail = vi.fn();
+		const { rerender } = render(OnDemand, { load, wanted: true, onfail });
+		await vi.waitFor(() => expect(failed).toHaveBeenCalledWith(m.error_network()));
+		expect(onfail).toHaveBeenCalledOnce();
+		expect(screen.queryByRole('alert')).toBeNull();
+		await rerender({ load, wanted: false, onfail });
+		await rerender({ load, wanted: true, onfail });
 		await vi.waitFor(() => expect(screen.getByRole('status')).toBeTruthy());
 		expect(load).toHaveBeenCalledTimes(2);
+	});
+
+	it('offers to load the app anew where an update took its file away', async () => {
+		vi.spyOn(updated, 'check').mockResolvedValue(true);
+		const failed = vi.spyOn(toast, 'error').mockImplementation(() => '');
+		const inPlace = render(OnDemand, { load: gone(), wanted: true });
+		await vi.waitFor(() => expect(screen.getByText(m.part_gone())).toBeTruthy());
+		expect(screen.getByRole('button', { name: m.app_update_reload() })).toBeTruthy();
+		expect(screen.queryByRole('button', { name: m.retry() })).toBeNull();
+		inPlace.unmount();
+
+		render(OnDemand, { load: gone(), wanted: true, onfail: vi.fn() });
+		await vi.waitFor(() =>
+			expect(failed).toHaveBeenCalledWith(m.part_gone(), {
+				action: expect.objectContaining({ label: m.app_update_reload() })
+			})
+		);
+	});
+
+	it('keeps to itself that it could not be loaded ahead', async () => {
+		const failed = vi.spyOn(toast, 'error').mockImplementation(() => '');
+		const load = gone();
+		const { rerender } = render(OnDemand, { load, wanted: false });
+		await vi.advanceTimersByTimeAsync(3000);
+		expect(load).toHaveBeenCalledOnce();
+		expect(failed).not.toHaveBeenCalled();
+		expect(screen.queryByRole('alert')).toBeNull();
+		await rerender({ load, wanted: true });
+		await vi.waitFor(() => expect(screen.getByRole('status')).toBeTruthy());
+	});
+
+	it('is loaded only when wanted where it is not to be loaded ahead', async () => {
+		const load = vi.fn(part);
+		render(OnDemand, { load, wanted: false, ahead: false });
+		await vi.advanceTimersByTimeAsync(3000);
+		expect(load).not.toHaveBeenCalled();
 	});
 
 	it('is how the shell takes the Beam and the dialogs of the master data', () => {

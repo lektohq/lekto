@@ -3,6 +3,7 @@
 	import { tick } from 'svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import LucideIcon from '#lib/components/LucideIcon.svelte';
+	import OnDemand from '#lib/components/OnDemand.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.ts';
 
@@ -20,7 +21,6 @@
 
 	let open = $state(false);
 	let toggle = $state<HTMLButtonElement | null>(null);
-	const panel = () => import('#lib/components/IconPickerPanel.svelte');
 
 	function choose(name: string | null) {
 		value = name;
@@ -66,10 +66,10 @@
 		{/if}
 	</div>
 	{#if open}
-		{#await panel() then { default: Panel }}
-			<Panel {id} {value} onchoose={chosen} />
-		{:catch}
-			<p id="{id}-panel" class="text-sm text-destructive" role="alert">{m.icon_load_failed()}</p>
-		{/await}
+		<OnDemand load={() => import('#lib/components/IconPickerPanel.svelte')} wanted ahead={false}>
+			{#snippet children(Panel)}
+				<Panel {id} {value} onchoose={chosen} />
+			{/snippet}
+		</OnDemand>
 	{/if}
 </div>

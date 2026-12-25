@@ -30,4 +30,5 @@
 <OnDemand
 	load={() => import('#lib/components/ShortcutsDialog.svelte')}
 	wanted={shortcutsDialog.open}
+	onfail={() => (shortcutsDialog.open = false)}
 />

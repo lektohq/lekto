@@ -34,7 +34,7 @@ the building blocks.
 | `TabBar`            | The tabs of a page, as links                                                | [Tabs and switches](DESIGN.md#tabs-and-switches) |
 | `Logo`              | The owl's head before the wordmark                                          | [Logo and owl](DESIGN.md#logo-and-owl)           |
 | `Mascot`            | The owl as a figure, only at its places                                     | [Logo and owl](DESIGN.md#logo-and-owl)           |
-| `OnDemand`          | A part every page may open, its code loaded on first use                    | [App](DESIGN.md#app)                             |
+| `OnDemand`          | A part of the app whose code loads on first use, and says when it does not  | [App](DESIGN.md#app)                             |
 | `HeaderSearch`      | The search field of the header, on every page                               | [Navigation](DESIGN.md#navigation)               |
 
 ### States and messages

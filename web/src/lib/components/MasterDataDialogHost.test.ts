@@ -139,8 +139,7 @@ function openContact(contact: { id: string }) {
 }
 
 afterEach(() => {
-	masterDataDialogs.finishAll();
-	masterDataDialogs.close();
+	masterDataDialogs.closeAll();
 	phone.override(null);
 	session.clear();
 });
@@ -1121,6 +1120,17 @@ describe('a group made in a dialog that makes something', () => {
 });
 
 describe('stacked dialogs', () => {
+	it('close together, and what waited for one goes on without', async () => {
+		serve(masterData());
+		render(WithDialogs);
+		masterDataDialogs.open('tags');
+		const made = masterDataDialogs.create('contacts', 'Muster GmbH');
+		await waitFor(() => expect(screen.getAllByRole('dialog', { hidden: true })).toHaveLength(2));
+		masterDataDialogs.closeAll();
+		await expect(made).resolves.toBeNull();
+		await left('dialog');
+	});
+
 	it('closes only the tag dialog on top with Escape', async () => {
 		const user = userEvent.setup();
 		render(WithDialogs);

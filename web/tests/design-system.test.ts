@@ -221,6 +221,7 @@ const NOT_IN_STYLE_GUIDE = [
 	'MasterPages',
 	'ModeSelect',
 	'NamesLine',
+	'OnDemand',
 	'OriginCard',
 	'PageEditor',
 	'PageImages',
@@ -1100,6 +1101,27 @@ describe('the design system (web/DESIGN.md)', () => {
 		expect(
 			named.filter(([, source]) => /\.join\(', '\)/.test(source)).map(([path]) => path)
 		).toEqual([]);
+	});
+
+	it('loads a part of the app only where someone hears that it did not arrive', () => {
+		// "App": the code loaded on demand comes through `OnDemand` or `loadPart`. An icon that does
+		// not arrive has a stand-in (`lib/icons/load.ts`).
+		const bare = (source: string) => {
+			const code = source.replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|^\s*\/\/.*$/gm, '');
+			for (const { 0: call, index: at } of code.matchAll(/\bimport\(\s*'[^']*'\s*\)/g)) {
+				const before = code.slice(0, at).replace(/\s+/g, ' ');
+				const type = /\btypeof $/.test(before) || /^\.[A-Z]/.test(code.slice(at + call.length));
+				const heard = /(?:\bload=\{\(\) => |\bloadPart\(\(\) => ?(?:Promise\.all\( ?\[ ?)?)$/;
+				if (!type && !heard.test(before)) return call;
+			}
+			return null;
+		};
+		expect(bare("const panel = () => import('./Panel.svelte');")).not.toBeNull();
+		expect(bare("{#await import('./Panel.svelte') then { default: Panel }}")).not.toBeNull();
+		expect(bare("<OnDemand load={() => import('./Panel.svelte')} {wanted} />")).toBeNull();
+		expect(bare("await loadPart(() => import('./library.ts'))")).toBeNull();
+		expect(bare("beam?: import('#lib/beam.svelte.ts').BeamState;")).toBeNull();
+		expect(offenders((source) => bare(source), { except: ['/src/lib/icons/load.ts'] })).toEqual([]);
 	});
 
 	it('takes the keys of every shortcut from the registry', () => {

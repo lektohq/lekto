@@ -2280,6 +2280,12 @@ worker, and Lekto works as a website.
   start by loading again, each with "Lekto versucht es von selbst erneut." below the problem.
   It does not say "restarting". Any other problem
   waits for the person.
+- **Parts loaded on demand** (`OnDemand`, `loadPart`: the Beam, the dialogs of the master data,
+  "PDF bearbeiten", the template editor, the PDF viewer): a file that does not arrive never takes
+  the page with it. Its problem stands in its place (`LoadProblem`); what opens over the page
+  closes again and says so in a toast, and the next click loads it anew. Where an update took the
+  file away no retry helps: "Lekto wurde aktualisiert. Lade die Seite neu." with "Neu laden",
+  which asks before it loses what is not saved.
 
 ## Touch targets
 

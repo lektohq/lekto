@@ -127,6 +127,10 @@ export function pdf(): Response {
 	});
 }
 
+/** The worker of PDF.js, which `PdfViewer` loads with it, where a test puts `worker.js` in the
+ * place of its address. */
+export const pdfWorker: Routes = { 'GET /worker.js': () => new Response('') };
+
 /** What the API answers for something that is not there, or not for the caller (`NotFoundError`
  * of the core): `kind` as the core names it (`document`, `document type`, `mailbox`). */
 export function notFound(kind: string, id: string): Response {

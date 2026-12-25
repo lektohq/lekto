@@ -62,7 +62,7 @@ beforeEach(() => {
 afterEach(() => {
 	session.clear();
 	phone.override(null);
-	masterDataDialogs.finishAll();
+	masterDataDialogs.closeAll();
 });
 
 describe('ProposalsPanel', () => {

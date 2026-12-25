@@ -7,7 +7,7 @@ import { fieldLabel } from '#lib/describe.ts';
 import { kindLabel } from '#lib/identifiers.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { documentOf, processingOf, reviewOf, openNode, openCheck } from '#lib/testing/documents.ts';
-import { calls, fakeApi, notFound, pdf } from '#lib/testing/api.ts';
+import { calls, fakeApi, notFound, pdf, pdfWorker } from '#lib/testing/api.ts';
 import { leaveBeam, openBeam, showPages } from '#lib/beam.svelte.ts';
 import { contactOf, fieldOf } from '#lib/testing/master-data.ts';
 import { goTo, testPage } from '#lib/testing/page-state.svelte.ts';
@@ -58,6 +58,7 @@ beforeEach(() => {
 					processing
 				}),
 			'GET /api/v1/documents/a/archive': () => pdf(),
+			...pdfWorker,
 			'GET /api/v1/documents/b': () => notFound('document', 'b'),
 			'GET /api/v1/contacts/c1': () => contactOf({ id: 'c1', name: 'Stadtwerke' }),
 			'GET /api/v1/documents/a/review': () =>
@@ -168,7 +169,8 @@ describe('Beam', () => {
 		const api = fakeApi({
 			'GET /api/v1/documents/a': () =>
 				documentOf({ id: 'a', title: 'Stromrechnung März', page_count: 2 }),
-			'GET /api/v1/documents/a/archive': () => new Response(new Uint8Array([37, 80, 68, 70]))
+			'GET /api/v1/documents/a/archive': () => pdf(),
+			...pdfWorker
 		});
 		vi.stubGlobal('fetch', api);
 		goTo(LIST, {}, { beam: beam(0) });
@@ -349,6 +351,7 @@ describe('Beam', () => {
 					'GET /api/v1/documents/a': read('a', 'Erstes'),
 					'GET /api/v1/documents/b': read('b', 'Zweites'),
 					'GET /api/v1/documents/a/archive': () => pdf(),
+					...pdfWorker,
 					'GET /api/v1/documents/b/archive': () => pdf(),
 					'GET /api/v1/documents/a/places/invoice_number/NDcxMQ': place('a'),
 					'GET /api/v1/documents/b/places/invoice_number/NDcxMQ': place('b')

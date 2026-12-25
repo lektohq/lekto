@@ -104,5 +104,6 @@
 	<OnDemand
 		load={() => import('#lib/components/MasterDataDialogHost.svelte')}
 		wanted={masterDataDialogs.request !== null || masterDataDialogs.nested.length > 0}
+		onfail={() => masterDataDialogs.closeAll()}
 	/>
 {/if}

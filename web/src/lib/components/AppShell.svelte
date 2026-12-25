@@ -21,6 +21,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { API_DOCS } from '#lib/base.ts';
+	import { closeBeam } from '#lib/beam.svelte.ts';
 	import OnDemand from '#lib/components/OnDemand.svelte';
 	import HeaderSearch from '#lib/components/HeaderSearch.svelte';
 	import Logo from '#lib/components/Logo.svelte';
@@ -517,4 +518,5 @@
 <OnDemand
 	load={() => import('#lib/components/Beam.svelte')}
 	wanted={page.state.beam !== undefined}
+	onfail={closeBeam}
 />

@@ -104,3 +104,6 @@ class UnsavedQuestion {
 }
 
 export const unsaved = new UnsavedQuestion();
+
+/** Load the app anew; what is unsaved asks before. */
+export const reloadApp = () => unsaved.before(() => window.location.reload());

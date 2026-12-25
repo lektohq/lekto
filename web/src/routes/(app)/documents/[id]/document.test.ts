@@ -31,6 +31,7 @@ import {
 	noContent,
 	notFound,
 	pdf,
+	pdfWorker,
 	problem,
 	inTurn,
 	held
@@ -98,6 +99,7 @@ function serve(current: () => Document, routes: Parameters<typeof fakeApi>[0] = 
 	const api = fakeApi({
 		...masterData(),
 		...documentRoutes('doc-1', current),
+		...pdfWorker,
 		'GET /api/v1/pipeline': () => ({
 			nodes: [],
 			vision: null,

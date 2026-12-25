@@ -9,12 +9,13 @@
 	import { onDestroy, onMount, type Snippet } from 'svelte';
 	import { apiFetch } from '#lib/api/fetch.ts';
 	import { apiError, ApiError } from '#lib/api/problem.ts';
+	import { loadPart } from '#lib/app-part.ts';
 	import { BASE } from '#lib/base.ts';
 	import PageViewer from '#lib/components/PageViewer.svelte';
 	import type { Mark, Place } from '#lib/document-view.ts';
 	import type { Layout } from '#lib/viewer/zoom.ts';
 	import { DrawnPages } from '#lib/drawn-pages.ts';
-	import { describeError } from '#lib/errors.ts';
+	import { describeError, PartGone } from '#lib/errors.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	// Shows a PDF (PDF.js, worker and data files from this site) in the page viewer: its pages
@@ -42,11 +43,21 @@
 		onpage?: (current: number, total: number) => void;
 	} = $props();
 
-	/** PDF.js on demand (about half a megabyte). */
+	/** PDF.js on demand (about half a megabyte), and its worker with it: PDF.js itself asks for
+	 * the worker once, and never again after it did not arrive. */
 	async function library() {
-		const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+		const [pdfjs] = await loadPart(() =>
+			Promise.all([import('pdfjs-dist/legacy/build/pdf.mjs'), worker()])
+		);
 		pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 		return pdfjs;
+	}
+
+	/** The worker's file, for the browser's cache. */
+	async function worker() {
+		const answer = await fetch(new Request(new URL(workerUrl, location.origin)));
+		if (!answer.ok) throw new TypeError(`Failed to fetch the worker (${answer.status})`);
+		await answer.arrayBuffer();
 	}
 
 	/** PDF points to CSS pixels: 100 % is a page's printed size. */
@@ -119,7 +130,7 @@
 			problem =
 				error instanceof MissingFile
 					? m.pdf_missing()
-					: error instanceof ApiError || error instanceof TypeError
+					: error instanceof ApiError || error instanceof PartGone || error instanceof TypeError
 						? describeError(error)
 						: m.pdf_unreadable();
 		} finally {

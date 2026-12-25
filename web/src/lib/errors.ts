@@ -5,6 +5,7 @@ import { formatNumber } from '#lib/i18n.ts';
 import { ApiError } from '#lib/api/problem.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { type Reason, reasonsText } from '#lib/reasons.ts';
+import { reloadApp } from '#lib/unsaved.svelte.ts';
 
 /** A refusal the API reported within an answer of 200 (one decision of several): its reason. */
 export class ReasonError extends Error {
@@ -18,6 +19,14 @@ export class ReasonError extends Error {
 export class FormIncomplete extends Error {
 	constructor() {
 		super('form incomplete');
+	}
+}
+
+/** A file of the app that is gone: Lekto was updated since this tab loaded it
+ * (`lib/app-part.ts`). Only loading the app anew helps. */
+export class PartGone extends Error {
+	constructor() {
+		super('part of an older version');
 	}
 }
 
@@ -52,6 +61,7 @@ export function describeError(error: unknown): string {
 		return detail ?? error.problem?.title ?? m.error_unexpected({ status: error.status });
 	}
 	if (error instanceof FormIncomplete) return m.form_invalid();
+	if (error instanceof PartGone) return m.part_gone();
 	if (error instanceof ReasonError) {
 		return reasonsText([error.reason], null) ?? m.error_unexpected({ status: 200 });
 	}
@@ -109,6 +119,12 @@ export function saysUnreachable(problem: string): boolean {
 	return problem === m.error_network();
 }
 
+/** Whether `problem` (the text of `describeError`) says that this tab runs an older version: what
+ * shows it offers to load the app anew, not to ask again (`LoadProblem`). */
+export function saysOutdated(problem: string): boolean {
+	return problem === m.part_gone();
+}
+
 /** Whether a failed call may succeed when asked again: no answer at all, or a failure of the
  * server itself (5xx: it restarts, a proxy answers for it); not what the API refuses (403, 404,
  * 422). Who follows something that runs asks on after the first, and stops at the second. */
@@ -116,9 +132,14 @@ export function isPassing(error: unknown): boolean {
 	return isNetworkError(error) || (error instanceof ApiError && error.status >= 500);
 }
 
-/** Show a failed call as a toast. */
+/** Show a failed call as a toast, with the way out where only loading the app anew helps. */
 export function reportError(error: unknown): void {
-	toast.error(describeError(error));
+	const text = describeError(error);
+	if (!(error instanceof PartGone)) toast.error(text);
+	else {
+		const onClick = () => void reloadApp();
+		toast.error(text, { action: { label: m.app_update_reload(), onClick } });
+	}
 }
 
 /** The name of a field in a form from the one the API gives it: `fields.<id>` is `field:<id>`,

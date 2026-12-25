@@ -237,7 +237,7 @@ beforeEach(async () => {
 
 afterEach(() => {
 	session.clear();
-	masterDataDialogs.finishAll();
+	masterDataDialogs.closeAll();
 });
 
 describe('DocumentForm', () => {

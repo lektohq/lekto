@@ -35,7 +35,7 @@ beforeEach(() => {
 afterEach(() => {
 	phone.override(null);
 	session.clear();
-	masterDataDialogs.finishAll();
+	masterDataDialogs.closeAll();
 });
 
 function picker(selected: string[] = ['g1']) {
