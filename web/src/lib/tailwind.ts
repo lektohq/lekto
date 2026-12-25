@@ -5,7 +5,7 @@
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
  */
 import { extendTailwindMerge } from 'tailwind-merge';
-import { createTV } from 'tailwind-variants/config';
+import { createTV } from 'tailwind-variants/lite';
 
 /** The steps of the type scale beyond Tailwind's own (`--text-*` in `app.css`). */
 export const TEXT_STEPS = ['nano', 'micro', 'meta', 'md', 'figure', 'title'];
@@ -14,12 +14,11 @@ export const TEXT_STEPS = ['nano', 'micro', 'meta', 'md', 'figure', 'title'];
  * is the edge of a small mark. */
 export const BORDER_WIDTHS = ['dot'];
 
-const config = {
+export const twMerge = extendTailwindMerge({
 	extend: {
 		theme: { text: TEXT_STEPS },
 		classGroups: { 'border-w': [{ border: BORDER_WIDTHS }] }
 	}
-};
-
-export const twMerge = extendTailwindMerge(config);
-export const tv = createTV({ twMergeConfig: config });
+});
+/** Variants of classes, merged by the same rules. */
+export const tv = createTV({ twMerge });

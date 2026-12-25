@@ -89,6 +89,15 @@ describe('the groups of the packages', () => {
 		expect(Object.keys(dependencies).filter((name) => name in devDependencies)).toEqual([]);
 	});
 
+	it('merges classes with one library: only the light entry of tailwind-variants brings none', () => {
+		const entries = Object.entries(sources).flatMap(([path, source]) =>
+			specifiers(source)
+				.filter((specifier) => packageOf(specifier) === 'tailwind-variants')
+				.map((specifier) => [path, specifier])
+		);
+		expect(entries).toEqual([['/src/lib/tailwind.ts', 'tailwind-variants/lite']]);
+	});
+
 	it('pins every package to one version, no range', () => {
 		const versions = Object.entries({ ...dependencies, ...devDependencies });
 		expect(versions.filter(([, version]) => !/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(version))).toEqual(
