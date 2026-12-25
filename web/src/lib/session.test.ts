@@ -162,6 +162,17 @@ describe('a stale CSRF token', () => {
 		expect(events.replaced).not.toHaveBeenCalled();
 	});
 
+	it('keeps the refusal when a proxy answers for the token that is asked anew', async () => {
+		await signedInAs();
+		server['POST /api/v1/spaces'] = stale;
+		server[ME] = badGateway;
+
+		const { response } = await api.POST('/api/v1/spaces', { body: { name: 'Bills' } });
+
+		expect(response.status).toBe(403);
+		expect(session.user?.id).toBe('jane');
+	});
+
 	it('never repeats a change as someone who signed in in another tab', async () => {
 		await signedInAs('jane', 'old');
 		server['POST /api/v1/spaces'] = stale;
@@ -290,15 +301,58 @@ describe('asking anew who is signed in', () => {
 		expect(session.may('manage:intake')).toBe(true);
 		server['GET /api/v1/mailboxes'] = () =>
 			problem(403, { code: 'right_missing', params: { right: 'manage:intake' } });
-		server[ME] = () => meOf({ rights: ['manage:tags'] });
+		// As many rights as before, one of them another.
+		server[ME] = () => meOf({ rights: ['manage:tags', 'manage:contacts'] });
 
 		const { response } = await api.GET('/api/v1/mailboxes');
 
 		expect(response.status).toBe(403);
 		await vi.waitFor(() => expect(session.may('manage:intake')).toBe(false));
 		expect(session.may('manage:tags')).toBe(true);
+		expect(session.may('manage:contacts')).toBe(true);
 		expect(fetchMock).toHaveBeenCalledTimes(3);
 		expect(events.replaced).not.toHaveBeenCalled();
+	});
+
+	it('leaves nothing of the user once the session is cleared', async () => {
+		server[ME] = () =>
+			meOf({
+				rights: ['manage:tags'],
+				lekto_version: '1.2.3',
+				shortcut_url: 'https://example.com/shortcut',
+				preferences: { character_keys: false }
+			});
+		await session.load();
+
+		session.clear();
+
+		expect({
+			user: session.user,
+			rights: [...session.rights],
+			version: session.version,
+			shortcutUrl: session.shortcutUrl,
+			characterKeys: session.characterKeys,
+			csrfToken: session.csrfToken,
+			may: session.may('manage:tags')
+		}).toEqual({
+			user: null,
+			rights: [],
+			version: null,
+			shortcutUrl: null,
+			characterKeys: true,
+			csrfToken: null,
+			may: false
+		});
+	});
+
+	it('is signed out once the API refuses a call for want of a session', async () => {
+		await signedInAs();
+		server['GET /api/v1/mailboxes'] = () => problem(401);
+
+		await api.GET('/api/v1/mailboxes');
+
+		expect(session.user).toBeNull();
+		expect(events.unauthorized).toHaveBeenCalledOnce();
 	});
 
 	it('tells no one when nobody was signed in before', async () => {

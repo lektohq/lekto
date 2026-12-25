@@ -86,6 +86,16 @@ describe('KeptChoice', () => {
 		expect(kept.current).toBe('c');
 	});
 
+	it('stays as the later press was kept when an earlier one is refused late', async () => {
+		const { choice: kept, waiting } = choice();
+		const presses = [kept.choose('b'), kept.choose('c')];
+		waiting[1].keep();
+		await presses[1];
+		waiting[0].refuse();
+		await expect(presses[0]).rejects.toThrow();
+		expect(kept.current).toBe('c');
+	});
+
 	it('takes what was read, but not where it may be older than a press', async () => {
 		const { choice: kept, waiting } = choice();
 		kept.reading()('b');
