@@ -373,6 +373,7 @@ the building blocks.
 | `rules/MailRuleForm`       | The editor of a mail rule                                            | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/ChannelRulePage`    | The page of a mail or folder rule's editor                           | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/RuleFormHead`       | The head of a rule's editor: name and priority                       | [Intake channels](DESIGN.md#intake-channels)                 |
+| `rules/RuleChannelSelect`  | The mailbox or folder of a rule; a stored rule keeps it              | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/RuleFormFoot`       | The foot of a rule's editor                                          | [Footers](DESIGN.md#footers)                                 |
 | `rules/ConditionGroup`     | A group of conditions: and/or, turned around, subgroups              | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/ConditionRow`       | One condition: field, comparison, value                              | [Intake channels](DESIGN.md#intake-channels)                 |

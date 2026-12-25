@@ -1,5 +1,6 @@
 <script lang="ts">
 	import AddActionMenu from '#lib/components/rules/AddActionMenu.svelte';
+	import RuleChannelSelect from '#lib/components/rules/RuleChannelSelect.svelte';
 	import RuleFormFoot from '#lib/components/rules/RuleFormFoot.svelte';
 	import MailValueInput from '#lib/components/rules/MailValueInput.svelte';
 	import RuleFormHead from '#lib/components/rules/RuleFormHead.svelte';
@@ -9,7 +10,6 @@
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
 	import SearchSelect from '#lib/components/SearchSelect.svelte';
 	import Select from '#lib/components/Select.svelte';
-	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import {
 		addableSteps,
@@ -50,6 +50,7 @@
 		users,
 		spaces,
 		types,
+		stored,
 		errors = {},
 		busy = false,
 		error = null,
@@ -62,6 +63,7 @@
 		users: UserName[];
 		spaces: Space[];
 		types: DocumentType[];
+		stored: boolean;
 		errors?: Record<string, string>;
 		busy?: boolean;
 		error?: string | null;
@@ -105,19 +107,15 @@
 		priorityInfo={m.mail_rule_priority_info()}
 	/>
 
-	<Field.Field>
-		<Field.Label for="mail-rule-mailbox">{m.mail_rule_mailbox()}</Field.Label>
-		<Select
-			id="mail-rule-mailbox"
-			bind:value={form.mailboxId}
-			options={mailboxes.map((entry) => ({ value: entry.id, label: entry.name }))}
-			aria-invalid={errors.mailbox ? true : undefined}
-			aria-describedby={errors.mailbox ? 'mail-rule-mailbox-error' : undefined}
-		/>
-		{#if errors.mailbox}<Field.Error id="mail-rule-mailbox-error">
-				{errors.mailbox}
-			</Field.Error>{/if}
-	</Field.Field>
+	<RuleChannelSelect
+		id="mail-rule-mailbox"
+		label={m.mail_rule_mailbox()}
+		hint={m.mail_rule_mailbox_hint()}
+		bind:value={form.mailboxId}
+		channels={mailboxes}
+		{stored}
+		error={errors.mailbox}
+	/>
 
 	<section class="flex flex-col gap-3" aria-labelledby="mail-rule-conditions">
 		<SectionTitle id="mail-rule-conditions">{m.rule_conditions()}</SectionTitle>

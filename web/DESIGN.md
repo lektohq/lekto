@@ -1760,11 +1760,12 @@ with words of their own: the row, the head of the page (`ChannelHead`), the stat
   (`RuleRow`: a label for an action, the fields, up and down where the order counts, the bin),
   the comparisons ("ist", "enthält", "beginnt mit", "endet auf"), "Bedingung hinzufügen",
   "Aktion hinzufügen", "In Space ablegen", the priority's line. A mail rule's editor has the
-  mailbox (`Select`); "Übernehmen" and "Für" always, "In Space ablegen" and "Typ des
-  Mailtexts" added with "Aktion hinzufügen"; "Für" and "In Space ablegen" are `RuleTakerRows`,
-  the same in a folder rule's editor, which has the folder (`Select`), the conditions on a file
-  (Unterordner, Dateiname, Dateityp: PDF, Bild, Mail; `folder-fields.ts`), "Für" always and "In
-  Space ablegen" added. Below them the steps on the mail on the server,
+  mailbox (`RuleChannelSelect`: chosen for a new rule, off in a stored one, which keeps it);
+  "Übernehmen" and "Für" always, "In Space ablegen" and "Typ des Mailtexts" added with "Aktion
+  hinzufügen"; "Für" and "In Space ablegen" are `RuleTakerRows`, the same in a folder rule's
+  editor, which has the folder (`RuleChannelSelect`), the conditions on a file (Unterordner,
+  Dateiname, Dateityp: PDF, Bild, Mail; `folder-fields.ts`), "Für" always and "In Space ablegen"
+  added. Below them the steps on the mail on the server,
   added under the label "Mail danach" of the same menu, one row each named
   by its step: "Als gelesen markieren", "Als ungelesen markieren", "Markierung setzen" (a colour,
   `Select`), "Markierung entfernen", "Schlagwort hinzufügen" / "entfernen" (as a keyword

@@ -19,6 +19,7 @@
 	import TrashTwin from '#lib/components/document/TrashTwin.svelte';
 	import CodeBlock from '#lib/components/CodeBlock.svelte';
 	import DateTrigger from '#lib/components/rules/DateTrigger.svelte';
+	import RuleChannelSelect from '#lib/components/rules/RuleChannelSelect.svelte';
 	import DocumentRowMenu from '#lib/components/DocumentRowMenu.svelte';
 	import DocumentStateMarks from '#lib/components/DocumentStateMarks.svelte';
 	import EditButton from '#lib/components/EditButton.svelte';
@@ -970,6 +971,15 @@
 			<Field.Label for="sample-text">{m.dev_sample_input()}</Field.Label>
 			<Textarea id="sample-text" />
 		</Field.Field>
+		<!-- The mailbox of a stored rule, which keeps it. -->
+		<RuleChannelSelect
+			id="sample-channel"
+			label={m.mail_rule_mailbox()}
+			hint={m.mail_rule_mailbox_hint()}
+			value="m1"
+			channels={[{ id: 'm1', name: 'Haushalt' }]}
+			stored
+		/>
 		<!-- A field of a document that got another value while the person typed theirs. -->
 		<FieldShell
 			key="title"

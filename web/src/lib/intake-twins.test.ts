@@ -60,6 +60,7 @@ import {
 	mailRulePlaces,
 	formOf as mailFormOf,
 	newCondition as mailNewCondition,
+	newStep as mailNewStep,
 	patchBody as mailPatchBody,
 	summaryOf as mailSummaryOf,
 	treeOf as mailTreeOf,
@@ -327,6 +328,57 @@ const FORM_CHANNELS: FormChannel[] = [
 		every: m.folder_rule_every
 	}
 ];
+
+/** A change of each field of a form; a field new to the form is a type error until it has one. */
+type Changes<F> = { [K in keyof F]-?: (form: F) => void };
+
+/** The fields of a form whose change the save of a stored rule does not send. */
+function unsent<F extends object>(
+	formOf: () => F,
+	patchBody: (form: F) => object,
+	changes: Changes<F>
+): string[] {
+	const sent = (change?: (form: F) => void) => {
+		const form = formOf();
+		change?.(form);
+		return JSON.stringify(patchBody(form));
+	};
+	return Object.entries<(form: F) => void>(changes)
+		.filter(([, change]) => sent(change) === sent())
+		.map(([field]) => field);
+}
+
+describe('a change in the form of a stored rule', () => {
+	it('goes with the save of a mail rule, but for its mailbox, which it keeps', () => {
+		const stored: MailRule = { ...MAIL_RULE, text_type_id: 't1' };
+		const changes: Changes<MailRuleForm> = {
+			mailboxId: (form) => (form.mailboxId = 'm2'),
+			name: (form) => (form.name = 'Gas'),
+			priority: (form) => (form.priority = '2'),
+			conditions: (form) => form.conditions.items.push(mailNewCondition()),
+			parts: (form) => (form.parts = 'text'),
+			userId: (form) => (form.userId = 'u2'),
+			spaceId: (form) => (form.spaceId = 's2'),
+			typeId: (form) => (form.typeId = 't2'),
+			shown: (form) => (form.shown = []),
+			steps: (form) => form.steps.push(mailNewStep('read'))
+		};
+		expect(unsent(() => mailFormOf(stored), mailPatchBody, changes)).toEqual(['mailboxId']);
+	});
+
+	it('goes with the save of a folder rule, but for its folder, which it keeps', () => {
+		const changes: Changes<FolderRuleForm> = {
+			folderId: (form) => (form.folderId = 'f2'),
+			name: (form) => (form.name = 'Gas'),
+			priority: (form) => (form.priority = '2'),
+			conditions: (form) => form.conditions.items.push(folderNewCondition()),
+			userId: (form) => (form.userId = 'u2'),
+			spaceId: (form) => (form.spaceId = 's2'),
+			space: (form) => (form.space = false)
+		};
+		expect(unsent(() => folderFormOf(FOLDER_RULE), folderPatchBody, changes)).toEqual(['folderId']);
+	});
+});
 
 describe.each(FORM_CHANNELS)('the form of a $name rule', (channel) => {
 	it('names what is wrong with its head, by the key of its block', () => {

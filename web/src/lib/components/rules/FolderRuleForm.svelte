@@ -1,6 +1,7 @@
 <script lang="ts">
 	import AddActionMenu from '#lib/components/rules/AddActionMenu.svelte';
 	import ConditionGroup, { type RowMoves } from '#lib/components/rules/ConditionGroup.svelte';
+	import RuleChannelSelect from '#lib/components/rules/RuleChannelSelect.svelte';
 	import RuleFormFoot from '#lib/components/rules/RuleFormFoot.svelte';
 	import RuleFormHead from '#lib/components/rules/RuleFormHead.svelte';
 	import RuleRow from '#lib/components/rules/RuleRow.svelte';
@@ -8,7 +9,6 @@
 	import InfoTip from '#lib/components/InfoTip.svelte';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
 	import Select from '#lib/components/Select.svelte';
-	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import {
 		FILE_TYPES,
@@ -43,6 +43,7 @@
 		folders,
 		users,
 		spaces,
+		stored,
 		errors = {},
 		busy = false,
 		error = null,
@@ -54,6 +55,7 @@
 		folders: IntakeFolder[];
 		users: UserName[];
 		spaces: Space[];
+		stored: boolean;
 		errors?: Record<string, string>;
 		busy?: boolean;
 		error?: string | null;
@@ -85,19 +87,15 @@
 		priorityInfo={m.folder_rule_priority_info()}
 	/>
 
-	<Field.Field>
-		<Field.Label for="folder-rule-folder">{m.folder_rule_folder()}</Field.Label>
-		<Select
-			id="folder-rule-folder"
-			bind:value={form.folderId}
-			options={folders.map((entry) => ({ value: entry.id, label: entry.name }))}
-			aria-invalid={errors.folder ? true : undefined}
-			aria-describedby={errors.folder ? 'folder-rule-folder-error' : undefined}
-		/>
-		{#if errors.folder}<Field.Error id="folder-rule-folder-error">
-				{errors.folder}
-			</Field.Error>{/if}
-	</Field.Field>
+	<RuleChannelSelect
+		id="folder-rule-folder"
+		label={m.folder_rule_folder()}
+		hint={m.folder_rule_folder_hint()}
+		bind:value={form.folderId}
+		channels={folders}
+		{stored}
+		error={errors.folder}
+	/>
 
 	<section class="flex flex-col gap-3" aria-labelledby="folder-rule-conditions">
 		<SectionTitle id="folder-rule-conditions">{m.rule_conditions()}</SectionTitle>

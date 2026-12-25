@@ -34,6 +34,8 @@ export interface ChannelFormProps<F> {
 	form: F;
 	users: UserName[];
 	spaces: Space[];
+	/** A stored rule: it keeps its channel. */
+	stored: boolean;
 	errors?: Record<string, string>;
 	busy?: boolean;
 	error?: string | null;

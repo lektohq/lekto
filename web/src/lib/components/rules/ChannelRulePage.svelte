@@ -92,6 +92,7 @@
 			{form}
 			users={lookup.users}
 			spaces={lookup.spaces}
+			stored={id !== null}
 			errors={saving.errors}
 			busy={saving.busy}
 			error={saving.general}

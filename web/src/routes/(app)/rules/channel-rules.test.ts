@@ -8,10 +8,15 @@ import { goto } from '$app/navigation';
 import { m } from '#lib/paraglide/messages.js';
 import { calls, fakeApi, noContent, notFound, type Routes, sentTo } from '#lib/testing/api.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
+import { selectedValue } from '#lib/testing/select.ts';
 import { folderOf, mailboxOf } from '#lib/testing/system.ts';
 import FolderApply from './folder/[id]/apply/+page.svelte';
+import FolderEdit from './folder/[id]/edit/+page.svelte';
+import FolderNew from './folder/new/+page.svelte';
 import FolderPage from './folder/[id]/+page.svelte';
 import MailApply from './mail/[id]/apply/+page.svelte';
+import MailEdit from './mail/[id]/edit/+page.svelte';
+import MailNew from './mail/new/+page.svelte';
 import MailPage from './mail/[id]/+page.svelte';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
@@ -21,6 +26,8 @@ interface Channel {
 	name: string;
 	Page: Component;
 	Apply: Component;
+	Edit: Component;
+	New: Component;
 	/** The path of the rules of the channel in the UI and in the API. */
 	path: string;
 	api: string;
@@ -29,7 +36,8 @@ interface Channel {
 	rule: Record<string, unknown>;
 	/** What the API serves besides the rule, the users and the spaces. */
 	serves: Routes;
-	/** The badge of the channel the rule belongs to. */
+	/** The id of the channel the rule belongs to, the label of its field and its badge. */
+	place: { id: string; label: string };
 	badge: string;
 	/** One item of the dry run, and the text its row opens with. */
 	item: (changes: Record<string, unknown>) => Record<string, unknown>;
@@ -69,6 +77,8 @@ const CHANNELS: Channel[] = [
 		name: 'mail',
 		Page: MailPage,
 		Apply: MailApply,
+		Edit: MailEdit,
+		New: MailNew,
 		path: 'mail',
 		api: 'mail-rules',
 		missing: () => m.mail_rule_not_found(),
@@ -85,6 +95,7 @@ const CHANNELS: Channel[] = [
 			'GET /api/v1/mailboxes': () => [mailboxOf()],
 			'GET /api/v1/document-types': () => []
 		},
+		place: { id: 'm1', label: m.mail_rule_mailbox() },
 		badge: m.mail_rules_mailbox({ name: 'Haushalt' }),
 		item: (changes) => ({
 			...ITEM,
@@ -107,6 +118,8 @@ const CHANNELS: Channel[] = [
 		name: 'folder',
 		Page: FolderPage,
 		Apply: FolderApply,
+		Edit: FolderEdit,
+		New: FolderNew,
 		path: 'folder',
 		api: 'folder-rules',
 		missing: () => m.folder_rule_not_found(),
@@ -117,6 +130,7 @@ const CHANNELS: Channel[] = [
 			conditions: { all: [{ field: 'subfolder', op: 'matches', value: '**/post' }] }
 		},
 		serves: { 'GET /api/v1/intake-folders': () => [folderOf()] },
+		place: { id: 'f1', label: m.folder_rule_folder() },
 		badge: m.folder_rules_folder({ name: 'Eingang' }),
 		item: (changes) => ({
 			...ITEM,
@@ -192,6 +206,20 @@ describe.each(CHANNELS)('the page of a $name rule', (channel) => {
 		render(channel.Page);
 		expect(await screen.findByText(channel.missing())).toBeTruthy();
 		expect(screen.queryByRole('button', { name: m.retry() })).toBeNull();
+	});
+});
+
+describe.each(CHANNELS)('the editor of a $name rule', (channel) => {
+	it.each([
+		{ of: 'a stored rule, which keeps it', path: 'r1/edit', off: true },
+		{ of: 'a new one, to be chosen', path: 'new', off: false }
+	])('shows the channel of $of', async ({ path, off }) => {
+		goTo(`/ui/rules/${channel.path}/${path}`, off ? { id: 'r1' } : {});
+		serve(channel);
+		render(off ? channel.Edit : channel.New);
+		const field = await screen.findByLabelText<HTMLButtonElement>(channel.place.label);
+		expect(selectedValue(field)).toBe(channel.place.id);
+		expect(field.disabled).toBe(off);
 	});
 });
 

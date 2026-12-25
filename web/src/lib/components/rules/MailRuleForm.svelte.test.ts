@@ -28,6 +28,7 @@ function show(errors: Record<string, string> = {}, given = formOf(null, 'm1', ''
 		users,
 		spaces,
 		types,
+		stored: false,
 		errors,
 		cancelHref: '/rules',
 		onsubmit: vi.fn()
