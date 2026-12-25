@@ -46,6 +46,20 @@ describe('the form of a rule', () => {
 		expect(form.busy).toBe(false);
 	});
 
+	it('is busy while a save is on its way, so that it cannot be sent twice', async () => {
+		vi.spyOn(toast, 'success').mockImplementation(() => '');
+		const form = new RuleForm(staying);
+		let answer: (value: string) => void = () => {};
+		const saving = form.save(
+			newModel(),
+			() => new Promise<string>((resolve) => (answer = resolve))
+		);
+		expect(form.busy).toBe(true);
+		answer('r1');
+		expect(await saving).toBe('r1');
+		expect(form.busy).toBe(false);
+	});
+
 	it('tells who went on by a toast what became of the save, and hands nothing back', async () => {
 		const success = vi.spyOn(toast, 'success').mockImplementation(() => '');
 		const failure = vi.spyOn(toast, 'error').mockImplementation(() => '');

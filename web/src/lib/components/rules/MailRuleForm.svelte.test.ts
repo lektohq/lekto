@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { formOf, newCondition } from '#lib/mail-rules.ts';
@@ -20,8 +20,9 @@ const spaces = [
 const types = [documentTypeOf({ id: 't1', name: 'E-Mail' })];
 
 /** The form of a new mail rule, held in `$state` as the page holds it. */
-function show(errors: Record<string, string> = {}, given = formOf(null, 'm1', '')) {
+function show(errors: Record<string, string> = {}, given = formOf(null, 'm1', ''), busy = false) {
 	const form = $state(given);
+	const onsubmit = vi.fn();
 	render(MailRuleForm, {
 		form,
 		mailboxes,
@@ -31,9 +32,10 @@ function show(errors: Record<string, string> = {}, given = formOf(null, 'm1', ''
 		stored: false,
 		errors,
 		cancelHref: '/rules',
-		onsubmit: vi.fn()
+		busy,
+		onsubmit
 	});
-	return form;
+	return Object.assign(form, { onsubmit });
 }
 
 describe('the editor of a mail rule', () => {
@@ -47,6 +49,15 @@ describe('the editor of a mail rule', () => {
 		const row = screen.getByText('no person').closest('[data-rule-row]')!;
 		expect(row.querySelector('#mail-rule-user')).not.toBeNull();
 		expect(form.conditions.items).toHaveLength(1);
+	});
+
+	it.each([
+		['once', false, 1],
+		['not again while it is being saved', true, 0]
+	])('is sent %s', async (_what, busy, times) => {
+		const form = show({}, formOf(null, 'm1', ''), busy);
+		await fireEvent.submit(screen.getByLabelText(m.field_name()).closest('form')!);
+		expect(form.onsubmit).toHaveBeenCalledTimes(times);
 	});
 
 	it('keeps "Speichern und Probelauf" to be pressed, so that the problems get named', () => {

@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fakeApi } from '#lib/testing/api.ts';
+import { calls, fakeApi, sentTo } from '#lib/testing/api.ts';
 import { ruleOf } from '#lib/testing/rules.ts';
 import type { ApiDefinition } from '#lib/rules/model.ts';
-import { changeSwitchedOff, createSwitchedOff, GLOBAL } from './save.ts';
+import { changeSwitchedOff, createSwitchedOff, GLOBAL, saveSwitchedOff } from './save.ts';
 
 const definition = {
 	name: 'Muster Telefon',
@@ -22,31 +22,53 @@ function stub() {
 	return fetch;
 }
 
-async function sent(fetch: ReturnType<typeof stub>) {
-	return Promise.all(
-		fetch.mock.calls.map(async ([request]) => ({
-			call: `${request.method} ${new URL(request.url).pathname}`,
-			body: await request.clone().json()
-		}))
-	);
-}
+const POST = 'POST /api/v1/rules';
+const PUT = 'PUT /api/v1/rules/r1';
 
 describe('saving a rule switched off', () => {
-	it('creates a new one switched off in one request: it never runs in between', async () => {
+	it.each([
+		[
+			'creates a global one as such',
+			() => createSwitchedOff(GLOBAL, definition),
+			POST,
+			{ scope: 'global' }
+		],
+		[
+			'creates one of a space in that space',
+			() => createSwitchedOff('s1', definition),
+			POST,
+			{ scope: 'space', space_id: 's1' }
+		],
+		['leaves a changed one where it is', () => changeSwitchedOff(rule, definition), PUT, {}],
+		[
+			'moves a changed one to all documents',
+			() => changeSwitchedOff(rule, definition, GLOBAL),
+			PUT,
+			{ scope: 'global' }
+		],
+		[
+			'moves a changed one to a space',
+			() => changeSwitchedOff(rule, definition, 's1'),
+			PUT,
+			{ scope: 'space', space_id: 's1' }
+		]
+	])('%s, in one request: it never runs in between', async (_what, save, route, place) => {
 		const fetch = stub();
-		await createSwitchedOff(GLOBAL, definition);
-		const [only, ...more] = await sent(fetch);
-		expect(more).toEqual([]);
-		expect(only.call).toBe('POST /api/v1/rules');
-		expect(only.body).toMatchObject({ scope: 'global', name: 'Muster Telefon', enabled: false });
+		await save();
+		expect(calls(fetch)).toEqual([route]);
+		expect(await sentTo(fetch, route)).toEqual({ ...definition, ...place, enabled: false });
 	});
 
-	it('saves a change switched off in one request', async () => {
-		const fetch = stub();
-		await changeSwitchedOff(rule, definition, 's1');
-		const [only, ...more] = await sent(fetch);
-		expect(more).toEqual([]);
-		expect(only.call).toBe('PUT /api/v1/rules/r1');
-		expect(only.body).toMatchObject({ scope: 'space', space_id: 's1', enabled: false });
+	it.each([
+		['a new rule of a channel', null, ['create', { name: 'Muster' }, false]],
+		['a stored rule of a channel', 'r1', ['change', 'r1', { name: 'Muster' }, false]]
+	])('saves %s switched off', async (_what, id, expected) => {
+		const asked: unknown[][] = [];
+		const channel = {
+			create: async (...args: unknown[]) => asked.push(['create', ...args]),
+			change: async (...args: unknown[]) => asked.push(['change', ...args])
+		};
+		await saveSwitchedOff(channel, id, { name: 'Muster' });
+		expect(asked).toEqual([expected]);
 	});
 });

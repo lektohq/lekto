@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { FOLDER_VALUE_MAX, formOf, newCondition } from '#lib/folder-rules.ts';
@@ -17,8 +17,9 @@ const spaces = [
 ];
 
 /** The form of a new folder rule, held in `$state` as the page holds it. */
-function show(errors: Record<string, string> = {}, given = formOf(null, 'f1')) {
+function show(errors: Record<string, string> = {}, given = formOf(null, 'f1'), busy = false) {
 	const form = $state(given);
+	const onsubmit = vi.fn();
 	render(FolderRuleForm, {
 		form,
 		folders,
@@ -27,9 +28,10 @@ function show(errors: Record<string, string> = {}, given = formOf(null, 'f1')) {
 		stored: false,
 		errors,
 		cancelHref: '/rules',
-		onsubmit: vi.fn()
+		busy,
+		onsubmit
 	});
-	return form;
+	return Object.assign(form, { onsubmit });
 }
 
 describe('the editor of a folder rule', () => {
@@ -52,6 +54,15 @@ describe('the editor of a folder rule', () => {
 		const value = screen.getByLabelText(m.rule_condition_value());
 		expect(value.getAttribute('aria-invalid')).toBe('true');
 		expect(screen.getByText('not a valid pattern')).toBeTruthy();
+	});
+
+	it.each([
+		['once', false, 1],
+		['not again while it is being saved', true, 0]
+	])('is sent %s', async (_what, busy, times) => {
+		const form = show({}, formOf(null, 'f1'), busy);
+		await fireEvent.submit(screen.getByLabelText(m.field_name()).closest('form')!);
+		expect(form.onsubmit).toHaveBeenCalledTimes(times);
 	});
 
 	it('keeps "Speichern und Probelauf" to be pressed, so that the problems get named', () => {
