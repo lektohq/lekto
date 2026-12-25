@@ -13,6 +13,7 @@ import {
 	type Sent,
 	fakeApi,
 	holdReads,
+	inTurn,
 	masterData,
 	noContent,
 	problem,
@@ -439,6 +440,35 @@ describe('UserManage', () => {
 		reads.answer(linked, 1); // read before the link was removed
 		await settled();
 		expect(screen.queryByRole('button', { name: m.user_oidc_remove() })).toBeNull();
+	});
+
+	it('keeps the account and what was typed when the account cannot be read anew', async () => {
+		const user = userEvent.setup();
+		serve({
+			'GET /api/v1/users/john': inTurn(
+				() => account,
+				() => problem(503, { detail: 'boom' }),
+				() => ({ ...account, active: false })
+			)
+		});
+		render(UserManage, {
+			open: true,
+			userId: 'john',
+			roles: ROLES,
+			onchanged: vi.fn(),
+			ondeleted: vi.fn()
+		});
+		await user.click(await screen.findByRole('button', { name: m.profile_title() }));
+		const name = await screen.findByLabelText<HTMLInputElement>(m.profile_display_name());
+		await user.type(name, ' Muster');
+		await user.click(screen.getByRole('button', { name: m.user_tab_account() }));
+		await user.click(screen.getByRole('button', { name: m.user_deactivate() }));
+		expect((await screen.findByRole('alert')).textContent).toContain('boom');
+		await user.click(screen.getByRole('button', { name: m.retry() }));
+		expect(await screen.findByRole('button', { name: m.user_activate() })).toBeTruthy();
+		expect(screen.queryByRole('alert')).toBeNull();
+		expect(name.isConnected).toBe(true);
+		expect(name.value).toBe('John Muster');
 	});
 
 	it('says before deleting what goes and, below it, what is kept', async () => {

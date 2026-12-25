@@ -10,7 +10,7 @@
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
 	import ListRow from '#lib/components/ListRow.svelte';
 	import WebhookMarks from '#lib/components/WebhookMarks.svelte';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
+	import PanelState from '#lib/components/PanelState.svelte';
 	import EditButton from '#lib/components/EditButton.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Switch } from '#lib/components/ui/switch/index.ts';
@@ -24,7 +24,6 @@
 	import { cn } from '#lib/utils.ts';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
 	import PresetNewMenu from '#lib/components/presets/PresetNewMenu.svelte';
-	import Loading from '#lib/components/Loading.svelte';
 
 	type Webhook = components['schemas']['WebhookOut'];
 
@@ -72,11 +71,8 @@
 		{/snippet}
 	</PageHeader>
 
-	{#if problem}
-		<LoadProblem {problem} onretry={load} />
-	{:else if !hooks}
-		<Loading />
-	{:else if hooks.length === 0}
+	<PanelState {problem} loading={!hooks} onretry={load} />
+	{#if hooks?.length === 0}
 		<EmptyNote>
 			{m.webhook_none()}
 			{#snippet action()}
@@ -86,7 +82,7 @@
 				</a>
 			{/snippet}
 		</EmptyNote>
-	{:else}
+	{:else if hooks}
 		<ul class="flex flex-col gap-2">
 			{#each hooks as hook (hook.id)}
 				<ListRow name={hook.name} href={webhookHref(hook.id)}>

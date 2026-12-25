@@ -27,8 +27,9 @@ export interface ChannelLoaderSettings<Channel> {
 
 /** The channel a page's address names; alone for a page that shows no log (its editor). */
 export class ChannelLoader<Channel> {
-	/** Null until it is there. */
+	/** Null until it is there, and again once it is gone or out of reach. */
 	channel = $state<Channel | null>(null);
+	/** Why the last load failed; the channel read before stays. */
 	failure = $state<LoadFailure | null>(null);
 	readonly #settings: ChannelLoaderSettings<Channel>;
 
@@ -36,17 +37,24 @@ export class ChannelLoader<Channel> {
 		this.#settings = settings;
 	}
 
+	/** The address names another channel: nothing of the one before stays. */
+	forget(): void {
+		this.channel = null;
+		this.failure = null;
+	}
+
 	/** Load the channel; whether it is there. */
 	async load(wanted: string): Promise<boolean> {
-		this.failure = null;
 		try {
 			const found = await this.#settings.load(wanted);
 			const current = wanted === this.#settings.id();
-			if (current) this.channel = found;
+			if (current) [this.channel, this.failure] = [found, null];
 			return current;
 		} catch (error) {
-			if (wanted === this.#settings.id())
+			if (wanted === this.#settings.id()) {
 				this.failure = describeLoad(error, this.#settings.notFound);
+				if (this.failure.final) this.channel = null;
+			}
 			return false;
 		}
 	}
@@ -125,7 +133,7 @@ export class ChannelPage<
 
 		$effect(() => {
 			const wanted = settings.id();
-			this.channel = null;
+			this.forget();
 			// Only the channel starts the page over, not the choice it reads while it loads. Its
 			// log follows the channel: one that is not there has one problem on the page, not two.
 			untrack(() => {
@@ -133,7 +141,7 @@ export class ChannelPage<
 				this.filter = '';
 				this.log.forget();
 			});
-			this.open(wanted);
+			this.#open(wanted);
 		});
 
 		// Live: the end of a run of this channel shows what became of its items at once.
@@ -164,12 +172,25 @@ export class ChannelPage<
 		return this.view !== 'all' || this.filter !== '';
 	}
 
-	/** The channel, then its log: when the page opens and when one tries again after a problem
-	 * (the log was never asked for then). */
-	open(wanted: string): void {
+	/** The channel, then its log. */
+	#open(wanted: string): void {
 		void this.load(wanted).then((found) => {
 			if (found) untrack(() => void this.log.reset());
 		});
+	}
+
+	/** Try again after a problem: what was read before is read anew in its place; a channel that
+	 * never came, and its log with it, as when the page opens. */
+	retry(): void {
+		const wanted = this.#settings.id();
+		if (this.channel) void this.#reload(wanted);
+		else this.#open(wanted);
+	}
+
+	override async load(wanted: string): Promise<boolean> {
+		const there = await super.load(wanted);
+		if (this.failure?.final) this.log.forget();
+		return there;
 	}
 
 	/** The channel again and, if it is there, the log as it stands. */

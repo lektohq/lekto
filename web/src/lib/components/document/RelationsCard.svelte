@@ -253,7 +253,8 @@
 	</div>
 	{#if problem}
 		<div class="px-1 py-2"><LoadProblem {problem} onretry={() => void load()} /></div>
-	{:else if !relations}
+	{/if}
+	{#if !relations && !problem}
 		<div class="flex flex-col gap-2 px-1 py-2" aria-hidden="true">
 			<Skeleton class="h-4 w-2/3" />
 			<Skeleton class="h-4 w-1/2" />

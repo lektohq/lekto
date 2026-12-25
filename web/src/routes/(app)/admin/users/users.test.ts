@@ -14,6 +14,7 @@ import {
 	masterData,
 	noContent,
 	problem,
+	type Route,
 	type Routes
 } from '#lib/testing/api.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
@@ -359,6 +360,22 @@ describe('while the lists load again', () => {
 		await user.click(dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!);
 		await waitFor(() => expect(calls(api)).toContain('POST /api/v1/users'));
 		await closed();
+	});
+
+	it('the list stays under the problem when it cannot be read anew', async () => {
+		const users = vi.fn<Route>(() => USERS);
+		const { user } = await standing('users', {
+			'GET /api/v1/users': users,
+			'POST /api/v1/users': () => USERS[1]
+		});
+		const rows = screen.getAllByRole('listitem');
+		await user.click(screen.getByRole('button', { name: m.user_new() }));
+		const dialog = await screen.findByRole('dialog');
+		await user.type(within(dialog).getByLabelText(m.login_username()), 'jane');
+		users.mockImplementation(() => problem(503));
+		await user.click(dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!);
+		expect(await screen.findByRole('alert')).toBeTruthy();
+		expect(rows.every((row) => row.isConnected)).toBe(true);
 	});
 
 	it('a deleted user is gone', async () => {

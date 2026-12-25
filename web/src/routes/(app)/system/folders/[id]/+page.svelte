@@ -108,11 +108,10 @@
 	{#if folder.failure}
 		<LoadProblem
 			problem={folder.failure.text}
-			onretry={folder.failure.final ? undefined : () => folder.open(id)}
+			onretry={folder.failure.final ? undefined : () => folder.retry()}
 		/>
-	{:else if !folder.channel}
-		<Loading />
 	{/if}
+	{#if !folder.channel && !folder.failure}<Loading />{/if}
 
 	<ChannelLogBar
 		{waiting}

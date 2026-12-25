@@ -5,8 +5,7 @@
 	import AlertDot from '#lib/components/AlertDot.svelte';
 	import Chip from '#lib/components/Chip.svelte';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
-	import Loading from '#lib/components/Loading.svelte';
+	import PanelState from '#lib/components/PanelState.svelte';
 	import SearchField from '#lib/components/SearchField.svelte';
 	import Segmented from '#lib/components/Segmented.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
@@ -51,9 +50,9 @@
 	let chosen = $state<string[]>([]);
 
 	async function load() {
-		problem = null;
 		try {
 			configuration = await unwrap(api.GET('/api/v1/configuration'));
+			problem = null;
 		} catch (error) {
 			problem = describeError(error);
 		}
@@ -310,11 +309,8 @@
 {/snippet}
 
 <section class="flex flex-col gap-4" aria-label={m.system_tab_configuration()}>
-	{#if problem}
-		<LoadProblem {problem} onretry={load} />
-	{:else if !configuration}
-		<Loading />
-	{:else}
+	<PanelState {problem} loading={!configuration} onretry={load} />
+	{#if configuration}
 		<dl
 			class="grid grid-cols-[3.75rem_minmax(0,1fr)] gap-x-2.5 gap-y-1 text-meta sm:flex sm:flex-wrap sm:gap-x-7"
 		>

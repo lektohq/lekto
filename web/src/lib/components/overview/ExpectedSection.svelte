@@ -4,7 +4,7 @@
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
+	import PanelState from '#lib/components/PanelState.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { describeError } from '#lib/errors.ts';
 	import { browserZone, formatDate, formatNumber } from '#lib/i18n.ts';
@@ -15,7 +15,6 @@
 	import { scope } from '#lib/scope.svelte.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
-	import Loading from '#lib/components/Loading.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { TONE_TEXT } from '#lib/tones.ts';
 
@@ -93,13 +92,13 @@
 	<SectionTitle id="expected-title" tip={{ name: m.nav_expected(), text: m.expected_hint() }}>
 		{m.nav_expected()}
 	</SectionTitle>
-	{#if problem}
-		<LoadProblem {problem} onretry={() => attempt++} />
-	{:else if !found}
-		<Loading />
-	{:else if found.length === 0}
-		<EmptyNote compact>{m.expected_none()}</EmptyNote>
-	{:else}
+	<PanelState
+		{problem}
+		loading={!found}
+		empty={found?.length === 0 ? m.expected_none() : null}
+		onretry={() => attempt++}
+	/>
+	{#if found && found.length > 0}
 		{#if sections.length === 0}
 			<EmptyNote size="line">{m.overview_expected_nothing_soon()}</EmptyNote>
 		{/if}

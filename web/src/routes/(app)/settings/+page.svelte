@@ -40,8 +40,7 @@
 	import { phone } from '#lib/phone.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
-	import Loading from '#lib/components/Loading.svelte';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
+	import PanelState from '#lib/components/PanelState.svelte';
 
 	// The settings: the account, then tabs for the profile, the sign-in, the API tokens and, last,
 	// the identifiers at contacts; the tab stands in the URL.
@@ -130,11 +129,12 @@
 		<Alert.Root variant="caution"><Alert.Description>{linkError}</Alert.Description></Alert.Root>
 	{/if}
 
-	{#if account.problem}
-		<LoadProblem problem={account.problem} onretry={account.load} />
-	{:else if me === null || profile === null}
-		<Loading />
-	{:else}
+	<PanelState
+		problem={account.problem}
+		loading={me === null || profile === null}
+		onretry={account.load}
+	/>
+	{#if me && profile}
 		<Card.Root>
 			<Card.Header>
 				<Card.Title>{userLabel(me.user)}</Card.Title>

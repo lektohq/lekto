@@ -55,6 +55,22 @@ describe('the tokens, read once for all that show them', () => {
 		expect(tokens.hasUploadToken).toBe(false);
 	});
 
+	it('keeps the list a later read does not bring, for the same user alone', async () => {
+		signIn('user', { id: 'third' });
+		api(() => [token('read')]);
+		await tokens.load();
+		api(() => problem(503));
+		tokensChanged();
+		await tokens.load();
+		expect(tokens.list).toEqual([token('read')]);
+		expect(tokens.failure).not.toBeNull();
+		// Not known: the change may have been one that uploads.
+		expect(tokens.hasUploadToken).toBeNull();
+		signIn('user', { id: 'fourth' });
+		await tokens.load();
+		expect(tokens.list).toBeNull();
+	});
+
 	it('does not know whether one uploads when the read failed, and reads again on request', async () => {
 		signIn('user', { id: 'failing' });
 		api(() => problem(503));

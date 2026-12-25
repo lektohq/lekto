@@ -4,9 +4,7 @@
 	import type { components } from '#lib/api/schema.ts';
 	import { openBeam } from '#lib/beam.svelte.ts';
 	import BeamTitle from '#lib/components/BeamTitle.svelte';
-	import EmptyNote from '#lib/components/EmptyNote.svelte';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
-	import Loading from '#lib/components/Loading.svelte';
+	import PanelState from '#lib/components/PanelState.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
@@ -80,13 +78,13 @@
 			<Dialog.Title>{title}</Dialog.Title>
 			<Dialog.Description>{wanted ? casesText(wanted) : ''}</Dialog.Description>
 		</Dialog.Header>
-		{#if problem}
-			<LoadProblem {problem} onretry={() => wanted && load(wanted)} />
-		{:else if !cases}
-			<Loading />
-		{:else if cases.length === 0}
-			<EmptyNote compact>{m.holders_cases_none()}</EmptyNote>
-		{:else}
+		<PanelState
+			{problem}
+			loading={!cases}
+			empty={cases?.length === 0 ? m.holders_cases_none() : null}
+			onretry={() => wanted && load(wanted)}
+		/>
+		{#if cases && cases.length > 0}
 			<ul class="flex flex-col gap-2">
 				{#each cases as item (`${item.kind}:${item.value}:${item.contact_id}`)}
 					<Card.Root

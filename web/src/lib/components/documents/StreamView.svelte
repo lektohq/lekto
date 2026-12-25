@@ -202,9 +202,10 @@
 {/snippet}
 
 {#if problem}
-	<LoadProblem {problem} onretry={() => attempt++} />
-{:else if !stream}
-	<Loading />
+	<div class={[stream && 'mb-4']}><LoadProblem {problem} onretry={() => attempt++} /></div>
+{/if}
+{#if !stream}
+	{#if !problem}<Loading />{/if}
 {:else if lanes.length === 0}
 	<EmptyNote>{m.stream_none()}</EmptyNote>
 {:else}

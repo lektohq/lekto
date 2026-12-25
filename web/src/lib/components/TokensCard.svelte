@@ -9,7 +9,7 @@
 	import { TOKEN_NAME_MAX, tokens as store, tokensChanged } from '#lib/tokens.svelte.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
-	import EmptyNote from '#lib/components/EmptyNote.svelte';
+	import PanelState from '#lib/components/PanelState.svelte';
 	import InfoHint from '#lib/components/InfoHint.svelte';
 	import EditorShell from '#lib/components/EditorShell.svelte';
 	import FormDialog from '#lib/components/FormDialog.svelte';
@@ -25,8 +25,6 @@
 	import { isoDayLocal } from '#lib/dates.ts';
 	import { formatDate, formatNumber, formatMoment } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import Loading from '#lib/components/Loading.svelte';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import DateInput from '#lib/components/DateInput.svelte';
 	import { Choice } from '#lib/components/ui/choice/index.ts';
 	import { operationText } from '#lib/roles.ts';
@@ -182,13 +180,14 @@
 		</Card.Action>
 	</Card.Header>
 	<Card.Content>
-		{#if problem}
-			<LoadProblem {problem} onretry={() => void store.load(true)} />
-		{:else if tokens === null}
-			<Loading />
-		{:else if tokens.length === 0}
-			<EmptyNote size="line">{m.token_none()}</EmptyNote>
-		{:else}
+		<PanelState
+			{problem}
+			loading={tokens === null}
+			empty={tokens?.length === 0 ? m.token_none() : null}
+			size="line"
+			onretry={() => void store.load(true)}
+		/>
+		{#if tokens && tokens.length > 0}
 			<ul class="divide-y">
 				{#each tokens as token (token.id)}
 					<!-- The name opens the token's dialog, with its rights and "Widerrufen". -->

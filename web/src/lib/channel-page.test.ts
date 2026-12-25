@@ -22,6 +22,7 @@ import { session } from '#lib/session.svelte.ts';
 import {
 	calls,
 	fakeApi,
+	held,
 	holdReads,
 	noContent,
 	problem,
@@ -424,6 +425,55 @@ describe.each(PAGES)('the page of $name', (page) => {
 		events.generation += 1;
 		await waitFor(() => expect(logReads(api, page)).toHaveLength(2));
 		expect(channelReads(api, page)).toHaveLength(2);
+	});
+
+	it('stays as it is, the problem above, when a break of the stream leaves the server away', async () => {
+		let down = false;
+		const api = serve(page, {
+			[`GET ${page.api}/c1`]: () => (down ? problem(503) : page.channel('c1', FIRST.name)),
+			[`GET ${page.api}/c1/${page.items}`]: () => ({
+				items: [page.item],
+				total: 60,
+				next_offset: 25
+			})
+		});
+		render(Page);
+		const table = await screen.findByRole('table');
+		const user = userEvent.setup();
+		await user.click(screen.getByRole('button', { name: m.pagination_next() }));
+		await waitFor(() => expect(logReads(api, page).at(-1)).toMatch(/\?offset=25&limit=25$/));
+		down = true;
+		events.generation += 1;
+		expect(await screen.findByRole('alert')).toBeTruthy();
+		expect(table.isConnected).toBe(true);
+		down = false;
+		// Tried again, its log stands where it stood.
+		await user.click(screen.getByRole('button', { name: m.retry() }));
+		await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+		await settled();
+		expect(table.isConnected).toBe(true);
+		expect(logReads(api, page).at(-1)).toMatch(/\?offset=25&limit=25$/);
+	});
+
+	it('keeps nothing of a channel that is gone or out of reach', async () => {
+		const next = held();
+		let gone = false;
+		serve(page, {
+			[`GET ${page.api}/c1`]: () => (gone ? problem(404) : page.channel('c1', FIRST.name)),
+			[`GET ${page.api}/c2`]: next.route
+		});
+		render(Page);
+		await screen.findByRole('table');
+		gone = true;
+		events.generation += 1;
+		expect(await screen.findByText(page.notFoundText())).toBeTruthy();
+		expect(screen.queryByRole('table')).toBeNull();
+		expect(screen.queryByText(FIRST.name)).toBeNull();
+		expect(screen.queryByRole('button', { name: m.retry() })).toBeNull();
+		// The next channel starts without the problem of this one.
+		move(page, OTHER);
+		await waitFor(() => expect(next.asked).toBe(1));
+		expect(screen.queryByRole('alert')).toBeNull();
 	});
 
 	it('loads once when it opens after the stream broke before', async () => {

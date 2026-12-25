@@ -1,7 +1,8 @@
 import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fakeApi, sentTo } from '#lib/testing/api.ts';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { events } from '#lib/events.svelte.ts';
+import { fakeApi, problem, sentTo } from '#lib/testing/api.ts';
 import {
 	documentOf,
 	filesOf,
@@ -9,6 +10,7 @@ import {
 	processingOf,
 	versionOf
 } from '#lib/testing/documents.ts';
+import { streamEvents } from '#lib/testing/events.ts';
 import { openMenu } from '#lib/testing/layers.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { session } from '#lib/session.svelte.ts';
@@ -199,6 +201,22 @@ describe('DocumentFiles', () => {
 		render(DocumentFiles, { documentId: 'doc-1' });
 		await screen.findByRole('region', { name: m.files_life() });
 		expect(screen.queryByRole('button', { name: m.files_received_edit() })).toBeNull();
+	});
+
+	it('keeps the files, the problem above, when they cannot be read anew', async () => {
+		const send = streamEvents();
+		onTestFinished(() => events.stop());
+		render(DocumentFiles, { documentId: 'doc-1' });
+		const life = await screen.findByText(m.files_step_added());
+		fetchMock.mockImplementation(async () => problem(503));
+		send('document.node_completed', {
+			document_id: 'doc-1',
+			node: 'archive',
+			run: 1,
+			outcome: 'ok'
+		});
+		expect(await screen.findByRole('alert')).toBeTruthy();
+		expect(life.isConnected).toBe(true);
 	});
 
 	it('says when a file’s metadata cannot be read', async () => {

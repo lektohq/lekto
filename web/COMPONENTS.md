@@ -327,7 +327,7 @@ the building blocks.
 | `MasterPages`          | One page of a master data list at a time                                | [Master data tabs](DESIGN.md#master-data-tabs)               |
 | `MasterItemRow`        | The row of a contact, a type or a field: name, chips, what it holds     | [Master data tabs](DESIGN.md#master-data-tabs)               |
 | `MasterRow`            | A row of a master data list                                             | [Master data tabs](DESIGN.md#master-data-tabs)               |
-| `PanelState`           | A panel's problem, loading or nothing to list                           | [States](DESIGN.md#states)                                   |
+| `PanelState`           | A panel's problem (above what was read), loading or nothing to list     | [States](DESIGN.md#states)                                   |
 | `FactLine`             | What else an item holds, in one line                                    | [Master data tabs](DESIGN.md#master-data-tabs)               |
 | `UsageCount`           | How often an item is used, a link to where                              | [Master data tabs](DESIGN.md#master-data-tabs)               |
 | `FieldTypeTile`        | A field's data type at the start of its row                             | [Master data tabs](DESIGN.md#master-data-tabs)               |

@@ -90,11 +90,14 @@
 	</div>
 	{#if problem}
 		<LoadProblem {problem} onretry={() => load(field.id, () => true)} />
-	{:else if latest === null}
-		<div class="flex flex-col gap-2" role="status" aria-label={m.loading()}>
-			<Skeleton class="h-12 w-full" />
-			<Skeleton class="h-12 w-full" />
-		</div>
+	{/if}
+	{#if latest === null}
+		{#if !problem}
+			<div class="flex flex-col gap-2" role="status" aria-label={m.loading()}>
+				<Skeleton class="h-12 w-full" />
+				<Skeleton class="h-12 w-full" />
+			</div>
+		{/if}
 	{:else if latest.length === 0}
 		<EmptyNote size="line">{m.computed_none()}</EmptyNote>
 	{:else}

@@ -10,7 +10,7 @@
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import ListRow from '#lib/components/ListRow.svelte';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
+	import PanelState from '#lib/components/PanelState.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import EditButton from '#lib/components/EditButton.svelte';
 	import SpaceMembers from '#lib/components/SpaceMembers.svelte';
@@ -33,7 +33,6 @@
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
-	import Loading from '#lib/components/Loading.svelte';
 
 	let spaces = $state<Space[] | null>(null);
 	let users = $state<UserName[]>([]);
@@ -152,11 +151,8 @@
 		{/snippet}
 	</PageHeader>
 
-	{#if problem}
-		<LoadProblem {problem} onretry={load} />
-	{:else if !spaces}
-		<Loading />
-	{:else}
+	<PanelState {problem} loading={!spaces} onretry={load} />
+	{#if spaces}
 		<section class="flex flex-col gap-3" aria-labelledby="own-spaces">
 			<SectionTitle id="own-spaces">{m.spaces_own()}</SectionTitle>
 			<ul class="flex flex-col gap-2">

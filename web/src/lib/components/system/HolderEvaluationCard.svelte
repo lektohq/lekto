@@ -4,8 +4,7 @@
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
 	import HolderCasesDialog from '#lib/components/system/HolderCasesDialog.svelte';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
-	import Loading from '#lib/components/Loading.svelte';
+	import PanelState from '#lib/components/PanelState.svelte';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import * as Table from '#lib/components/ui/table/index.ts';
@@ -38,9 +37,9 @@
 	let problem = $state<unknown>(null);
 
 	async function load() {
-		problem = null;
 		try {
 			holders = await unwrap(api.GET('/api/v1/automation/holders'));
+			problem = null;
 		} catch (error) {
 			problem = error;
 		}
@@ -121,11 +120,12 @@
 	<SectionTitle size="card" tip={{ name: m.holders_title(), text: m.holders_info() }}>
 		{m.holders_title()}
 	</SectionTitle>
-	{#if problem}
-		<LoadProblem problem={describeError(problem)} onretry={load} />
-	{:else if !holders}
-		<Loading />
-	{:else}
+	<PanelState
+		problem={problem === null ? null : describeError(problem)}
+		loading={!holders}
+		onretry={load}
+	/>
+	{#if holders}
 		<Table.Root label={m.holders_title()}>
 			<Table.Header>
 				<Table.Row>

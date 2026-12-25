@@ -82,10 +82,9 @@
 		{/if}
 	</div>
 
-	{#if problem}
-		<LoadProblem {problem} {onretry} />
-	{:else if !channels}
-		<Loading />
+	{#if problem}<LoadProblem {problem} {onretry} />{/if}
+	{#if !channels}
+		{#if !problem}<Loading />{/if}
 	{:else if channels.length === 0}
 		<EmptyNote>{none}</EmptyNote>
 	{:else}

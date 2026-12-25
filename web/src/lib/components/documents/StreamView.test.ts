@@ -6,7 +6,7 @@ import type { components } from '#lib/api/schema.ts';
 import { apiQuery, NO_FILTERS } from '#lib/filters.ts';
 import { formatDate, formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { calls, fakeApi } from '#lib/testing/api.ts';
+import { calls, fakeApi, inTurn, problem } from '#lib/testing/api.ts';
 import StreamView from './StreamView.svelte';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { settled, fixedDate, FAR_EAST } from '#lib/testing/time.ts';
@@ -217,6 +217,25 @@ describe('StreamView', () => {
 			expect(within(table()).queryByRole('link', { name: /Abschlag c/ })).toBeNull()
 		);
 		expect(scroller.scrollLeft).toBe(0);
+	});
+
+	it('keeps the lanes one looks at, the problem above, when they cannot be read anew', async () => {
+		const stream = { lanes: [series([doc('a', '2026-07-15')])], truncated: false };
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/documents/stream': inTurn(
+					() => stream,
+					() => problem(503)
+				)
+			})
+		);
+		const query = apiQuery(NO_FILTERS);
+		const { rerender } = render(StreamView, { props: { query, lookup: null, version: 0 } });
+		const table = await screen.findByRole('table', { name: m.stream_lanes() });
+		await rerender({ query, lookup: null, version: 1 });
+		expect(await screen.findByRole('alert')).toBeTruthy();
+		expect(table.isConnected).toBe(true);
 	});
 
 	it('shows a chip in the Beam, paging through its lane: a chip is a small card', async () => {

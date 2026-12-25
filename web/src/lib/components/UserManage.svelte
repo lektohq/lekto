@@ -86,15 +86,15 @@
 	const begin = latest();
 	async function load(initial = false) {
 		const current = begin();
-		// After a change the dialog keeps showing the account until the new state arrives.
-		if (initial) account = null;
-		problem = null;
+		// After a change the dialog keeps showing the account until the new state arrives, and
+		// with a problem above it where that one does not.
+		if (initial) [account, problem] = [null, null];
 		try {
 			const data = await unwrap(
 				api.GET('/api/v1/users/{id}', { params: { path: { id: userId } } })
 			);
 			if (!current()) return;
-			if ('has_password' in data) account = data;
+			if ('has_password' in data) [account, problem] = [data, null];
 			else problem = m.error_forbidden();
 		} catch (error) {
 			if (current()) problem = describeError(error);
@@ -221,13 +221,14 @@
 	bind:tab={() => part, (value) => (part = value as typeof part)}
 	title={account ? userLabel(account) : m.loading()}
 	shortTitle={m.user_tab_account()}
-	tabs={account && !problem ? parts : undefined}
+	tabs={account ? parts : undefined}
 	class={TALL}
 	dirty={unsaved.person || unsaved.numbers}
 >
 	{#if problem}
-		<LoadProblem {problem} onretry={() => load()} />
-	{:else if account}
+		<div class={[account && 'mb-5']}><LoadProblem {problem} onretry={() => load()} /></div>
+	{/if}
+	{#if account}
 		<div class={['flex flex-col gap-5', part !== 'account' && 'hidden']}>
 			<div class="flex flex-col gap-2">
 				<span id="user-roles" class="text-sm font-medium">{m.user_roles()}</span>
@@ -353,11 +354,10 @@
 				</div>
 			</div>
 		</div>
-		{#if profileProblem}
-			{#if part !== 'account'}
-				<LoadProblem problem={profileProblem} onretry={loadProfileData} />
-			{/if}
-		{:else if profile}
+		{#if profileProblem && part !== 'account'}
+			<LoadProblem problem={profileProblem} onretry={loadProfileData} />
+		{/if}
+		{#if profile}
 			<div class={[part !== 'profile' && 'hidden']}>
 				<ProfileForm
 					data={profile}
@@ -376,10 +376,10 @@
 					ondirty={(dirty) => (unsaved.numbers = dirty)}
 				/>
 			</div>
-		{:else if part !== 'account'}
+		{:else if part !== 'account' && !profileProblem}
 			<Loading class="text-sm" />
 		{/if}
-	{:else}
+	{:else if !problem}
 		<Loading class="text-sm" />
 	{/if}
 </EditorShell>

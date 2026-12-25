@@ -111,11 +111,10 @@
 	{#if mailbox.failure}
 		<LoadProblem
 			problem={mailbox.failure.text}
-			onretry={mailbox.failure.final ? undefined : () => mailbox.open(id)}
+			onretry={mailbox.failure.final ? undefined : () => mailbox.retry()}
 		/>
-	{:else if !mailbox.channel}
-		<Loading />
 	{/if}
+	{#if !mailbox.channel && !mailbox.failure}<Loading />{/if}
 
 	<ChannelLogBar
 		{waiting}

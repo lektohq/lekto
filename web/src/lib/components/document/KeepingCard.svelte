@@ -84,7 +84,6 @@
 			return;
 		}
 		const path = { params: { path: { id: document.id } } };
-		problem = null;
 		try {
 			const [states, kept] = await Promise.all([
 				editable
@@ -95,6 +94,7 @@
 			if (!current()) return;
 			resubmission = states;
 			retention = kept;
+			problem = null;
 		} catch (error) {
 			if (current()) problem = describeError(error);
 		}
@@ -192,10 +192,9 @@
 	class="flex flex-col gap-3"
 >
 	<SectionTitle size="card" id="{uid}-title">{m.keeping_title()}</SectionTitle>
-	{#if problem}
-		<LoadProblem {problem} onretry={load} />
-	{:else if !retention}
-		<Loading class="text-sm" />
+	{#if problem}<LoadProblem {problem} onretry={load} />{/if}
+	{#if !retention}
+		{#if !problem}<Loading class="text-sm" />{/if}
 	{:else}
 		<dl class="grid gap-x-6 gap-y-4 text-sm sm:grid-cols-[10rem_minmax(0,1fr)]">
 			{#if editable && resubmission}

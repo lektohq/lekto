@@ -362,8 +362,9 @@
 	<div class="@container relative min-h-0 flex-1 overflow-y-auto bg-surface p-3.5">
 		{#if problem}
 			<div class="p-2"><LoadProblem {problem} onretry={() => load(documentId)} /></div>
-		{:else if !files}
-			<Loading class="p-2 text-sm" />
+		{/if}
+		{#if !files}
+			{#if !problem}<Loading class="p-2 text-sm" />{/if}
 		{:else}
 			{@const largest = Math.max(files.original.size, files.archive?.size ?? 0, 1)}
 			<div class="flex flex-col gap-3.5">

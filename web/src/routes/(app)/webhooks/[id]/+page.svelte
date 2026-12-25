@@ -215,11 +215,10 @@
 	{#if hook.failure}
 		<LoadProblem
 			problem={hook.failure.text}
-			onretry={hook.failure.final ? undefined : () => hook.open(id)}
+			onretry={hook.failure.final ? undefined : () => hook.retry()}
 		/>
-	{:else if !webhook}
-		<Loading />
 	{/if}
+	{#if !webhook && !hook.failure}<Loading />{/if}
 
 	{#if webhook && summary && summary.event_types.length > 0}
 		<div class="flex flex-wrap items-center justify-between gap-3">

@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { fakeApi } from '#lib/testing/api.ts';
+import { fakeApi, problem } from '#lib/testing/api.ts';
 import { events } from '#lib/events.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import DocumentText from './DocumentText.svelte';
@@ -48,6 +48,16 @@ describe('DocumentText', () => {
 		completed('parse');
 		await elapse(300);
 		expect(fetchMock).toHaveBeenCalledTimes(2);
+	});
+
+	it('keeps the text one reads, the problem above, when it cannot be read anew', async () => {
+		const send = streamEvents();
+		render(DocumentText, { documentId: 'doc-1' });
+		const page = await pageOf(1);
+		answer = problem(503);
+		send('document.node_completed', { document_id: 'doc-1', node: 'parse', run: 1, outcome: 'ok' });
+		expect(await screen.findByRole('alert')).toBeTruthy();
+		expect(page.isConnected).toBe(true);
 	});
 
 	it('shows the text as it is set, page by page', async () => {

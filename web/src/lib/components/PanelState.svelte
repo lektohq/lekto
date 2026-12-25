@@ -4,12 +4,11 @@
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import Loading from '#lib/components/Loading.svelte';
 
-	// What a panel shows in place of its content (web/DESIGN.md, "States"): the problem of its
-	// load (with a way to try again), that it is loading, or that there is nothing to list
-	// (`empty`, the words for it); else the content, `children`. Inside a card or a dialog the
-	// words for nothing are smaller (`size`, as `EmptyNote`). Where what was read before stays
-	// under the problem of a failed reload, the panel draws its content itself, below this one
-	// without `children`.
+	// The states of a panel (web/DESIGN.md, "States"): it is `loading` while nothing is read, there
+	// is nothing to list (`empty`, the words for it), or its content, `children`. The `problem` of
+	// its load, with a way to try again, stands above what was read before, and alone while nothing
+	// is. Inside a card or a dialog the words for nothing are smaller (`size`, as `EmptyNote`). A
+	// panel whose content is to know that it is read draws it itself, below this one.
 	let {
 		problem,
 		loading,
@@ -19,6 +18,7 @@
 		children
 	}: {
 		problem: string | null;
+		/** Nothing is read yet. */
 		loading: boolean;
 		empty?: string | null;
 		size?: 'md' | 'sm' | 'line';
@@ -29,8 +29,9 @@
 
 {#if problem}
 	<LoadProblem {problem} {onretry} />
-{:else if loading}
-	<Loading />
+{/if}
+{#if loading}
+	{#if !problem}<Loading />{/if}
 {:else if empty !== null}
 	<EmptyNote compact {size}>{empty}</EmptyNote>
 {:else}

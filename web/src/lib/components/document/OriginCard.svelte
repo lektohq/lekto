@@ -104,10 +104,9 @@
 				<Skeleton class="h-4 w-1/2" />
 				<Skeleton class="h-4 w-3/4" />
 			</div>
-		{:else if problem}
-			<LoadProblem {problem} onretry={() => void load(documentId)} />
-		{:else}
+		{:else if shown}
 			<DetailList {rows} class="px-1 pb-1" />
 		{/if}
+		{#if problem}<LoadProblem {problem} onretry={() => void load(documentId)} />{/if}
 	</Card.Root>
 {/if}

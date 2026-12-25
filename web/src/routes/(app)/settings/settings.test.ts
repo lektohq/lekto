@@ -60,6 +60,41 @@ describe('the settings', () => {
 		expect(screen.queryByText('boom')).toBeNull();
 	});
 
+	it('keeps the recovery codes, shown once, when the account cannot be read anew', async () => {
+		let down = false;
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				...masterData(),
+				'GET /api/v1/auth/me': () => ME,
+				'GET /api/v1/auth/me/profile': () => PROFILE,
+				'GET /api/v1/auth/oidc': () =>
+					down ? problem(503) : { enabled: false, display_name: null },
+				'POST /api/v1/auth/totp': () => ({
+					secret: 'ABC',
+					otpauth_uri: 'otpauth://totp/x?secret=ABC'
+				}),
+				'POST /api/v1/auth/totp/confirm': () => {
+					down = true;
+					return { recovery_codes: ['code-one', 'code-two'] };
+				}
+			})
+		);
+		goTo('/ui/settings?tab=sign-in');
+		const user = userEvent.setup();
+		render(Page);
+		await user.click(await screen.findByRole('button', { name: m.totp_setup() }));
+		let dialog = await screen.findByRole('dialog');
+		await user.type(within(dialog).getByLabelText(m.password_current()), 'pw');
+		await user.click(within(dialog).getByRole('button', { name: m.totp_setup() }));
+		await user.click(await screen.findByRole('button', { name: m.totp_confirm() }));
+		dialog = await screen.findByRole('dialog', { name: m.totp_confirm() });
+		await user.type(within(dialog).getByRole('textbox'), '123456');
+		await user.click(within(dialog).getByRole('button', { name: m.totp_turn_on() }));
+		expect(await screen.findByRole('alert')).toBeTruthy();
+		expect(screen.getByText(/code-one/)).toBeTruthy();
+	});
+
 	it('reads the account once after the profile was saved', async () => {
 		const api = fakeApi({
 			...masterData(),

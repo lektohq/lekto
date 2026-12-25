@@ -321,6 +321,21 @@ describe('KeepingCard', () => {
 		expect(screen.getByText(weekdayDate('2026-01-15'))).toBeTruthy();
 	});
 
+	it('keeps what it shows, the problem above, when it cannot be read anew', async () => {
+		serve({
+			'GET /api/v1/documents/doc-1/retention': inTurn(
+				() => retention,
+				() => problem(503)
+			)
+		});
+		const given = { document, lookup, editable: true, onchanged: vi.fn() };
+		const { rerender } = render(KeepingCard, given);
+		await screen.findByText(weekdayDate('2026-01-15'));
+		await rerender({ ...given, document: { ...document } });
+		expect(await screen.findByRole('alert')).toBeTruthy();
+		expect(screen.getByText(weekdayDate('2026-01-15'))).toBeTruthy();
+	});
+
 	it('drops the late answer of an earlier read', async () => {
 		const late = held();
 		serve({
