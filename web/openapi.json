@@ -64688,7 +64688,7 @@
       "value": "text"
     },
     "period_implausible": {
-      "period": "text"
+      "period": "period"
     },
     "period_no_year": {},
     "same_day_as_document_date": {},
@@ -64707,7 +64707,7 @@
     "value_invalid": {
       "value": "text",
       "field": "text",
-      "type": "text"
+      "type": "field_type"
     },
     "quote_not_in_text": {},
     "quote_missing": {},
@@ -65023,14 +65023,14 @@
     },
     "cursor_invalid": {},
     "body_too_large": {
-      "max": "number"
+      "max": "bytes"
     },
     "upload_too_large": {
-      "max": "number"
+      "max": "bytes"
     },
     "file_empty": {},
     "file_type_unsupported": {
-      "types": "list"
+      "types": "media_types"
     },
     "mail_pages_not_editable": {},
     "mail_file_not_replaceable": {},
@@ -65206,7 +65206,7 @@
     },
     "model_call_taken": {
       "webhook": "text",
-      "kind": "text"
+      "kind": "model_call"
     },
     "model_call_admins": {},
     "model_call_without_public_url": {},
@@ -65299,18 +65299,18 @@
       "fields": "list"
     },
     "token_lacks_right": {
-      "right": "text"
+      "right": "right"
     },
     "token_rights_empty": {},
     "token_admin_rights": {},
     "token_right_not_held": {
-      "right": "text"
+      "right": "right"
     },
     "right_missing": {
-      "right": "text"
+      "right": "right"
     },
     "role_right_invalid": {
-      "right": "text"
+      "right": "right"
     },
     "roles_from_provider": {
       "username": "text"
@@ -65436,7 +65436,7 @@
     },
     "task_too_large": {
       "webhook": "text",
-      "limit": "text"
+      "limit": "bytes"
     },
     "task_undelivered": {
       "webhook": "text",
@@ -65474,7 +65474,7 @@
       "detail": "text"
     },
     "preset_too_large": {
-      "max": "number"
+      "max": "bytes"
     },
     "preset_too_many": {
       "max": "number"
@@ -65541,7 +65541,7 @@
       "value": "text"
     },
     "fact_not_asked": {
-      "kind": "text"
+      "kind": "identifier_kind"
     },
     "holder_not_listed": {
       "value": "text"

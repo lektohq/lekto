@@ -638,14 +638,14 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.DATE_IMPLAUSIBLE: "{date:date} is not plausible",
     ReasonCode.SAME_AS_DOCUMENT_DATE: "the same date as the document date",
     ReasonCode.NOT_A_PERIOD: "'{value}' is not a period",
-    ReasonCode.PERIOD_IMPLAUSIBLE: "{period} is not plausible",
+    ReasonCode.PERIOD_IMPLAUSIBLE: "{period:period} is not plausible",
     ReasonCode.PERIOD_NO_YEAR: "no year given; the year of the document date is assumed",
     ReasonCode.SAME_DAY_AS_DOCUMENT_DATE: "the same day as the document date",
     ReasonCode.FIELD_SET_BY_HAND: "'{field}' is set by hand",
     ReasonCode.FIELD_BY_HAND_MISSING: "'{field}' is set by hand and has no value yet",
     ReasonCode.FIELD_NOT_FOUND: "'{field}' was not found",
     ReasonCode.FIELD_NOT_READ_NO_MODEL: "'{field}' was not read: no language model is configured",
-    ReasonCode.VALUE_INVALID: "'{value}' is not a valid value of '{field}' ({type})",
+    ReasonCode.VALUE_INVALID: "'{value}' is not a valid value of '{field}' ({type:field_type})",
     ReasonCode.QUOTE_NOT_IN_TEXT: "the quoted passage does not appear in the text",
     ReasonCode.QUOTE_MISSING: "no quoted passage",
     ReasonCode.QUOTE_WITHOUT_VALUE: "the quoted passage does not show the value",
@@ -866,10 +866,10 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.INPUT_PATTERN: "not in the expected form",
     ReasonCode.INPUT_INVALID: "{detail}",
     ReasonCode.CURSOR_INVALID: "the cursor is invalid",
-    ReasonCode.BODY_TOO_LARGE: "the request body is larger than {max:number} bytes",
-    ReasonCode.UPLOAD_TOO_LARGE: "the file is larger than {max:number} bytes",
+    ReasonCode.BODY_TOO_LARGE: "the request body is larger than {max:bytes}",
+    ReasonCode.UPLOAD_TOO_LARGE: "the file is larger than {max:bytes}",
     ReasonCode.FILE_EMPTY: "the file is empty",
-    ReasonCode.FILE_TYPE_UNSUPPORTED: "unsupported file type; supported: {types:list}",
+    ReasonCode.FILE_TYPE_UNSUPPORTED: "unsupported file type; supported: {types:media_types}",
     ReasonCode.MAIL_PAGES_NOT_EDITABLE: "the pages of a mail cannot be edited",
     ReasonCode.MAIL_FILE_NOT_REPLACEABLE: "the file of a mail cannot be replaced",
     ReasonCode.PAGES_CHANGED_MEANWHILE: (
@@ -973,7 +973,9 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ),
     ReasonCode.RULES_LIMIT: "at most {max:number} rules per space",
     ReasonCode.WEBHOOKS_LIMIT: "at most {max:number} webhooks per user",
-    ReasonCode.MODEL_CALL_TAKEN: "webhook '{webhook}' serves as the model call '{kind}' already",
+    ReasonCode.MODEL_CALL_TAKEN: (
+        "webhook '{webhook}' serves as the model call '{kind:model_call}' already"
+    ),
     ReasonCode.MODEL_CALL_ADMINS: "only an admin's webhook serves as a model call",
     ReasonCode.MODEL_CALL_WITHOUT_PUBLIC_URL: (
         "a webhook that serves a model call needs Lekto's public URL: its consumer answers there"
@@ -1050,14 +1052,14 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.UPLOAD_ONLY_TOKEN_FIELDS: (
         "this API token uploads only for its own user, without {fields:list}"
     ),
-    ReasonCode.TOKEN_LACKS_RIGHT: "this API token lacks the right {right}",
+    ReasonCode.TOKEN_LACKS_RIGHT: "this API token lacks the right {right:right}",
     ReasonCode.TOKEN_RIGHTS_EMPTY: "an API token needs at least one right",
     ReasonCode.TOKEN_ADMIN_RIGHTS: "only an admin's API token carries admin rights",
     ReasonCode.TOKEN_RIGHT_NOT_HELD: (
-        "an API token carries only rights its user holds; {right} is not among them"
+        "an API token carries only rights its user holds; {right:right} is not among them"
     ),
-    ReasonCode.RIGHT_MISSING: "this needs the right {right}, which a role gives",
-    ReasonCode.ROLE_RIGHT_INVALID: "a role cannot give the right {right}",
+    ReasonCode.RIGHT_MISSING: "this needs the right {right:right}, which a role gives",
+    ReasonCode.ROLE_RIGHT_INVALID: "a role cannot give the right {right:right}",
     ReasonCode.ROLES_FROM_PROVIDER: (
         "the identity provider gives the roles of '{username}'; change them there"
     ),
@@ -1129,7 +1131,7 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.TASK_NO_ANSWER: "webhook '{webhook}' gave no answer in time",
     ReasonCode.TASK_ERROR: "webhook '{webhook}' answered with an error: {reason}",
     ReasonCode.TASK_INVALID: "the answer of webhook '{webhook}' is invalid: {detail}",
-    ReasonCode.TASK_TOO_LARGE: "the answer of webhook '{webhook}' is larger than {limit} bytes",
+    ReasonCode.TASK_TOO_LARGE: "the answer of webhook '{webhook}' is larger than {limit:bytes}",
     ReasonCode.TASK_UNDELIVERED: (
         "the request could not be delivered to webhook '{webhook}': {error}"
     ),
@@ -1165,7 +1167,7 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ),
     ReasonCode.BULK_IDS_AND_FILTER: "name the documents or give a filter, not both",
     ReasonCode.PRESET_YAML_UNREADABLE: "line {line:number}: {detail}",
-    ReasonCode.PRESET_TOO_LARGE: "a preset has at most {max:number} bytes",
+    ReasonCode.PRESET_TOO_LARGE: "a preset has at most {max:bytes}",
     ReasonCode.PRESET_TOO_MANY: "a preset holds at most {max:number} things",
     ReasonCode.PRESET_SECTION_UNKNOWN: (
         "line {line:number}: '{section}' is no section of a preset; not taken"
@@ -1195,7 +1197,7 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.NOT_IBAN: "'{value}' is not a valid IBAN",
     ReasonCode.FACT_KIND_UNKNOWN: "'{kind}' is no kind of fact Lekto knows",
     ReasonCode.FACT_NOT_IN_TEXT: "'{value}' does not appear in the text",
-    ReasonCode.FACT_NOT_ASKED: "a fact '{kind}' was not asked for",
+    ReasonCode.FACT_NOT_ASKED: "a fact '{kind:identifier_kind}' was not asked for",
     ReasonCode.HOLDER_NOT_LISTED: "'{value}' was not among the numbers asked about",
     ReasonCode.HOLDER_KIND_UNKNOWN: "'{holder}' is no holder Lekto knows",
     ReasonCode.HOLDER_NAME_NOT_NEAR: "the name '{name}' does not stand near the number",
@@ -1659,6 +1661,11 @@ KINDS: Mapping[str, str] = {
     "action": "action",
     "field_type": "field_type",
     "identifier_kind": "identifier_kind",
+    "period": "period",
+    "right": "right",
+    "model_call": "model_call",
+    "bytes": "bytes",
+    "media_types": "media_types",
 }
 """The kinds a template may give a parameter (after its colon; none: text), by the name the
 catalog gives them: `number` a number, `percent` a fraction from 0 to 1, `date` a day in ISO
@@ -1671,7 +1678,11 @@ a list of names one after the other (spaces a document went through), `reason` a
 (`Reason.to_json`), `list` a list of names, quoted and joined by commas, `nodes` a list of
 nodes of the pipeline (`ocr`, ...), `thing` what something is, as an English noun (`document
 type`, `title`), `action` one of `Action` (what only some may do), `field_type` a field's data
-type (`amount`), `identifier_kind` a kind of identifier or fact (`invoice_number`)."""
+type (`amount`), `identifier_kind` a kind of identifier or fact (`invoice_number`), `period` its
+first and last day in ISO 8601 (`2026-01-01/2026-03-31`), `right` a right (`manage:contacts`),
+`model_call` a request to the language model (`propose`), `bytes` a size in bytes, `media_types` a
+list of media types (`application/pdf`). A client writes each in its words: what is a code, a size
+or a day has a kind, text is only what stands as it is (a name, a value read, a path)."""
 
 
 class _Formatter(string.Formatter):
@@ -1693,8 +1704,10 @@ class _Formatter(string.Formatter):
                 )
             case "path":
                 return " → ".join(str(item) for item in _items(value))
-            case "list":
+            case "list" | "media_types":
                 return ", ".join(f"'{item}'" for item in _items(value))
+            case "bytes":
+                return f"{value} bytes"
             case "nodes":
                 return ", ".join(str(item) for item in _items(value))
             case "action":

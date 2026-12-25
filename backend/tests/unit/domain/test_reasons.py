@@ -38,6 +38,41 @@ def test_every_code_has_a_template_and_the_catalog_lists_it() -> None:
     assert {kind for params in listed.values() for kind in params.values()} <= set(KINDS.values())
 
 
+AS_IT_IS = {
+    # Names of things, people, models and files.
+    *("contact", "document", "field", "label", "model", "name", "other", "parent", "rule"),
+    *("sender", "space", "subject", "tag", "title", "topic", "type", "user", "username", "webhook"),
+    # What somebody, a file or a model wrote.
+    *("alias", "at", "colour", "currency", "holder", "icon", "pattern", "section", "setting"),
+    *("text", "value"),
+    # Where something lies, and by what it is known.
+    *("endpoint", "file", "folder", "header", "host", "id", "key", "own", "pages", "path", "poor"),
+    # What another program said.
+    *("detail", "error", "reason"),
+}
+KIND_UNKNOWN = {
+    "fact_kind_unknown",
+    "rule_fact_kind_gone",
+    "rule_fact_role_gone",
+    "rule_template_fact_kind_gone",
+    "webhook_template_fact_kind_gone",
+}
+
+
+def test_what_a_client_writes_in_its_words_has_a_kind() -> None:
+    """A code, a size or a day given as text would stand in the UI as the API sends it
+    (`manage:contacts`, `104857600`): it gets a kind of its own (`KINDS`). Text is only what
+    stands as it is; a `kind` only where Lekto does not know it."""
+    as_text = {
+        (code, name)
+        for code, params in catalog().items()
+        for name, kind in params.items()
+        if kind == "text"
+    }
+    assert {code for code, name in as_text if name == "kind"} == KIND_UNKNOWN
+    assert {name for _, name in as_text} - {"kind"} == AS_IT_IS
+
+
 def test_every_action_has_its_words() -> None:
     assert set(ACTIONS) == set(Action)
 
@@ -61,6 +96,15 @@ def test_the_english_text_writes_each_kind() -> None:
     )
     assert because(ReasonCode.DATE_IMPLAUSIBLE, date="1899-12-31").text == (
         "1899-12-31 is not plausible"
+    )
+    assert because(ReasonCode.UPLOAD_TOO_LARGE, max=104857600).text == (
+        "the file is larger than 104857600 bytes"
+    )
+    assert because(ReasonCode.FILE_TYPE_UNSUPPORTED, types=["application/pdf"]).text == (
+        "unsupported file type; supported: 'application/pdf'"
+    )
+    assert because(ReasonCode.VALUE_INVALID, value="n/a", field="Total", type="number").text == (
+        "'n/a' is not a valid value of 'Total' (a number)"
     )
     # A value with its type reads as its English text.
     day = typed_value("date", "2026-03-31", "2026-03-31")

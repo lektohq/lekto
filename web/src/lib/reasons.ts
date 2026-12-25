@@ -8,7 +8,9 @@
 import type { components } from '#lib/api/schema.ts';
 import { fieldLabel } from '#lib/describe.ts';
 import { fieldTypeLabel, isFieldType, isMoney, isPeriod } from '#lib/fields.ts';
+import { fileSize } from '#lib/file-passport.ts';
 import { kindLabel } from '#lib/identifiers.ts';
+import { fileTypeLabel } from '#lib/intake.ts';
 import { isIsoDay } from '#lib/dates.ts';
 import {
 	formatDate,
@@ -21,8 +23,10 @@ import {
 } from '#lib/i18n.ts';
 import { writePeriod } from '#lib/periods.ts';
 import type { Lookup } from '#lib/masterdata.svelte.ts';
+import { modelCallLabel } from '#lib/model-calls.ts';
 import { NODE_LABELS } from '#lib/node-labels.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { rightLabel } from '#lib/right-labels.ts';
 import { own } from '#lib/utils.ts';
 
 export type Reason = components['schemas']['ReasonOut'];
@@ -44,7 +48,12 @@ export type ReasonKind =
 	| 'thing'
 	| 'action'
 	| 'field_type'
-	| 'identifier_kind';
+	| 'identifier_kind'
+	| 'period'
+	| 'right'
+	| 'model_call'
+	| 'bytes'
+	| 'media_types';
 
 /** A message of `#lib/paraglide/messages.js`, whatever it takes. */
 type Message = (inputs: never) => string;
@@ -98,14 +107,14 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	date_implausible: entry(m.reason_date_implausible, { date: 'date' }),
 	same_as_document_date: entry(m.reason_same_as_document_date),
 	not_a_period: entry(m.reason_not_a_period),
-	period_implausible: entry(m.reason_period_implausible),
+	period_implausible: entry(m.reason_period_implausible, { period: 'period' }),
 	period_no_year: entry(m.reason_period_no_year),
 	same_day_as_document_date: entry(m.reason_same_day_as_document_date),
 	field_set_by_hand: entry(m.reason_field_set_by_hand),
 	field_by_hand_missing: entry(m.reason_field_by_hand_missing),
 	field_not_found: entry(m.reason_field_not_found),
 	field_not_read_no_model: entry(m.reason_field_not_read_no_model),
-	value_invalid: entry(m.reason_value_invalid),
+	value_invalid: entry(m.reason_value_invalid, { type: 'field_type' }),
 	quote_not_in_text: entry(m.reason_quote_not_in_text),
 	quote_missing: entry(m.reason_quote_missing),
 	quote_without_value: entry(m.reason_quote_without_value),
@@ -261,10 +270,10 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	input_pattern: entry(m.reason_input_pattern),
 	input_invalid: entry(m.reason_input_invalid),
 	cursor_invalid: entry(m.reason_cursor_invalid),
-	body_too_large: entry(m.reason_body_too_large, { max: 'number' }),
-	upload_too_large: entry(m.reason_upload_too_large, { max: 'number' }),
+	body_too_large: entry(m.reason_body_too_large, { max: 'bytes' }),
+	upload_too_large: entry(m.reason_upload_too_large, { max: 'bytes' }),
 	file_empty: entry(m.reason_file_empty),
-	file_type_unsupported: entry(m.reason_file_type_unsupported, { types: 'list' }),
+	file_type_unsupported: entry(m.reason_file_type_unsupported, { types: 'media_types' }),
 	mail_pages_not_editable: entry(m.reason_mail_pages_not_editable),
 	mail_file_not_replaceable: entry(m.reason_mail_file_not_replaceable),
 	pages_changed_meanwhile: entry(m.reason_pages_changed_meanwhile),
@@ -338,7 +347,7 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	conditions_too_long: entry(m.reason_conditions_too_long),
 	rules_limit: entry(m.reason_rules_limit, { max: 'number' }),
 	webhooks_limit: entry(m.reason_webhooks_limit, { max: 'number' }),
-	model_call_taken: entry(m.reason_model_call_taken),
+	model_call_taken: entry(m.reason_model_call_taken, { kind: 'model_call' }),
 	model_call_admins: entry(m.reason_model_call_admins),
 	model_call_without_public_url: entry(m.reason_model_call_without_public_url),
 	open_fields: entry(m.reason_open_fields, { fields: 'fields' }),
@@ -389,12 +398,12 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	read_only_token: entry(m.reason_read_only_token),
 	upload_only_token: entry(m.reason_upload_only_token),
 	upload_only_token_fields: entry(m.reason_upload_only_token_fields, { fields: 'list' }),
-	token_lacks_right: entry(m.reason_token_lacks_right),
+	token_lacks_right: entry(m.reason_token_lacks_right, { right: 'right' }),
 	token_rights_empty: entry(m.reason_token_rights_empty),
 	token_admin_rights: entry(m.reason_token_admin_rights),
-	token_right_not_held: entry(m.reason_token_right_not_held),
-	right_missing: entry(m.reason_right_missing),
-	role_right_invalid: entry(m.reason_role_right_invalid),
+	token_right_not_held: entry(m.reason_token_right_not_held, { right: 'right' }),
+	right_missing: entry(m.reason_right_missing, { right: 'right' }),
+	role_right_invalid: entry(m.reason_role_right_invalid, { right: 'right' }),
 	proposal_decided: entry(m.reason_proposal_decided),
 	proposal_of_other_kind: entry(m.reason_proposal_of_other_kind),
 	roles_from_provider: entry(m.reason_roles_from_provider),
@@ -443,7 +452,7 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	task_no_answer: entry(m.reason_task_no_answer),
 	task_error: entry(m.reason_task_error),
 	task_invalid: entry(m.reason_task_invalid),
-	task_too_large: entry(m.reason_task_too_large),
+	task_too_large: entry(m.reason_task_too_large, { limit: 'bytes' }),
 	task_undelivered: entry(m.reason_task_undelivered),
 	task_run_over: entry(m.reason_task_run_over),
 	task_run_stopped: entry(m.reason_task_run_stopped),
@@ -463,7 +472,7 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	bulk_search_too_wide: entry(m.reason_bulk_search_too_wide, { max: 'number' }),
 	bulk_ids_and_filter: entry(m.reason_bulk_ids_and_filter),
 	preset_yaml_unreadable: entry(m.reason_preset_yaml_unreadable, { line: 'number' }),
-	preset_too_large: entry(m.reason_preset_too_large, { max: 'number' }),
+	preset_too_large: entry(m.reason_preset_too_large, { max: 'bytes' }),
 	preset_too_many: entry(m.reason_preset_too_many, { max: 'number' }),
 	preset_section_unknown: entry(m.reason_preset_section_unknown, { line: 'number' }),
 	preset_name_missing: entry(m.reason_preset_name_missing, { line: 'number' }),
@@ -489,7 +498,7 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	fact_filter_of_person: entry(m.reason_fact_filter_of_person),
 	field_filter_not_dated: entry(m.reason_field_filter_not_dated),
 	rule_fact_of_person: entry(m.reason_rule_fact_of_person),
-	fact_not_asked: entry(m.reason_fact_not_asked),
+	fact_not_asked: entry(m.reason_fact_not_asked, { kind: 'identifier_kind' }),
 	holder_not_listed: entry(m.reason_holder_not_listed),
 	holder_kind_unknown: entry(m.reason_holder_kind_unknown),
 	holder_name_not_near: entry(m.reason_holder_name_not_near),
@@ -794,6 +803,12 @@ function writeValue(value: unknown): string {
 	return inner ? quoted(inner[1]) : text;
 }
 
+/** A period as a reason carries it, `2026-01-01/2026-03-31`, in the form of the UI (`2026-Q1`). */
+function writeSpan(text: string): string {
+	const [start, end = ''] = text.split('/');
+	return writePeriod(start, end) || text;
+}
+
 function items(value: unknown): unknown[] {
 	return Array.isArray(value) ? value : [value];
 }
@@ -834,6 +849,16 @@ function write(value: unknown, kind: ReasonKind | undefined, options: ReasonOpti
 			return isFieldType(value) ? fieldTypeLabel(value) : String(value);
 		case 'identifier_kind':
 			return kindLabel(String(value));
+		case 'period':
+			return writeSpan(String(value));
+		case 'right':
+			return rightLabel(String(value));
+		case 'model_call':
+			return modelCallLabel(String(value));
+		case 'bytes':
+			return fileSize(Number(value));
+		case 'media_types':
+			return formatList(items(value).map((type) => fileTypeLabel(String(type))));
 		case 'nodes':
 			return formatList(
 				items(value).map((node) => {

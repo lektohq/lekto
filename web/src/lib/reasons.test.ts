@@ -223,6 +223,37 @@ describe('a reason in the user language', () => {
 		);
 	});
 
+	it('writes rights, model calls, sizes, media types and periods in the words of the UI', () => {
+		setLocale('de', { reload: false });
+		const text = (code: string, params: Record<string, unknown>) =>
+			reasonText({ code, params } as unknown as Reason);
+		expect(text('token_lacks_right', { right: 'documents:write' })).toBe(
+			'Diesem API-Token fehlt das Recht „Dokumente: Ändern“.'
+		);
+		expect(text('right_missing', { right: 'manage:contacts' })).toBe(
+			'Das braucht das Recht „Kontakte pflegen“, das eine Rolle gibt.'
+		);
+		expect(text('model_call_taken', { webhook: 'Eigenes Modell', kind: 'propose' })).toBe(
+			'Webhook „Eigenes Modell“ beantwortet schon „Modellaufruf: Vorschlag“.'
+		);
+		expect(text('upload_too_large', { max: 104_857_600 })).toBe(
+			'Die Datei ist größer als 104,9 MB.'
+		);
+		const types = ['application/pdf', 'image/jpeg', 'image/png', 'image/tiff', 'message/rfc822'];
+		expect(text('file_type_unsupported', { types })).toBe(
+			'Dieser Dateityp wird nicht unterstützt; möglich sind: PDF, JPEG, PNG, TIFF und Mail.'
+		);
+		expect(text('period_implausible', { period: '1826-01-01/1826-03-31' })).toBe(
+			'1826-Q1 ist nicht plausibel'
+		);
+		expect(text('fact_not_asked', { kind: 'tax_id' })).not.toContain('tax_id');
+		// What an open older tab does not know stands as the API sends it.
+		expect(text('right_missing', { right: 'manage:gizmos' })).toContain('„manage:gizmos“');
+		expect(text('model_call_taken', { webhook: 'A', kind: 'gizmo' })).toContain('„gizmo“');
+		expect(text('file_type_unsupported', { types: ['image/gizmo'] })).toContain('image/gizmo');
+		expect(text('period_implausible', { period: 'gizmo' })).toBe('gizmo ist nicht plausibel');
+	});
+
 	it('falls back to the English text without codes or for a code it does not know', () => {
 		setLocale('de', { reload: false });
 		const known = { code: 'contact_none', params: {} } as Reason;

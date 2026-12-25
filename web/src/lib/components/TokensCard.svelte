@@ -28,17 +28,16 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import DateInput from '#lib/components/DateInput.svelte';
 	import { Choice } from '#lib/components/ui/choice/index.ts';
+	import { AREA_LABELS, VERB_LABELS, rightLabel } from '#lib/right-labels.ts';
 	import { operationText } from '#lib/roles.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import {
 		ADMIN_RIGHTS,
 		AREAS,
+		OPERATIONS,
 		ROLE_RIGHTS,
-		type AdminRight,
-		type Area,
 		type Right,
-		type RoleRight,
-		type Verb
+		type RoleRight
 	} from '#lib/token-rights.ts';
 
 	type Token = components['schemas']['TokenOut'];
@@ -123,40 +122,11 @@
 		})),
 		{ value: 'own', label: m.token_scope_own() }
 	];
-	const AREA_LABELS: Record<Area, () => string> = {
-		documents: m.token_area_documents,
-		master_data: m.token_area_master_data,
-		rules: m.token_area_rules,
-		spaces: m.token_area_spaces,
-		webhooks: m.token_area_webhooks,
-		lenses: m.token_area_lenses,
-		push: m.token_area_push,
-		system: m.token_area_system
-	};
-	const VERB_LABELS: Record<Verb, () => string> = {
-		count: m.token_verb_count,
-		read: m.token_verb_read,
-		write: m.token_verb_write,
-		upload: m.token_verb_upload
-	};
-	const ADMIN_LABELS: Record<AdminRight, () => string> = {
-		'admin:count_all': m.token_right_admin_count_all,
-		'admin:documents_all': m.token_right_admin_documents_all,
-		'admin:manage': m.token_right_admin_manage
-	};
-	const ROLE_LABELS: Record<RoleRight, () => string> = {
-		'manage:contacts_create': m.token_right_manage_contacts_create,
-		'manage:contacts': m.token_right_manage_contacts,
-		'manage:document_types_create': m.token_right_manage_document_types_create,
-		'manage:document_types': m.token_right_manage_document_types,
-		'manage:tags_create': m.token_right_manage_tags_create,
-		'manage:tags': m.token_right_manage_tags,
-		'manage:fields_create': m.token_right_manage_fields_create,
-		'manage:fields': m.token_right_manage_fields,
-		'manage:intake': () => operationText('manage:intake'),
-		'manage:system': () => operationText('manage:system'),
-		'manage:private_webhooks': () => operationText('manage:private_webhooks')
-	};
+	// A right of roles beside its box; an operation with the line on what it lets do.
+	function roleRightText(right: RoleRight): string {
+		const operation = OPERATIONS.find((item) => item === right);
+		return operation ? operationText(operation) : rightLabel(right);
+	}
 	// The rights of roles a token can carry: those the user holds now (an admin all).
 	const roleRights = $derived(ROLE_RIGHTS.filter((right) => session.may(right)));
 
@@ -269,7 +239,7 @@
 			<fieldset class="flex flex-col gap-2">
 				<legend class="mb-2 text-sm font-medium">{m.token_admin_rights()}</legend>
 				{#each ADMIN_RIGHTS as right (right)}
-					<Choice value={right} bind:group={rights}>{ADMIN_LABELS[right]()}</Choice>
+					<Choice value={right} bind:group={rights}>{rightLabel(right)}</Choice>
 				{/each}
 				<p class="text-sm text-muted-foreground">{m.token_admin_rights_hint()}</p>
 			</fieldset>
@@ -278,7 +248,7 @@
 			<fieldset class="flex flex-col gap-2">
 				<legend class="mb-2 text-sm font-medium">{m.token_role_rights()}</legend>
 				{#each roleRights as right (right)}
-					<Choice value={right} bind:group={rights}>{ROLE_LABELS[right]()}</Choice>
+					<Choice value={right} bind:group={rights}>{roleRightText(right)}</Choice>
 				{/each}
 				<p class="text-sm text-muted-foreground">{m.token_role_rights_hint()}</p>
 			</fieldset>
@@ -352,7 +322,7 @@
 				<h3 id="token-admin-rights" class="text-sm font-medium">{m.token_admin_rights()}</h3>
 				<Card.Root as="ul" size="sm" class="flex flex-col gap-1.5 text-sm">
 					{#each ADMIN_RIGHTS as right (right)}
-						<li>{@render mark(held.has(right), ADMIN_LABELS[right]())}</li>
+						<li>{@render mark(held.has(right), rightLabel(right))}</li>
 					{/each}
 				</Card.Root>
 				<p class="text-sm text-muted-foreground">{m.token_admin_rights_hint()}</p>
@@ -363,7 +333,7 @@
 				<h3 id="token-role-rights" class="text-sm font-medium">{m.token_role_rights()}</h3>
 				<Card.Root as="ul" size="sm" class="flex flex-col gap-1.5 text-sm">
 					{#each roleRights as right (right)}
-						<li>{@render mark(held.has(right), ROLE_LABELS[right]())}</li>
+						<li>{@render mark(held.has(right), roleRightText(right))}</li>
 					{/each}
 				</Card.Root>
 				<p class="text-sm text-muted-foreground">{m.token_role_rights_hint()}</p>

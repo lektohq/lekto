@@ -1409,13 +1409,14 @@ OpenAPI document, which is the reference. `lekto api` (with `LEKTO_ROLE` `all` o
   the rules `problem_reason` beside `problem` (`ArrivalStepOut.problem` is the reason alone); a
   document the adapters cannot process fails its node with the error's own code
   (`DomainError.reason`). A migration gives the default reasons of its reviews with their codes
-  (`ImportedReviewIn.code`, one of
-  `paperless_*_review` with `name`); a reason a person wrote has none. The OpenAPI document lists every code with its parameters and how each is
-  written (`x-reasons`: `text`, `number`, `percent` (0 to 1), `date`, `value` (a field's value
-  as a reason shows it: true or false for yes or no, null for none), `names`, `fields` (check
-  fields), `rule_values`). `text` is a reason as written (a person's, or one stored before
-  codes); the log keeps the English text beside the codes, and an entry from before has the
-  text only. Clients translate the codes they know and show the text for the others.
+  (`ImportedReviewIn.code`, one of `paperless_*_review` with `name`); a reason a person wrote has
+  none. The OpenAPI document lists every code with its parameters and the kind of each
+  (`x-reasons`; `KINDS` in `core/domain/reasons.py` says what a client gets of a kind): what is a
+  code, a size or a day has a kind of its own, so that a client writes it in its words, and only
+  what stands as it is (a name, a value read, a path) is `text`. The code `text` is a reason as
+  written (a person's, or one stored before codes); the log keeps the English text beside the
+  codes, and an entry from before has the text only. Clients translate the codes they know and
+  show the text for the others.
 - Errors are problem details (RFC 9457, `application/problem+json`) and documented per endpoint.
   An error with a code of its own carries it as `reason` beside `detail` (a domain error raised
   with a `Reason`; one raised with a text has none). A request that does not fit (422) lists

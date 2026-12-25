@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { components } from '#lib/api/schema.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { modelCallLabel } from '#lib/model-calls.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	// What stands out about a webhook, beside its name in the list and below it on its page: that
@@ -13,9 +14,5 @@
 	<Badge variant="yellow">{m.webhook_unsigned()}</Badge>
 {/if}
 {#if webhook.model_call}
-	<Badge variant="note">
-		{webhook.model_call.kind === 'propose'
-			? m.webhook_model_call_propose()
-			: m.webhook_model_call_extract()}
-	</Badge>
+	<Badge variant="note">{modelCallLabel(webhook.model_call.kind)}</Badge>
 {/if}

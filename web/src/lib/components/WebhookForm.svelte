@@ -24,6 +24,7 @@
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { WEBHOOK_EVENT_TYPES } from '#lib/events.svelte.ts';
 	import { FormIncomplete, reportError } from '#lib/errors.ts';
+	import { MODEL_CALL_LABELS, type ModelCall } from '#lib/model-calls.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { session } from '#lib/session.svelte.ts';
 	import { stillHere } from '#lib/still-here.ts';
@@ -42,7 +43,6 @@
 
 	type Webhook = components['schemas']['WebhookOut'];
 	type Body = components['schemas']['BodyFormat'];
-	type ModelCall = components['schemas']['ModelCallKind'];
 	// A header of the webhook's own. `kept`: the name it is stored under, its value hidden; left
 	// empty, the value stays as it is, while the name is that one (HTTP spells it in any case).
 	// Renamed, it is another header, which needs a value.
@@ -96,8 +96,7 @@
 
 	const modelCalls = $derived([
 		{ value: '', label: m.webhook_model_call_none() },
-		{ value: 'propose', label: m.webhook_model_call_propose() },
-		{ value: 'extract', label: m.webhook_model_call_extract() }
+		...Object.entries(MODEL_CALL_LABELS).map(([value, label]) => ({ value, label: label() }))
 	]);
 	const showsModelCall = $derived(
 		session.isAdmin &&

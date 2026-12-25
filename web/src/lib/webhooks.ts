@@ -8,6 +8,7 @@ import { api } from '#lib/api/client.ts';
 import { unwrap } from '#lib/api/call.ts';
 import { reportError } from '#lib/errors.ts';
 import { WEBHOOK_EVENT_TYPES, type WebhookEventType } from '#lib/events.svelte.ts';
+import { MODEL_CALL_LABELS } from '#lib/model-calls.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { reasonText } from '#lib/reasons.ts';
 import type { components } from '#lib/api/schema.ts';
@@ -80,8 +81,8 @@ const LOGGED_LABELS: Record<string, () => string> = {
 	'webhook.test': m.event_test,
 	'rule.send': m.event_rule_send,
 	'rule.ask': m.event_rule_ask,
-	'external.propose': m.webhook_model_call_propose,
-	'external.extract': m.webhook_model_call_extract
+	'external.propose': MODEL_CALL_LABELS.propose,
+	'external.extract': MODEL_CALL_LABELS.extract
 };
 
 /** The name of an event in the log of a webhook; an unknown one as it is. */

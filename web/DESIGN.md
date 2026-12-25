@@ -2519,7 +2519,8 @@ variable (`LEKTO_…`): that is for those who run Lekto, in `docs/`.
 - **Form of address: the polite "Du" with a capital D**: Du, Dich, Dir, Dein, Deine, Euch, Euer.
   Never "Sie", never a lowercase "du".
 - Short sentences, active voice, no jargon a user does not know. Technical reasons from the API
-  are translated (`x-reasons`).
+  are translated, and what they name with them: a right, a size, a file type, a period stand in the
+  words of the UI, never as the API sends them (`x-reasons` gives the kind of each).
 - Buttons are verbs or verb phrases ("Als gesehen markieren", not "Gesehen").
   A button that opens the menu or the dialog of a thing bears the thing's name: "Tags", "Kontakt",
   "Typ", "Mehr", "Details", "Wartung", "Release Notes", "Prompt".
