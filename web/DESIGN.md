@@ -982,7 +982,8 @@ modal, over a dialog too.
 - **Pages are images with names:** in the document view and in the Beam each page is an image
   named "Seite 1 von 3", and the region of the pages says where their text stands (unseen, for
   a screen reader): under "Text" in the document view; the Beam, which only shows, points to
-  the document view (`viewer/text-hint.ts`).
+  the document view (`viewer/text-hint.ts`). A page that cannot be read or drawn says so in its
+  place and in its name ("Seite 2 von 3 lässt sich nicht anzeigen."); the others stand beside it.
 - **It only shows:** the eyebrow "Beam", the title, a line with contact · type · date; then,
   with more than one document, the `Stepper` "‹ › Dokument 2 von 24" (keys ← →); the pages exactly as the
   document view shows them, only in another window: one component for both,

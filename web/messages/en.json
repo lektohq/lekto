@@ -901,6 +901,7 @@
 	"pages_text_hint_beam": "The pages are images. The document view shows their text under “Text”.",
 	"pdf_missing": "The file is not available yet.",
 	"pdf_unreadable": "The file cannot be shown.",
+	"pdf_page_unreadable": "Page {current} of {total} cannot be shown.",
 	"edit_title": "Details",
 	"edit_review": "Review changes",
 	"edit_discard": "Discard",

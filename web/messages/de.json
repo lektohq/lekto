@@ -901,6 +901,7 @@
 	"pages_text_hint_beam": "Die Seiten sind Bilder. Den Text der Seiten zeigt die Dokumentansicht unter „Text“.",
 	"pdf_missing": "Die Datei ist noch nicht verfügbar.",
 	"pdf_unreadable": "Die Datei lässt sich nicht anzeigen.",
+	"pdf_page_unreadable": "Seite {current} von {total} lässt sich nicht anzeigen.",
 	"edit_title": "Angaben",
 	"edit_review": "Änderungen prüfen",
 	"edit_discard": "Verwerfen",

@@ -24,6 +24,11 @@ export class DrawnPages<T> {
 		return this.#drawn.size;
 	}
 
+	/** Whether the page stands drawn. */
+	has(number: number): boolean {
+		return this.#drawn.has(number);
+	}
+
 	/** The page came near the view: it is not let go while it is there, and counts as looked
 	 * at now. */
 	show(number: number): void {

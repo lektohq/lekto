@@ -54,6 +54,7 @@
 
 	let {
 		sizes,
+		missing,
 		label,
 		marks = [],
 		loading = false,
@@ -70,6 +71,8 @@
 	}: {
 		/** Each page's size at 100 %, in CSS pixels. */
 		sizes: readonly { width: number; height: number }[];
+		/** The pages that cannot be shown, by their numbers: each says so in its place. */
+		missing?: ReadonlySet<number>;
 		label: string;
 		marks?: readonly Mark[];
 		loading?: boolean;
@@ -446,19 +449,23 @@
 			<div class="w-full p-6"><LoadProblem {problem} {onretry} /></div>
 		{:else}
 			{#each sizes as size, index (index)}
-				<!-- A page is an image of the document; its name says which one. -->
+				{@const lost = missing?.has(index + 1)}
+				{@const place = { current: formatNumber(index + 1), total: formatNumber(sizes.length) }}
+				<!-- A page is an image of the document; its name says which one, or that it is missing. -->
 				<div
 					use:watch={index + 1}
 					role="img"
-					aria-label={m.pdf_page({
-						current: formatNumber(index + 1),
-						total: formatNumber(sizes.length)
-					})}
-					class="relative shrink-0 bg-white shadow-sm select-none"
+					aria-label={lost ? m.pdf_page_unreadable(place) : m.pdf_page(place)}
+					class={cn('relative shrink-0 shadow-sm select-none', lost ? 'bg-secondary' : 'bg-white')}
 					style:width={`${size.width * zoom}px`}
 					style:height={`${size.height * zoom}px`}
 				>
 					{@render page(index + 1)}
+					{#if lost}
+						<p class="absolute inset-x-0 top-1/4 px-3 text-center text-sm text-muted-foreground">
+							{m.pdf_page_unreadable(place)}
+						</p>
+					{/if}
 					{#each marks.filter((mark) => mark.page === index + 1) as mark, markIndex (`${mark.key}-${markIndex}`)}
 						{#each mark.boxes as box, boxIndex (boxIndex)}
 							<div

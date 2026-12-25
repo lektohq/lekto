@@ -7,6 +7,7 @@
 	} from 'pdfjs-dist/legacy/build/pdf.mjs';
 	import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 	import { onDestroy, onMount, type Snippet } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { apiFetch } from '#lib/api/fetch.ts';
 	import { apiError, ApiError } from '#lib/api/problem.ts';
 	import { loadPart } from '#lib/app-part.ts';
@@ -67,6 +68,8 @@
 
 	let viewer = $state<PageViewer | null>(null);
 	let sizes = $state<{ width: number; height: number }[]>([]);
+	/** The pages that could not be read or drawn. */
+	const missing = new SvelteSet<number>();
 	let loading = $state(true);
 	let problem = $state<string | null>(null);
 	let doc: PDFDocumentProxy | null = null;
@@ -88,6 +91,7 @@
 	async function open() {
 		loading = true;
 		problem = null;
+		missing.clear();
 		// PDF.js loads while the file is on its way.
 		const loaded = library();
 		// Reported where it is awaited; when the file fails first, it is no unhandled rejection.
@@ -138,23 +142,34 @@
 		}
 	}
 
-	/** The size of every page at 100 %. */
+	/** The size of every page at 100 %. One that cannot be read is `missing` and as large as the
+	 * page before it, or as the first that was read. */
 	async function measure() {
 		if (!doc) return;
 		const pdf = doc;
 		// All at once.
-		const pages = await Promise.all(
+		const pages = await Promise.allSettled(
 			Array.from({ length: pdf.numPages }, (_, index) => pdf.getPage(index + 1))
 		);
 		if (destroyed) return;
-		sizes = pages.map((page) => {
-			const viewport = page.getViewport({ scale: 1 });
+		const read = pages.map((page) => {
+			if (page.status === 'rejected') return null;
+			const viewport = page.value.getViewport({ scale: 1 });
 			return { width: viewport.width * POINT, height: viewport.height * POINT };
+		});
+		const first = read.find((size) => size !== null);
+		if (!first) throw new Error('None of the pages can be read.');
+		let last = first;
+		sizes = read.map((size, index) => {
+			if (size) last = size;
+			else missing.add(index + 1);
+			return last;
 		});
 	}
 
 	/** Draw a page for the width it stands at now; aside, then copied over at once: a page
-	 * never stands blank while it sharpens. */
+	 * never stands blank while it sharpens. One that stays blank is `missing`, until a later
+	 * drawing succeeds. */
 	async function draw(number: number, node: HTMLElement) {
 		const canvas = node.querySelector('canvas');
 		const width = Math.round(node.clientWidth);
@@ -164,33 +179,38 @@
 		if (!doc || destroyed || !canvas || width === 0 || drawn.get(number) === target) return;
 		drawn.set(number, target);
 		tasks.get(number)?.cancel();
-		const page = await doc.getPage(number);
-		if (destroyed) return;
-		const unscaled = page.getViewport({ scale: 1 });
-		let scale = (width / unscaled.width) * ratio;
-		const pixels = unscaled.width * unscaled.height * scale * scale;
-		if (pixels > MOST_PIXELS) scale *= Math.sqrt(MOST_PIXELS / pixels);
-		const viewport = page.getViewport({ scale });
+		// No longer once the viewer is gone, the page let go, or a newer drawing of it has begun.
+		const wanted = () => !destroyed && drawn.get(number) === target;
 		const sheet = window.document.createElement('canvas');
-		sheet.width = Math.floor(viewport.width);
-		sheet.height = Math.floor(viewport.height);
-		const task = page.render({ canvas: sheet, viewport });
-		tasks.set(number, task);
 		try {
+			const page = await doc.getPage(number);
+			if (!wanted()) return;
+			const unscaled = page.getViewport({ scale: 1 });
+			let scale = (width / unscaled.width) * ratio;
+			const pixels = unscaled.width * unscaled.height * scale * scale;
+			if (pixels > MOST_PIXELS) scale *= Math.sqrt(MOST_PIXELS / pixels);
+			const viewport = page.getViewport({ scale });
+			sheet.width = Math.floor(viewport.width);
+			sheet.height = Math.floor(viewport.height);
+			const task = page.render({ canvas: sheet, viewport });
+			tasks.set(number, task);
 			await task.promise;
+			tasks.delete(number);
+			missing.delete(number);
+			canvas.width = sheet.width;
+			canvas.height = sheet.height;
+			canvas.getContext('2d')?.drawImage(sheet, 0, 0);
+			for (const [other, held] of kept.drew(number, canvas)) release(other, held);
 		} catch {
-			// Cancelled by a newer drawing of the page, or the viewer is gone.
-			if (drawn.get(number) === target) drawn.delete(number);
+			if (!wanted()) return; // cancelled
+			tasks.delete(number);
+			drawn.delete(number);
+			// Drawn before at another size, it stays as it is.
+			if (!kept.has(number)) missing.add(number);
+		} finally {
+			// The sheet it was drawn on aside is done with: its pixels go at once.
 			sheet.width = 0;
-			return;
 		}
-		if (tasks.get(number) === task) tasks.delete(number);
-		canvas.width = sheet.width;
-		canvas.height = sheet.height;
-		canvas.getContext('2d')?.drawImage(sheet, 0, 0);
-		// The sheet it was drawn on aside is done with: its pixels go at once.
-		sheet.width = 0;
-		for (const [other, held] of kept.drew(number, canvas)) release(other, held);
 	}
 
 	/** Let go of a page far from the view: its pixels, and a drawing of it still on its way. */
@@ -220,6 +240,7 @@
 <PageViewer
 	bind:this={viewer}
 	{sizes}
+	{missing}
 	{label}
 	{marks}
 	{start}
