@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { calls, fakeApi, held, inTurn, problem, type Route } from '#lib/testing/api.ts';
@@ -17,8 +17,6 @@ const READ = presetPreviewOf(
 );
 
 describe('the export of a thing as a preset', () => {
-	afterEach(() => vi.restoreAllMocks());
-
 	it('shows the YAML with what comes along and its placeholders, and saves it as a file', async () => {
 		const api = fakeApi({
 			'GET /api/v1/document-types/type-1/export': () => ({ yaml: YAML }),

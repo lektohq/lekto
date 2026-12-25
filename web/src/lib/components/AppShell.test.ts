@@ -24,10 +24,9 @@ afterEach(async () => {
 	session.clear();
 	phone.override(null);
 	scope.set(false);
-	// The shell reacts to the reach in an effect: let it run while the spies still stand.
+	// The shell reacts to the reach in an effect: let it run within this test.
 	await tick();
 	inbox.summary = null;
-	vi.restoreAllMocks();
 });
 
 function mainNavigation() {

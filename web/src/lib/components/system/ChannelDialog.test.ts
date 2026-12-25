@@ -205,7 +205,6 @@ beforeEach(() => {
 
 afterEach(() => {
 	session.clear();
-	vi.restoreAllMocks();
 });
 
 describe.each(CHANNELS)('the dialog of a $name', (channel) => {

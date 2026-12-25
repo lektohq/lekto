@@ -54,8 +54,6 @@ describe('the page of what was shared', () => {
 	});
 
 	afterEach(() => {
-		vi.useRealTimers();
-		vi.restoreAllMocks();
 		uploads.reset();
 		session.clear();
 		goto.mockClear();

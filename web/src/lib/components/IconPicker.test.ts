@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CURATED, CURATED_NAMES } from '#lib/icons/curated.ts';
 import { iconLabel } from '#lib/icons/labels.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -13,8 +13,6 @@ function tile(name: string): HTMLElement {
 }
 
 describe('IconPicker', () => {
-	afterEach(() => vi.restoreAllMocks());
-
 	it('offers the icons by area and takes one', async () => {
 		const user = userEvent.setup();
 		render(IconPicker, { id: 'icon', value: null });

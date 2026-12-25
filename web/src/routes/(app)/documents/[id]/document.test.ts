@@ -155,7 +155,6 @@ afterEach(() => {
 	phone.override(null);
 	events.stop();
 	session.clear();
-	localStorage.clear();
 });
 
 describe('a short id', () => {

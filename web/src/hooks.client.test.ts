@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '#lib/api/problem.ts';
 import { handleError } from './hooks.client.ts';
 
@@ -6,8 +6,6 @@ const caught = (kind: 'unknown' | 'framework', error: unknown) =>
 	handleError({ kind, error, event: {} } as Parameters<typeof handleError>[0]);
 
 describe('handleError', () => {
-	afterEach(() => vi.restoreAllMocks());
-
 	it('puts a fault in the code into the console, for the end-to-end specs', () => {
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		const fault = new TypeError("Cannot read properties of undefined (reading 'year')");

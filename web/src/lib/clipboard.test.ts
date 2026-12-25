@@ -1,6 +1,6 @@
 import { userEvent } from '@testing-library/user-event';
 import { toast } from 'svelte-sonner';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { copyText, writeClipboard } from '#lib/clipboard.ts';
 import { m } from '#lib/paraglide/messages.js';
 
@@ -12,7 +12,6 @@ const said = () => ({
 describe('copying a text', () => {
 	// jsdom has no clipboard: this one is the test's.
 	beforeEach(() => void userEvent.setup());
-	afterEach(() => void vi.restoreAllMocks());
 
 	it('puts it on the clipboard and says so', async () => {
 		const { done, failed } = said();

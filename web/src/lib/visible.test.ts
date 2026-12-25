@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { HIDDEN_GRACE_MS, pollWhileVisible, whileVisible } from './visible.ts';
 
 let state: DocumentVisibilityState = 'visible';
@@ -11,11 +11,6 @@ beforeEach(() => {
 	state = 'visible';
 	vi.useFakeTimers();
 	vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => state);
-});
-
-afterEach(() => {
-	vi.useRealTimers();
-	vi.restoreAllMocks();
 });
 
 describe('what a tab holds only while it is looked at', () => {

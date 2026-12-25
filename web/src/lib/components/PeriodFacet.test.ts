@@ -18,7 +18,6 @@ const YEAR = 2026;
 beforeEach(() => fixedDate('2026-10-15T10:00:00Z'));
 
 afterEach(() => {
-	vi.restoreAllMocks();
 	phone.override(null);
 });
 

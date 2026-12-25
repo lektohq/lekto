@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { LONG_PRESS, PageDrag } from './page-drag.svelte.ts';
 import { elapse, fakeTime } from '#lib/testing/time.ts';
 
@@ -44,8 +44,6 @@ function take({ drag, tiles }: ReturnType<typeof stack>, y: number, pointerType 
 	Object.defineProperty(event, 'target', { value: tiles[0] });
 	drag.start(event, 'p');
 }
-
-afterEach(() => vi.restoreAllMocks());
 
 describe('PageDrag', () => {
 	it('scrolls on while a page is held at an edge, to a place out of sight at first', async () => {

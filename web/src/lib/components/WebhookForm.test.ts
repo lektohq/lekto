@@ -64,7 +64,6 @@ beforeEach(() => {
 
 afterEach(() => {
 	session.clear();
-	vi.restoreAllMocks();
 });
 
 describe('WebhookForm', () => {

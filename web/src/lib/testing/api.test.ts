@@ -9,8 +9,7 @@ import {
 	notFound,
 	problem,
 	sentTo,
-	takeUnrouted,
-	takeWrong
+	takeSlips
 } from './api.ts';
 import { tagOf } from './master-data.ts';
 
@@ -22,8 +21,12 @@ describe('the fake API of the tests', () => {
 		expect(wrong.status).toBe(501);
 		expect((await api(new Request('http://lekto/api/v1/tag'))).status).toBe(501);
 		// Taken here; `tests/setup.ts` then finds none.
-		expect(takeUnrouted()).toEqual(['POST /api/v1/tags', 'GET /api/v1/tag']);
-		expect(takeUnrouted()).toEqual([]);
+		const test = expect.getState().currentTestName;
+		expect(takeSlips()).toEqual([
+			{ test, what: 'no route in the fake: POST /api/v1/tags' },
+			{ test, what: 'no route in the fake: GET /api/v1/tag' }
+		]);
+		expect(takeSlips()).toEqual([]);
 	});
 
 	it('routes the master data a page reads, each empty unless given', async () => {
@@ -61,7 +64,7 @@ describe('the fake API of the tests', () => {
 		expect(await status('GET', 'tags')).toBe(200);
 		expect(await status('DELETE', 'tags/t1')).toBe(204);
 		expect(await status('DELETE', 'tags/t2')).toBe(404);
-		expect(takeWrong()).toEqual([]);
+		expect(takeSlips()).toEqual([]);
 	});
 
 	it('tells what the API would not answer, but leaves a response made by hand alone', async () => {
@@ -77,10 +80,10 @@ describe('the fake API of the tests', () => {
 		await ask('POST', 'tags');
 		await ask('DELETE', 'tags/t1');
 		expect((await ask('GET', 'fields')).status).toBe(502);
-		expect(takeWrong()).toEqual([
-			'GET /api/v1/tags: the body is object, not array',
-			expect.stringMatching(/^POST \/api\/v1\/tags: status 200, not 201, /),
-			expect.stringMatching(/^DELETE \/api\/v1\/tags\/t1: status 503, not 204, /)
+		expect(takeSlips().map(({ what }) => what)).toEqual([
+			'the API does not answer so: GET /api/v1/tags: the body is object, not array',
+			expect.stringMatching(/: POST \/api\/v1\/tags: status 200, not 201, /),
+			expect.stringMatching(/: DELETE \/api\/v1\/tags\/t1: status 503, not 204, /)
 		]);
 	});
 

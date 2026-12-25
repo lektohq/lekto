@@ -95,7 +95,6 @@ beforeEach(() => signIn('admin'));
 
 afterEach(() => {
 	session.clear();
-	localStorage.clear();
 });
 
 describe('the jobs tab', () => {

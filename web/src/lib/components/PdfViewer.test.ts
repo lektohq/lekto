@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { BASE } from '#lib/base.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { pdfjsAssets } from '../../../vite-pdfjs.js';
@@ -61,7 +61,6 @@ function servedFiles(): string[] {
 beforeEach(() => {
 	pdfjs.getDocument.mockReset();
 });
-afterEach(() => void vi.restoreAllMocks());
 
 describe('PdfViewer', () => {
 	it('opens no document when the viewer closed while the file was on its way', async () => {

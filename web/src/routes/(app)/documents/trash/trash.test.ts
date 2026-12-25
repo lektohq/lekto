@@ -66,7 +66,6 @@ afterEach(() => {
 	session.clear();
 	desktop.override(null);
 	phone.override(null);
-	vi.restoreAllMocks();
 });
 
 describe('the trash', () => {

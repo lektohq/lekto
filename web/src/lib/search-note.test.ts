@@ -1,10 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PENDING_FOR, SearchNote, SLOW_AFTER } from './search-note.svelte.ts';
 
 const timeout = { code: 'search_embed_timeout', params: { seconds: 5 } } as const;
 
 beforeEach(() => vi.useFakeTimers());
-afterEach(() => vi.useRealTimers());
 
 describe('search note', () => {
 	it('keeps a search by words while the meaning is being made, until asked for it', () => {

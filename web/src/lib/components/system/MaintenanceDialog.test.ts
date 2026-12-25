@@ -38,7 +38,6 @@ beforeEach(() => signIn('admin'));
 afterEach(() => {
 	phone.override(null);
 	session.clear();
-	vi.restoreAllMocks();
 });
 
 describe('the maintenance dialog', () => {

@@ -1,10 +1,10 @@
-// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-setup.md`.
 import { configure } from '@testing-library/svelte';
-import { afterEach, beforeEach, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, vi } from 'vitest';
 import { factKinds } from '#lib/fact-kinds.svelte.ts';
 import { keepFocus } from '#lib/focus-keeper.ts';
 import { serverDay } from '#lib/server-day.svelte.ts';
-import { takeUnrouted, takeWrong } from '#lib/testing/api.ts';
+import { runningTest, takeSlips, type Slip } from '#lib/testing/api.ts';
 import { CATALOG } from '#lib/testing/fact-kinds.ts';
 
 // How long `waitFor` and `find*` wait for what a test expects, the same for every test.
@@ -19,6 +19,14 @@ serverDay.set('Europe/Berlin');
 // The focus is kept as the app's layout keeps it (`routes/+layout.svelte`), in each test anew.
 beforeEach(({ onTestFinished }) => {
 	onTestFinished(keepFocus());
+});
+
+// No test leaves the next one a clock of its own or something stored; its spies and globals are
+// given back by `vite.config.ts` (`restoreMocks`, `unstubGlobals`).
+beforeEach(() => {
+	vi.useRealTimers();
+	localStorage.clear();
+	sessionStorage.clear();
 });
 
 // Gives the pointer back after each test: a dialog or menu of bits-ui sets `pointer-events: none`
@@ -43,36 +51,39 @@ beforeEach(() => {
 	window.cancelAnimationFrame = cancelFrame;
 });
 
-// A fake API answers only what a test routes, and as the API does (`lib/testing/api.ts`): a
-// request it has no route for fails the test, and so does an answer the API would not give, both
-// checked once the test finished, after every `afterEach`.
-beforeEach(({ onTestFinished }) => {
-	takeUnrouted();
-	takeWrong();
-	onTestFinished(() => {
-		const missed = takeUnrouted();
-		const wrong = [...new Set(takeWrong())];
-		if (missed.length > 0)
-			throw new Error(`requests without a route in the fake: ${missed.join(', ')}`);
-		if (wrong.length > 0)
-			throw new Error(`the fake answers what the API does not:\n${wrong.join('\n')}`);
-	});
-});
-
-// A test fails when Svelte warns `binding_property_non_reactive`: a component bound to a plain
-// object, not to `$state` (a rule's model without `$state`).
-const unreactive: string[] = [];
+// What fails a test beside its expectations: a request its fake API has no route for or an answer
+// the API would not give (`lib/testing/api.ts`), and a warning of Svelte (a component bound to a
+// plain object, one that changes what is not its own). Checked once the test finished, after every
+// `afterEach`; what comes later fails the file at its end, by the name of the test it is from.
+const slips: Slip[] = [];
 const warn = console.warn;
 console.warn = (...args: unknown[]) => {
-	if (String(args[0]).includes('binding_property_non_reactive')) unreactive.push(String(args[0]));
+	const said = String(args[0]).replaceAll('%c', '');
+	if (said.startsWith('[svelte]')) slips.push({ test: runningTest(), what: said });
 	warn(...args);
 };
+const late: Slip[] = [];
+const taken = (): Slip[] => [...slips.splice(0), ...takeSlips()];
+const words = (found: Slip[]): string => [...new Set(found.map(({ what }) => what))].join('\n');
 beforeEach(({ onTestFinished }) => {
-	unreactive.length = 0;
+	late.push(...taken());
+	const test = runningTest();
 	onTestFinished(() => {
-		const found = unreactive.splice(0);
-		if (found.length > 0) throw new Error(`bound to a plain object: ${found[0]}`);
+		const { own = [], others = [] } = Object.groupBy(taken(), (slip) =>
+			slip.test === test ? 'own' : 'others'
+		);
+		late.push(...others);
+		if (own.length > 0) throw new Error(words(own));
 	});
+});
+afterAll(async () => {
+	await new Promise((resolve) => realTimeout(resolve, 0));
+	late.push(...taken());
+	const byTest = Object.entries(Object.groupBy(late.splice(0), ({ test }) => test ?? 'no test'));
+	if (byTest.length > 0)
+		throw new Error(
+			byTest.map(([test, found]) => `after the end of "${test}":\n${words(found!)}`).join('\n')
+		);
 });
 
 // jsdom lacks a few browser APIs the components use.

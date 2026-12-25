@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeApi, problem, sentTo, calls } from '#lib/testing/api.ts';
 import { listedOf, searchPageOf } from '#lib/testing/documents.ts';
 import { TYPING_PAUSE_MS } from './coalesce.ts';
@@ -20,7 +20,6 @@ function picker() {
 }
 
 beforeEach(() => vi.useFakeTimers());
-afterEach(() => vi.useRealTimers());
 
 describe('the documents a picker finds for what was typed', () => {
 	it('asks after a pause and shows the hits', async () => {

@@ -1,11 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { forgetRefs, refOf, refValue } from '#lib/fact-refs.svelte.ts';
 import { knowRef } from '#lib/testing/refs.ts';
 import { fakeApi, problem, held, noAnswer } from '#lib/testing/api.ts';
 import { settled } from '#lib/testing/time.ts';
 
 beforeEach(forgetRefs);
-afterEach(() => vi.useRealTimers());
 
 describe('the values behind references', () => {
 	it('asks again after no answer came', async () => {

@@ -78,7 +78,6 @@ afterEach(() => {
 	masterDataDialogs.close();
 	scope.set(false);
 	session.clear();
-	localStorage.clear();
 });
 
 /** What `node` says; between the facts of a line the dot, the comma for a screen reader aside. */

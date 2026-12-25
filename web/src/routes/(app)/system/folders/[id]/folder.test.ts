@@ -62,7 +62,6 @@ describe('the page of an intake folder', () => {
 	afterEach(() => {
 		events.stop();
 		session.clear();
-		localStorage.clear();
 	});
 
 	it('shows the files it read, where each went, and which rules take the waiting ones', async () => {

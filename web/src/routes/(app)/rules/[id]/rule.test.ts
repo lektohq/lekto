@@ -45,7 +45,6 @@ beforeEach(() => {
 afterEach(() => {
 	session.clear();
 	vi.clearAllMocks();
-	vi.restoreAllMocks();
 });
 
 /** Asks to delete the rule Strom and says yes. */

@@ -1,5 +1,5 @@
 import { flushSync } from 'svelte';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '#lib/api/problem.ts';
 import { refCache } from '#lib/ref-cache.svelte.ts';
 import { refusal } from '#lib/testing/api.ts';
@@ -26,7 +26,6 @@ beforeEach(() => {
 	// The waits without their spread: 5 s, then 10 s.
 	vi.spyOn(Math, 'random').mockReturnValue(0.5);
 });
-afterEach(() => vi.useRealTimers());
 
 describe('the cache behind references', () => {
 	it('asks once and keeps the answer', async () => {

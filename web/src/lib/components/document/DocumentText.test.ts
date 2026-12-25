@@ -20,7 +20,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-	vi.restoreAllMocks();
 	events.stop();
 });
 

@@ -1,14 +1,12 @@
 // The pages of a table: which items show, the page before and after, the numbers near by.
 import { render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import Pagination from './Pagination.svelte';
 import { openMenu } from '#lib/testing/layers.ts';
 import { settled } from '#lib/testing/time.ts';
-
-afterEach(() => localStorage.clear());
 
 const range = (from: number, to: number, total: number) =>
 	m.pagination_range({

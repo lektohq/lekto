@@ -57,7 +57,6 @@ beforeEach(() => {
 	signIn('admin');
 	testPage.url = new URL('http://lekto/ui/admin/master-data?tab=tags');
 	vi.mocked(goto).mockReset();
-	localStorage.clear();
 	fetchMock = fakeApi({
 		...masterData({
 			'document-types': [

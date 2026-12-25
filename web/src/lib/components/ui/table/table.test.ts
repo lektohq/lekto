@@ -1,6 +1,6 @@
 import { render } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import Table from './table.svelte';
 
 const rows = createRawSnippet(() => ({ render: () => '<tbody><tr><td>x</td></tr></tbody>' }));
@@ -10,8 +10,6 @@ function widths(scrollWidth: number, clientWidth: number) {
 	vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(scrollWidth);
 	vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(clientWidth);
 }
-
-afterEach(() => vi.restoreAllMocks());
 
 describe('a table wider than its room', () => {
 	it('scrolls in a region with a name that the keyboard reaches', () => {

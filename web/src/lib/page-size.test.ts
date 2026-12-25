@@ -1,8 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { DEFAULT_PAGE_SIZES, rememberedPageSize, rememberPageSize } from './page-size.ts';
 import { withoutStorage } from '#lib/testing/browser.ts';
-
-afterEach(() => localStorage.clear());
 
 describe('the page size of a table', () => {
 	it('is 25 for the jobs until one is chosen, then the one chosen', () => {

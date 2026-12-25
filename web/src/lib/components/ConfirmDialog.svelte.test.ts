@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'svelte-sonner';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { settled } from '#lib/testing/time.ts';
 import ConfirmDialog from './ConfirmDialog.svelte';
@@ -30,8 +30,6 @@ function ask(onconfirm: () => Promise<void>, title = 'Delete “A”?') {
 
 const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
 const question = () => screen.queryByRole('alertdialog');
-
-afterEach(() => vi.restoreAllMocks());
 
 describe('ConfirmDialog', () => {
 	it('closes once its action is done', async () => {

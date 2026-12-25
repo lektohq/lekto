@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { toast } from 'svelte-sonner';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { forgetRetries, RETRY_FIRST_MS } from '#lib/backoff.ts';
 import { m } from '#lib/paraglide/messages.js';
 import Logo from './Logo.svelte';
@@ -18,10 +18,6 @@ const gone = () =>
 		.mockImplementation(part);
 
 beforeEach(() => vi.useFakeTimers());
-afterEach(() => {
-	vi.useRealTimers();
-	vi.restoreAllMocks();
-});
 
 describe('a part loaded when it is wanted', () => {
 	it('is not loaded with the page, but as soon as something asks for it', async () => {

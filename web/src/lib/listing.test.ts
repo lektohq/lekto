@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import openapi from '../../openapi.json';
 import { NO_FILTERS } from './filters.ts';
 import {
@@ -18,8 +18,6 @@ import {
 	sortOf
 } from './listing.ts';
 import { withoutStorage } from '#lib/testing/browser.ts';
-
-afterEach(() => localStorage.clear());
 
 describe('the sort of the document view', () => {
 	it('defaults to relevance for a search and to the newest document date for a list', () => {

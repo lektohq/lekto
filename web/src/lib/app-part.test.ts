@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { loadPart } from '#lib/app-part.ts';
 import { PartGone } from '#lib/errors.ts';
 import { updated } from '#lib/testing/app-state.ts';
@@ -6,7 +6,6 @@ import { updated } from '#lib/testing/app-state.ts';
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
 describe('loadPart', () => {
-	afterEach(() => void vi.restoreAllMocks());
 	const lost = new TypeError('Failed to fetch dynamically imported module');
 
 	it('gives what arrives', async () => {

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ownerKey, SHARED_CACHE, SHARED_FOR_MS, sharedKey, SHARE_HEADERS } from '#lib/app-cache.ts';
 import { BASE } from '#lib/base.ts';
 import {
@@ -25,7 +25,6 @@ describe('the files shared with the app', () => {
 		device = fakeCaches();
 		fixedDate(new Date(NOW));
 	});
-	afterEach(() => vi.restoreAllMocks());
 
 	/** Share `names` as `id`, `ago` before now. */
 	async function share(id: string, names: string[], ago = 0) {

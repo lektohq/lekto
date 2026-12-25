@@ -75,7 +75,6 @@ describe('the page of a webhook', () => {
 	afterEach(() => {
 		events.generation = 0;
 		session.clear();
-		localStorage.clear();
 	});
 
 	it('switches the webhook in its head at once, and switching on clears its failures', async () => {

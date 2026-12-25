@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	changeConditions,
 	conditionsOfRef,
@@ -14,7 +14,6 @@ import { settled } from '#lib/testing/time.ts';
 const EMPTY = { all: [], not: false };
 
 beforeEach(forgetConditions);
-afterEach(() => vi.useRealTimers());
 
 describe('the conditions behind their references', () => {
 	it('asks the API about a reference it has not met, once, and keeps a refusal', async () => {

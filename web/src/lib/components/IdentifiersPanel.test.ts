@@ -155,7 +155,6 @@ beforeEach(() => {
 afterEach(() => {
 	phone.override(null);
 	session.clear();
-	vi.useRealTimers();
 });
 
 /** The rows of the table (wider than a phone), its head left out. */

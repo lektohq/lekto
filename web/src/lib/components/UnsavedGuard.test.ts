@@ -1,7 +1,7 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { tick } from 'svelte';
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { goto as navigateTo } from '$app/navigation';
 import { gotoWithState } from '#lib/held-state.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -34,8 +34,6 @@ describe('UnsavedGuard', () => {
 		goto.mockClear();
 		go = vi.spyOn(history, 'go').mockImplementation(() => {});
 	});
-
-	afterEach(() => vi.restoreAllMocks());
 
 	it('lets the person go while nothing changed', () => {
 		render(UnsavedGuard, { dirty: false });

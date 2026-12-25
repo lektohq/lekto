@@ -184,7 +184,6 @@ function serve(channel: Channel, routes: Routes = {}) {
 afterEach(() => {
 	session.clear();
 	vi.clearAllMocks();
-	vi.restoreAllMocks();
 });
 
 describe.each(CHANNELS)('the page of a $name rule', (channel) => {

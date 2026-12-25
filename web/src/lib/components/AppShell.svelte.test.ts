@@ -37,7 +37,6 @@ afterEach(async () => {
 	session.clear();
 	phone.override(null);
 	await tick();
-	vi.restoreAllMocks();
 	vi.mocked(goto).mockReset();
 });
 

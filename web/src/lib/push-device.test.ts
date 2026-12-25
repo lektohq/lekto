@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { setLocale } from '#lib/paraglide/runtime.js';
 import {
 	closeWaiting,
@@ -28,8 +28,6 @@ import { fakeCaches } from '#lib/testing/caches.ts';
 import { pushDeviceOf } from '#lib/testing/users.ts';
 
 describe('this device', () => {
-	afterEach(() => vi.restoreAllMocks());
-
 	it('turns the server key into bytes', () => {
 		expect([...keyBytes('BAEC_w')]).toEqual([4, 1, 2, 255]);
 	});
@@ -194,10 +192,6 @@ describe('the notification of what waits, once nothing waits', () => {
 });
 
 describe('giving this device up on signing out', () => {
-	afterEach(() => {
-		vi.useRealTimers();
-	});
-
 	it('removes the device at the server, ends the subscription, closes what is shown', async () => {
 		const { subscription, notifications, badgeCleared } = pushBrowser(ENDPOINT, { shown: 2 });
 		const api = fakeApi({

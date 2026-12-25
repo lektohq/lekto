@@ -129,9 +129,7 @@ beforeEach(() => {
 
 afterEach(() => {
 	events.stop();
-	localStorage.clear();
 	session.clear();
-	vi.useRealTimers();
 });
 
 describe('the archive page', () => {

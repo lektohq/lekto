@@ -49,7 +49,6 @@ afterEach(() => {
 	session.clear();
 	testPage.url = new URL('http://lekto/ui/inbox');
 	vi.clearAllMocks();
-	vi.restoreAllMocks();
 });
 
 describe('a new rule', () => {

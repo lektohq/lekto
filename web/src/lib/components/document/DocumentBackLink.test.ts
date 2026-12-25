@@ -12,7 +12,6 @@ vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
 afterEach(() => {
-	vi.restoreAllMocks();
 	session.clear();
 	goTo('/ui/inbox');
 });

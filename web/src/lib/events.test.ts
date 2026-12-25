@@ -8,7 +8,6 @@ events.useFactory((url) => new FakeEventSource(url) as unknown as EventSource);
 
 afterEach(() => {
 	events.stop();
-	vi.restoreAllMocks();
 });
 
 describe('event stream', () => {

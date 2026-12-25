@@ -157,8 +157,8 @@ describe('the tests', () => {
 				/vi\.mock\('\$app\/navigation', \(\) => \(\{\s*(?:(?:goto|beforeNavigate|afterNavigate): vi\.fn\(\),?\s*)+\}\)\)/,
 			'app-state.ts, app-navigation.ts (lib/testing)':
 				/import\('#lib\/testing\/page-state\.svelte\.ts'\)\)\.(?:testPage|fakeGoto)/,
-			'unstubGlobals (vite.config.ts)':
-				/(?:after|before)Each\((?:async )?\(\) => (?:\{[^}]*)?vi\.unstubAllGlobals\(\)/,
+			'what a test leaves behind (tests/setup.ts, vite.config.ts)':
+				/(?:after|before)Each\((?:async )?\(\) => (?:void )?(?:\{[^}]*)?(?:vi\.(?:unstubAllGlobals|restoreAllMocks|useRealTimers)|(?:local|session)Storage\.clear)\(\)/,
 			'the pointer (tests/setup.ts)': /pointerEventsCheck|body\.style\.pointerEvents = /,
 			'pdfjs.ts (lib/testing)': /\bgetViewport: \(\) => \(\{ width: 595,/,
 			// The master data, the log and the browser.

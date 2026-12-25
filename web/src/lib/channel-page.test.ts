@@ -281,11 +281,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-	vi.restoreAllMocks();
 	events.stop();
 	events.generation = 0;
 	session.clear();
-	localStorage.clear();
 });
 
 describe('the pages that build on ChannelPage', () => {

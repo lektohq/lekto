@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
 	shortIdOf,
 	keepsForm,
@@ -80,8 +80,6 @@ describe('the step of the processing tab', () => {
 });
 
 describe('the view of the document tab', () => {
-	afterEach(() => localStorage.clear());
-
 	it('comes from the URL, a link of before, else checks: nothing is remembered', () => {
 		const at = (query: string) => new URL(`http://lekto/ui/documents/1${query}`);
 		const reading = { left: 'text', right: 'facts' } as const;
@@ -229,10 +227,6 @@ describe('a short id', () => {
 });
 
 describe('laterReveals', () => {
-	afterEach(() => {
-		vi.useRealTimers();
-	});
-
 	it('reveals after each wait, and only the latest place', () => {
 		vi.useFakeTimers();
 		const reveals = laterReveals();

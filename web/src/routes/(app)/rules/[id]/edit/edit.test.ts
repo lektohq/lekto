@@ -31,7 +31,6 @@ beforeEach(() => goTo('/ui/rules/r1/edit', { id: 'r1' }));
 afterEach(() => {
 	session.clear();
 	vi.clearAllMocks();
-	vi.restoreAllMocks();
 });
 
 describe('the page that edits a rule', () => {

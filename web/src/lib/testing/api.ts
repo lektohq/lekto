@@ -3,7 +3,7 @@
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
  */
-import { vi } from 'vitest';
+import { expect, vi } from 'vitest';
 import { ApiError } from '#lib/api/problem.ts';
 import type { components } from '#lib/api/schema.ts';
 import { serverDay } from '#lib/server-day.svelte.ts';
@@ -231,32 +231,33 @@ export function ruleDates(time = '06:00'): Routes {
 	return { 'GET /api/v1/rules/dates': () => ({ time, time_zone: serverDay.zone }) };
 }
 
-/** The requests a fake answered without a route, since `tests/setup.ts` last asked. */
-const unrouted: string[] = [];
+/** What a fake was asked or answered that no test may: `test` is the one that made it. */
+export type Slip = { test: string | undefined; what: string };
+const slips: Slip[] = [];
 
-/** The requests a fake answered without a route since the last call; `tests/setup.ts` fails
- * the test that made one. */
-export function takeUnrouted(): string[] {
-	return unrouted.splice(0);
+/** The requests without a route and the answers the API would not give, since the last call;
+ * `tests/setup.ts` fails their tests. */
+export function takeSlips(): Slip[] {
+	return slips.splice(0);
 }
 
-/** The answers the API would not give, since `tests/setup.ts` last asked. */
-const wrong: string[] = [];
-
-/** What fakes answered since the last call that the API would not, each by its request;
- * `tests/setup.ts` fails the test that did. */
-export function takeWrong(): string[] {
-	return wrong.splice(0);
-}
+/** The test that runs now, by its full name. */
+export const runningTest = (): string | undefined => expect.getState().currentTestName;
 
 /** `answer` to `method` and `path` as the API sends it: with its status, held against its
- * description (`answers.ts`). A response made by hand (a file, the page of a proxy) stays. */
-function answered(method: string, path: string, answer: unknown): Response {
+ * description (`answers.ts`), what is wrong told to `slip`. A response made by hand (a file, the
+ * page of a proxy) stays. */
+function answered(
+	method: string,
+	path: string,
+	answer: unknown,
+	slip: (what: string) => void
+): Response {
 	const given = answer instanceof Response ? made.get(answer) : { body: answer };
 	if (!given) return answer as Response;
 	const { body, status: stated, headers }: Made = given;
 	const { status, faults } = answerAt(method, path, body, stated);
-	wrong.push(...faults.map((fault) => `${method} ${path}: ${fault}`));
+	for (const fault of faults) slip(`the API does not answer so: ${method} ${path}: ${fault}`);
 	return body === undefined ? new Response(null, { status }) : json(body, status, headers);
 }
 
@@ -275,11 +276,13 @@ async function byAdmin(): Promise<boolean> {
  * `vi.stubGlobal('fetch', …)`.
  */
 export function fakeApi(routes: Routes = {}, otherwise?: typeof noAnswer) {
+	const test = runningTest();
+	const slip = (what: string) => slips.push({ test: test ?? runningTest(), what });
 	return vi.fn(async (request: Request) => {
 		const url = new URL(request.url);
 		const route = routes[`${request.method} ${url.pathname}`] ?? otherwise;
 		if (!route) {
-			unrouted.push(`${request.method} ${url.pathname}`);
+			slip(`no route in the fake: ${request.method} ${url.pathname}`);
 			return problem(501, {
 				detail: `the fake has no route for ${request.method} ${url.pathname}`
 			});
@@ -289,7 +292,7 @@ export function fakeApi(routes: Routes = {}, otherwise?: typeof noAnswer) {
 		}
 		// A copy: the body of the request itself stays to be read by the test (`sentTo`).
 		const answer = await route(request.clone(), url);
-		return answered(request.method, url.pathname, answer);
+		return answered(request.method, url.pathname, answer, slip);
 	});
 }
 

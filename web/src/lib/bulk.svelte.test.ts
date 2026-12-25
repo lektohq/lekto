@@ -38,8 +38,6 @@ const locale = getLocale();
 
 afterEach(() => {
 	setLocale(locale, { reload: false });
-	vi.useRealTimers();
-	vi.restoreAllMocks();
 });
 
 describe('what an action on many documents did, in a line', () => {

@@ -98,7 +98,6 @@ const press = (name: string) => screen.getByRole('button', { name });
 afterEach(() => {
 	phone.override(null);
 	low.override(null);
-	vi.restoreAllMocks();
 });
 
 describe('the buttons of a dialog', () => {

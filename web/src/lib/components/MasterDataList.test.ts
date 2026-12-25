@@ -80,7 +80,6 @@ beforeEach(() => {
 afterEach(() => {
 	phone.override(null);
 	desktop.override(null);
-	localStorage.clear();
 	masterDataDialogs.close();
 	session.clear();
 });

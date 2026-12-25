@@ -7,7 +7,6 @@ const user = (role: 'admin' | 'user') => ({ id: 'u1', username: 'john', role }) 
 afterEach(() => {
 	scope.set(false);
 	session.clear();
-	localStorage.clear();
 });
 
 describe('the scope setting', () => {

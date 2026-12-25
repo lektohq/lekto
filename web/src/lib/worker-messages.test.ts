@@ -1,7 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ask, messageIn, tell } from './worker-messages.ts';
-
-afterEach(() => vi.useRealTimers());
 
 describe('the app and its service worker', () => {
 	it('hears the answer to what it asked', async () => {

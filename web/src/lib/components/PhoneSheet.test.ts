@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import PhoneSheet from './PhoneSheet.svelte';
 import { elapse, fakeTime } from '#lib/testing/time.ts';
 
@@ -32,7 +32,6 @@ function pull(target: Element, distance: number, ms = 400) {
 
 // Time as events see it is faked; timers run, so that the sheet can leave.
 beforeEach(() => vi.useFakeTimers({ toFake: ['Date', 'performance'] }));
-afterEach(() => vi.useRealTimers());
 
 describe('PhoneSheet', () => {
 	it('stands 85 % high whatever it shows', () => {

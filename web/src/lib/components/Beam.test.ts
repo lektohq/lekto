@@ -134,7 +134,6 @@ function serve(more: Routes = {}) {
 }
 
 afterEach(() => {
-	vi.restoreAllMocks();
 	processing = processingOf();
 	session.clear();
 	goTo('/ui/inbox');
