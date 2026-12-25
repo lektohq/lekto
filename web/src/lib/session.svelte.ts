@@ -10,11 +10,21 @@ import { unwrap } from '#lib/api/call.ts';
 import { apiError, ApiError } from '#lib/api/problem.ts';
 import { setSessionHooks } from '#lib/api/fetch.ts';
 import type { components } from '#lib/api/schema.ts';
+import { KeptChoice } from '#lib/kept-choice.svelte.ts';
 
 export type User = components['schemas']['UserOut'];
 export type Right = components['schemas']['TokenRight'];
 type SessionOut = components['schemas']['SessionOut'];
 type Me = components['schemas']['Me'];
+
+/** Whether the shortcuts of a single character key act, kept with the user on every device. */
+const keysOf = (on: boolean) =>
+	new KeptChoice(
+		on,
+		async (character_keys: boolean) =>
+			(await unwrap(api.PUT('/api/v1/auth/me/preferences', { body: { character_keys } })))
+				.character_keys
+	);
 
 class Session {
 	user = $state<User | null>(null);
@@ -29,12 +39,7 @@ class Session {
 	/** The currency of the instance (`LEKTO_LOCALE_CURRENCY`), which a new amount starts with; from
 	 * `GET /auth/me`, Lekto's default until it is known. */
 	currency = $state('EUR');
-	/** Whether the shortcuts of a single character key act (`lib/shortcuts.ts`); the user's
-	 * preference from `GET /auth/me`, on until it is known. */
-	characterKeys = $state(true);
-	/** The changes of `characterKeys` so far, and how many of them wait for their answer. */
-	#keysChanges = 0;
-	#keysWaiting = 0;
+	#keys = $state.raw(keysOf(true));
 	#csrf: string | null = null;
 	/** The user this tab knows, kept when the session ends: what it holds in memory is theirs. */
 	#known: string | null = null;
@@ -45,6 +50,17 @@ class Session {
 	 * values it looked up). */
 	get another(): boolean {
 		return this.#another;
+	}
+
+	/** Whether the shortcuts of a single character key act (`lib/shortcuts.ts`); the user's
+	 * preference from `GET /auth/me`, on until it is known. */
+	get characterKeys(): boolean {
+		return this.#keys.current;
+	}
+
+	/** Another user's, or nobody's: an answer to a change made before counts no more. */
+	set characterKeys(on: boolean) {
+		this.#keys = keysOf(on);
 	}
 
 	get isAdmin(): boolean {
@@ -80,6 +96,7 @@ class Session {
 	 * all.
 	 */
 	async ask(): Promise<Me | 'another' | null> {
+		const keys = this.#keys.reading();
 		const { data, error, response } = await api.GET('/api/v1/auth/me');
 		if (data) {
 			if (this.#known !== null && this.#known !== data.user.id) {
@@ -93,8 +110,7 @@ class Session {
 			this.version = data.lekto_version;
 			this.shortcutUrl = data.shortcut_url;
 			this.currency = data.currency;
-			// A change on its way has the last word.
-			if (this.#keysWaiting === 0) this.characterKeys = data.preferences.character_keys;
+			keys(data.preferences.character_keys);
 			return data;
 		}
 		if (response.status !== 401) throw await apiError(response, error);
@@ -120,24 +136,9 @@ class Session {
 	}
 
 	/** Turn the shortcuts of a single character key on or off for the user, on every device.
-	 * The switch follows at once; a failure puts it back and is thrown. Only the answer to the
-	 * last change counts: an earlier one that comes late changes nothing. */
-	async setCharacterKeys(on: boolean): Promise<void> {
-		const change = ++this.#keysChanges;
-		const before = this.characterKeys;
-		this.characterKeys = on;
-		this.#keysWaiting += 1;
-		try {
-			const saved = await unwrap(
-				api.PUT('/api/v1/auth/me/preferences', { body: { character_keys: on } })
-			);
-			if (change === this.#keysChanges) this.characterKeys = saved.character_keys;
-		} catch (failure) {
-			if (change === this.#keysChanges) this.characterKeys = before;
-			throw failure;
-		} finally {
-			this.#keysWaiting -= 1;
-		}
+	 * The switch follows at once (`KeptChoice`); a failure puts it back and is thrown. */
+	setCharacterKeys(on: boolean): Promise<void> {
+		return this.#keys.choose(on);
 	}
 
 	/** Sign out on the server, then forget the session; also when the server says it has gone.

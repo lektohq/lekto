@@ -1425,7 +1425,8 @@ above the footer, on the phone under the bar on top.
 
 - Forms save with "Speichern" or a verb that names the result ("Speichern und Probelauf",
   "Anlegen"). An action that takes effect at once (a switch outside a form, a chip) needs no
-  save.
+  save. A switch that saves alone follows the press, and goes back to what the server has where
+  it was refused (`lib/kept-choice.svelte.ts`).
 - **A dialog closes once the server has confirmed**, after saving as after deleting; the list
   behind it loads again meanwhile. What was deleted is out of the list at once (`without`).
   Something new or changed comes with the loaded list; a changed row stands there at once where

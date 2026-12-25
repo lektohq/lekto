@@ -19,6 +19,7 @@
 	import { without } from '#lib/entries.ts';
 	import { describeError, reportError } from '#lib/errors.ts';
 	import { formatMoment } from '#lib/i18n.ts';
+	import { KeptChoice } from '#lib/kept-choice.svelte.ts';
 	import { latest } from '#lib/latest.ts';
 	import { appleDevice } from '#lib/install.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -47,14 +48,11 @@
 	let publicKey = $state<string | null>(null);
 	let devices = $state<Device[] | null>(null);
 	let devicesTitle = $state<HTMLElement | null>(null);
-	// What the switches show: what the last one asks for until the server has answered (`wanted`),
-	// else what the server has as far as it has answered (`confirmed`).
-	let confirmed = $state<Choice>({ kinds: [], titles: true });
-	let wanted = $state<Choice | null>(null);
-	const { kinds, titles } = $derived(wanted ?? confirmed);
-	// How many times one was flipped, and which of them `confirmed` answers.
-	let flips = 0;
-	let answered = 0;
+	// A switch takes effect at once (web/DESIGN.md, "Saving and leaving").
+	const choice = new KeptChoice<Choice>({ kinds: [], titles: true }, (body) =>
+		unwrap(api.PUT('/api/v1/push/preferences', { body }))
+	);
+	const { kinds, titles } = $derived(choice.current);
 	let endpoint = $state<string | null>(null);
 	let problem = $state<string | null>(null);
 	let busy = $state(false);
@@ -91,7 +89,7 @@
 	const begin = latest();
 	async function load() {
 		const current = begin();
-		const [before, saving] = [flips, wanted !== null];
+		const read = choice.reading();
 		problem = null;
 		try {
 			const [settings, list, preferences] = await Promise.all([
@@ -104,8 +102,7 @@
 			publicKey = settings.public_key;
 			devices = list;
 			offered = preferences.offered;
-			// Perhaps read before a switch was saved, flipped earlier or meanwhile: its answer is newer.
-			if (!saving && before === flips) confirmed = preferences;
+			read(preferences);
 			endpoint =
 				support === 'ready' ? ((await currentSubscription(publicKey))?.endpoint ?? null) : null;
 		} catch (failure) {
@@ -175,27 +172,11 @@
 		}
 	}
 
-	// A switch takes effect at once (web/DESIGN.md, "Saving and leaving"). Of the answers to
-	// several, that to the newest counts, however late an earlier one comes; one that fails counts
-	// for nothing, and the switches stand as the server has them.
-	async function save(choice: Choice) {
-		const flip = ++flips;
-		wanted = choice;
-		try {
-			const saved = await unwrap(api.PUT('/api/v1/push/preferences', { body: choice }));
-			if (flip > answered) {
-				answered = flip;
-				confirmed = saved;
-			}
-		} catch (failure) {
-			reportError(failure);
-		}
-		if (flip === flips) wanted = null;
-	}
+	const save = (next: Choice) => void choice.choose(next).catch(reportError);
 
 	function toggle(kind: Kind, on: boolean) {
 		const others = kinds.filter((item) => item !== kind);
-		void save({ kinds: on ? [...others, kind] : others, titles });
+		save({ kinds: on ? [...others, kind] : others, titles });
 	}
 </script>
 
@@ -280,7 +261,7 @@
 				class="min-h-11"
 				label={m.notifications_titles()}
 				line={m.notifications_titles_hint()}
-				bind:checked={() => titles, (on) => void save({ kinds, titles: on })}
+				bind:checked={() => titles, (on) => save({ kinds, titles: on })}
 			/>
 		</Card.Content>
 	</Card.Root>

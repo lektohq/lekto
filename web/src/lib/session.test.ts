@@ -337,6 +337,30 @@ describe('the shortcuts of a single key', () => {
 		expect(session.characterKeys).toBe(true);
 	});
 
+	it('switch back to what the server has when two changes fail one after the other', async () => {
+		const late = held();
+		server[PREFERENCES] = late.route;
+		const changes = [session.setCharacterKeys(false), session.setCharacterKeys(true)];
+		await vi.waitFor(() => expect(late.asked).toBe(2));
+		for (const at of [0, 1]) {
+			late.answer(problem(503), at);
+			await expect(changes[at]).rejects.toThrow();
+		}
+		expect(session.characterKeys).toBe(true);
+	});
+
+	it('of the next user stay when the answer to a change of the one before comes late', async () => {
+		const late = held();
+		server[PREFERENCES] = late.route;
+		const off = session.setCharacterKeys(false);
+		await vi.waitFor(() => expect(late.asked).toBe(1));
+		session.clear();
+		expect(session.characterKeys).toBe(true);
+		late.answer({ character_keys: false });
+		await off;
+		expect(session.characterKeys).toBe(true);
+	});
+
 	it('keep the last choice when the answer to an earlier one comes late', async () => {
 		const late = held();
 		server[PREFERENCES] = late.route;
@@ -360,6 +384,18 @@ describe('the shortcuts of a single key', () => {
 		expect(session.characterKeys).toBe(false);
 		late.answer({ character_keys: false });
 		await off;
+		expect(session.characterKeys).toBe(false);
+	});
+
+	it('keep a change the session was asked for before and answers only after', async () => {
+		const late = held();
+		server[ME] = late.route;
+		const reading = session.load();
+		await vi.waitFor(() => expect(late.asked).toBe(1));
+		server[PREFERENCES] = () => ({ character_keys: false });
+		await session.setCharacterKeys(false);
+		late.answer(meOf({ preferences: { character_keys: true } }));
+		await reading;
 		expect(session.characterKeys).toBe(false);
 	});
 });
