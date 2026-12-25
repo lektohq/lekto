@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { bulkDocuments } from '#lib/bulk.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -57,5 +57,17 @@ describe('what the bar of a dry run tells a screen reader', () => {
 		expect(said().textContent).toBe(
 			m.rule_preview_stopped({ checked: '20', total: '33', count: '7' })
 		);
+	});
+});
+
+describe('the actions of the bar of a dry run', () => {
+	it.each([
+		['applies the rule as it is', () => m.rule_apply_action(), false],
+		['switches the rule on and applies it', () => m.rule_switch_on_apply(), true]
+	])('%s', async (_what, name, switchOn) => {
+		const onapply = vi.fn();
+		render(RuleApplyBar, props({ offerSwitchOn: true, onapply }));
+		await fireEvent.click(screen.getByRole('button', { name: name() }));
+		expect(onapply).toHaveBeenCalledExactlyOnceWith(switchOn);
 	});
 });
