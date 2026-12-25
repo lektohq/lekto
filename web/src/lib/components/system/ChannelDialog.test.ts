@@ -9,6 +9,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import {
 	fakeApi,
+	inTurn,
 	json,
 	noContent,
 	problem,
@@ -245,6 +246,43 @@ describe.each(CHANNELS)('the dialog of a $name', (channel) => {
 		await user.click(button);
 		await vi.waitFor(() => expect(said).toHaveBeenCalledWith(channel.queuedText()));
 		await vi.waitFor(() => expect(button.disabled).toBe(false));
+	});
+
+	it('says why the next run could not be asked for, and can be asked again', async () => {
+		const user = userEvent.setup();
+		const refused = vi.spyOn(toast, 'error').mockImplementation(() => '');
+		const said = vi.spyOn(toast, 'success').mockImplementation(() => '');
+		serve(channel, {
+			[`POST ${channel.api}/${channel.id}/${channel.run}`]: inTurn(
+				() => problem(503, { detail: 'boom' }),
+				() => noContent()
+			)
+		});
+		channel.show(noHandlers());
+		const button = await screen.findByRole('button', { name: channel.runButton() });
+		await user.click(button);
+		await vi.waitFor(() => expect(refused).toHaveBeenCalledExactlyOnceWith('boom'));
+		expect(said).not.toHaveBeenCalled();
+		await user.click(button);
+		await vi.waitFor(() => expect(said).toHaveBeenCalledExactlyOnceWith(channel.queuedText()));
+	});
+
+	it('says why its test failed, and shows what the next one finds instead', async () => {
+		const user = userEvent.setup();
+		serve(channel, {
+			[`POST ${channel.testPath}`]: inTurn(
+				() => problem(503, { detail: 'boom' }),
+				() => channel.found
+			)
+		});
+		channel.show(noHandlers());
+		await screen.findByLabelText(channel.askingField());
+		await user.click(testButton());
+		expect(await screen.findByText('boom')).toBeTruthy();
+		expect(screen.queryByText(channel.foundText())).toBeNull();
+		await user.click(testButton());
+		expect(await screen.findByText(channel.foundText())).toBeTruthy();
+		expect(screen.queryByText('boom')).toBeNull();
 	});
 
 	it('closes when deleted from its footer', async () => {

@@ -1,7 +1,8 @@
 // The list of the intake channels of one kind: a switch beside the lists on their way, and
 // several at once.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ChannelList } from '#lib/channel-list.svelte.ts';
+import { m } from '#lib/paraglide/messages.js';
 import { held } from '#lib/testing/api.ts';
 import { settled } from '#lib/testing/time.ts';
 
@@ -36,6 +37,21 @@ describe('the list of the intake channels', () => {
 		reads.answer([on('c1')]);
 		await settled();
 		expect(list.channels).toEqual([on('c1')]);
+	});
+
+	it('says why it could not be read, over what it held, until it is read again', async () => {
+		const read = vi
+			.fn<() => Promise<Channel[]>>()
+			.mockResolvedValueOnce([on('c1')])
+			.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+			.mockResolvedValueOnce([off('c1')]);
+		const list = new ChannelList(read);
+		await list.load();
+		expect([list.channels, list.problem]).toEqual([[on('c1')], null]);
+		await list.load();
+		expect([list.channels, list.problem]).toEqual([[on('c1')], m.error_network()]);
+		await list.load();
+		expect([list.channels, list.problem]).toEqual([[off('c1')], null]);
 	});
 
 	it('holds each switch until its own answer', async () => {
