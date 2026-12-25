@@ -11,7 +11,7 @@ import { forgetPipeline } from '#lib/pipeline.ts';
 import { session } from '#lib/session.svelte.ts';
 import { fakeBack, goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import IdentifiersPanel from './IdentifiersPanel.svelte';
-import { type Routes, fakeApi, holdReads, problem, held } from '#lib/testing/api.ts';
+import { type Routes, calls, fakeApi, holdReads, problem, held } from '#lib/testing/api.ts';
 import { contactOf } from '#lib/testing/master-data.ts';
 import { pipelineOf } from '#lib/testing/pipeline.ts';
 import { reasonOf } from '#lib/testing/reasons.ts';
@@ -626,5 +626,71 @@ describe('IdentifiersPanel', () => {
 				name: m.open_confirm_profile({ person: 'John Doe' })
 			})
 		).toBeNull();
+	});
+
+	/** Both open identifiers chosen. */
+	async function chooseBoth() {
+		const user = userEvent.setup();
+		render(IdentifiersPanel);
+		await rows();
+		await user.click(screen.getByRole('checkbox', { name: m.open_select_all() }));
+		expect(chosenBar('2')).toBeTruthy();
+		return user;
+	}
+
+	/** How often the list was read. */
+	const reads = () =>
+		calls(fetchMock).filter((call) => call.startsWith('GET /api/v1/identifiers/open?')).length;
+
+	it('rejects from the dialog, keeps the other one chosen and reads the list anew', async () => {
+		const user = await chooseBoth();
+		await user.click(screen.getByRole('button', { name: m.open_open({ value: '12345678' }) }));
+		const dialog = await screen.findByRole('dialog');
+		const before = reads();
+		await user.click(within(dialog).getByRole('button', { name: m.open_reject() }));
+		await vi.waitFor(() =>
+			expect(decisions).toEqual([
+				{ kind: 'customer_number', value: '12345678', action: 'reject', contact_id: null }
+			])
+		);
+		await vi.waitFor(() => expect(chosenBar('1')).toBeTruthy());
+		await vi.waitFor(() => expect(reads()).toBeGreaterThan(before));
+	});
+
+	it('reads the list anew after deciding on the chosen ones', async () => {
+		const user = await chooseBoth();
+		const before = reads();
+		await user.click(screen.getByRole('button', { name: m.open_reject() }));
+		await vi.waitFor(() => expect(reads()).toBeGreaterThan(before));
+	});
+
+	it('lets go of every chosen one of the page with the same box', async () => {
+		const user = await chooseBoth();
+		await user.click(screen.getByRole('checkbox', { name: m.open_select_all() }));
+		expect(screen.queryByRole('region', { name: /ausgewählt|selected/ })).toBeNull();
+	});
+
+	it('lets go of the chosen ones once every recommended one is confirmed', async () => {
+		const user = await chooseBoth();
+		await user.click(
+			screen.getByRole('button', { name: m.open_confirm_recommended({ count: '1' }) })
+		);
+		const ask = await screen.findByRole('alertdialog');
+		await user.click(
+			within(ask).getByRole('button', { name: m.open_confirm_recommended_do({ count: '1' }) })
+		);
+		await vi.waitFor(() =>
+			expect(screen.queryByRole('region', { name: /ausgewählt|selected/ })).toBeNull()
+		);
+	});
+
+	it('asks for one kind alone once it is chosen', async () => {
+		const user = userEvent.setup();
+		render(IdentifiersPanel);
+		await rows();
+		await choose(user, screen.getByLabelText(m.open_kind()), 'iban');
+		await vi.waitFor(() =>
+			expect(calls(fetchMock).at(-1)).toContain('/api/v1/identifiers/open?kind=iban&')
+		);
 	});
 });

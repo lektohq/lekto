@@ -279,6 +279,57 @@ describe('IdentifiersEditor, a user’s identifiers at contacts', () => {
 		expect(props.rows[4].contact_id).toBe('utility');
 		expect(selectedValue(screen.getByLabelText(m.number_contact()))).toBe('utility');
 	});
+
+	it('shows a new one while a search and a source would hide it', async () => {
+		const user = userEvent.setup();
+		editor(numbers(), { contacts, kinds: ['customer_number', 'contract_number', 'meter_number'] });
+		const search = screen.getByLabelText(m.identifier_search()) as HTMLInputElement;
+		const sources = screen.getByRole('group', { name: m.numbers_source() });
+		const source = (name: string) =>
+			within(sources).getByRole('button', { name: new RegExp(`^${name}`) });
+		await user.type(search, 'P3');
+		await user.click(source(m.numbers_learned()));
+		await user.click(screen.getByRole('button', { name: m.identifier_add_short() }));
+		expect(search.value).toBe('');
+		expect(source(m.numbers_all()).getAttribute('aria-pressed')).toBe('true');
+		expect(document.activeElement).toBe(screen.getByLabelText(m.identifier_value()));
+	});
+
+	it('opens a group closed during a search again for other words', async () => {
+		const user = userEvent.setup();
+		editor(numbers(), { contacts, kinds: ['customer_number', 'contract_number', 'meter_number'] });
+		const search = screen.getByLabelText(m.identifier_search());
+		await user.type(search, 'P');
+		await user.click(group('Muster Versicherung'));
+		expect(group('Muster Versicherung').getAttribute('aria-expanded')).toBe('false');
+		await user.type(search, '3');
+		expect(group('Muster Versicherung').getAttribute('aria-expanded')).toBe('true');
+	});
+
+	it('leaves a number that was declined learned again with "Undo"', async () => {
+		const user = userEvent.setup();
+		const props = editor(numbers(), { contacts, kinds: ['customer_number', 'contract_number'] });
+		await user.click(group('Muster Versicherung'));
+		await user.click(line(new RegExp(`^${kindLabel('customer_number')}\\s*K4`)));
+		await user.click(screen.getByRole('button', { name: m.number_undo() }));
+		expect(props.rows[3].source).toBe('learned');
+	});
+
+	it('offers a number only the topics its contact enables', async () => {
+		const user = userEvent.setup();
+		const home = tagOf({ id: 'p2', name: 'Haus', scope: 'topic' });
+		editor([row('customer_number', 'K1', 'manual', null, null, 'c1')], {
+			topics: [WORK, home],
+			contacts: [{ id: 'c1', name: 'Muster Versicherung', topic_ids: ['p2'] }],
+			kinds: ['customer_number']
+		});
+		await user.click(group('Muster Versicherung'));
+		await user.click(line(new RegExp(`^${kindLabel('customer_number')}\\s*K1`)));
+		await user.click(screen.getByRole('button', { name: m.picker_add_topic_label() }));
+		const popover = await screen.findByRole('dialog', { hidden: true });
+		expect(within(popover).getByLabelText('Haus')).toBeTruthy();
+		expect(within(popover).queryByLabelText('Arbeit')).toBeNull();
+	});
 });
 
 describe('IdentifiersEditor, where a learned one stands', () => {
