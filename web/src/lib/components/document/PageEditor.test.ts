@@ -297,6 +297,30 @@ describe('PageEditor', () => {
 		]);
 	});
 
+	it('puts the pages of a file on no stack but the one it was added to', async () => {
+		const success = vi.spyOn(toast, 'success').mockImplementation(() => '');
+		const user = userEvent.setup();
+		const slow = held();
+		fetchMock = fakeApi({
+			'POST /api/v1/documents/doc-1/edit/pages': slow.route,
+			'GET /api/v1/documents/doc-1/files': () => filesOf()
+		});
+		vi.stubGlobal('fetch', fetchMock);
+		const props = { document: DOCUMENT, onedited: vi.fn() };
+		const shown = render(PageEditor, { open: true, ...props });
+		const picker = () => document.body.querySelector<HTMLInputElement>('input[type=file]')!;
+		await user.upload(picker(), new File(['%PDF-1.7'], 'late.pdf', { type: 'application/pdf' }));
+		await shown.rerender({ open: false, ...props });
+		await shown.rerender({ open: true, ...props });
+		// The new stack can take a file at once.
+		const add = screen.getByRole('button', { name: m.page_edit_add() });
+		expect(add).toHaveProperty('disabled', false);
+		slow.answer({ pages: ['data:image/webp;base64,AA=='] });
+		await settled(fetchMock);
+		expect(screen.getAllByRole('checkbox')).toHaveLength(3);
+		expect(success).not.toHaveBeenCalled();
+	});
+
 	it('asks before Escape loses the work on the pages, while there is something to undo', async () => {
 		const user = userEvent.setup();
 		open();

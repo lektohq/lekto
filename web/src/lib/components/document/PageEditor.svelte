@@ -40,6 +40,7 @@
 	import { describeError, reportError } from '#lib/errors.ts';
 	import { GRID_KEYS, nextTile } from '#lib/grid-keys.ts';
 	import { quoted, formatNumber } from '#lib/i18n.ts';
+	import { latest } from '#lib/latest.ts';
 	import type { Candidate, Mergeable } from '#lib/merge.ts';
 	import {
 		History,
@@ -123,6 +124,10 @@
 	let applying = $state(false);
 	// Who left while the edit was on its way hears of it from a toast only.
 	const here = stillHere(() => document.id);
+	/** Counts the stacks: what was asked for one laid aside since is dropped. */
+	const lay = latest();
+	let current = lay();
+
 	/** The pages the document had as the stack was laid. */
 	let count = $state(0);
 	const parts = $derived(partsOf(stack));
@@ -160,6 +165,8 @@
 	});
 
 	function reset() {
+		current = lay();
+		adding = false;
 		count = document.page_count ?? 0;
 		let start = startStack(count, (page) => pageImageHref(document.id, page));
 		mergeWith.forEach((other, index) => {
@@ -183,10 +190,11 @@
 	/** A document's pages come on the stack: its file now, and its versions. */
 	function join({ id, sha256 }: Mergeable) {
 		originals[id] = sha256;
+		const still = current;
 		void api
 			.GET('/api/v1/documents/{id}/files', { params: { path: { id } } })
 			.then(({ data }) => {
-				if (!data) return;
+				if (!data || !still()) return;
 				const last = Math.max(1, ...data.versions.map((version) => version.number));
 				versions = { ...versions, [id]: { count: data.versions.length, last } };
 			})
@@ -319,12 +327,18 @@
 
 	// Closed in the middle of a press: the window's listeners and the timer go with the editor.
 	onDestroy(drag.release);
-	// Closed: the parts it showed in the Beam, an added file's images among them, go too.
+	// Closed: the parts it showed in the Beam, an added file's images among them, go too, and the
+	// pages of a file still being read come on no stack.
 	onChange(
 		() => open,
-		(now) => now || forgetParts()
+		(now) => now || layAside()
 	);
-	onDestroy(forgetParts);
+	onDestroy(layAside);
+
+	function layAside() {
+		forgetParts();
+		lay();
+	}
 
 	// A finger that rested moves the page instead of scrolling the dialog.
 	$effect(() => {
@@ -340,6 +354,7 @@
 	// --- adding the pages of a file -------------------------------------------------------------
 
 	async function add(file: File) {
+		const still = current;
 		adding = true;
 		try {
 			const form = new FormData();
@@ -351,12 +366,13 @@
 				bodySerializer: () => form
 			});
 			if (!data) throw await apiError(response, error);
+			if (!still()) return;
 			put({ file }, data.pages);
 			toast.success(m.page_edit_added({ count: formatNumber(data.pages.length), file: file.name }));
 		} catch (problem) {
-			toast.error(describeError(problem));
+			if (still()) toast.error(describeError(problem));
 		} finally {
-			adding = false;
+			if (still()) adding = false;
 		}
 	}
 
