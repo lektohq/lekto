@@ -1,8 +1,15 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { calls, fakeApi, json, noContent, ruleDates, sentTo } from '#lib/testing/api.ts';
-import { documentOf, filesOf, OWNER, processingOf, trashOf } from '#lib/testing/documents.ts';
+import { calls, fakeApi, json, noContent, problem, ruleDates, sentTo } from '#lib/testing/api.ts';
+import {
+	documentOf,
+	filesOf,
+	listedOf,
+	OWNER,
+	processingOf,
+	trashOf
+} from '#lib/testing/documents.ts';
 import { left, openMenu, takeFromMenu } from '#lib/testing/layers.ts';
 import { graphOf, nodeState } from '#lib/testing/pipeline.ts';
 import { signIn } from '#lib/testing/session.ts';
@@ -14,6 +21,7 @@ import { session } from '#lib/session.svelte.ts';
 import type { Lookup } from '#lib/masterdata.svelte.ts';
 import { choose, optionsOf } from '#lib/testing/select.ts';
 import type { Reading } from '#lib/vision.ts';
+import { toast } from 'svelte-sonner';
 import { goto } from '$app/navigation';
 import UnsavedGuard from '#lib/components/UnsavedGuard.svelte';
 import DocumentHeader from './DocumentHeader.svelte';
@@ -460,6 +468,61 @@ describe('the keys of the document (`lib/shortcuts.ts`)', () => {
 		expect(edits).toBe(1);
 	});
 
+	it('stays with the document, and says why, when the trash does not take it', async () => {
+		fetchMock = fakeApi({
+			'DELETE /api/v1/documents/doc-1': () => problem(409, { detail: 'is being processed' })
+		});
+		vi.stubGlobal('fetch', fetchMock);
+		const failure = vi.spyOn(toast, 'error');
+		const onleave = vi.fn();
+		render(DocumentHeader, props({ onleave }));
+		await userEvent.setup().keyboard('#');
+		await waitFor(() => expect(failure).toHaveBeenCalledExactlyOnceWith('is being processed'));
+		await settled(fetchMock);
+		expect(onleave).not.toHaveBeenCalled();
+		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('goes to the document this one was merged into', async () => {
+		const target = { id: 'doc-2', title: 'Vertrag', original_filename: 'vertrag.pdf' };
+		fetchMock = fakeApi({
+			'GET /api/v1/documents/doc-1/files': () => filesOf(),
+			'GET /api/v1/documents/doc-2/files': () => filesOf(),
+			'GET /api/v1/documents': () => ({ items: [listedOf(target)], next_cursor: null }),
+			'POST /api/v1/documents/doc-1/edit': () => ({
+				documents: [],
+				deleted: true,
+				merged: ['doc-1']
+			})
+		});
+		vi.stubGlobal('fetch', fetchMock);
+		const onmerged = vi.fn();
+		const onchanged = vi.fn();
+		render(DocumentHeader, props({ onmerged, onchanged }));
+		const user = userEvent.setup();
+		await user.keyboard('p');
+		await takeFromMenu(
+			await screen.findByRole('button', { name: m.page_edit_add() }),
+			m.page_edit_add_document()
+		);
+		await user.click(await screen.findByRole('radio', { name: /Vertrag/ }));
+		await user.click(screen.getByRole('button', { name: m.pick_document_add() }));
+		await left('dialog', m.pick_document_title());
+		await user.click(screen.getByRole('button', { name: m.page_edit_next() }));
+		await choose(user, screen.getByRole('combobox', { name: m.merge_target() }), 'doc-2');
+		await user.click(screen.getByRole('button', { name: m.page_edit_apply() }));
+		const summary = await screen.findByRole('dialog', { name: m.dryrun_title() });
+		await user.click(within(summary).getByRole('button', { name: m.page_edit_apply() }));
+		await waitFor(() => expect(onmerged).toHaveBeenCalledExactlyOnceWith('doc-2'));
+		expect(onchanged).not.toHaveBeenCalled();
+	});
+
+	it('opens no pages of a mail, which has none to edit', async () => {
+		render(DocumentHeader, props({ document: { ...document(), media_type: 'message/rfc822' } }));
+		await userEvent.setup().keyboard('p');
+		expect(screen.queryByRole('dialog')).toBeNull();
+	});
+
 	it('let a reader download, nothing else', async () => {
 		render(DocumentHeader, props({ document: { ...document(), access: 'read' } as Document }));
 		const user = userEvent.setup();
@@ -504,6 +567,30 @@ describe('resubmission and hidden', () => {
 		await takeFromMenu(more(), m.document_hide());
 		await waitFor(() => expect(onchanged).toHaveBeenCalled());
 		expect(sent()).toEqual(['PUT /api/v1/documents/doc-1/hidden']);
+	});
+
+	it('says why a document could not be hidden or shown again, and claims no change', async () => {
+		const refused = () => problem(409, { detail: 'is being processed' });
+		fetchMock = fakeApi({
+			'PUT /api/v1/documents/doc-1/hidden': refused,
+			'DELETE /api/v1/documents/doc-1/hidden': refused
+		});
+		vi.stubGlobal('fetch', fetchMock);
+		const failure = vi.spyOn(toast, 'error');
+		const onchanged = vi.fn();
+		for (const [since, name] of [
+			[null, m.document_hide()],
+			[hidden, m.document_unhide()]
+		] as const) {
+			failure.mockClear();
+			const shown = { ...document('ok'), hidden: since };
+			const { unmount } = render(DocumentHeader, props({ document: shown, onchanged }));
+			await takeFromMenu(more(), name);
+			await waitFor(() => expect(failure).toHaveBeenCalledExactlyOnceWith('is being processed'));
+			await settled(fetchMock);
+			unmount();
+		}
+		expect(onchanged).not.toHaveBeenCalled();
 	});
 
 	it('says of a hidden document since when, and its editors show it again from the menu or the banner', async () => {

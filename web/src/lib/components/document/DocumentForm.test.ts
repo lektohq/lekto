@@ -34,7 +34,7 @@ import { leave } from '#lib/testing/leaving.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { streamEvents } from '#lib/testing/events.ts';
 import { payableBy, PAYABLE_PREVIEW, PAYABLE_BY } from '#lib/testing/templates.ts';
-import { settled } from '#lib/testing/time.ts';
+import { elapse, fakeTime, settled } from '#lib/testing/time.ts';
 import { events } from '#lib/events.svelte.ts';
 import type { components } from '#lib/api/schema.ts';
 import type { Mark } from '#lib/document-view.ts';
@@ -45,6 +45,7 @@ import { formatDate, formatMoment, quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { serverDay } from '#lib/server-day.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
+import { phone } from '#lib/phone.svelte.ts';
 import { pathLabel } from '#lib/tags.ts';
 import { choose, selectedValue } from '#lib/testing/select.ts';
 import { toast } from 'svelte-sonner';
@@ -599,14 +600,39 @@ describe('DocumentForm', () => {
 				note: 'Gibt es schon als „Netz Muster GmbH“.'
 			});
 			proposalsOfDocument = [rejected];
-			render(DocumentForm, props({ review: unknown }));
-			const card = screen.getByRole('group', { name: m.field_contact() });
-			expect(await within(card).findByText(m.proposal_state_rejected())).toBeTruthy();
-			expect(within(card).getByText('Gibt es schon als „Netz Muster GmbH“.')).toBeTruthy();
+			const { unmount } = render(DocumentForm, props({ review: unknown }));
+			const card = () => within(screen.getByRole('group', { name: m.field_contact() }));
+			expect(await card().findByText(m.proposal_state_rejected())).toBeTruthy();
+			expect(card().getByText('Gibt es schon als „Netz Muster GmbH“.')).toBeTruthy();
 			// Rejected, it is not offered again here.
 			expect(
-				within(card).queryByRole('button', { name: m.propose_named({ name: 'Muster Netz' }) })
+				card().queryByRole('button', { name: m.propose_named({ name: 'Muster Netz' }) })
 			).toBeNull();
+			unmount();
+
+			const made = proposalOf({
+				...rejected,
+				status: 'done',
+				note: '',
+				made_id: WATERWORKS,
+				documents: [
+					{
+						document_id: 'doc-1',
+						title: 'Stromrechnung',
+						proposed_by: OWNER,
+						proposed_at: '2026-12-18T09:00:00Z'
+					}
+				]
+			});
+			proposalsOfDocument = [made];
+			const since = lookupOf({
+				...lookup,
+				contacts: [...lookup.contacts, named(WATERWORKS, 'Muster Netz')],
+				users: [{ id: 'u-admin', username: 'admin' }]
+			});
+			render(DocumentForm, props({ review: unknown, lookup: since }));
+			const said = await card().findByText(m.proposal_made_mine({ name: 'admin' }));
+			expect(said.closest('li')?.textContent).toContain('Muster Netz');
 		});
 
 		const cards = () => ({
@@ -799,6 +825,25 @@ describe('DocumentForm', () => {
 		const card = screen.getByRole('group', { name: m.field_contact() });
 		await userEvent.click(within(card).getByRole('button', { name: m.source_jump({ page: 1 }) }));
 		expect(onreveal).toHaveBeenCalledWith(place);
+	});
+
+	it.each([
+		['for a moment', false],
+		['until the next jump on a phone, where the pages take the place of the form', true]
+	])('keeps the place jumped to marked %s', async (_name, narrow) => {
+		phone.override(narrow);
+		onTestFinished(() => phone.override(null));
+		const onmarks = vi.fn<(marks: Mark[]) => void>();
+		render(DocumentForm, props({ onmarks }));
+		const dated = screen.getByRole('group', { name: m.field_date() });
+		const jump = within(dated).getByRole('button', { name: m.source_jump({ page: 1 }) });
+		const pinned = expect.objectContaining({ key: 'document_date', pinned: true });
+		fakeTime();
+		await fireEvent.click(jump);
+		await elapse(2000);
+		expect(onmarks).toHaveBeenLastCalledWith([pinned]);
+		await elapse(500);
+		expect(onmarks).toHaveBeenLastCalledWith(narrow ? [pinned] : []);
 	});
 
 	it('confirms every open field at once and goes on to the next document', async () => {
@@ -1119,7 +1164,7 @@ describe('DocumentForm', () => {
 		const title = () => globalThis.document.getElementById('doc-title') as HTMLInputElement;
 		const alerts = () => screen.queryAllByRole('alert').map((alert) => alert.textContent?.trim());
 
-		it('stands at the field that shows it, in a confirmation as in a preview', async () => {
+		it('stands at the field that shows it: confirming, making the preview and saving', async () => {
 			const errors = [
 				{ field: 'title', code: 'input_too_short', params: { min: 1 } },
 				{ field: `fields.${NOTE}`, code: 'input_not_text' }
@@ -1142,6 +1187,15 @@ describe('DocumentForm', () => {
 			await userEvent.type(title(), ' neu');
 			await userEvent.click(screen.getByRole('button', { name: m.edit_review() }));
 			await waitFor(() => expect(alerts()).toEqual(expected));
+
+			// Changed since by another, say: what the preview let through is refused as one saves.
+			serve({ 'PATCH /api/v1/documents/doc-1': () => problem(422, { errors }) });
+			await userEvent.click(screen.getByRole('button', { name: m.edit_review() }));
+			const save = await screen.findByRole('button', { name: m.edit_save() });
+			expect(title().getAttribute('aria-invalid')).toBeNull();
+			await userEvent.click(save);
+			await waitFor(() => expect(alerts()).toEqual(expected));
+			expect(title().value).toContain(' neu');
 		});
 
 		it('names the fields that still need a decision', async () => {
@@ -1171,6 +1225,19 @@ describe('DocumentForm', () => {
 					`${m.field_tags()}: ${m.reason_input_too_many({ max: '50' })}`
 				])
 			);
+			// It goes with what one discards.
+			await userEvent.click(screen.getByRole('button', { name: m.review_reset() }));
+			expect(alerts()).toEqual([]);
+			expect(title().getAttribute('aria-invalid')).toBeNull();
+		});
+
+		it('stands above the buttons where a failed step cannot be repeated', async () => {
+			serve({
+				'POST /api/v1/documents/doc-1/retry': () => problem(409, { detail: 'is being processed' })
+			});
+			render(DocumentForm, props({ document: documentOf('failed', 'red'), review: UNREADABLE }));
+			await userEvent.click(screen.getByRole('button', { name: m.retry_node() }));
+			await waitFor(() => expect(alerts()).toEqual(['is being processed']));
 		});
 	});
 
@@ -1563,6 +1630,25 @@ describe('DocumentForm', () => {
 		});
 	});
 
+	it('sends nothing typed into a field the corrected type does not have', async () => {
+		const OTHER = '0199a6c4-0000-7000-8000-0000000000e2';
+		const withOther = {
+			...lookup,
+			documentTypes: [...lookup.documentTypes, named(OTHER, 'Vertrag')]
+		};
+		const document = { ...documentOf('completed', 'green'), fields: {} };
+		render(DocumentForm, props({ document, review: null, lookup: withOther }));
+		const number = () =>
+			screen.queryByLabelText('Rechnungsnummer', { exact: false, selector: 'input' });
+		await fireEvent.input(number()!, { target: { value: 'R-9' } });
+		await choose(userEvent, screen.getByRole('combobox', { name: m.field_document_type() }), OTHER);
+		expect(number()).toBeNull();
+		await userEvent.click(screen.getByRole('button', { name: m.edit_review() }));
+		expect(await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/dry-run')).toEqual({
+			document_type_id: OTHER
+		});
+	});
+
 	it('keeps a value entered by hand when the type is corrected', async () => {
 		const OTHER = '0199a6c4-0000-7000-8000-0000000000e2';
 		const ASN = '0199a6c4-0000-7000-8000-0000000000f9';
@@ -1796,20 +1882,29 @@ describe('the topic', () => {
 		await waitFor(() => expect(onenabled).toHaveBeenCalledOnce());
 	});
 
-	it('leaves the way the page says when the rules file the document out of reach', async () => {
+	it('leaves the way the page says when the rules file the document out of reach, else to the list', async () => {
 		signIn('admin', { id: OWNER, username: 'admin' });
 		// The answer of a save that took the document away: its id, and no access.
 		serve({ 'PATCH /api/v1/documents/doc-1': () => ({ id: bank.id, access: null }) });
 		const onleave = vi.fn();
 		const onsaved = vi.fn();
 		vi.mocked(goto).mockClear();
-		render(DocumentForm, props({ document: bank, lookup: topics, review: null, onleave, onsaved }));
-		await chooseTopic('Arbeit');
-		await userEvent.click(screen.getByRole('button', { name: m.edit_review() }));
-		await userEvent.click(await screen.findByRole('button', { name: m.edit_save() }));
+		const saved = props({ document: bank, lookup: topics, review: null, onsaved });
+		const saveTopic = async () => {
+			await chooseTopic('Arbeit');
+			await userEvent.click(screen.getByRole('button', { name: m.edit_review() }));
+			await userEvent.click(await screen.findByRole('button', { name: m.edit_save() }));
+		};
+		const view = render(DocumentForm, { ...saved, onleave });
+		await saveTopic();
 		await waitFor(() => expect(onleave).toHaveBeenCalledOnce());
 		// Not to the list without its place.
 		expect(goto).not.toHaveBeenCalled();
+		view.unmount();
+
+		render(DocumentForm, saved);
+		await saveTopic();
+		await waitFor(() => expect(goto).toHaveBeenCalledExactlyOnceWith('/ui/documents'));
 		expect(onsaved).not.toHaveBeenCalled();
 	});
 
@@ -2223,22 +2318,28 @@ describe('leaving the form', () => {
 			expect(heldBack('/ui/inbox')).toBe(false);
 		});
 
-		it('asks while confirming only for what is typed since', async () => {
-			const slow = held();
-			serve({ [CONFIRM]: slow.route });
-			const onconfirmed = vi.fn();
-			render(DocumentForm, props({ onconfirmed }));
-			await type('Strom');
-			await press(m.review_confirm());
-			expect(heldBack('/ui/inbox')).toBe(false);
-			await type('Strom 2026');
-			expect(heldBack('/ui/inbox')).toBe(true);
-			slow.answer(green);
-			await waitFor(() => expect(onconfirmed).toHaveBeenCalledExactlyOnceWith('doc-2'));
-			// Going on to the next document asks as well.
-			expect(heldBack('/ui/documents/doc-2')).toBe(true);
-			expect(title().value).toBe('Strom 2026');
-		});
+		it.each([
+			['something', 'Strom 2026', true],
+			['nothing', 'Strom', false]
+		])(
+			'asks while confirming and after it only for what is typed since (%s)',
+			async (_what, since, asks) => {
+				const slow = held();
+				serve({ [CONFIRM]: slow.route });
+				const onconfirmed = vi.fn();
+				render(DocumentForm, props({ onconfirmed }));
+				await type('Strom');
+				await press(m.review_confirm());
+				expect(heldBack('/ui/inbox')).toBe(false);
+				await type(since);
+				expect(heldBack('/ui/inbox')).toBe(asks);
+				slow.answer(green);
+				await waitFor(() => expect(onconfirmed).toHaveBeenCalledExactlyOnceWith('doc-2'));
+				// Going on to the next document asks as well.
+				expect(heldBack('/ui/documents/doc-2')).toBe(asks);
+				expect(title().value).toBe(since);
+			}
+		);
 
 		it('holds everything back again when confirming fails', async () => {
 			const slow = held();

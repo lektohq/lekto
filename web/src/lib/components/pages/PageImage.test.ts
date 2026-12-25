@@ -15,4 +15,24 @@ describe('PageImage', () => {
 		expect(onsize).not.toHaveBeenCalled();
 		expect(container.querySelector('canvas')?.getAttribute('width')).toBe('3');
 	});
+
+	it('keeps the page drawn last when the one before it comes late', async () => {
+		const bitmap = (width: number) => ({ width, height: width, close: vi.fn() });
+		const [before, after] = [bitmap(10), bitmap(20)];
+		const slow = Promise.withResolvers<typeof before>();
+		const draw = vi.fn(() => slow.promise);
+		vi.stubGlobal('createImageBitmap', draw);
+		vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+		const onsize = vi.fn();
+		const view = render(PageImage, { src: 'data:image/png;base64,AAAA', onsize });
+		await vi.waitFor(() => expect(draw).toHaveBeenCalledTimes(1));
+		draw.mockResolvedValue(after);
+		await view.rerender({ src: 'data:image/png;base64,BBBB' });
+		await vi.waitFor(() => expect(onsize).toHaveBeenCalledExactlyOnceWith(20, 20));
+		slow.resolve(before);
+		await settled(draw);
+		expect(before.close).toHaveBeenCalledOnce();
+		expect(onsize).toHaveBeenCalledOnce();
+		expect(view.container.querySelector('canvas')?.getAttribute('width')).toBe('20');
+	});
 });

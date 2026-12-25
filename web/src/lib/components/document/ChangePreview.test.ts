@@ -197,6 +197,39 @@ describe('ChangePreview', () => {
 		expect(john.parentElement?.textContent).toContain(m.dryrun_new());
 	});
 
+	it('names who no longer sees it, struck through', () => {
+		const shared = { ...before, space_id: 's-family' };
+		render(ChangePreview, {
+			before: shared,
+			lookup,
+			preview: previewOf({
+				document: { ...shared, space_id: 's-erika' },
+				changed: ['space'],
+				visibility: { space_id: 's-erika', members: [memberOf('u-erika')] }
+			})
+		});
+		const gone = screen.getByText(m.dryrun_gone()).parentElement!;
+		const name = within(gone).getByText(m.space_member_reads({ name: 'John Doe' }));
+		expect(name.className).toContain('line-through');
+		expect(screen.queryByText(m.dryrun_new())).toBeNull();
+	});
+
+	it('names another space also where the same people see it', () => {
+		const office = { id: 's-office', name: 'Büro', members: [memberOf('u-erika')] };
+		render(ChangePreview, {
+			before,
+			lookup: lookupOf({ ...lookup, spaces: [...lookup.spaces, office] }),
+			preview: previewOf({
+				document: { ...before, space_id: office.id },
+				changed: ['space'],
+				visibility: { space_id: office.id, members: office.members }
+			})
+		});
+		const row = screen.getByText(m.dryrun_space_label()).nextElementSibling!;
+		expect(within(row as HTMLElement).getByText('Erika').className).toContain('line-through');
+		expect(within(row as HTMLElement).getByText('Büro')).toBeTruthy();
+	});
+
 	it('names each tag a rule adds', () => {
 		const adds = (tag: string) => ({ field: 'tags', old: null, new: tag });
 		render(ChangePreview, {

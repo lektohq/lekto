@@ -5,6 +5,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, inTurn, problem } from '#lib/testing/api.ts';
 import { listedOf } from '#lib/testing/documents.ts';
+import { left } from '#lib/testing/layers.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { settled } from '#lib/testing/time.ts';
 import DocumentChoice from './DocumentChoice.svelte';
@@ -96,5 +97,32 @@ describe('DocumentChoice', () => {
 		expect(onpick).not.toHaveBeenCalled();
 		await user.clear(screen.getByRole('searchbox'));
 		await waitFor(() => expect(add).toHaveProperty('disabled', false));
+	});
+
+	it('opens again with nothing chosen or sought', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/documents': () => ({
+					items: [listed('doc-2', 'scan_0412')],
+					next_cursor: null
+				})
+			})
+		);
+		const props = { there: [], onpick: vi.fn() };
+		const view = render(DocumentChoice, { open: true, ...props });
+		const user = userEvent.setup();
+		await user.click(await screen.findByRole('radio', { name: /scan_0412/ }));
+		await user.type(screen.getByRole('searchbox'), 'x');
+		await view.rerender({ open: false, ...props });
+		await left('dialog');
+		await view.rerender({ open: true, ...props });
+		const scan = await screen.findByRole('radio', { name: /scan_0412/ });
+		expect(scan).toHaveProperty('checked', false);
+		expect(screen.getByRole('searchbox')).toHaveProperty('value', '');
+		expect(screen.getByRole('button', { name: m.pick_document_add() })).toHaveProperty(
+			'disabled',
+			true
+		);
 	});
 });

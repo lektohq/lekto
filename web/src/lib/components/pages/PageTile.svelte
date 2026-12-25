@@ -50,17 +50,11 @@
 		onkeydown?: (event: KeyboardEvent) => void;
 		onfocus?: () => void;
 	} = $props();
-
-	// A click on the tile reaches the box as a click of its own, without the keys held.
-	let shift = false;
 </script>
 
 <label
 	{...rest}
 	data-page-tile
-	onclickcapture={(event) => {
-		shift = event.shiftKey;
-	}}
 	class={cn(
 		'flex w-32 cursor-pointer touch-manipulation flex-col gap-1.5 rounded-xl border bg-card p-2 select-none',
 		chosen && 'border-primary bg-panel',
@@ -86,8 +80,7 @@
 				// is set again after the event.
 				event.preventDefault();
 				const box = event.currentTarget;
-				onchoose(event.shiftKey || shift);
-				shift = false;
+				onchoose(event.shiftKey);
 				setTimeout(() => (box.checked = chosen));
 			}}
 			{onkeydown}

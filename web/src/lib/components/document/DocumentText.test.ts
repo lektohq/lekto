@@ -1,10 +1,13 @@
 import { render, screen, within } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
+import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { fakeApi, problem } from '#lib/testing/api.ts';
+import { fakeApi, held, problem } from '#lib/testing/api.ts';
 import { events } from '#lib/events.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import DocumentText from './DocumentText.svelte';
 import { streamEvents } from '#lib/testing/events.ts';
+import { isOff } from '#lib/testing/greyed.ts';
 import { elapse, fakeTime, settled } from '#lib/testing/time.ts';
 
 let answer: object = {};
@@ -22,6 +25,15 @@ beforeEach(() => {
 afterEach(() => {
 	events.stop();
 });
+
+/** The text comes as `answer` gives it from the character asked for. */
+function answers(answer: (offset: number) => object) {
+	fetchMock = fakeApi({
+		'GET /api/v1/documents/doc-1/text': (_request, url) =>
+			answer(Number(url.searchParams.get('offset')))
+	});
+	vi.stubGlobal('fetch', fetchMock);
+}
 
 /** Page `number` of the text, once it is drawn. */
 function pageOf(number: number): Promise<HTMLElement> {
@@ -60,6 +72,7 @@ describe('DocumentText', () => {
 		await pageOf(1);
 		fakeTime();
 		for (const node of ['ocr', 'pages', 'signal_llm', 'judge']) completed(node);
+		send('document.node_completed', { document_id: 'doc-2', node: 'parse', run: 1, outcome: 'ok' });
 		await elapse(300);
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 		completed('parse');
@@ -75,6 +88,91 @@ describe('DocumentText', () => {
 		send('document.node_completed', { document_id: 'doc-1', node: 'parse', run: 1, outcome: 'ok' });
 		expect(await screen.findByRole('alert')).toBeTruthy();
 		expect(page.isConnected).toBe(true);
+	});
+
+	it('keeps the text read last when the one asked for before comes late', async () => {
+		const slow = held();
+		fetchMock = fakeApi({ 'GET /api/v1/documents/doc-1/text': slow.route });
+		vi.stubGlobal('fetch', fetchMock);
+		const send = streamEvents();
+		render(DocumentText, { documentId: 'doc-1' });
+		send('document.node_completed', { document_id: 'doc-1', node: 'parse', run: 1, outcome: 'ok' });
+		await vi.waitFor(() => expect(slow.asked).toBe(2));
+		const whole = (text: string) => ({
+			text,
+			offset: 0,
+			total_length: text.length,
+			next_offset: null
+		});
+		slow.answer(whole('Neu gelesen'), 1);
+		await screen.findByText('Neu gelesen');
+		slow.answer(whole('Vorher gelesen'), 0);
+		await settled(fetchMock);
+		expect(screen.getByText('Neu gelesen')).toBeTruthy();
+	});
+
+	it('waits for a text that is not parsed yet, without calling that a problem', async () => {
+		answer = problem(409);
+		const send = streamEvents();
+		render(DocumentText, { documentId: 'doc-1' });
+		await settled(fetchMock);
+		expect(screen.queryByRole('alert')).toBeNull();
+		const copy = screen.getByRole('button', { name: m.content_copy() });
+		expect(isOff(copy)).toBe(true);
+		answer = { text: TEXT, offset: 0, total_length: TEXT.length, next_offset: null };
+		send('document.node_completed', { document_id: 'doc-1', node: 'parse', run: 1, outcome: 'ok' });
+		await pageOf(1);
+		expect(isOff(copy)).toBe(false);
+	});
+
+	it('reads a text the API gives in pieces to its end', async () => {
+		answers((offset) => ({
+			text: TEXT.slice(offset, offset + 40),
+			offset,
+			total_length: TEXT.length,
+			next_offset: offset + 40 < TEXT.length ? offset + 40 : null
+		}));
+		render(DocumentText, { documentId: 'doc-1' });
+		expect(within(await pageOf(2)).getByText('Seite zwei')).toBeTruthy();
+	});
+
+	describe('copying a text longer than what is shown', () => {
+		const MOST = 2_000_000;
+		const END = ' and its end';
+		const pieces = (offset: number) => ({
+			text: offset === 0 ? 'x'.repeat(MOST) : END,
+			offset,
+			total_length: MOST + END.length,
+			next_offset: offset === 0 ? MOST : null
+		});
+		const copy = async (user: ReturnType<typeof userEvent.setup>) => {
+			await pageOf(1);
+			await user.click(screen.getByRole('button', { name: m.content_copy() }));
+		};
+
+		it('takes all of it', async () => {
+			const user = userEvent.setup();
+			answers(pieces);
+			render(DocumentText, { documentId: 'doc-1' });
+			await copy(user);
+			await vi.waitFor(async () => {
+				const copied = await navigator.clipboard.readText();
+				expect([copied.length, copied.slice(-END.length)]).toEqual([MOST + END.length, END]);
+			});
+		});
+
+		it('says why the rest could not be read, and copies no part of it', async () => {
+			const user = userEvent.setup();
+			const write = vi.spyOn(navigator.clipboard, 'writeText');
+			const failure = vi.spyOn(toast, 'error');
+			answers((offset) =>
+				offset === 0 ? pieces(0) : problem(409, { detail: 'is being processed' })
+			);
+			render(DocumentText, { documentId: 'doc-1' });
+			await copy(user);
+			await vi.waitFor(() => expect(failure).toHaveBeenCalledExactlyOnceWith('is being processed'));
+			expect(write).not.toHaveBeenCalled();
+		});
 	});
 
 	it('shows the text as it is set, page by page', async () => {

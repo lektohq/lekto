@@ -1,8 +1,8 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { events } from '#lib/events.svelte.ts';
-import { fakeApi, inTurn, problem, sentTo } from '#lib/testing/api.ts';
+import { fakeApi, held, inTurn, problem, sentTo } from '#lib/testing/api.ts';
 import {
 	documentOf,
 	filesOf,
@@ -20,7 +20,7 @@ import { formatDate, formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { localMinute } from '#lib/file-passport.ts';
 import DocumentFiles from './DocumentFiles.svelte';
-import { fixedDate } from '#lib/testing/time.ts';
+import { fixedDate, settled } from '#lib/testing/time.ts';
 
 let fetchMock = fakeApi();
 
@@ -224,6 +224,55 @@ describe('DocumentFiles', () => {
 		});
 		expect(await screen.findByRole('alert')).toBeTruthy();
 		expect(life.isConnected).toBe(true);
+	});
+
+	it('lists the entries of one source alone where one is chosen', async () => {
+		const user = userEvent.setup();
+		const entries = [
+			{ source: 'info', key: 'Producer', value: 'Scanner 2.1' },
+			{ source: 'xmp', key: 'pdfaid:part', value: '2' }
+		] as const;
+		files = {
+			...FILES,
+			original: { ...FILES.original, metadata: metadataOf({ entries: [...entries] }) }
+		};
+		render(DocumentFiles, { documentId: 'doc-1' });
+		const table = await screen.findByRole('table');
+		const keys = () =>
+			within(table)
+				.getAllByRole('row')
+				.slice(1)
+				.map((row) => row.querySelector('td')?.textContent?.trim());
+		expect(keys()).toEqual(['Producer', 'pdfaid:part']);
+		await user.click(screen.getByRole('button', { name: m.files_source_xmp() }));
+		expect(keys()).toEqual(['pdfaid:part']);
+		await user.click(screen.getByRole('button', { name: m.files_source_all() }));
+		expect(keys()).toEqual(['Producer', 'pdfaid:part']);
+	});
+
+	it.each([
+		['the files of before', () => FILES],
+		['an error', () => problem(500)]
+	])('keeps the files read last when %s come late', async (_name, late) => {
+		const slow = held();
+		fetchMock = fakeApi({ 'GET /api/v1/documents/doc-1/files': slow.route });
+		vi.stubGlobal('fetch', fetchMock);
+		const send = streamEvents();
+		onTestFinished(() => events.stop());
+		render(DocumentFiles, { documentId: 'doc-1' });
+		const completed = (document_id: string) =>
+			send('document.node_completed', { document_id, node: 'archive', run: 1, outcome: 'ok' });
+		completed('doc-1');
+		await waitFor(() => expect(slow.asked).toBe(2));
+		const entries = [{ source: 'info' as const, key: 'Producer', value: 'Scanner 3.0' }];
+		const original = { ...FILES.original, metadata: metadataOf({ entries }) };
+		slow.answer({ ...FILES, original }, 1);
+		const table = await screen.findByRole('table');
+		expect(within(table).getByText('Scanner 3.0')).toBeTruthy();
+		slow.answer(late(), 0);
+		await settled(fetchMock);
+		expect(within(table).getByText('Scanner 3.0')).toBeTruthy();
+		expect(screen.queryByRole('alert')).toBeNull();
 	});
 
 	it('says when a file’s metadata cannot be read', async () => {
