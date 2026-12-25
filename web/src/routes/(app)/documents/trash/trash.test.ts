@@ -1,14 +1,17 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { toast } from 'svelte-sonner';
 import { goto } from '$app/navigation';
 import type { components } from '#lib/api/schema.ts';
+import { POLL } from '#lib/bulk.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
+import { reasonText, type Reason } from '#lib/reasons.ts';
 import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, json, masterData } from '#lib/testing/api.ts';
 import { documentOf, OWNER } from '#lib/testing/documents.ts';
-import { takeFromMenu } from '#lib/testing/layers.ts';
+import { left, takeFromMenu } from '#lib/testing/layers.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { elapse, fakeTime } from '#lib/testing/time.ts';
 import { formatMoment, quoted } from '#lib/i18n.ts';
@@ -53,6 +56,7 @@ function start(items: Document[], routes: Parameters<typeof fakeApi>[0] = {}) {
 afterEach(() => {
 	session.clear();
 	phone.override(null);
+	vi.restoreAllMocks();
 });
 
 describe('the trash', () => {
@@ -394,5 +398,65 @@ describe('the trash', () => {
 		await waitFor(() =>
 			expect(sent).toEqual([{ document_ids: ['d1', 'd2'], action: { kind: 'restore' } }])
 		);
+	});
+
+	it('names what an action left as it was, by the titles of the list, from the toast and from the bar', async () => {
+		signIn('user', { id: OWNER });
+		const warned = vi.spyOn(toast, 'warning').mockImplementation(() => '');
+		let items = ['Werbung', 'Prospekt', 'Strom'].map((title, at) => trashed(`d${at + 1}`, title));
+		const back: Reason = { code: 'not_in_trash', params: { id: 'd1' } };
+		const operation = { id: 'op-1', kind: 'restore', total: 2, unchanged: 0, error: null };
+		start(items, {
+			'GET /api/v1/documents/trash': () => ({ items, next_cursor: null }),
+			'POST /api/v1/documents/bulk': () => ({
+				...operation,
+				status: 'queued',
+				done: 0,
+				changed: 0,
+				skipped: []
+			}),
+			'GET /api/v1/documents/bulk/op-1': () => {
+				// Someone else took the first one back meanwhile.
+				items = items.slice(2);
+				return {
+					...operation,
+					status: 'done',
+					done: 2,
+					changed: 1,
+					skipped: [{ document_id: 'd1', reason: back }]
+				};
+			}
+		});
+		const mode = await screen.findByRole('button', { name: m.bulk_mode() });
+		fakeTime();
+		const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+		await user.click(mode);
+		for (const title of ['Werbung', 'Prospekt'])
+			await user.click(screen.getByRole('checkbox', { name: m.bulk_select_document({ title }) }));
+		await user.click(screen.getByRole('button', { name: m.trash_restore() }));
+		await elapse(POLL);
+		vi.useRealTimers();
+		const [text, { description, action }] = warned.mock.calls[0] as unknown as [
+			string,
+			{ description: string; action: { onClick: () => void } }
+		];
+		expect(text).toBe(m.bulk_restored({ changed: '1' }));
+		expect(description).toBe(m.bulk_skipped({ count: '1' }));
+		await waitFor(() => expect(screen.queryByText('Werbung')).toBeNull());
+
+		const named = async () => {
+			const dialog = await screen.findByRole('dialog', { name: m.bulk_details_title() });
+			expect(dialog.textContent).toContain('Werbung');
+			expect(dialog.textContent).toContain(reasonText(back));
+			await userEvent.keyboard('{Escape}');
+			await left(dialog);
+		};
+		action.onClick();
+		await named();
+		// The bar keeps it until the next action.
+		const bar = screen.getByRole('region', { name: m.selection_selected({ count: '0' }) });
+		expect(bar.textContent).toContain(m.bulk_restored({ changed: '1' }));
+		await userEvent.click(within(bar).getByRole('button', { name: m.bulk_details() }));
+		await named();
 	});
 });

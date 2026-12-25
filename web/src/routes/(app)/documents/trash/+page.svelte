@@ -10,9 +10,11 @@
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
 	import { bulkDocuments } from '#lib/bulk.ts';
-	import { BulkRun } from '#lib/bulk.svelte.ts';
+	import { BulkRun, type BulkOperation } from '#lib/bulk.svelte.ts';
 	import { openBeam } from '#lib/beam.svelte.ts';
 	import { Chosen } from '#lib/chosen.svelte.ts';
+	import BulkLast from '#lib/components/BulkLast.svelte';
+	import BulkSkipped from '#lib/components/BulkSkipped.svelte';
 	import DocumentLink from '#lib/components/DocumentLink.svelte';
 	import { coalesced, LIST_PAUSE_MS } from '#lib/coalesce.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
@@ -75,7 +77,15 @@
 	const chosen = new Chosen();
 	let restoring = $state<string | null>(null);
 	let asking = $state(false);
-	const run = new BulkRun({ onended: () => chosen.clear(), onchanged: () => void refresh() });
+	const run = new BulkRun({
+		onended: () => chosen.clear(),
+		onchanged: () => void refresh(),
+		ondetails: (operation) => (skipped = operation)
+	});
+	// The action whose skipped documents are shown ("Details"), and the titles of all the page
+	// ran actions on: a skipped one may have left the list since.
+	let skipped = $state<BulkOperation | null>(null);
+	let titles = $state.raw<Record<string, string>>({});
 
 	const users = $derived(lookup.value?.users ?? []);
 	const admin = $derived(session.isAdmin);
@@ -180,16 +190,18 @@
 		}
 	}
 
+	/** Run an action on the chosen ones. */
+	function start(kind: 'restore' | 'purge') {
+		titles = { ...titles, ...Object.fromEntries(list.items.map((item) => [item.id, item.title])) };
+		return run.start({ ids: selection, query: {} }, { kind });
+	}
+
 	async function restoreChosen() {
 		try {
-			await run.start({ ids: selection, query: {} }, { kind: 'restore' });
+			await start('restore');
 		} catch (error) {
 			reportError(error);
 		}
-	}
-
-	async function purgeChosen() {
-		await run.start({ ids: selection, query: {} }, { kind: 'purge' });
 	}
 
 	const purgeText = $derived.by(() => {
@@ -245,7 +257,8 @@ Before the count on a desktop, after it on a phone. -->
 			{#if !phone.current}{@render chooser()}{/if}
 		{/snippet}
 		{#snippet hint()}
-			{#if selection.length === 0}{m.bulk_tap_hint()}{/if}
+			<BulkLast {run} />
+			{#if !run.last && selection.length === 0}{m.bulk_tap_hint()}{/if}
 		{/snippet}
 		{#snippet actions()}
 			{#if admin}
@@ -479,5 +492,7 @@ it: a tap chooses it. -->
 	title={m.trash_purge_title()}
 	description={purgeText}
 	confirmLabel={m.trash_purge()}
-	onconfirm={purgeChosen}
+	onconfirm={() => start('purge')}
 />
+
+<BulkSkipped operation={skipped} {titles} onclose={() => (skipped = null)} />

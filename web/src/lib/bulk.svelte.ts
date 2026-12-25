@@ -30,12 +30,14 @@ export interface BulkSelection {
 	words?: string;
 }
 
-/** What a page hears of the actions it runs. */
+/** What a page does for the actions it runs. */
 export interface BulkPage {
 	/** Its action ended: the choice it was for is let go. */
 	onended: () => void;
 	/** Documents changed, by its action or by taking deleted ones back: the list loads again. */
 	onchanged: () => void;
+	/** "Details" of an action that skipped documents: the page shows them (`BulkSkipped`). */
+	ondetails: (operation: BulkOperation) => void;
 }
 
 /** How long between two polls of a running operation. */
@@ -44,10 +46,8 @@ export const POLL = 1000;
 export class BulkRun {
 	/** The operation while it runs; null between actions. */
 	operation = $state<BulkOperation | null>(null);
-	/** The finished operation whose skipped documents are shown ("Details"). */
-	skipped = $state<BulkOperation | null>(null);
 	/** The last action that skipped documents, until the next one starts: the bar keeps its
-	 * "Details". */
+	 * "Details" (`BulkLast`). */
 	last = $state<BulkOperation | null>(null);
 	/** An action is asked for, and not answered yet. */
 	#starting = $state(false);
@@ -78,6 +78,11 @@ export class BulkRun {
 		} finally {
 			this.#starting = false;
 		}
+	}
+
+	/** Show what the `last` action skipped. */
+	details(): void {
+		if (this.last) this.#page.ondetails(this.last);
 	}
 
 	/** Stop following: no poll changes the state after this (the page is left). */
@@ -127,9 +132,8 @@ export class BulkRun {
 		} else if (skipped > 0) {
 			toast.warning(bulkResult(operation), {
 				description,
-				// The page shows them.
 				...(!this.#left && {
-					action: { label: m.bulk_details(), onClick: () => (this.skipped = operation) }
+					action: { label: m.bulk_details(), onClick: () => this.#page.ondetails(operation) }
 				})
 			});
 		} else {

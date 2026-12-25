@@ -39,7 +39,7 @@ The trash lists each document with its space, why it lies there (deleted by some
 merged into another document, split into others), when it was put there and when it goes for good. It names
 the documents it went into that you may read. Its title shows it. **Restore** brings one back. **Select** selects several, with **Restore** and, for
 admins, **Delete for good**, which asks first; **Restore** works on the chosen documents you may
-edit and reports the others as skipped. Whoever may only read the documents there is not offered
+edit and skips the others, and **Details** names them with the reason. Whoever may only read the documents there is not offered
 **Select**. With **Include all users** admins see the trash of every user.
 
 A document opened from the trash is read only. The banner above it says when it goes for good,

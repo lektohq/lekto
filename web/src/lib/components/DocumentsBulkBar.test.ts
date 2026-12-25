@@ -36,7 +36,8 @@ function renderBar(
 	all = false,
 	sums: string | null = null
 ) {
-	const run = new BulkRun({ onended: vi.fn(), onchanged: vi.fn() });
+	const ondetails = vi.fn();
+	const run = new BulkRun({ onended: vi.fn(), onchanged: vi.fn(), ondetails });
 	// The page stops its run when it is left; here the test ends it.
 	onTestFinished(() => run.stop());
 	const rendered = render(DocumentsBulkBar, {
@@ -55,7 +56,7 @@ function renderBar(
 		onclear: vi.fn(),
 		onend: vi.fn()
 	});
-	return { ...rendered, run };
+	return { ...rendered, run, ondetails };
 }
 
 /** What opens the menu of further actions. */
@@ -74,7 +75,7 @@ async function reprocessDialog(count: number) {
 
 describe('the selection bar of the documents', () => {
 	it('keeps "Details" of what the last action skipped, until the next one', async () => {
-		const { run } = renderBar(0);
+		const { run, ondetails } = renderBar(0);
 		expect(screen.queryByRole('button', { name: m.bulk_details() })).toBeNull();
 		const last = {
 			id: 'op-1',
@@ -93,7 +94,7 @@ describe('the selection bar of the documents', () => {
 		const details = await screen.findByRole('button', { name: m.bulk_details() });
 		expect(screen.getByText(new RegExp(m.bulk_skipped({ count: '1' })))).toBeTruthy();
 		await userEvent.click(details);
-		expect(run.skipped).toStrictEqual(last);
+		expect(ondetails).toHaveBeenCalledExactlyOnceWith(last);
 		run.last = null;
 		await waitFor(() =>
 			expect(screen.queryByRole('button', { name: m.bulk_details() })).toBeNull()

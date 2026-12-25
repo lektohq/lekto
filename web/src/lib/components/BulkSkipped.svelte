@@ -10,19 +10,29 @@
 	import { reasonText } from '#lib/reasons.ts';
 	import { session } from '#lib/session.svelte.ts';
 
+	type Skipped = components['schemas']['SkippedOut'];
+
 	// The documents an action on many or a rule's application left as they were, each with why
 	// ("Details" of its toast): the first `SHOWN` by title (one the caller no longer reads by its
 	// reason alone), the rest counted.
 	let {
 		operation,
+		titles: known = null,
 		onclose
 	}: {
-		operation: { skipped: components['schemas']['SkippedOut'][] } | null;
+		operation: { skipped: Skipped[] } | null;
+		/** The titles by id, where the page knows them (`GET /documents` names none in the
+		 * trash); without them the dialog asks. */
+		titles?: Readonly<Record<string, string>> | null;
 		onclose: () => void;
 	} = $props();
 
 	const SHOWN = 50;
-	let titles = $state<Record<string, string | null>>({});
+	let found = $state<Record<string, string | null>>({});
+	const titles = $derived(known ?? found);
+	/** Whether the Beam can show the document of `row`: it has a title, and is not gone. */
+	const open = (row: Skipped) =>
+		Boolean(titles[row.document_id]) && row.reason.code !== 'skip_not_available';
 
 	const rows = $derived(operation?.skipped.slice(0, SHOWN) ?? []);
 	const more = $derived(Math.max(0, (operation?.skipped.length ?? 0) - SHOWN));
@@ -32,7 +42,7 @@
 	// every user's titles, as the action reached them.
 	$effect(() => {
 		const ids = rows.map((row) => row.document_id);
-		if (ids.length === 0) return;
+		if (known || ids.length === 0) return;
 		let current = true;
 		api
 			.GET('/api/v1/documents', {
@@ -42,11 +52,11 @@
 			})
 			.then(({ data }) => {
 				if (!current) return;
-				const found = new Map((data?.items ?? []).map((item) => [item.id, item.title]));
-				titles = Object.fromEntries(ids.map((id) => [id, found.get(id) ?? null]));
+				const named = new Map((data?.items ?? []).map((item) => [item.id, item.title]));
+				found = Object.fromEntries(ids.map((id) => [id, named.get(id) ?? null]));
 			})
 			.catch(() => {
-				if (current) titles = Object.fromEntries(ids.map((id) => [id, null]));
+				if (current) found = Object.fromEntries(ids.map((id) => [id, null]));
 			});
 		return () => {
 			current = false;
@@ -66,19 +76,21 @@
 			{#each rows as row (row.document_id)}
 				{@const title = titles[row.document_id]}
 				<li class="flex flex-col gap-0.5 py-2">
-					{#if title}
+					{#if title && open(row)}
 						<BeamTitle
 							{title}
 							class="max-w-full self-start"
 							onview={() =>
 								openBeam(
-									rows.flatMap((each) => (titles[each.document_id] ? [each.document_id] : [])),
+									rows.filter(open).map((each) => each.document_id),
 									row.document_id,
 									m.bulk_details_title()
 								)}
 						/>
 					{:else}
-						<span class="font-medium text-muted-foreground">{m.bulk_unknown_document()}</span>
+						<span class="font-medium text-muted-foreground">
+							{title ?? m.bulk_unknown_document()}
+						</span>
 					{/if}
 					<span class="text-sm text-muted-foreground">
 						{reasonText(row.reason)}

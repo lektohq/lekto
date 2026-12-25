@@ -63,4 +63,28 @@ describe('the skipped documents of an action on many', () => {
 		expect(asked).toHaveLength(1);
 		expect(asked[0]).toBe('GET /api/v1/documents?ids=d1&ids=d2&ids=d3&ids=d4&limit=50');
 	});
+
+	it('names them by the titles the page knows, without asking; one that is gone opens nothing', async () => {
+		const api = fakeApi();
+		vi.stubGlobal('fetch', api);
+		render(BulkSkipped, {
+			operation: {
+				skipped: [
+					{ document_id: 'd1', reason: reason('no_write_access_to_document', { id: 'd1' }) },
+					{ document_id: 'd2', reason: reason('skip_not_available') }
+				]
+			},
+			titles: { d1: 'Werbung', d2: 'Prospekt' },
+			onclose: vi.fn()
+		});
+		const dialog = await screen.findByRole('dialog', { name: m.bulk_details_title() });
+		expect(
+			within(dialog).getByRole('button', { name: m.beam_open_named({ title: 'Werbung' }) })
+		).toBeTruthy();
+		expect(within(dialog).getByText('Prospekt')).toBeTruthy();
+		expect(
+			within(dialog).queryByRole('button', { name: m.beam_open_named({ title: 'Prospekt' }) })
+		).toBeNull();
+		expect(api).not.toHaveBeenCalled();
+	});
 });

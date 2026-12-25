@@ -36,7 +36,7 @@
 	import { countTypes, hitTypes, type TypeCount } from '#lib/components/BulkFieldDialog.svelte';
 	import PageEditor from '#lib/components/document/PageEditorOnDemand.svelte';
 	import { mergeBlocked, type Candidate, type Mergeable } from '#lib/merge.ts';
-	import { BulkRun, type BulkSelection } from '#lib/bulk.svelte.ts';
+	import { BulkRun, type BulkOperation, type BulkSelection } from '#lib/bulk.svelte.ts';
 	import { MAX_DOCUMENTS, MAX_HITS } from '#lib/bulk.ts';
 	import { phone } from '#lib/phone.svelte.ts';
 	import { desktop, wideDesktop } from '#lib/desktop.svelte.ts';
@@ -635,7 +635,13 @@
 	}
 
 	// The action on the choice, followed by the page until it ends, whichever bar shows it.
-	const bulk = new BulkRun({ onended: letGo, onchanged: documentsChanged });
+	const bulk = new BulkRun({
+		onended: letGo,
+		onchanged: documentsChanged,
+		ondetails: (operation) => (skipped = operation)
+	});
+	// The action whose skipped documents are shown ("Details").
+	let skipped = $state<BulkOperation | null>(null);
 	onDestroy(() => bulk.stop());
 	// The bar shows from the start of the mode, and while an action runs; not in the stream.
 	const showBar = $derived((selecting || bulk.busy) && !streaming);
@@ -1514,7 +1520,7 @@ is its own. -->
 	</div>
 </div>
 
-<BulkSkipped operation={bulk.skipped} onclose={() => (bulk.skipped = null)} />
+<BulkSkipped operation={skipped} onclose={() => (skipped = null)} />
 
 {#if lookup}
 	<LensEditor

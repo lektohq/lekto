@@ -49,6 +49,7 @@ the building blocks.
 | `ui/sonner`   | Toasts that confirm what has finished                               | [Alerts](DESIGN.md#alerts)                       |
 | `AlertDot`    | A dot beside a label that something there needs a look              | [Tabs and switches](DESIGN.md#tabs-and-switches) |
 | `BulkSkipped` | The documents an action on many left as they were, each with why    | [Lists](DESIGN.md#lists)                         |
+| `BulkLast`    | What the last action on many skipped, with "Details", in its bar    | [Lists](DESIGN.md#lists)                         |
 
 ### Buttons and menus
 

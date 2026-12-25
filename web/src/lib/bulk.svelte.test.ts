@@ -23,7 +23,7 @@ const operation = (status: string, done = 0, changes: Partial<BulkOperation> = {
 });
 
 /** A page that hears of the actions it runs. */
-const pageOf = () => ({ onended: vi.fn(), onchanged: vi.fn() });
+const pageOf = () => ({ onended: vi.fn(), onchanged: vi.fn(), ondetails: vi.fn() });
 
 /** The buttons of a toast. */
 type Buttons = {

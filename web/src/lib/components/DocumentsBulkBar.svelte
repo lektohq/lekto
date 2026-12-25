@@ -8,6 +8,7 @@
 	import Users from '@lucide/svelte/icons/users';
 	import X from '@lucide/svelte/icons/x';
 	import IconButton from '#lib/components/IconButton.svelte';
+	import BulkLast from '#lib/components/BulkLast.svelte';
 	import BulkReprocessDialog from '#lib/components/BulkReprocessDialog.svelte';
 	import BulkTagsDialog from '#lib/components/BulkTagsDialog.svelte';
 	import BulkValueDialog from '#lib/components/BulkValueDialog.svelte';
@@ -27,7 +28,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { phone } from '#lib/phone.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
-	import { MAX_CHOSEN, bulkDocuments, bulkResult } from '#lib/bulk.ts';
+	import { MAX_CHOSEN, bulkDocuments } from '#lib/bulk.ts';
 	import {
 		type BulkAction,
 		type BulkOperation,
@@ -209,17 +210,7 @@
 <!-- What the last action skipped stays within reach until the next one (web/DESIGN.md,
 "Choosing many"). -->
 {#snippet idle()}
-	{#if run.last}
-		{@const last = run.last}
-		<span class="flex min-w-0 flex-wrap items-baseline gap-x-2">
-			<span>
-				{bulkResult(last)} · {m.bulk_skipped({ count: formatNumber(last.skipped.length) })}
-			</span>
-			<Button variant="link" size="inline" onclick={() => (run.skipped = last)}>
-				{m.bulk_details()}
-			</Button>
-		</span>
-	{/if}
+	<BulkLast {run} />
 	{#if !run.last || count > 0}{@render reach()}{/if}
 	{#if sums && count > 0 && !tooMany}
 		<span class="text-foreground tabular-nums">{sums}</span>
