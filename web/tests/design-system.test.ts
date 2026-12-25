@@ -256,6 +256,7 @@ const NOT_IN_STYLE_GUIDE = [
 	'RuleTakerRows',
 	'RuleView',
 	'SeparationDetails',
+	'SharedWaiting',
 	'ShortcutsDialog',
 	'SteadyText',
 	'StepDetails',

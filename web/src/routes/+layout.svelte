@@ -13,6 +13,8 @@
 	import { getLocale } from '#lib/i18n.ts';
 	// Listens from the start for the browser's offer to install.
 	import '#lib/install.svelte.ts';
+	import { session } from '#lib/session.svelte.ts';
+	import { tendShares } from '#lib/shared-files.ts';
 	import { setThemeColor } from '#lib/theme-color.ts';
 
 	let { children } = $props();
@@ -23,6 +25,18 @@
 
 	$effect(() => {
 		setThemeColor(mode.current === 'dark');
+	});
+
+	// What was shared with the app stays on the device for an hour and for one person: looked
+	// after at the start, when someone signs in and whenever the app comes to the front.
+	const user = $derived(session.user?.id ?? null);
+	$effect(() => {
+		const tend = () => {
+			if (document.visibilityState === 'visible') void tendShares({ user }).catch(() => undefined);
+		};
+		tend();
+		document.addEventListener('visibilitychange', tend);
+		return () => document.removeEventListener('visibilitychange', tend);
 	});
 
 	onMount(() => {

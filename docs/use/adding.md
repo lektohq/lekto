@@ -30,8 +30,10 @@ page. The result names what was uploaded, the duplicates, and what was skipped (
 
 Behind HTTPS, the web UI installs as an app (**Install the app**,
 [Reverse proxy](../start/reverse-proxy.md#the-web-ui-as-an-app)). Installed on a phone, it stands
-in the share menu: share a PDF or a photo from any app with Lekto. On iPhone, iPad and Mac the
-shortcut does the same from the share menu and from Finder: [Shortcut](shortcut.md).
+in the share menu: share a PDF or a photo from any app with Lekto, then choose **Upload** or
+**Discard**. Until then the files stay on the phone, for an hour at most, and the inbox says that
+they wait; signing out removes them. On iPhone, iPad and Mac the shortcut does the same from the
+share menu and from Finder: [Shortcut](shortcut.md).
 
 ## Separator sheets
 

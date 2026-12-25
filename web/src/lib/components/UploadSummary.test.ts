@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { signIn } from '#lib/testing/session.ts';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi, inTurn, json, noAnswer, problem } from '#lib/testing/api.ts';
+import { fakeApi, held, inTurn, json, noAnswer, problem } from '#lib/testing/api.ts';
 import { uploads } from '#lib/upload.svelte.ts';
 import UploadSummary from './UploadSummary.svelte';
 import { elapse, fakeTime } from '#lib/testing/time.ts';
@@ -95,6 +95,20 @@ describe('UploadSummary', () => {
 		// A file dropped into the inbox is not kept anywhere: no way to send it again.
 		const dropped = within(summary).getByText('dropped.pdf').closest('li')!;
 		expect(within(dropped).queryByRole('link', { name: m.retry() })).toBeNull();
+	});
+
+	it('leads back to a share only once all of it is through: nothing is sent twice', async () => {
+		const uploading = held();
+		vi.stubGlobal('fetch', fakeApi({ 'POST /api/v1/documents': uploading.route }));
+		render(UploadSummary);
+		const files = [pdf('broken.pdf'), pdf('slow.pdf')];
+		uploads.add({ files, skipped: [] }, { again: '/ui/share?id=12345' });
+		await waitFor(() => expect(uploading.asked).toBe(2));
+		uploading.answer(problem(503, { detail: 'later' }), 0);
+		await screen.findByText('broken.pdf');
+		expect(screen.queryByRole('link', { name: m.retry() })).toBeNull();
+		uploading.answer(problem(503, { detail: 'later' }), 1);
+		await waitFor(() => expect(screen.getAllByRole('link', { name: m.retry() })).toHaveLength(2));
 	});
 
 	it('shows the progress while files are on their way', async () => {

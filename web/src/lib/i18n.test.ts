@@ -8,6 +8,7 @@ import {
 	formatMoment,
 	formatMoney,
 	formatNumber,
+	formatTime,
 	listLocale,
 	quoted,
 	regionalLocale
@@ -114,6 +115,12 @@ describe('one way to format', () => {
 		// With seconds only where a log's entries lie seconds apart.
 		expect(formatMoment('2026-11-05T13:03:27Z', 'medium', true)).toBe('05.11.2026, 14:03:27');
 		expect(formatMoment('2026-11-05T13:03:27Z', 'short', true)).toBe('05.11.26, 14:03:27');
+	});
+
+	it('writes a time of day alone, with seconds in such a log', () => {
+		setLocale('de', { reload: false });
+		expect(formatTime('2026-11-05T13:03:27Z')).toBe('14:03');
+		expect(formatTime('2026-11-05T13:03:27Z', true)).toBe('14:03:27');
 	});
 
 	it('quotes as the language quotes', () => {

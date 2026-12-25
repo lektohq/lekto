@@ -61,7 +61,7 @@
 		failed: m.outcome_failed
 	};
 
-	const time = formatTime;
+	const time = (moment: string) => formatTime(moment, true);
 
 	function overruled(entry: LogEntry, last: boolean): string | null {
 		const confirmed = confirmationOf(entry);

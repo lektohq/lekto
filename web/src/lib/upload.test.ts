@@ -107,7 +107,6 @@ describe('uploads', () => {
 		]);
 		const byName = Object.fromEntries(uploads.items.map((item) => [item.name, item]));
 		expect(byName['broken.pdf'].again).toBe('/ui/share?id=12345');
-		expect(byName['new.pdf'].again).toBeNull();
 
 		// Handed over again: what failed before is told anew, not twice.
 		serve(() => accepted('doc-late'));
@@ -115,6 +114,22 @@ describe('uploads', () => {
 		await vi.waitFor(() => expect(uploads.active).toBe(false));
 		expect(uploads.items.filter((item) => item.name === 'broken.pdf')).toHaveLength(1);
 		expect(uploads.counts).toMatchObject({ uploaded: 2, duplicates: 1, failed: 0 });
+	});
+
+	it('knows from its start to its result that a share is on its way', async () => {
+		const uploading = held();
+		serve(uploading.route);
+		const uploads = new Uploads();
+		uploads.add(intakeOf([pdf('a.pdf')]), { again: '/ui/share?id=1' });
+		uploads.add(intakeOf([pdf('b.pdf')]));
+		expect(uploads.busy('/ui/share?id=1')).toBe(true);
+		expect(uploads.busy('/ui/share?id=2')).toBe(false);
+		await vi.waitFor(() => expect(uploading.asked).toBe(2));
+		uploading.answer(accepted('doc-a'), 0);
+		await vi.waitFor(() => expect(uploads.busy('/ui/share?id=1')).toBe(false));
+		expect(uploads.active).toBe(true);
+		uploading.answer(accepted('doc-b'), 1);
+		await vi.waitFor(() => expect(uploads.active).toBe(false));
 	});
 
 	it('sends only the file: the document lands in the personal space', async () => {

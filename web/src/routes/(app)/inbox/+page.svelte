@@ -19,6 +19,7 @@
 	import { GROUP_TITLES, documentsOnce, groupTone, sections } from '#lib/inbox-groups.ts';
 	import TabBar from '#lib/components/TabBar.svelte';
 	import ShortcutTip from '#lib/components/ShortcutTip.svelte';
+	import SharedWaiting from '#lib/components/SharedWaiting.svelte';
 	import UploadDialog from '#lib/components/UploadDialog.svelte';
 	import UploadSummary from '#lib/components/UploadSummary.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -264,6 +265,7 @@
 	</PageHeader>
 
 	<UploadSummary />
+	<SharedWaiting />
 
 	<div class="flex flex-wrap items-center justify-between gap-3">
 		<TabBar

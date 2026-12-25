@@ -23,6 +23,8 @@ import {
 	problem
 } from '#lib/testing/api.ts';
 import { uploads } from '#lib/upload.svelte.ts';
+import { keepShare } from '#lib/shared-files.ts';
+import { fakeCaches } from '#lib/testing/caches.ts';
 import Page from './+page.svelte';
 import { fakeBack, fakeGoto, goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import { uploadDialog } from '#lib/upload-dialog.svelte.ts';
@@ -737,6 +739,13 @@ describe('uploading in the inbox', () => {
 		start([]);
 		await screen.findByText(m.inbox_empty());
 		expect(uploadDialog.open).toBe(false);
+	});
+
+	it('says that files shared with the app still wait', async () => {
+		fakeCaches();
+		await keepShare('0b0e7c1e-2f2a-4d67-9a43-6f1f0c2d9e11', [new File(['x'], 'eins.pdf')]);
+		start([]);
+		await screen.findByText(m.share_waiting_one());
 	});
 
 	it('uploads with the dialog into the personal space, without asking for a space or owner', async () => {

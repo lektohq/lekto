@@ -5,7 +5,6 @@
 	import { page } from '$app/state';
 	import { PAGES } from '#lib/addresses.ts';
 	import {
-		isShareId,
 		leftOut,
 		SHARED_MAX_BYTES,
 		SHARED_MAX_FILES,
@@ -21,26 +20,30 @@
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import { reportError } from '#lib/errors.ts';
 	import { fileSize } from '#lib/file-passport.ts';
-	import { formatNumber } from '#lib/i18n.ts';
+	import { formatNumber, formatTime } from '#lib/i18n.ts';
 	import { intakeOf } from '#lib/intake.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { forgetShared, forgetSharedFile, readShared } from '#lib/shared-files.ts';
+	import { session } from '#lib/session.svelte.ts';
+	import { forgetShared, forgetSharedFile, readShares, type Share } from '#lib/shared-files.ts';
 	import { uploads } from '#lib/upload.svelte.ts';
 
 	// Files another app shared with the installed one (web/DESIGN.md, "App"). Nothing is uploaded
-	// here by itself: the page shows the files, and only "Hochladen" hands them to the upload (into
-	// the personal space; the inbox shows what came of them). The share's id stands in the address
-	// until the person has decided. A file stays on the device until its upload has a result;
-	// one that failed stays, and the inbox's list leads back here to try again. What the limits
-	// of the device left out of the share, the page names (`left` of its address).
+	// here by itself: the page shows every share that waits on the device, each with a question of
+	// its own, and only "Hochladen" hands its files to the upload (into the personal space; the
+	// inbox shows what came of them). The share that just came stands first, its id in the address
+	// until the person has decided. A file stays on the device until its upload has a result; one
+	// that failed stays, and the inbox's list leads back here to try again. What the device or its
+	// limits left out of the share that just came, the page says (its address does).
 
-	/** How long the page must have been in front before "Hochladen" counts. */
+	/** How long the page must have been in front, as it stands, before its buttons count. */
 	const HELD_FOR_MS = 1000;
 
-	let id: string | null = null;
-	let files = $state<File[] | null>(null);
-	let missing = $state(false);
-	/** How many files of the share the limits left out. */
+	/** The share that just came: the one the address names. */
+	let asked = $state<string | null>(null);
+	let shares = $state.raw<Share[] | null>(null);
+	/** Why nothing of the share that just came waits here; null where it does, or none came. */
+	let gone = $state<string | null>(null);
+	/** How many of its files the limits left out. */
 	let left = $state(0);
 	const limits = {
 		most: formatNumber(SHARED_MAX_FILES),
@@ -49,16 +52,17 @@
 	let held = $state(true);
 	let decided = false;
 
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const hold = () => {
+		held = true;
+		clearTimeout(timer);
+	};
+	const release = () => {
+		hold();
+		timer = setTimeout(() => (held = false), HELD_FOR_MS);
+	};
+
 	onMount(() => {
-		let timer: ReturnType<typeof setTimeout> | undefined;
-		const hold = () => {
-			held = true;
-			clearTimeout(timer);
-		};
-		const release = () => {
-			hold();
-			timer = setTimeout(() => (held = false), HELD_FOR_MS);
-		};
 		const seen = () => (document.visibilityState === 'visible' ? release() : hold());
 		window.addEventListener('focus', release);
 		window.addEventListener('blur', hold);
@@ -72,57 +76,68 @@
 		};
 	});
 
+	/** The page of a share, where the inbox's list leads back to when a file of it failed. */
+	const addressOf = (share: Share) => shareAddress(BASE, share.id, 0);
+
 	async function show() {
-		const given = page.url.searchParams.get('id');
-		left = leftOut(page.url.searchParams);
-		let found: File[] = [];
+		const params = page.url.searchParams;
+		asked = params.get('id');
+		left = leftOut(params);
+		let waiting: Share[] = [];
 		try {
-			found = isShareId(given) ? await readShared(given) : [];
+			if (session.user) waiting = await readShares(session.user.id);
 		} catch (error) {
 			reportError(error);
 		}
-		if (found.length && isShareId(given)) {
-			id = given;
-			files = found;
-		} else {
-			missing = true;
-			await goto(sharePath(BASE), { replace: true });
-		}
+		// What this window is uploading already is not asked about again.
+		waiting = waiting.filter((share) => !uploads.busy(addressOf(share)));
+		const first = (share: Share) => (share.id === asked ? 0 : 1);
+		shares = waiting.sort((a, b) => first(a) - first(b));
+		if (asked && shares[0]?.id !== asked) gone = missing();
+		if (gone) await goto(sharePath(BASE), { replace: true });
 	}
 
-	/** The share leaves the device, and the inbox is next: the person discarded it. */
-	async function leave() {
-		try {
-			if (id) await forgetShared(id);
-		} catch (error) {
-			reportError(error);
-		}
-		await goto(PAGES.inbox, { replace: true });
+	function missing(): string {
+		if (left === 0) return m.share_missing();
+		return left === 1
+			? m.share_too_large_one(limits)
+			: m.share_too_large({ ...limits, count: formatNumber(left) });
 	}
 
 	/** A file's upload has a result: it leaves the device. */
 	const drop = (file: File) => void forgetSharedFile(file).catch(reportError);
 
-	async function upload() {
-		if (held || decided || !files || !id) return;
+	async function upload(share: Share) {
+		if (decided) return;
 		decided = true;
-		const taken = intakeOf(files);
+		const taken = intakeOf(share.files);
 		// What the upload does not take (another type, hidden) has its result already.
 		const sent = new Set(taken.files.map((entry) => entry.file));
-		for (const file of files) if (!sent.has(file)) drop(file);
+		for (const file of share.files) if (!sent.has(file)) drop(file);
 		uploads.add(taken, {
 			settled: (file, state) => {
 				if (state !== 'failed') drop(file);
 			},
-			again: shareAddress(BASE, id, 0)
+			again: addressOf(share)
 		});
 		await goto(PAGES.inbox, { replace: true });
 	}
 
-	async function discard() {
+	/** The share leaves the device. The others still wait for an answer; after the last one the
+	 * inbox is next. */
+	async function discard(share: Share) {
 		if (decided) return;
-		decided = true;
-		await leave();
+		try {
+			await forgetShared(share.id);
+		} catch (error) {
+			reportError(error);
+			return;
+		}
+		shares = (shares ?? []).filter((other) => other !== share);
+		// The next card moves up under the pointer: a second click must not decide on it.
+		release();
+		if (shares.length === 0) await goto(PAGES.inbox, { replace: true });
+		else if (share.id === asked) await goto(sharePath(BASE), { replace: true });
 	}
 </script>
 
@@ -130,47 +145,59 @@
 
 <div class="flex flex-col gap-6">
 	<PageHeader title={m.share_title()} />
-	{#if missing}
+	{#if !shares}
+		<Loading />
+	{:else if shares.length === 0}
 		<EmptyNote>
-			{#if left === 0}
-				{m.share_missing()}
-			{:else if left === 1}
-				{m.share_too_large_one(limits)}
-			{:else}
-				{m.share_too_large({ ...limits, count: formatNumber(left) })}
-			{/if}
+			{gone ?? m.share_none()}
 			{#snippet action()}
 				<Button variant="outline" href={PAGES.inbox}>{m.share_to_inbox()}</Button>
 			{/snippet}
 		</EmptyNote>
-	{:else if files}
-		<Card.Root as="section" class="flex flex-col gap-4" aria-label={m.share_files()}>
-			<p class="text-sm text-muted-foreground">{m.share_hint()}</p>
-			{#if left > 0}
-				<Alert.Root variant="warning">
-					<Alert.Description>
-						{left === 1
-							? m.share_left_out_one(limits)
-							: m.share_left_out({ ...limits, count: formatNumber(left) })}
-					</Alert.Description>
-				</Alert.Root>
-			{/if}
-			<ul class="flex flex-col divide-y">
-				{#each files as file, index (index)}
-					<li class="flex items-baseline gap-3 py-2">
-						<span class="min-w-0 flex-1 wrap-anywhere">{file.name}</span>
-						<span class="shrink-0 text-sm text-muted-foreground">{fileSize(file.size)}</span>
-					</li>
-				{/each}
-			</ul>
-			<div class="flex justify-end gap-2">
-				<Button variant="ghost" onclick={discard}>{m.share_discard()}</Button>
-				<Button busy={held} onclick={upload}>
-					{m.upload_title()}
-				</Button>
-			</div>
-		</Card.Root>
 	{:else}
-		<Loading />
+		{#if gone}
+			<Alert.Root variant="warning"><Alert.Description>{gone}</Alert.Description></Alert.Root>
+		{/if}
+		{#each shares as share, index (share.id)}
+			{@const own = share.id === asked}
+			<Card.Root
+				as="section"
+				class="flex flex-col gap-4"
+				aria-label={own ? m.share_files() : undefined}
+				aria-labelledby={own ? undefined : `share-${share.id}`}
+			>
+				{#if !own}
+					<Card.Title id="share-{share.id}">
+						{m.share_earlier({ time: formatTime(new Date(share.kept)) })}
+					</Card.Title>
+				{/if}
+				{#if index === 0}
+					<p class="text-sm text-muted-foreground">{m.share_hint()}</p>
+				{/if}
+				{#if own && left > 0}
+					<Alert.Root variant="warning">
+						<Alert.Description>
+							{left === 1
+								? m.share_left_out_one(limits)
+								: m.share_left_out({ ...limits, count: formatNumber(left) })}
+						</Alert.Description>
+					</Alert.Root>
+				{/if}
+				<ul class="flex flex-col divide-y">
+					{#each share.files as file, place (place)}
+						<li class="flex items-baseline gap-3 py-2">
+							<span class="min-w-0 flex-1 wrap-anywhere">{file.name}</span>
+							<span class="shrink-0 text-sm text-muted-foreground">{fileSize(file.size)}</span>
+						</li>
+					{/each}
+				</ul>
+				<div class="flex justify-end gap-2">
+					<Button variant="ghost" busy={held} onclick={() => discard(share)}>
+						{m.share_discard()}
+					</Button>
+					<Button busy={held} onclick={() => upload(share)}>{m.upload_title()}</Button>
+				</div>
+			</Card.Root>
+		{/each}
 	{/if}
 </div>

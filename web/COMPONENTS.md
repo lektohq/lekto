@@ -243,6 +243,7 @@ the building blocks.
 | `InboxRow`                 | One document of the inbox, by where it stands                 | [Inbox](DESIGN.md#inbox)                   |
 | `UploadDialog`             | Upload into the personal space, from the inbox                | [States](DESIGN.md#states)                 |
 | `UploadSummary`            | What came of the uploads, until dismissed                     | [Lists](DESIGN.md#lists)                   |
+| `SharedWaiting`            | Files shared with the app that are not uploaded yet           | [App](DESIGN.md#app)                       |
 | `overview/Tile`            | A tile of the overview: name, icon, what waits, the way there | [Overview tiles](DESIGN.md#overview-tiles) |
 | `overview/Figure`          | The big number of a tile and what it counts                   | [Overview tiles](DESIGN.md#overview-tiles) |
 | `overview/InboxTile`       | The inbox on the overview                                     | [Overview tiles](DESIGN.md#overview-tiles) |

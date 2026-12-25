@@ -102,12 +102,13 @@ export const CACHE_PREFIX = 'lekto-';
  * keeps them. */
 export const SHARED_CACHE = `${CACHE_PREFIX}shared`;
 
-/** What the worker notes with a shared file it keeps: its name (encoded for a URL), when its
- * share came and its size. */
+/** What is noted with a shared file that is kept: its name (encoded for a URL), when its share
+ * came and its size; and in the note beside the files (`ownerKey`) the user they belong to. */
 export const SHARE_HEADERS = {
 	name: 'x-lekto-name',
 	kept: 'x-lekto-kept',
-	size: 'x-lekto-size'
+	size: 'x-lekto-size',
+	owner: 'x-lekto-owner'
 } as const;
 
 /** How long shared files wait for the page that uploads them. */
@@ -144,61 +145,83 @@ export function leftOut(params: { get(name: string): string | null }): number {
 	return /^[1-9]\d{0,5}$/.test(left) ? Number(left) : 0;
 }
 
-/** A share as the worker keeps it: when it came, its files and their bytes. */
+/** A share as the device keeps it: when it came, its files and their bytes, and the user it
+ * belongs to; null until the app has seen it with someone signed in. */
 export interface KeptShare {
 	id: string;
 	kept: number;
 	files: number;
 	bytes: number;
+	owner: string | null;
 }
 
-/** A kept address of the shared files, with the headers the cache answered for it (when its
- * share came and its size, `SHARE_HEADERS`), or null where it had no answer. */
+/** A kept address of the shared files, with the headers the cache answered for it
+ * (`SHARE_HEADERS`), or null where it had no answer. */
 export interface KeptEntry<R> {
 	request: R;
 	path: string;
 	headers: { get(name: string): string | null } | null;
 }
 
+/** A share with the requests of its files and of the note that says whose they are. */
+export interface FoundShare<R> {
+	share: KeptShare;
+	files: R[];
+	note: R | null;
+}
+
 /**
- * The shares among the kept addresses, by their id, each with the requests of its files. An
- * address without an answer is skipped. An address of no share (only `share` writes to this
- * cache, so none should be there) counts as a share of its own, without a time it came, and
- * goes.
+ * The shares among the kept addresses, by their id. An address without an answer is skipped. An
+ * address of no share (none should be there) counts as a share of its own, without a time it
+ * came, and goes.
  */
 export function groupShares<R>(
 	entries: readonly KeptEntry<R>[],
 	base: string
-): Map<string, { share: KeptShare; requests: R[] }> {
-	const shares = new Map<string, { share: KeptShare; requests: R[] }>();
+): Map<string, FoundShare<R>> {
+	const shares = new Map<string, FoundShare<R>>();
 	for (const { request, path, headers } of entries) {
 		if (headers === null) continue;
 		const id = shareOf(path, base) ?? path;
 		const found = shares.get(id) ?? {
-			share: { id, kept: Infinity, files: 0, bytes: 0 },
-			requests: []
+			share: { id, kept: Infinity, files: 0, bytes: 0, owner: null },
+			files: [],
+			note: null
 		};
-		found.share.kept = Math.min(found.share.kept, Number(headers.get(SHARE_HEADERS.kept) ?? 0));
-		found.share.files += 1;
-		found.share.bytes += Number(headers.get(SHARE_HEADERS.size) ?? 0);
-		found.requests.push(request);
+		if (path === ownerKey(base, id)) {
+			found.share.owner = headers.get(SHARE_HEADERS.owner);
+			found.note = request;
+		} else {
+			found.share.kept = Math.min(found.share.kept, Number(headers.get(SHARE_HEADERS.kept) ?? 0));
+			found.share.files += 1;
+			found.share.bytes += Number(headers.get(SHARE_HEADERS.size) ?? 0);
+			found.files.push(request);
+		}
 		shares.set(id, found);
 	}
 	return shares;
 }
 
-/** The shares that go: those past their hour, then the oldest while all together hold more
- * than the limits. `newest`, the share that just came, stays. */
+/** For whom the shares on the device are looked after. */
+export interface Tending {
+	/** The share that just came: it stays, others make room for it. */
+	newest?: string | null;
+	/** Who is signed in: what belongs to someone else goes. */
+	user?: string | null;
+}
+
+/** The shares that go: those past their hour, those of someone else than `user` and those whose
+ * files are all gone, then the oldest while all together hold more than the limits. */
 export function sharesToForget(
 	shares: readonly KeptShare[],
-	newest: string | null,
-	now: number
+	now: number,
+	{ newest = null, user = null }: Tending = {}
 ): string[] {
-	const gone = new Set(
-		shares
-			.filter((share) => share.id !== newest && now - share.kept > SHARED_FOR_MS)
-			.map((s) => s.id)
-	);
+	const goes = ({ kept, files, owner }: KeptShare) =>
+		files === 0 ||
+		now - kept > SHARED_FOR_MS ||
+		(user !== null && owner !== null && owner !== user);
+	const gone = new Set(shares.filter(goes).map((share) => share.id));
 	const left = shares.filter((share) => !gone.has(share.id));
 	let files = left.reduce((sum, share) => sum + share.files, 0);
 	let bytes = left.reduce((sum, share) => sum + share.bytes, 0);
@@ -216,7 +239,7 @@ export function sharesToForget(
 export function shareOf(path: string, base: string): string | null {
 	const prefix = `${sharePath(base)}/`;
 	if (!path.startsWith(prefix)) return null;
-	const match = /^([0-9a-f-]{36})\/\d+$/.exec(path.slice(prefix.length));
+	const match = /^([0-9a-f-]{36})\/(?:\d+|owner)$/.exec(path.slice(prefix.length));
 	return match ? match[1] : null;
 }
 
@@ -225,17 +248,13 @@ export function sharePath(base: string): string {
 	return `${base}/share`;
 }
 
-/** A share's id: random, it names nothing (web/DESIGN.md, "No plain data in addresses"). */
-export function isShareId(id: string | null): id is string {
-	return id !== null && /^[0-9a-f-]{36}$/.test(id);
-}
-
-/** The address under which the `index`-th file of a share is kept. */
+/** The address under which the `index`-th file of a share is kept; `id` is random and names
+ * nothing (web/DESIGN.md, "No plain data in addresses"). */
 export function sharedKey(base: string, id: string, index: number): string {
 	return `${sharePath(base)}/${id}/${index}`;
 }
 
-/** Whether a kept address belongs to a share. */
-export function belongsTo(path: string, base: string, id: string): boolean {
-	return path.startsWith(`${sharePath(base)}/${id}/`);
+/** The address of the note beside the files of a share that says whose they are. */
+export function ownerKey(base: string, id: string): string {
+	return `${sharePath(base)}/${id}/owner`;
 }

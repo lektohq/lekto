@@ -3,11 +3,10 @@
 import { describe, expect, it } from 'vitest';
 import {
 	appFiles,
-	belongsTo,
 	fittingFiles,
 	groupShares,
-	isShareId,
 	leftOut,
+	ownerKey,
 	pageFiles,
 	pageKey,
 	SHARE_HEADERS,
@@ -144,13 +143,11 @@ describe('what is shared with the installed app', () => {
 
 	it('names a share by a random id only', () => {
 		const id = '0b6f1c1e-6a8a-4a3e-9d0a-3b8c2a1f4e55';
-		expect(isShareId(id)).toBe(true);
-		expect(isShareId('Rechnung.pdf')).toBe(false);
-		expect(isShareId(null)).toBe(false);
-		expect(belongsTo(sharedKey(BASE, id, 2), BASE, id)).toBe(true);
-		expect(belongsTo(sharedKey(BASE, id, 2), BASE, id.replace('0b', '1b'))).toBe(false);
 		expect(shareOf(sharedKey(BASE, id, 2), BASE)).toBe(id);
+		expect(shareOf(ownerKey(BASE, id), BASE)).toBe(id);
 		expect(shareOf(`${sharePath(BASE)}/${id}`, BASE)).toBeNull();
+		expect(shareOf(`${sharePath(BASE)}/${id}/name`, BASE)).toBeNull();
+		expect(shareOf(`${sharePath(BASE)}/Rechnung.pdf/2`, BASE)).toBeNull();
 		expect(shareOf(`${BASE}/documents/${id}/2`, BASE)).toBeNull();
 	});
 
@@ -175,23 +172,44 @@ describe('what is shared with the installed app', () => {
 		}
 	});
 
-	it('lets the shares past their hour go, then the oldest beyond the limits, never the newest', () => {
+	describe('goes again', () => {
 		const now = 10 * SHARED_FOR_MS;
 		const share = (id: string, age: number, files: number, bytes = files) => ({
 			id,
 			kept: now - age,
 			files,
-			bytes
+			bytes,
+			owner: null as string | null
 		});
-		const within = [share('old', SHARED_FOR_MS + 1, 1), share('a', 3, 10), share('new', 0, 10)];
-		expect(sharesToForget(within, 'new', now)).toEqual(['old']);
-		const full = [share('a', 30, 20), share('b', 20, 20), share('c', 10, 10), share('new', 0, 10)];
-		expect(sharesToForget(full, 'new', now)).toEqual(['a']);
-		const heavy = [share('a', 20, 1, SHARED_MAX_BYTES), share('new', 0, 1, 10)];
-		expect(sharesToForget(heavy, 'new', now)).toEqual(['a']);
-		// The newest stays even past the limits on its own; it took only what fits.
-		const alone = [share('new', 0, SHARED_MAX_FILES + 1)];
-		expect(sharesToForget(alone, 'new', now)).toEqual([]);
+
+		it('after its hour, then the oldest beyond the limits, never the newest', () => {
+			const newest = 'new';
+			const within = [share('old', SHARED_FOR_MS + 1, 1), share('a', 3, 10), share('new', 0, 10)];
+			expect(sharesToForget(within, now, { newest })).toEqual(['old']);
+			const full = [
+				share('a', 30, 20),
+				share('b', 20, 20),
+				share('c', 10, 10),
+				share('new', 0, 10)
+			];
+			expect(sharesToForget(full, now, { newest })).toEqual(['a']);
+			const heavy = [share('a', 20, 1, SHARED_MAX_BYTES), share('new', 0, 1, 10)];
+			expect(sharesToForget(heavy, now, { newest })).toEqual(['a']);
+			// The newest stays even past the limits on its own; it took only what fits.
+			const alone = [share('new', 0, SHARED_MAX_FILES + 1)];
+			expect(sharesToForget(alone, now, { newest })).toEqual([]);
+		});
+
+		it('when someone else is signed in, not while nobody is', () => {
+			const shares = [{ ...share('theirs', 3, 1), owner: 'u1' }, share('new', 0, 1)];
+			expect(sharesToForget(shares, now, { user: 'u1' })).toEqual([]);
+			expect(sharesToForget(shares, now, { user: 'u2' })).toEqual(['theirs']);
+			expect(sharesToForget(shares, now)).toEqual([]);
+		});
+
+		it('once its files are gone', () => {
+			expect(sharesToForget([share('empty', 3, 0)], now)).toEqual(['empty']);
+		});
 	});
 
 	it('groups the kept files into shares, skipping one removed while it looked', () => {
@@ -213,32 +231,32 @@ describe('what is shared with the installed app', () => {
 			// Uploaded, and so removed, between listing the cache and reading this file.
 			entry(sharedKey(BASE, older, 1), null),
 			entry(sharedKey(BASE, older, 2), now - 5, 30),
+			{
+				...entry(ownerKey(BASE, older), null),
+				headers: new Headers({ [SHARE_HEADERS.owner]: 'u1' })
+			},
 			entry(sharedKey(BASE, newer, 0), now),
 			entry(`${BASE}/elsewhere`, now)
 		];
 		const shares = groupShares(entries, BASE);
 		expect(shares.get(older)).toEqual({
-			share: { id: older, kept: now - 5, files: 2, bytes: 40 },
-			requests: [sharedKey(BASE, older, 0), sharedKey(BASE, older, 2)]
+			share: { id: older, kept: now - 5, files: 2, bytes: 40, owner: 'u1' },
+			files: [sharedKey(BASE, older, 0), sharedKey(BASE, older, 2)],
+			note: ownerKey(BASE, older)
 		});
-		expect(shares.get(newer)?.requests).toEqual([sharedKey(BASE, newer, 0)]);
+		expect(shares.get(newer)).toEqual({
+			share: { id: newer, kept: now, files: 1, bytes: 10, owner: null },
+			files: [sharedKey(BASE, newer, 0)],
+			note: null
+		});
 		// The older share keeps its other files; an address of no share is one of its own.
-		const forgotten = sharesToForget(
-			[...shares.values()].map(({ share }) => share),
-			newer,
-			now
-		);
-		expect(forgotten).toEqual([]);
+		const found = [...shares.values()].map(({ share }) => share);
+		expect(sharesToForget(found, now, { newest: newer })).toEqual([]);
 		const stray = groupShares(
 			[{ ...entry(`${BASE}/elsewhere`, null), headers: new Headers() }],
 			BASE
 		);
-		expect(
-			sharesToForget(
-				[...stray.values()].map(({ share }) => share),
-				null,
-				now
-			)
-		).toEqual([`${BASE}/elsewhere`]);
+		const strays = [...stray.values()].map(({ share }) => share);
+		expect(sharesToForget(strays, now)).toEqual([`${BASE}/elsewhere`]);
 	});
 });

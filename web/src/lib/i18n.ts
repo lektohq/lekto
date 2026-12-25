@@ -117,9 +117,9 @@ export function formatDate(
 	return dates(options).format(date);
 }
 
-/** The time of day of a moment, to the second (`14:05:09`). */
-export function formatTime(value: Date | string): string {
-	return formatDate(value, { timeStyle: 'medium' });
+/** The time of day of a moment: "14:05"; `seconds` as in `formatMoment`: "14:05:09". */
+export function formatTime(value: Date | string, seconds = false): string {
+	return formatDate(value, { timeStyle: seconds ? 'medium' : 'short' });
 }
 
 /** A number in the user's format. */

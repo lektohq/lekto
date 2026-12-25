@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { createRawSnippet, flushSync, tick } from 'svelte';
 import { afterEach, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
+import { SHARED_CACHE } from '#lib/app-cache.ts';
 import { conditionsOfRef } from '#lib/filter-conditions.svelte.ts';
 import { NO_FILTERS } from '#lib/filters.ts';
 import { rememberFilters, rememberedFilters } from '#lib/listing.ts';
@@ -14,6 +15,8 @@ import { fakeApi, problem } from '#lib/testing/api.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
+import { keepShare } from '#lib/shared-files.ts';
+import { fakeCaches } from '#lib/testing/caches.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { settled } from '#lib/testing/time.ts';
 import AppShell from './AppShell.svelte';
@@ -164,6 +167,26 @@ it('gives the device up before the session ends: no more notifications of this p
 
 	// The device first, then the session.
 	await vi.waitFor(() => expect(order).toEqual(['device', 'session']));
+});
+
+it('leaves none of the files shared with the app on the device', async () => {
+	phone.override(false);
+	signIn('user');
+	const device = fakeCaches();
+	await keepShare(crypto.randomUUID(), [new File(['x'], 'Befund.pdf')]);
+	const logout = vi.spyOn(session, 'logout').mockRejectedValueOnce(new Error('offline'));
+	render(AppShell, { children });
+
+	// Not signed out: they stay for who is still signed in.
+	await signOut();
+	await vi.waitFor(() => expect(logout).toHaveBeenCalledTimes(1));
+	await settled();
+	expect(await device.keys()).toEqual([SHARED_CACHE]);
+
+	logout.mockResolvedValue();
+	await signOut();
+	await vi.waitFor(() => expect(goto).toHaveBeenCalled());
+	expect(await device.keys()).toEqual([]);
 });
 
 it('asks before it signs out over what is unsaved: the session holds where one stays', async () => {

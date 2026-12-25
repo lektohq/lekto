@@ -330,7 +330,7 @@
 	const phaseDurationOf = (phase: string) =>
 		phaseDuration(groups.find((group) => group.phase === phase)?.steps ?? []);
 
-	const time = formatTime;
+	const time = (moment: string) => formatTime(moment, true);
 
 	/** The band's reading line for a step: when it ran (in its own run, for a step kept from an
 	 * earlier one) and what it did. */
@@ -392,11 +392,7 @@
 		if (!asked) return;
 		prompt = {
 			title: m.prompt_title({ node: NODE_LABELS[asked.node]() }),
-			meta: [
-				entry.model_version,
-				formatTime(entry.started_at),
-				m.log_run({ run: asked.exchange.run })
-			]
+			meta: [entry.model_version, time(entry.started_at), m.log_run({ run: asked.exchange.run })]
 				.filter(Boolean)
 				.join(' · '),
 			calls: asked.exchange.calls

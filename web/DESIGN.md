@@ -2295,23 +2295,35 @@ worker, and Lekto works as a website.
   pages, PDFs, thumbnails and lists never lie on the device (`lib/app-cache.ts`). A page comes
   from the network; without one the kept page starts the app.
 - **Sharing to Lekto (Android):** the installed app stands in the share sheet (`share_target`:
-  PDF, images, mails, what "Hochladen" takes). The worker keeps the shared files under a random
-  id, at most an hour, and at most 50 files and 500 MB of all shares on the device: a new share
-  takes what fits and pushes out the oldest. What does not fit is never left out in silence: a
-  file too large for what is left is skipped and a smaller one after it still taken; the worker
-  names how many it left out in the address of the page (`left=n`, a count that names no file),
-  and `/share` says so above the files in an `Alert` `warning`, with the limits and that they can
-  be shared again once these are uploaded ("3 geteilte Dateien wurden ausgelassen: …"). Where
-  none fitted, its empty note says that each is too large, not to share them again. The page
-  `/share` uploads nothing by itself: it lists the files (name, size) in a card and asks,
-  "Verwerfen" (`ghost`) then "Hochladen" (`default`). "Hochladen" hands them to the upload
-  (into the personal space, as "Hochladen" does) and goes on to the inbox, which shows what came of
-  them; "Verwerfen" goes there without. "Hochladen" counts only once the page has been in front for
-  a second (`aria-disabled` and dimmed until then, again whenever the window comes to the front). A
-  discarded share is gone at once. An uploaded file leaves the device when its upload has a result
-  (uploaded, a duplicate, skipped); one that failed stays until the share's hour is over, and its
-  row in the inbox's summary leads back to the share with "Erneut versuchen". A share with nothing
-  left says that nothing waits any more.
+  PDF, images, mails, what "Hochladen" takes).
+  - **On the device** (`lib/shared-files.ts`) the worker keeps the files of a share under a random
+    id, for an hour at most and for one person, who is signed in when the app first sees them.
+    What is past its hour or someone else's goes at the start, when the app comes to the front and
+    when the next share comes; signing out removes all of it. At most 50 files and 500 MB of all
+    shares lie there: a new share takes what fits and pushes out the oldest. A file too large for
+    what is left is skipped and a smaller one after it still taken. An uploaded file leaves the
+    device when its upload has a result (uploaded, a duplicate, skipped); one that failed stays,
+    and its row in the inbox's summary leads back to the share with "Erneut versuchen" once the
+    whole share is through.
+  - **The page `/share`** uploads nothing by itself. It shows each share that waits in a card of
+    its own: first the one that just came (its id stands in the address until it is decided), then
+    the others, the newest first, titled "Um 14:05 geteilt, noch nicht hochgeladen". A card lists
+    the files (name, size) and asks, "Verwerfen" (`ghost`) then "Hochladen" (`default`): any
+    website can share files with the app, so those of one share never go up with another's.
+    "Hochladen" hands them to the upload (into the personal space, as "Hochladen" does) and goes
+    on to the inbox, which shows what came of them; "Verwerfen" removes them at once, and goes
+    there after the last card. Both buttons count only once the page has stood in front as it is
+    for a second (`aria-disabled` and dimmed until then, again whenever the window comes to the
+    front and when a card went).
+  - **What did not come through** is never left out in silence. The worker names in the address
+    how many files the limits left out (`left=n`, a count that names no file), and the card says so
+    in an `Alert` `warning`, with the limits and that they can be shared again once these are
+    uploaded ("3 geteilte Dateien wurden ausgelassen: …"). Where none fitted, or the share is gone
+    by now, the page says that: in an `Alert` `warning` above the shares that wait, else in its
+    empty note.
+  - **What still waits** (nobody answered, or a new share or a closed app broke its upload off) the
+    inbox says below the summary of the uploads: `SharedWaiting`, an `Alert` `warning` with
+    "Zeigen", which leads to `/share`. What the summary names is not said twice.
 - **Installing from the upload:** in the dialog "Hochladen", under the drop area and set off by a
   line, one hint (`text-sm`, muted, with its icon): on Android in the browser, while the browser
   offers the install, "Schneller aus dem Teilen-Menü: App installieren" (a link button that opens
@@ -2540,7 +2552,8 @@ Dates and numbers follow the UI language (`Intl`): day, month and year with dots
 in German. Durations
 are short and do not wrap ("4,2s", "1m 3s"). Every format comes from `lib/i18n.ts`, one way each:
 `formatMoment` (medium in lines, `short` in table rows; with seconds only in a log whose entries
-lie seconds apart: the start of a run, the attempts of a delivery), `formatTime` for a time alone in such a log, `formatPercent`, `formatList` for lists ("A, B und C"; never `join(', ')` or an `Intl.ListFormat` of one's own),
+lie seconds apart: the start of a run, the attempts of a delivery), `formatTime` for a time alone
+(with seconds in such a log), `formatPercent`, `formatList` for lists ("A, B und C"; never `join(', ')` or an `Intl.ListFormat` of one's own),
 `browserZone`, `quoted` for a quoted name („…“, “…”). A number a message counts with (`count`,
 `total`, `done`, `least`, `most`, `min`, `max`, `seconds`, `mails`, `share`, `read`, `set`,
 `suggested`, `matched`, `minutes`) is written

@@ -12,21 +12,17 @@ import {
 	pageFiles,
 	pageKey,
 	fittingFiles,
-	groupShares,
-	type KeptEntry,
 	SHARED_CACHE,
-	sharedKey,
-	sharesToForget,
 	shareAddress,
 	shellPaths,
 	strategy,
 	unreachable,
-	CACHE_PREFIX,
-	SHARE_HEADERS
+	CACHE_PREFIX
 } from '#lib/app-cache.ts';
 import { askToOpen } from '#lib/app-open.ts';
 import { BASE as base } from '#lib/base.ts';
 import { pushPayload, pushText } from '#lib/push-text.ts';
+import { keepShare, tendShares } from '#lib/shared-files.ts';
 import { messageIn, type VersionAnswer } from '#lib/worker-messages.ts';
 
 const CACHE = `${CACHE_PREFIX}${version}`;
@@ -60,7 +56,7 @@ worker.addEventListener('activate', (event) => {
 					await caches.delete(key);
 				}
 			}
-			await forgetShares(null);
+			await tendShares();
 			// The first version takes the open pages over at once; a later one comes only when the
 			// person reloads.
 			await worker.clients.claim();
@@ -146,42 +142,13 @@ async function share(request: Request): Promise<Response> {
 	const given = form.getAll('files').filter((item): item is File => item instanceof File);
 	const files = fittingFiles(given);
 	const id = crypto.randomUUID();
-	const cache = await caches.open(SHARED_CACHE);
-	const now = String(Date.now());
-	await Promise.all(
-		files.map((file, index) =>
-			cache.put(
-				sharedKey(base, id, index),
-				new Response(file, {
-					headers: {
-						'content-type': file.type || 'application/octet-stream',
-						[SHARE_HEADERS.name]: encodeURIComponent(file.name),
-						[SHARE_HEADERS.kept]: now,
-						[SHARE_HEADERS.size]: String(file.size)
-					}
-				})
-			)
-		)
-	);
-	await forgetShares(id);
-	// The page says how many went beyond the limits.
-	return Response.redirect(shareAddress(base, id, given.length - files.length), 303);
-}
-
-/** Remove the shares past their hour, then the oldest beyond the limits; `newest` (the share
- * that just came, none when the worker starts) stays. */
-async function forgetShares(newest: string | null): Promise<void> {
-	const cache = await caches.open(SHARED_CACHE);
-	const entries: KeptEntry<Request>[] = [];
-	for (const request of await cache.keys()) {
-		const headers = (await cache.match(request))?.headers ?? null;
-		entries.push({ request, path: new URL(request.url).pathname, headers });
-	}
-	const shares = groupShares(entries, base);
-	const kept = [...shares.values()].map(({ share }) => share);
-	for (const id of sharesToForget(kept, newest, Date.now())) {
-		await Promise.all((shares.get(id)?.requests ?? []).map((request) => cache.delete(request)));
-	}
+	// What is past its hour makes room first; what is beyond the limits goes once the new share
+	// lies there.
+	await tendShares();
+	await keepShare(id, files);
+	await tendShares({ newest: id });
+	const to = shareAddress(base, id, given.length - files.length);
+	return Response.redirect(new URL(to, worker.location.origin), 303);
 }
 
 /** A notification from Lekto (`services.push`): data, worded in the device's language. Every push

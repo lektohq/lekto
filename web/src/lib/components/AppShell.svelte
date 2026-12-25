@@ -49,6 +49,7 @@
 	import { href, isCurrent, SETTINGS, visibleSections, type Section } from '#lib/sections.ts';
 	import { forgetFilters } from '#lib/listing.ts';
 	import { session } from '#lib/session.svelte.ts';
+	import { forgetAllShared } from '#lib/shared-files.ts';
 	import { keyshortcuts } from '#lib/shortcut-hints.svelte.ts';
 	import { shortcutsDialog } from '#lib/shortcuts-dialog.svelte.ts';
 	import { SHORTCUTS, type Shortcut } from '#lib/shortcuts.ts';
@@ -95,6 +96,9 @@
 			reportError(error);
 			return;
 		}
+		// Files shared with the app were this person's. Where they cannot be removed now, the start
+		// of the next person does it.
+		await forgetAllShared().catch(() => undefined);
 		// The page still stands and reads its filters: while the session held, it asked the API
 		// again and kept the answers. They are forgotten once more when the sign-in page has
 		// taken its place, the answers still on their way too. Forgotten before, the page would
