@@ -127,6 +127,25 @@ describe('TokensCard', () => {
 		);
 	});
 
+	it('gives a token no right that was ticked and unticked again', async () => {
+		const user = userEvent.setup();
+		render(TokensCard);
+		await user.click(await screen.findByRole('button', { name: m.token_new() }));
+		const dialog = await screen.findByRole('dialog');
+		await user.type(within(dialog).getByLabelText(m.field_name()), 'Skript');
+		await choose(user, within(dialog).getByLabelText(m.token_scope()), 'own');
+		const documents = within(dialog).getByRole('group', { name: m.token_area_documents() });
+		const [read, write] = [m.token_verb_read(), m.token_verb_write()].map((name) =>
+			within(documents).getByRole<HTMLInputElement>('checkbox', { name })
+		);
+		await user.click(read);
+		await user.click(write);
+		await user.click(write);
+		expect([read.checked, write.checked]).toEqual([true, false]);
+		await user.click(within(dialog).getByRole('button', { name: m.create() }));
+		await waitFor(() => expect(created).toMatchObject([{ rights: ['documents:read'] }]));
+	});
+
 	it('lists a new token behind its secret', async () => {
 		const user = userEvent.setup();
 		const made = {
