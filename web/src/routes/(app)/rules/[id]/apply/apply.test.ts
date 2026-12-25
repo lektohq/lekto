@@ -9,7 +9,7 @@ import { formatDate } from '#lib/i18n.ts';
 import type { components } from '#lib/api/schema.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi, masterData, problem, held, sentTo } from '#lib/testing/api.ts';
+import { calls, fakeApi, held, inTurn, masterData, problem, sentTo } from '#lib/testing/api.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import Page from './+page.svelte';
 import { signIn } from '#lib/testing/session.ts';
@@ -93,6 +93,10 @@ function heldPages(pages: Preview[], routes: Parameters<typeof fakeApi>[0] = {})
 	return { api, previews, release };
 }
 
+/** The box of the document `id` in the dry run. */
+const chosen = (id: string) =>
+	screen.findByRole('checkbox', { name: m.rule_select_document({ title: `Auszug ${id}` }) });
+
 const looked = (checked: string, count: string) =>
 	m.rule_preview_loading({ checked, total: '800', count });
 
@@ -169,6 +173,35 @@ describe("a rule's dry run", () => {
 		expect(previews()).toBe(3);
 		// Nothing to choose: no bar.
 		expect(screen.queryByRole('button', { name: m.rule_apply_action() })).toBeNull();
+	});
+
+	it.each([
+		['at the problem', m.retry, []],
+		['at the problem, what was loaded kept', m.retry, ['a']],
+		['in the bar, what was loaded kept', m.rule_preview_more, ['a']]
+	])('goes on after a page that failed: %s', async (_, button, before) => {
+		const failed = () => problem(503, { detail: 'boom' });
+		const { api } = heldPages([], {
+			'POST /api/v1/rules/r1/apply/preview': inTurn(
+				() => preview(before, 'c1'),
+				failed,
+				failed,
+				() => preview(['b'], null)
+			)
+		});
+		render(Page);
+		// The first try fails again.
+		for (const requests of [2, 3]) {
+			expect((await screen.findByRole('alert')).textContent).toContain('boom');
+			expect(calls(api).filter((call) => call.endsWith('/apply/preview'))).toHaveLength(requests);
+			await userEvent.click(await screen.findByRole('button', { name: button() }));
+		}
+		expect(await chosen('b')).toBeTruthy();
+		expect(await sentTo(api, 'POST /api/v1/rules/r1/apply/preview')).toMatchObject({
+			cursor: 'c1'
+		});
+		expect(screen.getAllByRole('checkbox', { name: /Auszug/ })).toHaveLength(before.length + 1);
+		expect(screen.queryByRole('alert')).toBeNull();
 	});
 
 	it('shows documents changed alike in one card, chosen and folded as one', async () => {
@@ -294,8 +327,6 @@ describe("a rule's dry run", () => {
 		failed.mockRestore();
 	});
 
-	const chosen = (id: string) =>
-		screen.findByRole('checkbox', { name: m.rule_select_document({ title: `Auszug ${id}` }) });
 	/** Another rule beside r1, its dry run with the one document `b`. */
 	const NEXT = {
 		'GET /api/v1/rules/r2': () => ({ ...rule, id: 'r2', name: 'Musterbank Konto' }),

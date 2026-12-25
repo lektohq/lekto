@@ -171,7 +171,6 @@
 	async function nextPage(): Promise<void> {
 		if (complete) return;
 		loading = true;
-		previewError = null;
 		try {
 			const preview = await unwrap(
 				api.POST('/api/v1/rules/{id}/apply/preview', {
@@ -201,8 +200,10 @@
 		}
 	}
 
-	/** Page after page until all are there, the reader stops it or a page fails. */
+	/** Page after page, from where it stands, until all are there, the reader stops it or a page
+	 * fails. */
 	async function all() {
+		previewError = null;
 		loadingAll = true;
 		while (loadingAll && !complete && !previewError && !stop.signal.aborted) await more();
 		loadingAll = false;
