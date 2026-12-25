@@ -51,8 +51,9 @@ describe('FilterSearch', () => {
 		expect(options[0].getAttribute('aria-selected')).toBe('true');
 		await user.keyboard('{ArrowDown}');
 		expect(field().getAttribute('aria-activedescendant')).toBe(options[1].id);
+		expect(options[1].textContent).toContain('Nord');
 		await user.keyboard('{Enter}');
-		expect(onchange).toHaveBeenCalledTimes(1);
+		expect(onchange.mock.calls).toEqual([[{ ...NO_FILTERS, contacts: ['nord'] }]]);
 		expect((field() as HTMLInputElement).value).toBe('');
 	});
 

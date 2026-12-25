@@ -144,11 +144,22 @@ describe('setting a field on many documents', () => {
 			start
 		});
 		await choose(user, screen.getByLabelText(m.bulk_field()), 'total');
-		expect(screen.getByLabelText(m.bulk_field_value())).toBeTruthy();
+		await user.type(screen.getByLabelText(m.bulk_field_value()), '12,50');
 		await rerender({ open: false });
 		await rerender({ open: true });
 		expect(await screen.findByLabelText(m.bulk_field())).toBeTruthy();
 		expect(screen.queryByLabelText(m.bulk_field_value())).toBeNull();
+		await choose(user, screen.getByLabelText(m.bulk_field()), 'total');
+		expect((screen.getByLabelText(m.bulk_field_value()) as HTMLInputElement).value).toBe('');
+	});
+
+	it('carries no value over to another field', async () => {
+		const user = userEvent.setup();
+		const { picker } = renderDialog(null);
+		await choose(user, picker(), 'total');
+		await user.type(screen.getByLabelText(m.bulk_field_value()), '12,50');
+		await choose(user, picker(), 'salary');
+		expect((screen.getByLabelText(m.bulk_field_value()) as HTMLInputElement).value).toBe('');
 	});
 
 	it('counts every hit by the facets of its filter', async () => {

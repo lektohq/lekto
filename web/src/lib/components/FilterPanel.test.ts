@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { NO_FILTERS, type Filters } from '#lib/filters.ts';
 import { formatList } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { lookupOf } from '#lib/testing/master-data.ts';
+import { lookupOf, spaceOf } from '#lib/testing/master-data.ts';
 import { tooltipOf } from '#lib/testing/tooltip.ts';
 import { knowConditions, sealedAs } from '#lib/testing/refs.ts';
 import { fakeApi, problem, held, offline, type Route } from '#lib/testing/api.ts';
@@ -56,8 +56,16 @@ describe('FilterPanel', () => {
 		expect(row(m.facet_type()).textContent).toContain(m.facet_all());
 		expect(row(m.facet_status()).textContent).toContain(m.facet_all());
 		expect(row(m.facet_conditions()).textContent).toContain(m.filter_conditions_hint());
-		// One space: no row of it.
-		expect(screen.queryByRole('group', { name: m.field_space() })).toBeNull();
+	});
+
+	it('has a row for the space only where there are several', async () => {
+		const home = spaceOf({ id: 's1', name: 'Haushalt' });
+		const club = spaceOf({ id: 's2', name: 'Musterverein' });
+		const { rerender } = panel(NO_FILTERS, true, { lookup: { ...lookup, spaces: [home] } });
+		const space = () => screen.queryByRole('group', { name: m.field_space() });
+		expect(space()).toBeNull();
+		await rerender({ lookup: { ...lookup, spaces: [home, club] } });
+		expect(space()).not.toBeNull();
 	});
 
 	it('opens every contact in a dialog, most first, those without documents folded', async () => {
