@@ -79,6 +79,15 @@ describe('the page of a rule', () => {
 });
 
 describe('the page of a rule, once the address names another', () => {
+	it('shows nothing of the one before while it loads', async () => {
+		serve({ 'GET /api/v1/rules/r2': held().route });
+		render(Page);
+		await theSwitch('Strom');
+		goTo('/ui/rules/r2', { id: 'r2' });
+		await waitFor(() => expect(screen.queryByRole('switch')).toBeNull());
+		expect(document.body.textContent).not.toContain('Strom');
+	});
+
 	it('keeps that one when the switch of the one before answers', async () => {
 		const late = held();
 		serve({ 'PATCH /api/v1/rules/r1': late.route });

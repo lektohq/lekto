@@ -256,6 +256,17 @@ describe.each(CHANNELS)('another $name rule in the address', (channel) => {
 	it.each([
 		['page', channel.Page, ''],
 		['dry run', channel.Apply, '/apply']
+	])('shows nothing of the one before while it loads: its %s', async (_, Page, path) => {
+		const next = shown(Page, path, { [`GET /api/v1/${channel.api}/r2`]: held().route });
+		await theSwitch('Strom');
+		next();
+		await waitFor(() => expect(screen.queryByRole('switch')).toBeNull());
+		expect(document.body.textContent).not.toContain('Strom');
+	});
+
+	it.each([
+		['page', channel.Page, ''],
+		['dry run', channel.Apply, '/apply']
 	])('stays when the switch of the one before answers: its %s', async (_, Page, path) => {
 		const late = held();
 		const next = shown(Page, path, { [`PATCH /api/v1/${channel.api}/r1`]: late.route });
