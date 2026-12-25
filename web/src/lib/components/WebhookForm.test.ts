@@ -1,14 +1,24 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { signIn } from '#lib/testing/session.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { choose, selectedValue } from '#lib/testing/select.ts';
 import { session } from '#lib/session.svelte.ts';
 import WebhookForm from './WebhookForm.svelte';
-import { fakeApi, json, recording, type Routes, type Sent } from '#lib/testing/api.ts';
+import {
+	fakeApi,
+	held,
+	json,
+	problem,
+	recording,
+	type Routes,
+	type Sent
+} from '#lib/testing/api.ts';
 import { leave } from '#lib/testing/leaving.ts';
 import { webhookOf } from '#lib/testing/system.ts';
+import { settled } from '#lib/testing/time.ts';
 import { WEBHOOK_LIMITS } from '#lib/webhooks.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/leaving.ts'));
@@ -54,6 +64,7 @@ beforeEach(() => {
 
 afterEach(() => {
 	session.clear();
+	vi.restoreAllMocks();
 });
 
 describe('WebhookForm', () => {
@@ -99,16 +110,52 @@ describe('WebhookForm', () => {
 
 	it('shows the secret of a signed webhook once, then goes on to its page', async () => {
 		serve({ 'POST /api/v1/webhooks': () => json({ ...stored, secret: 'whsec_once' }, 201) });
+		const said = vi.spyOn(toast, 'success').mockImplementation(() => '');
 		const ondone = vi.fn();
 		render(WebhookForm, { cancelHref: '/ui/webhooks', ondone });
 		await userEvent.type(screen.getByLabelText(m.field_name()), 'HA');
 		await userEvent.type(screen.getByLabelText(m.webhook_url()), stored.url);
 		await userEvent.click(screen.getByRole('button', { name: m.create() }));
 		expect((await screen.findByTestId('secret')).textContent).toBe('whsec_once');
+		expect(said).toHaveBeenCalledExactlyOnceWith(m.webhook_saved());
 		expect(ondone).not.toHaveBeenCalled();
 		await userEvent.click(screen.getByRole('button', { name: m.secret_done() }));
 		expect(ondone).toHaveBeenCalledWith('hook');
 	});
+
+	it.each([
+		[
+			'saved',
+			() => json({ ...stored, secret: null, signed: false }, 201),
+			'success',
+			() => [m.webhook_saved()]
+		],
+		[
+			'saved, with a secret nobody saw',
+			() => json({ ...stored, secret: 'whsec_once' }, 201),
+			'warning',
+			() => [m.webhook_saved(), { description: m.webhook_secret_unseen() }]
+		],
+		['refused', () => problem(409, { detail: 'taken' }), 'error', () => ['taken']]
+	] as const)(
+		'takes nobody back who left, and says that the webhook was %s',
+		async (_, answer, kind, words) => {
+			const said = vi.spyOn(toast, kind).mockImplementation(() => '');
+			const late = held();
+			serve({ 'POST /api/v1/webhooks': late.route });
+			const ondone = vi.fn();
+			const view = render(WebhookForm, { cancelHref: '/ui/webhooks', ondone });
+			await userEvent.type(screen.getByLabelText(m.field_name()), 'HA');
+			await userEvent.type(screen.getByLabelText(m.webhook_url()), stored.url);
+			await userEvent.click(screen.getByRole('button', { name: m.create() }));
+			await waitFor(() => expect(late.asked).toBe(1));
+			view.unmount();
+			late.answer(answer());
+			await settled(fetchMock);
+			expect(ondone).not.toHaveBeenCalled();
+			expect(said).toHaveBeenCalledExactlyOnceWith(...words());
+		}
+	);
 
 	it('keeps untouched headers out of a change and stops signing', async () => {
 		render(WebhookForm, { webhook: stored, cancelHref: '/ui/webhooks/hook', ondone: () => {} });

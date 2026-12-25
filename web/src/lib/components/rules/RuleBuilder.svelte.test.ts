@@ -227,7 +227,7 @@ describe('the trigger date in the builder', () => {
 		model.triggers = ['date'];
 		model.actions = [newAction('remove_tags')];
 		Object.assign(model.date, { base: 'field', fieldId: 'due', count: 0 });
-		const form = new RuleForm();
+		const form = new RuleForm(() => () => true);
 		form.check(model, dated.fields);
 		expect(form.errors.date).toBeTruthy();
 		build(model, {

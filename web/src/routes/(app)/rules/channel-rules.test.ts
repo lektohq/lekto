@@ -13,6 +13,7 @@ import {
 	held,
 	noContent,
 	notFound,
+	problem,
 	type Routes,
 	sentTo
 } from '#lib/testing/api.ts';
@@ -278,6 +279,45 @@ describe.each(CHANNELS)('another $name rule in the address', (channel) => {
 		next();
 		await left('alertdialog');
 	});
+
+	it('stays once the one before is deleted, and says so', async () => {
+		const said = vi.spyOn(toast, 'success').mockImplementation(() => '');
+		const late = held();
+		const next = shown(channel.Page, '', { [`DELETE /api/v1/${channel.api}/r1`]: late.route });
+		await userEvent.click(
+			await screen.findByRole('button', { name: m.rule_delete({ name: 'Strom' }) })
+		);
+		await userEvent.click(await screen.findByRole('button', { name: m.delete_title() }));
+		await waitFor(() => expect(late.asked).toBe(1));
+		next();
+		late.answer(noContent());
+		await settled();
+		expect(goto).not.toHaveBeenCalled();
+		expect(said).toHaveBeenCalledExactlyOnceWith(m.rule_deleted());
+	});
+
+	it.each([
+		['saved', () => ({ ...channel.rule }), 'success', () => m.rule_saved()],
+		['refused', () => problem(409, { detail: 'taken' }), 'error', () => 'taken']
+	] as [string, () => unknown, 'success' | 'error', () => string][])(
+		'keeps its editor, and says that the one before was %s',
+		async (_, answer, kind, text) => {
+			const said = vi.spyOn(toast, kind).mockImplementation(() => '');
+			const late = held();
+			const next = shown(channel.Edit, '/edit', {
+				[`PATCH /api/v1/${channel.api}/r1`]: late.route
+			});
+			await userEvent.type(await screen.findByDisplayValue('Strom'), '!');
+			await userEvent.click(screen.getByRole('button', { name: m.rule_save() }));
+			await waitFor(() => expect(late.asked).toBe(1));
+			next();
+			expect(await screen.findByDisplayValue('Wasser')).toBeTruthy();
+			late.answer(answer());
+			await settled();
+			expect(goto).not.toHaveBeenCalled();
+			expect(said).toHaveBeenCalledExactlyOnceWith(text());
+		}
+	);
 });
 
 describe.each(CHANNELS)('the editor of a $name rule', (channel) => {

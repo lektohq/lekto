@@ -66,9 +66,10 @@
 	}
 
 	async function remove() {
+		const still = here();
 		await channel.remove(id);
 		toast.success(m.rule_deleted());
-		await goto(list);
+		if (still()) await goto(list);
 	}
 </script>
 

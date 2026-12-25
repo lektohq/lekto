@@ -19,6 +19,7 @@
 	import { RuleLoader } from '#lib/rules/page.svelte.ts';
 	import { saveSwitchedOff } from '#lib/rules/save.ts';
 	import type { TreeCondition } from '#lib/rules/tree.ts';
+	import { stillHere } from '#lib/still-here.ts';
 
 	// The editor of the rule of an intake channel (a mail rule's, a folder rule's), as the
 	// document rules': a new one (`id` null; its channel from the address, `channel.query`) or a
@@ -35,7 +36,7 @@
 		() => channel.texts.notFound()
 	);
 	const lookup = $derived(loader.lookup);
-	const saving = new RuleForm();
+	const saving = new RuleForm(stillHere());
 	let leaving = $state(false);
 
 	const changed = $derived(form !== null && JSON.stringify(form) !== initial);

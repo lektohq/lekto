@@ -98,9 +98,10 @@
 	}
 
 	async function remove() {
+		const still = here();
 		await unwrap(api.DELETE('/api/v1/rules/{id}', { params: { path: { id } } }));
 		toast.success(m.rule_deleted());
-		await goto(PAGES.rules);
+		if (still()) await goto(PAGES.rules);
 	}
 </script>
 

@@ -1,12 +1,16 @@
-import { describe, expect, it, vi } from 'vitest';
+import { toast } from 'svelte-sonner';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { refusal } from '#lib/testing/api.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { RuleForm } from './form.svelte.ts';
 import { newDate, newModel } from './model.ts';
 
+/** The person stays at the form until it answered. */
+const staying = () => () => true;
+
 describe('the form of a rule', () => {
 	it('shows the problems of the model, and holds its peace once it is in order', () => {
-		const form = new RuleForm();
+		const form = new RuleForm(staying);
 		const model = newModel();
 		expect(form.check(model, [])).toBe(false);
 		expect(form.errors.name).toBeTruthy();
@@ -22,7 +26,7 @@ describe('the form of a rule', () => {
 	});
 
 	it('hands back what was saved, or the problems the API named', async () => {
-		const form = new RuleForm();
+		const form = new RuleForm(staying);
 		const model = newModel();
 		const save = vi.fn(async () => ({ id: 'r1' }));
 		expect(await form.save(model, save)).toEqual({ id: 'r1' });
@@ -42,8 +46,43 @@ describe('the form of a rule', () => {
 		expect(form.busy).toBe(false);
 	});
 
+	it('tells who went on by a toast what became of the save, and hands nothing back', async () => {
+		const success = vi.spyOn(toast, 'success').mockImplementation(() => '');
+		const failure = vi.spyOn(toast, 'error').mockImplementation(() => '');
+		onTestFinished(() => {
+			success.mockRestore();
+			failure.mockRestore();
+		});
+		let gone = false;
+		const form = new RuleForm(() => () => !gone);
+		const model = newModel();
+		/** The answer to a save, given after the person left. */
+		const late = (answer: () => { id: string }) => async () => {
+			gone = true;
+			return answer();
+		};
+		expect(
+			await form.save(
+				model,
+				late(() => ({ id: 'r1' }))
+			)
+		).toBeNull();
+		expect(success).toHaveBeenCalledExactlyOnceWith(m.rule_saved());
+		expect(failure).not.toHaveBeenCalled();
+
+		gone = false;
+		const refused = late(() => {
+			throw refusal(409, { detail: 'the name is taken' });
+		});
+		expect(await form.save(model, refused)).toBeNull();
+		expect(failure).toHaveBeenCalledExactlyOnceWith('the name is taken');
+		expect(success).toHaveBeenCalledTimes(1);
+		expect(form.general).toBeNull();
+		expect(form.busy).toBe(false);
+	});
+
 	it('keeps what its problem at the date is about, as it arose', async () => {
-		const form = new RuleForm();
+		const form = new RuleForm(staying);
 		const model = newModel();
 		model.name = 'Strom';
 		model.triggers = ['date'];

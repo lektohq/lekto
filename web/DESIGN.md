@@ -1366,6 +1366,9 @@ above the footer, on the phone under the bar on top.
   away otherwise (signing out, a new version of the app, the trash) asks before it does anything
   (`unsaved.before`). A session that has ended asks nothing: nothing could be saved without it,
   and the page would stay in sight.
+- **An answer takes nobody back.** Who went on while something was saved, deleted or switched stays
+  where they are, and what they see now keeps its state; a toast says what became of it, an error
+  too (`stillHere`, `lib/still-here.ts`). A webhook's new secret nobody saw is named there.
 - **"Abbrechen" of a form that is a page is a link** to where one came from, with `data-discards`:
   followed, it drops the changes unasked. Opened in another tab it drops nothing, and every other
   link to the same address asks.

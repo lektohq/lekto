@@ -1,16 +1,19 @@
 // The page that edits a rule: its editor only for who may change the rule.
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
-import { render, screen } from '@testing-library/svelte';
+import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { goto } from '$app/navigation';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi, masterData } from '#lib/testing/api.ts';
+import { fakeApi, held, json, masterData, problem } from '#lib/testing/api.ts';
 import { spaceOf } from '#lib/testing/master-data.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { choose, selectedValue } from '#lib/testing/select.ts';
 import { signIn } from '#lib/testing/session.ts';
+import { settled } from '#lib/testing/time.ts';
 import type { Right } from '#lib/token-rights.ts';
 import Page from './+page.svelte';
 
@@ -37,7 +40,11 @@ const serve = (found: ReturnType<typeof rule>) =>
 	vi.stubGlobal('fetch', fakeApi({ ...masterData(), 'GET /api/v1/rules/r1': () => found }));
 
 beforeEach(() => goTo('/ui/rules/r1/edit', { id: 'r1' }));
-afterEach(() => session.clear());
+afterEach(() => {
+	session.clear();
+	vi.clearAllMocks();
+	vi.restoreAllMocks();
+});
 
 describe('the page that edits a rule', () => {
 	it('gives an admin the editor', async () => {
@@ -125,4 +132,39 @@ describe('the page that edits a rule', () => {
 		expect(selectedValue(place())).toBe('global');
 		expect(screen.queryByText(m.rule_form_invalid())).toBeNull();
 	});
+
+	it.each([
+		['saved', () => json(rule({ version: 2 })), 'success', () => m.rule_saved()],
+		['refused', () => problem(409, { detail: 'taken' }), 'error', () => 'taken']
+	] as [string, () => unknown, 'success' | 'error', () => string][])(
+		'leaves who went on to another rule there, and says that the one before was %s',
+		async (_, answer, kind, text) => {
+			signIn('admin');
+			const said = vi.spyOn(toast, kind).mockImplementation(() => '');
+			const late = held();
+			const whole = {
+				conditions: { all: [{ field: 'contact', op: 'present', value: null }], not: false },
+				actions: [{ type: 'force_review', reason: 'Vertrag' }]
+			};
+			const api = fakeApi({
+				...masterData(),
+				'GET /api/v1/rules/r1': () => rule(whole),
+				'GET /api/v1/rules/r2': () => rule({ id: 'r2', name: 'Muster Stadtwerke' }),
+				'PUT /api/v1/rules/r1': late.route
+			});
+			vi.stubGlobal('fetch', api);
+			render(Page);
+			await userEvent.type(await screen.findByDisplayValue('Muster Versicherung'), ' AG');
+			await userEvent.click(screen.getByRole('button', { name: m.rule_save() }));
+			await waitFor(() => expect(late.asked).toBe(1));
+
+			goTo('/ui/rules/r2/edit', { id: 'r2' });
+			expect(await screen.findByDisplayValue('Muster Stadtwerke')).toBeTruthy();
+			late.answer(answer());
+			await settled(api);
+			expect(goto).not.toHaveBeenCalled();
+			expect(said).toHaveBeenCalledExactlyOnceWith(text());
+			expect(screen.queryByText('taken')).toBeNull();
+		}
+	);
 });

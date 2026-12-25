@@ -1,10 +1,12 @@
 // The page of a document rule.
 import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { goto } from '$app/navigation';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi, held, masterData, type Routes } from '#lib/testing/api.ts';
+import { fakeApi, held, masterData, noContent, type Routes } from '#lib/testing/api.ts';
 import { left } from '#lib/testing/layers.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
@@ -56,6 +58,24 @@ beforeEach(() => {
 afterEach(() => {
 	session.clear();
 	vi.clearAllMocks();
+	vi.restoreAllMocks();
+});
+
+/** Asks to delete the rule Strom and says yes. */
+async function remove() {
+	await userEvent.click(
+		await screen.findByRole('button', { name: m.rule_delete({ name: 'Strom' }) })
+	);
+	await userEvent.click(await screen.findByRole('button', { name: m.delete_title() }));
+}
+
+describe('the page of a rule', () => {
+	it('leads to the list once the rule is deleted', async () => {
+		serve({ 'DELETE /api/v1/rules/r1': () => noContent() });
+		render(Page);
+		await remove();
+		await waitFor(() => expect(goto).toHaveBeenCalledExactlyOnceWith('/ui/rules'));
+	});
 });
 
 describe('the page of a rule, once the address names another', () => {
@@ -83,5 +103,19 @@ describe('the page of a rule, once the address names another', () => {
 		await screen.findByRole('alertdialog');
 		goTo('/ui/rules/r2', { id: 'r2' });
 		await left('alertdialog');
+	});
+
+	it('stays there once the one before is deleted, and says so', async () => {
+		const said = vi.spyOn(toast, 'success').mockImplementation(() => '');
+		const late = held();
+		const api = serve({ 'DELETE /api/v1/rules/r1': late.route });
+		render(Page);
+		await remove();
+		await waitFor(() => expect(late.asked).toBe(1));
+		goTo('/ui/rules/r2', { id: 'r2' });
+		late.answer(noContent());
+		await settled(api);
+		expect(goto).not.toHaveBeenCalled();
+		expect(said).toHaveBeenCalledExactlyOnceWith(m.rule_deleted());
 	});
 });

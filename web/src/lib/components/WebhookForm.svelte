@@ -23,9 +23,10 @@
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { WEBHOOK_EVENT_TYPES } from '#lib/events.svelte.ts';
-	import { FormIncomplete } from '#lib/errors.ts';
+	import { FormIncomplete, reportError } from '#lib/errors.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { session } from '#lib/session.svelte.ts';
+	import { stillHere } from '#lib/still-here.ts';
 	import { TIMEOUT_MINUTES } from '#lib/tasks.ts';
 	import {
 		EVENT_LABELS,
@@ -190,22 +191,41 @@
 	const changed = $derived(held() !== opened);
 	let leaving = $state(false);
 
+	type Saved = { id: string; secret: string | null };
+
 	/** Saved: on to the webhook's page, once a new secret was seen. */
-	function done(id: string, newSecret: string | null) {
+	function done(saved: Saved) {
 		leaving = true;
-		if (newSecret) {
-			savedId = id;
-			secret = { webhook: name.trim(), value: newSecret };
+		if (saved.secret) {
+			savedId = saved.id;
+			secret = { webhook: name.trim(), value: saved.secret };
 		} else {
-			ondone(id);
+			ondone(saved.id);
 		}
 	}
 
+	const here = stillHere();
 	async function save() {
 		if (incomplete) {
 			tried = true;
 			throw new FormIncomplete();
 		}
+		const still = here();
+		try {
+			const saved = await send();
+			// Its new secret stands in this form alone.
+			const unseen = saved.secret !== null && !still();
+			if (unseen) toast.warning(m.webhook_saved(), { description: m.webhook_secret_unseen() });
+			else toast.success(m.webhook_saved());
+			if (still()) done(saved);
+		} catch (error) {
+			if (still()) throw error;
+			reportError(error);
+		}
+	}
+
+	/** The webhook as the form has it, created or changed, and its new secret if it got one. */
+	async function send(): Promise<Saved> {
 		const event_types = trigger === 'rules' ? [] : all ? ['*'] : types;
 		const content = {
 			body,
@@ -231,26 +251,22 @@
 			if (signed && !webhook.signed)
 				newSecret = (await unwrap(api.POST('/api/v1/webhooks/{id}/secret', path))).secret;
 			if (!signed && webhook.signed) await unwrap(api.DELETE('/api/v1/webhooks/{id}/secret', path));
-			toast.success(m.webhook_saved());
-			done(webhook.id, newSecret);
-		} else {
-			const created = await unwrap(
-				api.POST('/api/v1/webhooks', {
-					body: {
-						name: name.trim(),
-						url: url.trim(),
-						event_types,
-						// A new webhook starts on; its switch pauses it.
-						active: true,
-						signed,
-						...content,
-						headers: headers.map((header) => ({ name: header.name.trim(), value: header.value }))
-					}
-				})
-			);
-			toast.success(m.webhook_saved());
-			done(created.id, created.secret);
+			return { id: webhook.id, secret: newSecret };
 		}
+		return unwrap(
+			api.POST('/api/v1/webhooks', {
+				body: {
+					name: name.trim(),
+					url: url.trim(),
+					event_types,
+					// A new webhook starts on; its switch pauses it.
+					active: true,
+					signed,
+					...content,
+					headers: headers.map((header) => ({ name: header.name.trim(), value: header.value }))
+				}
+			})
+		);
 	}
 </script>
 

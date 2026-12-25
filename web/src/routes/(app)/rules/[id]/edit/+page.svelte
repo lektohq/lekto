@@ -19,6 +19,7 @@
 	import { placeOf, rulePlaces } from '#lib/rules/places.ts';
 	import { changeSwitchedOff } from '#lib/rules/save.ts';
 	import { session } from '#lib/session.svelte.ts';
+	import { stillHere } from '#lib/still-here.ts';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
 	import PresetExportButton from '#lib/components/presets/PresetExportButton.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
@@ -33,7 +34,8 @@
 	const loader = new RuleLoader();
 	const lookup = $derived(loader.lookup);
 	const problem = $derived(loader.problem);
-	let form = $state.raw(new RuleForm());
+	const here = stillHere(() => id);
+	let form = $state.raw(new RuleForm(here));
 	// Where the rule moves to (empty: where it is); its space changes with its content.
 	let chosen = $state('');
 	const current = $derived(rule ? placeOf(rule) : '');
@@ -65,7 +67,7 @@
 		const wanted = id;
 		untrack(() => {
 			[rule, model, chosen] = [null, null, ''];
-			form = new RuleForm();
+			form = new RuleForm(here);
 			leaving = false;
 			void loader.load(
 				() => unwrap(api.GET('/api/v1/rules/{id}', { params: { path: { id: wanted } } })),

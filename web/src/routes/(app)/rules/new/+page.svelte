@@ -15,6 +15,7 @@
 	import { rulePlaces } from '#lib/rules/places.ts';
 	import { createSwitchedOff } from '#lib/rules/save.ts';
 	import { session } from '#lib/session.svelte.ts';
+	import { stillHere } from '#lib/still-here.ts';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import Loading from '#lib/components/Loading.svelte';
@@ -36,7 +37,7 @@
 	);
 	let lookup = $state<Lookup | null>(null);
 	let problem = $state<string | null>(null);
-	const form = new RuleForm();
+	const form = new RuleForm(stillHere());
 
 	// A rule belongs to a space the caller edits; admins also make global ones.
 	const placesOf = (found: Lookup | null) =>
