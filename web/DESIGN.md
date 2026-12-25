@@ -508,10 +508,10 @@ chosen a line there says how to choose, move and cut. The description under the 
   führt die Änderung aus.". Its `DetailList` has a row per part, "Teil n · S. x–y", with what it
   becomes: "Fassung 3 von „…“" (the number once the versions are known), "Was Du dort
   entschieden hast, bleibt." muted below, or "Neues Dokument"; then "Entfernt" with how many
-  pages of the documents are in no part, "Sie bleiben in der vorigen Fassung." muted below where
-  one replaces; then "In den Papierkorb" with the titles that go there in `destructive`, struck
-  through (as a removed tag), what follows muted below. After a line, muted, that every result
-  runs anew and waits in the inbox. Its "Übernehmen" is
+  pages of the documents are in no part, "Die Seiten bleiben in der vorigen Fassung." muted below
+  where one replaces; then "In den Papierkorb" with the titles that go there in `destructive`,
+  struck through (as a removed tag), what follows muted below. After a line, muted, that every
+  result runs anew and waits in the inbox. Its "Übernehmen" is
   `destructive` where no part replaces the document, else `default`.
   Nothing is stored before it is agreed to; an error stays in it.
 - **Merging**: with the pages of other
