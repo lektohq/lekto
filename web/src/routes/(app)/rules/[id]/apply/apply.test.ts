@@ -304,12 +304,18 @@ describe("a rule's dry run", () => {
 
 	it('switches a paused rule on only once applying is taken', async () => {
 		const { api, release } = heldPages([preview(['a'], null)], {
-			'POST /api/v1/rules/r1/apply': () =>
-				problem(422, {
-					detail: 'select at most 2 documents',
-					code: 'rule_apply_too_many',
-					params: { max: 2 }
-				})
+			'POST /api/v1/rules/r1/apply': inTurn(
+				() =>
+					problem(422, {
+						detail: 'select at most 2 documents',
+						code: 'rule_apply_too_many',
+						params: { max: 2 }
+					}),
+				() => application('queued')
+			),
+			'GET /api/v1/rule-applications/a1': () => application('queued'),
+			'GET /api/v1/jobs/summary': () => jobsSummaryOf({}),
+			'PATCH /api/v1/rules/r1': () => ({ ...rule, enabled: true })
 		});
 		const failed = vi.spyOn(toast, 'error').mockImplementation(() => '');
 		render(Page);
@@ -322,7 +328,15 @@ describe("a rule's dry run", () => {
 			expect(failed).toHaveBeenCalledWith(m.reason_rule_apply_too_many({ max: '2' }))
 		);
 		expect(calls(api)).not.toContain('PATCH /api/v1/rules/r1');
-		failed.mockRestore();
+
+		await userEvent.click(both);
+		expect(await sentTo(api, 'PATCH /api/v1/rules/r1')).toEqual({ enabled: true });
+		const order = calls(api).filter((call) => !call.startsWith('GET') && !call.endsWith('preview'));
+		expect(order).toEqual([
+			'POST /api/v1/rules/r1/apply',
+			'POST /api/v1/rules/r1/apply',
+			'PATCH /api/v1/rules/r1'
+		]);
 	});
 
 	/** Another rule beside r1, its dry run with the one document `b`. */

@@ -251,10 +251,17 @@ describe('inbox tabs', () => {
 		expect(calls(api).some((call) => call.includes('tab='))).toBe(false);
 	});
 
-	it('says per tab that it is empty', async () => {
-		goTo('/ui/inbox?tab=done');
+	it.each([
+		['', m.inbox_empty],
+		['?tab=new', m.inbox_empty_new],
+		['?tab=review', m.inbox_empty_review],
+		['?tab=intervene', m.inbox_empty_intervene],
+		['?tab=processing', m.inbox_empty_processing],
+		['?tab=done', m.inbox_empty_done]
+	])('says per tab that it is empty: "%s"', async (tab, text) => {
+		goTo(`/ui/inbox${tab}`);
 		start([]);
-		expect(await screen.findByText(m.inbox_empty_done())).toBeTruthy();
+		expect(await screen.findByText(text())).toBeTruthy();
 	});
 
 	it('goes to the tabs with 1 to 6', async () => {

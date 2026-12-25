@@ -198,7 +198,8 @@ describe('sign-in page', () => {
 
 	it('offers the identity provider only when one is configured', () => {
 		const { unmount } = render(Page, { data: { next: '/ui/', oidc: null, error: null } });
-		expect(screen.queryByRole('link', { name: /Authentik/ })).toBeNull();
+		// None at all: with nothing configured it would bear no name either.
+		expect(screen.queryByRole('link')).toBeNull();
 		unmount();
 
 		render(Page, { data: { next: '/ui/rules', oidc: 'Authentik', error: null } });

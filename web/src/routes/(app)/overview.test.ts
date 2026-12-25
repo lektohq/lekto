@@ -10,6 +10,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, inTurn, problem } from '#lib/testing/api.ts';
 import Page from './+page.svelte';
+import { summaryOf } from '#lib/testing/documents.ts';
 import { jobsSummaryOf } from '#lib/testing/system.ts';
 import { proposalOf } from '#lib/testing/master-data.ts';
 import type { Proposal } from '#lib/proposals.ts';
@@ -48,7 +49,8 @@ function routes(expected: Expected[] = [], suggested = 2, proposals: Proposal[] 
 		'GET /api/v1/expected': () => expected,
 		'GET /api/v1/jobs/summary': () => JOBS,
 		'GET /api/v1/identifiers/open/summary': () => ({ learned: 31, suggested }),
-		'GET /api/v1/proposals': () => proposals
+		'GET /api/v1/proposals': () => proposals,
+		'GET /api/v1/inbox/summary': () => summaryOf({ review: 7 })
 	});
 }
 
@@ -212,25 +214,15 @@ describe('Übersicht', () => {
 
 	it('says that the inbox could not be read, and reads it again on request', async () => {
 		signIn('user');
-		const api = routes();
-		vi.stubGlobal('fetch', api);
+		vi.stubGlobal('fetch', routes());
 		// The header's counter failed and nothing was read before.
 		inbox.failure = new TypeError('Failed to fetch');
 		render(Page);
 		const tile = screen.getByRole('region', { name: m.nav_inbox() });
 		expect(within(tile).getByRole('alert').textContent).toContain(m.error_network());
-		inbox.summary = {
-			open: 0,
-			new: 0,
-			review: 0,
-			intervene: 0,
-			processing: 0,
-			done: 0,
-			worst_lane: null,
-			groups: {}
-		} as never;
-		inbox.failure = null;
-		await waitFor(() => expect(within(tile).queryByRole('alert')).toBeNull());
+		await userEvent.click(within(tile).getByRole('button', { name: m.retry() }));
+		await waitFor(() => expect(tile.textContent).toContain(m.overview_lane_yellow({ count: '7' })));
+		expect(within(tile).queryByRole('alert')).toBeNull();
 	});
 
 	it('leaves the identifiers to admins', async () => {

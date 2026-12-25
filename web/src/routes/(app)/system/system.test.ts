@@ -5,12 +5,13 @@ import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
 import Page from './+page.svelte';
 
-// The tabs stand in by a stub; each says when its code is loaded.
+// The tabs stand in by a stub of their name; each says when its code is loaded.
 const { loaded, stub } = vi.hoisted(() => {
 	const loaded = new Set<string>();
 	const stub = async (name: string) => {
 		loaded.add(name);
-		return import('#lib/testing/Stub.svelte');
+		const { default: Stub } = await import('#lib/testing/Stub.svelte');
+		return { default: ((at, props) => Stub(at, { ...props, name })) as typeof Stub };
 	};
 	return { loaded, stub };
 });
@@ -24,12 +25,11 @@ vi.mock('#lib/components/system/IntakeTab.svelte', () => stub('intake'));
 vi.mock('#lib/components/system/UpdateNotice.svelte', () => import('#lib/testing/Stub.svelte'));
 
 describe('the page "System"', () => {
-	// The page opens on the jobs.
-	it('loads the code of the tabs with charts when they are shown', async () => {
+	it('opens on the jobs, and loads the code of the tabs with charts when they are shown', async () => {
 		signIn('admin');
 		goTo('/ui/system');
 		const { container } = render(Page);
-		expect(container.querySelector('[data-stub]')).not.toBeNull();
+		expect(container.querySelector('[data-stub="jobs"]')).not.toBeNull();
 		expect(loaded).not.toContain('automation');
 		expect(loaded).not.toContain('classifier');
 
