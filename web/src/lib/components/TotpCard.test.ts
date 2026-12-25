@@ -1,8 +1,9 @@
 import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { renderSVG } from 'uqr';
 import { describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
-import { fakeApi, json, problem } from '#lib/testing/api.ts';
+import { calls, fakeApi, json, noContent, problem, sentTo } from '#lib/testing/api.ts';
 import { left } from '#lib/testing/layers.ts';
 import TotpCard from './TotpCard.svelte';
 
@@ -85,5 +86,63 @@ describe('TotpCard', () => {
 		render(TotpCard, { props: { enabled: false, hasPassword: false, onchanged: vi.fn() } });
 		expect(screen.queryByRole('button', { name: m.totp_setup() })).toBeNull();
 		expect(screen.getByText(m.totp_needs_password_hint())).toBeTruthy();
+	});
+
+	const CODES = { recovery_codes: ['code-one', 'code-two'] };
+	const DISABLE = 'POST /api/v1/auth/totp/disable';
+	const RENEW = 'POST /api/v1/auth/totp/recovery-codes';
+
+	/** The card of an account with its second factor on. */
+	function turnedOn() {
+		const api = fakeApi({ [DISABLE]: () => noContent(), [RENEW]: () => CODES });
+		vi.stubGlobal('fetch', api);
+		const onchanged = vi.fn();
+		const user = userEvent.setup();
+		render(TotpCard, { props: { enabled: true, hasPassword: true, onchanged } });
+		/** Opens the dialog of `button` and sends a code in it. */
+		const send = async (button: string, title: string, submit: string) => {
+			await user.click(screen.getByRole('button', { name: button }));
+			const dialog = await screen.findByRole('dialog', { name: title });
+			await user.type(within(dialog).getByRole('textbox'), '123 456');
+			await user.click(within(dialog).getByRole('button', { name: submit }));
+			await left(dialog);
+		};
+		return { api, user, onchanged, send };
+	}
+
+	it('turns the second factor off with a code', async () => {
+		const { api, onchanged, send } = turnedOn();
+		await send(m.totp_disable(), m.totp_disable(), m.totp_disable());
+		expect(calls(api)).toEqual([DISABLE]);
+		expect(await sentTo(api, DISABLE)).toEqual({ code: '123456' });
+		expect(onchanged).toHaveBeenCalledOnce();
+	});
+
+	it('shows new recovery codes for a code, until they are put away', async () => {
+		const { api, user, send } = turnedOn();
+		await send(m.totp_renew_codes(), m.totp_new_codes(), m.totp_renew_codes());
+		expect(calls(api)).toEqual([RENEW]);
+		expect(await sentTo(api, RENEW)).toEqual({ code: '123456' });
+		const shown = await screen.findByRole('dialog', { name: m.totp_codes_title() });
+		expect(shown.textContent).toContain('code-one');
+		expect(shown.textContent).toContain('code-two');
+		// Not copied yet: it asks before it lets them go.
+		await user.click(within(shown).getByRole('button', { name: m.secret_done() }));
+		await left(shown);
+		expect(screen.queryByText(/code-one/)).toBeNull();
+	});
+
+	it('draws the QR code of the address an authenticator app reads', async () => {
+		vi.stubGlobal('fetch', fakeApi({ 'POST /api/v1/auth/totp': () => json(SETUP, 201) }));
+		const user = userEvent.setup();
+		render(TotpCard, { props: { enabled: false, hasPassword: true, onchanged: vi.fn() } });
+		await user.click(screen.getByRole('button', { name: m.totp_setup() }));
+		const dialog = await screen.findByRole('dialog', { name: m.totp_title() });
+		await user.type(within(dialog).getByLabelText(m.password_current()), 'correct horse battery');
+		await user.click(within(dialog).getByRole('button', { name: m.totp_setup() }));
+		const code = await screen.findByRole('img', { name: m.totp_qr_label() });
+		const expected = document.createElement('div');
+		expected.innerHTML = renderSVG(SETUP.otpauth_uri, { border: 2 });
+		expect(code.querySelector('svg')?.innerHTML).toBe(expected.querySelector('svg')?.innerHTML);
 	});
 });

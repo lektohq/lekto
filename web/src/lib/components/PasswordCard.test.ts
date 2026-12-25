@@ -50,6 +50,16 @@ describe('PasswordCard', () => {
 		expect(account?.hidden).toBe(true);
 	});
 
+	it.each([
+		['the current one', m.password_current()],
+		['the new one', m.password_new()]
+	])('offers no change with %s alone', async (_, label) => {
+		render(PasswordCard);
+		const change = screen.getByRole<HTMLButtonElement>('button', { name: m.password_change() });
+		await userEvent.type(screen.getByLabelText(label), 'some password');
+		expect(change.disabled).toBe(true);
+	});
+
 	it('goes on with the session the change started, both fields empty again', async () => {
 		const { change } = await typed();
 		expect(session.csrfToken).not.toBe('new');
