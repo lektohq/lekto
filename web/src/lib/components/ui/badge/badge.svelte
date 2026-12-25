@@ -17,8 +17,8 @@
 		base: 'gap-1 rounded-full border border-transparent font-medium transition-all group/badge inline-flex w-fit shrink-0 items-center justify-center overflow-hidden whitespace-nowrap focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring [&>svg]:pointer-events-none',
 		variants: {
 			variant: {
-				default: 'bg-primary text-primary-foreground [a]:hover:bg-primary/80',
-				outline: 'border-border text-foreground [a]:hover:bg-muted',
+				default: 'bg-primary text-primary-foreground',
+				outline: 'border-border text-foreground',
 				...tones
 			},
 			size: {
@@ -39,29 +39,26 @@
 
 <script lang="ts">
 	import { cn, type WithElementRef } from '#lib/utils.ts';
-	import type { HTMLAnchorAttributes } from 'svelte/elements';
+	import type { HTMLAttributes } from 'svelte/elements';
 
 	let {
 		ref = $bindable(null),
-		href,
 		class: className,
 		variant = 'default',
 		size = 'sm',
 		children,
 		...restProps
-	}: WithElementRef<HTMLAnchorAttributes> & {
+	}: WithElementRef<HTMLAttributes<HTMLSpanElement>> & {
 		variant?: BadgeVariant;
 		size?: 'sm' | 'md' | 'lg';
 	} = $props();
 </script>
 
-<svelte:element
-	this={href ? 'a' : 'span'}
+<span
 	bind:this={ref}
 	data-slot="badge"
-	{href}
 	class={cn(badgeVariants({ variant, size }), className)}
 	{...restProps}
 >
 	{@render children?.()}
-</svelte:element>
+</span>

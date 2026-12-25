@@ -284,6 +284,10 @@ Chips and badges are pills; a pill is never a button that starts an action.
 | `inline`        | text   | A button beside a value, outside running text; at least 24 px high, 44 px each way on a phone          |
 | `text`          | text   | A button that reads as a word in a line of running text (`p`)                                          |
 
+Under the pointer a button's ground moves away from its writing: `default` and `secondary` mix a
+little of the foreground into it, `destructive` takes twice its share. The writing keeps 4.5:1
+there as at rest, on every ground a button stands on (`colors.test.ts`).
+
 On the phone every button is at least 44 px tall (see [Touch targets](#touch-targets)). The
 component handles this by its size: `text` has no height, a word in running text (`p`) stays a
 word; `inline`, an action beside a value, outside running text ("Ändern" in `document/KeepingCard`),
@@ -1209,7 +1213,7 @@ the card keeps its height and is never cut to fit (`tests/e2e/layout.spec.ts`).
   their kind, each in its form (a group, topic or tag its chip, a contact with its
   `ContactAvatar` and first group, a type with its `TypeAvatar`, a year, space or field with its
   icon on `bg-panel`), its count or a check where it is chosen. The matched letters are marked
-  with their text colour as ground (`bg-current/18`) and `font-semibold`. A combobox: the arrows
+  with their text colour as ground (`bg-current/15`) and `font-semibold`. A combobox: the arrows
   move the mark, Enter takes the marked match (the first at first), a match taken toggles its value
   (one left out it lets go; a field is the condition that it has a value) and empties the field, the focus back in it (not under a finger, `pointer: coarse`), Escape
   empties it. The key F (not while one types) goes into it, and opens the collapsed bar first; "Kein

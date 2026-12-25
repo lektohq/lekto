@@ -343,7 +343,7 @@
 
 {#snippet marked(found: Found)}
 	{#each found.parts as part, index (index)}{#if part.marked}<mark
-				class="rounded-xs bg-current/18 font-semibold text-inherit"
+				class="rounded-xs bg-current/15 font-semibold text-inherit"
 			>
 				{part.text}
 			</mark>{:else}{part.text}{/if}{/each}

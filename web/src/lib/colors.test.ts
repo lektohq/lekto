@@ -1,6 +1,7 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
 import { describe, expect, it } from 'vitest';
 import CSS from '../app.css?raw';
+import { buttonVariants } from './components/ui/button/index.ts';
 import {
 	AIM,
 	chipStyle,
@@ -32,6 +33,27 @@ const THEME_TOKENS: Record<Theme, Map<string, string>> = {
 	light: tokens(':root'),
 	dark: tokens('.dark')
 };
+
+type Rgb = ReturnType<typeof parseHex>;
+
+/** A colour laid over another with this share, as the browser paints what is transparent. */
+const over = (top: Rgb, ground: Rgb, share: number) =>
+	top.map((channel, at) => share * channel + (1 - share) * ground[at]) as unknown as Rgb;
+
+/** The colour a class draws after `prefix` (`bg-`, `hover:text-`), and how much of it: a token
+ * (`bg-destructive/20`) or two of them mixed; null for a class of something else. */
+function paint(name: string, prefix: string, of: (token: string) => Rgb) {
+	if (!name.startsWith(prefix)) return null;
+	const rest = name.slice(prefix.length);
+	const mixed = /^\[color-mix\(in_oklch,var\(--([\w-]+)\),var\(--([\w-]+)\)_(\d+)%\)\]$/.exec(rest);
+	if (mixed) {
+		const [, one, other, percent] = mixed;
+		return { colour: mix(of(one), of(other), 1 - Number(percent) / 100), share: 1 };
+	}
+	const [, token, percent] = /^([\w-]+)(?:\/(\d+))?$/.exec(rest) ?? [];
+	if (!token || !THEME_TOKENS.light.has(token)) return null;
+	return { colour: of(token), share: Number(percent ?? 100) / 100 };
+}
 
 function writing(hex: string, theme: Theme) {
 	const own = parseHex(hex);
@@ -71,6 +93,38 @@ describe('colors', () => {
 			const edge = parseHex(found.get(`lane-${lane}-foreground`)!);
 			expect(contrast(edge, card), lane).toBeGreaterThanOrEqual(3);
 		}
+	});
+
+	describe.each(['light', 'dark'] as const)('a button in %s', (theme) => {
+		const of = (name: string) => parseHex(THEME_TOKENS[theme].get(name)!);
+		// The foot of a dialog lies half as dark over it (`bg-muted/50`).
+		const grounds = {
+			card: of('card'),
+			background: of('background'),
+			surface: of('surface'),
+			foot: over(of('muted'), of('popover'), 0.5)
+		};
+		const VARIANTS = ['default', 'outline', 'secondary', 'ghost', 'destructive'] as const;
+
+		it.each(VARIANTS)('keeps `%s` readable at rest and under the pointer', (variant) => {
+			const classes = buttonVariants({ variant }).split(' ');
+			/** What the classes draw in this theme, at rest or under the pointer: the last one wins. */
+			const drawn = (kind: 'bg' | 'text', hover: boolean) => {
+				const states = hover ? ['', 'hover:'] : [''];
+				if (theme === 'dark') states.push(...states.map((state) => `dark:${state}`));
+				return states
+					.flatMap((state) => classes.map((name) => paint(name, `${state}${kind}-`, of)))
+					.findLast((found) => found !== null);
+			};
+			for (const hover of [false, true]) {
+				const text = drawn('text', hover)?.colour ?? of('foreground');
+				const fill = drawn('bg', hover);
+				for (const [name, ground] of Object.entries(grounds)) {
+					const under = fill ? over(fill.colour, ground, fill.share) : ground;
+					expect(contrast(text, under), `${name}, hover ${hover}`).toBeGreaterThanOrEqual(4.5);
+				}
+			}
+		});
 	});
 
 	it.each(['light', 'dark'] as const)('mixes against the colours of %s', (theme) => {
