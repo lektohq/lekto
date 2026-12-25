@@ -233,8 +233,8 @@ version, and no document does while it is processed.
 
 **Edit PDF** shows the pages as a stack. Select pages, then **Turn left** or **Turn right**,
 **Move**, **Delete** or **Split off** them; or drag a page to where it belongs, and click the gap
-between two pages to split there. **Add** › **File from this device …** or **Document from Lekto
-…** puts more pages on the stack. Nothing is saved until **Apply**.
+between two pages to split there. **Add** › **File from this device …** or
+**Document from Lekto …** puts more pages on the stack. Nothing is saved until **Apply**.
 
 **Next** shows the parts: each becomes a **New version** of the document or a **New document**,
 at most one of them a new version. A part has at most 1,000 pages, as Lekto reads no longer
