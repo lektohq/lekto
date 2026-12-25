@@ -7,12 +7,22 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi, noContent, notFound, type Routes, sentTo } from '#lib/testing/api.ts';
+import {
+	calls,
+	fakeApi,
+	held,
+	noContent,
+	notFound,
+	type Routes,
+	sentTo
+} from '#lib/testing/api.ts';
+import { left } from '#lib/testing/layers.ts';
 import { intakeSpaceOf } from '#lib/testing/master-data.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { selectedValue } from '#lib/testing/select.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { folderOf, mailboxOf } from '#lib/testing/system.ts';
+import { settled } from '#lib/testing/time.ts';
 import FolderApply from './folder/[id]/apply/+page.svelte';
 import FolderEdit from './folder/[id]/edit/+page.svelte';
 import FolderNew from './folder/new/+page.svelte';
@@ -223,6 +233,50 @@ describe.each(CHANNELS)('the page of a $name rule', (channel) => {
 		render(channel.Page);
 		expect(await screen.findByText(channel.missing())).toBeTruthy();
 		expect(screen.queryByRole('button', { name: m.retry() })).toBeNull();
+	});
+});
+
+describe.each(CHANNELS)('another $name rule in the address', (channel) => {
+	/** The page of r1 (Strom) at `path` below it, with r2 (Wasser) beside it. */
+	function shown(Page: Component, path: string, routes: Routes = {}) {
+		goTo(`/ui/rules/${channel.path}/r1${path}`, { id: 'r1' });
+		serve(channel, {
+			[`GET /api/v1/${channel.api}/r2`]: () => ({ ...channel.rule, id: 'r2', name: 'Wasser' }),
+			[`POST /api/v1/${channel.api}/dry-run`]: () => [],
+			...routes
+		});
+		render(Page);
+		return () => goTo(`/ui/rules/${channel.path}/r2${path}`, { id: 'r2' });
+	}
+
+	const theSwitch = (name: string) =>
+		screen.findByRole<HTMLButtonElement>('switch', { name: m.rule_switch_on({ name }) });
+
+	it.each([
+		['page', channel.Page, ''],
+		['dry run', channel.Apply, '/apply']
+	])('stays when the switch of the one before answers: its %s', async (_, Page, path) => {
+		const late = held();
+		const next = shown(Page, path, { [`PATCH /api/v1/${channel.api}/r1`]: late.route });
+		await userEvent.click(await theSwitch('Strom'));
+		await waitFor(() => expect(late.asked).toBe(1));
+
+		next();
+		expect((await theSwitch('Wasser')).disabled).toBe(false);
+		late.answer({ ...channel.rule, enabled: true });
+		await settled();
+		expect(await theSwitch('Wasser')).toBeTruthy();
+		expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('Wasser');
+	});
+
+	it('is not asked to be deleted in place of the one before', async () => {
+		const next = shown(channel.Page, '');
+		await userEvent.click(
+			await screen.findByRole('button', { name: m.rule_delete({ name: 'Strom' }) })
+		);
+		await screen.findByRole('alertdialog');
+		next();
+		await left('alertdialog');
 	});
 });
 

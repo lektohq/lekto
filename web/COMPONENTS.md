@@ -398,6 +398,7 @@ the building blocks.
 | `rules/FolderRuleForm`     | The editor of a folder rule                                          | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/RuleSwitch`         | The switch of a rule                                                 | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/DryRunGroup`        | A group of a rule's dry run                                          | [Intake channels](DESIGN.md#intake-channels)                 |
+| `rules/RuleApply`          | The dry run of a document rule, and applying it                      | [Lists](DESIGN.md#lists)                                     |
 | `rules/RuleApplyBar`       | The bar of a rule's dry run                                          | [Lists](DESIGN.md#lists)                                     |
 | `rules/RuleEffects`        | What a rule does to a document (also in a document's change preview) | [Lists](DESIGN.md#lists)                                     |
 | `rules/RuleEffectChange`   | One change a rule makes, as the head of a dry run's group says it    | [Lists](DESIGN.md#lists)                                     |

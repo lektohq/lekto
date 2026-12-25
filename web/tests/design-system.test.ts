@@ -1237,10 +1237,11 @@ describe('the design system (web/DESIGN.md)', () => {
 	it('says on every detail page that its address names nothing, without a retry', () => {
 		// "States": not found is a `LoadProblem` with the way back, in the page's words. A page below
 		// a parameter loads through `describeLoad` (the rule pages through `RuleLoader`, those of a
-		// channel rule in their component, the pages of a folder, of a mailbox and of a webhook
-		// through `ChannelPage`, the webhook's editor through its `ChannelLoader`).
+		// channel rule and the dry run of a document rule in their component, the pages of a
+		// folder, of a mailbox and of a webhook through `ChannelPage`, the webhook's editor through
+		// its `ChannelLoader`).
 		const through =
-			/\bdescribeLoad\(|\bnew RuleLoader\b|\bnew Channel(?:Page|Loader)\b|<ChannelRule(?:Page|Detail|Apply)\b/;
+			/\bdescribeLoad\(|\bnew RuleLoader\b|\bnew Channel(?:Page|Loader)\b|<(?:ChannelRule(?:Page|Detail|Apply)|RuleApply)\b/;
 		expect(
 			offenders(
 				(source, path) =>
@@ -1250,7 +1251,7 @@ describe('the design system (web/DESIGN.md)', () => {
 				{ files: components }
 			)
 		).toEqual([]);
-		for (const name of ['ChannelRulePage', 'ChannelRuleDetail', 'ChannelRuleApply']) {
+		for (const name of ['ChannelRulePage', 'ChannelRuleDetail', 'ChannelRuleApply', 'RuleApply']) {
 			expect(components[`/src/lib/components/rules/${name}.svelte`]).toMatch(/\bnew RuleLoader\b/);
 		}
 		expect(modules['/src/lib/channel-page.svelte.ts']).toMatch(/\bdescribeLoad\(/);

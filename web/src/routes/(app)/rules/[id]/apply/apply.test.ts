@@ -14,6 +14,7 @@ import { goTo } from '#lib/testing/page-state.svelte.ts';
 import Page from './+page.svelte';
 import { signIn } from '#lib/testing/session.ts';
 import { jobsSummaryOf } from '#lib/testing/system.ts';
+import { settled } from '#lib/testing/time.ts';
 
 type Preview = components['schemas']['ApplyPreviewOut'];
 type Application = components['schemas']['RuleApplicationOut'];
@@ -291,6 +292,60 @@ describe("a rule's dry run", () => {
 		);
 		expect(calls(api)).not.toContain('PATCH /api/v1/rules/r1');
 		failed.mockRestore();
+	});
+
+	const chosen = (id: string) =>
+		screen.findByRole('checkbox', { name: m.rule_select_document({ title: `Auszug ${id}` }) });
+	/** Another rule beside r1, its dry run with the one document `b`. */
+	const NEXT = {
+		'GET /api/v1/rules/r2': () => ({ ...rule, id: 'r2', name: 'Musterbank Konto' }),
+		'POST /api/v1/rules/r2/apply/preview': () => ({ ...preview(['b'], null), rule_id: 'r2' })
+	};
+
+	it('starts anew for another rule in the address, whatever the one before still loads', async () => {
+		const { api, release } = heldPages([preview(['a'], 'c1')], NEXT);
+		render(Page);
+		await waitFor(() => expect(calls(api)).toContain('POST /api/v1/rules/r1/apply/preview'));
+		goTo('/ui/rules/r2/apply', { id: 'r2' });
+		expect(await chosen('b')).toBeTruthy();
+		await release();
+		await settled(api);
+		expect(screen.getAllByRole('checkbox', { name: /Auszug/ })).toEqual([await chosen('b')]);
+	});
+
+	it('shows no application of the rule before', async () => {
+		heldPages([], {
+			...NEXT,
+			'GET /api/v1/rule-applications/a1': () => ({ ...application('done'), done: 1, applied: 1 })
+		});
+		goTo('/ui/rules/r1/apply?application=a1', { id: 'r1' });
+		render(Page);
+		expect(await screen.findByText(m.rule_apply_done())).toBeTruthy();
+		goTo('/ui/rules/r2/apply', { id: 'r2' });
+		expect(await chosen('b')).toBeTruthy();
+		expect(screen.queryByText(m.rule_apply_done())).toBeNull();
+	});
+
+	it('leaves the address alone once one left, and says that the rule is applied', async () => {
+		const said = vi.spyOn(toast, 'info').mockImplementation(() => '');
+		const late = held();
+		const { api, release } = heldPages([preview(['a'], null)], {
+			'POST /api/v1/rules/r1/apply': late.route
+		});
+		const view = render(Page);
+		await release();
+		const apply = await screen.findByRole('button', { name: m.rule_apply_action() });
+		await waitFor(() => expect((apply as HTMLButtonElement).disabled).toBe(false));
+		await userEvent.click(apply);
+		await waitFor(() => expect(late.asked).toBe(1));
+		view.unmount();
+		late.answer(application('queued'));
+		await settled(api);
+		expect(goto).not.toHaveBeenCalled();
+		expect(said).toHaveBeenCalledExactlyOnceWith(m.rule_apply_running(), {
+			description: rule.name
+		});
+		said.mockRestore();
 	});
 
 	it('shows an application it comes back to, not a new dry run', async () => {

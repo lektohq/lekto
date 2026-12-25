@@ -1,0 +1,87 @@
+// The page of a document rule.
+import { render, screen, waitFor } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { m } from '#lib/paraglide/messages.js';
+import { session } from '#lib/session.svelte.ts';
+import { fakeApi, held, masterData, type Routes } from '#lib/testing/api.ts';
+import { left } from '#lib/testing/layers.ts';
+import { goTo } from '#lib/testing/page-state.svelte.ts';
+import { signIn } from '#lib/testing/session.ts';
+import { settled } from '#lib/testing/time.ts';
+import Page from './+page.svelte';
+
+vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
+vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
+
+const rule = (id: string, name: string, changes: Record<string, unknown> = {}) => ({
+	id,
+	name,
+	scope: 'global',
+	space_id: null,
+	enabled: false,
+	version: 1,
+	priority: 100,
+	triggers: ['ingest'],
+	date: null,
+	conditions: { all: [], not: false },
+	actions: [],
+	managed_by_document_type_id: null,
+	disabled_reason: null,
+	dates_since: null,
+	...changes
+});
+
+/** The API with the rules r1 (Strom) and r2 (Wasser), and `routes` besides. */
+function serve(routes: Routes = {}) {
+	const api = fakeApi({
+		...masterData(),
+		'GET /api/v1/rules/r1': () => rule('r1', 'Strom'),
+		'GET /api/v1/rules/r1/versions': () => [],
+		'GET /api/v1/rules/r2': () => rule('r2', 'Wasser'),
+		'GET /api/v1/rules/r2/versions': () => [],
+		...routes
+	});
+	vi.stubGlobal('fetch', api);
+	return api;
+}
+
+const theSwitch = (name: string) =>
+	screen.findByRole<HTMLButtonElement>('switch', { name: m.rule_switch_on({ name }) });
+
+beforeEach(() => {
+	goTo('/ui/rules/r1', { id: 'r1' });
+	signIn('admin');
+});
+afterEach(() => {
+	session.clear();
+	vi.clearAllMocks();
+});
+
+describe('the page of a rule, once the address names another', () => {
+	it('keeps that one when the switch of the one before answers', async () => {
+		const late = held();
+		serve({ 'PATCH /api/v1/rules/r1': late.route });
+		render(Page);
+		await userEvent.click(await theSwitch('Strom'));
+		await waitFor(() => expect(late.asked).toBe(1));
+
+		goTo('/ui/rules/r2', { id: 'r2' });
+		expect((await theSwitch('Wasser')).disabled).toBe(false);
+		late.answer(rule('r1', 'Strom', { enabled: true }));
+		await settled();
+		expect(await theSwitch('Wasser')).toBeTruthy();
+		expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('Wasser');
+	});
+
+	it('asks no more about deleting the one before', async () => {
+		serve();
+		render(Page);
+		await userEvent.click(
+			await screen.findByRole('button', { name: m.rule_delete({ name: 'Strom' }) })
+		);
+		await screen.findByRole('alertdialog');
+		goTo('/ui/rules/r2', { id: 'r2' });
+		await left('alertdialog');
+	});
+});

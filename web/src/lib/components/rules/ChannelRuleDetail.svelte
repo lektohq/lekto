@@ -19,6 +19,7 @@
 	import type { ChannelLookup, ChannelRule, RuleChannel } from '#lib/rule-channel.ts';
 	import { RuleLoader } from '#lib/rules/page.svelte.ts';
 	import type { TreeCondition } from '#lib/rules/tree.ts';
+	import { stillHere } from '#lib/still-here.ts';
 
 	// The page of the rule of an intake channel (a mail rule's, a folder rule's), as a document
 	// rule's: its name, the switch, "Bearbeiten", "Probelauf" and delete in the head; its channel
@@ -39,11 +40,14 @@
 	);
 	const list = $derived(rulesHref(channel.kind));
 
-	// Another rule in the URL: the one before goes at once, a late answer for it is dropped.
+	// Another rule in the URL: the one before goes at once, with the question about deleting it;
+	// a late answer for it is dropped.
+	const here = stillHere(() => id);
 	$effect(() => {
 		const wanted = id;
 		untrack(() => {
 			rule = null;
+			busy = removing = false;
 			void loader.load(
 				() => channel.get(wanted),
 				(found) => (rule = found)
@@ -53,8 +57,11 @@
 
 	async function switchOne(enabled: boolean) {
 		if (!rule) return;
+		const still = here();
 		busy = true;
-		rule = (await channel.switch(rule.id, enabled)) ?? rule;
+		const changed = await channel.switch(rule.id, enabled);
+		if (!still()) return;
+		rule = changed ?? rule;
 		busy = false;
 	}
 

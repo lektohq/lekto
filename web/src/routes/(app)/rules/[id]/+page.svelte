@@ -25,6 +25,7 @@
 	import { RuleLoader } from '#lib/rules/page.svelte.ts';
 	import { moves, placeLabel, placeOf } from '#lib/rules/places.ts';
 	import { session } from '#lib/session.svelte.ts';
+	import { stillHere } from '#lib/still-here.ts';
 	import { onChange } from '#lib/watch.svelte.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
@@ -54,7 +55,6 @@
 	/** The rule and its versions; `fresh` loads the names they show anew as well. */
 	function load(fresh = false) {
 		const wanted = id;
-		if (rule?.id !== wanted) rule = null;
 		return loader.load(
 			() =>
 				Promise.all([
@@ -69,9 +69,16 @@
 		);
 	}
 
+	// Another rule in the URL: the one before goes at once, with the question about deleting it;
+	// a late answer for it is dropped.
+	const here = stillHere(() => id);
 	$effect(() => {
 		void id;
-		untrack(() => void load());
+		untrack(() => {
+			rule = null;
+			busy = removing = false;
+			void load();
+		});
 	});
 
 	// Again after a master data dialog saved, with the names the rule shows.
@@ -82,8 +89,11 @@
 
 	async function switchOne(enabled: boolean) {
 		if (!rule) return;
+		const still = here();
 		busy = true;
-		rule = (await switchRule(rule.id, enabled)) ?? rule;
+		const changed = await switchRule(rule.id, enabled);
+		if (!still()) return;
+		rule = changed ?? rule;
 		busy = false;
 	}
 

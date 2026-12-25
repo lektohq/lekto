@@ -2,11 +2,14 @@
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
 import { render, screen } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { fakeApi, masterData } from '#lib/testing/api.ts';
+import { spaceOf } from '#lib/testing/master-data.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
+import { choose, selectedValue } from '#lib/testing/select.ts';
 import { signIn } from '#lib/testing/session.ts';
 import type { Right } from '#lib/token-rights.ts';
 import Page from './+page.svelte';
@@ -98,4 +101,28 @@ describe('the page that edits a rule', () => {
 			).toBe(offered);
 		}
 	);
+
+	it('holds nothing of the rule before once the address names another', async () => {
+		signIn('admin');
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				...masterData({ spaces: [spaceOf({ id: 's1', name: 'Haushalt' })] }),
+				'GET /api/v1/rules/r1': () => rule(),
+				'GET /api/v1/rules/r2': () => rule({ id: 'r2', name: 'Muster Stadtwerke' })
+			})
+		);
+		render(Page);
+		const place = () => screen.getByLabelText(m.rule_scope());
+		// Moved, and refused for want of a name.
+		await userEvent.clear(await screen.findByDisplayValue('Muster Versicherung'));
+		await choose(userEvent, place(), 's1');
+		await userEvent.click(screen.getByRole('button', { name: m.rule_save() }));
+		expect(screen.getByText(m.rule_form_invalid())).toBeTruthy();
+
+		goTo('/ui/rules/r2/edit', { id: 'r2' });
+		expect(await screen.findByDisplayValue('Muster Stadtwerke')).toBeTruthy();
+		expect(selectedValue(place())).toBe('global');
+		expect(screen.queryByText(m.rule_form_invalid())).toBeNull();
+	});
 });

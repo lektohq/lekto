@@ -33,7 +33,7 @@
 	const loader = new RuleLoader();
 	const lookup = $derived(loader.lookup);
 	const problem = $derived(loader.problem);
-	const form = new RuleForm();
+	let form = $state.raw(new RuleForm());
 	// Where the rule moves to (empty: where it is); its space changes with its content.
 	let chosen = $state('');
 	const current = $derived(rule ? placeOf(rule) : '');
@@ -59,24 +59,28 @@
 
 	const targets = $derived(spaceOptions(lookup?.spaces ?? [], lookup?.users ?? [], session.user));
 
+	// Another rule in the URL: nothing of the one before stays, neither what was typed nor what
+	// the API said to it.
 	$effect(() => {
 		const wanted = id;
-		untrack(() =>
-			loader.load(
+		untrack(() => {
+			[rule, model, chosen] = [null, null, ''];
+			form = new RuleForm();
+			leaving = false;
+			void loader.load(
 				() => unwrap(api.GET('/api/v1/rules/{id}', { params: { path: { id: wanted } } })),
 				(found, loaded) => {
 					rule = found;
 					// Only who may change the rule gets its editor; the page of the rule offers
 					// "Edit" by the same rule.
 					if (!canChangeRule(found, session.user, loaded.spaces)) {
-						model = null;
 						loader.refuse(whyNot(found));
 						return;
 					}
 					model = fromApi(found);
 				}
-			)
-		);
+			);
+		});
 	});
 
 	/** Why the caller may not change `found`, as the API says it when one saves. */
