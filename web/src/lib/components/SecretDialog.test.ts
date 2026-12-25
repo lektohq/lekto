@@ -1,13 +1,14 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { goto } from '$app/navigation';
 import { m } from '#lib/paraglide/messages.js';
 import { left } from '#lib/testing/layers.ts';
-import { arrive, goto, leave } from '#lib/testing/leaving.ts';
+import { arrive, leave } from '#lib/testing/leaving.ts';
 import { elapse, fakeTime } from '#lib/testing/time.ts';
 import SecretDialog from './SecretDialog.svelte';
 
-vi.mock('$app/navigation', () => import('#lib/testing/leaving.ts'));
+vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 
 describe('SecretDialog', () => {
 	it('says a secret was copied until another one is shown', async () => {
@@ -134,7 +135,7 @@ describe('SecretDialog', () => {
 		expect(leave(list)).toBe(true);
 		const stored = within(await question()).getByRole('button', { name: m.secret_done() });
 		expect(onclose).not.toHaveBeenCalled();
-		goto.mockImplementationOnce(async () => {
+		vi.mocked(goto).mockImplementationOnce(async () => {
 			expect(leave(list)).toBe(false);
 			arrive();
 		});

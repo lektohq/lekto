@@ -2,9 +2,9 @@ import { onMount } from 'svelte';
 import { vi } from 'vitest';
 
 /**
- * A stand-in for `$app/navigation` in a test of what happens as the person leaves a page: its
- * hooks last as long as the component, and `leave` asks them in SvelteKit's order.
- * `vi.mock('$app/navigation', () => import('#lib/testing/leaving.ts'))`.
+ * What happens in a test as the person leaves a page: the hooks of `$app/navigation` as its
+ * stand-ins (`navigation.ts`, `app-navigation.ts`) give them last as long as the component, and
+ * `leave` asks them in SvelteKit's order.
  */
 export interface Leaving {
 	type: string;
@@ -32,8 +32,6 @@ const lasting =
 export const beforeNavigate = lasting(before);
 export const onNavigate = lasting(on);
 export const afterNavigate = lasting(after);
-export const goto = vi.fn(async () => {});
-
 export const HERE = new URL('http://lekto/ui/webhooks/hook/edit');
 
 /** The person (or the app: `type` "goto") goes from `HERE` to `to`; whether a guard held them

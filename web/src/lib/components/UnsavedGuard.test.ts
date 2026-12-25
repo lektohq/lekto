@@ -9,7 +9,7 @@ import { arrive, follow, HERE, leave } from '#lib/testing/leaving.ts';
 import { unsaved } from '#lib/unsaved.svelte.ts';
 import UnsavedGuard from './UnsavedGuard.svelte';
 
-vi.mock('$app/navigation', () => import('#lib/testing/leaving.ts'));
+vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 
 const LIST = new URL('http://lekto/ui/documents');
 const INBOX = new URL('http://lekto/ui/inbox');

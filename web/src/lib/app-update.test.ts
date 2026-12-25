@@ -11,7 +11,7 @@ import { leave } from '#lib/testing/leaving.ts';
 import { unsaved } from '#lib/unsaved.svelte.ts';
 import { startAppUpdates } from './app-update.ts';
 
-vi.mock('$app/navigation', () => import('#lib/testing/leaving.ts'));
+vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 vi.mock('$app/env', async (original) => ({
 	...(await original<typeof import('$app/env')>()),
 	dev: false

@@ -5,7 +5,7 @@ import { m } from '#lib/paraglide/messages.js';
 import LoadProblem from './LoadProblem.svelte';
 import UnsavedGuard from './UnsavedGuard.svelte';
 
-vi.mock('$app/navigation', () => import('#lib/testing/leaving.ts'));
+vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 
 beforeEach(() => {
 	forgetRetries();

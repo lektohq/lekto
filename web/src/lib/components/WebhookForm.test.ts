@@ -21,7 +21,7 @@ import { webhookOf } from '#lib/testing/system.ts';
 import { settled } from '#lib/testing/time.ts';
 import { WEBHOOK_LIMITS } from '#lib/webhooks.ts';
 
-vi.mock('$app/navigation', () => import('#lib/testing/leaving.ts'));
+vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 
 /** Whether leaving by a link is held back with the question, which is then answered "stay". */
 async function heldBack(): Promise<boolean> {

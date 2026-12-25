@@ -17,7 +17,7 @@ import { settled } from '#lib/testing/time.ts';
 import Page from './+page.svelte';
 import { previewRoutes } from '#lib/testing/templates.ts';
 
-vi.mock('$app/navigation', () => import('#lib/testing/leaving.ts'));
+vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
 /** The API of the page, `routes` besides. */
@@ -105,12 +105,17 @@ describe('a new rule', () => {
 			return { api, view, late };
 		}
 
-		it('goes on to its dry run', async () => {
+		it('goes on to its dry run without a question', async () => {
 			const { late } = await sending();
+			let asked: boolean | undefined;
+			vi.mocked(goto).mockImplementationOnce(async (to) => {
+				asked = leave(new URL(String(to), testPage.url), { type: 'goto' });
+			});
 			late.answer(ruleOf({ id: 'r9' }));
 			await waitFor(() =>
 				expect(goto).toHaveBeenCalledExactlyOnceWith('/ui/rules/r9/apply?saved=1')
 			);
+			expect(asked).toBe(false);
 		});
 
 		it.each([

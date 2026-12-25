@@ -99,7 +99,6 @@
 		const before = toApi(fromApi(rule));
 		const moved = place !== current;
 		if (!moved && JSON.stringify(definition) === JSON.stringify(before)) {
-			leaving = true;
 			await goto(ruleHref(rule.id));
 			return;
 		}

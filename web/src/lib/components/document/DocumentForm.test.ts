@@ -69,7 +69,7 @@ import { logEntry } from '#lib/testing/pipeline.ts';
 
 type Document = components['schemas']['DocumentDetails'];
 
-vi.mock('$app/navigation', () => import('#lib/testing/leaving.ts'));
+vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 
 const CONTACT = '0199a6c4-0000-7000-8000-0000000000c1';
 const BANK = '0199a6c4-0000-7000-8000-0000000000c2';

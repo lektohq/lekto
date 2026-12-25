@@ -40,6 +40,7 @@ import {
 } from '#lib/testing/documents.ts';
 import { contactOf, fieldOf } from '#lib/testing/master-data.ts';
 import { pipelineOf } from '#lib/testing/pipeline.ts';
+import { leave } from '#lib/testing/leaving.ts';
 import { followsReach } from '#lib/testing/reach.ts';
 import { reasonOf } from '#lib/testing/reasons.ts';
 import { filterConditionOf } from '#lib/testing/refs.ts';
@@ -364,6 +365,16 @@ describe('the archive page', () => {
 				expect(scrolled).toEqual([{ y: 1500, rows: 2 }]);
 			}
 		);
+
+		it('gives the way back of a document this place', async () => {
+			const { answer } = serve();
+			render(Page);
+			answer();
+			await screen.findByText('Zwei');
+			vi.stubGlobal('scrollY', 700);
+			leave(new URL('http://lekto/ui/documents/d2'));
+			expect(returnTo.state.place).toEqual({ y: 700 });
+		});
 
 		it('with the focus on the document one comes back from, J going on from it', async () => {
 			const { answer } = serve();

@@ -21,6 +21,7 @@ import {
 } from '#lib/testing/documents.ts';
 import { memberOf, spaceOf, userOf } from '#lib/testing/master-data.ts';
 import { FakeEventSource, streamEvents } from '#lib/testing/events.ts';
+import { leave } from '#lib/testing/leaving.ts';
 import { followsReach } from '#lib/testing/reach.ts';
 import {
 	calls,
@@ -107,6 +108,14 @@ function tabs() {
 }
 
 describe('the inbox comes back to the place it was left at', () => {
+	it('gives the way back of a document this place', async () => {
+		start(['Eins', 'Zwei'].map((title) => inboxItem('new', { id: title, title })));
+		await screen.findByText('Zwei');
+		vi.stubGlobal('scrollY', 900);
+		leave(new URL('http://lekto/ui/documents/Zwei'));
+		expect(returnTo.inboxState).toEqual({ place: { y: 900, loaded: 2 } });
+	});
+
 	it('loads as many documents as it showed, then goes to the place', async () => {
 		const pages: Record<string, { items: Items; next_cursor: string | null }> = {
 			'': { items: [inboxItem('new', { id: 'd1', title: 'Eins' })], next_cursor: 'c1' },

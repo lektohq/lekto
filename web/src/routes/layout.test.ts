@@ -14,7 +14,7 @@ import { knowRef } from '#lib/testing/refs.ts';
 import { meOf, signIn } from '#lib/testing/session.ts';
 import './+layout.ts';
 
-vi.mock('$app/navigation', () => import('#lib/testing/leaving.ts'));
+vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 
 const IBAN = 'DE89 3704 0044 0532 0130 00';
 const replace = vi.fn();

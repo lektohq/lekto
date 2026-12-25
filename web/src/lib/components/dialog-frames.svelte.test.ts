@@ -13,7 +13,7 @@ import EditorShell from './EditorShell.svelte';
 import FormDialog from './FormDialog.svelte';
 import PasswordDialog from './PasswordDialog.svelte';
 
-vi.mock('$app/navigation', () => import('#lib/testing/leaving.ts'));
+vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 
 // What the frames of a dialog with a form do alike, and where each has its own way: which
 // buttons stand there and in which order, what deleting asks and does, when closing asks, and

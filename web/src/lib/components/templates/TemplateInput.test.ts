@@ -13,7 +13,7 @@ import { fieldOf } from '#lib/testing/master-data.ts';
 import { previewOf, openTemplateEditor } from '#lib/testing/templates.ts';
 import { settled } from '#lib/testing/time.ts';
 
-vi.mock('$app/navigation', () => import('#lib/testing/leaving.ts'));
+vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 
 const PAYSLIP = '0199a6c4-0000-7000-8000-0000000000e1';
 let fetchMock: ReturnType<typeof fakeApi>;
