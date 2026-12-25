@@ -11,6 +11,7 @@ import design from '../DESIGN.md?raw';
 import { buttonVariants } from '../src/lib/components/ui/button/button.svelte';
 import { OPERATIONS } from '../src/lib/token-rights.ts';
 import {
+	asComponent,
 	attributesOf,
 	carries,
 	classOf,
@@ -2386,6 +2387,68 @@ describe('the design system (web/DESIGN.md)', () => {
 				]
 			})
 		).toEqual([]);
+	});
+
+	it('takes nobody back: after an `await`, a `goto` stands behind `still()`', () => {
+		// "Saving and leaving": who went on while it waited stays where they are (`stillHere`).
+		const FUNCTIONS = ['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression'];
+		const calls = (names: string[], { type, callee }: Node) =>
+			type === 'CallExpression' && names.includes((callee as Node).name ?? '');
+		const goes = (node: Node) => calls(['goto', 'gotoWithState'], node);
+		/** The calls that go elsewhere after waiting and do not ask, as `source` writes them. */
+		const unasked = (source: string): string[] =>
+			nodesOf(treeOf(source), ({ type }) => FUNCTIONS.includes(type ?? '')).flatMap(({ body }) => {
+				const starts = (pick: (node: Node) => boolean) =>
+					nodesOf(body, pick, FUNCTIONS).map((node) => node.start as number);
+				const waits = starts(
+					({ type, argument }) => type === 'AwaitExpression' && !goes(argument as Node)
+				);
+				const asks = starts((node) => calls(['still'], node));
+				return nodesOf(body, goes, FUNCTIONS)
+					.filter(({ start }) => {
+						const waited = waits.findLast((at) => at < (start as number));
+						return (
+							waited !== undefined && !asks.some((at) => at > waited && at < (start as number))
+						);
+					})
+					.map(({ start, end }) => source.slice(start as number, end as number));
+			});
+		for (const sample of [
+			'async function remove() { await gone(); await goto(list); }',
+			'const remove = async () => { if (still()) await gone(); void goto(list); };',
+			'class Page { async remove() { try { await gone(); } finally { goto(list); } } }'
+		]) {
+			expect(unasked(asComponent(sample)), sample).toEqual(['goto(list)']);
+		}
+		for (const sample of [
+			'async function remove() { await gone(); if (still()) await goto(list); }',
+			'async function save() { await sent(); if (!still()) return; await goto(list); }',
+			'async function open() { shut(); await goto(list); await tick(); }',
+			'async function show() { if (open) { await goto(a); return; } await goto(b); }',
+			'async function ask() { await question(() => goto(list)); }'
+		]) {
+			expect(unasked(asComponent(sample)), sample).toEqual([]);
+		}
+		const found = Object.entries(product)
+			.filter(([, source]) => /\bgoto\w*\(/.test(source))
+			.flatMap(([path, source]) =>
+				unasked(path.endsWith('.ts') ? asComponent(source) : source).map((way) => `${path}: ${way}`)
+			);
+		expect(found.toSorted()).toEqual([
+			// Signed out, or without the rights the page needs.
+			'/src/lib/components/AppShell.svelte: goto(loginHref(home()), { replace: true })',
+			'/src/lib/components/UserManage.svelte: goto(home())',
+			// `RuleForm` asks: it returns nothing once the person went on.
+			'/src/lib/components/rules/ChannelRulePage.svelte: goto(savedRuleHref(saved.id, channel.kind))',
+			// Asks whether the address still names what it looked up.
+			'/src/routes/(app)/documents/[id]/+page.svelte: goto(whole, { replace: true, reset: false })',
+			'/src/routes/(app)/rules/[id]/edit/+page.svelte: goto(savedRuleHref(saved.id))',
+			'/src/routes/(app)/rules/new/+page.svelte: goto(savedRuleHref(rule.id))',
+			// A share that is taken or gone, and someone who signed in.
+			'/src/routes/(app)/share/+page.svelte: goto(PAGES.inbox, { replace: true })',
+			'/src/routes/(app)/share/+page.svelte: goto(sharePath(BASE), { replace: true })',
+			'/src/routes/login/+page.svelte: goto(data.next, { replace: true })'
+		]);
 	});
 
 	it('tells the values of every chart as text, in a table below it', () => {

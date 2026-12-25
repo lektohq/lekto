@@ -117,6 +117,11 @@ export function treeOf(source: string): AST.Root {
 	return tree;
 }
 
+/** The source of a module as the script of a component, which `treeOf` can parse. */
+export function asComponent(source: string): string {
+	return `<script lang="ts">\n${source}\n</script>`;
+}
+
 /** The nodes of a tree of the Svelte parser that `pick` takes, without what lies in a node of
  * one of the types `skip`. */
 export function nodesOf(tree: unknown, pick: (node: Node) => boolean, skip: string[] = []): Node[] {
