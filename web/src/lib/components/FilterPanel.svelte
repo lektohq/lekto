@@ -52,6 +52,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { phone } from '#lib/phone.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
+	import { stillHere } from '#lib/still-here.ts';
 	import { below, pathLabel } from '#lib/tags.ts';
 
 	type Facets = components['schemas']['DocumentFacetsOut'];
@@ -113,9 +114,11 @@
 	}
 	/** A value of `list` one step on: chosen, left out, neither. */
 	const step = (list: ChosenList, value: string) => set(stepped(filters, list, value));
+	const here = stillHere();
 	async function remove(chip: FilterChip) {
+		const still = here();
 		try {
-			await dropChip(chip, () => filters, onchange);
+			await dropChip(chip, () => (still() ? filters : null), onchange);
 		} catch (error) {
 			reportError(error);
 		}

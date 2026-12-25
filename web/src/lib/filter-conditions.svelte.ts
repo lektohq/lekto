@@ -67,21 +67,25 @@ export async function sealConditions(conditions: FilterConditions | null): Promi
  * Changes the conditions of `filters`, one change at a time: one made while another is being
  * sealed waits, and `change` gets what that one leaves. `take` brings the filters to the page,
  * done once they hold them; on the filters as they stand then, and not where something else set
- * their conditions meanwhile (a reset, a lens). Throws where the API refuses the conditions.
+ * their conditions meanwhile (a reset, a lens) or their page has gone (`filters` gives null).
+ * Throws where the API refuses the conditions.
  */
 export function changeConditions(
-	filters: () => Filters,
+	filters: () => Filters | null,
 	change: (conditions: FilterConditions | null) => FilterConditions | null,
 	take: (filters: Filters) => unknown
 ): Promise<void> {
 	const mine = turn.then(async () => {
-		const from = filters().conditions;
+		const first = filters();
+		if (!first) return;
+		const from = first.conditions;
 		const before = from === null ? null : conditionsOfRef(from);
 		if (before === undefined) return; // not told yet: nothing replaces what is not known
 		const after = change(before);
 		if (after === before) return;
 		const ref = await sealConditions(after);
-		if (filters().conditions === from) await take({ ...filters(), conditions: ref });
+		const now = filters();
+		if (now?.conditions === from) await take({ ...now, conditions: ref });
 	});
 	turn = mine.catch(() => {});
 	return mine;

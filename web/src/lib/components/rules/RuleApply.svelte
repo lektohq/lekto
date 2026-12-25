@@ -179,6 +179,7 @@
 					body: { cursor, limit: PAGE }
 				})
 			);
+			if (stop.signal.aborted) return;
 			if (version !== null && preview.version !== version) {
 				// The rule changed between pages: the dry run starts over.
 				restart();

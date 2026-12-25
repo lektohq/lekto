@@ -7,6 +7,7 @@
 	import ChosenFilterChip from '#lib/components/ChosenFilterChip.svelte';
 	import type { Lookup } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { stillHere } from '#lib/still-here.ts';
 	import Chip from '#lib/components/Chip.svelte';
 	import ListChecks from '@lucide/svelte/icons/list-checks';
 
@@ -40,11 +41,13 @@
 	} = $props();
 
 	const chips = $derived(values ? filterChips(filters, lookup, lenses) : []);
+	const here = stillHere();
 	async function remove(chip: FilterChip) {
+		const still = here();
 		try {
 			await dropChip(
 				chip,
-				() => filters,
+				() => (still() ? filters : null),
 				(next) => onchange?.(next)
 			);
 		} catch (error) {

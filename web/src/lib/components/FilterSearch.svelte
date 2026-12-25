@@ -36,6 +36,7 @@
 	import type { Contact, DocumentType, Tag } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { phone } from '#lib/phone.svelte.ts';
+	import { stillHere } from '#lib/still-here.ts';
 	import { lookOf } from '#lib/tag-scopes.ts';
 	import { coarsePointer } from '#lib/touch.svelte.ts';
 	import { markedWords, matchesWords, searchWords, type MarkedPart } from '#lib/picking.ts';
@@ -230,18 +231,19 @@
 		return { ...filters, ...withState(filters, match.kind, match.id, chosen ? null : 'on') };
 	}
 
+	const here = stillHere();
 	/** Takes a match, or lets it go; a field is a condition: the words stand until it is sealed. */
 	async function take({ match, chosen }: Found) {
 		// Back into the field for the next words; not under a finger.
 		if (!coarsePointer.current) input?.focus();
 		if (match.kind === 'field' && filters.field !== match.id) {
 			const condition = fieldPresent(match.id);
-			const [asked, from] = [query, filters.conditions];
+			const [asked, from, still] = [query, filters.conditions, here()];
 			await told();
-			if (filters.conditions !== from) return; // a reset, a lens
+			if (!still() || filters.conditions !== from) return; // a reset, a lens
 			try {
 				await changeConditions(
-					() => filters,
+					() => (still() ? filters : null),
 					(held) => (chosen ? withoutCondition(held, condition) : withCondition(held, condition)),
 					onchange
 				);
@@ -249,7 +251,7 @@
 				reportError(error);
 				return;
 			}
-			if (query !== asked) return; // the next words are typed already
+			if (!still() || query !== asked) return; // the next words are typed already
 		} else {
 			onchange(toggled(match, chosen));
 		}
