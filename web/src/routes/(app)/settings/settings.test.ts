@@ -8,6 +8,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, holdReads, masterData, noContent, problem } from '#lib/testing/api.ts';
+import { left } from '#lib/testing/layers.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { shortcutsDialog } from '#lib/shortcuts-dialog.svelte.ts';
 import Page from './+page.svelte';
@@ -87,6 +88,7 @@ describe('the settings', () => {
 		let dialog = await screen.findByRole('dialog');
 		await user.type(within(dialog).getByLabelText(m.password_current()), 'pw');
 		await user.click(within(dialog).getByRole('button', { name: m.totp_setup() }));
+		await left(dialog);
 		await user.click(await screen.findByRole('button', { name: m.totp_confirm() }));
 		dialog = await screen.findByRole('dialog', { name: m.totp_confirm() });
 		await user.type(within(dialog).getByRole('textbox'), '123456');
