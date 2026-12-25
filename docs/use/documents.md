@@ -121,6 +121,7 @@ The bar above the list names how many are selected, with **Select this page**,
 Each document is changed as by hand: with your rights, the rules that run on a change, and
 training. What you may not edit is skipped, and **Details** names it with the reason. A document
 that is so already stays untouched, and one being processed is skipped, unless it is deleted.
+What you select while an action runs stays selected when it ends.
 Selected one by one, up to 500 documents go at once; all hits of filters up to 10,000, of a search
 with words up to 1,000. A search that counts **Hits: at least …** ([Search](search.md#the-hits))
 offers no **Select all … hits**: narrow it first.

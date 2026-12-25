@@ -715,7 +715,8 @@ but "Bestätigen" opens a `FormDialog` (deleting: a `ConfirmDialog` naming the c
 action runs in the background, owned by the page (`BulkRun`), not by the bar: the bar shows a
 `Progress` with "412 von 1.234 …" in place of its actions; at the end a toast says what it did,
 and where documents were skipped, "Details" opens them with their reasons: in the toast, and in the
-bar (the result and "Details" as a text button in its hint) until the next action starts. The mode
+bar (the result and "Details" as a text button in its hint) until the next action starts. What the
+action took is let go of when it ends; what was chosen while it ran stays. The mode
 stays after an action and when the filters change (the choice is let go) until the person ends it.
 
 **A rule's dry run** (`/rules/{id}/apply`): what the rule's current version would
