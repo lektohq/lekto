@@ -6,7 +6,7 @@
  */
 import { PAGES } from '#lib/addresses.ts';
 import type { components } from '#lib/api/schema.ts';
-import { isIsoDay, isoDayLocal, lastDayOfMonth, pad2 } from '#lib/dates.ts';
+import { isoDayLocal, lastDayOfMonth, pad2, readIsoDay } from '#lib/dates.ts';
 import { everyOf } from '#lib/every-of.ts';
 
 /** A kind a document may also lack (`without`): a contact, a type, a topic, tags. */
@@ -284,18 +284,19 @@ export function parseFilters(params: URLSearchParams, today: Date = new Date()):
 	const yesNo = (key: string) =>
 		params.get(key) === 'true' ? true : params.get(key) === 'false' ? false : null;
 	const hidden = params.get('hidden');
-	const days = period
-		? relativePeriod(period, today)
-		: { dateFrom: day(params.get('date_from')), dateTo: day(params.get('date_to')) };
+	const [dateFrom, dateTo] = span(params.get('date_from'), params.get('date_to'));
+	const [fieldFrom, fieldTo] = field
+		? span(params.get('field_from'), params.get('field_to'))
+		: [null, null];
 	return {
 		...(Object.fromEntries(ID_LISTS.map((list) => [list, all(FILTER_KINDS[list].param)])) as Pick<
 			Filters,
 			IdList
 		>),
 		field,
-		fieldFrom: field ? day(params.get('field_from')) : null,
-		fieldTo: field ? day(params.get('field_to')) : null,
-		...days,
+		fieldFrom,
+		fieldTo,
+		...(period ? relativePeriod(period, today) : { dateFrom, dateTo }),
 		period,
 		facts: all('fact'),
 		without: WITHOUT.filter((kind) => params.getAll('without').includes(kind)),
@@ -468,7 +469,9 @@ export function periodOf(filters: Pick<Filters, 'dateFrom' | 'dateTo'>): PeriodC
 	return { kind: 'span', from, to };
 }
 
-/** An ISO day, or null for anything else. */
-function day(value: string | null): string | null {
-	return value && isIsoDay(value) ? value : null;
+/** The days of a period in an address, the earlier one first; null for one the calendar has
+ * not. */
+function span(start: string | null, end: string | null): [string | null, string | null] {
+	const [from, to] = [readIsoDay(start ?? ''), readIsoDay(end ?? '')];
+	return from && to && to < from ? [to, from] : [from, to];
 }

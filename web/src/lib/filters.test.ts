@@ -195,9 +195,8 @@ describe('filters in the URL', () => {
 			field_from: '2026-07-01',
 			field_to: '2026-09-30'
 		});
-		// Without the field the days mean nothing; a day that is none is dropped.
+		// Without the field the days mean nothing.
 		expect(parseFilters(new URLSearchParams('field_from=2026-07-01'))).toEqual(NO_FILTERS);
-		expect(parseFilters(new URLSearchParams('field=f1&field_to=x')).fieldTo).toBeNull();
 		const open = { ...NO_FILTERS, field: 'f1', fieldFrom: '2026-07-01' };
 		expect(writeFilters(new URLSearchParams(), open).has('field_to')).toBe(false);
 		expect(apiQuery(open).field_to).toBeUndefined();
@@ -231,7 +230,7 @@ describe('filters in the URL', () => {
 		});
 	});
 
-	it('leaves out what is not set, and a day that is none', () => {
+	it('leaves out what is not set', () => {
 		expect(writeFilters(new URLSearchParams(), NO_FILTERS).toString()).toBe('');
 		expect(apiQuery(NO_FILTERS)).toEqual({
 			contact_id: undefined,
@@ -247,7 +246,6 @@ describe('filters in the URL', () => {
 			fact: undefined,
 			all_users: undefined
 		});
-		expect(parseFilters(new URLSearchParams('date_from=gestern')).dateFrom).toBeNull();
 		expect(parseFilters(new URLSearchParams('contact_group=&contact=c1&field='))).toEqual({
 			...NO_FILTERS,
 			contacts: ['c1']
@@ -259,6 +257,32 @@ describe('filters in the URL', () => {
 		expect(isFiltered({ ...NO_FILTERS, typeGroups: ['g1'] })).toBe(true);
 		expect(isFiltered({ ...NO_FILTERS, topics: ['p1'] })).toBe(true);
 		expect(isFiltered({ ...NO_FILTERS, dateTo: '2026-01-01' })).toBe(true);
+	});
+
+	it.each(['gestern', '2026-02-31', '2026-13-01', '0000-00-00'])(
+		'leaves out %s, a day the calendar has not',
+		(day) => {
+			const dated = parseFilters(new URLSearchParams(`date_from=${day}&date_to=2026-09-30`));
+			expect([dated.dateFrom, dated.dateTo]).toEqual([null, '2026-09-30']);
+			const field = parseFilters(
+				new URLSearchParams(`field=f1&field_from=2026-07-01&field_to=${day}`)
+			);
+			expect([field.fieldFrom, field.fieldTo]).toEqual(['2026-07-01', null]);
+		}
+	);
+
+	it('takes a period written the wrong way round the right way', () => {
+		const read = parseFilters(
+			new URLSearchParams(
+				'date_from=2026-09-30&date_to=2026-07-01&field=f1&field_from=2025-12-31&field_to=2025-01-01'
+			)
+		);
+		expect(read).toMatchObject({
+			dateFrom: '2026-07-01',
+			dateTo: '2026-09-30',
+			fieldFrom: '2025-01-01',
+			fieldTo: '2025-12-31'
+		});
 	});
 
 	it('reads a quick pick as its days of today, and writes it by its name', () => {
