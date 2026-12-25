@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/svelte';
+import { render, screen, within } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
 import { createRawSnippet, flushSync, tick } from 'svelte';
 import { afterEach, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
@@ -15,6 +16,7 @@ import { phone } from '#lib/phone.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
 import AppShell from './AppShell.svelte';
+import UnsavedGuard from './UnsavedGuard.svelte';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 vi.mock('#lib/push-device.ts', async (original) => ({
@@ -161,4 +163,26 @@ it('gives the device up before the session ends: no more notifications of this p
 
 	// The device first, then the session.
 	await vi.waitFor(() => expect(order).toEqual(['device', 'session']));
+});
+
+it('asks before it signs out over what is unsaved: the session holds where one stays', async () => {
+	phone.override(false);
+	signIn('user');
+	vi.mocked(leaveDevice).mockClear();
+	const logout = vi.spyOn(session, 'logout').mockResolvedValue();
+	render(AppShell, { children });
+	render(UnsavedGuard, { dirty: true });
+	const answer = async (name: string) =>
+		userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name }));
+
+	await signOut();
+	await answer(m.cancel());
+	expect(leaveDevice).not.toHaveBeenCalled();
+	expect(logout).not.toHaveBeenCalled();
+	expect(goto).not.toHaveBeenCalled();
+
+	await signOut();
+	await answer(m.unsaved_discard());
+	await vi.waitFor(() => expect(goto).toHaveBeenCalled());
+	expect(logout).toHaveBeenCalledTimes(1);
 });

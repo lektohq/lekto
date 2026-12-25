@@ -1,17 +1,20 @@
 // What the app does once its session is gone.
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
+import { render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
+import UnsavedGuard from '#lib/components/UnsavedGuard.svelte';
 import { refValue } from '#lib/fact-refs.svelte.ts';
 import { home, loginHref } from '#lib/navigation.ts';
 import { recheckSession, session } from '#lib/session.svelte.ts';
 import { fakeApi, problem, noAnswer } from '#lib/testing/api.ts';
+import { leave } from '#lib/testing/leaving.ts';
 import { knowRef } from '#lib/testing/refs.ts';
 import { meOf, signIn } from '#lib/testing/session.ts';
 import './+layout.ts';
 
-vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
+vi.mock('$app/navigation', () => import('#lib/testing/leaving.ts'));
 
 const IBAN = 'DE89 3704 0044 0532 0130 00';
 const assign = vi.fn();
@@ -43,4 +46,20 @@ it('forgets it and starts anew when someone else signed in in another tab', asyn
 	await recheckSession();
 	expect(assign).toHaveBeenCalledWith(home());
 	expect(refValue('iban', 'r1')).toBeUndefined();
+});
+
+it('asks nobody about what is unsaved: without the session it cannot be saved', async () => {
+	render(UnsavedGuard, { dirty: true });
+	const held: boolean[] = [];
+	vi.mocked(goto).mockImplementation(
+		async (to) => void held.push(leave(new URL(to, 'http://lekto'), { type: 'goto' }))
+	);
+	assign.mockImplementation(() => void held.push(leave(null, { type: 'leave' })));
+	answers(() => problem(401));
+	await recheckSession();
+	signIn();
+	answers(() => meOf({ user: { id: 'u2', username: 'jane', role: 'user', active: true } }));
+	await recheckSession();
+	expect(held).toEqual([false, false]);
+	expect(screen.queryByRole('alertdialog')).toBeNull();
 });

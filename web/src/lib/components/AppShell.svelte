@@ -50,6 +50,7 @@
 	import { keyshortcuts } from '#lib/shortcut-hints.svelte.ts';
 	import { shortcutsDialog } from '#lib/shortcuts-dialog.svelte.ts';
 	import { SHORTCUTS, type Shortcut } from '#lib/shortcuts.ts';
+	import { unsaved } from '#lib/unsaved.svelte.ts';
 	import { cn } from '#lib/utils.ts';
 	import { onChange } from '#lib/watch.svelte.ts';
 	import { Separator } from '#lib/components/ui/separator/index.ts';
@@ -75,8 +76,13 @@
 		originOf(page.url.searchParams) === 'inbox' ? PAGES.inbox : page.url.pathname
 	);
 
-	async function signOut() {
+	/** Signs out; what is typed and not saved asks first, while the session still holds. */
+	function signOut() {
 		menuOpen = false;
+		void unsaved.before(endSession);
+	}
+
+	async function endSession() {
 		// Nothing of the filters stays on the device for the next person, and it shows no more
 		// notifications of this one (while the session still holds).
 		forgetFilters();

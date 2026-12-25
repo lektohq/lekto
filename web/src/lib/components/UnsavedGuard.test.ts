@@ -6,6 +6,7 @@ import { goto as navigateTo } from '$app/navigation';
 import { gotoWithState } from '#lib/held-state.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { arrive, HERE, leave } from '#lib/testing/leaving.ts';
+import { unsaved } from '#lib/unsaved.svelte.ts';
 import UnsavedGuard from './UnsavedGuard.svelte';
 
 vi.mock('$app/navigation', () => import('#lib/testing/leaving.ts'));
@@ -230,6 +231,72 @@ describe('UnsavedGuard', () => {
 		expect(leave(INBOX)).toBe(true);
 		await discard();
 		await waitFor(() => expect(goto).toHaveBeenCalledWith(INBOX));
+	});
+});
+
+describe('what ends a form without a navigation to hold back: signing out, a new version', () => {
+	beforeEach(() => void goto.mockClear());
+
+	it('goes on at once with nothing unsaved', async () => {
+		render(UnsavedGuard, { dirty: false });
+		const going = vi.fn(async () => {});
+		expect(await unsaved.before(going)).toBe(true);
+		expect(going).toHaveBeenCalledTimes(1);
+		expect(screen.queryByRole('alertdialog')).toBeNull();
+	});
+
+	it('asks first over what is unsaved, and does nothing where the person stays', async () => {
+		render(UnsavedGuard, { dirty: true });
+		const going = vi.fn(async () => {});
+		const went = unsaved.before(going);
+		await stay();
+		expect(await went).toBe(false);
+		expect(going).not.toHaveBeenCalled();
+		expect(leave(LIST)).toBe(true); // still guarded
+	});
+
+	it('asks no second time on the way it leads to, and again where that failed', async () => {
+		render(UnsavedGuard, { dirty: true });
+		let end!: () => void;
+		const going = vi.fn(() => new Promise<void>((done) => (end = done)));
+		const went = unsaved.before(going);
+		await discard();
+		await waitFor(() => expect(going).toHaveBeenCalledTimes(1));
+		arrive(); // another navigation arrives meanwhile
+		expect(leave(LIST, { type: 'goto' })).toBe(false);
+		end();
+		expect(await went).toBe(true);
+		expect(leave(LIST)).toBe(true); // the form is still there
+	});
+
+	it('hands what went wrong to the one that asked', async () => {
+		render(UnsavedGuard, { dirty: true });
+		const went = unsaved.before(() => Promise.reject(new Error('refused')));
+		const refused = expect(went).rejects.toThrow('refused');
+		await discard();
+		await refused;
+		expect(leave(LIST)).toBe(true);
+	});
+
+	it('tells the one that asked first that the person stays where another asks next', async () => {
+		render(UnsavedGuard, { dirty: true });
+		const first = unsaved.before(vi.fn());
+		const next = vi.fn(async () => {});
+		const second = unsaved.before(next);
+		expect(await first).toBe(false);
+		await discard();
+		expect(await second).toBe(true);
+		expect(next).toHaveBeenCalledTimes(1);
+	});
+
+	it('leaves the page of a session that is over without asking', async () => {
+		render(UnsavedGuard, { dirty: true });
+		let held: boolean | undefined;
+		await unsaved.pass(async () => void (held = leave(LIST, { type: 'goto' })));
+		expect(held).toBe(false);
+		// The page loads anew: the browser is not asked to hold it either.
+		await unsaved.pass(() => {});
+		expect(leave(null, { type: 'leave' })).toBe(false);
 	});
 });
 

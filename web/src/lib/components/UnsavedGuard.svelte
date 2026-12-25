@@ -34,6 +34,7 @@
 	} = $props();
 
 	const uid = $props.id();
+	onDestroy(unsaved.stand(uid, () => dirty));
 
 	/** Close the dialog; over what is unsaved it asks first. */
 	export function close(): void {
@@ -74,29 +75,15 @@
 	});
 
 	// The navigation "Discard" let go on has arrived (or another one has): guard again.
-	afterNavigate(() => {
-		unsaved.leaving = null;
-	});
-
-	onDestroy(() => {
-		unsaved.close(uid);
-		if (unsaved.leaving === uid) unsaved.leaving = null;
-	});
+	afterNavigate(() => unsaved.arrived());
 
 	function leave(target: URL, delta: number | null, held: App.PageState | undefined): Going {
-		return async () => {
-			unsaved.leaving = uid;
-			if (delta !== null) {
+		return () =>
+			unsaved.pass(() => {
+				if (delta === null) return held ? gotoWithState(target, held) : goto(target);
 				// SvelteKit went back to this entry when the navigation was cancelled: go again.
 				history.go(delta);
-				return;
-			}
-			try {
-				await (held ? gotoWithState(target, held) : goto(target));
-			} finally {
-				unsaved.leaving = null; // also where the navigation failed: the form is still there
-			}
-		};
+			});
 	}
 </script>
 
