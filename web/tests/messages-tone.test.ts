@@ -6,6 +6,7 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
 import { describe, expect, it } from 'vitest';
 import de from '../messages/de.json';
+import en from '../messages/en.json';
 
 const catalogue: Record<string, string> = de;
 
@@ -104,5 +105,15 @@ describe('German texts', () => {
 		expect(SICHERN.test('Speichern')).toBe(false);
 		expect(NUMBER.test('Eigene Nummern')).toBe(true);
 		expect(NUMBER.test('Kunden- und Vertragsnummer')).toBe(false);
+	});
+});
+
+describe('Texts of both languages', () => {
+	it('call what is kept without an end "unbefristet" and "for good", not "nie"', () => {
+		// As a choice under "Aufbewahren", "Nie" reads as "not kept at all".
+		const never = [...Object.entries(de), ...Object.entries(en)].filter(([, text]) =>
+			/^(nie|never)$/i.test(text)
+		);
+		expect(never).toEqual([]);
 	});
 });

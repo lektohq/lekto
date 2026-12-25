@@ -98,13 +98,13 @@ A document type says what a document is: an invoice, a pay slip, a policy.
 ## Retention
 
 **Retention** in the dialog of a document type, a type group and a document tag (for who maintains
-them) says how long their documents are kept: **No period**, a **Period** or **Never**.
+them) says how long their documents are kept: **No period**, a **Period** or **For good**.
 
 - A **Period** counts from the **Document date**, the day a document was **Added**, or a date field
   (of a period field its start or end), on the day itself or shifted, then to the end of a month,
   quarter or year, as the date of a rule ([Rules](rules.md#when-a-rule-runs)). Below it the
   period stands in words. A document without the date it counts from gets no date from it.
-- **Never** keeps the documents for good, over every period.
+- **For good** keeps the documents without an end, over every period.
 - A tag or a type group with **No period** takes the period of the tag above it.
 
 Of every period that reaches a document, through its type, its type groups and its tags, the

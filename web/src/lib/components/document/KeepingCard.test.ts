@@ -219,7 +219,9 @@ describe('KeepingCard', () => {
 		render(KeepingCard, { document, lookup, editable: false, onchanged: vi.fn() });
 		const sources = await screen.findByText(m.retention_sources());
 		const list = within(sources.parentElement as HTMLElement);
-		expect(list.getByText(m.retention_for_good())).toBeTruthy();
+		// Once: its period says the same as its day.
+		const row = list.getByText(m.retention_for_good()).closest('li');
+		expect(row?.querySelectorAll('span')).toHaveLength(2);
 		expect(list.queryByText(m.retention_no_base())).toBeNull();
 	});
 

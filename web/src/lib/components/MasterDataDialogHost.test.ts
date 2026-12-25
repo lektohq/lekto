@@ -768,9 +768,9 @@ describe('retention', () => {
 		const user = userEvent.setup();
 		render(WithDialogs);
 		masterDataDialogs.open('document-types', PAYSLIP);
-		const never = await screen.findByRole('button', { name: m.retention_mode_never() });
+		const never = await screen.findByRole('button', { name: m.retention_for_good_label() });
 		expect(never.ariaPressed).toBe('true');
-		expect(screen.getByText(m.retention_never_line())).toBeTruthy();
+		expect(screen.getByText(m.retention_for_good_line())).toBeTruthy();
 		await user.click(screen.getByRole('button', { name: m.save() }));
 		expect(await sentTo(fetchMock, `PATCH /api/v1/document-types/${PAYSLIP}`)).not.toHaveProperty(
 			'retention'
@@ -782,7 +782,7 @@ describe('retention', () => {
 		render(WithDialogs);
 		masterDataDialogs.open('tags', TAGS[1] as Item);
 		expect(await screen.findByText(m.retention_inherit_line())).toBeTruthy();
-		await user.click(screen.getByRole('button', { name: m.retention_mode_never() }));
+		await user.click(screen.getByRole('button', { name: m.retention_for_good_label() }));
 		await user.click(screen.getByRole('button', { name: m.save() }));
 		expect((await sentTo(fetchMock, 'PATCH /api/v1/tags/t2')).retention).toEqual({ never: true });
 	});

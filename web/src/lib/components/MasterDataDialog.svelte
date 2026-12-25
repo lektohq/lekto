@@ -737,7 +737,7 @@
 			options={[
 				{ value: 'none', label: m.retention_none() },
 				{ value: 'period', label: m.retention_mode_period() },
-				{ value: 'never', label: m.retention_mode_never() }
+				{ value: 'never', label: m.retention_for_good_label() }
 			]}
 			labelledby="{uid}-retention-label"
 			onchange={(value) => (keeping = value as Keeping)}
@@ -751,7 +751,7 @@
 				fault={periodProblem?.code === 'shift' ? 'shift' : 'field'}
 			/>
 		{:else if keeping === 'never'}
-			<p class="text-sm text-muted-foreground">{m.retention_never_line()}</p>
+			<p class="text-sm text-muted-foreground">{m.retention_for_good_line()}</p>
 		{:else if scope !== null}
 			<p class="text-sm text-muted-foreground">{m.retention_inherit_line()}</p>
 		{/if}

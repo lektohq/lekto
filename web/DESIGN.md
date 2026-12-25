@@ -1156,7 +1156,7 @@ the browser's clock (`tests/design-system.test.ts`, [Exceptions](#exceptions)).
   comes from, "abgelaufen" (`red`), "Ändern" and "Zurücksetzen" when set by hand, and each period
   that reaches it below, "gilt" at the one that holds.
 - **"Aufbewahren"** in the dialog of a type, a type group and a document tag: `Segmented` "Keine
-  Frist · Frist · Nie", below it `rules/DateTrigger` with `purpose` `retention` (the document
+  Frist · Frist · Unbefristet", below it `rules/DateTrigger` with `purpose` `retention` (the document
   date, the day it came in, date fields; the period in words, no run, no sample); a changed one
   of an item that exists says for how many documents it holds, a `warning` alert where some would
   be expired at once. Lists show a period as a `muted` badge or a fact "Aufbewahren: 10 Jahre".
