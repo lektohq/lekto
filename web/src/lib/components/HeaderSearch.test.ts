@@ -48,8 +48,8 @@ describe('HeaderSearch', () => {
 		}
 	});
 
-	it('keeps the filters of the document view, the sort goes with the search', async () => {
-		testPage.url = new URL('http://lekto/ui/documents?tag=7&sort=title');
+	it('keeps the filters of the document view, not the sort and the page of its list', async () => {
+		testPage.url = new URL('http://lekto/ui/documents?tag=7&sort=title&page=3');
 		testPage.state = { words: 'alt', by: USER };
 		render(HeaderSearch);
 		const field = screen.getByRole('searchbox', { name: m.header_search_label() });

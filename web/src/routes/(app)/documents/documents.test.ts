@@ -23,6 +23,7 @@ import { NO_FILTERS } from '#lib/filters.ts';
 import { formatMoney, formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { returnTo } from '#lib/return-to.svelte.ts';
+import { scope } from '#lib/scope.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 import { OWNER, lensOf, listedOf } from '#lib/testing/documents.ts';
 import { contactOf } from '#lib/testing/master-data.ts';
@@ -37,7 +38,7 @@ import {
 } from '#lib/testing/api.ts';
 import Page from './+page.svelte';
 import { FakeEventSource, streamEvents } from '#lib/testing/events.ts';
-import { fakeGoto, testPage } from '#lib/testing/page-state.svelte.ts';
+import { fakeBack, fakeGoto, goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import { elapse, fakeTime, fixedDate, settled as answered } from '#lib/testing/time.ts';
 import { left, takeFromMenu, openMenu } from '#lib/testing/layers.ts';
 import { optionsOf } from '#lib/testing/select.ts';
@@ -1233,15 +1234,22 @@ describe('the archive page', () => {
 		expect(calls(api).some((call) => call.includes('/search/warm'))).toBe(false);
 	});
 
-	it('applies the filters this browser last set when opened without any', async () => {
-		rememberFilters({ ...NO_FILTERS, contacts: ['c1'], tags: ['t1'] }, OWNER);
-		vi.stubGlobal('fetch', archiveApi());
-		render(Page);
-		expect(vi.mocked(goto)).toHaveBeenCalledWith(
-			'?contact=c1&tag=t1',
-			searching('', { replace: true, reset: false })
-		);
-	});
+	it.each([
+		['', 'no page'],
+		['?page=3', 'a page of the list without them']
+	])(
+		'applies the filters this browser last set when opened without any (%s: %s)',
+		async (search) => {
+			rememberFilters({ ...NO_FILTERS, contacts: ['c1'], tags: ['t1'] }, OWNER);
+			testPage.url = new URL(`http://lekto/ui/documents${search}`);
+			vi.stubGlobal('fetch', archiveApi());
+			render(Page);
+			expect(vi.mocked(goto)).toHaveBeenCalledWith(
+				'?contact=c1&tag=t1',
+				searching('', { replace: true, reset: false })
+			);
+		}
+	);
 
 	it('opens with a fact of a link whose kind is what every object has', async () => {
 		testPage.url = new URL('http://lekto/ui/documents?fact=__proto__%3AvalueOf');
@@ -1661,6 +1669,146 @@ describe('the sums of a lens', () => {
 		expect(offered[1].label).toContain(
 			m.bulk_field_fits({ type: m.field_def_type_amount(), fit: '40', total: '55' })
 		);
+	});
+});
+
+describe('the page in the link', () => {
+	/** The documents at `search`, each page of them a row that names it and its sort, with or
+	 * without words; the page goes where it navigates to. `lists` counts what it asked for rows. */
+	async function open(search: string) {
+		vi.mocked(goto).mockImplementation(fakeGoto);
+		onTestFinished(() => void vi.mocked(goto).mockReset());
+		goTo(`/ui/documents${search}`);
+		const row = (url: URL) => {
+			const page = Number(url.searchParams.get('offset')) / 50 + 1;
+			return listedOf({ id: `d${page}`, title: `Seite ${page}, ${url.searchParams.get('sort')}` });
+		};
+		const api = archiveApi({
+			'GET /api/v1/documents': (_: Request, url: URL) => ({ items: [row(url)], next_cursor: null }),
+			'GET /api/v1/documents/count': () => ({ total: 200 }),
+			'POST /api/v1/documents/search': (_: Request, url: URL) => ({
+				items: [{ document: row(url), score: 0.9, snippet: [] }],
+				estimated_total: 200,
+				word_total: 200,
+				total_at_least: false,
+				next_offset: null,
+				semantic: false,
+				mode: 'words',
+				reason: null,
+				meaning_pending: false
+			})
+		});
+		vi.stubGlobal('fetch', api);
+		const user = userEvent.setup();
+		render(Page);
+		const lists = () =>
+			calls(api).filter((call) => /documents(\/search)?\?.*offset=/.test(call)).length;
+		return { user, lists };
+	}
+
+	type User = Awaited<ReturnType<typeof open>>['user'];
+
+	it.each([
+		[
+			'a filter',
+			'?contact=c1&tag=t1&page=3',
+			['?contact=c1', 'Seite 1, -document_date'],
+			async (user: User) =>
+				user.click(
+					within(screen.getByRole('group', { name: m.filters_active() })).getByRole('button', {
+						name: m.filter_tag_remove({ name: 't1' })
+					})
+				)
+		],
+		[
+			'the sort',
+			'?page=3',
+			['?sort=title', 'Seite 1, title'],
+			async () =>
+				takeFromMenu(
+					screen.getAllByRole('button', {
+						name: m.sort_current({ label: m.sort_document_date_desc() })
+					})[0],
+					m.sort_title_asc(),
+					'menuitemradio'
+				)
+		],
+		[
+			'the words',
+			'?page=3',
+			['', 'Seite 1, relevance'],
+			async (user: User) =>
+				user.type(
+					screen.getAllByRole('searchbox', { name: m.documents_search_label() })[0],
+					'Strom{Enter}'
+				)
+		],
+		[
+			'the end of a selection by link',
+			'?ids=9b653410&page=3',
+			['', 'Seite 1, -document_date'],
+			async (user: User) =>
+				user.click(screen.getByRole('button', { name: m.selection_chip_remove() }))
+		]
+	])(
+		'starts at the first for another list, and goes back to the one left (%s)',
+		async (_, ...rest) => {
+			const [from, [to, row], change] = rest;
+			const { user, lists } = await open(from);
+			await screen.findByText('Seite 3, -document_date');
+			await change(user);
+			expect(await screen.findByText(row)).toBeTruthy();
+			expect(testPage.url.search).toBe(to);
+			expect(lists()).toBe(2);
+			fakeBack();
+			expect(await screen.findByText('Seite 3, -document_date')).toBeTruthy();
+			await answered();
+			expect(testPage.url.searchParams.get('page')).toBe('3');
+			expect(lists()).toBe(3);
+		}
+	);
+
+	it('takes nobody back who went on elsewhere while another sort was set', async () => {
+		await open('?page=3');
+		await screen.findByText(/^Seite 3/);
+		vi.mocked(goto).mockClear();
+		vi.mocked(goto).mockImplementation(async () => goTo('/ui/documents/d3'));
+		await takeFromMenu(
+			screen.getAllByRole('button', {
+				name: m.sort_current({ label: m.sort_document_date_desc() })
+			})[0],
+			m.sort_title_asc(),
+			'menuitemradio'
+		);
+		await answered();
+		expect(testPage.url.pathname).toBe('/ui/documents/d3');
+		expect(goto).toHaveBeenCalledOnce();
+	});
+
+	it('goes for the first when an admin switches the reach, in the same history entry', async () => {
+		signIn('admin', { id: OWNER });
+		onTestFinished(() => scope.set(false));
+		const { lists } = await open('?tag=t1&page=3');
+		await screen.findByText(/^Seite 3/);
+		scope.set(true);
+		expect(await screen.findByText(/^Seite 1/)).toBeTruthy();
+		await answered();
+		expect(testPage.url.search).toBe('?tag=t1');
+		expect(vi.mocked(goto).mock.lastCall?.[1]?.replace).toBe(true);
+		expect(lists()).toBe(2);
+	});
+
+	it('stays when the layout of a link gives way to another, and so does the choice', async () => {
+		const { user, lists } = await open('?layout=list&page=3');
+		const title = 'Seite 3, -document_date';
+		await screen.findByText(title);
+		await user.click(screen.getAllByRole('button', { name: m.bulk_mode() })[0]);
+		await user.click(screen.getByRole('checkbox', { name: m.bulk_select_document({ title }) }));
+		await user.click(screen.getAllByRole('button', { name: m.layout_grid() })[0]);
+		await answered();
+		expect(testPage.url.search).toBe('?page=3');
+		expect(lists()).toBe(1);
+		expect(screen.getByRole('region', { name: m.selection_selected({ count: '1' }) })).toBeTruthy();
 	});
 });
 

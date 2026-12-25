@@ -653,28 +653,34 @@
 	);
 	const note = $derived(meaning && searching ? searchNote.about(query) : null);
 
-	// Reload when the words, filters or sort change: the choice is let go and the first page
-	// shows. Another page of the same list only loads that page.
-	let shownKey: string | null = null;
+	/** Which list an address and the words show: its filters and the sort that holds there, not
+	 * its page and its layout. */
+	function keyOfList(params: URLSearchParams, words: string): string {
+		const beside = ['page', 'layout', 'sort', 'sort_field'];
+		const shown = [...params].filter(([name]) => !beside.includes(name));
+		const order = [sortOf(params, words !== ''), sortFieldOf(params, words !== '')];
+		return JSON.stringify([shown, order, words]);
+	}
+
+	// Another list (words, filters, sort) loads at the page of its address: the first (`go`), or
+	// after "back" the one it was left at. It lets go of the choice; another page of the same list
+	// only loads that page. The reach stands in no address: another one starts at the first page.
+	let shown: { key: string; allUsers: boolean } | null = null;
 	$effect(() => {
-		const shown = [...params].filter(([name]) => name !== 'page');
-		const shownList = `${JSON.stringify([shown, query])}|${scope.allUsers}`;
+		const now = { key: keyOfList(params, query), allUsers: scope.allUsers };
 		const wanted = pageNumber;
-		const before = shownKey;
-		shownKey = shownList;
-		if (before !== shownList) void loadFacets();
-		if (before !== null && before !== shownList) {
-			letGo();
-			if (wanted !== 1) {
-				void goToPage(1, true);
-				return;
-			}
-		}
+		const before = shown;
+		shown = now;
+		const otherReach = before !== null && before.allUsers !== now.allUsers;
+		const same = before?.key === now.key && !otherReach;
+		if (!same) void loadFacets();
+		if (before && !same) letGo();
 		// Not tracked: the pager's own state (its page, its size) is read while it loads.
 		untrack(() => {
 			// The same list on the same page: the link took the page the pager is on, after a resize.
-			if (before === shownList && wanted === list.page) return;
-			void list.go(wanted);
+			if (same && wanted === list.page) return;
+			void list.go(otherReach ? 1 : wanted);
+			if (otherReach && wanted !== 1) void goToPage(1, true);
 		});
 	});
 
@@ -730,7 +736,7 @@
 		const plain = !isFiltered(filters) && !searching && selected.length === 0;
 		if (remembered && plain && !params.has('lens')) {
 			const next = writeFilters(new URLSearchParams(page.url.search), remembered);
-			void gotoSearching(`?${next}`, query, { replace: true, reset: false });
+			go(next, query, { replace: true });
 		}
 		void pageLookup.load();
 		void loadLenses();
@@ -757,10 +763,13 @@
 		};
 	});
 
-	/** Show the list of `next`, searching for `words` (the words searched for so far). */
-	function go(next: URLSearchParams, words = query) {
+	/** Show the list of `next`, searching for `words` (the words searched for so far): another
+	 * list from its first page on. A new entry in the history, unless it is to `replace` this. */
+	function go(next: URLSearchParams, words = query, entry: { replace?: true } = {}) {
+		if (keyOfList(next, words) !== keyOfList(params, query)) next.delete('page');
 		const search = next.toString();
-		void gotoSearching(search ? `?${search}` : page.url.pathname, words, { reset: false });
+		const url = search ? `?${search}` : page.url.pathname;
+		void gotoSearching(url, words, { ...entry, reset: false });
 	}
 
 	// What the page shows outside a lens is remembered for the next opening, whether a chip or
@@ -793,14 +802,22 @@
 		go(next);
 	}
 
-	function sortBy(value: string) {
+	async function sortBy(value: string) {
 		const chosen = value as Sort;
-		rememberSort(chosen, searching);
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity
 		const next = new URLSearchParams(page.url.search);
+		// An address without a sort shows the remembered one: the entry one leaves names its own
+		// before another is remembered, so that "back" finds the list as it was.
+		if (!next.has('sort')) {
+			next.set('sort', sort);
+			const left = `?${next}`;
+			await gotoSearching(left, query, { replace: true, reset: false });
+			if (page.url.search !== left) return; // one went on elsewhere meanwhile
+		}
 		next.set('sort', chosen);
 		if (!isFieldSort(chosen)) next.delete('sort_field');
 		go(next);
+		rememberSort(chosen, searching);
 	}
 
 	function show(next: Layout) {
