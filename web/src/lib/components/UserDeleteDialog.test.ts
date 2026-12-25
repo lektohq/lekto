@@ -3,9 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi, inTurn, problem, sentTo, type Route } from '#lib/testing/api.ts';
+import { fakeApi, inTurn, noContent, problem, sentTo, type Route } from '#lib/testing/api.ts';
 import { isOff } from '#lib/testing/greyed.ts';
-import { spaceOf } from '#lib/testing/master-data.ts';
+import { spaceOf, userOf } from '#lib/testing/master-data.ts';
 import { choose, optionsOf, selectedValue } from '#lib/testing/select.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { settled } from '#lib/testing/time.ts';
@@ -81,6 +81,57 @@ describe('deleting a user whose spaces are decided', () => {
 			'Haushalt',
 			'jane'
 		]);
+	});
+
+	it('does with each space what was chosen for it: moves, gives an editor or deletes', async () => {
+		const club: BlockingSpace = { ...shared, choices: ['remove', 'move_to', 'editor'] };
+		const empty: BlockingSpace = {
+			...shared,
+			space_id: 'attic',
+			documents: 0,
+			choices: ['remove']
+		};
+		const api = fakeApi({
+			'GET /api/v1/users': () => [
+				userOf({ id: 'jane', username: 'jane' }),
+				userOf({ id: 'max', username: 'max' })
+			],
+			'GET /api/v1/spaces': () => spaces,
+			[REMOVAL]: () => ({ blocking_spaces: [personal, club, empty] }),
+			[DELETE]: () => noContent()
+		});
+		vi.stubGlobal('fetch', api);
+		const user = userEvent.setup();
+		render(UserDeleteDialog, { open: true, userId: 'john', username: 'john', ondeleted: vi.fn() });
+		const dialog = await screen.findByRole('alertdialog');
+		const confirm = within(dialog).getByRole('button', {
+			name: m.user_delete_named({ name: 'john' })
+		});
+		const groups = () => within(dialog).getAllByRole('group');
+		await vi.waitFor(() => expect(groups()).toHaveLength(3));
+		const [mine, theirs, attic] = groups();
+		// Nothing to choose where an empty space can only go along.
+		expect(within(attic).getByText(m.user_delete_remove())).toBeTruthy();
+		await choose(user, within(mine).getByLabelText(m.user_delete_choose_space()), 'home');
+		const how = () => within(theirs).getByRole('combobox', { name: /Verein/ });
+		await choose(user, how(), m.user_delete_move());
+		await choose(user, within(theirs).getByLabelText(m.user_delete_choose_space()), 'archive');
+		expect(isOff(confirm)).toBe(false);
+
+		// Another way to settle it asks anew for whom or where.
+		await choose(user, how(), m.user_delete_editor());
+		const editor = within(theirs).getByLabelText(m.user_delete_choose_user());
+		expect(selectedValue(editor)).toBe('');
+		expect(isOff(confirm)).toBe(true);
+		await choose(user, editor, 'max');
+		await user.click(confirm);
+		expect(await sentTo(api, DELETE)).toEqual({
+			spaces: [
+				{ space_id: 'johns', remove: false, move_to: 'home' },
+				{ space_id: 'club', remove: false, editor: 'max' },
+				{ space_id: 'attic', remove: true }
+			]
+		});
 	});
 
 	it('keeps every decision when the server cannot delete right now, and sends them again', async () => {
