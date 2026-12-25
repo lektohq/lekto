@@ -47,7 +47,7 @@ async function startBeside(waiting: string): Promise<void> {
 /** Taps "Reload" in the toast; whether the toast stays. */
 async function tapReload(): Promise<boolean> {
 	await vi.waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
-	const { action } = vi.mocked(toast).mock.calls[0][1] as {
+	const { action } = vi.mocked(toast).mock.calls[0][1] as unknown as {
 		action: { onClick: (event: MouseEvent) => void };
 	};
 	const tap = new MouseEvent('click', { cancelable: true });

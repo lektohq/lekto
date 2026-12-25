@@ -82,7 +82,7 @@
 			unsaved.pass(() => {
 				if (delta === null) return held ? gotoWithState(target, held) : goto(target);
 				// SvelteKit went back to this entry when the navigation was cancelled: go again.
-				history.go(delta);
+				return history.go(delta);
 			});
 	}
 </script>
