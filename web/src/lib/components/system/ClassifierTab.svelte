@@ -32,6 +32,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Separator } from '#lib/components/ui/separator/index.ts';
 	import { type DecidedVia, viaQuery } from '#lib/decided-via.ts';
+	import ChartTable from '#lib/components/system/ChartTable.svelte';
 	import DecidedViaChoice from '#lib/components/system/DecidedViaChoice.svelte';
 
 	// The tab "Classifier" of the page "System": what the latest model
@@ -439,6 +440,24 @@
 						</LineChart>
 					</Chart.Container>
 				</div>
+				<ChartTable
+					label={m.classifier_history_label()}
+					columns={[
+						m.classifier_history_col_model(),
+						m.classifier_history_col_examples(),
+						m.field_contact(),
+						m.field_document_type()
+					]}
+					rows={measured.map((model) => ({
+						key: model.number,
+						name: m.classifier_history_model({ number: model.number }),
+						values: [
+							formatNumber(model.examples),
+							percent(model.contact),
+							percent(model.document_type)
+						]
+					}))}
+				/>
 			{/if}
 		</Card.Root>
 

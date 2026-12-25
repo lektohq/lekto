@@ -2323,6 +2323,17 @@ describe('the design system (web/DESIGN.md)', () => {
 		expect(headed).toContain('/src/routes/(app)/dev/components/+page.svelte');
 	});
 
+	it('tells the values of every chart as text, in a table below it', () => {
+		// "Charts": a chart is one image, its tooltip is for a mouse; `ChartTable` has its values.
+		const drawn = (source: string) => tags(source, 'Chart.Container').length;
+		expect(
+			offenders((source) =>
+				drawn(source) > tags(source, 'ChartTable').length ? '<Chart.Container' : null
+			)
+		).toEqual([]);
+		expect(Object.values(components).filter(drawn)).not.toEqual([]);
+	});
+
 	it('shows the owl only where a moment is rare: sign-in, not found, nothing waiting, no document', () => {
 		expect(offenders((source) => line(source, /<Mascot\b/), { except: MASCOT })).toEqual([]);
 		expect(

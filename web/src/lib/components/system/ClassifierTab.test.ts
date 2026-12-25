@@ -284,6 +284,40 @@ describe('the classifier tab', () => {
 	});
 });
 
+describe('the accuracy over the models', () => {
+	it('stands as text too, in a table below the chart, the latest first', async () => {
+		serve(undefined, {
+			'GET /api/v1/classifier/models': () => [
+				...models,
+				{
+					...trained.model,
+					number: 3,
+					accuracy: { tested: 303, contact: 0.95, document_type: null }
+				}
+			]
+		});
+		render(Page);
+		await userEvent.click(
+			await screen.findByRole('button', { name: new RegExp(m.chart_as_table()) })
+		);
+		const head = await screen.findByRole('columnheader', {
+			name: m.classifier_history_col_model()
+		});
+		const rows = within(head.closest('table')!).getAllByRole('row');
+		expect(rows.map((row) => [...row.children].map((cell) => cell.textContent))).toEqual([
+			[
+				m.classifier_history_col_model(),
+				m.classifier_history_col_examples(),
+				m.field_contact(),
+				m.field_document_type()
+			],
+			['Model 3', '1,515', '95%', '–'],
+			['Model 2', '1,515', '91%', '87%'],
+			['Model 1', '900', '80%', '70%']
+		]);
+	});
+});
+
 describe('the choice of decisions', () => {
 	/** Hit rates of `decided` decisions, one row. */
 	const rates = (decided: number) => ({

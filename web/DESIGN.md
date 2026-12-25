@@ -65,7 +65,8 @@ only its preview or its icon; its text stays full, and its mark says the state.
 **Charts** (`chart-*`): a mark stands at least 3:1 on the card, except the yellow `chart-2`, which
 keeps the lane's light tone; the band of a 90th percentile (`chart-5`) about
 2:1 on its track and apart from the median. Stacked parts are kept apart by a gap or a line of the
-card. Every value a chart shows also stands as text.
+card. Every value a chart shows also stands as text: a chart with a tooltip has a table folded away
+below it, "Als Tabelle", the latest first (`ChartTable`).
 
 **Lane tones:** a mark of a lane (badge, chip, step of the processing band, counter) has the lane's
 ground, its text in the lane's foreground, and a border in the foreground at low opacity. In light

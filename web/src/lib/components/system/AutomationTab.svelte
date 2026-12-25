@@ -29,6 +29,7 @@
 	import { LANE_CHART } from '#lib/tones.ts';
 	import { cn } from '#lib/utils.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
+	import ChartTable from '#lib/components/system/ChartTable.svelte';
 	import HolderEvaluationCard from '#lib/components/system/HolderEvaluationCard.svelte';
 	import { session } from '#lib/session.svelte.ts';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
@@ -431,6 +432,15 @@
 					/>
 				</Chart.Container>
 			</div>
+			<ChartTable
+				label={m.automation_months_label()}
+				columns={[m.date_part_month(), ...LANES.map(({ label }) => label())]}
+				rows={months.map((month) => ({
+					key: month.start,
+					name: month.label,
+					values: LANES.map(({ lane }) => formatNumber(month[lane]))
+				}))}
+			/>
 		</Card.Root>
 
 		<Card.Root as="section" size="lg">

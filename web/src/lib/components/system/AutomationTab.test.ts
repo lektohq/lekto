@@ -84,6 +84,21 @@ describe('the automation tab', () => {
 		expect(screen.getByText(m.automation_steps_signals())).toBeTruthy();
 	});
 
+	it('tells the numbers of each month as text, in a table below the chart, the latest first', async () => {
+		serve();
+		render(AutomationTab);
+		const fold = await screen.findByRole('button', { name: new RegExp(m.chart_as_table()) });
+		expect(screen.queryByRole('table')).toBeNull();
+		await userEvent.click(fold);
+		expect(
+			screen.getAllByRole('row').map((row) => [...row.children].map((cell) => cell.textContent))
+		).toEqual([
+			[m.date_part_month(), m.lane_green(), m.lane_yellow(), m.lane_red()],
+			['Oct', '40', '14', '1'],
+			['Sep', '30', '10', '5']
+		]);
+	});
+
 	it("leaves the first choice to the API, shows it, and asks in the viewer's time zone", async () => {
 		const api = serve();
 		render(AutomationTab);

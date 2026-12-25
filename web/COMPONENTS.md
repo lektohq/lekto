@@ -421,6 +421,7 @@ the building blocks.
 | `system/MaintenanceDialog`    | The maintenance, for admins                            | [System page](DESIGN.md#system-page)         |
 | `system/AutomationTab`        | The tab "Automatisierung"                              | [System page](DESIGN.md#system-page)         |
 | `system/DecidedViaChoice`     | Which decisions the numbers of "Automatisierung" count | [System page](DESIGN.md#system-page)         |
+| `system/ChartTable`           | The values of a chart as a table, folded away below it | [System page](DESIGN.md#system-page)         |
 | `system/ClassifierTab`        | The tab "Klassifikator"                                | [System page](DESIGN.md#system-page)         |
 | `system/HolderEvaluationCard` | The holders against the decisions at the contacts      | [System page](DESIGN.md#system-page)         |
 | `system/HolderCasesDialog`    | The decisions behind one number of that evaluation     | [System page](DESIGN.md#system-page)         |

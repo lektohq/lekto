@@ -108,7 +108,9 @@
 	import type { FieldDefinition, Lookup } from '#lib/masterdata.svelte.ts';
 	import FormDialog from '#lib/components/FormDialog.svelte';
 	import PasswordDialog from '#lib/components/PasswordDialog.svelte';
+	import ChartTable from '#lib/components/system/ChartTable.svelte';
 	import DecidedViaChoice from '#lib/components/system/DecidedViaChoice.svelte';
+	import { monthLabel } from '#lib/system.ts';
 	import type { DecidedVia } from '#lib/decided-via.ts';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import IdentifiersEditor from '#lib/components/IdentifiersEditor.svelte';
@@ -1201,6 +1203,15 @@
 				<p class="py-1 text-sm text-muted-foreground">{m.dev_sample_text()}</p>
 				<p class="py-1 text-sm text-muted-foreground">{m.dev_sample_text()}</p>
 			</FoldedGroup>
+			<!-- The values of a chart. -->
+			<ChartTable
+				label={m.automation_months_label()}
+				columns={[m.date_part_month(), m.lane_green(), m.lane_yellow(), m.lane_red()]}
+				rows={[
+					{ key: 9, name: monthLabel('2026-09-01', false), values: ['30', '10', '5'] },
+					{ key: 10, name: monthLabel('2026-10-01', false), values: ['40', '14', '1'] }
+				]}
+			/>
 		</Card.Root>
 		{#snippet filterValuesSample()}
 			<FilterValues
