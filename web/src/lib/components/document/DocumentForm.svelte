@@ -184,6 +184,8 @@
 	// form does not save or confirm while there is one (`PeriodInput`, `DateInput`).
 	let unreadable = $state<Record<string, boolean>>({});
 	const blocked = $derived(Object.values(unreadable).some(Boolean));
+	// Discarded: the fields are drawn again, which drops what was typed in part.
+	let resets = $state(0);
 	let formError = $state<string | null>(null);
 
 	const evidence = $derived(fieldEvidence(review));
@@ -663,6 +665,7 @@
 		formError = null;
 		start = null;
 		follow();
+		resets++;
 	}
 
 	// --- marks in the viewer ------------------------------------------------------------------
@@ -760,7 +763,7 @@
 				confirmable={editable && document.lane === 'green' && document.confirmable}
 				resubmission={document.resubmission}
 				{editable}
-				held={dirty}
+				held={dirty || blocked}
 				{busy}
 				onconfirm={() => void confirmReview()}
 				onlater={() => onconfirmed(openNext ? next : null)}
@@ -874,13 +877,15 @@
 				onfocus={focus}
 				onjump={jump}
 			>
-				<DateInput
-					id="doc-date"
-					label={m.field_date()}
-					bind:value={draft.document_date}
-					disabled={!editable}
-					onunreadable={(is) => (unreadable.document_date = is)}
-				/>
+				{#key resets}
+					<DateInput
+						id="doc-date"
+						label={m.field_date()}
+						bind:value={draft.document_date}
+						disabled={!editable}
+						onunreadable={(is) => (unreadable.document_date = is)}
+					/>
+				{/key}
 			</FieldShell>
 			<FieldShell
 				key="contact"
@@ -1089,14 +1094,16 @@
 						{lookup}
 					/>
 				{:else}
-					<FieldValueInput
-						{field}
-						bind:value={draft[key]}
-						id="field-{field.id}"
-						disabled={!editable}
-						error={fieldErrors[fieldKey(field.id)]}
-						onunreadable={(cannotRead) => (unreadable[key] = cannotRead)}
-					/>
+					{#key resets}
+						<FieldValueInput
+							{field}
+							bind:value={draft[key]}
+							id="field-{field.id}"
+							disabled={!editable}
+							error={fieldErrors[fieldKey(field.id)]}
+							onunreadable={(cannotRead) => (unreadable[key] = cannotRead)}
+						/>
+					{/key}
 				{/if}
 			</FieldShell>
 		{/snippet}
@@ -1195,7 +1202,12 @@
 		{:else}
 			<p class="text-sm text-muted-foreground">{m.edit_hint()}</p>
 			<div class="flex justify-end gap-2">
-				<Button type="button" variant="ghost" disabled={!dirty || busy} onclick={reset}>
+				<Button
+					type="button"
+					variant="ghost"
+					disabled={!(dirty || blocked) || busy}
+					onclick={reset}
+				>
 					{m.edit_discard()}
 				</Button>
 				<ShortcutTip shortcut={SHORTCUTS.documentConfirm} label={m.edit_review()}>

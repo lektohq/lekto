@@ -879,6 +879,19 @@ describe('DocumentForm', () => {
 		expect(sent.changes).toMatchObject({ document_date: '2026-03-13' });
 	});
 
+	it('discards what is typed in part of a date, also where none is stored', async () => {
+		const document = { ...documentOf('completed', 'green'), document_date: null };
+		render(DocumentForm, props({ document, review: null }));
+		const date = () => globalThis.document.getElementById('doc-date') as HTMLInputElement;
+		const discard = screen.getByRole('button', { name: m.edit_discard() }) as HTMLButtonElement;
+		expect(discard.disabled).toBe(true);
+		await typePartially(date());
+		expect(discard.disabled).toBe(false);
+		await userEvent.click(discard);
+		expect(date().getAttribute('aria-invalid')).toBeNull();
+		expect(discard.disabled).toBe(true);
+	});
+
 	describe('Enter in a field', () => {
 		const title = () => globalThis.document.getElementById('doc-title') as HTMLInputElement;
 
