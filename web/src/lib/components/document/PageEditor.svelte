@@ -66,6 +66,7 @@
 	import { cn } from '#lib/utils.ts';
 	import { phone } from '#lib/phone.svelte.ts';
 	import { stillHere } from '#lib/still-here.ts';
+	import { unsaved } from '#lib/unsaved.svelte.ts';
 
 	/** What was added: a file from the device, or another document (a merge). */
 	type Source = { file: File } | { document: Mergeable };
@@ -114,6 +115,8 @@
 	let versions = $state<Record<string, number>>({});
 	/** The summary "Übernehmen" asks with. */
 	let confirming = $state(false);
+	/** The edit is on its way: the work on the stack is no longer only here. */
+	let applying = $state(false);
 	// Who left while the edit was on its way hears of it from a toast only.
 	const here = stillHere(() => document.id);
 
@@ -403,11 +406,17 @@
 	/** What the summary's "Übernehmen" does: the edit. */
 	async function apply() {
 		const still = here();
+		applying = true;
 		try {
-			await send(still);
+			// Where the document goes, what is typed in its form goes with it: asked before.
+			const goes = replacing === null || (merging && target !== document.id);
+			if (goes) await unsaved.before(() => send(still));
+			else await send(still);
 		} catch (problem) {
 			if (still()) throw problem;
 			reportError(problem);
+		} finally {
+			applying = false;
 		}
 	}
 
@@ -670,6 +679,7 @@
 	top={step === 'pages' ? tools : undefined}
 	bottom={step === 'pages' && phone.current ? phoneBottom : undefined}
 	footNote={step === 'pages' ? m.page_edit_keys() : undefined}
+	dirty={canUndo && !applying}
 >
 	{#if step === 'pages'}
 		<!-- The clicks after a move or a long press are swallowed before the tiles see them. -->

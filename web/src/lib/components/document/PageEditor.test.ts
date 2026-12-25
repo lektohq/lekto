@@ -246,6 +246,25 @@ describe('PageEditor', () => {
 		expect(onedited).not.toHaveBeenCalled();
 	});
 
+	it('asks before Escape loses the work on the pages, while there is something to undo', async () => {
+		const user = userEvent.setup();
+		open();
+		await user.click(screen.getByRole('button', { name: m.page_cut_after({ page: '1' }) }));
+		await user.keyboard('{Escape}');
+		const question = () => screen.getByRole('alertdialog', { name: m.unsaved_title() });
+		await user.click(within(question()).getByRole('button', { name: m.cancel() }));
+		await left('alertdialog', m.unsaved_title());
+		// The cut stands: two parts.
+		expect(screen.getByRole('button', { name: m.page_edit_next_parts({ count: 2 }) })).toBeTruthy();
+
+		await user.click(screen.getByRole('button', { name: m.page_edit_undo() }));
+		// Choosing a page is no work on it.
+		await user.click(page(2));
+		await user.keyboard('{Escape}');
+		await left('dialog', m.page_edit_title({ title: DOCUMENT.title }));
+		expect(screen.queryByRole('alertdialog')).toBeNull();
+	});
+
 	it('tells who left meanwhile what became of it, and leads nobody back', async () => {
 		const success = vi.spyOn(toast, 'success').mockImplementation(() => '');
 		const failure = vi.spyOn(toast, 'error').mockImplementation(() => '');

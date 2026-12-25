@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { calls, fakeApi, json, noContent, ruleDates, sentTo } from '#lib/testing/api.ts';
 import { documentOf, filesOf, OWNER, processingOf } from '#lib/testing/documents.ts';
-import { openMenu, takeFromMenu } from '#lib/testing/layers.ts';
+import { left, openMenu, takeFromMenu } from '#lib/testing/layers.ts';
 import { graphOf, nodeState } from '#lib/testing/pipeline.ts';
 import { signIn } from '#lib/testing/session.ts';
 import type { components } from '#lib/api/schema.ts';
@@ -411,6 +411,40 @@ describe('the keys of the document (`lib/shortcuts.ts`)', () => {
 		await answerUnsaved(m.unsaved_discard());
 		await waitFor(() => expect(goto).toHaveBeenCalledWith('/ui/documents', expect.anything()));
 		expect(calls(fetchMock)).toEqual(['DELETE /api/v1/documents/doc-1']);
+	});
+
+	it('asks over what is typed in the form before an edit of the pages takes the document away', async () => {
+		let edits = 0;
+		fetchMock = fakeApi({
+			'GET /api/v1/documents/doc-1/files': () => filesOf(),
+			'POST /api/v1/documents/doc-1/edit': () => {
+				edits += 1;
+				return { documents: [], deleted: true, merged: [] };
+			}
+		});
+		vi.stubGlobal('fetch', fetchMock);
+		render(UnsavedGuard, { dirty: true });
+		render(DocumentHeader, props({ document: { ...document(), page_count: 2 } as Document }));
+		const user = userEvent.setup();
+		await user.keyboard('p');
+		await user.click(await screen.findByRole('button', { name: m.page_cut_after({ page: '1' }) }));
+		await user.click(screen.getByRole('button', { name: m.page_edit_next_parts({ count: '2' }) }));
+		// No part becomes its next version: the document goes.
+		await user.click(screen.getAllByRole('button', { name: m.page_edit_new() })[0]);
+		const apply = async () => {
+			await user.click(screen.getByRole('button', { name: m.page_edit_apply() }));
+			const summary = await screen.findByRole('dialog', { name: m.dryrun_title() });
+			await user.click(within(summary).getByRole('button', { name: m.page_edit_apply() }));
+		};
+		await apply();
+		await answerUnsaved(m.cancel());
+		await left('dialog', m.dryrun_title());
+		expect(edits).toBe(0);
+
+		await apply();
+		await answerUnsaved(m.unsaved_discard());
+		await waitFor(() => expect(goto).toHaveBeenCalledWith('/ui/documents', expect.anything()));
+		expect(edits).toBe(1);
 	});
 
 	it('let a reader download, nothing else', async () => {
