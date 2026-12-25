@@ -2,7 +2,6 @@
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-document.md`.
 	import { fieldId, fieldKey, isCheckField } from '#lib/check-fields.ts';
 	import { PAGES } from '#lib/addresses.ts';
-	import EmptyNote from '#lib/components/EmptyNote.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import FileText from '@lucide/svelte/icons/file-text';
 	import Globe from '@lucide/svelte/icons/globe';
@@ -1152,10 +1151,6 @@
 				{canMove}
 				{onmove}
 			/>
-		{/if}
-
-		{#if reviewing && decisions.length === 0 && !failedNode && ruleNotes.length === 0 && nodeNotes.length === 0 && !hasSpace}
-			<EmptyNote size="line" class="px-1">{m.review_nothing_open()}</EmptyNote>
 		{/if}
 	</div>
 

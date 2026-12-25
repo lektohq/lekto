@@ -1249,7 +1249,6 @@
 	"review_rules_hint_due_confirm": "No open fields. Confirming ends the review for every editor and the resubmission that is due; the document stays where it is.",
 	"review_rules_held": "Save your changes first: the document is confirmed as it is.",
 	"review_failed": "A step failed.",
-	"review_nothing_open": "Nothing is open on this document.",
 	"review_open_fields": "These fields still need a decision: {fields}",
 	"search_placeholder": "Search words or meaning",
 	"search_none": "Nothing found.",
