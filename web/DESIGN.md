@@ -912,7 +912,8 @@ list pages the same way (see [Lists](#lists)).
 - **A second way out:** `FormDialog` takes `alternative`, an action that finishes the dialog
   as well, without asking (rejecting an open identifier beside taking it over): `outline` at the
   start of the footer; on the phone below the fields. While either runs both are held, with
-  "Abbrechen", and the error is that of the last one.
+  "Abbrechen", and the error is that of the last one. What it finishes with may still be missing
+  (`disabled`).
 - **Delete in an editor:** a `FormDialog` or `EditorShell` with `ondelete` shows "Löschen" at the
   start of its footer, apart from the two actions, and asks with `ConfirmDialog`; held while the
   dialog saves. Where deleting has another word, `deleteLabel` gives it ("Widerrufen" of an API

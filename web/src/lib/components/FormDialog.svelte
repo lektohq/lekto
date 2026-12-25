@@ -50,8 +50,9 @@
 		size?: 'sm' | 'md' | 'lg';
 		action: () => Promise<void>;
 		/** A second way to finish, at the start of the footer, without asking (an open
-		 * identifier: rejecting it beside confirming it). */
-		alternative?: { label: string; action: () => Promise<void> };
+		 * identifier: rejecting it beside confirming it); `disabled` while it is not possible
+		 * yet, on its own beside `disabled` of submitting. */
+		alternative?: { label: string; disabled?: boolean; action: () => Promise<void> };
 		/** Ask before Escape, a click beside the dialog or its X drop what was typed. */
 		guarded?: boolean;
 		/** The fields, told the error and the id of the text that says it, for a field's
@@ -75,6 +76,7 @@
 			type="button"
 			variant="outline"
 			class={phone.current ? 'mt-2' : ''}
+			disabled={alternative.disabled}
 			{busy}
 			onclick={() => run.start(alternative.action, close)}
 		>

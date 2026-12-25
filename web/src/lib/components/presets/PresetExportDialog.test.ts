@@ -3,9 +3,10 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { calls, fakeApi } from '#lib/testing/api.ts';
+import { calls, fakeApi, held, inTurn, problem, type Route } from '#lib/testing/api.ts';
 import PresetExportDialog from './PresetExportDialog.svelte';
 import { presetPreviewOf, presetThingOf, presetReferenceOf } from '#lib/testing/presets.ts';
+import { settled } from '#lib/testing/time.ts';
 
 const YAML = 'document_types:\n  - name: Fällige Rechnung\nfields:\n  - name: Betrag\n';
 
@@ -52,5 +53,73 @@ describe('the export of a thing as a preset', () => {
 		await userEvent.click(screen.getByRole('button', { name: m.preset_download() }));
 		await waitFor(() => expect(clicked).toHaveBeenCalled());
 		expect(made).toHaveBeenCalled();
+	});
+
+	const THING = { kind: 'document_type', id: 'type-1', name: 'Rechnung' } as const;
+
+	/** The export of a type, with its fields and, unticked, as `without` answers. */
+	function exported(without: Route) {
+		const api = fakeApi({
+			'GET /api/v1/document-types/type-1/export': (request, url) =>
+				url.searchParams.get('fields') === 'true' ? { yaml: 'with fields' } : without(request, url),
+			'POST /api/v1/presets/preview': () => presetPreviewOf([presetThingOf()])
+		});
+		vi.stubGlobal('fetch', api);
+		return { api, view: render(PresetExportDialog, { open: true, thing: THING }) };
+	}
+
+	const fields = () => screen.getByRole('checkbox', { name: m.preset_export_fields() });
+	/** Whether the file can be saved and copied. */
+	const offered = () =>
+		[m.preset_download(), m.preset_copy()].map(
+			(name) => !(screen.getByRole('button', { name }) as HTMLButtonElement).disabled
+		);
+
+	it('offers the file once it is the one that is ticked', async () => {
+		const without = held();
+		const { api } = exported(without.route);
+		expect(offered()).toEqual([false, false]);
+		await screen.findByText('with fields');
+		expect(offered()).toEqual([true, true]);
+
+		await userEvent.click(fields());
+		await waitFor(() => expect(without.asked).toBe(1));
+		expect(screen.queryByText('with fields')).toBeNull();
+		expect(offered()).toEqual([false, false]);
+
+		// Ticked again before the other came: that one is late.
+		await userEvent.click(fields());
+		await screen.findByText('with fields');
+		without.answer({ yaml: 'without' });
+		await settled(api);
+		expect(screen.getByText('with fields')).toBeTruthy();
+		expect(screen.queryByText('without')).toBeNull();
+	});
+
+	it('offers no other file where the one ticked failed, and tries again', async () => {
+		exported(
+			inTurn(
+				() => problem(500, { detail: 'the export failed' }),
+				() => ({ yaml: 'without' })
+			)
+		);
+		await screen.findByText('with fields');
+		await userEvent.click(fields());
+		expect((await screen.findByRole('alert')).textContent).toContain('the export failed');
+		expect(offered()).toEqual([false, false]);
+
+		await userEvent.click(screen.getByRole('button', { name: m.retry() }));
+		await screen.findByText('without');
+		expect(offered()).toEqual([true, true]);
+	});
+
+	it('reads the file once, also when the page behind reads its thing anew', async () => {
+		const { api, view } = exported(() => ({ yaml: 'without' }));
+		await screen.findByText('with fields');
+		const asked = calls(api);
+		await view.rerender({ open: true, thing: { ...THING } });
+		await settled(api);
+		expect(screen.getByText('with fields')).toBeTruthy();
+		expect(calls(api)).toEqual(asked);
 	});
 });
