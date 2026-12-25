@@ -1094,7 +1094,7 @@ picker (the dialog a field opens for a name not there yet) stands in it.
   `_hint`). Longer explanations belong in the documentation.
 - **Tooltip** (`ui/tooltip`): the name of an icon button (through `IconButton`), the names of the
   options of `Segmented`, the inbox mark of a card, the name and count of a bar of the period
-  axis (a year, "Früher", a month), the path of a tag on its chip, and the name and key of a
+  axis (a year, "Früher", "Später", a month), the path of a tag on its chip, and the name and key of a
   button or a tab with a shortcut ("Keyboard shortcuts").
 - **No tooltip of the browser**: no native `title` anywhere, also not on an
   element a component hands it to. Every form says `novalidate`: no bubble of the browser's
@@ -1240,24 +1240,28 @@ the card keeps its height and is never cut to fit (`tests/e2e/layout.spec.ts`).
   chosen (the page asks the facets without a filter for it),
   each as high as its share of the choice (`bg-primary/40`, the chosen ones `bg-primary`, a year
   without documents in the choice a line). Where five years or more without documents lie between
-  two years of the archive, the axis begins after the last such gap, and every year before it stands
-  in one bar "Früher" before the axis, a small gap apart, as high
+  two years of the archive, the axis begins after the last such gap up to this year, and every year
+  before it stands in one bar "Früher" before the axis, a small gap apart, as high
   as the documents of its years in the choice, its name and count as for a year ("Früher, 1950 bis
-  2009: 3"). The axis holds twenty
-  years at most: what lies before the last twenty goes to "Früher" too, gap or none; "Früher" stands
-  no higher than the highest year and sets no scale of the years. A tap chooses the year, a tap on a
+  2009: 3"). Its counterpart "Später" stands after the axis and gathers every year after such a gap
+  behind this one ("Später, 2027 bis 2062: 1": a date read wrong); a nearer later year is a bar of
+  its own. The axis holds twenty
+  years at most, this one always among them: what lies before the last twenty goes to "Früher" too,
+  gap or none; "Früher" and "Später" stand
+  no higher than the highest year and set no scale of the years. A tap chooses the year, a tap on a
   second year the years from the one to the other ("2017 bis 2026"), a tap on the chosen year lets
-  it go; a tap on "Früher" chooses its years ("1950 bis 2009"), a second lets them go. "Früher"
-  stands chosen while the chosen years reach into its years (an old address too), and a tap on a
-  year then chooses that year alone. The keyboard reaches one bar and steps with the arrows,
-  "Früher" first. Below the axis its first and last year, from nine years on also the middle one
-  under its bar; under the bar "Früher" the word
-  "Früher", on a desktop and on a phone, before the first year, which moves on where the word is
-  wider than that bar and the gap after it: the two never touch; a year's name and count as its
+  it go; a tap on "Früher" or "Später" chooses its years ("1950 bis 2009"), a second lets them go.
+  Each stands chosen while the chosen years reach into its years (an old address too), and a tap on
+  a year then chooses that year alone. The keyboard reaches one bar, this year's first, and steps
+  with the arrows, "Früher" first, "Später" last. Below the axis its first and last year, from nine
+  years on also the middle one under its bar; under the bars "Früher" and "Später" their word, on a
+  desktop and on a phone, before the first and after the last year, which moves on where the word is
+  wider than that bar and the gap beside it: the two never touch; a year's name and count as its
   tooltip. A chosen
   year shows its months as bars; under all "Ohne Dokumentdatum: N". On a phone two handles
-  (`slider`, 44 px, arrows and Home/End) choose the years, "Früher" among them (a start on it from
-  the oldest year, an end on it up to the year before the axis); at both ends every year counts, the
+  (`slider`, 44 px, arrows and Home/End) choose the years, "Früher" and "Später" among them (a start
+  on "Früher" from the oldest year, an end on it up to the year before the axis; a start on "Später"
+  from the year after the axis, an end on it up to the newest); at both ends every year counts, the
   undated ones too.
 - **A row for each kind** there is something of, divided by lines: Kontakt (groups and
   contacts), Dokumenttyp (groups and types), Thema, Tags, Space (where there are several),
@@ -2436,9 +2440,9 @@ worker, and Lekto works as a website.
     beside them 3 px, and as narrow as their share of the run.
   - The months of a year in the period filter (`PeriodFacet`): twelve bars in one row, 26 px wide
     on a phone and 20 px wider, 48 px tall.
-  - The years of the period filter on a desktop (`PeriodFacet`): a bar each (and "Früher"), 44 px
-    tall, the whole archive in one row, as narrow as its years leave them. A phone has no bar
-    to tap: two handles of 44 px under the bars choose the years.
+  - The years of the period filter on a desktop (`PeriodFacet`): a bar each (and "Früher" and
+    "Später"), 44 px tall, the whole archive in one row, as narrow as its years leave them. A phone
+    has no bar to tap: two handles of 44 px under the bars choose the years.
 
 ## Accessibility baseline
 

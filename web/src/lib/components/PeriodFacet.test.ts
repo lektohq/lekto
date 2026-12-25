@@ -153,21 +153,29 @@ describe('the axis of the years', () => {
 	});
 });
 
-describe('the bar "Früher" before a long gap', () => {
+describe('the bars "Früher" and "Später" beyond a long gap', () => {
 	/** The years `of`, each with one document, or with `count` where it names one. */
 	const yearsOf = (of: number[], count: Record<number, number> = {}) =>
 		of.map((year) => ({ year, count: count[year] ?? 1, months: [] }));
-	/** The years from `from` to this one. */
-	const upToNow = (from: number) =>
-		Array.from({ length: YEAR - from + 1 }, (_, index) => from + index);
+	/** The years from `from` to `to`, this one unless given. */
+	const upToNow = (from: number, to = YEAR) =>
+		Array.from({ length: to - from + 1 }, (_, index) => from + index);
 	/** Twenty years up to this one, before them a gap of nine empty years, two years, nine empty
 	 * years, a year: "Früher" from forty years ago to the year before the twenty. */
 	const ARCHIVE = [YEAR - 40, YEAR - 30, YEAR - 29, ...upToNow(YEAR - 19)];
+	/** Four years up to this one, and a document whose date was misread, 36 years on: "Später"
+	 * from the year after this one to that year. */
+	const MISREAD = [...upToNow(YEAR - 3), YEAR + 36];
 	const group = () => screen.getByRole('group', { name: m.facet_years() });
 	const earlier = () => group().querySelector<HTMLButtonElement>('button[data-earlier]');
+	const later = () => group().querySelector<HTMLButtonElement>('button[data-later]');
 	const years = () => [...group().querySelectorAll<HTMLButtonElement>('button[data-year]')];
+	const axis = () => years().map((bar) => Number(bar.dataset.year));
+	const height = (bar: HTMLButtonElement) => bar.querySelector('span')!.getAttribute('style');
 	const name = (from: number, to: number, count: number) =>
 		m.facet_earlier_count({ from: String(from), to: String(to), count: formatNumber(count) });
+	const laterName = (from: number, to: number, count: number) =>
+		m.facet_later_count({ from: String(from), to: String(to), count: formatNumber(count) });
 	const span = (from: number, to: number) => ({
 		dateFrom: yearPeriod(from).dateFrom,
 		dateTo: yearPeriod(to).dateTo,
@@ -201,7 +209,7 @@ describe('the bar "Früher" before a long gap', () => {
 		// Five: the axis begins after them, the year before them in "Früher".
 		facet([YEAR - 11, ...upToNow(YEAR - 5)]);
 		expect(earlier()?.getAttribute('aria-label')).toBe(name(YEAR - 11, YEAR - 6, 1));
-		expect(years().map((bar) => Number(bar.dataset.year))).toEqual(upToNow(YEAR - 5));
+		expect(axis()).toEqual(upToNow(YEAR - 5));
 	});
 
 	it('gathers every year before the last gap, the earlier ones too, and their documents', async () => {
@@ -228,7 +236,7 @@ describe('the bar "Früher" before a long gap', () => {
 		// Twenty-seven years without a gap: the oldest seven in "Früher".
 		const dense = facet(upToNow(YEAR - 26));
 		expect(earlier()?.getAttribute('aria-label')).toBe(name(YEAR - 26, YEAR - 20, 7));
-		expect(years().map((bar) => Number(bar.dataset.year))).toEqual(upToNow(YEAR - 19));
+		expect(axis()).toEqual(upToNow(YEAR - 19));
 		dense.unmount();
 		// After a gap still more than twenty: "Früher" reaches over the gap to the twenty.
 		facet([YEAR - 40, ...upToNow(YEAR - 24)]);
@@ -240,7 +248,6 @@ describe('the bar "Früher" before a long gap', () => {
 		// Thirty years of one document, this one of two: "Früher" holds ten.
 		const archive = upToNow(YEAR - 29);
 		facet(archive, NO_PERIOD, yearsOf(archive, { [YEAR]: 2 }));
-		const height = (bar: HTMLButtonElement) => bar.querySelector('span')!.getAttribute('style');
 		expect(earlier()!.getAttribute('aria-label')).toBe(name(YEAR - 29, YEAR - 20, 10));
 		expect(height(earlier()!)).toContain('height: 100%');
 		expect(height(years().at(-1)!)).toContain('height: 100%');
@@ -305,6 +312,157 @@ describe('the bar "Früher" before a long gap', () => {
 		expect(document.activeElement).toBe(years()[0]);
 		await user.keyboard('{End}{Home}');
 		expect(document.activeElement).toBe(earlier());
+	});
+
+	it('gathers the years after a gap behind this one, the years up to this one stay', () => {
+		const far = facet(MISREAD);
+		expect(axis()).toEqual(upToNow(YEAR - 3));
+		expect(earlier()).toBeNull();
+		expect(later()?.getAttribute('aria-label')).toBe(laterName(YEAR + 1, YEAR + 36, 1));
+		far.unmount();
+		// Five empty years after this one do, four do not.
+		const five = facet([...upToNow(YEAR - 3), YEAR + 6]);
+		expect(axis()).toEqual(upToNow(YEAR - 3));
+		expect(later()?.getAttribute('aria-label')).toBe(laterName(YEAR + 1, YEAR + 6, 1));
+		five.unmount();
+		const four = facet([...upToNow(YEAR - 3), YEAR + 5]);
+		expect(axis()).toEqual(upToNow(YEAR - 3, YEAR + 5));
+		expect(later()).toBeNull();
+		four.unmount();
+		// Counted from the last year before the gap, not from this one.
+		facet([YEAR, YEAR + 2, YEAR + 8, YEAR + 9]);
+		expect(axis()).toEqual([YEAR, YEAR + 1, YEAR + 2]);
+		expect(later()?.getAttribute('aria-label')).toBe(laterName(YEAR + 3, YEAR + 9, 2));
+	});
+
+	it('looks for the gap before the axis up to this year only', () => {
+		facet([YEAR - 9, YEAR - 8, YEAR + 2]);
+		expect(earlier()).toBeNull();
+		expect(axis()).toEqual(upToNow(YEAR - 9, YEAR + 2));
+	});
+
+	it('keeps this year among the twenty, however far the years after it reach', () => {
+		// Every fourth year: no gap that ends the axis.
+		const ahead = [4, 8, 12, 16, 20, 24].map((years) => YEAR + years);
+		facet([...upToNow(YEAR - 9), ...ahead]);
+		expect(axis()).toEqual(upToNow(YEAR - 3, YEAR + 16));
+		expect(earlier()?.getAttribute('aria-label')).toBe(name(YEAR - 9, YEAR - 4, 6));
+		expect(later()?.getAttribute('aria-label')).toBe(laterName(YEAR + 17, YEAR + 24, 2));
+	});
+
+	it('draws the later years no higher than the highest year, and without a scale of theirs', async () => {
+		const choice = yearsOf(MISREAD, { [YEAR]: 2, [YEAR + 36]: 10 });
+		const { rerender } = facet(MISREAD, NO_PERIOD, choice);
+		expect(height(later()!)).toContain('height: 100%');
+		expect(height(years().at(-1)!)).toContain('height: 100%');
+		expect(height(years()[0])).toContain('height: 50%');
+		// Another filter leaves no document of those years.
+		await rerender({ years: yearsOf([YEAR]) });
+		expect(later()!.getAttribute('aria-label')).toBe(laterName(YEAR + 1, YEAR + 36, 0));
+		expect(height(later()!)).toContain('height: 2px');
+	});
+
+	it('names the later years under their bar, after the last year, on a desktop and on a phone', () => {
+		for (const onPhone of [false, true]) {
+			phone.override(onPhone);
+			const view = facet(MISREAD);
+			const word = screen.getByText(m.facet_later_mark());
+			expect(word.previousElementSibling?.textContent).toBe(String(YEAR));
+			expect(word.getAttribute('style')).toContain('min-width');
+			expect(screen.getAllByText(String(YEAR))).toHaveLength(1);
+			view.unmount();
+			const none = facet(upToNow(YEAR - 3));
+			expect(screen.queryByText(m.facet_later_mark())).toBeNull();
+			none.unmount();
+		}
+	});
+
+	it('names what the bar of the later years holds as its tooltip', async () => {
+		facet(MISREAD);
+		expect(await tooltipOf(userEvent.setup(), later()!)).toBe(laterName(YEAR + 1, YEAR + 36, 1));
+	});
+
+	it('chooses the later years with a tap, lets them go with a second, a year alone after it', async () => {
+		const user = userEvent.setup();
+		const first = facet(MISREAD);
+		await user.click(later()!);
+		expect(first.onchange).toHaveBeenLastCalledWith(span(YEAR + 1, YEAR + 36));
+		first.unmount();
+		const chosen = facet(MISREAD, span(YEAR + 1, YEAR + 36));
+		expect(later()!.getAttribute('aria-pressed')).toBe('true');
+		expect(years().filter((bar) => bar.getAttribute('aria-pressed') === 'true')).toEqual([]);
+		await user.click(later()!);
+		expect(chosen.onchange).toHaveBeenLastCalledWith(NO_PERIOD);
+		await user.click(years()[1]);
+		expect(chosen.onchange).toHaveBeenLastCalledWith({ ...yearPeriod(YEAR - 2), period: null });
+	});
+
+	it('stands for a later year of an old address, with documents there or none', async () => {
+		const user = userEvent.setup();
+		const { onchange } = facet(upToNow(YEAR - 3), { ...yearPeriod(YEAR + 14), period: null });
+		expect(axis()).toEqual(upToNow(YEAR - 3));
+		expect(later()!.getAttribute('aria-label')).toBe(laterName(YEAR + 1, YEAR + 14, 0));
+		expect(later()!.getAttribute('aria-pressed')).toBe('true');
+		// A year then is that year alone, not the years from it to the later one.
+		await user.click(years()[0]);
+		expect(onchange).toHaveBeenLastCalledWith({ ...yearPeriod(YEAR - 3), period: null });
+	});
+
+	it('is the last stop of the arrows, after the last year; this year stays the first one', async () => {
+		const user = userEvent.setup();
+		facet(MISREAD);
+		expect([years().at(-1)!.tabIndex, later()!.tabIndex]).toEqual([0, -1]);
+		years().at(-1)!.focus();
+		await user.keyboard('{ArrowRight}');
+		expect(document.activeElement).toBe(later());
+		await user.keyboard('{ArrowRight}');
+		expect(document.activeElement).toBe(later());
+		await user.keyboard('{ArrowLeft}');
+		expect(document.activeElement).toBe(years().at(-1));
+		await user.keyboard('{Home}{End}');
+		expect(document.activeElement).toBe(later());
+	});
+
+	describe('"Später" under the handles of a phone', () => {
+		/** Four years up to this one, then "Später" up to ten years on. */
+		const AHEAD = [...upToNow(YEAR - 3), YEAR + 10];
+		/** The track: 500 px, 98.4 px a place, a gap of 8 before the last. */
+		const middle = (place: number) => (place + 0.5) * 98.4 + (place === 4 ? 8 : 0);
+
+		const handles = (period: Period) => handlesOf(yearsOf(AHEAD), period);
+		const drag = (handle: HTMLElement, to: number[]) => dragTo(handle, to.map(middle));
+
+		it('stands at their end, which a tap without a move leaves, this year before it', async () => {
+			const { onchange, to } = handles(NO_PERIOD);
+			expect(to.getAttribute('aria-valuetext')).toBe(
+				m.facet_later({ from: String(YEAR + 1), to: String(YEAR + 10) })
+			);
+			await drag(to, []);
+			expect(onchange).not.toHaveBeenCalled();
+			await drag(to, [3]);
+			expect(onchange).toHaveBeenLastCalledWith(span(YEAR - 3, YEAR));
+		});
+
+		it('means up to the newest year as the end, from the year after the axis as the start', async () => {
+			const year = handles({ ...yearPeriod(YEAR - 1), period: null });
+			// Both on one year: a move to "Später" moves the end.
+			await drag(year.to, [4]);
+			expect(year.onchange).toHaveBeenLastCalledWith(span(YEAR - 1, YEAR + 10));
+			year.to.focus();
+			await userEvent.setup().keyboard('{End}');
+			expect(year.onchange).toHaveBeenLastCalledWith(span(YEAR - 1, YEAR + 10));
+			cleanup();
+			const all = handles(NO_PERIOD);
+			await drag(all.from, [1, 4]);
+			expect(all.onchange).toHaveBeenLastCalledWith(span(YEAR + 1, YEAR + 10));
+		});
+
+		it('keeps the end of an old address while the start moves', async () => {
+			const { onchange, from } = handles(span(YEAR - 2, YEAR + 7));
+			from.focus();
+			await userEvent.setup().keyboard('{ArrowRight}');
+			expect(onchange).toHaveBeenLastCalledWith(span(YEAR - 1, YEAR + 7));
+		});
 	});
 
 	describe('under the handles of a phone', () => {

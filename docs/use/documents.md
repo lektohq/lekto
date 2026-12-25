@@ -30,9 +30,10 @@ The filters stand in a sidebar, on a phone in a sheet: **Period**, then a row ea
 the row. Each value shows how many documents of the current choice carry it; a value without any
 stays folded away. **Search filters** finds a value in all of them.
 
-- **Period** offers **This year**, **12 months** and **Last year**, the years as tiles and the
-  months of a year as bars, or a span with **From** and **To**. A quick choice moves with the
-  day, in a lens and a bookmark too.
+- **Period** offers **This year**, **12 months** and **Last year**, the years and the months of a
+  year as bars, or a span with **From** and **To**. Years far from the others share a bar:
+  **Earlier** stands before the years, **Later** after them (often a date read wrong). A quick
+  choice moves with the day, in a lens and a bookmark too.
 - A tap on a value chooses it, a second leaves it out (marked ⊘), a third lets it go. Of the
   chosen values of a row one must match (of the tags all of them), none of those left out.
 - **Without contact**, **Without document type**, **Without topic** and **Without tags** take the

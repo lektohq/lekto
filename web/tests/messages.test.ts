@@ -106,6 +106,7 @@ const NO_SINGULAR: ReadonlySet<string> = new Set([
 	'expected_every_days',
 	'expected_spread',
 	'facet_earlier_count',
+	'facet_later_count',
 	'facet_month_count',
 	'facet_undated',
 	'facet_year_count',
