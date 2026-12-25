@@ -3,6 +3,7 @@
 // is held beside its module (`lib/app-cache.test.ts`).
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
+import { modeStorageKey } from 'mode-watcher';
 import { describe, expect, it } from 'vitest';
 import css from '../src/app.css?raw';
 import html from '../src/app.html?raw';
@@ -63,9 +64,9 @@ describe('the manifest', () => {
 		for (const icon of manifest.icons) {
 			expect(icon.src.startsWith(`${BASE}/`)).toBe(true);
 			const file = `/static/${icon.src.slice(BASE.length + 1)}`;
-			if (icon.type === 'image/png') {
 			expect(icons[file], file).toBeDefined();
 			expect(icons[file].startsWith(`data:${icon.type}`), file).toBe(true);
+			if (icon.type === 'image/png') {
 				const [width, height] = icon.sizes.split('x').map(Number);
 				expect(pngSize(icons[file])).toEqual([width, height]);
 			}
@@ -82,30 +83,51 @@ describe('the manifest', () => {
 	});
 });
 
+/** `theme.js` run in a window with this storage, as the browser has it, on a system that is dark
+ * or not: the window, and the page as the script leaves it. */
+function start(storage: PropertyDescriptor, dark = false): { window: Window; page: Document } {
+	const matchMedia = (query: string) => ({
+		matches: query === '(prefers-color-scheme: dark)' && dark
+	});
+	const window = { matchMedia } as unknown as Window;
+	Object.defineProperty(window, 'localStorage', { ...storage, configurable: true });
+	const page = new DOMParser().parseFromString(html, 'text/html');
+	new Function('window', 'document', themeScript)(window, page);
+	return { window, page };
+}
+
 describe('the colour of the bars', () => {
 	it("is the header's ground, light and dark", () => {
 		expect([THEME_COLORS.light, THEME_COLORS.dark]).toEqual(token('card'));
 	});
+});
 
-	it('is set before the first paint with the same values', () => {
-		expect(themeScript).toContain(`'${THEME_COLORS.dark}'`);
-		expect(themeScript).toContain(`'${THEME_COLORS.light}'`);
+describe('light or dark before the first paint', () => {
+	it.each([
+		{ chosen: 'dark', system: false, shown: 'dark' as const },
+		{ chosen: 'dark', system: true, shown: 'dark' as const },
+		{ chosen: 'light', system: false, shown: 'light' as const },
+		{ chosen: 'light', system: true, shown: 'light' as const },
+		{ chosen: 'system', system: false, shown: 'light' as const },
+		{ chosen: 'system', system: true, shown: 'dark' as const },
+		{ chosen: null, system: false, shown: 'light' as const },
+		{ chosen: null, system: true, shown: 'dark' as const }
+	])('is $shown: chosen $chosen, a dark system $system', ({ chosen, system, shown }) => {
+		const getItem = (key: string) => (key === modeStorageKey.current ? chosen : null);
+		const { page } = start({ value: { getItem } }, system);
+		expect({
+			dark: page.documentElement.classList.contains('dark'),
+			scheme: page.documentElement.style.colorScheme,
+			bars: page.querySelector('meta[name="theme-color"]')?.getAttribute('content')
+		}).toEqual({ dark: shown === 'dark', scheme: shown, bars: THEME_COLORS[shown] });
+	});
+
+	it('is decided by a script the page loads after its head', () => {
+		expect(html).toMatch(/<script src="%sveltekit\.assets%\/theme\.js"><\/script>\s*<\/head>/);
 	});
 });
 
 describe('the start without browser storage', () => {
-	/** `theme.js` run in a window whose storage is the given property, as the browser has it. */
-	function start(storage: PropertyDescriptor): Window {
-		const window = { matchMedia: () => ({ matches: false }) } as unknown as Window;
-		Object.defineProperty(window, 'localStorage', { ...storage, configurable: true });
-		const document = {
-			documentElement: { classList: { toggle: () => true }, style: {} },
-			querySelector: () => null
-		};
-		new Function('window', 'document', themeScript)(window, document);
-		return window;
-	}
-
 	const BLOCKED = {
 		get() {
 			throw new DOMException('The operation is insecure.', 'SecurityError');
@@ -116,7 +138,7 @@ describe('the start without browser storage', () => {
 		['blocked site data', BLOCKED],
 		['no DOM storage', { value: null }]
 	])('finds one in memory with %s', (_, storage) => {
-		const { localStorage } = start(storage);
+		const { localStorage } = start(storage).window;
 		expect(localStorage.getItem('mode-watcher-mode')).toBeNull();
 		localStorage.setItem('PARAGLIDE_LOCALE', 'de');
 		localStorage.setItem('mode-watcher-mode', 'dark');
@@ -134,7 +156,7 @@ describe('the start without browser storage', () => {
 
 	it("keeps the browser's own storage", () => {
 		const own = { getItem: () => 'light' };
-		expect(start({ value: own }).localStorage).toBe(own);
+		expect(start({ value: own }).window.localStorage).toBe(own);
 	});
 });
 
