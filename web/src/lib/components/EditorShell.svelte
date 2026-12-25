@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-dialogs.md`.
 	/** A tall editor with parts keeps this height whatever part shows (a contact's, an account's). */
 	export const TALL = 'h-[min(53.75rem,var(--dialog-max-height))]';
 	/** The height of `fixed`. */

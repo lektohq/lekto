@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-dialogs.md`.
 	import Check from '@lucide/svelte/icons/check';
 	import Copy from '@lucide/svelte/icons/copy';
 	import type { Snippet } from 'svelte';

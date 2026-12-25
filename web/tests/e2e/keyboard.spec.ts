@@ -2,7 +2,7 @@
 // and a letter, J, K, Shift+Enter and Esc through the documents, Ctrl+Enter in a dialog, and the
 // switch that turns the shortcuts of a single key off (web/DESIGN.md, "Keyboard shortcuts").
 //
-// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-e2e.md`.
 import { expect, type Page } from '@playwright/test';
 import { signIn, test } from './fixtures.ts';
 import { watch } from './watch.ts';

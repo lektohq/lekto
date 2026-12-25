@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-document.md`.
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-pages.md`.
 	import type { ComponentProps } from 'svelte';
 	import OnDemand from '#lib/components/OnDemand.svelte';
 	import type PageEditorPart from './PageEditor.svelte';

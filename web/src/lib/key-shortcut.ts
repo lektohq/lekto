@@ -14,7 +14,7 @@
  *
  * Esc, Enter and ⌘↵ (`isNamedShortcut`) act the same way, whether that switch is on or not.
  *
- * Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-keyboard.md`.
  */
 
 import { session } from '#lib/session.svelte.ts';

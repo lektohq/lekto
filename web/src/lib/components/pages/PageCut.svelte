@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-document.md`.
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-pages.md`.
 	import Scissors from '@lucide/svelte/icons/scissors';
 	import { m } from '#lib/paraglide/messages.js';
 	import { phone } from '#lib/phone.svelte.ts';

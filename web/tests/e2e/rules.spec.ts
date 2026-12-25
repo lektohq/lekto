@@ -3,7 +3,7 @@
 // application), changed and left paused, read in an earlier version, opened and saved again
 // unchanged (no new version), and deleted.
 //
-// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-e2e.md`.
 import { expect, type Locator, type Page } from '@playwright/test';
 import { signIn, test } from './fixtures.ts';
 import { watch } from './watch.ts';

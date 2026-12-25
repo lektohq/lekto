@@ -7,7 +7,7 @@
  *
  * The entry says whose words it holds (`by`), and they count for that user only.
  *
- * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-navigation.md`.
  */
 import { gotoWithState } from '#lib/held-state.ts';
 import { session } from '#lib/session.svelte.ts';

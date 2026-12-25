@@ -4,7 +4,7 @@
 // admin of the environment, as `layout.spec.ts` does; CI runs it (`.github/workflows/ci.yml`, job
 // `e2e`).
 //
-// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-e2e.md`.
 import { expect, type Page } from '@playwright/test';
 import { READ_ATTRIBUTES } from '../read-attributes.ts';
 import { signIn, test } from './fixtures.ts';

@@ -1,3 +1,5 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
+
 import { unwrap } from '#lib/api/call.ts';
 import { api } from '#lib/api/client.ts';
 import type { components } from '#lib/api/schema.ts';

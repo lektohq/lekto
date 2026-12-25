@@ -1,3 +1,5 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
+
 import type { components } from '#lib/api/schema.ts';
 import { carried } from '#lib/entries.ts';
 import { formatList } from '#lib/i18n.ts';

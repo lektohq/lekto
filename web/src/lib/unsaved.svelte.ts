@@ -4,7 +4,7 @@
  * `UnsavedGuard` asks it, before a navigation or before what loses the form otherwise
  * (`before`: signing out).
  *
- * Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-navigation.md`.
  */
 
 /** What "Verwerfen" goes on with. */

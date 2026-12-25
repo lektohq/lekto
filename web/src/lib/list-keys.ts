@@ -4,7 +4,7 @@
  * a click does), X chooses it, M marks it seen. An item is an element with `data-list-item`
  * holding the document's id; it takes the focus on its link, or on its box while one chooses.
  *
- * Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-keyboard.md`.
  */
 import { tick } from 'svelte';
 import { isNamedShortcut, isShortcut } from '#lib/key-shortcut.ts';

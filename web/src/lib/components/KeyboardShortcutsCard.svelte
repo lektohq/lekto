@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-keyboard.md`.
 	import { onMount } from 'svelte';
 	import SwitchRow from '#lib/components/SwitchRow.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';

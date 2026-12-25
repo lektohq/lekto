@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-keyboard.md`.
 	import { page } from '$app/state';
 	import { PAGES, settingsHref } from '#lib/addresses.ts';
 	import KeyHint from '#lib/components/KeyHint.svelte';

@@ -5,7 +5,7 @@
  * view shows where the document stands among them, with the ones before and after it, as it
  * does for the inbox.
  *
- * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-navigation.md`.
  */
 import { api } from '#lib/api/client.ts';
 import { unwrap } from '#lib/api/call.ts';

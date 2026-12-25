@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-keyboard.md`.
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { PAGES } from '#lib/addresses.ts';

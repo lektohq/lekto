@@ -1,3 +1,5 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-app.md`.
+
 import { updated } from '$app/state';
 import { isNetworkError, PartGone } from '#lib/errors.ts';
 

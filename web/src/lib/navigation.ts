@@ -1,4 +1,4 @@
-// Why it is built so: `.knowledge/architecture/lekto-reasons-web-app.md`.
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-navigation.md`.
 import { BASE_API } from '#lib/api/base.ts';
 import { BASE as base } from '#lib/base.ts';
 

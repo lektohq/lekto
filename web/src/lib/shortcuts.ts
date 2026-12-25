@@ -8,7 +8,7 @@
  * character without a modifier is a character key (WCAG 2.1.4): it acts only while the user has
  * them on (`session.characterKeys`), and only where nobody types (`isShortcut`).
  *
- * Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-keyboard.md`.
  */
 import { m } from '#lib/paraglide/messages.js';
 import { reaches, SECTIONS, type Access } from '#lib/sections.ts';

@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-document.md`.
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-pages.md`.
 	import ArrowLeftRight from '@lucide/svelte/icons/arrow-left-right';
 	import ScanEye from '@lucide/svelte/icons/scan-eye';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';

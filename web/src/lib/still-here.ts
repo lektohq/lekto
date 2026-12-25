@@ -1,3 +1,5 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-navigation.md`.
+
 import { onDestroy } from 'svelte';
 
 /**

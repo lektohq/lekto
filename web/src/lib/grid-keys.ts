@@ -3,7 +3,7 @@
  * one tab stop for the whole grid (roving tabindex), the arrows, Home and End move it. The boxes
  * of the tiles decide where the rows break.
  *
- * Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-keyboard.md`.
  */
 
 /** A tile's box, as `getBoundingClientRect` gives it. */

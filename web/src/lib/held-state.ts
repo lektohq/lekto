@@ -5,7 +5,7 @@
  * state counts for that navigation only: once it arrived, failed or was held back, a later
  * navigation to the same address carries none.
  *
- * Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-navigation.md`.
  */
 import { goto } from '$app/navigation';
 import { ownState } from '#lib/entry-state.ts';

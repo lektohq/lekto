@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-dialogs.md`.
 	import type { Snippet } from 'svelte';
 	import { reducedMotion } from '#lib/motion.ts';
 	import * as Sheet from '#lib/components/ui/sheet/index.ts';

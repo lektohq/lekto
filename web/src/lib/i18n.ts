@@ -3,6 +3,8 @@
  * stored in this browser, else the browser's language, else English. Texts live in
  * `messages/{de,en}.json`; reasons the API gives with a code are translated (`reasons.ts`),
  * its other texts (problem details) stay as the API sends them.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
  */
 import { isIsoDay, localDay } from '#lib/dates.ts';
 import { m } from '#lib/paraglide/messages.js';

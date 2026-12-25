@@ -1,7 +1,7 @@
 // What a dialog holds as the person leaves the page, in the browser's own history: typed text is
 // asked about before the back button or a reload drops it, and the dialog closes with the page.
 //
-// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-navigation.md`.
 import { expect } from '@playwright/test';
 import { signIn, test } from './fixtures.ts';
 import { watch } from './watch.ts';

@@ -3,7 +3,7 @@
  * the inbox, or those of the document list, in the order of the place it was opened from
  * (web/DESIGN.md, "Navigation between list and detail").
  *
- * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-navigation.md`.
  */
 import { SvelteSet } from 'svelte/reactivity';
 import type { components } from '#lib/api/schema.ts';

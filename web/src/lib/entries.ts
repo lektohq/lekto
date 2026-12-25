@@ -1,6 +1,8 @@
 /**
  * A list as it stands once the API has confirmed a change of one of its entries, before the
  * list itself is loaded again; and a set two people change at once.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
  */
 
 /** `list` with `changed` in the place of the entry of its id. */

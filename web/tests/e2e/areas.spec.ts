@@ -1,7 +1,7 @@
 // Smoke test of every area of the built UI against a real API: each page opens without a console
 // error (CSP violations included), and one create-and-remove round trip per kind of dialog.
 //
-// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-e2e.md`.
 import { expect } from '@playwright/test';
 import { signIn, test } from './fixtures.ts';
 import { watch } from './watch.ts';

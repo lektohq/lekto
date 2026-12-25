@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-document.md`.
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-pages.md`.
 	import { scrollBehavior } from '#lib/motion.ts';
 	import { formatNumber, formatPercent } from '#lib/i18n.ts';
 	import { cardVariants } from '#lib/components/ui/card/index.ts';

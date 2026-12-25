@@ -1,7 +1,7 @@
 // What the specs share: the admin of the test instance, at its API and in its UI, and documents of
 // their own, out of processing. A spec imports `test` from here instead of Playwright.
 //
-// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-e2e.md`.
 import { expect, test as base, type APIRequestContext, type Page } from '@playwright/test';
 
 const ADMIN = process.env.LEKTO_ADMIN_USERNAME ?? 'admin';

@@ -4,6 +4,8 @@
  * a search, the Beam's documents, the name of a way back (a document's title, an IBAN) count for
  * that user only (web/DESIGN.md, "No plain data in addresses"). The app reads the state here and
  * nowhere else, and writes it with `ownState`.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-navigation.md`.
  */
 import { page } from '$app/state';
 import { session } from '#lib/session.svelte.ts';

@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-dialogs.md`.
 	import { tick, untrack, type Snippet } from 'svelte';
 	import { FormIncomplete } from '#lib/errors.ts';
 	import { FormRun } from '#lib/form-run.svelte.ts';

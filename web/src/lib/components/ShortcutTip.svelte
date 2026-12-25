@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-keyboard.md`.
 	import type { Snippet } from 'svelte';
 	import ShortcutKeys from '#lib/components/ShortcutKeys.svelte';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';

@@ -1,7 +1,7 @@
 // The webhook pages against a real API: a webhook is created on its own page (the secret shown
 // once), opened, tested from its page, changed on its edit page and deleted from the list.
 //
-// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-e2e.md`.
 import { expect } from '@playwright/test';
 import { signIn, test } from './fixtures.ts';
 import { watch } from './watch.ts';
