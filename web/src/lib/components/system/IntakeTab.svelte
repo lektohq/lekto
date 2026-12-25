@@ -4,7 +4,6 @@
 	import { focusAfterDelete } from '#lib/after-delete.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
-	import { ChannelList } from '#lib/channel-list.svelte.ts';
 	import ChannelSection from '#lib/components/system/ChannelSection.svelte';
 	import FolderDialog from '#lib/components/system/FolderDialog.svelte';
 	import MailboxDialog from '#lib/components/system/MailboxDialog.svelte';
@@ -14,6 +13,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { session } from '#lib/session.svelte.ts';
 	import { switchFolder, switchMailbox } from '#lib/rules/switch.ts';
+	import { SwitchList } from '#lib/switch-list.svelte.ts';
 
 	// The tab "Eingangskanäle" of the page "System", for who manages the intake: the ways documents come in
 	// besides the web UI and the API, one section each (`ChannelSection`): the mailboxes Lekto
@@ -22,8 +22,8 @@
 	// its page: what became of each mail or file. The end of a run shows in its row at once
 	// (`mailbox.fetched`, `intake_folder.scanned`). A new folder only an admin makes, since only
 	// an admin sets where it is (`set_intake_files`).
-	const mail = new ChannelList(() => unwrap(api.GET('/api/v1/mailboxes')));
-	const folder = new ChannelList(() => unwrap(api.GET('/api/v1/intake-folders')));
+	const mail = new SwitchList(() => unwrap(api.GET('/api/v1/mailboxes')));
+	const folder = new SwitchList(() => unwrap(api.GET('/api/v1/intake-folders')));
 	let mailOpen = $state(false);
 	let mailEditing = $state<mailboxes.Mailbox | null>(null);
 	let folderOpen = $state(false);
@@ -83,7 +83,7 @@
 		info={m.intake_mail_info()}
 		newLabel={m.mailbox_new()}
 		none={m.mailbox_none()}
-		channels={mail.channels}
+		channels={mail.items}
 		problem={mail.problem}
 		busy={mail.busy}
 		row={mailRow}
@@ -106,7 +106,7 @@
 		info={m.intake_folder_info()}
 		newLabel={m.folder_new()}
 		none={m.folder_none()}
-		channels={folder.channels}
+		channels={folder.items}
 		problem={folder.problem}
 		busy={folder.busy}
 		row={folderRow}

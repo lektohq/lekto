@@ -175,7 +175,7 @@ describe('the rules of the intake channels', () => {
 					'GET /api/v1/rules': late.route,
 					'GET /api/v1/mailboxes': () => [mailboxOf()],
 					'GET /api/v1/intake-folders': () => [folderOf()],
-					'GET /api/v1/mail-rules': inTurn(boom, () => [])
+					[`GET /api/v1/${kind}-rules`]: inTurn(boom, () => [])
 				});
 				render(Page);
 				expect((await screen.findByRole('alert')).textContent).toContain('boom');
@@ -188,6 +188,20 @@ describe('the rules of the intake channels', () => {
 				expect(screen.queryByRole('alert')).toBeNull();
 			}
 		);
+
+		it('leave the rules of the other kind in sight', async () => {
+			goTo('/ui/rules?kind=mail');
+			const api = serve({
+				'GET /api/v1/mailboxes': () => [mailboxOf()],
+				'GET /api/v1/mail-rules': () => [],
+				'GET /api/v1/folder-rules': boom
+			});
+			render(Page);
+			const section = m.mail_rules_mailbox({ name: 'Haushalt' });
+			expect(await screen.findByText(section)).toBeTruthy();
+			await settled(api);
+			expect(screen.queryByRole('alert')).toBeNull();
+		});
 
 		it('leave the rules of the documents in sight', async () => {
 			goTo('/ui/rules');

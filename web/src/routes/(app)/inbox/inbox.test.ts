@@ -28,6 +28,7 @@ import { fakeCaches } from '#lib/testing/caches.ts';
 import Page from './+page.svelte';
 import { fakeBack, fakeGoto, goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import { uploadDialog } from '#lib/upload-dialog.svelte.ts';
+import { isOff } from '#lib/testing/greyed.ts';
 import { settled } from '#lib/testing/time.ts';
 import { tooltipOf } from '#lib/testing/tooltip.ts';
 
@@ -425,6 +426,29 @@ describe('inbox rows', () => {
 		await userEvent.keyboard('j');
 		await userEvent.keyboard('m');
 		await waitFor(() => expect(calls(api)).toContain('PUT /api/v1/documents/n1/seen'));
+	});
+
+	it('holds "seen" of each document until its own answer', async () => {
+		const answers = { n1: held(), n2: held() };
+		const items = ['n1', 'n2'].map((id) => inboxItem('new', { id, title: `Neu ${id}` }));
+		const api = fakeApi({
+			...masterData(),
+			'GET /api/v1/inbox': () => ({ items, next_cursor: null }),
+			'GET /api/v1/inbox/summary': () => summaryOf({ new: 2 }),
+			'PUT /api/v1/documents/n1/seen': answers.n1.route,
+			'PUT /api/v1/documents/n2/seen': answers.n2.route
+		});
+		vi.stubGlobal('fetch', api);
+		render(Page);
+		await screen.findByText('Neu n2');
+		const seen = (at: number) => screen.getAllByRole('button', { name: m.inbox_seen() })[at];
+		await userEvent.click(seen(0));
+		await userEvent.click(seen(1));
+		await waitFor(() => expect(answers.n2.asked).toBe(1));
+		expect([isOff(seen(0)), isOff(seen(1))]).toEqual([true, true]);
+		answers.n1.answer(noContent());
+		await waitFor(() => expect(isOff(seen(0))).toBe(false));
+		expect(isOff(seen(1))).toBe(true);
 	});
 
 	it('goes on from the next document after M, and keeps the list it had loaded', async () => {

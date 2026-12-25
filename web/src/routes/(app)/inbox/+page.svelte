@@ -3,6 +3,7 @@
 	import CheckCheck from '@lucide/svelte/icons/check-check';
 	import Upload from '@lucide/svelte/icons/upload';
 	import { onMount } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { toast } from 'svelte-sonner';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -64,8 +65,8 @@
 	const tab = $derived(inboxTabOf(page.url.searchParams));
 	// The names the rows show; without them the rows stand as they are.
 	const lookup = new PageLookup();
-	// The document whose row runs an action.
-	let busy = $state<string | null>(null);
+	// The documents whose rows run an action.
+	const busy = new SvelteSet<string>();
 	let askAll = $state(false);
 	let dragging = $state(false);
 	// Dropping on the page: not on a phone, and not while the dialog takes drops itself.
@@ -184,7 +185,7 @@
 	}
 
 	async function mark(id: string, seen: boolean) {
-		busy = id;
+		busy.add(id);
 		try {
 			const params = { params: { path: { id } } };
 			await unwrap(
@@ -197,7 +198,7 @@
 		} catch (error) {
 			reportError(error);
 		} finally {
-			busy = null;
+			busy.delete(id);
 		}
 	}
 
@@ -217,7 +218,7 @@
 		open: (id) => void goto(documentHref(id, 'inbox')),
 		seen: (id) => {
 			const item = list.items.find((entry) => entry.document.id === id);
-			if (item?.tab === 'new' && busy === null) void mark(id, true);
+			if (item?.tab === 'new' && !busy.has(id)) void mark(id, true);
 		}
 	});
 
@@ -315,7 +316,7 @@
 									{item}
 									lookup={lookup.value}
 									grouped={group !== null}
-									busy={busy === item.document.id}
+									busy={busy.has(item.document.id)}
 									onseen={(id) => mark(id, true)}
 									onunseen={(id) => mark(id, false)}
 									onview={(id) =>

@@ -690,7 +690,9 @@ cards in a column. Each row has:
    own on a desktop (`MasterRow` with `columns`, see
    [Master data tabs](#master-data-tabs)).
 4. **Trailing**: at most the `Switch` (where there is one) and the `EditButton`. Counts may stand
-   before them as links. A space's row keeps its members and "Verlassen" as icon buttons.
+   before them as links. A space's row keeps its members and "Verlassen" as icon buttons. A
+   control of a row waits for its own answer alone, and no list asked for before turns a switch
+   back (`lib/switch-list.svelte.ts`).
 
 **Delete, test, rotate secret, log and other actions live on the detail page or in the editor,**
 not in the row.

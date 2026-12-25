@@ -1858,7 +1858,7 @@ describe('the design system (web/DESIGN.md)', () => {
 		const MASTER_DATA = '/src/routes/(app)/admin/master-data/+page.svelte';
 		const PLACED_IN: Record<string, string> = {
 			'/src/lib/tokens.svelte.ts': '/src/lib/components/TokensCard.svelte',
-			'/src/lib/channel-list.svelte.ts': '/src/lib/components/system/IntakeTab.svelte',
+			'/src/lib/switch-list.svelte.ts': '/src/lib/components/system/IntakeTab.svelte',
 			'/src/lib/components/MasterDataList.svelte': MASTER_DATA,
 			'/src/lib/components/FieldsPanel.svelte': MASTER_DATA,
 			'/src/lib/components/TagsPanel.svelte': MASTER_DATA
@@ -2567,6 +2567,14 @@ describe('the design system (web/DESIGN.md)', () => {
 				]
 			})
 		).toEqual([]);
+	});
+
+	it('holds what a row runs by its own id, not one for all rows', () => {
+		// "Lists": with one `busy` the answer to one row lets go of another that still waits.
+		const shared = /\{busy === [\w.]+\.id\}/;
+		expect(offenders((source) => line(source, shared), { files: components })).toEqual([]);
+		expect('<Switch disabled={busy === hook.id} />').toMatch(shared);
+		expect('<Button busy={busy.has(item.document.id)} />').not.toMatch(shared);
 	});
 
 	it('takes nobody back: after an `await`, a `goto` stands behind `still()`', () => {
