@@ -2444,9 +2444,7 @@ describe('the design system (web/DESIGN.md)', () => {
 			'/src/routes/(app)/documents/[id]/+page.svelte: goto(whole, { replace: true, reset: false })',
 			'/src/routes/(app)/rules/[id]/edit/+page.svelte: goto(savedRuleHref(saved.id))',
 			'/src/routes/(app)/rules/new/+page.svelte: goto(savedRuleHref(rule.id))',
-			// A share that is taken or gone, and someone who signed in.
-			'/src/routes/(app)/share/+page.svelte: goto(PAGES.inbox, { replace: true })',
-			'/src/routes/(app)/share/+page.svelte: goto(sharePath(BASE), { replace: true })',
+			// Signed in.
 			'/src/routes/login/+page.svelte: goto(data.next, { replace: true })'
 		]);
 	});

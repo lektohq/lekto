@@ -227,6 +227,27 @@ describe('the page of what was shared', () => {
 		expect(screen.queryByText('Brief-A.pdf')).toBeNull();
 	});
 
+	it('takes nobody back who went on while the shares were read or one left the device', async () => {
+		const reading = Promise.withResolvers<Share[]>();
+		shared.readShares.mockReturnValue(reading.promise);
+		render(Page).unmount();
+		reading.resolve([]);
+		await pass();
+		expect(goto).not.toHaveBeenCalled();
+
+		waits([ID, [pdf('Rechnung.pdf')]]);
+		const leaving = Promise.withResolvers<void>();
+		shared.forgetShared.mockReturnValue(leaving.promise);
+		const { unmount } = render(Page);
+		await pass(1000);
+		await fireEvent.click(button(m.share_discard()));
+		unmount();
+		leaving.resolve();
+		await pass();
+		expect(shared.forgetShared).toHaveBeenCalledExactlyOnceWith(ID);
+		expect(goto).not.toHaveBeenCalled();
+	});
+
 	it('says that a share no longer waits, and drops its id', async () => {
 		waits();
 		render(Page);

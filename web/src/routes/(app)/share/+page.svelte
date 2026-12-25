@@ -26,6 +26,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { session } from '#lib/session.svelte.ts';
 	import { forgetShared, forgetSharedFile, readShares, type Share } from '#lib/shared-files.ts';
+	import { stillHere } from '#lib/still-here.ts';
 	import { uploads } from '#lib/upload.svelte.ts';
 
 	// Files another app shared with the installed one (web/DESIGN.md, "App"). Nothing is uploaded
@@ -52,6 +53,7 @@
 	};
 	let held = $state(true);
 	let decided = false;
+	const here = stillHere();
 
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const hold = () => {
@@ -81,6 +83,7 @@
 	const addressOf = (share: Share) => shareAddress(BASE, share.id, 0);
 
 	async function show() {
+		const still = here();
 		const params = page.url.searchParams;
 		const unkept = isUnkept(params);
 		asked = params.get('id');
@@ -91,6 +94,7 @@
 		} catch (error) {
 			reportError(error);
 		}
+		if (!still()) return;
 		// What this window is uploading already is not asked about again.
 		waiting = waiting.filter((share) => !uploads.busy(addressOf(share)));
 		const first = (share: Share) => (share.id === asked ? 0 : 1);
@@ -130,12 +134,14 @@
 	 * inbox is next. */
 	async function discard(share: Share) {
 		if (decided) return;
+		const still = here();
 		try {
 			await forgetShared(share.id);
 		} catch (error) {
 			reportError(error);
 			return;
 		}
+		if (!still()) return;
 		shares = (shares ?? []).filter((other) => other !== share);
 		// The next card moves up under the pointer: a second click must not decide on it.
 		release();
