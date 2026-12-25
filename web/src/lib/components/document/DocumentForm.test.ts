@@ -30,6 +30,7 @@ import {
 	sourceOf
 } from '#lib/testing/documents.ts';
 import { typePartially } from '#lib/testing/date.ts';
+import { isOff } from '#lib/testing/greyed.ts';
 import { leave } from '#lib/testing/leaving.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { streamEvents } from '#lib/testing/events.ts';
@@ -883,13 +884,15 @@ describe('DocumentForm', () => {
 		const document = { ...documentOf('completed', 'green'), document_date: null };
 		render(DocumentForm, props({ document, review: null }));
 		const date = () => globalThis.document.getElementById('doc-date') as HTMLInputElement;
-		const discard = screen.getByRole('button', { name: m.edit_discard() }) as HTMLButtonElement;
-		expect(discard.disabled).toBe(true);
+		const discard = screen.getByRole('button', { name: m.edit_discard() });
+		expect(isOff(discard)).toBe(true);
 		await typePartially(date());
-		expect(discard.disabled).toBe(false);
+		expect(isOff(discard)).toBe(false);
 		await userEvent.click(discard);
 		expect(date().getAttribute('aria-invalid')).toBeNull();
-		expect(discard.disabled).toBe(true);
+		expect(isOff(discard)).toBe(true);
+		// It keeps the focus: the keyboard goes on from here.
+		expect(globalThis.document.activeElement).toBe(discard);
 	});
 
 	describe('Enter in a field', () => {

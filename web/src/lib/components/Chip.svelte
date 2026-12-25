@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Ban from '@lucide/svelte/icons/ban';
 	import ChipRemove from '#lib/components/ChipRemove.svelte';
+	import { disabledWhen } from '#lib/disabled-when.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Snippet } from 'svelte';
 	import { steadyText } from '#lib/steady-text.ts';
@@ -23,6 +24,7 @@
 		pressed,
 		href,
 		current = false,
+		disabled = false,
 		onclick,
 		onremove,
 		removeLabel = '',
@@ -39,6 +41,8 @@
 		/** A link chip; `current` marks the one shown. */
 		href?: string;
 		current?: boolean;
+		/** A chip that does nothing now; it keeps the focus it has. */
+		disabled?: boolean;
 		onclick?: (event: MouseEvent) => void;
 		onremove?: () => void;
 		removeLabel?: string;
@@ -63,13 +67,14 @@
 				: toggle
 					? on
 						? 'border border-primary/45 bg-panel text-brand'
-						: 'border bg-card hover:bg-secondary disabled:cursor-default disabled:opacity-50 disabled:hover:bg-card'
+						: 'border bg-card hover:bg-secondary disabled:hover:bg-card aria-disabled:hover:bg-card'
 					: {
 							neutral: 'bg-secondary text-foreground',
 							outline: 'border bg-card',
 							selected: 'border border-primary/45 bg-panel text-brand',
-							add: 'border border-dashed border-muted-foreground/50 text-brand hover:bg-secondary'
+							add: 'border border-dashed border-muted-foreground/50 text-brand hover:bg-secondary disabled:hover:bg-transparent'
 						}[variant],
+			'disabled:cursor-default disabled:opacity-50 aria-disabled:cursor-default aria-disabled:opacity-50',
 			// A finger's tap on a phone: 44 pixels high around the pill.
 			(toggle || variant === 'add' || onclick) &&
 				'relative max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-inset-y-1.5',
@@ -104,6 +109,7 @@
 		{onclick}
 		class={look}
 		{...rest}
+		{@attach disabledWhen(disabled)}
 	>
 		{@render marked()}
 		{#if toggle}

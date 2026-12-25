@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeApi, json, notFound, recording, type Sent } from '#lib/testing/api.ts';
 import { lensOf, listedOf } from '#lib/testing/documents.ts';
+import { isOff } from '#lib/testing/greyed.ts';
 import type { Lens } from '#lib/lenses.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { LAYOUT_LABELS, LAYOUTS, SORTABLE_TYPES } from '#lib/listing.ts';
@@ -196,7 +197,6 @@ describe('the lens editor', () => {
 		const dialog = screen.getByRole('dialog');
 		await user.type(within(dialog).getByLabelText(m.lens_name()), 'Zu bezahlen');
 		expect(within(dialog).getByText(m.lens_conditions_unreadable())).toBeTruthy();
-		const save = within(dialog).getByRole('button', { name: m.create() }) as HTMLButtonElement;
-		expect(save.disabled || save.getAttribute('aria-disabled') === 'true').toBe(true);
+		expect(isOff(within(dialog).getByRole('button', { name: m.create() }))).toBe(true);
 	});
 });

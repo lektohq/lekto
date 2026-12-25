@@ -26,6 +26,7 @@
 	import SearchSelect from '#lib/components/SearchSelect.svelte';
 	import TagPicker from '#lib/components/TagPicker.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import { disabledWhen } from '#lib/disabled-when.ts';
 	import { reportError } from '#lib/errors.ts';
 	import {
 		codeSpans,
@@ -342,7 +343,7 @@
 			<button
 				{...markOf(id)}
 				class="flex min-w-0 flex-1 flex-col items-start gap-0.5 px-2.5 py-2 text-left"
-				disabled={spans.length === 0}
+				{@attach disabledWhen(spans.length === 0)}
 			>
 				<span class="text-xs font-medium text-muted-foreground">
 					{kindLabel(fact.kind)}

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SHARED_MAX_BYTES, SHARED_MAX_FILES } from '#lib/app-cache.ts';
 import { formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { isOff } from '#lib/testing/greyed.ts';
 import { goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import { uploads } from '#lib/upload.svelte.ts';
 import Page from './+page.svelte';
@@ -97,13 +98,13 @@ describe('the page of a share', () => {
 	it('does not count "Hochladen" before the page was in front for a second', async () => {
 		render(Page);
 		await pass(999);
-		expect(uploadButton().getAttribute('aria-disabled')).toBe('true');
+		expect(isOff(uploadButton())).toBe(true);
 		await fireEvent.click(uploadButton());
 		await pass();
 		expect(add).not.toHaveBeenCalled();
 
 		await pass(1);
-		expect(uploadButton().getAttribute('aria-disabled')).toBe('false');
+		expect(isOff(uploadButton())).toBe(false);
 	});
 
 	it('holds "Hochladen" again whenever the page comes to the front', async () => {

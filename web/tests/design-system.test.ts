@@ -146,7 +146,8 @@ const OWN_KEYS = new Map([
 	['/src/lib/components/Beam.svelte', '← and → through its documents, as its arrows do'],
 	['/src/lib/components/PageViewer.svelte', '`=`, the `+` without Shift of an English keyboard'],
 	['/src/lib/global-keys.ts', 'Esc that lets go of G, and the modifiers G waits through'],
-	['/src/lib/tips.svelte.ts', 'Tab, which moves the focus']
+	['/src/lib/tips.svelte.ts', 'Tab, which moves the focus'],
+	['/src/lib/disabled-when.ts', 'the keys that press or open the control it holds']
 ]);
 
 /** A key of one's own: compared by hand (`event.key === 'n'`, also from a list or a `switch`),
@@ -1121,6 +1122,34 @@ describe('the design system (web/DESIGN.md)', () => {
 		expect(bare("await loadPart(() => import('./library.ts'))")).toBeNull();
 		expect(bare("beam?: import('#lib/beam.svelte.ts').BeamState;")).toBeNull();
 		expect(offenders((source) => bare(source), { except: ['/src/lib/icons/load.ts'] })).toEqual([]);
+	});
+
+	it('holds a button that is disabled while it has the focus', () => {
+		// "Focus": `disabled` on the element itself takes the focus from it; `disabledWhen` holds it.
+		const drops = (source: string) => {
+			const kept = ({ value }: Node) =>
+				((value as Node).expression as Node | undefined)?.name === 'undefined';
+			const lost = elementsOf(source, 'button', 'select').some((node) =>
+				attributesOf(node).some((own) => own.name === 'disabled' && !kept(own))
+			);
+			return lost ? '`disabled` on a button or select without `disabledWhen`' : null;
+		};
+		for (const sample of [
+			'<button disabled={busy}></button>',
+			'<button {disabled}></button>',
+			'<select disabled></select>'
+		]) {
+			expect(drops(sample), sample).not.toBeNull();
+		}
+		for (const sample of [
+			'<button {@attach disabledWhen(busy)}></button>',
+			'<button {...props} disabled={undefined} {@attach disabledWhen(disabled)}></button>',
+			'<Button disabled={busy} />',
+			'<fieldset disabled={busy}></fieldset>'
+		]) {
+			expect(drops(sample), sample).toBeNull();
+		}
+		expect(offenders(drops, { files: components })).toEqual([]);
 	});
 
 	it('takes the keys of every shortcut from the registry', () => {

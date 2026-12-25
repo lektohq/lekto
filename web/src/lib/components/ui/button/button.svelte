@@ -1,6 +1,7 @@
 <script lang="ts" module>
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-ui.md`.
 	import type { VariantProps } from 'tailwind-variants';
+	import { disabledWhen } from '#lib/disabled-when.ts';
 	import { tv } from '#lib/tailwind.ts';
 	import { cn, type WithElementRef } from '#lib/utils.ts';
 	import type { HTMLAnchorAttributes, HTMLButtonAttributes } from 'svelte/elements';
@@ -78,16 +79,13 @@
 		...restProps
 	}: ButtonProps = $props();
 
-	// While its action runs a button is held with `aria-disabled`, not `disabled`, and keeps the
-	// focus; the click is swallowed here, the submit of a form with it.
-	function click(event: MouseEvent & { currentTarget: EventTarget & HTMLButtonElement }) {
-		if (busy) {
-			event.preventDefault();
-			event.stopPropagation();
-			return;
-		}
-		(onclick as ((event: MouseEvent) => void) | null | undefined)?.(event);
-	}
+	// While its action runs, and while it is disabled with the focus on it, a button is held with
+	// `aria-disabled`, not `disabled`, and keeps the focus (`disabledWhen`); the click is swallowed,
+	// the submit of a form with it. A link without its `href` is held by its `tabindex`.
+	const swallow = (event: MouseEvent) => {
+		event.preventDefault();
+		event.stopPropagation();
+	};
 </script>
 
 {#if href}
@@ -99,8 +97,8 @@
 		href={disabled || busy ? undefined : href}
 		aria-disabled={disabled || busy}
 		role={disabled || busy ? 'link' : undefined}
-		tabindex={disabled ? -1 : undefined}
-		onclick={onclick as HTMLAnchorAttributes['onclick']}
+		tabindex={disabled ? -1 : busy ? 0 : undefined}
+		onclick={disabled || busy ? swallow : (onclick as HTMLAnchorAttributes['onclick'])}
 		{...restProps}
 	>
 		{@render children?.()}
@@ -112,10 +110,9 @@
 		data-inline={size === 'inline' || undefined}
 		class={cn(buttonVariants({ variant, size }), className)}
 		{type}
-		{disabled}
-		aria-disabled={busy || undefined}
-		onclick={click}
+		{onclick}
 		{...restProps}
+		{@attach disabledWhen(disabled, busy)}
 	>
 		{@render children?.()}
 	</button>

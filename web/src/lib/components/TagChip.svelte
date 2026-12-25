@@ -49,6 +49,7 @@
 	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import * as Popover from '#lib/components/ui/popover/index.ts';
 	import type { Tag } from '#lib/masterdata.svelte.ts';
+	import { disabledWhen } from '#lib/disabled-when.ts';
 	import { pathLabel } from '#lib/tags.ts';
 	import type { Snippet } from 'svelte';
 	import ChipRemove from '#lib/components/ChipRemove.svelte';
@@ -140,7 +141,7 @@
 					{...mergeProps(props, { onclick })}
 					type="button"
 					aria-pressed={excluded ? 'mixed' : pressed}
-					{disabled}
+					{@attach disabledWhen(disabled)}
 					{style}
 					class={cn(
 						// The chosen chip's ring takes the place of the faint one.
@@ -156,7 +157,7 @@
 								? 'border-primary ring-3 inset-ring-1 ring-card inset-ring-primary ring-inset'
 								: 'ring-4 inset-ring-2 ring-card inset-ring-primary ring-inset'),
 						excluded && left,
-						'disabled:cursor-default disabled:opacity-50'
+						'disabled:cursor-default disabled:opacity-50 aria-disabled:cursor-default aria-disabled:opacity-50'
 					)}
 				>
 					{@render mark()}

@@ -30,6 +30,7 @@ import {
 	noAnswer
 } from '#lib/testing/api.ts';
 import { streamEvents } from '#lib/testing/events.ts';
+import { isOff } from '#lib/testing/greyed.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { choose } from '#lib/testing/select.ts';
 import { signIn } from '#lib/testing/session.ts';
@@ -576,12 +577,14 @@ describe.each(INTAKE)('the page of $name, which runs', (page) => {
 		render(Page);
 		await screen.findByRole('table');
 		const user = userEvent.setup();
-		const start = screen.getAllByRole<HTMLButtonElement>('button', { name: page.runLabel() })[0];
+		const start = screen.getAllByRole('button', { name: page.runLabel() })[0];
 		await user.click(start);
 		await waitFor(() => expect(calls(api)).toContain(run));
-		expect(start.disabled).toBe(true);
+		expect(isOff(start)).toBe(true);
+		await user.click(start);
+		expect(calls(api).filter((call) => call === run)).toHaveLength(1);
 		resolve(new Response(null, { status: 202 }));
-		await waitFor(() => expect(start.disabled).toBe(false));
+		await waitFor(() => expect(isOff(start)).toBe(false));
 	});
 
 	it('closes its dialog and shows what it saved at once, before the channel is read anew', async () => {

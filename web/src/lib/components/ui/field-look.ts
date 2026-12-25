@@ -3,7 +3,7 @@
 
 /** A control that is the field itself (`input`, `textarea`, `select`, a picker's trigger). */
 export const FIELD =
-	'w-full min-w-0 rounded-xl border border-input bg-card px-3.5 text-base transition-colors placeholder:text-muted-foreground focus-visible:border-ring disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive md:text-sm dark:bg-input/30';
+	'w-full min-w-0 rounded-xl border border-input bg-card px-3.5 text-base transition-colors placeholder:text-muted-foreground focus-visible:border-ring disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-invalid:border-destructive md:text-sm dark:bg-input/30';
 
 /** The height of a one-line field. */
 export const FIELD_HEIGHT = 'h-11';

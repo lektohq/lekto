@@ -39,6 +39,8 @@
 			hint?: string;
 			variant?: ButtonVariant;
 			size?: 'default' | 'sm';
+			/** Its action runs: held, with the focus it has (`Button`). */
+			busy?: boolean;
 			/** Off where the label already stands next to it. */
 			tooltip?: boolean;
 			side?: 'top' | 'bottom' | 'left' | 'right';

@@ -9,6 +9,7 @@
 		yearPeriod,
 		type Filters
 	} from '#lib/filters.ts';
+	import { disabledWhen } from '#lib/disabled-when.ts';
 	import { formatDate, formatNumber } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { phone } from '#lib/phone.svelte.ts';
@@ -517,8 +518,8 @@
 									aria-pressed={active}
 									aria-label={label}
 									data-small-target
-									disabled={month.count === 0 && !active}
-									class="flex h-full flex-col items-center justify-end gap-0.5 text-nano text-muted-foreground disabled:opacity-50"
+									{@attach disabledWhen(month.count === 0 && !active)}
+									class="flex h-full flex-col items-center justify-end gap-0.5 text-nano text-muted-foreground disabled:opacity-50 aria-disabled:opacity-50"
 								>
 									<span
 										aria-hidden="true"

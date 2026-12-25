@@ -1,0 +1,57 @@
+/**
+ * A control that is disabled while it has the focus (web/DESIGN.md, "Focus"): the browser would take
+ * the focus from it, and the keyboard would stand nowhere. It is held instead until the focus
+ * leaves it: it says that it is disabled (`aria-disabled`), does nothing and keeps the focus.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-ui.md`.
+ */
+import type { Attachment } from 'svelte/attachments';
+
+type Control = HTMLButtonElement | HTMLSelectElement;
+
+/** Whether the control opens a choice: the keys that open it or change it act on it too. */
+const picks = (control: Control) =>
+	control instanceof HTMLSelectElement ||
+	control.getAttribute('role') === 'combobox' ||
+	control.hasAttribute('aria-haspopup');
+
+/** Whether the event presses, opens or changes the control. */
+function acts(control: Control, event: Event): boolean {
+	if (event.type === 'click') return true;
+	// The system's own select opens by the press of a mouse button.
+	if (!(event instanceof KeyboardEvent)) return control instanceof HTMLSelectElement;
+	if (event.ctrlKey || event.metaKey || event.altKey) return false;
+	if (event.key === 'Enter' || event.key === ' ') return true;
+	return picks(control) && event.key !== 'Tab' && event.key !== 'Escape';
+}
+
+/** `{@attach disabledWhen(off)}` on a control, in the place of `disabled={off}`. While its action
+ * runs (`busy`) it is held with the focus and without. */
+export function disabledWhen(
+	off: boolean | null | undefined,
+	busy = false
+): Attachment<HTMLButtonElement | HTMLSelectElement> {
+	return (control) => {
+		const look = () => {
+			// A window that loses the focus leaves it with the control.
+			const focused = document.activeElement === control;
+			control.disabled = Boolean(off) && !focused;
+			if (busy || (off && focused)) control.setAttribute('aria-disabled', 'true');
+			else control.removeAttribute('aria-disabled');
+		};
+		look();
+		if (!off && !busy) return;
+		const swallow = (event: Event) => {
+			if (!acts(control, event)) return;
+			event.preventDefault();
+			event.stopImmediatePropagation();
+		};
+		const taken = ['click', 'mousedown', 'keydown'] as const;
+		for (const type of taken) control.addEventListener(type, swallow, { capture: true });
+		control.addEventListener('blur', look);
+		return () => {
+			for (const type of taken) control.removeEventListener(type, swallow, { capture: true });
+			control.removeEventListener('blur', look);
+		};
+	};
+}

@@ -165,7 +165,7 @@
 			</ul>
 			<div class="flex justify-end gap-2">
 				<Button variant="ghost" onclick={discard}>{m.share_discard()}</Button>
-				<Button aria-disabled={held} onclick={upload}>
+				<Button busy={held} onclick={upload}>
 					{m.upload_title()}
 				</Button>
 			</div>

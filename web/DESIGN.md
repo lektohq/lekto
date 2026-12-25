@@ -2142,6 +2142,18 @@ sheet, a menu, a popover): with reduced motion it only fades. `tests/design-syst
 refuses one without. A scroll that code starts (to a place on a page, to a step's details, to the top)
 glides only for who did not ask for less motion: its behavior comes from `lib/motion.ts`.
 
+### Focus
+
+The focus never falls to the page. A keyboard starts anew at the top from there, the keys of a list
+or a dialog reach nothing, and a screen reader stands nowhere.
+
+- **A control disabled while it has the focus is held.** It keeps the focus, says `aria-disabled`,
+  looks disabled and takes no click and no key, until the focus leaves it; only then it is
+  `disabled`. `Button` (with its `busy` for the time its action runs), `Switch`, `Select`,
+  `SearchSelect`, `Segmented`, `Chip` and the trigger of a menu do so from `disabled`. A `<button>` or
+  `<select>` of one's own says `{@attach disabledWhen(off)}` (`lib/disabled-when.ts`) in the place of
+  `disabled={off}`.
+
 ### Keyboard shortcuts
 
 Every shortcut stands once in `lib/shortcuts.ts`, by area (everywhere, lists, the document, the

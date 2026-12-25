@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ScanEye from '@lucide/svelte/icons/scan-eye';
+	import { disabledWhen } from '#lib/disabled-when.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.ts';
 
@@ -33,11 +34,11 @@
 <button
 	type="button"
 	class={cn(
-		'group inline-flex min-h-6 min-w-0 items-center gap-1.5 text-left font-medium text-brand disabled:opacity-50 max-sm:min-h-11',
+		'group inline-flex min-h-6 min-w-0 items-center gap-1.5 text-left font-medium text-brand disabled:opacity-50 aria-disabled:opacity-50 max-sm:min-h-11',
 		className
 	)}
 	aria-label={name}
-	{disabled}
+	{@attach disabledWhen(disabled)}
 	{tabindex}
 	onclick={onview}
 >

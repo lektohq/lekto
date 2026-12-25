@@ -13,6 +13,7 @@
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import { Select as SelectPrimitive } from 'bits-ui';
 	import { tick } from 'svelte';
+	import { disabledWhen } from '#lib/disabled-when.ts';
 	import { phone } from '#lib/phone.svelte.ts';
 	import { cn } from '#lib/utils.ts';
 	import { FIELD as FIELD_LOOK, FIELD_HEIGHT } from '#lib/components/ui/field-look.ts';
@@ -98,7 +99,7 @@
 		{id}
 		bind:this={system}
 		bind:value={() => value, picked}
-		{disabled}
+		{@attach disabledWhen(disabled)}
 		aria-label={ariaLabel}
 		aria-invalid={ariaInvalid}
 		aria-describedby={ariaDescribedby}
@@ -136,8 +137,13 @@
 			aria-describedby={ariaDescribedby}
 			class={cn(FIELD, 'flex items-center gap-2 text-left', className)}
 		>
-			<span class="min-w-0 flex-1 truncate">{shown}</span>
-			<ChevronDown class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+			{#snippet child({ props })}
+				<!-- For the library it is disabled; its element keeps the focus it has. -->
+				<button {...props} disabled={undefined} {@attach disabledWhen(disabled)}>
+					<span class="min-w-0 flex-1 truncate">{shown}</span>
+					<ChevronDown class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+				</button>
+			{/snippet}
 		</SelectPrimitive.Trigger>
 		<SelectPrimitive.Portal>
 			<SelectPrimitive.Content
