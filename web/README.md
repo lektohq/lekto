@@ -53,15 +53,16 @@ deletes it; `rules.spec.ts` does the same with a rule; `keyboard.spec.ts` drives
 Ctrl+Enter in a dialog, the switch); `focus.spec.ts` presses what lets go of the focus in a
 browser (a tab, a page of a list, what is disabled or goes by it, what closes); `leaving.spec.ts`
 goes back and reloads with typed text in a dialog; `layout.spec.ts` measures every area and
-every frame at four widths against the layout rules of `DESIGN.md` ("Enforcement"), with data
-of its own; a worker beside the API takes its document out of processing; `texts.spec.ts` reads
-what the libraries say on a German page (a date field with its calendar, a toast) and fails on
-their English defaults; `visual.spec.ts` compares the building blocks with their reference
-images ("Visual spec" below). `smoke.spec.ts` leaves a deleted user in the instance per run,
-`layout.spec.ts` at most one per instance (it creates none where one is deleted already). CI runs
-them all, in Chromium and in Firefox (there without the service worker, `playwright.config.ts`),
-for every pull request that touches `web/` or the backend's code (`backend/src/`; job `e2e`, one
-per browser); locally (`--project chromium` or `firefox` for one of them):
+every frame at four widths, the frames on a phone held sideways too, against the layout rules of
+`DESIGN.md` ("Enforcement"), with data of its own; a worker beside the API takes its document out
+of processing; `texts.spec.ts` reads what the libraries say on a German page (a date field with
+its calendar, a toast) and fails on their English defaults; `visual.spec.ts` compares the building
+blocks with their reference images ("Visual spec" below). `smoke.spec.ts` leaves a deleted user in
+the instance per run, `layout.spec.ts` at most one per instance (it creates none where one is
+deleted already). CI runs them all, in Chromium and in Firefox (there without the service worker,
+`playwright.config.ts`), for every pull request that touches `web/` or the backend's code
+(`backend/src/`; job `e2e`, one per browser); locally (`--project chromium` or `firefox` for one of
+them):
 
 ```sh
 pnpm build
