@@ -621,12 +621,15 @@ describe('the design system (web/DESIGN.md)', () => {
 		// menu, a popover) may fade in any case; it grows or slides in only where motion is wanted.
 		const enters = /^(?:zoom-(?:in|out)|slide-(?:in-from|out-to))-/;
 		const runs = /^animate-(?!(?:in|out|none)$)/;
-		const turns = /^transition-(?:transform$|\[[^\]]*(?:transform|translate|rotate|scale))/;
-		// A turn may instead be stopped for reduced motion, behind the same variants.
+		// `transition` and `transition-all` take the place and the size with them.
+		const turns =
+			/^transition(?:$|-all$|-transform$|-\[[^\]]*(?:transform|translate|rotate|scale))/;
+		// A turn may instead be stopped for reduced motion, behind the same variants; its colors
+		// may go on.
 		const stopped = ({ variants }: Utility, beside: Utility[]) =>
 			beside.some(
 				(other) =>
-					other.core === 'transition-none' &&
+					/^transition-(?:none|colors)$/.test(other.core) &&
 					other.variants.join() === [...variants, 'motion-reduce'].join()
 			);
 		const moves = classRule(
@@ -645,6 +648,8 @@ describe('the design system (web/DESIGN.md)', () => {
 				'transition-transform',
 				'sm:transition-transform motion-reduce:transition-none',
 				'transition-[transform,width]',
+				'transition duration-200',
+				'transition-all',
 				'data-[state=open]:zoom-in-95',
 				'data-[side=left]:data-[state=open]:slide-in-from-left-10'
 			],
@@ -653,7 +658,9 @@ describe('the design system (web/DESIGN.md)', () => {
 				'animate-in fade-in-0 motion-reduce:animate-none',
 				'motion-safe:transition-transform',
 				'transition-transform motion-reduce:transition-none',
+				'transition-all motion-reduce:transition-colors',
 				'transition-colors',
+				'transition-[color,box-shadow]',
 				'motion-safe:data-[state=open]:zoom-in-95'
 			]
 		);
