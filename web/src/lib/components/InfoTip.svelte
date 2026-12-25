@@ -126,6 +126,7 @@
 	<Popover.Portal>
 		<Popover.Content
 			{id}
+			aria-label={label}
 			data-info-tip
 			customAnchor={button}
 			side="bottom"

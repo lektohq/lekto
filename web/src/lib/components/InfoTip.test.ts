@@ -22,7 +22,7 @@ describe('InfoTip', () => {
 		expect(button.getAttribute('aria-expanded')).toBe('false');
 	});
 
-	it('opens by a key, and gives the focus back as it closes', async () => {
+	it('opens by a key, named as its button, and gives the focus back as it closes', async () => {
 		const user = userEvent.setup();
 		render(InfoTip, { label: 'Token', children: text });
 		const button = screen.getByRole('button', { name: 'Token' });
@@ -31,6 +31,7 @@ describe('InfoTip', () => {
 			await user.keyboard(key);
 			// Placed by no layout here, it is hidden from roles.
 			const box = await screen.findByRole('dialog', { hidden: true });
+			expect(box.getAttribute('aria-label')).toBe('Token');
 			await vi.waitFor(() => expect(box.contains(document.activeElement)).toBe(true));
 			await user.keyboard('{Escape}');
 			await left('dialog');

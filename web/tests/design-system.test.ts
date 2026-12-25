@@ -1126,6 +1126,20 @@ describe('the design system (web/DESIGN.md)', () => {
 		expect(offenders((source) => bare(source), { except: ['/src/lib/icons/load.ts'] })).toEqual([]);
 	});
 
+	it('names every popover, as every dialog', () => {
+		// "Dialogs": bits-ui makes a popover a `dialog`; one without a name is announced as nothing.
+		const nameless = (source: string) =>
+			elementsOf(source, 'Popover.Content', 'DatePicker.Content').some(
+				(node) => !carries(node, 'aria-label') && !carries(node, 'aria-labelledby')
+			)
+				? 'a popover without `aria-label` or `aria-labelledby`'
+				: null;
+		expect(nameless('<Popover.Content class="p-0">x</Popover.Content>')).not.toBeNull();
+		expect(nameless('<Popover.Content aria-label={title}>x</Popover.Content>')).toBeNull();
+		expect(nameless('<DatePicker.Content aria-labelledby="id">x</DatePicker.Content>')).toBeNull();
+		expect(offenders(nameless, { files: components })).toEqual([]);
+	});
+
 	it('holds a button that is disabled while it has the focus', () => {
 		// "Focus": `disabled` on the element itself takes the focus from it; `disabledWhen` holds it.
 		const drops = (source: string) => {

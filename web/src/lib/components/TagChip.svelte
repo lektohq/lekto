@@ -230,7 +230,11 @@
 						>
 							{tag.name}
 						</Popover.Trigger>
-						<Popover.Content class="w-auto max-w-72 px-3 py-2 text-sm" side="top">
+						<Popover.Content
+							aria-label={tag.name}
+							class="w-auto max-w-72 px-3 py-2 text-sm"
+							side="top"
+						>
 							{path}
 						</Popover.Content>
 					</Popover.Root>

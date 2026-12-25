@@ -877,6 +877,8 @@ list pages the same way (see [Lists](#lists)).
 - **Scrolling:** a dialog's body scrolls in an area as wide as the dialog, with its own padding,
   so the scrollbar stands at the dialog's edge, never over a field; title, parts and footer stay
   (`FormDialog`, `EditorShell`). A dialog with parts keeps one height (`TALL`).
+- **Name:** a dialog has its title; a popover, which a screen reader announces as a dialog too, says
+  `aria-label` (what one picks there) or `aria-labelledby` (`design-system.test.ts`).
 - **Widths** come from the `size` prop (`sm` 384 px, `md` 512 px, `lg` 672 px, `xl` 768 px), a
   `FormDialog`'s too (`md` unless a form needs fields side by side, `lg`). A
   `class="max-w-*"` on dialog content is not used.
