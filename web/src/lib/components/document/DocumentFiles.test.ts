@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { events } from '#lib/events.svelte.ts';
-import { fakeApi, problem, sentTo } from '#lib/testing/api.ts';
+import { fakeApi, inTurn, problem, sentTo } from '#lib/testing/api.ts';
 import {
 	documentOf,
 	filesOf,
@@ -204,11 +204,17 @@ describe('DocumentFiles', () => {
 	});
 
 	it('keeps the files, the problem above, when they cannot be read anew', async () => {
+		fetchMock = fakeApi({
+			'GET /api/v1/documents/doc-1/files': inTurn(
+				() => FILES,
+				() => problem(503)
+			)
+		});
+		vi.stubGlobal('fetch', fetchMock);
 		const send = streamEvents();
 		onTestFinished(() => events.stop());
 		render(DocumentFiles, { documentId: 'doc-1' });
 		const life = await screen.findByText(m.files_step_added());
-		fetchMock.mockImplementation(async () => problem(503));
 		send('document.node_completed', {
 			document_id: 'doc-1',
 			node: 'archive',
