@@ -1,5 +1,5 @@
 // The tab "Jobs": counts, the jobs as a table with pages, the failed ones tried again by an admin.
-import { render, screen, within } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Job } from '#lib/jobs.ts';
@@ -57,22 +57,23 @@ const failedLogo = job({
 /** No durations measured yet. */
 const noDurations = () => ({ kinds: [], since: '2026-10-17T12:00:00Z' });
 
+/** How long the 900 steps of a pipeline took. */
+const NODE_DURATIONS = {
+	kind: 'pipeline.node',
+	count: 900,
+	wait_median_ms: 360000,
+	wait_p90_ms: 900000,
+	run_median_ms: 9000,
+	run_p90_ms: 41000
+};
+
+/** The day the jobs are kept since, as the tab writes it. */
+const KEPT_SINCE = 'Oct 17, 2026';
+
 function routes() {
 	return fakeApi({
 		'GET /api/v1/jobs/summary': () => summary,
-		'GET /api/v1/jobs/durations': () => ({
-			kinds: [
-				{
-					kind: 'pipeline.node',
-					count: 900,
-					wait_median_ms: 360000,
-					wait_p90_ms: 900000,
-					run_median_ms: 9000,
-					run_p90_ms: 41000
-				}
-			],
-			since: '2026-10-17T12:00:00Z'
-		}),
+		'GET /api/v1/jobs/durations': () => ({ ...noDurations(), kinds: [NODE_DURATIONS] }),
 		'GET /api/v1/jobs': (_request, url) =>
 			url.searchParams.getAll('state').includes('failed')
 				? { items: [failedStep, failedLogo], total: 2, next_offset: null }
@@ -158,6 +159,67 @@ describe('the jobs tab', () => {
 		);
 	});
 
+	it('says that none is of the chosen kind, while others are there', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/jobs/summary': () =>
+					jobsSummaryOf({
+						'contacts.logo': {},
+						'pipeline.node': { due: 3, failed: 3, done: 900 }
+					}),
+				'GET /api/v1/jobs/durations': () => ({ ...noDurations(), kinds: [NODE_DURATIONS] }),
+				'GET /api/v1/jobs': () => ({ items: [], total: 0, next_offset: null })
+			})
+		);
+		const user = userEvent.setup();
+		render(JobsTab);
+		expect(await screen.findByText(m.jobs_none_open())).toBeTruthy();
+		await choose(user, screen.getByRole('combobox', { name: m.jobs_kind() }), 'contacts.logo');
+		expect(await screen.findByText(m.jobs_none_open_kind())).toBeTruthy();
+		expect(screen.queryByText(m.jobs_none_open())).toBeNull();
+		await user.click(screen.getByRole('button', { name: new RegExp(m.jobs_view_failed()) }));
+		expect(await screen.findByText(m.jobs_none_failed_kind({ date: KEPT_SINCE }))).toBeTruthy();
+		await user.click(screen.getByRole('button', { name: new RegExp(m.jobs_view_done()) }));
+		// The list, and below it how long each kind takes.
+		await waitFor(() =>
+			expect(screen.getAllByText(m.jobs_none_done_kind({ date: KEPT_SINCE }))).toHaveLength(2)
+		);
+		await choose(user, screen.getByRole('combobox', { name: m.jobs_kind() }), '');
+		expect(await screen.findByText(m.jobs_none_done({ date: KEPT_SINCE }))).toBeTruthy();
+		expect(screen.queryByText(m.jobs_none_done_kind({ date: KEPT_SINCE }))).toBeNull();
+	});
+
+	it('says that the durations could not be read, not that no job was done', async () => {
+		let down = true;
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/jobs/summary': () => summary,
+				'GET /api/v1/jobs/durations': () =>
+					down ? problem(500, { detail: 'boom' }) : { ...noDurations(), kinds: [NODE_DURATIONS] },
+				'GET /api/v1/jobs': () => ({
+					items: [job({ state: 'done', finished_at: '2026-10-24T11:59:50Z' })],
+					total: 1,
+					next_offset: null
+				})
+			})
+		);
+		render(JobsTab);
+		await userEvent.click(
+			await screen.findByRole('button', { name: new RegExp(m.jobs_view_done()) })
+		);
+		const alert = await screen.findByRole('alert');
+		expect(alert.textContent).toContain('boom');
+		expect(screen.queryByText(m.jobs_none_done({ date: KEPT_SINCE }))).toBeNull();
+		down = false;
+		await userEvent.click(within(alert).getByRole('button', { name: m.retry() }));
+		// The jobs, and below them how long each kind takes.
+		await waitFor(() => expect(screen.getAllByRole('table')).toHaveLength(2));
+		expect(within(screen.getAllByRole('table')[1]).getByText('900')).toBeTruthy();
+		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
 	it('says so when another page could not be read: the rows are the old ones', async () => {
 		let down = false;
 		const api = fakeApi({
@@ -202,19 +264,7 @@ describe('the jobs tab', () => {
 	it('shows the done jobs with their times and how long each kind takes', async () => {
 		const api = fakeApi({
 			'GET /api/v1/jobs/summary': () => summary,
-			'GET /api/v1/jobs/durations': () => ({
-				kinds: [
-					{
-						kind: 'pipeline.node',
-						count: 900,
-						wait_median_ms: 360000,
-						wait_p90_ms: 900000,
-						run_median_ms: 9000,
-						run_p90_ms: 41000
-					}
-				],
-				since: '2026-10-17T12:00:00Z'
-			}),
+			'GET /api/v1/jobs/durations': () => ({ ...noDurations(), kinds: [NODE_DURATIONS] }),
 			'GET /api/v1/jobs': () => ({
 				items: [
 					job({

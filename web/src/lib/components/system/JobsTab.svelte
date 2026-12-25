@@ -34,7 +34,7 @@
 		type JobsSummary,
 		secondsBetween
 	} from '#lib/jobs.ts';
-	import { latest } from '#lib/latest.ts';
+	import { loader } from '#lib/loader.svelte.ts';
 	import { NODE_LABELS } from '#lib/node-labels.ts';
 	import { rememberedPageSize } from '#lib/page-size.ts';
 	import { Pager } from '#lib/paging.svelte.ts';
@@ -71,7 +71,6 @@
 	let kind = $state<JobKind | ''>('');
 	let summary = $state<JobsSummary | null>(null);
 	let durations = $state<Durations | null>(null);
-	let problem = $state<string | null>(null);
 	let busy = $state<string | null>(null);
 	let maintaining = $state(false);
 
@@ -86,35 +85,23 @@
 		return { items: found.items, total: found.total };
 	}, rememberedPageSize('jobs'));
 
-	const begin = latest();
-	async function loadSummary() {
-		const current = begin();
-		try {
-			const found = await unwrap(api.GET('/api/v1/jobs/summary'));
-			if (!current()) return;
-			summary = found;
-			problem = null;
-		} catch (failure) {
-			if (current()) problem = describeError(failure);
-		}
-	}
-
-	async function loadDurations() {
-		try {
-			durations = await unwrap(api.GET('/api/v1/jobs/durations'));
-		} catch {
-			// The counts still show; the next minute tries again.
-		}
-	}
+	const counts = loader(
+		() => unwrap(api.GET('/api/v1/jobs/summary')),
+		(found) => (summary = found)
+	);
+	const times = loader(
+		() => unwrap(api.GET('/api/v1/jobs/durations')),
+		(found) => (durations = found)
+	);
 
 	async function refresh() {
 		void jobs.refresh();
-		await loadSummary();
+		await counts.load();
 	}
 
 	onMount(() => {
 		const fast = pollWhileVisible(refresh, POLL);
-		const slow = pollWhileVisible(loadDurations, SLOW_POLL);
+		const slow = pollWhileVisible(times.load, SLOW_POLL);
 		return () => {
 			fast();
 			slow();
@@ -194,13 +181,13 @@
 				? m.jobs_col_failed_at()
 				: m.jobs_col_finished()
 	);
-	const none = $derived(
-		view === 'open'
-			? m.jobs_none_open()
-			: view === 'failed'
-				? m.jobs_none_failed({ date: keptSince })
-				: m.jobs_none_done({ date: keptSince })
-	);
+	// That nothing is there: of any kind, or of the one chosen.
+	const none = $derived.by(() => {
+		const since = { date: keptSince };
+		if (view === 'open') return kind ? m.jobs_none_open_kind() : m.jobs_none_open();
+		if (view === 'failed') return kind ? m.jobs_none_failed_kind(since) : m.jobs_none_failed(since);
+		return kind ? m.jobs_none_done_kind(since) : m.jobs_none_done(since);
+	});
 
 	const TONES: Record<JobState, Tone> = {
 		running: 'primary',
@@ -214,7 +201,7 @@
 
 <div class="flex flex-col gap-6">
 	<!-- A failed reload: said above what was read before, which stays (web/DESIGN.md, "States"). -->
-	<PanelState {problem} loading={!summary} onretry={loadSummary} />
+	<PanelState problem={counts.problem} loading={!summary} onretry={counts.load} />
 	{#if summary && all}
 		<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
 			<p class="flex items-center gap-2.5">
@@ -289,7 +276,7 @@
 				</div>
 			{/if}
 			{#if jobs.empty}
-				<p class="mt-3 text-muted-foreground">{none}</p>
+				<EmptyNote size="line">{none}</EmptyNote>
 			{:else if jobs.items.length}
 				<div class="mt-3">
 					<Table.Root label={m.system_tab_jobs()} class="min-w-[760px] text-meta">
@@ -408,10 +395,15 @@
 						{m.jobs_kept_since({ date: keptSince })}
 					</span>
 				</div>
-				{#if done.length === 0}
-					<EmptyNote size="line">{m.jobs_none_done({ date: keptSince })}</EmptyNote>
-				{:else}
-					<div class="mt-3">
+				<div class="mt-3 flex flex-col gap-4">
+					<PanelState
+						problem={times.problem}
+						loading={!durations}
+						empty={done.length === 0 ? none : null}
+						size="line"
+						onretry={times.load}
+					/>
+					{#if done.length > 0}
 						<Table.Root label={m.jobs_durations_title()} class="min-w-[560px] text-meta">
 							<Table.Header>
 								<Table.Row class="text-xs text-muted-foreground">
@@ -440,8 +432,8 @@
 								{/each}
 							</Table.Body>
 						</Table.Root>
-					</div>
-				{/if}
+					{/if}
+				</div>
 			</Card.Root>
 		{/if}
 
