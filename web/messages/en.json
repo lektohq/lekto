@@ -3021,6 +3021,8 @@
 	"series_previous": "Previous in the series",
 	"series_next": "Next in the series",
 	"series_expected": "Series · next expected on {date}",
+	"series_overdue": "Series · overdue, was due {date}",
+	"series_ended": "Series · ended",
 	"relations_evidence_target_since": "Lekto: relation target, in force since {date}",
 	"relations_evidence_letter": "Lekto: answers the letter of {date}",
 	"origin_title": "Origin",

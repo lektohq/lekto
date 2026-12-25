@@ -3021,6 +3021,8 @@
 	"series_previous": "Voriges Dokument der Serie",
 	"series_next": "Nächstes Dokument der Serie",
 	"series_expected": "Serie · nächstes erwartet am {date}",
+	"series_overdue": "Serie · überfällig, fällig war {date}",
+	"series_ended": "Serie · beendet",
 	"relations_evidence_target_since": "Lekto: Bezugsziel, gilt seit {date}",
 	"relations_evidence_letter": "Lekto: antwortet auf das Schreiben vom {date}",
 	"origin_title": "Herkunft",

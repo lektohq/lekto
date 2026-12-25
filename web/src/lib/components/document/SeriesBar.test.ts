@@ -72,6 +72,24 @@ describe('SeriesBar', () => {
 		expect(container.textContent?.trim()).toBe('');
 	});
 
+	it.each([
+		['overdue', () => m.series_overdue({ date: formatDate('2019-10-15') })],
+		['ended', () => m.series_ended()]
+	] as const)('expects no next of a series that is %s', async (state, said) => {
+		serve(() => ({
+			number: null,
+			cadence: 'monthly',
+			documents: 9,
+			previous: neighbour('d1', '2019-08-15'),
+			next: null,
+			next_date: '2019-10-15',
+			next_period: null,
+			state
+		}));
+		render(SeriesBar, { props: { documentId: 'd2', documentTitle: 'x' } });
+		expect(await screen.findByText(said())).toBeTruthy();
+	});
+
 	it('keeps the newest read when the answer of an older one comes late', async () => {
 		const place = (next_date: string) => ({
 			number: null,
