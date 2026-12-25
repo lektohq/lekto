@@ -43,13 +43,41 @@ export function listLocale(): string {
 	return formatLocale();
 }
 
+/** What tells the browser's time zone from another one: its offsets in winter and in summer. To
+ * ask for its name costs a formatter. */
+const zone = () => [0, 6].map((month) => new Date(2026, month).getTimezoneOffset());
+
+/** The formatter `make` makes, once for each language and options: to make one costs far more than
+ * to use it, and a list writes hundreds of dates. One keeps the time zone it was made in, so
+ * another zone (the device moved on) takes another. */
+function kept<O, F>(make: (locale: string, options?: O) => F): (options?: O) => F {
+	const made = new Map<string, F>();
+	return (options) => {
+		const locale = formatLocale();
+		const key = JSON.stringify([locale, zone(), options]);
+		const formatter = made.get(key) ?? make(locale, options);
+		made.set(key, formatter);
+		return formatter;
+	};
+}
+
+const dates = kept<Intl.DateTimeFormatOptions, Intl.DateTimeFormat>(
+	(locale, options) => new Intl.DateTimeFormat(locale, options)
+);
+const numbers = kept<Intl.NumberFormatOptions, Intl.NumberFormat>(
+	(locale, options) => new Intl.NumberFormat(locale, options)
+);
+const lists = kept<Intl.ListFormatOptions, Intl.ListFormat>(
+	(locale, options) => new Intl.ListFormat(locale, options)
+);
+
 /** A list in the user's language: "A, B und C", or "A, B oder C" for a choice
  * (`disjunction`). The one way to write a list (web/DESIGN.md, "Formats"). */
 export function formatList(
 	items: readonly string[],
 	type: Intl.ListFormatType = 'conjunction'
 ): string {
-	return new Intl.ListFormat(listLocale(), { type }).format(items);
+	return lists({ type }).format(items);
 }
 
 /** The browser's time zone (`Europe/Berlin`), which the API needs to count by its days. */
@@ -86,7 +114,7 @@ export function formatDate(
 	const date =
 		typeof value !== 'string' ? value : isIsoDay(value) ? localDay(value) : new Date(value);
 	if (Number.isNaN(date.getTime())) return typeof value === 'string' ? value : '';
-	return new Intl.DateTimeFormat(formatLocale(), options).format(date);
+	return dates(options).format(date);
 }
 
 /** The time of day of a moment, to the second (`14:05:09`). */
@@ -96,7 +124,7 @@ export function formatTime(value: Date | string): string {
 
 /** A number in the user's format. */
 export function formatNumber(value: number, options?: Intl.NumberFormatOptions): string {
-	return new Intl.NumberFormat(formatLocale(), options).format(value);
+	return numbers(options).format(value);
 }
 
 /** The most digits after the separator every browser writes; without it `Intl` rounds to three,
@@ -105,14 +133,12 @@ const EVERY_DIGIT: Intl.NumberFormatOptions = { maximumFractionDigits: 20 };
 
 /** A decimal text of the API (`"12345678901234567.89"`) in the user's format, with every digit. */
 export function formatDecimal(text: string, options?: Intl.NumberFormatOptions): string {
-	return new Intl.NumberFormat(formatLocale(), { ...EVERY_DIGIT, ...options }).format(
-		text as `${number}`
-	);
+	return numbers({ ...EVERY_DIGIT, ...options }).format(text as `${number}`);
 }
 
 /** The decimal and group separators of the user's format ("," and "." in German). */
 function separators(): { decimal: string; group: string } {
-	const parts = new Intl.NumberFormat(formatLocale()).formatToParts(12345.6);
+	const parts = numbers().formatToParts(12345.6);
 	const of = (type: string, otherwise: string) =>
 		parts.find((part) => part.type === type)?.value ?? otherwise;
 	return { decimal: of('decimal', '.'), group: of('group', ',') };

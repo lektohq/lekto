@@ -7,6 +7,7 @@ import {
 	formatList,
 	formatMoment,
 	formatMoney,
+	formatNumber,
 	listLocale,
 	quoted,
 	regionalLocale
@@ -45,6 +46,28 @@ describe('formatDate', () => {
 
 	it('returns text that is no date as it is', () => {
 		expect(formatDate('yesterday')).toBe('yesterday');
+	});
+
+	it('follows the device into another time zone', () => {
+		const at = '2026-10-01T23:30:00Z';
+		vi.stubEnv('TZ', 'Europe/Berlin');
+		expect(formatMoment(at, 'short')).toBe('10/2/26, 1:30 AM');
+		vi.stubEnv('TZ', 'America/New_York');
+		expect(formatMoment(at, 'short')).toBe('10/1/26, 7:30 PM');
+		// The same offset in winter, another in summer.
+		vi.stubEnv('TZ', 'Africa/Algiers');
+		expect(formatMoment(at, 'short')).toBe('10/2/26, 12:30 AM');
+	});
+});
+
+describe('the formatters', () => {
+	it('are made once for the dates and numbers of a list', () => {
+		const made = [vi.spyOn(Intl, 'DateTimeFormat'), vi.spyOn(Intl, 'NumberFormat')];
+		for (let day = 10; day < 30; day++) {
+			formatDate(`2026-10-${day}`, { weekday: 'long', year: '2-digit' });
+			formatNumber(day, { minimumFractionDigits: 7 });
+		}
+		expect(made.map((each) => each.mock.calls.length)).toEqual([1, 1]);
 	});
 });
 
