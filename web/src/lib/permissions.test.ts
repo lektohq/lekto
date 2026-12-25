@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	canApplyRule,
+	canChange,
 	canChangeRule,
 	canChooseMembers,
 	canEdit,
@@ -12,9 +13,11 @@ import {
 	canManageSpace,
 	canManageWebhook,
 	canReplaceFile,
+	canRestore,
 	editableSpaces,
 	handOverTargets
 } from './permissions.ts';
+import { documentOf, trashOf } from '#lib/testing/documents.ts';
 
 const me = { id: 'u1', role: 'user' as const };
 const other = { id: 'u2', role: 'user' as const };
@@ -33,6 +36,15 @@ describe('document rights', () => {
 	it('offers nothing without a user', () => {
 		expect(canEdit({ access: 'edit' }, null)).toBe(false);
 	});
+
+	it('changes a document in use and restores one from the trash, never the other way round', () => {
+		const inUse = documentOf();
+		const trashed = documentOf({ trash: trashOf() });
+		expect([canChange(inUse, me), canRestore(inUse, me)]).toEqual([true, false]);
+		expect([canChange(trashed, me), canRestore(trashed, me)]).toEqual([false, true]);
+		const read = documentOf({ access: 'read', trash: trashOf() });
+		expect(canRestore(read, me)).toBe(false);
+	});
 });
 
 describe('the file of a document', () => {
@@ -49,8 +61,7 @@ describe('the file of a document', () => {
 		expect(canReplaceFile({ ...file, media_type: 'message/rfc822' }, me)).toBe(false);
 		expect(canReplaceFile({ ...file, processing: { status: 'processing' } }, me)).toBe(false);
 		expect(canReplaceFile({ ...file, access: 'read' }, me)).toBe(false);
-		const trashed = { ...file, trash: { reason: 'deleted' } } as unknown as typeof file;
-		expect(canReplaceFile(trashed, me)).toBe(false);
+		expect(canReplaceFile({ ...file, trash: trashOf() }, me)).toBe(false);
 		expect(canReplaceFile(file, null)).toBe(false);
 	});
 

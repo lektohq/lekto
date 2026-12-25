@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { KINDS, TAG_KINDS, type TagKind, type Values } from './masterdata-api.ts';
 import { type Sent, fakeApi, recording } from '#lib/testing/api.ts';
+import { tagOf } from '#lib/testing/master-data.ts';
 
 const VALUES: Values = {
 	name: 'Reisen',
@@ -27,9 +28,7 @@ async function posted(kind: TagKind): Promise<unknown> {
 	const sent: Sent[] = [];
 	vi.stubGlobal(
 		'fetch',
-		fakeApi(
-			recording({ 'POST /api/v1/tags': () => ({ id: 't1', name: 'Reisen', scope: 'x' }) }, sent)
-		)
+		fakeApi(recording({ 'POST /api/v1/tags': () => tagOf({ id: 't1', name: 'Reisen' }) }, sent))
 	);
 	await KINDS[kind].create(VALUES, { fromProposal: 'p1' });
 	return sent.find((request) => request.method === 'POST')?.body;

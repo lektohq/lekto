@@ -6,6 +6,7 @@ import type { components } from '#lib/api/schema.ts';
 import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { Route, Routes } from '#lib/testing/api.ts';
+import { listedOf } from '#lib/testing/documents.ts';
 import { fieldOf } from '#lib/testing/master-data.ts';
 
 type Preview = components['schemas']['TemplatePreviewOut'];
@@ -35,7 +36,10 @@ export function previewRoutes(
 	return {
 		'POST /api/v1/templates/preview':
 			typeof answer === 'function' ? answer : () => previewOf(answer),
-		'GET /api/v1/documents': () => ({ items: newest ? [newest] : [], next_cursor: null })
+		'GET /api/v1/documents': () => ({
+			items: newest ? [listedOf(newest)] : [],
+			next_cursor: null
+		})
 	};
 }
 

@@ -8,6 +8,7 @@ import { isOff } from '#lib/testing/greyed.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { left } from '#lib/testing/layers.ts';
+import { reasonOf } from '#lib/testing/reasons.ts';
 import { signIn } from '#lib/testing/session.ts';
 import IntakeTab from './IntakeTab.svelte';
 import { folderOf, mailboxOf } from '#lib/testing/system.ts';
@@ -20,7 +21,7 @@ const MAILBOX = mailboxOf({
 		mails: 3,
 		documents: 4,
 		skipped_at: '2026-11-05T09:00:00Z',
-		skipped: { code: 'mail_too_large', params: { subject: 'Fotos', size: 180, max: 134 } }
+		skipped: reasonOf('mail_too_large', { subject: 'Fotos', size: 180, max: 134 })
 	}
 });
 
@@ -33,7 +34,7 @@ const FOLDER = folderOf({
 		files: 2,
 		documents: 2,
 		file_failed_at: '2026-12-09T09:00:00Z',
-		file_failed: { code: 'folder_file_unreadable', params: { file: 'scan.pdf' } }
+		file_failed: reasonOf('folder_file_unreadable', { file: 'scan.pdf' })
 	}
 });
 

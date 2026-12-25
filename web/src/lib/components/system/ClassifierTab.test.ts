@@ -56,6 +56,7 @@ const signals = {
 	channels: ['api', 'web'],
 	period: '12m',
 	since: '2025-11-01T00:00:00Z',
+	via: null,
 	signals: [
 		{ field: 'contact', signal: 'signal_llm', hits: 2, misses: 1, decided: 4 },
 		{ field: 'contact', signal: 'signal_facts', hits: 1, misses: 0, decided: 4 },
@@ -69,7 +70,7 @@ function serve(status: Route = () => trained, more: Routes = {}) {
 		'GET /api/v1/classifier': status,
 		'GET /api/v1/classifier/models': () => models,
 		'GET /api/v1/automation/signals': () => signals,
-		'POST /api/v1/classifier/train': () => new Response(null, { status: 202 }),
+		'POST /api/v1/classifier/train': () => undefined,
 		...more
 	});
 	vi.stubGlobal('fetch', fetchMock);
@@ -112,8 +113,8 @@ describe('the classifier tab', () => {
 		const queued = vi.spyOn(toast, 'success').mockImplementation(() => '');
 		serve(undefined, {
 			'POST /api/v1/classifier/train': inTurn(
-				() => problem(503, { detail: 'boom' }),
-				() => new Response(null, { status: 202 })
+				() => problem(500, { detail: 'boom' }),
+				() => undefined
 			)
 		});
 		render(Page);
@@ -256,8 +257,7 @@ describe('the classifier tab', () => {
 		const missing = () =>
 			problem(503, { detail: 'no classifier is configured', code: 'classifier_not_configured' });
 		serve(missing, {
-			'GET /api/v1/classifier/models': missing,
-			'GET /api/v1/automation/signals': missing
+			'GET /api/v1/classifier/models': missing
 		});
 		render(Page);
 		expect(await screen.findByText(m.classifier_not_configured())).toBeTruthy();

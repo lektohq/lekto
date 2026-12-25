@@ -5,7 +5,7 @@ import { formatDate, quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, held, inTurn, json, noContent, problem } from '#lib/testing/api.ts';
-import { documentOf, OWNER } from '#lib/testing/documents.ts';
+import { documentOf, OWNER, trashOf } from '#lib/testing/documents.ts';
 import { signIn } from '#lib/testing/session.ts';
 import TrashTwin from './TrashTwin.svelte';
 
@@ -13,14 +13,7 @@ const USERS = [{ id: OWNER, username: 'ben', role: 'user' }] as never[];
 const OLD = documentOf({
 	id: 'old',
 	title: 'Mietvertrag',
-	trash: {
-		trashed_at: '2026-12-02T10:00:00Z',
-		trashed_by: OWNER,
-		reason: 'deleted',
-		merged_into: null,
-		split_into: [],
-		purge_at: '2027-01-01T10:00:00Z'
-	}
+	trash: trashOf({ trashed_at: '2026-12-02T10:00:00Z', purge_at: '2027-01-01T10:00:00Z' })
 });
 let api: ReturnType<typeof fakeApi>;
 
@@ -107,7 +100,7 @@ describe('a file that lies in the trash and came in again', () => {
 		);
 		render(TrashTwin, props());
 		expect(screen.queryByText(m.trash_held_unseen())).toBeNull();
-		old.answer(problem(503, { detail: 'Busy.' }));
+		old.answer(problem(500, { detail: 'Busy.' }));
 		expect(await screen.findByRole('alert')).toBeTruthy();
 		expect(screen.queryByText(m.trash_held_unseen())).toBeNull();
 		await userEvent.click(screen.getByRole('button', { name: m.retry() }));

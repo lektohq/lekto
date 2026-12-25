@@ -5,9 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import {
 	calls,
 	fakeApi,
-	json,
 	type InputError,
-	noContent,
 	problem,
 	type Routes,
 	ruleDates,
@@ -27,7 +25,8 @@ import {
 	nodeReviewOf,
 	checkOf,
 	candidateOf,
-	sourceOf
+	sourceOf,
+	changedOf
 } from '#lib/testing/documents.ts';
 import { typePartially } from '#lib/testing/date.ts';
 import { isOff } from '#lib/testing/greyed.ts';
@@ -187,9 +186,9 @@ let proposalsOfDocument: Proposal[] = [];
  * own requests, unless `more` routes them. */
 function serve(more: Routes = {}) {
 	fetchMock = fakeApi({
-		'POST /api/v1/documents/doc-1/confirm': () => json(documentOf('completed', 'green'), 202),
+		'POST /api/v1/documents/doc-1/confirm': () => documentOf('completed', 'green'),
 		'POST /api/v1/documents/doc-1/dry-run': () => NOTHING,
-		'PATCH /api/v1/documents/doc-1': () => documentOf('completed', 'green'),
+		'PATCH /api/v1/documents/doc-1': () => changedOf(documentOf('completed', 'green')),
 		...more
 	});
 	const proposals = fakeApi({ 'GET /api/v1/proposals': () => proposalsOfDocument });
@@ -517,7 +516,7 @@ describe('DocumentForm', () => {
 				],
 				proposed_by: [OWNER]
 			});
-			serve({ 'POST /api/v1/proposals': () => json(made, 201) });
+			serve({ 'POST /api/v1/proposals': () => made });
 			render(DocumentForm, props({ review: unknown }));
 			const card = screen.getByRole('group', { name: m.field_contact() });
 			expect(within(card).queryByText(m.candidate_new())).toBeNull();
@@ -760,7 +759,7 @@ describe('DocumentForm', () => {
 		const due = resubmissionOf({ day: serverDay.today() });
 		serve({
 			...ruleDates(),
-			'POST /api/v1/documents/doc-1/resubmission/later': () => noContent()
+			'POST /api/v1/documents/doc-1/resubmission/later': () => ({ resubmission: due, rules: [] })
 		});
 		const reviews = [
 			ruleReviewOf({ text: due.note, rule: 'Wiedervorlage', by_resubmission: true })
@@ -1087,7 +1086,7 @@ describe('DocumentForm', () => {
 
 		it('suggests the hand-over with what speaks for it, and warns above "Confirm"', async () => {
 			serve({
-				'POST /api/v1/documents/doc-1/confirm': () => json({ id: 'doc-1', access: null }, 202)
+				'POST /api/v1/documents/doc-1/confirm': () => ({ id: 'doc-1', access: null })
 			});
 			const success = vi.spyOn(toast, 'success');
 			render(
@@ -1180,7 +1179,7 @@ describe('DocumentForm', () => {
 
 		it('hands over through "Another space" and says whom it went to', async () => {
 			serve({
-				'POST /api/v1/documents/doc-1/confirm': () => json({ id: 'doc-1', access: null }, 202)
+				'POST /api/v1/documents/doc-1/confirm': () => ({ id: 'doc-1', access: null })
 			});
 			const success = vi.spyOn(toast, 'success');
 			const onconfirmed = vi.fn();
@@ -1521,7 +1520,7 @@ describe('the topic', () => {
 	it('lets an admin create a topic named as searched in its dialog; saving enables it at the contact', async () => {
 		signIn('admin', { id: OWNER, username: 'admin' });
 		const DENTAL = '0199a6c4-0000-7000-8000-0000000000b9';
-		serve({ 'PATCH /api/v1/documents/doc-1': () => ({ ...bank, topic_id: DENTAL }) });
+		serve({ 'PATCH /api/v1/documents/doc-1': () => changedOf({ ...bank, topic_id: DENTAL }) });
 		const onenabled = vi.fn();
 		render(DocumentForm, props({ document: bank, lookup: topics, review: null, onenabled }));
 		await userEvent.click(topicOpener());
@@ -1907,7 +1906,7 @@ describe('leaving the form', () => {
 
 	it('asks again for what the person changes after they saved', async () => {
 		const green = documentOf('completed', 'green');
-		serve({ 'PATCH /api/v1/documents/doc-1': () => ({ ...green, title: 'Strom' }) });
+		serve({ 'PATCH /api/v1/documents/doc-1': () => changedOf({ ...green, title: 'Strom' }) });
 		const view = render(
 			DocumentForm,
 			props({
@@ -1938,7 +1937,7 @@ describe('leaving the form', () => {
 		it('keeps what is typed while the preview is made, unsaved, also after saving', async () => {
 			const slow = held();
 			serve({ 'POST /api/v1/documents/doc-1/dry-run': slow.route });
-			const saved = { ...green, title: 'Strom' };
+			const saved = changedOf({ ...green, title: 'Strom' });
 			const patch = vi.fn(() => saved);
 			const view = render(
 				DocumentForm,
@@ -1976,7 +1975,7 @@ describe('leaving the form', () => {
 			expect(heldBack('/ui/inbox')).toBe(false);
 			await type('Strom 2026');
 			expect(heldBack('/ui/inbox')).toBe(true);
-			slow.answer(json(green, 202));
+			slow.answer(green);
 			await waitFor(() => expect(onconfirmed).toHaveBeenCalledExactlyOnceWith('doc-2'));
 			// Going on to the next document asks as well.
 			expect(heldBack('/ui/documents/doc-2')).toBe(true);
@@ -2003,7 +2002,7 @@ describe('leaving the form', () => {
 				failure.mockRestore();
 			});
 			const onconfirmed = vi.fn();
-			for (const answer of [json(green, 202), problem(409, { detail: 'is being processed' })]) {
+			for (const answer of [green, problem(409, { detail: 'is being processed' })]) {
 				const slow = held();
 				serve({ [CONFIRM]: slow.route });
 				const view = render(DocumentForm, props({ onconfirmed }));

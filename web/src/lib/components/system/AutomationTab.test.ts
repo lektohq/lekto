@@ -20,6 +20,7 @@ const report = {
 	channels: ['web', 'api', 'mail', 'folder'],
 	period: '12m',
 	since: '2025-11-01T00:00:00Z',
+	via: null,
 	lanes: lanes(70, 24, 6),
 	flow: [
 		{ first_lane: 'green', lane: 'green', count: 68 },

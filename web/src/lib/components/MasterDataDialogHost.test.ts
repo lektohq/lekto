@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { iconLabel } from '#lib/icons/labels.ts';
+import type { Contact, Tag } from '#lib/masterdata.svelte.ts';
 import type { Item } from '#lib/masterdata-api.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
@@ -11,7 +12,6 @@ import { session } from '#lib/session.svelte.ts';
 import WithDialogs from '#lib/testing/WithDialogs.svelte';
 import {
 	fakeApi,
-	json,
 	masterData,
 	noContent,
 	problem,
@@ -22,7 +22,15 @@ import {
 	sentTo
 } from '#lib/testing/api.ts';
 import { left } from '#lib/testing/layers.ts';
-import { fieldOf } from '#lib/testing/master-data.ts';
+import {
+	contactOf,
+	documentTypeOf,
+	fieldOf,
+	identifierOf,
+	tagAt
+} from '#lib/testing/master-data.ts';
+import { pipelineOf } from '#lib/testing/pipeline.ts';
+import { ruleOf } from '#lib/testing/rules.ts';
 import { optionsOf } from '#lib/testing/select.ts';
 import { previewRoutes } from '#lib/testing/templates.ts';
 import { elapse, fakeTime, settled } from '#lib/testing/time.ts';
@@ -35,83 +43,66 @@ const PAYSLIP = '0199a6c4-0000-7000-8000-0000000000e1';
 const RULE = '0199a6c4-0000-7000-8000-0000000000f1';
 let fetchMock: ReturnType<typeof fakeApi>;
 
-function tag(id: string, path: string[], parent: string | null, scope = 'document') {
-	return {
-		id,
-		name: path[path.length - 1],
-		path,
-		parent_id: parent,
+/** A tag of `scope`; a group is set by hand and not shown. */
+const tag = (id: string, path: string[], parent: string | null, scope: Tag['scope'] = 'document') =>
+	tagAt(id, path, parent, {
 		scope,
-		assignment: scope === 'document' ? 'auto' : 'manual',
-		shown: scope === 'document',
-		created_at: '2026-10-16T12:00:00Z'
-	};
-}
+		...(scope === 'contact' ? { assignment: 'manual', shown: false } : {})
+	});
 
 const TAGS = [
 	tag('t1', ['Insurance'], null),
 	tag('t2', ['Insurance', 'Health'], 't1'),
 	tag('t3', ['Insurance', 'Health', 'Dental'], 't2'),
 	tag('g1', ['Insurer'], null, 'contact'),
-	{ ...tag('p1', ['Arbeit'], null, 'topic'), assignment: 'auto', shown: true },
-	{ ...tag('p2', ['Krankenversicherung'], null, 'topic'), assignment: 'auto', shown: true }
+	tag('p1', ['Arbeit'], null, 'topic'),
+	tag('p2', ['Krankenversicherung'], null, 'topic')
 ];
 
-const FETCHED = {
+const FETCHED: NonNullable<Contact['logo']> = {
 	source: 'fetched',
 	domain: 'nord.example',
 	stored_at: '2026-10-17T10:00:00Z',
 	url: '/api/v1/contacts/c1/logo?v=1'
 };
-const UPLOADED = {
+const UPLOADED: typeof FETCHED = {
 	...FETCHED,
 	source: 'uploaded',
 	domain: null,
 	url: '/api/v1/contacts/c1/logo?v=2'
 };
-const CONTACT = {
+const CONTACT = contactOf({
 	id: 'c1',
 	name: 'Nord Muster Versicherungsgruppe',
-	aliases: [],
-	identifiers: [{ kind: 'email_domain', value: 'nord.example', source: 'manual', topic_id: null }],
-	group_ids: [],
-	topic_ids: [],
+	identifiers: [identifierOf('email_domain', 'nord.example')],
 	logo: FETCHED,
-	logo_failure: null,
-	version: 3,
-	created_at: '2026-10-17T12:00:00Z'
-};
+	version: 3
+});
+const TYPE = documentTypeOf({
+	id: PAYSLIP,
+	name: 'Lohnabrechnung',
+	title_pattern: "{{ document_date | date: '%Y/%m' }}"
+});
 
 /** The API the dialogs read: the payslip type with the rule it manages, the tags, the pipeline,
  * the logo of c1, a template's preview; `more` before these. */
 function serve(more: Routes = {}) {
 	fetchMock = fakeApi({
 		...masterData({ tags: TAGS }),
-		[`GET /api/v1/document-types/${PAYSLIP}`]: () => ({
-			id: PAYSLIP,
-			name: 'Lohnabrechnung',
-			description: null,
-			title_pattern: "{{ document_date | date: '%Y/%m' }}",
-			created_at: '2026-10-13T12:00:00Z'
-		}),
+		[`GET /api/v1/document-types/${PAYSLIP}`]: () => TYPE,
 		'GET /api/v1/rules': () => [
-			{ id: RULE, name: 'Lohnabrechnung', managed_by_document_type_id: PAYSLIP }
+			ruleOf({ id: RULE, name: 'Lohnabrechnung', managed_by_document_type_id: PAYSLIP })
 		],
-		'GET /api/v1/pipeline': () => ({
-			nodes: [],
-			vision: null,
-			logo_fetch: true,
-			meaning_search: false
-		}),
+		'GET /api/v1/pipeline': () => pipelineOf({ logo_fetch: true }),
 		// A logo changed in the dialog reads the contact's version again.
 		'GET /api/v1/contacts/c1': () => CONTACT,
 		// Saving answers with what was saved.
 		'PATCH /api/v1/contacts/c1': () => CONTACT,
 		'PATCH /api/v1/tags/t2': () => TAGS[1],
-		'POST /api/v1/tags': () => json(tag('new', ['Neu'], null), 201),
+		'POST /api/v1/tags': () => tag('new', ['Neu'], null),
 		'PUT /api/v1/contacts/c1/logo': () => ({ ...CONTACT, logo: UPLOADED, logo_failure: null }),
 		'DELETE /api/v1/contacts/c1/logo': () => noContent(),
-		'POST /api/v1/contacts/c1/logo/fetch': () => new Response(null, { status: 202 }),
+		'POST /api/v1/contacts/c1/logo/fetch': () => undefined,
 		...previewRoutes(),
 		...more
 	});
@@ -208,13 +199,10 @@ describe('MasterDataDialogHost', () => {
 
 	it('opens a type a list hands over whole, without loading it again', async () => {
 		render(WithDialogs);
-		masterDataDialogs.open('document-types', {
-			id: PAYSLIP,
-			name: 'Lohnabrechnung',
-			description: null,
-			title_pattern: null,
-			created_at: '2026-10-13T12:00:00Z'
-		});
+		masterDataDialogs.open(
+			'document-types',
+			documentTypeOf({ id: PAYSLIP, name: 'Lohnabrechnung' })
+		);
 		expect(await screen.findByDisplayValue('Lohnabrechnung')).toBeTruthy();
 		expect(await screen.findByRole('link', { name: m.master_title_rule() })).toBeTruthy();
 		expect(calls(fetchMock)).not.toContain(`GET /api/v1/document-types/${PAYSLIP}`);
@@ -367,7 +355,7 @@ describe('a new tag of a kind the user may create', () => {
 describe('who maintains the types but not the fields', () => {
 	it('sees the fields of a type and saves it without them', async () => {
 		signIn('user', { roles: ['manage:document_types'] });
-		serve({ [`PATCH /api/v1/document-types/${PAYSLIP}`]: () => ({ id: PAYSLIP }) });
+		serve({ [`PATCH /api/v1/document-types/${PAYSLIP}`]: () => TYPE });
 		const user = userEvent.setup();
 		render(WithDialogs);
 		masterDataDialogs.open('document-types', PAYSLIP);
@@ -392,8 +380,7 @@ describe('saving', () => {
 	it('creates a document type with its fields in one request', async () => {
 		// A type and its fields are all or nothing; no second request.
 		serve({
-			'POST /api/v1/document-types': () =>
-				json({ id: 'new', name: 'Rechnung', created_at: '2026-10-24T12:00:00Z' }, 201),
+			'POST /api/v1/document-types': () => documentTypeOf({ id: 'new', name: 'Rechnung' }),
 			'GET /api/v1/rules': () => []
 		});
 		const user = userEvent.setup();
@@ -426,7 +413,7 @@ describe('saving', () => {
 			],
 			[change]: inTurn(
 				() => problem(409, { code: 'type_has_values', params: refused }),
-				() => ({ id: PAYSLIP })
+				() => TYPE
 			)
 		});
 		const user = userEvent.setup();
@@ -601,16 +588,14 @@ describe('a contact’s spellings', () => {
 describe('a contact’s topics', () => {
 	it('enables topics and lets its identifiers point to one of them', async () => {
 		render(WithDialogs);
-		const contact = {
-			id: 'c1',
-			name: 'Nord',
-			aliases: [],
-			identifiers: [{ kind: 'personnel_number', value: '4711', source: 'manual', topic_id: 'p1' }],
-			group_ids: [],
-			topic_ids: ['p1'],
-			created_at: '2026-10-17T12:00:00Z'
-		};
-		openContact(contact);
+		openContact(
+			contactOf({
+				id: 'c1',
+				name: 'Nord',
+				identifiers: [identifierOf('personnel_number', '4711', { topic_id: 'p1' })],
+				topic_ids: ['p1']
+			})
+		);
 		expect(await screen.findByDisplayValue('Nord')).toBeTruthy();
 		// The identifiers have a tab of their own.
 		const openTab = (name: string) =>
@@ -713,7 +698,7 @@ describe('retention', () => {
 			const outlook = vi.fn(() => ({ documents: 7, expired: 0 }));
 			serve({
 				[`POST /api/v1/${path}/retention-outlook`]: outlook,
-				[`PATCH /api/v1/${path}`]: () => ({})
+				[`PATCH /api/v1/${path}`]: () => (item === PAYSLIP ? TYPE : item)
 			});
 			const user = userEvent.setup();
 			render(WithDialogs);
@@ -755,15 +740,8 @@ describe('retention', () => {
 
 	it('sends no period that stays', async () => {
 		serve({
-			[`GET /api/v1/document-types/${PAYSLIP}`]: () => ({
-				id: PAYSLIP,
-				name: 'Lohnabrechnung',
-				description: null,
-				title_pattern: null,
-				retention: { never: true },
-				created_at: '2026-10-13T12:00:00Z'
-			}),
-			[`PATCH /api/v1/document-types/${PAYSLIP}`]: () => ({})
+			[`GET /api/v1/document-types/${PAYSLIP}`]: () => ({ ...TYPE, retention: { never: true } }),
+			[`PATCH /api/v1/document-types/${PAYSLIP}`]: () => TYPE
 		});
 		const user = userEvent.setup();
 		render(WithDialogs);
@@ -802,7 +780,7 @@ describe('retention', () => {
 		const outlook = vi.fn(() => ({ documents: 120, expired: 4 }));
 		serve({
 			[`POST /api/v1/document-types/${PAYSLIP}/retention-outlook`]: outlook,
-			[`PATCH /api/v1/document-types/${PAYSLIP}`]: () => ({})
+			[`PATCH /api/v1/document-types/${PAYSLIP}`]: () => TYPE
 		});
 		const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 		render(WithDialogs);
@@ -1002,7 +980,7 @@ describe('a contact’s logo', () => {
 		const learned = {
 			...CONTACT,
 			logo: null,
-			identifiers: [{ ...CONTACT.identifiers[0], source: 'learned' }]
+			identifiers: [identifierOf('email_domain', 'nord.example', { source: 'learned' })]
 		};
 		openContact(learned);
 		expect(await screen.findByText(m.logo_none())).toBeTruthy();
@@ -1079,7 +1057,7 @@ function serveMakler() {
 	serve({
 		'POST /api/v1/tags': () => {
 			made = true;
-			return json(MAKLER, 201);
+			return MAKLER;
 		},
 		'GET /api/v1/tags': () => (made ? [...TAGS, MAKLER] : TAGS)
 	});
@@ -1126,7 +1104,7 @@ describe('creating from a search', () => {
 	it('makes a contact in its dialog over the page, the name filled in, and hands it back', async () => {
 		const user = userEvent.setup();
 		const BAKERY = { ...CONTACT, id: 'c9', name: 'Bäckerei Muster' };
-		serve({ 'POST /api/v1/contacts': () => json(BAKERY, 201) });
+		serve({ 'POST /api/v1/contacts': () => BAKERY });
 		const changed = masterDataDialogs.changed;
 		render(WithDialogs);
 		const made = masterDataDialogs.create('contacts', 'Bäckerei Muster');
@@ -1147,8 +1125,8 @@ describe('creating from a search', () => {
 
 	it('names the document it is made from, which judging again spares', async () => {
 		const user = userEvent.setup();
-		const TICKET = { id: 't9', name: 'Fahrkarte' };
-		serve({ 'POST /api/v1/document-types': () => json(TICKET, 201) });
+		const TICKET = documentTypeOf({ id: 't9', name: 'Fahrkarte' });
+		serve({ 'POST /api/v1/document-types': () => TICKET });
 		render(WithDialogs);
 		const made = masterDataDialogs.create('document-types', 'Fahrkarte', { fromDocument: 'doc-1' });
 		const dialog = await screen.findByRole('dialog', { name: m.master_add_type() });

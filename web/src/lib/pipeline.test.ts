@@ -167,7 +167,7 @@ describe('the pipeline of the installation', () => {
 		const fetch = fakeApi({
 			'GET /api/v1/pipeline': () =>
 				fail
-					? problem(503)
+					? problem(500)
 					: ({
 							nodes: GRAPH,
 							vision: null,
@@ -176,7 +176,7 @@ describe('the pipeline of the installation', () => {
 						} satisfies components['schemas']['PipelineOut'])
 		});
 		vi.stubGlobal('fetch', fetch);
-		await expect(pipeline()).rejects.toMatchObject({ status: 503 });
+		await expect(pipeline()).rejects.toMatchObject({ status: 500 });
 		fail = false;
 		const [first, second] = await Promise.all([pipeline(), pipeline()]);
 		expect(first).toBe(second);

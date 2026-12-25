@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatDate } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { resubmissionOf, retentionOf, documentOf } from '#lib/testing/documents.ts';
+import { documentOf, keptFor, resubmissionOf, retentionOf } from '#lib/testing/documents.ts';
 import { lookupOf } from '#lib/testing/master-data.ts';
 import { weekdayDate } from '#lib/resubmission.ts';
 import {
@@ -40,14 +40,14 @@ const retention = {
 		{
 			origin: 'document_type',
 			source_id: 'invoice',
-			period: { base: 'document_date', shift: { count: 10, unit: 'years' }, end_of: 'year' },
+			period: keptFor(10),
 			until: '2036-12-31',
 			kept_for_good: false
 		},
 		{
 			origin: 'tag',
 			source_id: 'tax',
-			period: { base: 'document_date', shift: { count: 6, unit: 'years' }, end_of: 'year' },
+			period: keptFor(6),
 			until: '2032-12-31',
 			kept_for_good: false
 		}
@@ -327,7 +327,7 @@ describe('KeepingCard', () => {
 		serve({
 			'GET /api/v1/documents/doc-1/retention': inTurn(
 				() => retention,
-				() => problem(503)
+				() => problem(500)
 			)
 		});
 		const given = { document, lookup, editable: true, onchanged: vi.fn() };

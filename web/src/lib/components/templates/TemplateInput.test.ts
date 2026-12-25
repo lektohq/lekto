@@ -7,6 +7,7 @@ import { TEMPLATES_GUIDE } from '#lib/templates/guide.ts';
 import { newDate } from '#lib/rules/model.ts';
 import TemplateInput from './TemplateInput.svelte';
 import { type Routes, fakeApi, calls } from '#lib/testing/api.ts';
+import { listedOf } from '#lib/testing/documents.ts';
 import { leave } from '#lib/testing/leaving.ts';
 import { fieldOf } from '#lib/testing/master-data.ts';
 import { previewOf, openTemplateEditor } from '#lib/testing/templates.ts';
@@ -65,7 +66,7 @@ function serve(more: Routes = {}) {
 		'GET /api/v1/documents': (_, url) => {
 			listed.push(url);
 			return {
-				items: [{ id: 'd1', title: 'Lohn März', original_filename: 'lohn-03.pdf' }],
+				items: [listedOf({ id: 'd1', title: 'Lohn März', original_filename: 'lohn-03.pdf' })],
 				next_cursor: null
 			};
 		},

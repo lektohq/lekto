@@ -10,20 +10,22 @@ import type {
 	Tag,
 	UserName
 } from '#lib/masterdata.svelte.ts';
+import type { IdentifierOut } from '#lib/identifiers.ts';
 import type { Proposal } from '#lib/proposals.ts';
 
 /** What a test gives of a thing: its id, and what it is about. */
-type Member = Space['members'][number];
+type Member = Required<Space['members'][number]>;
 type Given<T extends { id: string }> = Pick<T, 'id'> & Partial<T>;
 
 const CREATED = '2026-10-01T08:00:00Z';
 
 /** A contact without aliases, identifiers, groups, topics or logo. */
-export function contactOf(overrides: Partial<Contact> = {}): Contact {
+export function contactOf(overrides: Partial<Contact> = {}): Required<Contact> {
 	return {
 		id: 'contact-1',
 		name: 'Muster Stadtwerke',
 		created_at: CREATED,
+		document_count: null,
 		aliases: [],
 		identifiers: [],
 		group_ids: [],
@@ -35,12 +37,22 @@ export function contactOf(overrides: Partial<Contact> = {}): Contact {
 	};
 }
 
+/** An identifier set by hand, of no topic and no user. */
+export function identifierOf(
+	kind: IdentifierOut['kind'],
+	value: string,
+	changes: Partial<IdentifierOut> = {}
+): Required<IdentifierOut> {
+	return { kind, value, source: 'manual', topic_id: null, user_id: null, ...changes };
+}
+
 /** A document type without description, title pattern, groups or icon; its key its id's. */
-export function documentTypeOf(given: Given<DocumentType>): DocumentType {
+export function documentTypeOf(given: Given<DocumentType>): Required<DocumentType> {
 	return {
 		name: given.id,
 		key: given.id,
 		created_at: CREATED,
+		document_count: null,
 		description: null,
 		title_pattern: null,
 		group_ids: [],
@@ -52,11 +64,14 @@ export function documentTypeOf(given: Given<DocumentType>): DocumentType {
 }
 
 /** A tag of the documents at the top, set by hand and by rules, shown. */
-export function tagOf(given: Given<Tag>): Tag {
+export function tagOf(given: Given<Tag>): Required<Tag> {
 	const name = given.name ?? given.id;
 	return {
 		name,
 		created_at: CREATED,
+		document_count: null,
+		contact_count: null,
+		document_type_count: null,
 		scope: 'document',
 		parent_id: null,
 		path: [name],
@@ -82,7 +97,7 @@ export function tagAt(
 }
 
 /** A field of text for every type, not required. */
-export function fieldOf(given: Given<FieldDefinition>): FieldDefinition {
+export function fieldOf(given: Given<FieldDefinition>): Required<FieldDefinition> {
 	return {
 		name: given.id,
 		key: given.id,
@@ -93,6 +108,8 @@ export function fieldOf(given: Given<FieldDefinition>): FieldDefinition {
 		required_document_type_ids: [],
 		description: null,
 		assignment: 'auto',
+		template: null,
+		document_count: null,
 		position: 0,
 		created_at: CREATED,
 		...given
@@ -101,7 +118,7 @@ export function fieldOf(given: Given<FieldDefinition>): FieldDefinition {
 
 /** A member of a space who edits, by their name; who is no longer active: `active: false`. */
 export function memberOf(user_id: string, changes: Partial<Member> = {}): Member {
-	return { user_id, username: user_id, role: 'edit', active: true, ...changes };
+	return { user_id, username: user_id, display_name: null, role: 'edit', active: true, ...changes };
 }
 
 /** A shared space the caller edits, without members. */
@@ -123,7 +140,7 @@ export function intakeSpaceOf(given: Given<IntakeSpace>): IntakeSpace {
 	return { name: given.id, personal_of: null, editors: [], ...given };
 }
 
-/** A user by their name. */
+/** A user by their name; what is null, the list of the users leaves out. */
 export function userOf(given: Given<UserName>): UserName {
 	return { username: given.id, active: true, ...given };
 }

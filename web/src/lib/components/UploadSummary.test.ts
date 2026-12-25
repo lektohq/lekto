@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { signIn } from '#lib/testing/session.ts';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi, held, inTurn, json, noAnswer, problem } from '#lib/testing/api.ts';
+import { fakeApi, held, inTurn, noAnswer, problem } from '#lib/testing/api.ts';
+import { acceptedOf } from '#lib/testing/documents.ts';
 import { uploads } from '#lib/upload.svelte.ts';
 import UploadSummary from './UploadSummary.svelte';
 import { elapse, fakeTime } from '#lib/testing/time.ts';
@@ -31,8 +32,8 @@ describe('UploadSummary', () => {
 			'fetch',
 			fakeApi({
 				'POST /api/v1/documents': inTurn(
-					() => json({ id: 'doc-1' }, 202),
-					() => json({ id: 'doc-2' }, 202),
+					() => acceptedOf('doc-1'),
+					() => acceptedOf('doc-2'),
 					() => problem(409, { existing_document_id: 'doc-old' })
 				)
 			})
@@ -81,7 +82,7 @@ describe('UploadSummary', () => {
 	it('leads a failed shared file back to its share, to try again', async () => {
 		vi.stubGlobal(
 			'fetch',
-			fakeApi({ 'POST /api/v1/documents': () => problem(503, { detail: 'later' }) })
+			fakeApi({ 'POST /api/v1/documents': () => problem(500, { detail: 'later' }) })
 		);
 		render(UploadSummary);
 		uploads.add({ files: [pdf('shared.pdf')], skipped: [] }, { again: '/ui/share?id=12345' });
@@ -104,10 +105,10 @@ describe('UploadSummary', () => {
 		const files = [pdf('broken.pdf'), pdf('slow.pdf')];
 		uploads.add({ files, skipped: [] }, { again: '/ui/share?id=12345' });
 		await waitFor(() => expect(uploading.asked).toBe(2));
-		uploading.answer(problem(503, { detail: 'later' }), 0);
+		uploading.answer(problem(500, { detail: 'later' }), 0);
 		await screen.findByText('broken.pdf');
 		expect(screen.queryByRole('link', { name: m.retry() })).toBeNull();
-		uploading.answer(problem(503, { detail: 'later' }), 1);
+		uploading.answer(problem(500, { detail: 'later' }), 1);
 		await waitFor(() => expect(screen.getAllByRole('link', { name: m.retry() })).toHaveLength(2));
 	});
 

@@ -20,7 +20,7 @@ import {
 	ZAEHLER,
 	type Change
 } from '#lib/testing/filter-bar.ts';
-import { knowConditions } from '#lib/testing/refs.ts';
+import { knowConditions, sealedAs } from '#lib/testing/refs.ts';
 import { settled } from '#lib/testing/time.ts';
 import ActiveFilters from './ActiveFilters.svelte';
 
@@ -146,7 +146,7 @@ describe('ActiveFilters', () => {
 			);
 			expect(sealed).toEqual([
 				{ all: [FAELLIG, ZAEHLER], not: false },
-				{ all: [ZAEHLER], not: false }
+				sealedAs({ all: [ZAEHLER] })
 			]);
 		});
 

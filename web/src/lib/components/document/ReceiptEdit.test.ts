@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { fakeApi } from '#lib/testing/api.ts';
+import { changedOf, documentOf } from '#lib/testing/documents.ts';
 import ReceiptEdit from './ReceiptEdit.svelte';
 
 describe('setting when a document came in', () => {
@@ -12,7 +13,7 @@ describe('setting when a document came in', () => {
 			fakeApi({
 				'PATCH /api/v1/documents/doc-1': async (request) => {
 					body = await request.json();
-					return {};
+					return changedOf(documentOf({ id: 'doc-1' }));
 				}
 			})
 		);

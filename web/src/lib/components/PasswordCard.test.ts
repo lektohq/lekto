@@ -4,8 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, problem, sentTo } from '#lib/testing/api.ts';
-import { signIn } from '#lib/testing/session.ts';
+import { sessionOf, signIn } from '#lib/testing/session.ts';
 import { settled } from '#lib/testing/time.ts';
+import { tokenOf } from '#lib/testing/users.ts';
 import { tokens, tokensChanged } from '#lib/tokens.svelte.ts';
 import PasswordCard from './PasswordCard.svelte';
 
@@ -16,14 +17,14 @@ const TOKENS = 'GET /api/v1/auth/tokens';
  * API the first times. */
 async function typed(...refused: (() => Response)[]) {
 	signIn('user', { id: 'jane', username: 'jane' });
-	let kept = [{ id: 't1', name: 'Skript', scope: 'upload' }];
+	let kept = [tokenOf('upload', { name: 'Skript' })];
 	const api = fakeApi({
 		[TOKENS]: () => kept,
 		[CHANGE]: async (request) => {
 			const refusal = refused.shift();
 			if (refusal) return refusal();
 			if ((await request.json()).revoke_tokens) kept = [];
-			return { user: session.user, csrf_token: 'new', expires_at: '2027-01-01T00:00:00Z' };
+			return { ...sessionOf({ id: 'jane', username: 'jane' }), csrf_token: 'new' };
 		}
 	});
 	vi.stubGlobal('fetch', api);

@@ -71,7 +71,9 @@ const EVERY_CONDITION: ApiCondition[] = [
 	fieldCondition(106, 'is', false),
 	fieldCondition(106, 'missing'),
 	fieldCondition(107, 'is', 'monthly'),
-	fieldCondition(107, 'in', ['monthly', 'yearly'])
+	fieldCondition(107, 'in', ['monthly', 'yearly']),
+	cond('fact', 'is', 'DE00 1234', { fact_kind: 'iban' }),
+	cond('step', 'is', 'true', { path: 'accounting.paid' })
 ];
 
 const EVERY_ACTION: ApiDefinition['actions'] = [
@@ -102,10 +104,22 @@ function nested(depth: number, items: ApiCondition[]): ApiGroup {
 	return group;
 }
 
+/** `api` read into the model and given back; what a condition leaves out there is null. */
+function throughModel(api: ApiDefinition): ApiDefinition {
+	const whole = (item: ApiCondition | ApiGroup): ApiCondition | ApiGroup => {
+		if ('field' in item) return { path: null, fact_kind: null, ...item };
+		return 'all' in item
+			? { ...item, all: item.all.map(whole) }
+			: { ...item, any: item.any.map(whole) };
+	};
+	const back = toApi(fromApi(api));
+	return { ...back, conditions: whole(back.conditions) as ApiGroup };
+}
+
 describe('the rule model', () => {
 	it('gives every condition and action back unchanged', () => {
 		const api = definition({ all: EVERY_CONDITION, not: false }, EVERY_ACTION);
-		expect(toApi(fromApi(api))).toEqual(api);
+		expect(throughModel(api)).toEqual(api);
 	});
 
 	it('keeps repeated values of a list', () => {
@@ -113,12 +127,12 @@ describe('the rule model', () => {
 			all: [cond('channel', 'in', ['web', 'web']), cond('tags', 'in', [ID(4), ID(4)])],
 			not: false
 		});
-		expect(toApi(fromApi(api))).toEqual(api);
+		expect(throughModel(api)).toEqual(api);
 	});
 
 	it('keeps nesting, negation and limits unchanged', () => {
 		const deep = definition(nested(LIMITS.depth, [cond('channel', 'is', 'api')]));
-		expect(toApi(fromApi(deep))).toEqual(deep);
+		expect(throughModel(deep)).toEqual(deep);
 		const many = definition(
 			{
 				any: Array.from({ length: LIMITS.conditions }, (_, n) => cond('text', 'contains', `t${n}`)),
@@ -128,7 +142,7 @@ describe('the rule model', () => {
 		);
 		const model = fromApi(many);
 		expect(conditionsOf(model.conditions)).toHaveLength(LIMITS.conditions);
-		expect(toApi(model)).toEqual(many);
+		expect(throughModel(many)).toEqual(many);
 		expect(validate(model, FIELDS)).toEqual({});
 	});
 
@@ -136,7 +150,7 @@ describe('the rule model', () => {
 		const api = definition({ all: [cond('contact', 'is', ID(999))], not: false }, [
 			{ type: 'add_tags', tag_ids: [ID(998)] }
 		]);
-		expect(toApi(fromApi(api))).toEqual(api);
+		expect(throughModel(api)).toEqual(api);
 	});
 
 	it('sorts triggers and tags as the API does, and drops the keys', () => {

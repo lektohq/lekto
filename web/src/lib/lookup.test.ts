@@ -28,7 +28,7 @@ describe('the master data of a page', () => {
 		const onerror = vi.fn();
 		vi.stubGlobal(
 			'fetch',
-			fakeApi({ ...masterData(), 'GET /api/v1/users': () => problem(503, { detail: 'Down' }) })
+			fakeApi({ ...masterData(), 'GET /api/v1/users': () => problem(500, { detail: 'Down' }) })
 		);
 		const lookup = new PageLookup(onerror);
 		await lookup.load();

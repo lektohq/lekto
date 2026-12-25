@@ -5,21 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { SHORTCUT_NAME } from '#lib/apple-shortcut.ts';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi, inTurn, json, problem } from '#lib/testing/api.ts';
+import { fakeApi, inTurn, problem } from '#lib/testing/api.ts';
 import { signIn } from '#lib/testing/session.ts';
+import { tokenOf } from '#lib/testing/users.ts';
 import { tokensChanged } from '#lib/tokens.svelte.ts';
 import ShortcutCard from './ShortcutCard.svelte';
-
-function token(scope: 'read' | 'read_write' | 'upload', name = 't') {
-	return {
-		id: `id-${name}`,
-		name,
-		scope,
-		created_at: '2026-11-06T10:00:00Z',
-		expires_at: null,
-		last_used_at: null
-	};
-}
 
 const LINK = 'https://www.icloud.com/shortcuts/abc';
 
@@ -33,10 +23,10 @@ describe('ShortcutCard', () => {
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
-				'GET /api/v1/auth/tokens': () => [token('read_write')],
+				'GET /api/v1/auth/tokens': () => [tokenOf('read_write')],
 				'POST /api/v1/auth/tokens': async (request) => {
 					created.push(await request.json());
-					return json({ ...token('upload', 'x'), token: 'lekto_secret' }, 201);
+					return { ...tokenOf('upload'), token: 'lekto_secret' };
 				}
 			})
 		);
@@ -60,8 +50,8 @@ describe('ShortcutCard', () => {
 			fakeApi({
 				'GET /api/v1/auth/tokens': () => [],
 				'POST /api/v1/auth/tokens': inTurn(
-					() => problem(503, { detail: 'boom' }),
-					() => json({ ...token('upload', 'x'), token: 'lekto_secret' }, 201)
+					() => problem(500, { detail: 'boom' }),
+					() => ({ ...tokenOf('upload'), token: 'lekto_secret' })
 				)
 			})
 		);
@@ -76,7 +66,7 @@ describe('ShortcutCard', () => {
 	});
 
 	it('says it is set up once there is a token that may only upload', async () => {
-		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/auth/tokens': () => [token('upload')] }));
+		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/auth/tokens': () => [tokenOf('upload')] }));
 		render(ShortcutCard, { props: { device: 'Mac', link: LINK } });
 		await waitFor(() => expect(screen.getByText(m.apple_shortcut_ready())).toBeTruthy());
 		expect(screen.getByRole('button', { name: m.apple_shortcut_another() })).toBeTruthy();
@@ -85,7 +75,7 @@ describe('ShortcutCard', () => {
 
 	it('asks anew as it opens: its token may be gone since', async () => {
 		signIn('user', { id: 'opening' });
-		let there = [token('upload')];
+		let there = [tokenOf('upload')];
 		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/auth/tokens': () => there }));
 		const first = render(ShortcutCard, { props: { device: 'Mac', link: LINK } });
 		expect(await screen.findByText(m.apple_shortcut_ready())).toBeTruthy();

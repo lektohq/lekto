@@ -6,6 +6,7 @@ import { formatDate } from '#lib/i18n.ts';
 import { userLabel } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { signIn } from '#lib/testing/session.ts';
+import { accountOf, fullUserOf, profileOf } from '#lib/testing/users.ts';
 import { session } from '#lib/session.svelte.ts';
 import {
 	calls,
@@ -34,23 +35,8 @@ const ROLES: Role[] = [
 ];
 
 const USERS = [
-	{
-		id: 'u1',
-		username: 'erika',
-		display_name: 'Jane Doe',
-		role: 'admin',
-		active: true,
-		created_at: '2026-10-01T08:00:00Z'
-	},
-	{
-		id: 'u2',
-		username: 'john',
-		display_name: null,
-		role: 'user',
-		roles: ['r1'],
-		active: false,
-		created_at: null
-	}
+	fullUserOf({ id: 'u1', username: 'erika', display_name: 'Jane Doe', role: 'admin' }),
+	fullUserOf({ id: 'u2', username: 'john', roles: ['r1'], active: false, created_at: null })
 ];
 
 beforeEach(() => {
@@ -62,22 +48,9 @@ beforeEach(() => {
 			...masterData(),
 			'GET /api/v1/roles': () => ROLES,
 			'GET /api/v1/users': () => USERS,
-			'GET /api/v1/users/u2/profile': () => ({
-				user_id: 'u2',
-				display_name: null,
-				aliases: [],
-				birth_date: null,
-				email: null,
-				identifiers: [],
-				numbers: []
-			}),
+			'GET /api/v1/users/u2/profile': () => profileOf({ user_id: 'u2' }),
 			'GET /api/v1/contacts': () => [],
-			'GET /api/v1/users/u2': () => ({
-				...USERS[1],
-				has_password: true,
-				totp_enabled: false,
-				linked_accounts: []
-			})
+			'GET /api/v1/users/u2': () => accountOf(USERS[1])
 		})
 	);
 });
@@ -129,15 +102,13 @@ describe('the users', () => {
 });
 
 describe('the deleted users', () => {
-	const MUSTERMANN = {
+	const MUSTERMANN = fullUserOf({
 		id: 'u3',
 		username: 'mustermann',
 		display_name: 'Mustermann',
-		role: 'user',
 		active: false,
-		deleted_at: '2026-12-11T09:00:00Z',
-		created_at: '2026-10-02T08:00:00Z'
-	};
+		deleted_at: '2026-12-11T09:00:00Z'
+	});
 
 	it('fold away apart, without an editor, and are restored after a question', async () => {
 		let restored = false;
@@ -244,7 +215,7 @@ describe('the deleted users', () => {
 		// The line below the name wraps rather than cuts the role and the date away.
 		const line = within(row).getByText(new RegExp(m.role_user()));
 		expect(line.textContent).toContain(
-			m.user_deleted_on({ date: formatDate(MUSTERMANN.deleted_at) })
+			m.user_deleted_on({ date: formatDate(MUSTERMANN.deleted_at!) })
 		);
 		expect(line.className).not.toContain('truncate');
 	});
@@ -322,21 +293,8 @@ describe('while the lists load again', () => {
 			...masterData(),
 			'GET /api/v1/roles': () => ROLES,
 			'GET /api/v1/users': () => USERS,
-			'GET /api/v1/users/u2': () => ({
-				...USERS[1],
-				has_password: true,
-				totp_enabled: false,
-				linked_accounts: []
-			}),
-			'GET /api/v1/users/u2/profile': () => ({
-				user_id: 'u2',
-				display_name: null,
-				aliases: [],
-				birth_date: null,
-				email: null,
-				identifiers: [],
-				numbers: []
-			}),
+			'GET /api/v1/users/u2': () => accountOf(USERS[1]),
+			'GET /api/v1/users/u2/profile': () => profileOf({ user_id: 'u2' }),
 			'GET /api/v1/users/u2/removal': () => ({ blocking_spaces: [] }),
 			...more
 		});
@@ -372,7 +330,7 @@ describe('while the lists load again', () => {
 		await user.click(screen.getByRole('button', { name: m.user_new() }));
 		const dialog = await screen.findByRole('dialog');
 		await user.type(within(dialog).getByLabelText(m.login_username()), 'jane');
-		users.mockImplementation(() => problem(503));
+		users.mockImplementation(() => problem(500));
 		await user.click(dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!);
 		expect(await screen.findByRole('alert')).toBeTruthy();
 		expect(rows.every((row) => row.isConnected)).toBe(true);

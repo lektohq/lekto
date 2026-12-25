@@ -19,6 +19,7 @@ import {
 } from '#lib/testing/api.ts';
 import { fieldOf, lookupOf } from '#lib/testing/master-data.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
+import { mailRuleOf, ruleOf } from '#lib/testing/rules.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { folderOf, mailboxOf } from '#lib/testing/system.ts';
 import { settled } from '#lib/testing/time.ts';
@@ -31,25 +32,6 @@ vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 type Rule = components['schemas']['RuleOut'];
 
 const DUE = fieldOf({ id: 'due', name: 'Kündbar bis', key: 'kuendbar_bis', data_type: 'date' });
-
-const rule = (changes: Partial<Rule>): Rule =>
-	({
-		name: 'Regel',
-		priority: 100,
-		triggers: ['ingest'],
-		date: null,
-		conditions: { all: [], not: false },
-		actions: [],
-		id: 'r1',
-		scope: 'global',
-		space_id: null,
-		version: 1,
-		enabled: true,
-		disabled_reason: null,
-		dates_since: null,
-		managed_by_document_type_id: null,
-		...changes
-	}) as Rule;
 
 function start(rules: Rule[], routes: Routes = {}) {
 	vi.stubGlobal(
@@ -73,11 +55,13 @@ describe('the rules', () => {
 		const date = {
 			base: 'field' as const,
 			field_id: 'due',
-			shift: { count: -14, unit: 'days' as const }
+			shift: { count: -14, unit: 'days' as const },
+			bound: null,
+			end_of: null
 		};
 		start([
-			rule({ id: 'r1', name: 'Kündigen', triggers: ['date'], date }),
-			rule({ id: 'r2', name: 'Eingang', triggers: ['ingest'] })
+			ruleOf({ id: 'r1', name: 'Kündigen', triggers: ['date'], date }),
+			ruleOf({ id: 'r2', name: 'Eingang', triggers: ['ingest'] })
 		]);
 		const row = (await screen.findByText('Kündigen')).closest('li')!;
 		await waitFor(() =>
@@ -93,9 +77,9 @@ describe('the rules', () => {
 
 	it('stay in sight below the problem when they cannot be read anew', async () => {
 		const read = inTurn(
-			() => [rule({ name: 'Eingang' })],
-			() => problem(503, { detail: 'boom' }),
-			() => [rule({ name: 'Ausgang' })]
+			() => [ruleOf({ name: 'Eingang' })],
+			() => problem(500, { detail: 'boom' }),
+			() => [ruleOf({ name: 'Ausgang' })]
 		);
 		start([], { 'GET /api/v1/rules': read });
 		await screen.findByText('Eingang');
@@ -110,19 +94,12 @@ describe('the rules', () => {
 });
 
 describe('the rules of the intake channels', () => {
-	const MAIL = {
-		id: 'm1',
-		name: 'Rechnungen',
-		mailbox_id: 'mb1',
-		enabled: true,
-		priority: 100,
-		version: 1
-	};
+	const MAIL = mailRuleOf({ id: 'm1', mailbox_id: 'mb1' });
 
 	function serve(routes: Routes = {}): ReturnType<typeof fakeApi> {
 		const api = fakeApi({
 			...masterData(),
-			'GET /api/v1/rules': () => [rule({ id: 'r1', name: 'Eingang' })],
+			'GET /api/v1/rules': () => [ruleOf({ id: 'r1', name: 'Eingang' })],
 			'GET /api/v1/mail-rules': () => [MAIL],
 			'GET /api/v1/folder-rules': () => [],
 			...routes
@@ -160,7 +137,7 @@ describe('the rules of the intake channels', () => {
 	});
 
 	describe('that cannot be read', () => {
-		const boom = () => problem(503, { detail: 'boom' });
+		const boom = () => problem(500, { detail: 'boom' });
 		beforeEach(() => signIn('user', { roles: ['manage:intake'] }));
 
 		it.each([

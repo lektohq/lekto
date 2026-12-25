@@ -295,7 +295,7 @@ describe('a fact of the filter', () => {
 	it('stands for a value with "…" while the API is asked, and by the kind once it refuses', async () => {
 		vi.stubGlobal(
 			'fetch',
-			fakeApi({ 'GET /api/v1/identifiers/refs/invoice_number/gone': () => problem(404) })
+			fakeApi({ 'GET /api/v1/identifiers/refs/invoice_number/gone': () => problem(422) })
 		);
 		expect(factFilterLabel('invoice_number:gone')).toBe(`${kindLabel('invoice_number')} …`);
 		await vi.waitFor(() =>

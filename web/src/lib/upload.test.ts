@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { intakeOf } from '#lib/intake.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi, json, problem, type Route, held, inTurn } from '#lib/testing/api.ts';
+import { fakeApi, problem, type Route, held, inTurn } from '#lib/testing/api.ts';
+import { acceptedOf } from '#lib/testing/documents.ts';
 import { PARALLEL, Uploads } from './upload.svelte.ts';
 
 const pdf = (name: string) => new File(['%PDF-1.7'], name, { type: 'application/pdf' });
@@ -12,7 +13,6 @@ const pdf = (name: string) => new File(['%PDF-1.7'], name, { type: 'application/
 function serve(route: Route) {
 	vi.stubGlobal('fetch', fakeApi({ 'POST /api/v1/documents': route }));
 }
-const accepted = (id: string) => json({ id }, 202);
 
 beforeEach(() => {
 	signIn('user', { id: 'user-1' });
@@ -37,13 +37,13 @@ describe('uploads', () => {
 			'waiting',
 			'waiting'
 		]);
-		uploading.answer(accepted('doc-0'));
+		uploading.answer(acceptedOf('doc-0'));
 		// Done, it makes room for the next one; the fifth waits.
 		await vi.waitFor(() => expect(uploading.asked).toBe(PARALLEL + 1));
 		expect(uploads.items.filter((item) => item.state === 'uploading')).toHaveLength(PARALLEL);
 		for (let index = 1; index < 5; index++) {
 			await vi.waitFor(() => expect(uploading.asked).toBeGreaterThan(index));
-			uploading.answer(accepted(`doc-${index}`), index);
+			uploading.answer(acceptedOf(`doc-${index}`), index);
 		}
 		await vi.waitFor(() => expect(uploads.active).toBe(false));
 		expect(uploads.counts).toMatchObject({ uploaded: 5, done: 5, total: 5 });
@@ -52,7 +52,7 @@ describe('uploads', () => {
 	it('tells duplicates with the document already there, too large and foreign files', async () => {
 		serve(
 			inTurn(
-				() => accepted('doc-new'),
+				() => acceptedOf('doc-new'),
 				() => problem(409, { existing_document_id: 'doc-old' }),
 				() => problem(409),
 				() => problem(413),
@@ -87,8 +87,8 @@ describe('uploads', () => {
 	it('tells of every file sent what came of it, and where a failed one can be tried again', async () => {
 		serve(
 			inTurn(
-				() => accepted('doc-new'),
-				() => problem(503),
+				() => acceptedOf('doc-new'),
+				() => problem(500),
 				() => problem(409)
 			)
 		);
@@ -109,7 +109,7 @@ describe('uploads', () => {
 		expect(byName['broken.pdf'].again).toBe('/ui/share?id=12345');
 
 		// Handed over again: what failed before is told anew, not twice.
-		serve(() => accepted('doc-late'));
+		serve(() => acceptedOf('doc-late'));
 		uploads.add(intakeOf([files[1]]), { again: '/ui/share?id=12345' });
 		await vi.waitFor(() => expect(uploads.active).toBe(false));
 		expect(uploads.items.filter((item) => item.name === 'broken.pdf')).toHaveLength(1);
@@ -125,10 +125,10 @@ describe('uploads', () => {
 		expect(uploads.busy('/ui/share?id=1')).toBe(true);
 		expect(uploads.busy('/ui/share?id=2')).toBe(false);
 		await vi.waitFor(() => expect(uploading.asked).toBe(2));
-		uploading.answer(accepted('doc-a'), 0);
+		uploading.answer(acceptedOf('doc-a'), 0);
 		await vi.waitFor(() => expect(uploads.busy('/ui/share?id=1')).toBe(false));
 		expect(uploads.active).toBe(true);
-		uploading.answer(accepted('doc-b'), 1);
+		uploading.answer(acceptedOf('doc-b'), 1);
 		await vi.waitFor(() => expect(uploads.active).toBe(false));
 	});
 
@@ -164,7 +164,7 @@ describe('uploads', () => {
 		await vi.waitFor(() => expect(uploading.asked).toBe(1));
 		uploads.dismiss();
 		expect(uploads.items.map((item) => item.name)).toEqual(['a.pdf']);
-		uploading.answer(accepted('doc-a'));
+		uploading.answer(acceptedOf('doc-a'));
 		await vi.waitFor(() => expect(uploads.active).toBe(false));
 		uploads.dismiss();
 		expect(uploads.items).toEqual([]);

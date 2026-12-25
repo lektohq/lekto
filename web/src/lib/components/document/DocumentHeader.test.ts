@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { calls, fakeApi, json, noContent, ruleDates, sentTo } from '#lib/testing/api.ts';
-import { documentOf, filesOf, OWNER, processingOf } from '#lib/testing/documents.ts';
+import { documentOf, filesOf, OWNER, processingOf, trashOf } from '#lib/testing/documents.ts';
 import { left, openMenu, takeFromMenu } from '#lib/testing/layers.ts';
 import { graphOf, nodeState } from '#lib/testing/pipeline.ts';
 import { signIn } from '#lib/testing/session.ts';
@@ -524,14 +524,7 @@ describe('resubmission and hidden', () => {
 describe('a document in the trash', () => {
 	const trashed = (): Document => ({
 		...document('ok'),
-		trash: {
-			trashed_at: '2026-12-09T10:00:00Z',
-			trashed_by: OWNER,
-			reason: 'deleted',
-			merged_into: null,
-			split_into: [],
-			purge_at: '2027-01-08T10:00:00Z'
-		}
+		trash: trashOf()
 	});
 
 	beforeEach(() => {

@@ -1,6 +1,8 @@
 import { toast } from 'svelte-sonner';
 import { describe, expect, it, vi } from 'vitest';
 import { fakeApi } from '#lib/testing/api.ts';
+import { reasonOf } from '#lib/testing/reasons.ts';
+import { deliveryOf } from '#lib/testing/system.ts';
 import { reasonText } from '#lib/reasons.ts';
 import { WEBHOOK_EVENT_TYPES } from '#lib/events.svelte.ts';
 import type { Reason } from '#lib/reasons.ts';
@@ -58,16 +60,20 @@ describe('a webhook switched off', () => {
 
 describe('a test request', () => {
 	it('says why Lekto did not send it in the words of the UI, as the log does', async () => {
-		const reason = { code: 'delivery_secret_unusable', params: {} } as Reason;
+		const reason = reasonOf('delivery_secret_unusable');
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
-				'POST /api/v1/webhooks/hook/test': () => ({
-					outcome: 'dropped',
-					status_code: null,
-					error: 'the secret cannot be read',
-					reason
-				})
+				'POST /api/v1/webhooks/hook/test': () =>
+					deliveryOf({
+						event_type: 'webhook.test',
+						document_id: null,
+						document: null,
+						outcome: 'dropped',
+						status_code: null,
+						error: 'the secret cannot be read',
+						reason
+					})
 			})
 		);
 		const said = vi.spyOn(toast, 'error');

@@ -61,7 +61,7 @@ describe('the note of shared files that wait', () => {
 		uploads.add(intakeOf([sent]), { again: shareAddress(BASE, FIRST, 0) });
 		await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
 		await waitFor(() => expect(uploading.asked).toBe(1));
-		uploading.answer(problem(503));
+		uploading.answer(problem(500));
 		await waitFor(() => expect(uploads.active).toBe(false));
 		// The list says that it failed, with the way back to the share.
 		expect(screen.queryByRole('status')).toBeNull();

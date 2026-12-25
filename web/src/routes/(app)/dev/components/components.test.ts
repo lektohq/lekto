@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { fakeApi } from '#lib/testing/api.ts';
+import { ruleOf } from '#lib/testing/rules.ts';
 import { formatDate, quoted } from '#lib/i18n.ts';
 import Page from './+page.svelte';
 import page from './+page.svelte?raw';
@@ -12,10 +13,8 @@ vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
 // The rule that hid the second sample of the banner, which the banner reads by its name.
 const RULES = {
-	'GET /api/v1/rules/0199a6c4-0000-7000-8000-0000000000f1': () => ({
-		id: '0199a6c4-0000-7000-8000-0000000000f1',
-		name: 'Ausblenden'
-	})
+	'GET /api/v1/rules/0199a6c4-0000-7000-8000-0000000000f1': () =>
+		ruleOf({ id: '0199a6c4-0000-7000-8000-0000000000f1', name: 'Ausblenden' })
 };
 
 describe('the styleguide', () => {

@@ -10,6 +10,7 @@ import { session } from '#lib/session.svelte.ts';
 import { fakeApi, held, masterData, noContent, problem, type Routes } from '#lib/testing/api.ts';
 import { left } from '#lib/testing/layers.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
+import { ruleOf, ruleVersionOf } from '#lib/testing/rules.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { settled } from '#lib/testing/time.ts';
 import Page from './+page.svelte';
@@ -17,23 +18,8 @@ import Page from './+page.svelte';
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
-const rule = (id: string, name: string, changes: Record<string, unknown> = {}) => ({
-	id,
-	name,
-	scope: 'global',
-	space_id: null,
-	enabled: false,
-	version: 1,
-	priority: 100,
-	triggers: ['ingest'],
-	date: null,
-	conditions: { all: [], not: false },
-	actions: [],
-	managed_by_document_type_id: null,
-	disabled_reason: null,
-	dates_since: null,
-	...changes
-});
+const rule = (id: string, name: string, changes: Parameters<typeof ruleOf>[0] = {}) =>
+	ruleOf({ id, name, enabled: false, ...changes });
 
 /** The API with the rules r1 (Strom) and r2 (Wasser), and `routes` besides. */
 function serve(routes: Routes = {}) {
@@ -83,9 +69,7 @@ describe('the page of a rule', () => {
 		let first = true;
 		serve({
 			'GET /api/v1/rules/r1': () => (first ? rule('r1', 'Strom') : answer()),
-			'GET /api/v1/rules/r1/versions': () => [
-				{ ...rule('r1', 'Strom'), created_at: '2026-10-18T10:00:00Z', created_by: null }
-			]
+			'GET /api/v1/rules/r1/versions': () => [ruleVersionOf()]
 		});
 		render(Page);
 		await theSwitch('Strom');

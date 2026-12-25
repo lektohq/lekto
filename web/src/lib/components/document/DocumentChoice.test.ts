@@ -46,7 +46,7 @@ describe('DocumentChoice', () => {
 	it('says that the documents did not load, instead of that there are none, and tries again', async () => {
 		const fetchMock = fakeApi({
 			'GET /api/v1/documents': inTurn(
-				() => problem(503, { detail: 'Busy.' }),
+				() => problem(500, { detail: 'Busy.' }),
 				() => ({ items: [listed('doc-1', 'Grundsteuerbescheid 2026')], next_cursor: null })
 			),
 			'POST /api/v1/documents/search': () => problem(503, { detail: 'Busy.' })

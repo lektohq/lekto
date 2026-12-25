@@ -1,41 +1,35 @@
 import { describe, expect, it } from 'vitest';
 import { formatList, quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { heldForTrash, keptFor, leftUntil, trashReason, trashTwin, type Trash } from './trash.ts';
+import { OWNER, trashOf } from '#lib/testing/documents.ts';
+import { heldForTrash, keptFor, leftUntil, trashReason, trashTwin } from './trash.ts';
 
-const trash = (more: Partial<Trash> = {}): Trash => ({
-	trashed_at: '2026-12-09T10:00:00Z',
-	trashed_by: 'u1',
-	reason: 'deleted',
-	merged_into: null,
-	split_into: [],
-	purge_at: '2027-01-08T10:00:00Z',
-	...more
-});
 const users = [
-	{ id: 'u1', username: 'erika', display_name: 'Erika Mustermann', active: true }
+	{ id: OWNER, username: 'erika', display_name: 'Erika Mustermann', active: true }
 ] as Parameters<typeof trashReason>[1];
 
 describe('why a document lies in the trash', () => {
 	it('names who deleted it, or no one once the account is gone', () => {
-		expect(trashReason(trash(), users)).toBe(m.trash_reason_deleted({ name: 'Erika Mustermann' }));
-		expect(trashReason(trash({ trashed_by: null }), users)).toBe(
+		expect(trashReason(trashOf(), users)).toBe(
+			m.trash_reason_deleted({ name: 'Erika Mustermann' })
+		);
+		expect(trashReason(trashOf({ trashed_by: null }), users)).toBe(
 			m.trash_reason_deleted_anonymous()
 		);
 	});
 
 	it('says that a rule laid it there', () => {
-		expect(trashReason(trash({ reason: 'rule', trashed_by: null }), users)).toBe(
+		expect(trashReason(trashOf({ reason: 'rule', trashed_by: null }), users)).toBe(
 			m.trash_reason_rule()
 		);
 	});
 
 	it('names what it was merged or split into', () => {
-		const merged = trash({ reason: 'merged', merged_into: { id: 'd2', title: 'Nebenkosten' } });
+		const merged = trashOf({ reason: 'merged', merged_into: { id: 'd2', title: 'Nebenkosten' } });
 		expect(trashReason(merged, users)).toBe(
 			m.trash_reason_merged({ title: quoted('Nebenkosten') })
 		);
-		const split = trash({
+		const split = trashOf({
 			reason: 'split',
 			split_into: [
 				{ id: 'a', title: 'A' },
@@ -45,21 +39,21 @@ describe('why a document lies in the trash', () => {
 		expect(trashReason(split, users)).toBe(
 			m.trash_reason_split({ count: '2', titles: formatList([quoted('A'), quoted('B')]) })
 		);
-		const one = trash({ reason: 'split', split_into: [{ id: 'a', title: 'A' }] });
+		const one = trashOf({ reason: 'split', split_into: [{ id: 'a', title: 'A' }] });
 		expect(trashReason(one, users)).toBe(m.trash_reason_split_one({ titles: quoted('A') }));
 	});
 
 	it('says it was merged or split without naming what the person may not read', () => {
-		expect(trashReason(trash({ reason: 'merged' }), users)).toBe(m.trash_reason_merged_unseen());
-		expect(trashReason(trash({ reason: 'split' }), users)).toBe(m.trash_reason_split_unseen());
+		expect(trashReason(trashOf({ reason: 'merged' }), users)).toBe(m.trash_reason_merged_unseen());
+		expect(trashReason(trashOf({ reason: 'split' }), users)).toBe(m.trash_reason_split_unseen());
 	});
 });
 
 describe('how long the trash keeps it', () => {
 	it('counts days, and hours at nought days', () => {
-		expect(keptFor(trash())).toBe(m.trash_kept_days({ count: '30' }));
-		expect(keptFor(trash({ purge_at: '2026-12-10T10:00:00Z' }))).toBe(m.trash_kept_days_one());
-		expect(keptFor(trash({ purge_at: '2026-12-09T12:00:00Z' }))).toBe(
+		expect(keptFor(trashOf())).toBe(m.trash_kept_days({ count: '30' }));
+		expect(keptFor(trashOf({ purge_at: '2026-12-10T10:00:00Z' }))).toBe(m.trash_kept_days_one());
+		expect(keptFor(trashOf({ purge_at: '2026-12-09T12:00:00Z' }))).toBe(
 			m.trash_kept_hours({ count: '2' })
 		);
 	});

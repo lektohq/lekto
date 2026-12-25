@@ -8,7 +8,8 @@ import {
 	filesOf,
 	metadataOf,
 	processingOf,
-	versionOf
+	versionOf,
+	changedOf
 } from '#lib/testing/documents.ts';
 import { streamEvents } from '#lib/testing/events.ts';
 import { openMenu } from '#lib/testing/layers.ts';
@@ -48,7 +49,7 @@ beforeEach(() => {
 	files = FILES;
 	fetchMock = fakeApi({
 		'GET /api/v1/documents/doc-1/files': () => files,
-		'PATCH /api/v1/documents/doc-1': () => ({})
+		'PATCH /api/v1/documents/doc-1': () => changedOf(documentOf({ id: 'doc-1' }))
 	});
 	vi.stubGlobal('fetch', fetchMock);
 	signIn('user', { id: 'user-1' });
@@ -207,7 +208,7 @@ describe('DocumentFiles', () => {
 		fetchMock = fakeApi({
 			'GET /api/v1/documents/doc-1/files': inTurn(
 				() => FILES,
-				() => problem(503)
+				() => problem(500)
 			)
 		});
 		vi.stubGlobal('fetch', fetchMock);
@@ -304,7 +305,7 @@ describe('DocumentFiles', () => {
 			'GET /api/v1/documents/doc-1/files': () => files,
 			'POST /api/v1/documents/doc-1/versions': (request) => {
 				posted.push(request.headers.get('content-type') ?? '');
-				return { id: 'doc-1' };
+				return documentOf({ id: 'doc-1' });
 			}
 		});
 		vi.stubGlobal('fetch', fetchMock);

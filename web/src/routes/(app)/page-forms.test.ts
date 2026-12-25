@@ -9,7 +9,9 @@ import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { fakeApi, masterData, ruleDates, type Routes } from '#lib/testing/api.ts';
 import { follow } from '#lib/testing/leaving.ts';
+import { userOf } from '#lib/testing/master-data.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
+import { folderRuleOf, mailRuleOf, ruleOf } from '#lib/testing/rules.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { folderOf, mailboxOf, webhookOf } from '#lib/testing/system.ts';
 import RuleEdit from './rules/[id]/edit/+page.svelte';
@@ -24,40 +26,17 @@ import WebhookNew from './webhooks/new/+page.svelte';
 vi.mock('$app/navigation', () => import('#lib/testing/leaving.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
-const RULE = { id: 'r1', name: 'Strom', priority: 100, enabled: false, disabled_reason: null };
-const USER = { id: 'u1', username: 'erika', display_name: 'Erika Mustermann', active: true };
+const RULE = { name: 'Strom', enabled: false };
+const USER = userOf({ id: 'u1', username: 'erika', display_name: 'Erika Mustermann' });
 
 const ROUTES: Routes = {
 	...masterData({ users: [USER], mailboxes: [mailboxOf()], 'intake-folders': [folderOf()] }),
 	...ruleDates(),
-	'GET /api/v1/rules/r1': () => ({
-		...RULE,
-		scope: 'global',
-		space_id: null,
-		version: 1,
-		triggers: ['ingest'],
-		date: null,
-		conditions: { all: [], not: false },
-		actions: [],
-		managed_by_document_type_id: null
-	}),
-	'GET /api/v1/mail-rules/r1': () => ({
-		...RULE,
-		mailbox_id: 'm1',
-		user_id: 'u1',
-		space_id: null,
-		conditions: { all: [] },
-		parts: 'all',
-		text_type_id: null,
-		after: []
-	}),
-	'GET /api/v1/folder-rules/r1': () => ({
-		...RULE,
-		folder_id: 'f1',
-		user_id: 'u1',
-		space_id: null,
-		conditions: { all: [] }
-	}),
+	'GET /api/v1/rules/r1': () => ruleOf(RULE),
+	'GET /api/v1/mail-rules/r1': () =>
+		mailRuleOf({ ...RULE, user_id: 'u1', conditions: { all: [], not: false }, parts: 'all' }),
+	'GET /api/v1/folder-rules/r1': () =>
+		folderRuleOf({ ...RULE, user_id: 'u1', conditions: { all: [], not: false } }),
 	'GET /api/v1/webhooks/hook': () => webhookOf({ name: 'Strom' })
 };
 

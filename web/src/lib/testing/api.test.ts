@@ -1,7 +1,18 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
 import { describe, expect, it, vi } from 'vitest';
-import { fakeApi, held, inTurn, masterData, notFound, problem, takeUnrouted } from './api.ts';
-import { sentTo } from '#lib/testing/api.ts';
+import {
+	fakeApi,
+	held,
+	inTurn,
+	json,
+	masterData,
+	notFound,
+	problem,
+	sentTo,
+	takeUnrouted,
+	takeWrong
+} from './api.ts';
+import { tagOf } from './master-data.ts';
 
 describe('the fake API of the tests', () => {
 	it('answers nothing it has no route for, and tells the setup so', async () => {
@@ -16,29 +27,67 @@ describe('the fake API of the tests', () => {
 	});
 
 	it('routes the master data a page reads, each empty unless given', async () => {
-		const api = fakeApi(masterData({ tags: [{ id: 't1' }] }));
+		const tags = [tagOf({ id: 't1' })];
+		const api = fakeApi(masterData({ tags }));
 		const read = async (path: string) =>
 			(await api(new Request(`http://lekto/api/v1/${path}`))).json();
-		expect(await read('tags')).toEqual([{ id: 't1' }]);
+		expect(await read('tags')).toEqual(tags);
 		expect(await read('document-types')).toEqual([]);
 	});
 
 	it('holds answers until the test gives them, in turn with others', async () => {
 		const late = held();
-		const api = fakeApi({ 'GET /api/v1/tags': inTurn(() => ['first'], late.route) });
+		const [first, second, third] = ['a', 'b', 'c'].map((id) => [tagOf({ id })]);
+		const api = fakeApi({ 'GET /api/v1/tags': inTurn(() => first, late.route) });
 		const read = async () => (await api(new Request('http://lekto/api/v1/tags'))).json();
-		expect(await read()).toEqual(['first']);
-		const [second, third] = [read(), read()];
+		expect(await read()).toEqual(first);
+		const waiting = [read(), read()];
 		await vi.waitFor(() => expect(late.asked).toBe(2));
-		late.answer(['third'], 1);
-		late.answer(['second']);
-		expect(await Promise.all([second, third])).toEqual([['second'], ['third']]);
+		late.answer(third, 1);
+		late.answer(second);
+		expect(await Promise.all(waiting)).toEqual([second, third]);
+	});
+
+	it('answers with the status the API has there, unless a route says another', async () => {
+		const api = fakeApi({
+			'POST /api/v1/tags': () => tagOf({ id: 't1' }),
+			'GET /api/v1/tags': () => json([]),
+			'DELETE /api/v1/tags/t1': () => undefined,
+			'DELETE /api/v1/tags/t2': () => notFound('tag', 't2')
+		});
+		const status = async (method: string, path: string) =>
+			(await api(new Request(`http://lekto/api/v1/${path}`, { method }))).status;
+		expect(await status('POST', 'tags')).toBe(201);
+		expect(await status('GET', 'tags')).toBe(200);
+		expect(await status('DELETE', 'tags/t1')).toBe(204);
+		expect(await status('DELETE', 'tags/t2')).toBe(404);
+		expect(takeWrong()).toEqual([]);
+	});
+
+	it('tells what the API would not answer, but leaves a response made by hand alone', async () => {
+		const api = fakeApi({
+			'GET /api/v1/tags': () => ({}),
+			'POST /api/v1/tags': () => json(tagOf({ id: 't1' }), 200),
+			'DELETE /api/v1/tags/t1': () => problem(503),
+			'GET /api/v1/fields': () => new Response('<html></html>', { status: 502 })
+		});
+		const ask = (method: string, path: string) =>
+			api(new Request(`http://lekto/api/v1/${path}`, { method }));
+		await ask('GET', 'tags');
+		await ask('POST', 'tags');
+		await ask('DELETE', 'tags/t1');
+		expect((await ask('GET', 'fields')).status).toBe(502);
+		expect(takeWrong()).toEqual([
+			'GET /api/v1/tags: the body is object, not array',
+			expect.stringMatching(/^POST \/api\/v1\/tags: status 200, not 201, /),
+			expect.stringMatching(/^DELETE \/api\/v1\/tags\/t1: status 503, not 204, /)
+		]);
 	});
 
 	it('reads back what was sent last to an endpoint, whatever else was asked', async () => {
 		const api = fakeApi({
 			'GET /api/v1/tags': () => [],
-			'POST /api/v1/tags': async (request) => request.json()
+			'POST /api/v1/tags': () => tagOf({ id: 't1' })
 		});
 		const post = (name: string) =>
 			api(

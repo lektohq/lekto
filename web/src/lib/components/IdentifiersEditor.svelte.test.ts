@@ -287,7 +287,14 @@ describe('IdentifiersEditor, where a learned one stands', () => {
 	});
 
 	it('opens the documents that show it in the Beam, or says there are none', async () => {
-		let places = [{ document_id: 'd1' }, { document_id: 'd2' }];
+		const placeOf = (document_id: string) => ({
+			document_id,
+			title: 'Stadtwerke – Abschlag',
+			date: '2026-10-01',
+			excerpt: null,
+			occurrences: []
+		});
+		let places = [placeOf('d1'), placeOf('d2')];
 		const api = fakeApi({
 			'POST /api/v1/identifiers/refs': async (request) => ({
 				...(await request.json()),

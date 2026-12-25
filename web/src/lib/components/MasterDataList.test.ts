@@ -8,6 +8,15 @@ import { phone } from '#lib/phone.svelte.ts';
 import MasterDataList from './MasterDataList.svelte';
 import { session } from '#lib/session.svelte.ts';
 import { fakeApi, holdReads, masterData, noContent, problem, calls } from '#lib/testing/api.ts';
+import {
+	contactOf,
+	documentTypeOf,
+	fieldOf,
+	identifierOf,
+	tagAt,
+	tagOf
+} from '#lib/testing/master-data.ts';
+import { pipelineOf } from '#lib/testing/pipeline.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { tooltipOf } from '#lib/testing/tooltip.ts';
 import WithDialogs from '#lib/testing/WithDialogs.svelte';
@@ -19,32 +28,18 @@ vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 
 let fetchMock: ReturnType<typeof fakeApi>;
 
-const tag = (id: string, path: string[], parent: string | null, scope: string) => ({
-	id,
-	name: path[path.length - 1],
-	path,
-	parent_id: parent,
-	scope,
-	assignment: 'manual',
-	shown: false,
-	icon: null,
-	color: null,
-	created_at: '2026-10-17T12:00:00Z'
-});
+const tag = (
+	id: string,
+	path: string[],
+	parent: string | null,
+	scope: Parameters<typeof tagOf>[0]['scope']
+) => tagAt(id, path, parent, { scope, assignment: 'manual', shown: false });
 
-const contact = (id: string, name: string, extra: object = {}) => ({
-	id,
-	name,
-	aliases: [],
-	identifiers: [],
-	group_ids: [],
-	topic_ids: [],
-	logo: null,
-	logo_failure: null,
-	document_count: 0,
-	created_at: '2026-10-17T12:00:00Z',
-	...extra
-});
+const contact = (
+	id: string,
+	name: string,
+	extra: Omit<Parameters<typeof contactOf>[0], 'id'> = {}
+) => contactOf({ id, name, document_count: 0, ...extra });
 
 const CONTACTS = [
 	contact('c1', 'Nord Muster Versicherungsgruppe', {
@@ -54,9 +49,7 @@ const CONTACTS = [
 		document_count: 104
 	}),
 	contact('c2', 'Sparkasse Musterstadt', {
-		identifiers: [
-			{ kind: 'iban', value: 'DE02120300000000202051', source: 'manual', topic_id: null }
-		],
+		identifiers: [identifierOf('iban', 'DE02120300000000202051')],
 		group_ids: ['g3']
 	}),
 	contact('c3', 'Stadtwerke', { aliases: ['SWM'] })
@@ -153,8 +146,8 @@ describe('MasterDataList', () => {
 	it('tells a type’s description under its name, and nothing for a type without one', async () => {
 		serve({
 			'document-types': [
-				{ id: 't1', name: 'Rechnung', description: 'Eine Forderung', group_ids: [], icon: null },
-				{ id: 't2', name: 'Kündigung', description: null, group_ids: [], icon: null }
+				documentTypeOf({ id: 't1', name: 'Rechnung', description: 'Eine Forderung' }),
+				documentTypeOf({ id: 't2', name: 'Kündigung' })
 			]
 		});
 		render(MasterDataList, { kind: 'document-types' });
@@ -206,23 +199,22 @@ describe('MasterDataList', () => {
 		desktop.override(true);
 		serve({
 			'document-types': [
-				{
+				documentTypeOf({
 					id: 't1',
 					name: 'Rechnung',
 					description: 'Eine Forderung',
 					group_ids: ['g9'],
-					icon: null,
 					title_pattern: 'Rechnung {{ contact.name }}',
 					relation_target: true,
 					retention: { never: true },
 					document_count: 3
-				}
+				})
 			],
 			tags: [tag('g9', ['Geld'], null, 'document_type')],
 			fields: [
-				{ id: 'f1', document_type_ids: ['t1'], required_document_type_ids: ['t1'] },
-				{ id: 'f2', document_type_ids: ['t1'], required_document_type_ids: [] },
-				{ id: 'f3', document_type_ids: null, required_document_type_ids: [] }
+				fieldOf({ id: 'f1', document_type_ids: ['t1'], required_document_type_ids: ['t1'] }),
+				fieldOf({ id: 'f2', document_type_ids: ['t1'] }),
+				fieldOf({ id: 'f3' })
 			]
 		});
 		render(MasterDataList, { kind: 'document-types' });
@@ -261,7 +253,6 @@ describe('MasterDataList', () => {
 
 describe('a contact changed in the background, opened from the list', () => {
 	const NAME = 'Nord Muster Versicherungsgruppe';
-	const PIPELINE = { nodes: [], vision: null, logo_fetch: false, meaning_search: false };
 	const REFUSED = () =>
 		problem(409, { code: 'contact_changed_meanwhile', params: { contact: NAME } });
 
@@ -273,7 +264,7 @@ describe('a contact changed in the background, opened from the list', () => {
 			...masterData(),
 			'GET /api/v1/contacts': () => [contact('c1', NAME, { version: listed() })],
 			'GET /api/v1/contacts/c1': () => contact('c1', NAME, { version: stored() }),
-			'GET /api/v1/pipeline': () => PIPELINE,
+			'GET /api/v1/pipeline': () => pipelineOf(),
 			'PATCH /api/v1/contacts/c1': async (request) => {
 				const { version } = (await request.json()) as { version?: number };
 				sent.push(version);
@@ -344,7 +335,7 @@ describe('a contact changed in the background, opened from the list', () => {
 describe('an item deleted in its dialog', () => {
 	it.each([
 		['contacts', 'contacts', () => contact('c9', 'Finanzamt')],
-		['document-types', 'document-types', () => ({ ...contact('d9', 'Finanzamt'), fields: [] })]
+		['document-types', 'document-types', () => documentTypeOf({ id: 'd9', name: 'Finanzamt' })]
 	] as const)(
 		'is gone at once from the list of %s, before it loads again',
 		async (kind, path, item) => {
@@ -355,12 +346,7 @@ describe('an item deleted in its dialog', () => {
 				...masterData({ [path]: [stored] }),
 				[`GET /api/v1/${path}/${stored.id}`]: () => stored,
 				[`GET /api/v1/document-types/${stored.id}/fields`]: () => ({ fields: [] }),
-				'GET /api/v1/pipeline': () => ({
-					nodes: [],
-					vision: null,
-					logo_fetch: false,
-					meaning_search: false
-				}),
+				'GET /api/v1/pipeline': () => pipelineOf(),
 				'GET /api/v1/rules': () => [],
 				[`DELETE /api/v1/${path}/${stored.id}`]: () => noContent()
 			});

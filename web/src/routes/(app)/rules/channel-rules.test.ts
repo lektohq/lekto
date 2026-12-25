@@ -100,7 +100,10 @@ const CHANNELS: Channel[] = [
 			...STORED,
 			mailbox_id: 'm1',
 			name: 'Strom',
-			conditions: { all: [{ field: 'sender', op: 'ends_with', value: '@stadtwerke.example' }] },
+			conditions: {
+				all: [{ field: 'sender', op: 'ends_with', value: '@stadtwerke.example' }],
+				not: false
+			},
 			parts: 'all',
 			text_type_id: null,
 			after: []
@@ -141,7 +144,7 @@ const CHANNELS: Channel[] = [
 			...STORED,
 			folder_id: 'f1',
 			name: 'Strom',
-			conditions: { all: [{ field: 'subfolder', op: 'matches', value: '**/post' }] }
+			conditions: { all: [{ field: 'subfolder', op: 'matches', value: '**/post' }], not: false }
 		},
 		serves: { 'GET /api/v1/intake-folders': () => [folderOf()] },
 		place: { id: 'f1', label: m.folder_rule_folder() },

@@ -110,7 +110,7 @@ describe('OriginCard', () => {
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
-				'GET /api/v1/documents/d4/origin': () => (down ? problem(503) : attachment)
+				'GET /api/v1/documents/d4/origin': () => (down ? problem(500) : attachment)
 			})
 		);
 		render(OriginCard, { props: { documentId: 'd4' } });

@@ -9,7 +9,6 @@ import {
 	fakeApi,
 	held,
 	holdReads,
-	json,
 	noContent,
 	problem,
 	type Routes
@@ -17,6 +16,7 @@ import {
 import { pushBrowser } from '#lib/testing/browser.ts';
 import { fakeCaches } from '#lib/testing/caches.ts';
 import { signIn } from '#lib/testing/session.ts';
+import { pushDeviceOf } from '#lib/testing/users.ts';
 import NotificationsCard from './NotificationsCard.svelte';
 import { settled } from '#lib/testing/time.ts';
 
@@ -94,15 +94,15 @@ describe('NotificationsCard', () => {
 		it('shows what the server has when the one before it failed too', async () => {
 			const saves = await flipTwo();
 			expect(shown()).toEqual(['true', 'true', 'false']);
-			saves.answer(problem(503), 0);
-			saves.answer(problem(503), 1);
+			saves.answer(problem(500), 0);
+			saves.answer(problem(500), 1);
 			await settled();
 			expect(shown()).toEqual(['false', 'true', 'true']);
 		});
 
 		it('keeps the one before it, also when its answer comes last', async () => {
 			const saves = await flipTwo();
-			saves.answer(problem(503), 1);
+			saves.answer(problem(500), 1);
 			saves.answer({ kinds: ['rule', 'waiting'], titles: true, offered }, 0);
 			await settled();
 			expect(shown()).toEqual(['true', 'true', 'true']);
@@ -111,14 +111,13 @@ describe('NotificationsCard', () => {
 
 	describe('this device', () => {
 		const PUSH = 'https://push.example/own';
-		const phone = { id: 'd2', name: 'Handy', endpoint: 'https://push.example/phone' };
+		const phone = pushDeviceOf('d2', 'https://push.example/phone', { name: 'Handy' });
 		/** The card of a signed-in person whose devices the API keeps, the phone among them. */
 		function show(endpoint: string | null) {
 			fakeCaches();
 			signIn('user', { id: 'u1' });
 			const browser = pushBrowser(endpoint, { next: PUSH });
-			const own = { id: 'd1', name: 'Laptop', endpoint: PUSH };
-			const rest = { created_at: '2026-12-01T09:00:00Z', last_success_at: null };
+			const own = pushDeviceOf('d1', PUSH, { name: 'Laptop' });
 			let kept = endpoint === null ? [phone] : [own, phone];
 			const remove = (id: string) => () => {
 				kept = kept.filter((device) => device.id !== id);
@@ -126,11 +125,11 @@ describe('NotificationsCard', () => {
 			};
 			const served = fakeApi({
 				'GET /api/v1/push': () => ({ enabled: true, public_key: 'BAUG' }),
-				'GET /api/v1/push/devices': () => kept.map((device) => ({ ...device, ...rest })),
+				'GET /api/v1/push/devices': () => kept,
 				'GET /api/v1/push/preferences': () => ({ kinds: [], titles: true, offered: ['waiting'] }),
 				'POST /api/v1/push/devices': () => {
 					kept = [own, phone];
-					return json({ ...own, ...rest }, 201);
+					return own;
 				},
 				'DELETE /api/v1/push/devices/d1': remove('d1'),
 				'DELETE /api/v1/push/devices/d2': remove('d2')
@@ -178,13 +177,8 @@ describe('NotificationsCard', () => {
 	});
 
 	describe('a removed device', () => {
-		const device = (id: string, name: string) => ({
-			id,
-			name,
-			endpoint: `https://push.example.test/${id}`,
-			created_at: '2026-12-01T09:00:00Z',
-			last_success_at: null
-		});
+		const device = (id: string, name: string) =>
+			pushDeviceOf(id, `https://push.example.test/${id}`, { name });
 		const both = [device('d1', 'Tablet'), device('d2', 'Laptop')];
 		const start = (devices: () => unknown, more: Routes = {}) => {
 			const served = fakeApi({

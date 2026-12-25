@@ -19,7 +19,7 @@ import {
 	type Routes
 } from '#lib/testing/api.ts';
 import { leaveBeam, openBeam, showPages } from '#lib/beam.svelte.ts';
-import { contactOf, fieldOf } from '#lib/testing/master-data.ts';
+import { contactOf, documentTypeOf, fieldOf } from '#lib/testing/master-data.ts';
 import { goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { elapse, fakeTime, settled } from '#lib/testing/time.ts';
@@ -98,7 +98,6 @@ function serve(more: Routes = {}) {
 				document_id: 'a',
 				title: 'Stromrechnung März',
 				date: '2026-03-31',
-				role: 'refers',
 				excerpt: null,
 				occurrences: [{ own: true, locations: [{ page: 1, boxes: [BOX] }] }]
 			}),
@@ -108,7 +107,6 @@ function serve(more: Routes = {}) {
 						document_id: 'a',
 						title: 'Stromrechnung März',
 						date: '2026-03-31',
-						role: 'contact',
 						excerpt: null,
 						occurrences: [
 							{ own: false, locations: [{ page: 1, boxes: [BOX] }] },
@@ -129,7 +127,7 @@ function serve(more: Routes = {}) {
 							]
 						};
 			},
-			'GET /api/v1/document-types/t1': () => ({ id: 't1', name: 'Rechnung' }),
+			'GET /api/v1/document-types/t1': () => documentTypeOf({ id: 't1', name: 'Rechnung' }),
 			...more
 		})
 	);
@@ -335,7 +333,7 @@ describe('Beam', () => {
 	});
 
 	it('marks what it knows when the names of the fields cannot be read', async () => {
-		serve({ 'GET /api/v1/fields': () => problem(503) });
+		serve({ 'GET /api/v1/fields': () => problem(500) });
 		goTo('/ui/inbox', {}, { beam: { ...beam(0), from: 'Eingang', source: { kind: 'review' } } });
 		render(Beam);
 		const sheet = await screen.findByRole('dialog', { name: 'Stromrechnung März' });
@@ -393,7 +391,6 @@ describe('Beam', () => {
 			document_id: id,
 			title: id,
 			date: '2026-03-31',
-			role: 'refers',
 			excerpt: null,
 			occurrences: [{ own: true, locations: [{ page: 1, boxes: [BOX] }] }]
 		});

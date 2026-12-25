@@ -257,7 +257,7 @@ describe('the conditions and the status of a lens', () => {
 		// Another user's, damaged, or sealed with an older key: a lens would keep none of them.
 		vi.stubGlobal(
 			'fetch',
-			fakeApi({ 'GET /api/v1/documents/conditions/ref-refused': () => problem(404) })
+			fakeApi({ 'GET /api/v1/documents/conditions/ref-refused': () => problem(422) })
 		);
 		const filters = { ...NO_FILTERS, conditions: 'ref-refused' };
 		expect(lensReady(filters)).toBe(false); // asks the API

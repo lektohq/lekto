@@ -4,7 +4,7 @@ import { afterEach, beforeEach, vi } from 'vitest';
 import { factKinds } from '#lib/fact-kinds.svelte.ts';
 import { keepFocus } from '#lib/focus-keeper.ts';
 import { serverDay } from '#lib/server-day.svelte.ts';
-import { takeUnrouted } from '#lib/testing/api.ts';
+import { takeUnrouted, takeWrong } from '#lib/testing/api.ts';
 import { CATALOG } from '#lib/testing/fact-kinds.ts';
 
 // How long `waitFor` and `find*` wait for what a test expects, the same for every test.
@@ -43,14 +43,19 @@ beforeEach(() => {
 	window.cancelAnimationFrame = cancelFrame;
 });
 
-// A fake API answers only what a test routes (`lib/testing/api.ts`): a request it has no route
-// for fails the test, checked once the test finished, after every `afterEach`.
+// A fake API answers only what a test routes, and as the API does (`lib/testing/api.ts`): a
+// request it has no route for fails the test, and so does an answer the API would not give, both
+// checked once the test finished, after every `afterEach`.
 beforeEach(({ onTestFinished }) => {
 	takeUnrouted();
+	takeWrong();
 	onTestFinished(() => {
 		const missed = takeUnrouted();
+		const wrong = [...new Set(takeWrong())];
 		if (missed.length > 0)
 			throw new Error(`requests without a route in the fake: ${missed.join(', ')}`);
+		if (wrong.length > 0)
+			throw new Error(`the fake answers what the API does not:\n${wrong.join('\n')}`);
 	});
 });
 

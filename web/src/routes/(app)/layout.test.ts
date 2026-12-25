@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { events } from '#lib/events.svelte.ts';
 import { inbox } from '#lib/inbox.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi, held, masterData } from '#lib/testing/api.ts';
+import { calls, fakeApi, held, masterData, noAnswer } from '#lib/testing/api.ts';
 import { pushBrowser } from '#lib/testing/browser.ts';
 import { fakeCaches } from '#lib/testing/caches.ts';
 import { streamEvents } from '#lib/testing/events.ts';
@@ -31,7 +31,7 @@ describe('the app frame', () => {
 		goTo('/ui/inbox');
 		const api = fakeApi(
 			{ ...masterData(), 'GET /api/v1/inbox/summary': () => summaryOf() },
-			() => ({})
+			noAnswer
 		);
 		vi.stubGlobal('fetch', api);
 		fakeTime(); // a refresh the counter puts off would fall due: it passes at once
@@ -52,7 +52,7 @@ describe('the app frame', () => {
 				'GET /api/v1/inbox/summary': () => summaryOf(),
 				'GET /api/v1/push/devices': () => []
 			},
-			() => ({})
+			noAnswer
 		);
 		vi.stubGlobal('fetch', api);
 		render(Layout, { children: createRawSnippet(() => ({ render: () => '<p>Seite</p>' })) });
@@ -69,7 +69,7 @@ describe('the app frame', () => {
 				'GET /api/v1/inbox/summary': () => summaryOf(),
 				'GET /api/v1/auth/me': () => meOf()
 			},
-			() => ({})
+			noAnswer
 		);
 		vi.stubGlobal('fetch', api);
 		render(Layout, { children: createRawSnippet(() => ({ render: () => '<p>Seite</p>' })) });
@@ -128,7 +128,7 @@ describe('the number on the app’s icon', () => {
 			const summary = held();
 			vi.stubGlobal(
 				'fetch',
-				fakeApi({ ...masterData(), 'GET /api/v1/inbox/summary': summary.route }, () => ({}))
+				fakeApi({ ...masterData(), 'GET /api/v1/inbox/summary': summary.route }, noAnswer)
 			);
 			render(Layout, { children: createRawSnippet(() => ({ render: () => '<p>Seite</p>' })) });
 			await vi.waitFor(() => expect(summary.asked).toBe(1));

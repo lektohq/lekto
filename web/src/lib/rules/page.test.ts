@@ -44,21 +44,14 @@ describe('the loader of a rule page', () => {
 			'fetch',
 			fakeApi({
 				...masterData(),
-				'GET /api/v1/users': () =>
-					problem(403, {
-						detail: 'only editors and admins make space rules',
-						code: 'editors_only',
-						params: { action: 'make_space_rules' }
-					})
+				'GET /api/v1/users': () => problem(500, { detail: 'the database is down' })
 			})
 		);
 		const loader = new RuleLoader();
 		const then = vi.fn();
 		await loader.load(() => Promise.resolve('data'), then);
 		expect(then).not.toHaveBeenCalled();
-		expect(loader.problem).toBe(
-			`${m.error_forbidden()} ${m.reason_editors_only({ action: m.action_make_space_rules() })}`
-		);
+		expect(loader.problem).toContain('the database is down');
 		expect(loader.lookup).toBeNull();
 
 		vi.stubGlobal('fetch', fakeApi(masterData()));

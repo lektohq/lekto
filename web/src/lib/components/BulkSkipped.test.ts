@@ -3,7 +3,7 @@ import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { reasonText, type Reason } from '#lib/reasons.ts';
-import { documentOf } from '#lib/testing/documents.ts';
+import { listedOf } from '#lib/testing/documents.ts';
 import { calls, fakeApi, held, problem } from '#lib/testing/api.ts';
 import BulkSkipped from './BulkSkipped.svelte';
 
@@ -13,9 +13,8 @@ describe('the skipped documents of an action on many', () => {
 	it('names each by title with why, and one no longer readable by its reason alone', async () => {
 		const api = fakeApi({
 			'GET /api/v1/documents': () => ({
-				items: [documentOf({ id: 'd1', title: 'Strom 2026' })],
-				next_cursor: null,
-				total: 1
+				items: [listedOf({ id: 'd1', title: 'Strom 2026' })],
+				next_cursor: null
 			})
 		});
 		vi.stubGlobal('fetch', api);
@@ -43,9 +42,8 @@ describe('the skipped documents of an action on many', () => {
 			'GET /api/v1/documents': (_request, url) => ({
 				items: url.searchParams
 					.getAll('ids')
-					.map((id) => documentOf({ id, title: `Dokument ${id}` })),
-				next_cursor: null,
-				total: ids.length
+					.map((id) => listedOf({ id, title: `Dokument ${id}` })),
+				next_cursor: null
 			})
 		});
 		vi.stubGlobal('fetch', api);
@@ -82,7 +80,7 @@ describe('the skipped documents of an action on many', () => {
 		});
 		return { busy, gone };
 	}
-	const strom = { items: [documentOf({ id: 'd1', title: 'Strom 2026' })], next_cursor: null };
+	const strom = { items: [listedOf({ id: 'd1', title: 'Strom 2026' })], next_cursor: null };
 
 	it('says while the titles load only why, not that a document is not available', async () => {
 		const titles = held();

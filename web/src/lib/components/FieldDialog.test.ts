@@ -9,8 +9,16 @@ import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi, held, json, problem, sentTo, type Routes } from '#lib/testing/api.ts';
-import { AMOUNT, FIELDS, fieldRoutes, INVOICE, NUMBER, REMINDER } from '#lib/testing/fields.ts';
+import { calls, fakeApi, held, problem, sentTo, type Routes } from '#lib/testing/api.ts';
+import {
+	AMOUNT,
+	FIELDS,
+	fieldRoutes,
+	INVOICE,
+	noValues,
+	NUMBER,
+	REMINDER
+} from '#lib/testing/fields.ts';
 import { fieldOf } from '#lib/testing/master-data.ts';
 import { testPage } from '#lib/testing/page-state.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
@@ -152,7 +160,7 @@ describe('the editor of a field', () => {
 			data_type: 'choice',
 			choices: ['monatlich', 'jährlich']
 		});
-		serve({ 'GET /api/v1/fields/f6/values': () => ({ since: null, counts: {}, latest: [] }) });
+		serve({ 'GET /api/v1/fields/f6/values': noValues });
 		open(billed);
 		const options = await screen.findByLabelText(m.field_def_choices());
 		await userEvent.type(options, '{Enter}quartalsweise');
@@ -258,7 +266,7 @@ describe('a field computed from a template', () => {
 	function serveTemplates(fields = [...FIELDS, due], more: Routes = {}) {
 		serve({
 			'GET /api/v1/fields': () => fields,
-			'GET /api/v1/fields/f4/values': () => ({ since: null, counts: {}, latest: [] }),
+			'GET /api/v1/fields/f4/values': noValues,
 			'GET /api/v1/fields/f4/documents/count': () => ({ total: 312 }),
 			'GET /api/v1/documents/count': () => ({ total: 340 }),
 			...previewRoutes(
@@ -276,7 +284,7 @@ describe('a field computed from a template', () => {
 	}
 
 	it('creates one with its template, shown with the newest document of its types', async () => {
-		serveTemplates(FIELDS, { 'POST /api/v1/fields': () => json(due, 201) });
+		serveTemplates(FIELDS, { 'POST /api/v1/fields': () => due });
 		const success = vi.spyOn(toast, 'success').mockImplementation(() => '');
 		open();
 		await userEvent.type(await screen.findByLabelText(m.field_name()), 'Zahlbar bis');
@@ -346,7 +354,7 @@ describe('a field computed from a template', () => {
 	it('lets an admin compute it anew on every document of its types, and leads to the jobs', async () => {
 		const success = vi.spyOn(toast, 'success').mockImplementation(() => '');
 		serveTemplates(undefined, {
-			'POST /api/v1/fields/f4/recompute': () => json({ documents: 340 }, 202)
+			'POST /api/v1/fields/f4/recompute': () => ({ documents: 340 })
 		});
 		const dialog = await edit();
 		expect(await within(dialog).findByText(m.field_recompute_line({ count: 340 }))).toBeTruthy();
@@ -523,7 +531,7 @@ describe('a field computed from a template', () => {
 		serveTemplates([...FIELDS, due, other], {
 			'GET /api/v1/fields/f4/documents/count': late.route,
 			'GET /api/v1/fields/f5/documents/count': () => problem(500),
-			'GET /api/v1/fields/f5/values': () => ({ since: null, counts: {}, latest: [] })
+			'GET /api/v1/fields/f5/values': noValues
 		});
 		await edit();
 		await vi.waitFor(() => expect(late.asked).toBe(1));

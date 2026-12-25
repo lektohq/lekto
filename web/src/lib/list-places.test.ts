@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { components } from '#lib/api/schema.ts';
 import { session } from '#lib/session.svelte.ts';
-import { listedOf } from '#lib/testing/documents.ts';
+import { listedOf, searchPageOf } from '#lib/testing/documents.ts';
 import { calls, fakeApi } from '#lib/testing/api.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { listPlaces, SEARCH_PAGE_MAX } from './list-places.ts';
@@ -30,24 +29,10 @@ describe('the documents of the list a document was opened from', () => {
 
 	it('reads the hits of a search, as far as it looks', async () => {
 		const page = (offset: number) =>
-			Array.from({ length: SEARCH_PAGE_MAX }, (_, n) => ({
-				document: listedOf({ id: `d${offset + n}` }),
-				score: null,
-				snippet: []
-			}));
+			Array.from({ length: SEARCH_PAGE_MAX }, (_, n) => listedOf({ id: `d${offset + n}` }));
 		const api = fakeApi({
 			'POST /api/v1/documents/search': (_, url) =>
-				({
-					items: page(Number(url.searchParams.get('offset'))),
-					estimated_total: 5000,
-					total_at_least: false,
-					word_total: 5000,
-					next_offset: null,
-					semantic: false,
-					mode: 'words',
-					reason: null,
-					meaning_pending: false
-				}) satisfies components['schemas']['SearchResultPage']
+				searchPageOf(page(Number(url.searchParams.get('offset'))), { estimated_total: 5000 })
 		});
 		vi.stubGlobal('fetch', api);
 		const { places, total } = await listPlaces('/ui/documents?tag=t1', 'Strom', false);
@@ -64,16 +49,7 @@ describe('the documents of the list a document was opened from', () => {
 
 	it('searches by words alone where the list stayed by words', async () => {
 		const api = fakeApi({
-			'POST /api/v1/documents/search': () => ({
-				items: [],
-				estimated_total: 0,
-				word_total: 0,
-				next_offset: null,
-				semantic: false,
-				mode: 'words',
-				reason: null,
-				meaning_pending: false
-			})
+			'POST /api/v1/documents/search': () => searchPageOf()
 		});
 		vi.stubGlobal('fetch', api);
 		await listPlaces('/ui/documents', 'Strom', false, true);

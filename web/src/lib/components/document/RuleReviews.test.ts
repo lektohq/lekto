@@ -5,7 +5,7 @@ import { formatDate, formatMoment } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { presetDay } from '#lib/resubmission.ts';
 import { serverDay } from '#lib/server-day.svelte.ts';
-import { fakeApi, noContent, recording, type Sent, ruleDates } from '#lib/testing/api.ts';
+import { fakeApi, recording, type Sent, ruleDates } from '#lib/testing/api.ts';
 import { resubmissionOf, ruleReviewOf } from '#lib/testing/documents.ts';
 import { FAR_EAST, fixedDate, settled } from '#lib/testing/time.ts';
 import RuleReviews from './RuleReviews.svelte';
@@ -41,7 +41,10 @@ beforeEach(() => {
 			recording(
 				{
 					...ruleDates(),
-					'POST /api/v1/documents/doc-1/resubmission/later': () => noContent()
+					'POST /api/v1/documents/doc-1/resubmission/later': () => ({
+						resubmission: due,
+						rules: []
+					})
 				},
 				sent
 			)

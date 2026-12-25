@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { usageLabel } from '#lib/components/UsageCount.svelte';
 import { refValue } from '#lib/fact-refs.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
+import type { OpenIdentifier } from '#lib/open-identifiers.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import { forgetPipeline } from '#lib/pipeline.ts';
@@ -11,6 +12,9 @@ import { session } from '#lib/session.svelte.ts';
 import { fakeBack, goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import IdentifiersPanel from './IdentifiersPanel.svelte';
 import { type Routes, fakeApi, holdReads, problem, held } from '#lib/testing/api.ts';
+import { contactOf } from '#lib/testing/master-data.ts';
+import { pipelineOf } from '#lib/testing/pipeline.ts';
+import { reasonOf } from '#lib/testing/reasons.ts';
 import { choose } from '#lib/testing/select.ts';
 import { settled } from '#lib/testing/time.ts';
 
@@ -21,32 +25,38 @@ const UTILITY = { id: '0199a6c4-0000-7000-8000-0000000000c1', name: 'Stadtwerke 
 const LOGO = `/api/v1/contacts/${UTILITY.id}/logo`;
 const BANK = { id: '0199a6c4-0000-7000-8000-0000000000c2', name: 'Bank' };
 
-const CUSTOMER = {
+/** An open identifier with everything the API says of it. */
+type Open = Required<OpenIdentifier>;
+
+const CUSTOMER: Open = {
 	kind: 'customer_number',
 	value: '12345678',
 	ref: 'MjAwNDc3MTg',
 	written: '1234 5678',
 	source: 'learned',
 	contacts: [UTILITY],
+	person: null,
 	documents: 4,
 	last: '2026-10-12',
 	recommendation: {
 		action: 'confirm',
-		reason: { code: 'recommend_confirm', params: { count: 4, name: 'Stadtwerke Musterstadt' } }
+		reason: reasonOf('recommend_confirm', { count: 4, name: 'Stadtwerke Musterstadt' })
 	}
 };
-const DOMAIN = {
+const DOMAIN: Open = {
 	kind: 'email_domain',
 	value: 'stadtwerke-nord.example',
 	ref: 'c3RhZHQ',
 	written: 'stadtwerke-nord.example',
 	source: 'suggested',
 	contacts: [UTILITY],
+	person: null,
 	documents: 3,
-	last: '2026-10-30'
+	last: '2026-10-30',
+	recommendation: null
 };
 
-const SUGGESTION = {
+const SUGGESTION: Open = {
 	kind: 'iban',
 	value: 'DE89370400440532013000',
 	ref: 'REU4OQ',
@@ -55,7 +65,8 @@ const SUGGESTION = {
 	contacts: [],
 	person: { id: '0199a6c4-0000-7000-8000-0000000000a1', name: 'John Doe' },
 	documents: 6,
-	last: '2026-10-31'
+	last: '2026-10-31',
+	recommendation: null
 };
 
 let fetchMock: ReturnType<typeof fakeApi>;
@@ -70,7 +81,7 @@ function openPage(_request: Request, url: URL) {
 		source === 'suggested'
 			? [SUGGESTION]
 			: [DOMAIN, CUSTOMER].filter(
-					(item) => (!source || item.source === source) && (!advised || 'recommendation' in item)
+					(item) => (!source || item.source === source) && (!advised || item.recommendation)
 				);
 	return {
 		items,
@@ -85,7 +96,7 @@ function openPage(_request: Request, url: URL) {
 /** The API of the panel: the open identifiers with their places, the contacts, deciding;
  * `more` before these. */
 function serve(more: Routes = {}) {
-	const detail = (item: typeof CUSTOMER | typeof DOMAIN | typeof SUGGESTION) => [
+	const detail = (item: Open) => [
 		`GET /api/v1/identifiers/open/${item.kind}/${item.ref}`,
 		() => ({ identifier: item, places: [] })
 	];
@@ -93,11 +104,11 @@ function serve(more: Routes = {}) {
 		'GET /api/v1/identifiers/open': openPage,
 		'POST /api/v1/identifiers/open/search': openPage,
 		'GET /api/v1/contacts': () => [
-			{
+			contactOf({
 				...UTILITY,
 				logo: { url: LOGO, source: 'uploaded', domain: null, stored_at: '2026-10-01T00:00:00Z' }
-			},
-			BANK
+			}),
+			contactOf(BANK)
 		],
 		...Object.fromEntries([DOMAIN, SUGGESTION].map(detail)),
 		[`GET /api/v1/identifiers/open/${CUSTOMER.kind}/${CUSTOMER.ref}`]: () => ({
@@ -107,7 +118,8 @@ function serve(more: Routes = {}) {
 					document_id: '0199a6c4-0000-7000-8000-0000000000d1',
 					title: 'Rechnung Oktober',
 					date: '2026-10-12',
-					excerpt: { before: 'Kundennummer ', match: '1234 5678', after: ' bitte angeben' }
+					excerpt: { before: 'Kundennummer ', match: '1234 5678', after: ' bitte angeben' },
+					occurrences: []
 				}
 			]
 		}),
@@ -494,7 +506,7 @@ describe('IdentifiersPanel', () => {
 			await within(dialog).findByText(m.open_dialog_hint_suggested_contact());
 			expect(dialog.textContent).not.toMatch(/logo/i);
 			await vi.waitFor(() => expect(pipeline.asked).toBe(1));
-			pipeline.answer({ logo_fetch: fetches });
+			pipeline.answer(pipelineOf({ logo_fetch: fetches }));
 			await settled();
 			const told = fetches
 				? m.open_dialog_hint_suggested_contact_logo()

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { session } from '#lib/session.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { calls, fakeApi, sentTo } from '#lib/testing/api.ts';
+import { factsOf } from '#lib/testing/facts.ts';
 import { contactOf, lookupOf, tagOf } from '#lib/testing/master-data.ts';
 import type { Facts } from '#lib/facts.ts';
 import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
@@ -129,7 +130,7 @@ beforeEach(() => {
 	fetchMock = fakeApi({
 		[`POST /api/v1/contacts/${UTILITY}/identifiers`]: () => contactOf({ id: UTILITY }),
 		[`POST /api/v1/contacts/${BANK}/identifiers`]: () => contactOf({ id: BANK }),
-		'POST /api/v1/documents/doc-1/facts/decisions': () => FACTS
+		'POST /api/v1/documents/doc-1/facts/decisions': () => factsOf()
 	});
 	vi.stubGlobal('fetch', fetchMock);
 });

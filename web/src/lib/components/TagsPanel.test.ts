@@ -10,6 +10,8 @@ import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import TagsPanel from './TagsPanel.svelte';
 import { fakeApi, holdReads, masterData, noContent, problem } from '#lib/testing/api.ts';
+import { keptFor } from '#lib/testing/documents.ts';
+import { documentTypeOf, tagAt, tagOf } from '#lib/testing/master-data.ts';
 import WithDialogs from '#lib/testing/WithDialogs.svelte';
 import { testPage } from '#lib/testing/page-state.svelte.ts';
 import { goto } from '$app/navigation';
@@ -19,23 +21,24 @@ vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 
 let fetchMock: ReturnType<typeof fakeApi>;
 
-function tag(id: string, path: string[], parent: string | null, scope: string, extra: object = {}) {
-	return {
-		id,
-		name: path[path.length - 1],
-		path,
-		parent_id: parent,
+/** A tag with the counts of its kind and set as its kind is by default. */
+function tag(
+	id: string,
+	path: string[],
+	parent: string | null,
+	scope: Parameters<typeof tagOf>[0]['scope'],
+	extra: Partial<ReturnType<typeof tagOf>> = {}
+) {
+	const automatic = scope === 'document' || scope === 'topic';
+	return tagAt(id, path, parent, {
 		scope,
-		assignment: scope === 'document' || scope === 'topic' ? 'auto' : 'manual',
-		shown: scope === 'document' || scope === 'topic',
-		icon: null,
-		color: null,
+		assignment: automatic ? 'auto' : 'manual',
+		shown: automatic,
 		document_count: 0,
 		contact_count: scope === 'contact' || scope === 'topic' ? 0 : null,
 		document_type_count: scope === 'document_type' ? 0 : null,
-		created_at: '2026-10-17T12:00:00Z',
 		...extra
-	};
+	});
 }
 
 const TAGS = [
@@ -45,13 +48,7 @@ const TAGS = [
 	tag('g1', ['Insurer'], null, 'contact', { contact_count: 2, document_count: 5, shown: true }),
 	tag('y1', ['Bills'], null, 'document_type', {
 		document_type_count: 1,
-		retention: {
-			base: 'document_date',
-			field_id: null,
-			bound: null,
-			shift: { count: 10, unit: 'years' },
-			end_of: 'year'
-		}
+		retention: keptFor(10)
 	}),
 	tag('p1', ['Work'], null, 'topic', { contact_count: 1, document_count: 4 })
 ];
@@ -64,8 +61,8 @@ beforeEach(() => {
 	fetchMock = fakeApi({
 		...masterData({
 			'document-types': [
-				{ id: 'd1', name: 'Invoice', group_ids: ['y1'], created_at: '2026-10-17T12:00:00Z' },
-				{ id: 'd2', name: 'Letter', group_ids: [], created_at: '2026-10-17T12:00:00Z' }
+				documentTypeOf({ id: 'd1', name: 'Invoice', group_ids: ['y1'] }),
+				documentTypeOf({ id: 'd2', name: 'Letter' })
 			]
 		}),
 		// With the counts of their documents, or without them.

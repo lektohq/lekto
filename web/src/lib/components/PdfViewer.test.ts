@@ -147,7 +147,7 @@ describe('PdfViewer', () => {
 		expect(onsource.mock.calls).toEqual([['/api/v1/documents/d1/original']]);
 		shown.unmount();
 
-		const api = serve(() => problem(503, { detail: 'boom' }), original);
+		const api = serve(() => problem(500, { detail: 'boom' }), original);
 		render(PdfViewer, { sources: both, label: 'PDF', onsource });
 		expect(await screen.findByText('boom')).toBeTruthy();
 		expect(calls(api)).not.toContain('GET /api/v1/documents/d1/original');

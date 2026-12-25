@@ -6,17 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
-import {
-	fakeApi,
-	held,
-	json,
-	masterData,
-	problem,
-	ruleDates,
-	type Routes
-} from '#lib/testing/api.ts';
+import { fakeApi, held, masterData, problem, ruleDates, type Routes } from '#lib/testing/api.ts';
 import { leave } from '#lib/testing/leaving.ts';
+import { spaceOf, userOf } from '#lib/testing/master-data.ts';
 import { testPage } from '#lib/testing/page-state.svelte.ts';
+import { ruleOf } from '#lib/testing/rules.ts';
 import { choose } from '#lib/testing/select.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { settled } from '#lib/testing/time.ts';
@@ -26,27 +20,16 @@ import { previewRoutes } from '#lib/testing/templates.ts';
 vi.mock('$app/navigation', () => import('#lib/testing/leaving.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
-const space = (id: string, name: string, personal_of: string | null = null, role = 'edit') => ({
-	id,
-	name,
-	personal_of,
-	description: null,
-	role,
-	members: [],
-	created_at: '2026-10-13T12:00:00Z',
-	version: 1
-});
-
 /** The API of the page, `routes` besides. */
 function serve(routes: Routes = {}) {
 	const api = fakeApi({
 		...masterData({
 			spaces: [
-				space('own', 'Mein Bereich', 'u1'),
-				space('home', 'Haushalt'),
-				space('read', 'Lesen', null, 'read')
+				spaceOf({ id: 'own', name: 'Mein Bereich', personal_of: 'u1' }),
+				spaceOf({ id: 'home', name: 'Haushalt' }),
+				spaceOf({ id: 'read', name: 'Lesen', role: 'read' })
 			],
-			users: [{ id: 'u1', username: 'john', active: true }]
+			users: [userOf({ id: 'u1', username: 'john' })]
 		}),
 		...ruleDates(),
 		'POST /api/v1/rules/dates/sample': () => null,
@@ -125,14 +108,14 @@ describe('a new rule', () => {
 
 		it('goes on to its dry run', async () => {
 			const { late } = await sending();
-			late.answer(json({ id: 'r9' }, 201));
+			late.answer(ruleOf({ id: 'r9' }));
 			await waitFor(() =>
 				expect(goto).toHaveBeenCalledExactlyOnceWith('/ui/rules/r9/apply?saved=1')
 			);
 		});
 
 		it.each([
-			['saved', () => json({ id: 'r9' }, 201), 'success', () => m.rule_saved()],
+			['saved', () => ruleOf({ id: 'r9' }), 'success', () => m.rule_saved()],
 			['refused', () => problem(409, { detail: 'taken' }), 'error', () => 'taken']
 		] as [string, () => unknown, 'success' | 'error', () => string][])(
 			'takes nobody back who left, and says that it was %s',

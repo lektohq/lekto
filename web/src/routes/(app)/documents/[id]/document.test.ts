@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import type { components } from '#lib/api/schema.ts';
 import { signIn } from '#lib/testing/session.ts';
-import type { Facts } from '#lib/facts.ts';
 import { events } from '#lib/events.svelte.ts';
 import { formatNumber } from '#lib/i18n.ts';
 import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
@@ -22,12 +21,16 @@ import {
 	reviewOf,
 	openNode,
 	checkOf,
-	nodeReviewOf
+	nodeReviewOf,
+	searchPageOf,
+	trashOf
 } from '#lib/testing/documents.ts';
+import { factsOf, foundOf } from '#lib/testing/facts.ts';
+import { pipelineOf } from '#lib/testing/pipeline.ts';
+import { reasonOf } from '#lib/testing/reasons.ts';
 import {
 	calls,
 	fakeApi,
-	json,
 	masterData,
 	noContent,
 	notFound,
@@ -81,7 +84,7 @@ function documentRoutes(id: string, current: () => Document): Parameters<typeof 
 			sources: []
 		}),
 		// Confirming answers 202 with the document as it is now.
-		[`POST /api/v1/documents/${id}/confirm`]: () => json(current(), 202),
+		[`POST /api/v1/documents/${id}/confirm`]: () => current(),
 		[`PUT /api/v1/documents/${id}/seen`]: () => noContent(),
 		[`DELETE /api/v1/documents/${id}/seen`]: () => noContent()
 	};
@@ -92,12 +95,7 @@ function serve(current: () => Document, routes: Parameters<typeof fakeApi>[0] = 
 		...masterData(),
 		...documentRoutes('doc-1', current),
 		...pdfWorker,
-		'GET /api/v1/pipeline': () => ({
-			nodes: [],
-			vision: null,
-			logo_fetch: false,
-			meaning_search: false
-		}),
+		'GET /api/v1/pipeline': () => pipelineOf(),
 		'GET /api/v1/inbox/summary': () => summaryOf(),
 		'GET /api/v1/proposals': () => [],
 		...routes
@@ -164,7 +162,7 @@ describe('a short id', () => {
 	it('goes on to the whole id of the document it names', async () => {
 		goTo('/ui/documents/9b653410?tab=properties', { id: '9b653410' });
 		const api = serve(() => documentOf({ lane: 'green' }), {
-			'GET /api/v1/documents': () => ({ items: [documentOf({ lane: 'green' })] })
+			'GET /api/v1/documents': () => ({ items: [listedOf({ id: 'doc-1' })], next_cursor: null })
 		});
 		render(Page);
 		await waitFor(() =>
@@ -179,7 +177,7 @@ describe('a short id', () => {
 	it('shows none it does not find', async () => {
 		goTo('/ui/documents/9b653410', { id: '9b653410' });
 		serve(() => documentOf({ lane: 'green' }), {
-			'GET /api/v1/documents': () => ({ items: [] })
+			'GET /api/v1/documents': () => ({ items: [], next_cursor: null })
 		});
 		render(Page);
 		expect(await screen.findByText(m.document_not_found())).toBeTruthy();
@@ -207,8 +205,7 @@ describe('the frame of the page', () => {
 					errors: [{ field: 'id', code: 'input_not_id', message: 'Input should be a valid UUID' }]
 				}),
 			() => m.document_not_found()
-		],
-		[403, () => problem(403, { detail: 'not allowed' }), () => 'not allowed']
+		]
 	])(
 		'says why it cannot load on a %i, without a retry that asks the same again',
 		async (_status, answer, text) => {
@@ -280,12 +277,12 @@ describe('the frame of the page', () => {
 		const read = documentOf({ lane: 'green', processing: { ...documentOf().processing, run: 2 } });
 		const api = serve(() => read, {
 			'GET /api/v1/documents/doc-1/review': review.route,
-			'GET /api/v1/documents/doc-1/facts': () => ({ facts: [], codes: [] })
+			'GET /api/v1/documents/doc-1/facts': () => factsOf()
 		});
 		render(Page);
 		await waitFor(() => expect(review.asked).toBe(1));
 		await waitFor(() => expect(calls(api)).toContain('GET /api/v1/documents/doc-1/facts'));
-		review.answer({ fields: [] });
+		review.answer(reviewOf({ document: read }));
 	});
 
 	it('says so when the open document is gone on reading it anew', async () => {
@@ -315,14 +312,7 @@ describe('the frame of the page', () => {
 
 	it('stays on a document put in the trash elsewhere, and shows it so', async () => {
 		let trashed = false;
-		const trash = {
-			trashed_at: '2026-12-09T10:00:00Z',
-			trashed_by: null,
-			reason: 'deleted' as const,
-			merged_into: null,
-			split_into: [],
-			purge_at: '2027-01-08T10:00:00Z'
-		};
+		const trash = trashOf({ trashed_by: null });
 		serve(() => documentOf({ lane: 'green' }), {
 			'GET /api/v1/documents/doc-1': () =>
 				documentOf({ lane: 'green', trash: trashed ? trash : null })
@@ -358,14 +348,7 @@ describe('the frame of the page', () => {
 			lane: 'red',
 			processing: { ...documentOf().processing, status: 'failed' }
 		});
-		const trash = {
-			trashed_at: '2026-12-09T10:00:00Z',
-			trashed_by: null,
-			reason: 'deleted' as const,
-			merged_into: null,
-			split_into: [],
-			purge_at: '2027-01-08T10:00:00Z'
-		};
+		const trash = trashOf({ trashed_by: null });
 		let restored = false;
 		serve(() => documentOf({ lane: 'green', trash: restored ? null : trash }), {
 			...documentRoutes('doc-2', () => held),
@@ -375,7 +358,7 @@ describe('the frame of the page', () => {
 					open: [
 						openNode('receive', 'file in trash', [], {
 							outcome: 'failed',
-							reasons: [{ code: 'file_in_trash', params: { id: 'doc-1' } }]
+							reasons: [reasonOf('file_in_trash', { id: 'doc-1' })]
 						})
 					]
 				}),
@@ -676,26 +659,14 @@ describe('confirming from the inbox', () => {
 
 describe('the document tab', () => {
 	const TEXT = 'Kundennummer EBeschV 4711\n\f\nSeite zwei';
-	const FACTS: Facts = {
-		contact_id: null,
-		editable: false,
-		named: [],
+	const FACTS = factsOf({
 		identifiers: [
-			{
-				kind: 'customer_number',
-				value: 'EBeschV',
-				contact_id: null,
-				in_text: true,
-				in_code: false,
-				origins: ['pattern'],
-				state: 'found',
-				kept: true,
+			foundOf('customer_number', 'EBeschV', {
 				spans: [{ start: 13, end: 20, locations: [] }],
 				other_contacts: null
-			}
-		],
-		codes: []
-	};
+			})
+		]
+	});
 	const readable = {
 		'GET /api/v1/documents/doc-1/text': () => ({
 			text: TEXT,
@@ -825,7 +796,7 @@ describe('the document tab', () => {
 		goTo('/ui/documents/doc-1?left=text&right=form', { id: 'doc-1' });
 		const api = serve(parsed, {
 			...readable,
-			'GET /api/v1/documents/doc-1': () => (down ? problem(503) : parsed())
+			'GET /api/v1/documents/doc-1': () => (down ? problem(500) : parsed())
 		});
 		render(Page);
 		await waitFor(() => expect(titleField()).not.toBeNull());
@@ -1019,17 +990,7 @@ describe('opened from the document list', () => {
 		let ids = ['doc-1', 'doc-2'];
 		const api = serve(() => documentOf({ lane: 'green' }), {
 			'GET /api/v1/documents/order': () => listOf(...ids),
-			'POST /api/v1/documents/search': () => ({
-				items: ids.map((id) => ({ document: listedOf({ id }), score: null, snippet: [] })),
-				estimated_total: 2,
-				word_total: 2,
-				total_at_least: false,
-				next_offset: null,
-				semantic: false,
-				mode: 'words',
-				reason: null,
-				meaning_pending: false
-			})
+			'POST /api/v1/documents/search': () => searchPageOf(ids.map((id) => listedOf({ id })))
 		});
 		const searched = () =>
 			calls(api).filter((call) => call.startsWith('POST /api/v1/documents/search')).length;

@@ -65,7 +65,7 @@ describe('ComputedField', () => {
 			'fetch',
 			fakeApi({
 				'POST /api/v1/templates/preview': inTurn(
-					() => problem(503, { detail: 'Busy.' }),
+					() => problem(500, { detail: 'Busy.' }),
 					() => PAYABLE_PREVIEW
 				),
 				'GET /api/v1/documents/doc-1/log': () => problem(403)

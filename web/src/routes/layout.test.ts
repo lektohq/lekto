@@ -42,7 +42,7 @@ it('forgets what the filters name and asks to sign in when the session has expir
 });
 
 it('forgets it and starts anew, in place of its page, when someone else signed in in another tab', async () => {
-	answers(() => meOf({ user: { id: 'u2', username: 'jane', role: 'user', active: true } }));
+	answers(() => meOf({ user: { id: 'u2', username: 'jane' } }));
 	await recheckSession();
 	expect(replace).toHaveBeenCalledWith(home());
 	expect(refValue('iban', 'r1')).toBeUndefined();
@@ -58,7 +58,7 @@ it('asks nobody about what is unsaved: without the session it cannot be saved', 
 	answers(() => problem(401));
 	await recheckSession();
 	signIn();
-	answers(() => meOf({ user: { id: 'u2', username: 'jane', role: 'user', active: true } }));
+	answers(() => meOf({ user: { id: 'u2', username: 'jane' } }));
 	await recheckSession();
 	expect(held).toEqual([false, false]);
 	expect(screen.queryByRole('alertdialog')).toBeNull();

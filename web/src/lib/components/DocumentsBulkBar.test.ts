@@ -7,6 +7,9 @@ import { NODE_LABELS } from '#lib/node-labels.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { forgetPipeline } from '#lib/pipeline.ts';
 import { lookupOf } from '#lib/testing/master-data.ts';
+import { operationOf } from '#lib/testing/documents.ts';
+import { pipelineOf, graphOf } from '#lib/testing/pipeline.ts';
+import { reasonOf } from '#lib/testing/reasons.ts';
 import { choose } from '#lib/testing/select.ts';
 import { fakeApi, held, ruleDates } from '#lib/testing/api.ts';
 import { BulkRun } from '#lib/bulk.svelte.ts';
@@ -16,15 +19,14 @@ import { left, takeFromMenu, openMenu } from '#lib/testing/layers.ts';
 import { presetDay } from '#lib/resubmission.ts';
 import { serverDay } from '#lib/server-day.svelte.ts';
 
-const node = (name: string, requires: string[] = []) => ({ node: name, requires, waits_for: [] });
-const GRAPH = [
-	node('receive'),
-	node('ocr', ['receive']),
-	node('parse', ['ocr']),
-	node('signal_llm', ['parse']),
-	node('judge', ['signal_llm']),
-	node('file', ['judge'])
-];
+const GRAPH = graphOf({
+	receive: [],
+	ocr: ['receive'],
+	parse: ['ocr'],
+	signal_llm: ['parse'],
+	judge: ['signal_llm'],
+	file: ['judge']
+});
 
 afterEach(() => {
 	forgetPipeline();
@@ -77,19 +79,14 @@ describe('the selection bar of the documents', () => {
 	it('keeps "Details" of what the last action skipped, until the next one', async () => {
 		const { run, ondetails } = renderBar(0);
 		expect(screen.queryByRole('button', { name: m.bulk_details() })).toBeNull();
-		const last = {
-			id: 'op-1',
+		const last = operationOf({
 			kind: 'confirm',
 			status: 'done',
 			total: 2,
 			done: 2,
 			changed: 1,
-			unchanged: 0,
-			skipped: [{ document_id: 'd2', reason: { code: 'text', params: { text: 'in processing' } } }],
-			error: null,
-			created_at: '2026-10-28T12:00:00Z',
-			finished_at: '2026-10-28T12:00:05Z'
-		} as NonNullable<typeof run.last>;
+			skipped: [{ document_id: 'd2', reason: reasonOf('text', { text: 'in processing' }) }]
+		});
 		run.last = last;
 		const details = await screen.findByRole('button', { name: m.bulk_details() });
 		expect(screen.getByText(new RegExp(m.bulk_skipped({ count: '1' })))).toBeTruthy();
@@ -106,10 +103,10 @@ describe('the selection bar of the documents', () => {
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
-				'GET /api/v1/pipeline': () => ({ nodes: GRAPH, vision: null }),
+				'GET /api/v1/pipeline': () => pipelineOf({ nodes: GRAPH }),
 				'POST /api/v1/documents/bulk': async (request) => {
 					sent.push(await request.json());
-					return { id: 'op', status: 'queued', total: 40, done: 0, skipped: [] };
+					return operationOf({ id: 'op', status: 'queued', total: 40 });
 				}
 			})
 		);
@@ -130,8 +127,11 @@ describe('the selection bar of the documents', () => {
 	});
 
 	it('says that the VLM reads as set, from the text recognition on', async () => {
-		const vision = { model: 'vlm', endpoint: 'vlm.example:443', read: 'primary' };
-		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/pipeline': () => ({ nodes: GRAPH, vision }) }));
+		const vision = { model: 'vlm', endpoint: 'vlm.example:443', read: 'primary' as const };
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({ 'GET /api/v1/pipeline': () => pipelineOf({ nodes: GRAPH, vision }) })
+		);
 		renderBar(3);
 		const { dialog, step } = await reprocessDialog(3);
 		const warning = m.reprocess_vision_primary({ endpoint: vision.endpoint, model: 'vlm' });
@@ -142,10 +142,7 @@ describe('the selection bar of the documents', () => {
 	});
 
 	it('says nothing of the model for a few documents', async () => {
-		vi.stubGlobal(
-			'fetch',
-			fakeApi({ 'GET /api/v1/pipeline': () => ({ nodes: GRAPH, vision: null }) })
-		);
+		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/pipeline': () => pipelineOf({ nodes: GRAPH }) }));
 		renderBar(3);
 		const { dialog, step } = await reprocessDialog(3);
 		await vi.waitFor(() => expect(step.textContent).toContain(NODE_LABELS.ocr()));
@@ -189,16 +186,16 @@ describe('the selection bar of the documents', () => {
 	/** The bar with `count` chosen documents, the actions it starts in `sent`. */
 	function serveBulk(count: number, all = false): unknown[] {
 		const sent: unknown[] = [];
-		const op = { id: 'op', total: count, done: count, skipped: [] };
+		const op = { id: 'op', total: count };
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
 				...ruleDates(),
 				'POST /api/v1/documents/bulk': async (request) => {
 					sent.push(await request.json());
-					return { ...op, status: 'queued', done: 0 };
+					return operationOf({ ...op, status: 'queued' });
 				},
-				'GET /api/v1/documents/bulk/op': () => ({ ...op, status: 'done' })
+				'GET /api/v1/documents/bulk/op': () => operationOf({ ...op, status: 'done', done: count })
 			})
 		);
 		renderBar(count, null, all);
@@ -261,7 +258,7 @@ describe('the selection bar of the documents', () => {
 	});
 
 	/** An action the API took, not begun yet. */
-	const taken = { id: 'op', kind: 'hide', status: 'queued', total: 2, done: 0, skipped: [] };
+	const taken = operationOf({ id: 'op', kind: 'hide', status: 'queued', total: 2 });
 
 	it('holds its actions from the click on, then shows how far the action has come', async () => {
 		const started = held();

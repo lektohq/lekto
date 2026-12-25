@@ -188,7 +188,7 @@ describe('sign-in page', () => {
 	});
 
 	it('shows the detail of other refusals', async () => {
-		serve(() => problem(503, { detail: 'database: down' }));
+		serve(() => problem(500, { detail: 'database: down' }));
 		render(Page, { data: { next: '/ui/', oidc: null, error: null } });
 
 		await enterPassword();

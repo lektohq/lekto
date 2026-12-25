@@ -58,15 +58,16 @@ const CHANNELS: Channel[] = [
 			id: 'r1',
 			mailbox_id: 'm1',
 			name: 'Strom',
-			conditions: { all: [{ field: 'sender', op: 'ends_with', value: '@stadtwerke.example' }] },
+			conditions: {
+				all: [{ field: 'sender', op: 'ends_with', value: '@stadtwerke.example' }],
+				not: false
+			},
 			parts: 'all',
 			text_type_id: null,
 			after: []
 		},
 		serves: {
-			'GET /api/v1/mailboxes': () => [
-				{ id: 'm1', name: 'Household', folders: ['INBOX'], status: { keywords: [] } }
-			],
+			'GET /api/v1/mailboxes': () => [mailboxOf({ id: 'm1', name: 'Household' })],
 			'GET /api/v1/document-types': () => []
 		},
 		loaded: () => screen.findByDisplayValue('@stadtwerke.example'),
@@ -91,7 +92,7 @@ const CHANNELS: Channel[] = [
 			id: 'r1',
 			folder_id: 'f1',
 			name: 'Post',
-			conditions: { all: [{ field: 'subfolder', op: 'matches', value: '**/post' }] }
+			conditions: { all: [{ field: 'subfolder', op: 'matches', value: '**/post' }], not: false }
 		},
 		serves: { 'GET /api/v1/intake-folders': () => [folderOf()] },
 		loaded: () => screen.findByDisplayValue('**/post'),

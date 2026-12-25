@@ -7,7 +7,7 @@ import { formatList } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { lookupOf } from '#lib/testing/master-data.ts';
 import { tooltipOf } from '#lib/testing/tooltip.ts';
-import { knowConditions } from '#lib/testing/refs.ts';
+import { knowConditions, sealedAs } from '#lib/testing/refs.ts';
 import { fakeApi, problem, held, offline, type Route } from '#lib/testing/api.ts';
 import { isOff } from '#lib/testing/greyed.ts';
 import {
@@ -550,7 +550,7 @@ describe('FilterPanel', () => {
 		const conditions = await dialog(user, m.facet_conditions());
 		expect(within(conditions).getByRole('status').textContent).toBe(m.loading());
 		expect(within(conditions).queryByLabelText(m.rule_condition_field())).toBeNull();
-		told.answer({ ref: 'told', conditions: { all: [BETRAG, FAELLIG], not: false } });
+		told.answer({ ref: 'told', conditions: sealedAs({ all: [BETRAG, FAELLIG] }) });
 		await waitFor(() =>
 			expect(
 				within(conditions)
@@ -563,7 +563,7 @@ describe('FilterPanel', () => {
 
 	it('says of conditions that cannot be read that new ones replace them', async () => {
 		const user = userEvent.setup();
-		const sealed = sealing(undefined, { unread: () => problem(404) });
+		const sealed = sealing(undefined, { unread: () => problem(422) });
 		const { onchange, rerender } = panel({ ...NO_FILTERS, conditions: 'unread' }, true, {
 			lookup: withCounter
 		});
@@ -733,10 +733,11 @@ describe('FilterPanel', () => {
 			await waitFor(() =>
 				expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, conditions: 'r2' })
 			);
-			const missing = { ...BETRAG, op: 'missing' };
+			const missing = { ...BETRAG, op: 'missing' as const };
 			expect(sealed).toEqual([
 				{ all: [missing, FAELLIG, ZAEHLER], not: false },
-				{ all: [missing, ZAEHLER], not: false }
+				// The rest of what the API answered to the first.
+				sealedAs({ all: [missing, ZAEHLER] })
 			]);
 		});
 

@@ -16,6 +16,7 @@ import { formatDate } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { fakeApi, type Route } from '#lib/testing/api.ts';
 import { fieldOf, lookupOf, tagAt } from '#lib/testing/master-data.ts';
+import { sealedAs } from '#lib/testing/refs.ts';
 import { choose } from '#lib/testing/select.ts';
 
 export type Facets = components['schemas']['DocumentFacetsOut'];
@@ -157,10 +158,12 @@ export function sealing(
 				])
 			),
 			'POST /api/v1/documents/conditions': async (request) => {
-				const { conditions } = (await request.json()) as { conditions: unknown };
+				const { conditions } = (await request.json()) as {
+					conditions: Parameters<typeof sealedAs>[0];
+				};
 				const asked = sealed.push(conditions);
 				await before(asked);
-				return { ref: `r${asked}`, conditions };
+				return { ref: `r${asked}`, conditions: sealedAs(conditions) };
 			}
 		})
 	);

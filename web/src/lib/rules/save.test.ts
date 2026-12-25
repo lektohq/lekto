@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fakeApi, json } from '#lib/testing/api.ts';
+import { fakeApi } from '#lib/testing/api.ts';
+import { ruleOf } from '#lib/testing/rules.ts';
 import type { ApiDefinition } from '#lib/rules/model.ts';
 import { changeSwitchedOff, createSwitchedOff, GLOBAL } from './save.ts';
 
@@ -10,11 +11,11 @@ const definition = {
 	conditions: { all: [], not: false },
 	actions: []
 } satisfies ApiDefinition;
-const rule = { id: 'r1', enabled: true, name: 'Muster Telefon' };
+const rule = ruleOf({ name: 'Muster Telefon' });
 
 function stub() {
 	const fetch = fakeApi({
-		'POST /api/v1/rules': () => json({ ...rule, enabled: false }, 201),
+		'POST /api/v1/rules': () => ({ ...rule, enabled: false }),
 		'PUT /api/v1/rules/r1': () => ({ ...rule, enabled: false })
 	});
 	vi.stubGlobal('fetch', fetch);
@@ -42,7 +43,7 @@ describe('saving a rule switched off', () => {
 
 	it('saves a change switched off in one request', async () => {
 		const fetch = stub();
-		await changeSwitchedOff(rule as never, definition, 's1');
+		await changeSwitchedOff(rule, definition, 's1');
 		const [only, ...more] = await sent(fetch);
 		expect(more).toEqual([]);
 		expect(only.call).toBe('PUT /api/v1/rules/r1');

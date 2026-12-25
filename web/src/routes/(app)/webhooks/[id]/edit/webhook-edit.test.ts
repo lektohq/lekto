@@ -35,7 +35,7 @@ describe('the page that changes a webhook', () => {
 		let down = true;
 		vi.stubGlobal(
 			'fetch',
-			fakeApi({ [`GET ${HOOK}`]: () => (down ? problem(503) : webhookOf({ name: 'Archiv' })) })
+			fakeApi({ [`GET ${HOOK}`]: () => (down ? problem(500) : webhookOf({ name: 'Archiv' })) })
 		);
 		render(Page);
 		await screen.findByRole('alert');

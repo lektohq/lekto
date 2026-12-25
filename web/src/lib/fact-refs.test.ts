@@ -29,7 +29,7 @@ describe('the values behind references', () => {
 	});
 
 	it('does not ask again after a refusal', async () => {
-		const api = fakeApi({ 'GET /api/v1/identifiers/refs/iban/r9': () => problem(404) });
+		const api = fakeApi({ 'GET /api/v1/identifiers/refs/iban/r9': () => problem(422) });
 		vi.stubGlobal('fetch', api);
 		expect(refValue('iban', 'r9')).toBeUndefined();
 		await vi.waitFor(() => expect(refValue('iban', 'r9')).toBeNull());

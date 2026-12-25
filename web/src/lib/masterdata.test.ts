@@ -4,6 +4,7 @@ import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, masterData } from '#lib/testing/api.ts';
 import { memberOf, userOf } from '#lib/testing/master-data.ts';
 import { signIn } from '#lib/testing/session.ts';
+import { folderOf, mailboxOf } from '#lib/testing/system.ts';
 import {
 	byId,
 	foreignSpace,
@@ -186,8 +187,8 @@ describe('the index of a list', () => {
 describe('loadRuleLookup', () => {
 	afterEach(() => session.clear());
 
-	const MAILBOX = { id: 'mb1', name: 'Post', status: { keywords: ['rechnung'] } };
-	const FOLDER = { id: 'f1', name: 'Scans' };
+	const MAILBOX = mailboxOf({ id: 'mb1', name: 'Post', status: { keywords: ['rechnung'] } });
+	const FOLDER = folderOf({ id: 'f1', name: 'Scans' });
 	const serve = () => {
 		const api = fakeApi({
 			...masterData(),
@@ -203,7 +204,7 @@ describe('loadRuleLookup', () => {
 		const api = serve();
 		const lookup = await loadRuleLookup();
 		expect(lookup.mailboxes).toEqual([{ id: 'mb1', name: 'Post', keywords: ['rechnung'] }]);
-		expect(lookup.folders).toEqual([FOLDER]);
+		expect(lookup.folders).toEqual([{ id: 'f1', name: 'Scans' }]);
 		expect(calls(api)).toContain('GET /api/v1/mailboxes');
 	});
 

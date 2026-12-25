@@ -54,7 +54,7 @@ describe('DocumentText', () => {
 		const send = streamEvents();
 		render(DocumentText, { documentId: 'doc-1' });
 		const page = await pageOf(1);
-		answer = problem(503);
+		answer = problem(500);
 		send('document.node_completed', { document_id: 'doc-1', node: 'parse', run: 1, outcome: 'ok' });
 		expect(await screen.findByRole('alert')).toBeTruthy();
 		expect(page.isConnected).toBe(true);

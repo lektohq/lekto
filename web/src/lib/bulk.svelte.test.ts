@@ -1,7 +1,17 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toast } from 'svelte-sonner';
-import { fakeApi, held, notFound, offline, problem } from '#lib/testing/api.ts';
+import {
+	badGateway,
+	fakeApi,
+	held,
+	notFound,
+	offline,
+	problem,
+	type Route
+} from '#lib/testing/api.ts';
+import { operationOf } from '#lib/testing/documents.ts';
+import { reasonOf } from '#lib/testing/reasons.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale, setLocale } from '#lib/paraglide/runtime.js';
@@ -9,20 +19,11 @@ import { session } from '#lib/session.svelte.ts';
 import { BulkRun, POLL, type BulkOperation } from './bulk.svelte.ts';
 import { bulkResult } from './bulk.ts';
 
-const operation = (status: string, done = 0, changes: Partial<BulkOperation> = {}) => ({
-	id: 'op-1',
-	kind: 'confirm',
-	status,
-	total: 2,
-	done,
-	changed: done,
-	unchanged: 0,
-	skipped: [],
-	error: null,
-	created_at: '2026-10-28T12:00:00Z',
-	finished_at: null,
-	...changes
-});
+const operation = (
+	status: BulkOperation['status'],
+	done = 0,
+	changes: Partial<BulkOperation> = {}
+) => operationOf({ status, done, ...changes });
 
 /** A page that hears of the actions it runs. */
 const pageOf = () => ({ onended: vi.fn(), onchanged: vi.fn(), ondetails: vi.fn() });
@@ -42,20 +43,21 @@ afterEach(() => {
 });
 
 describe('what an action on many documents did, in a line', () => {
-	const said = (changes: Partial<BulkOperation>) =>
-		bulkResult({ ...operation('done', 2), ...changes } as BulkOperation);
+	/** The line of a done action that changed two documents, and found `unchanged` more so. */
+	const said = (unchanged: number, kind: BulkOperation['kind'] = 'confirm') =>
+		bulkResult(operationOf({ status: 'done', kind, total: 2 + unchanged, unchanged }));
 
 	it('names the documents that were so already, one of them in the singular', () => {
 		setLocale('de', { reload: false });
-		expect(said({})).toBe('2 geändert.');
-		expect(said({ unchanged: 1 })).toBe('2 geändert. 1 war schon so.');
-		expect(said({ unchanged: 1_200 })).toBe('2 geändert. 1.200 waren schon so.');
+		expect(said(0)).toBe('2 geändert.');
+		expect(said(1)).toBe('2 geändert. 1 war schon so.');
+		expect(said(1_200)).toBe('2 geändert. 1.200 waren schon so.');
 	});
 
 	it('names only what came back, or went for good', () => {
 		setLocale('de', { reload: false });
-		expect(said({ kind: 'restore', unchanged: 1 })).toBe('2 wiederhergestellt.');
-		expect(said({ kind: 'purge', unchanged: 1 })).toBe('2 endgültig gelöscht.');
+		expect(said(1, 'restore')).toBe('2 wiederhergestellt.');
+		expect(said(1, 'purge')).toBe('2 endgültig gelöscht.');
 	});
 });
 
@@ -94,8 +96,8 @@ describe('an action on many documents, as the page follows it', () => {
 	it('asks on after a failure that passes, and ends at a refusal', async () => {
 		vi.useFakeTimers();
 		const failed = vi.spyOn(toast, 'error').mockImplementation(() => '');
-		const answers: (() => unknown)[] = [
-			() => problem(502),
+		const answers: Route[] = [
+			badGateway,
 			() => operation('running', 1),
 			// Gone: the API says so every time it is asked.
 			() => notFound('bulk operation', 'op-1')
@@ -105,9 +107,9 @@ describe('an action on many documents, as the page follows it', () => {
 			'fetch',
 			fakeApi({
 				'POST /api/v1/documents/bulk': () => operation('queued'),
-				'GET /api/v1/documents/bulk/op-1': () => {
+				'GET /api/v1/documents/bulk/op-1': (...asked) => {
 					polls += 1;
-					return (answers.shift() ?? answers[0])!();
+					return (answers.shift() ?? answers[0])(...asked);
 				}
 			})
 		);
@@ -131,10 +133,9 @@ describe('an action on many documents, as the page follows it', () => {
 		vi.useFakeTimers();
 		vi.spyOn(toast, 'warning').mockImplementation(() => '');
 		vi.spyOn(toast, 'success').mockImplementation(() => '');
-		const skipped = {
-			...operation('done', 1),
-			skipped: [{ document_id: 'd2', reason: { code: 'text', params: { text: 'in processing' } } }]
-		};
+		const skipped = operation('done', 2, {
+			skipped: [{ document_id: 'd2', reason: reasonOf('text', { text: 'in processing' }) }]
+		});
 		const answers = [skipped, operation('done', 2)];
 		vi.stubGlobal(
 			'fetch',
@@ -164,7 +165,7 @@ describe('an action on many documents, as the page follows it', () => {
 		vi.useFakeTimers();
 		const success = vi.spyOn(toast, 'success').mockImplementation(() => '');
 		const sent: unknown[] = [];
-		const done = (kind: string) => ({ ...operation('done', 2), kind });
+		const done = (kind: BulkOperation['kind']) => operation('done', 2, { kind });
 		const answers = [done('delete'), done('restore')];
 		vi.stubGlobal(
 			'fetch',
@@ -197,13 +198,11 @@ describe('an action on many documents, as the page follows it', () => {
 		const success = vi.spyOn(toast, 'success').mockImplementation(() => '');
 		const warning = vi.spyOn(toast, 'warning').mockImplementation(() => '');
 		const sent: unknown[] = [];
-		const deleted = {
-			...operation('done', 2),
+		const deleted = operation('done', 3, {
 			kind: 'delete',
 			total: 3,
-			changed: 2,
-			skipped: [{ document_id: 'd3', reason: { code: 'text', params: { text: 'in processing' } } }]
-		};
+			skipped: [{ document_id: 'd3', reason: reasonOf('text', { text: 'in processing' }) }]
+		});
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
@@ -242,7 +241,7 @@ describe('an action on many documents, as the page follows it', () => {
 			'fetch',
 			fakeApi({
 				'POST /api/v1/documents/bulk': () => operation('queued'),
-				'GET /api/v1/documents/bulk/op-1': () => ({ ...operation('done', 2), kind: 'delete' })
+				'GET /api/v1/documents/bulk/op-1': () => operation('done', 2, { kind: 'delete' })
 			})
 		);
 		const run = new BulkRun(pageOf());
@@ -318,24 +317,27 @@ describe('taking deleted documents back from the toast', () => {
 	 * unless `stands` says how the nth stands. What was started stands in `sent`. */
 	function serve(stands: (nth: number) => Partial<BulkOperation> = () => ({})) {
 		const sent: { kind: BulkOperation['kind']; ids: string[] }[] = [];
-		const nthOf = (nth: number, status: string, changes: Partial<BulkOperation> = {}) => {
+		const nthOf = (
+			nth: number,
+			status: BulkOperation['status'],
+			changes: Partial<BulkOperation> = {}
+		) => {
 			const { kind, ids } = sent[nth - 1];
 			const done = status === 'done' ? ids.length : 0;
 			return operation(status, done, { id: `op-${nth}`, kind, total: ids.length, ...changes });
 		};
-		const api = fakeApi(
-			{
-				'POST /api/v1/documents/bulk': async (request) => {
-					const body = await request.json();
-					sent.push({ kind: body.action.kind, ids: body.document_ids });
-					return nthOf(sent.length, 'queued');
-				}
-			},
-			(_request, url) => {
-				const nth = Number(url.pathname.split('-').at(-1));
-				return nthOf(nth, 'done', stands(nth));
+		const polled = [1, 2, 3, 4].map((nth) => [
+			`GET /api/v1/documents/bulk/op-${nth}`,
+			() => nthOf(nth, 'done', stands(nth))
+		]);
+		const api = fakeApi({
+			...Object.fromEntries(polled),
+			'POST /api/v1/documents/bulk': async (request) => {
+				const body = await request.json();
+				sent.push({ kind: body.action.kind, ids: body.document_ids });
+				return nthOf(sent.length, 'queued');
 			}
-		);
+		});
 		vi.stubGlobal('fetch', api);
 		return { api, sent };
 	}
@@ -383,7 +385,7 @@ describe('taking deleted documents back from the toast', () => {
 			'that some were skipped',
 			{
 				changed: 1,
-				skipped: [{ document_id: 'd2', reason: { code: 'skip_not_available', params: {} } }]
+				skipped: [{ document_id: 'd2', reason: reasonOf('skip_not_available') }]
 			},
 			'warning',
 			[m.bulk_restored({ changed: '1' }), { description: m.bulk_skipped({ count: '1' }) }]

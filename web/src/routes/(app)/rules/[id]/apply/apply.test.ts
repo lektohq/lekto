@@ -12,6 +12,7 @@ import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, held, inTurn, masterData, problem, sentTo } from '#lib/testing/api.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import Page from './+page.svelte';
+import { ruleOf } from '#lib/testing/rules.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { jobsSummaryOf } from '#lib/testing/system.ts';
 import { settled } from '#lib/testing/time.ts';
@@ -22,15 +23,11 @@ type Application = components['schemas']['RuleApplicationOut'];
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
-const rule = {
-	id: 'r1',
+const rule = ruleOf({
 	name: 'Musterbank Depot',
-	scope: 'global',
-	space_id: null,
 	enabled: false,
-	version: 1,
 	triggers: ['ingest', 'change']
-};
+});
 
 const row = (id: string): Preview['items'][number] => ({
 	document_id: id,
@@ -46,7 +43,8 @@ const row = (id: string): Preview['items'][number] => ({
 	sends: [],
 	sends_refused: [],
 	outcome: { space_id: 's1', chain: [] },
-	accepted: null
+	accepted: null,
+	reached: null
 });
 
 const preview = (ids: string[], next: string | null, max = 1000): Preview => ({
@@ -180,7 +178,7 @@ describe("a rule's dry run", () => {
 		['at the problem, what was loaded kept', m.retry, ['a']],
 		['in the bar, what was loaded kept', m.rule_preview_more, ['a']]
 	])('goes on after a page that failed: %s', async (_, button, before) => {
-		const failed = () => problem(503, { detail: 'boom' });
+		const failed = () => problem(500, { detail: 'boom' });
 		const { api } = heldPages([], {
 			'POST /api/v1/rules/r1/apply/preview': inTurn(
 				() => preview(before, 'c1'),

@@ -10,13 +10,15 @@ import { desktop } from '#lib/desktop.svelte.ts';
 import { events } from '#lib/events.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
-import { reasonText, type Reason } from '#lib/reasons.ts';
+import { reasonText } from '#lib/reasons.ts';
 import { scope } from '#lib/scope.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi, held, json, masterData, problem } from '#lib/testing/api.ts';
-import { documentOf, OWNER } from '#lib/testing/documents.ts';
+import { calls, fakeApi, held, masterData, problem } from '#lib/testing/api.ts';
+import { documentOf, operationOf, OWNER, trashOf } from '#lib/testing/documents.ts';
 import { FakeEventSource, streamEvents } from '#lib/testing/events.ts';
 import { left, takeFromMenu } from '#lib/testing/layers.ts';
+import { userOf } from '#lib/testing/master-data.ts';
+import { reasonOf } from '#lib/testing/reasons.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { elapse, fakeTime, settled } from '#lib/testing/time.ts';
 import { formatMoment, quoted } from '#lib/i18n.ts';
@@ -33,18 +35,11 @@ const trashed = (id: string, title: string, more: Partial<Document> = {}): Docum
 	documentOf({
 		id,
 		title,
-		trash: {
-			trashed_at: '2026-12-09T10:00:00Z',
-			trashed_by: OWNER,
-			reason: 'deleted',
-			merged_into: null,
-			split_into: [],
-			purge_at: '2027-01-08T10:00:00Z'
-		},
+		trash: trashOf(),
 		...more
 	});
 
-const USERS = [{ id: OWNER, username: 'erika', display_name: 'Erika Mustermann', role: 'user' }];
+const USERS = [userOf({ id: OWNER, username: 'erika', display_name: 'Erika Mustermann' })];
 
 function start(items: Document[], routes: Parameters<typeof fakeApi>[0] = {}) {
 	const api = fakeApi({
@@ -303,7 +298,7 @@ describe('the trash', () => {
 	it('restores a document from its row', async () => {
 		signIn('user', { id: OWNER });
 		const api = start([trashed('d1', 'Werbung')], {
-			'POST /api/v1/documents/d1/restore': () => json(documentOf({ id: 'd1' }))
+			'POST /api/v1/documents/d1/restore': () => documentOf({ id: 'd1' })
 		});
 		const restore = await screen.findByRole('button', {
 			name: m.trash_restore_named({ title: 'Werbung' })
@@ -409,7 +404,7 @@ describe('the trash', () => {
 		start([trashed('d1', 'Werbung'), trashed('d2', 'Prospekt')], {
 			'POST /api/v1/documents/bulk': async (request) => {
 				sent.push(await request.json());
-				return { id: 'op-1', kind: 'purge', status: 'queued', total: 1, done: 0, skipped: [] };
+				return operationOf({ kind: 'purge' });
 			}
 		});
 		const user = userEvent.setup();
@@ -483,7 +478,7 @@ describe('the trash', () => {
 		start([trashed('d1', 'Werbung', { access: 'read' }), trashed('d2', 'Prospekt')], {
 			'POST /api/v1/documents/bulk': async (request) => {
 				sent.push(await request.json());
-				return { id: 'op-1', kind: 'restore', status: 'queued', total: 2, done: 0, skipped: [] };
+				return operationOf({ kind: 'restore', total: 2 });
 			}
 		});
 		const user = userEvent.setup();
@@ -576,27 +571,19 @@ describe('the trash', () => {
 		signIn('user', { id: OWNER });
 		const warned = vi.spyOn(toast, 'warning').mockImplementation(() => '');
 		let items = ['Werbung', 'Prospekt', 'Strom'].map((title, at) => trashed(`d${at + 1}`, title));
-		const back: Reason = { code: 'not_in_trash', params: { id: 'd1' } };
-		const operation = { id: 'op-1', kind: 'restore', total: 2, unchanged: 0, error: null };
+		const back = reasonOf('not_in_trash', { id: 'd1' });
 		start(items, {
 			'GET /api/v1/documents/trash': () => ({ items, next_cursor: null }),
-			'POST /api/v1/documents/bulk': () => ({
-				...operation,
-				status: 'queued',
-				done: 0,
-				changed: 0,
-				skipped: []
-			}),
+			'POST /api/v1/documents/bulk': () => operationOf({ kind: 'restore', total: 2 }),
 			'GET /api/v1/documents/bulk/op-1': () => {
 				// Someone else took the first one back meanwhile.
 				items = items.slice(2);
-				return {
-					...operation,
+				return operationOf({
+					kind: 'restore',
 					status: 'done',
-					done: 2,
-					changed: 1,
+					total: 2,
 					skipped: [{ document_id: 'd1', reason: back }]
-				};
+				});
 			}
 		});
 		const mode = await screen.findByRole('button', { name: m.bulk_mode() });

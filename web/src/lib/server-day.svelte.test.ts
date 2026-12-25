@@ -35,7 +35,7 @@ describe('ServerDay', () => {
 
 	it('keeps the browser’s zone where it cannot load the server’s, and asks again later', async () => {
 		fixedDate(MOMENT, FAR_EAST);
-		const api = fakeApi({ 'GET /api/v1/rules/dates': () => problem(503) });
+		const api = fakeApi({ 'GET /api/v1/rules/dates': () => problem(500) });
 		vi.stubGlobal('fetch', api);
 		const day = new ServerDay();
 		await day.load();

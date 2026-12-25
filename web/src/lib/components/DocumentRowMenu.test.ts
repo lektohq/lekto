@@ -20,8 +20,11 @@ beforeEach(() => {
 				{
 					'GET /api/v1/documents/doc-1/resubmission': () => ({ resubmission: null, rules: [] }),
 					...ruleDates(),
-					'PUT /api/v1/documents/doc-1/resubmission': () => ({}),
-					'PUT /api/v1/documents/doc-1/hidden': () => ({}),
+					'PUT /api/v1/documents/doc-1/resubmission': () => ({
+						resubmission: resubmissionOf(),
+						rules: []
+					}),
+					'PUT /api/v1/documents/doc-1/hidden': () => noContent(),
 					'DELETE /api/v1/documents/doc-1/hidden': () => noContent()
 				},
 				sent

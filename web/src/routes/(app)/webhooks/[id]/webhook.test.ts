@@ -13,11 +13,12 @@ import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, held } from '#lib/testing/api.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
+import { reasonOf } from '#lib/testing/reasons.ts';
 import { choose } from '#lib/testing/select.ts';
 import { elapse, fakeTime, fixedDate } from '#lib/testing/time.ts';
 import { formatMoment } from '#lib/i18n.ts';
 import Page from './+page.svelte';
-import { webhookOf } from '#lib/testing/system.ts';
+import { webhookOf, deliveryOf } from '#lib/testing/system.ts';
 
 type Delivery = components['schemas']['DeliveryOut'];
 
@@ -25,25 +26,6 @@ vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
 const webhook = webhookOf();
-
-const delivery = (changes: Partial<Delivery>): Delivery => ({
-	id: 'd1',
-	webhook_id: 'hook',
-	event_id: 'e1',
-	event_type: 'document.filed',
-	document_id: 'doc1',
-	attempt: 1,
-	started_at: '2026-10-27T08:15:59Z',
-	duration_ms: 48,
-	outcome: 'delivered',
-	status_code: 200,
-	error: null,
-	reason: null,
-	next_attempt_at: null,
-	document: { id: 'doc1', title: 'Stadtwerke – Abschlag' },
-	document_hidden: false,
-	...changes
-});
 
 const summary = {
 	delivered: 72,
@@ -63,8 +45,8 @@ function routes() {
 		'GET /api/v1/webhooks/hook/deliveries/summary': () => summary,
 		'GET /api/v1/webhooks/hook/deliveries': () =>
 			page([
-				delivery({}),
-				delivery({
+				deliveryOf(),
+				deliveryOf({
 					id: 'd2',
 					event_type: 'document.deleted',
 					attempt: 6,
@@ -74,7 +56,7 @@ function routes() {
 					document: null,
 					document_hidden: true
 				}),
-				delivery({
+				deliveryOf({
 					id: 'd3',
 					event_type: 'webhook.test',
 					document_id: null,
@@ -101,7 +83,7 @@ describe('the page of a webhook', () => {
 			...webhook,
 			active: false,
 			failed_streak: 12,
-			disabled_reason: { code: 'webhook_failing', params: {} }
+			disabled_reason: reasonOf('webhook_failing')
 		};
 		const bodies: unknown[] = [];
 		const api = fakeApi({
@@ -257,7 +239,7 @@ describe('the page of a webhook', () => {
 		await waitFor(() => expect(calls(api)).toContain('POST /api/v1/webhooks/hook/secret'));
 		goTo('/ui/webhooks/other', { id: 'other' });
 		await waitFor(() => expect(document.querySelector('h1')?.textContent).toContain('Archiv'));
-		secret.answer({ secret: 'whsec_beispiel' });
+		secret.answer({ ...webhook, secret: 'whsec_beispiel' });
 		const shown = await screen.findByRole('dialog', {
 			name: m.webhook_secret_title({ name: 'Test' })
 		});
@@ -331,7 +313,7 @@ describe('the page of a webhook', () => {
 				'GET /api/v1/webhooks/hook': () => webhook,
 				'GET /api/v1/webhooks/hook/deliveries/summary': () => summary,
 				'GET /api/v1/webhooks/hook/deliveries': (_request, url) =>
-					url.searchParams.has('outcome') ? page([], 0) : page([delivery({})], 1)
+					url.searchParams.has('outcome') ? page([], 0) : page([deliveryOf()], 1)
 			})
 		);
 		render(Page);

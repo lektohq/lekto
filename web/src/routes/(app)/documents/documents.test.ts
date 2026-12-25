@@ -27,8 +27,20 @@ import { returnTo } from '#lib/return-to.svelte.ts';
 import { scope } from '#lib/scope.svelte.ts';
 import { SLOW_AFTER } from '#lib/search-note.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
-import { OWNER, lensOf, listedOf } from '#lib/testing/documents.ts';
-import { contactOf } from '#lib/testing/master-data.ts';
+import {
+	documentOf,
+	laneOf,
+	lensOf,
+	listedOf,
+	operationOf,
+	OWNER,
+	searchPageOf,
+	streamDocumentOf
+} from '#lib/testing/documents.ts';
+import { contactOf, fieldOf } from '#lib/testing/master-data.ts';
+import { pipelineOf } from '#lib/testing/pipeline.ts';
+import { reasonOf } from '#lib/testing/reasons.ts';
+import { filterConditionOf } from '#lib/testing/refs.ts';
 import {
 	calls,
 	fakeApi,
@@ -36,7 +48,8 @@ import {
 	holdReads,
 	masterData,
 	noContent,
-	problem
+	problem,
+	type Routes
 } from '#lib/testing/api.ts';
 // The page loads it when it first opens; no test waits for that.
 import '#lib/components/LensEditor.svelte';
@@ -67,37 +80,23 @@ const NO_FACETS = {
 	undated: 0
 };
 
+/** Why a search went by words alone: its meaning came too late. */
+const TOO_LATE = reasonOf('search_embed_timeout', { seconds: 5 });
+
 /** The fake API of the archive page: the master data, the lenses, the pipeline, an empty list
  * with its count and facets, then `routes`. */
-function archiveApi(...[routes, otherwise]: Parameters<typeof fakeApi>) {
-	return fakeApi(
-		{
-			...masterData(),
-			'GET /api/v1/documents/count': () => ({ total: 0 }),
-			'GET /api/v1/documents/trash/count': () => ({ total: 0 }),
-			'GET /api/v1/documents/facets': () => NO_FACETS,
-			'GET /api/v1/documents': () => ({ items: [], next_cursor: null }),
-			'GET /api/v1/lenses': () => [],
-			'POST /api/v1/documents/search': () => ({
-				items: [],
-				estimated_total: 0,
-				word_total: 0,
-				next_offset: null,
-				semantic: false,
-				mode: 'words',
-				reason: null,
-				meaning_pending: false
-			}),
-			'GET /api/v1/pipeline': () => ({
-				nodes: [],
-				vision: null,
-				logo_fetch: false,
-				meaning_search: false
-			}),
-			...routes
-		},
-		otherwise
-	);
+function archiveApi(routes: Routes = {}) {
+	return fakeApi({
+		...masterData(),
+		'GET /api/v1/documents/count': () => ({ total: 0 }),
+		'GET /api/v1/documents/trash/count': () => ({ total: 0 }),
+		'GET /api/v1/documents/facets': () => NO_FACETS,
+		'GET /api/v1/documents': () => ({ items: [], next_cursor: null }),
+		'GET /api/v1/lenses': () => [],
+		'POST /api/v1/documents/search': () => searchPageOf(),
+		'GET /api/v1/pipeline': () => pipelineOf(),
+		...routes
+	});
 }
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
@@ -283,16 +282,10 @@ describe('the archive page', () => {
 		});
 		const streamed = () => ({
 			lanes: [
-				{
-					kind: 'rest',
-					documents: listed().items.map(({ id, title }) => ({
-						id,
-						title,
-						day: '2026-10-01',
-						lane: 'green'
-					})),
-					folded: false
-				}
+				laneOf(
+					listed().items.map(({ id, title }) => streamDocumentOf(id, '2026-10-01', { title })),
+					{ kind: 'single' }
+				)
 			],
 			truncated: false
 		});
@@ -424,20 +417,14 @@ describe('the archive page', () => {
 
 	it('opens a hit of a search in the Beam with where its words stand', async () => {
 		testPage.state = { words: 'Strom', by: OWNER };
-		const hit = (id: string, title: string) => ({
-			document: listedOf({ id, title }),
-			score: 0.5,
-			snippet: []
-		});
 		vi.stubGlobal(
 			'fetch',
 			archiveApi({
-				'POST /api/v1/documents/search': () => ({
-					items: [hit('d1', 'Eins'), hit('d2', 'Zwei')],
-					estimated_total: 2,
-					next_offset: null,
-					semantic: false
-				})
+				'POST /api/v1/documents/search': () =>
+					searchPageOf([
+						listedOf({ id: 'd1', title: 'Eins' }),
+						listedOf({ id: 'd2', title: 'Zwei' })
+					])
 			})
 		);
 		const user = userEvent.setup();
@@ -568,19 +555,6 @@ describe('the archive page', () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true });
 		const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 		const sent: unknown[] = [];
-		const operation = {
-			id: 'op-1',
-			kind: 'confirm',
-			status: 'queued',
-			total: 120,
-			done: 0,
-			changed: 0,
-			unchanged: 0,
-			skipped: [],
-			error: null,
-			created_at: '2026-10-29T12:00:00Z',
-			finished_at: null
-		};
 		const api = archiveApi({
 			'GET /api/v1/documents': () => ({
 				items: [listedOf({ id: 'd1', title: 'Strom' }), listedOf({ id: 'd2', title: 'Gas' })],
@@ -589,15 +563,10 @@ describe('the archive page', () => {
 			'GET /api/v1/documents/count': () => ({ total: 120 }),
 			'POST /api/v1/documents/bulk': async (request, url) => {
 				sent.push({ query: url.search, body: await request.json() });
-				return operation;
+				return operationOf({ total: 120 });
 			},
-			'GET /api/v1/documents/bulk/op-1': () => ({
-				...operation,
-				status: 'done',
-				done: 120,
-				changed: 118,
-				unchanged: 2
-			})
+			'GET /api/v1/documents/bulk/op-1': () =>
+				operationOf({ status: 'done', total: 120, unchanged: 2 })
 		});
 		vi.stubGlobal('fetch', api);
 		render(Page);
@@ -662,7 +631,7 @@ describe('the archive page', () => {
 			'GET /api/v1/documents/count': () => ({ total: 2 }),
 			'POST /api/v1/documents/bulk': async (request) => {
 				sent.push(await request.json());
-				return { id: 'op-2', status: 'queued', total: 1, done: 0, skipped: [] };
+				return operationOf({ id: 'op-2', kind: 'delete', total: 1 });
 			}
 		});
 		vi.stubGlobal('fetch', api);
@@ -934,12 +903,7 @@ describe('the archive page', () => {
 				total: url.searchParams.has('tag_id') ? 7 : 1234
 			}),
 			'GET /api/v1/documents/trash/count': () => ({ total: 3 }),
-			'POST /api/v1/documents/search': () => ({
-				items: [],
-				estimated_total: 12,
-				next_offset: null,
-				semantic: false
-			})
+			'POST /api/v1/documents/search': () => searchPageOf([], { estimated_total: 12 })
 		});
 		vi.stubGlobal('fetch', api);
 		render(Page);
@@ -982,8 +946,8 @@ describe('the archive page', () => {
 					next_cursor: null
 				}),
 				'GET /api/v1/fields': () => [
-					{ id: 'f1', name: 'Fällig am', data_type: 'date' },
-					{ id: 'f2', name: 'Betrag', data_type: 'amount' }
+					fieldOf({ id: 'f1', name: 'Fällig am', data_type: 'date' }),
+					fieldOf({ id: 'f2', name: 'Betrag', data_type: 'amount' })
 				],
 				'GET /api/v1/lenses': () => [
 					lensOf({ grouping: 'due', card_field_ids: ['f2', 'f1'], due_field_id: 'f1' })
@@ -1018,7 +982,7 @@ describe('the archive page', () => {
 				items: [listedOf({ id: 'd1', title: 'Strom', fields: { f1: '2026-12-24' } })],
 				next_cursor: null
 			}),
-			'GET /api/v1/fields': () => [{ id: 'f1', name: 'Fällig am', data_type: 'date' }],
+			'GET /api/v1/fields': () => [fieldOf({ id: 'f1', name: 'Fällig am', data_type: 'date' })],
 			'GET /api/v1/lenses': () => [lensOf({ grouping: 'due', due_field_id: 'f1' })]
 		});
 		vi.stubGlobal('fetch', api);
@@ -1043,8 +1007,8 @@ describe('the archive page', () => {
 			'fetch',
 			archiveApi({
 				'GET /api/v1/fields': () => [
-					{ id: 'f1', name: 'Fällig am', data_type: 'date' },
-					{ id: 'f2', name: 'Betrag', data_type: 'amount' }
+					fieldOf({ id: 'f1', name: 'Fällig am', data_type: 'date' }),
+					fieldOf({ id: 'f2', name: 'Betrag', data_type: 'amount' })
 				],
 				'GET /api/v1/lenses': () => [
 					lensOf({ card_field_ids: ['f2'], filter: { field_id: 'f1' } })
@@ -1077,7 +1041,7 @@ describe('the archive page', () => {
 	it('asks for the sums of a lens once when it opens', async () => {
 		testPage.url = new URL('http://lekto/ui/documents');
 		const api = archiveApi({
-			'GET /api/v1/fields': () => [{ id: 'f2', name: 'Betrag', data_type: 'amount' }],
+			'GET /api/v1/fields': () => [fieldOf({ id: 'f2', name: 'Betrag', data_type: 'amount' })],
 			'GET /api/v1/lenses': () => [lensOf({ card_field_ids: ['f2'], filter: { tag_ids: ['t1'] } })],
 			'GET /api/v1/documents/sums': () => ({
 				sums: [{ field_id: 'f2', currency: 'EUR', total: '1204.80', documents: 4 }]
@@ -1129,7 +1093,7 @@ describe('the archive page', () => {
 			'PATCH /api/v1/lenses/l1': async (request) => {
 				const body = await request.json();
 				patched.push(body);
-				return { ...lens, ...body };
+				return lensOf({ ...lens, ...body });
 			}
 		});
 		vi.stubGlobal('fetch', api);
@@ -1153,7 +1117,7 @@ describe('the archive page', () => {
 		const api = archiveApi({
 			'POST /api/v1/documents/search': async (request) => {
 				bodies.push(await request.json());
-				return { items: [], estimated_total: 4, next_offset: null, semantic: false };
+				return searchPageOf([], { estimated_total: 4 });
 			}
 		});
 		vi.stubGlobal('fetch', api);
@@ -1181,14 +1145,13 @@ describe('the archive page', () => {
 		vi.stubGlobal(
 			'fetch',
 			archiveApi({
-				'POST /api/v1/documents/search': () => ({
-					items: [{ document: listedOf({ id: 'd1', title: 'Eins' }), score: 0.8, snippet: [] }],
-					estimated_total: total,
-					word_total: words,
-					next_offset: null,
-					semantic: true,
-					mode: 'hybrid'
-				})
+				'POST /api/v1/documents/search': () =>
+					searchPageOf([listedOf({ id: 'd1', title: 'Eins' })], {
+						estimated_total: total,
+						word_total: words,
+						semantic: true,
+						mode: 'hybrid'
+					})
 			})
 		);
 		render(Page);
@@ -1202,15 +1165,15 @@ describe('the archive page', () => {
 		vi.stubGlobal(
 			'fetch',
 			archiveApi({
-				'POST /api/v1/documents/search': () => ({
-					items: [{ document: listedOf({ id: 'd1', title: 'Eins' }), score: 0.8, snippet: [] }],
-					estimated_total: 10000,
-					total_at_least: true,
-					word_total: 12,
-					next_offset: 1,
-					semantic: true,
-					mode: 'hybrid'
-				})
+				'POST /api/v1/documents/search': () =>
+					searchPageOf([listedOf({ id: 'd1', title: 'Eins' })], {
+						estimated_total: 10000,
+						total_at_least: true,
+						word_total: 12,
+						next_offset: 1,
+						semantic: true,
+						mode: 'hybrid'
+					})
 			})
 		);
 		render(Page);
@@ -1227,23 +1190,14 @@ describe('the archive page', () => {
 		vi.stubGlobal(
 			'fetch',
 			archiveApi({
-				'GET /api/v1/pipeline': () => ({
-					nodes: [],
-					vision: null,
-					logo_fetch: false,
-					meaning_search: true
-				}),
-				'POST /api/v1/documents/search': () => ({
-					items: [{ document: listedOf({ id: 'd1', title: 'Eins' }), score: 0.8, snippet: [] }],
-					estimated_total: 3500,
-					total_at_least: true,
-					word_total: 3500,
-					next_offset: 1,
-					semantic: false,
-					mode: 'words',
-					reason: { code: 'search_embed_timeout', params: { seconds: 5 } },
-					meaning_pending: false
-				})
+				'GET /api/v1/pipeline': () => pipelineOf({ meaning_search: true }),
+				'POST /api/v1/documents/search': () =>
+					searchPageOf([listedOf({ id: 'd1', title: 'Eins' })], {
+						estimated_total: 3500,
+						total_at_least: true,
+						next_offset: 1,
+						reason: TOO_LATE
+					})
 			})
 		);
 		const user = userEvent.setup();
@@ -1271,28 +1225,16 @@ describe('the archive page', () => {
 		testPage.state = { words: 'Weihnachten', by: OWNER };
 		let first = true;
 		const api = archiveApi({
-			'GET /api/v1/pipeline': () => ({
-				nodes: [],
-				vision: null,
-				logo_fetch: false,
-				meaning_search: true
-			}),
+			'GET /api/v1/pipeline': () => pipelineOf({ meaning_search: true }),
 			'POST /api/v1/documents/search': () => {
 				const pending = first;
 				first = false;
-				return {
-					items: [listedOf({ id: 'd1', title: 'Kontoauszug Dezember' })].map((document) => ({
-						document,
-						score: 0.9,
-						snippet: []
-					})),
-					estimated_total: 1,
-					next_offset: null,
+				return searchPageOf([listedOf({ id: 'd1', title: 'Kontoauszug Dezember' })], {
 					semantic: !pending,
 					mode: pending ? 'words' : 'hybrid',
-					reason: pending ? { code: 'search_embed_timeout', params: { seconds: 5 } } : null,
+					reason: pending ? TOO_LATE : null,
 					meaning_pending: pending
-				};
+				});
 			}
 		});
 		vi.stubGlobal('fetch', api);
@@ -1316,25 +1258,16 @@ describe('the archive page', () => {
 		testPage.state = { words: 'Weihnachten', by: OWNER };
 		let words = true;
 		const api = archiveApi({
-			'GET /api/v1/pipeline': () => ({
-				nodes: [],
-				vision: null,
-				logo_fetch: false,
-				meaning_search: true
-			}),
+			'GET /api/v1/pipeline': () => pipelineOf({ meaning_search: true }),
 			'POST /api/v1/documents/search': (_: Request, url: URL) => {
 				const title = `${words ? 'Worte' : 'Bedeutung'} ab ${url.searchParams.get('offset')}`;
-				return {
-					items: [{ document: listedOf({ id: 'd1', title }), score: 0.9, snippet: [] }],
+				return searchPageOf([listedOf({ id: 'd1', title })], {
 					estimated_total: 120,
-					word_total: 120,
-					total_at_least: false,
-					next_offset: null,
 					semantic: !words,
 					mode: words ? 'words' : 'hybrid',
-					reason: words ? { code: 'search_embed_timeout', params: { seconds: 5 } } : null,
+					reason: words ? TOO_LATE : null,
 					meaning_pending: words
-				};
+				});
 			}
 		});
 		vi.stubGlobal('fetch', api);
@@ -1361,21 +1294,8 @@ describe('the archive page', () => {
 	it('shows nothing of the meaning where the installation has no search by it', async () => {
 		testPage.state = { words: 'Strom', by: OWNER };
 		const api = archiveApi({
-			'GET /api/v1/pipeline': () => ({
-				nodes: [],
-				vision: null,
-				logo_fetch: false,
-				meaning_search: false
-			}),
-			'POST /api/v1/documents/search': () => ({
-				items: [],
-				estimated_total: 0,
-				next_offset: null,
-				semantic: false,
-				mode: 'words',
-				reason: { code: 'search_no_embeddings', params: {} },
-				meaning_pending: false
-			})
+			'POST /api/v1/documents/search': () =>
+				searchPageOf([], { reason: reasonOf('search_no_embeddings') })
 		});
 		vi.stubGlobal('fetch', api);
 		fakeTime(); // the pause after typing passes at once
@@ -1447,8 +1367,8 @@ describe('the archive page', () => {
 
 	it('names the conditions in no address, only by their reference', async () => {
 		// Values a person typed: a sender and a word of the subject.
-		const sender = { field: 'mail_sender', op: 'contains', value: 'kasse@example.test' };
-		const subject = { field: 'mail_subject', op: 'contains', value: 'Mahnung' };
+		const sender = filterConditionOf('mail_sender', 'contains', 'kasse@example.test');
+		const subject = filterConditionOf('mail_subject', 'contains', 'Mahnung');
 		testPage.url = new URL('http://lekto/ui/documents?conditions=r1');
 		const api = archiveApi({
 			'GET /api/v1/documents/conditions/r1': () => ({
@@ -1660,7 +1580,7 @@ describe('the menu of a row', () => {
 			}),
 			'GET /api/v1/documents/count': () => ({ total: 2 }),
 			'DELETE /api/v1/documents/d1': () => noContent(),
-			'POST /api/v1/documents/d1/restore': () => listedOf({ id: 'd1', title: 'Strom' })
+			'POST /api/v1/documents/d1/restore': () => documentOf({ id: 'd1', title: 'Strom' })
 		});
 		vi.stubGlobal('fetch', api);
 		return api;
@@ -1757,8 +1677,13 @@ describe('the sums of a lens', () => {
 	});
 	const LENS_ROUTES = {
 		'GET /api/v1/fields': () => [
-			{ id: 'f2', name: 'Betrag', data_type: 'amount' },
-			{ id: 'f3', name: 'Rechnungsbetrag', data_type: 'amount', document_type_ids: ['invoice'] }
+			fieldOf({ id: 'f2', name: 'Betrag', data_type: 'amount' }),
+			fieldOf({
+				id: 'f3',
+				name: 'Rechnungsbetrag',
+				data_type: 'amount',
+				document_type_ids: ['invoice']
+			})
 		],
 		'GET /api/v1/lenses': () => [lensOf({ card_field_ids: ['f2'] })]
 	};
@@ -1881,19 +1806,11 @@ describe('the sums of a lens', () => {
 });
 
 describe('the number of hits', () => {
-	const found = (total: number, more: object = {}) => ({
-		items: [{ document: listedOf({ id: 'h1', title: `Fund ${total}` }), score: 0.9, snippet: [] }],
-		estimated_total: total,
-		word_total: total,
-		total_at_least: false,
-		next_offset: null,
-		semantic: false,
-		mode: 'words',
-		reason: null,
-		meaning_pending: false,
-		...more
-	});
-	const byWords = { code: 'search_embed_timeout', params: { seconds: 5 } };
+	const found = (total: number, more: Parameters<typeof searchPageOf>[1] = {}) =>
+		searchPageOf([listedOf({ id: 'h1', title: `Fund ${total}` })], {
+			estimated_total: total,
+			...more
+		});
 	const told = (total: number) =>
 		screen.queryByText(m.search_total({ count: formatNumber(total) }));
 
@@ -1903,12 +1820,7 @@ describe('the number of hits', () => {
 		vi.stubGlobal(
 			'fetch',
 			archiveApi({
-				'GET /api/v1/pipeline': () => ({
-					nodes: [],
-					vision: null,
-					logo_fetch: false,
-					meaning_search: true
-				}),
+				'GET /api/v1/pipeline': () => pipelineOf({ meaning_search: true }),
 				'GET /api/v1/documents': () => ({
 					items: [listedOf({ id: 'd1', title: 'Eins' })],
 					next_cursor: null
@@ -1955,7 +1867,7 @@ describe('the number of hits', () => {
 		const { search, searchFor } = await archive();
 		await searchFor('Strom');
 		await searchFor('Gas');
-		search.answer(found(3, { reason: byWords, meaning_pending: true }), 1);
+		search.answer(found(3, { reason: TOO_LATE, meaning_pending: true }), 1);
 		await vi.waitFor(() => expect(told(3)).toBeTruthy());
 		search.answer(found(99, { mode: 'hybrid' }));
 		await answered();
@@ -2006,8 +1918,9 @@ describe('conditions let go shortly after one another', () => {
 		});
 		onTestFinished(() => void vi.mocked(goto).mockReset());
 		goTo('/ui/documents?conditions=r0');
-		const subject = (value: string) => ({ field: 'mail_subject', op: 'contains', value });
-		const all = ['Angebot', 'Mahnung', 'Vertrag'].map(subject);
+		const all = ['Angebot', 'Mahnung', 'Vertrag'].map((value) =>
+			filterConditionOf('mail_subject', 'contains', value)
+		);
 		const seal = held();
 		const sealed: unknown[] = [];
 		const api = archiveApi({
@@ -2068,17 +1981,8 @@ describe('the page in the link', () => {
 		const api = archiveApi({
 			'GET /api/v1/documents': (_: Request, url: URL) => ({ items: [row(url)], next_cursor: null }),
 			'GET /api/v1/documents/count': () => ({ total: 200 }),
-			'POST /api/v1/documents/search': (_: Request, url: URL) => ({
-				items: [{ document: row(url), score: 0.9, snippet: [] }],
-				estimated_total: 200,
-				word_total: 200,
-				total_at_least: false,
-				next_offset: null,
-				semantic: false,
-				mode: 'words',
-				reason: null,
-				meaning_pending: false
-			})
+			'POST /api/v1/documents/search': (_: Request, url: URL) =>
+				searchPageOf([row(url)], { estimated_total: 200 })
 		});
 		vi.stubGlobal('fetch', api);
 		const user = userEvent.setup();

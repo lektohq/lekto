@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx2
+from fastapi.routing import APIRoute, iter_route_contexts
 from pydantic import BaseModel, TypeAdapter
 
 import lekto.adapters.inbound
@@ -456,6 +457,25 @@ async def test_bodies_and_answers_are_described(api: Api) -> None:
             if "requestBody" in operation:
                 assert "413" in operation["responses"], (path, method)
     assert login["requestBody"]["content"]["application/json"]
+
+
+def test_only_the_users_are_answered_without_what_is_null(api: Api) -> None:
+    """Every other answer has all its fields. The tests of the web UI hold their fake API to the
+    same (`SPARSE` in `web/src/lib/testing/answers.ts`)."""
+    sparse = {
+        (method, context.path_format)
+        for context in iter_route_contexts(api.app.routes)
+        if isinstance(route := context.original_route, APIRoute)
+        and (
+            route.response_model_exclude_none
+            or route.response_model_exclude_unset
+            or route.response_model_exclude_defaults
+            or route.response_model_exclude
+            or route.response_model_include
+        )
+        for method in sorted(context.methods or ())
+    }
+    assert sparse == {("GET", f"{PREFIX}/users"), ("GET", f"{PREFIX}/users/{{id}}")}
 
 
 async def test_refusals_are_described(api: Api) -> None:

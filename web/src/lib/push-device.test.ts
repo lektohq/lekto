@@ -17,7 +17,6 @@ import { keyBytes, noteDevice, ownDevice } from '#lib/push-subscription.ts';
 import {
 	calls,
 	fakeApi,
-	json,
 	noContent,
 	offline,
 	problem,
@@ -26,6 +25,7 @@ import {
 } from '#lib/testing/api.ts';
 import { deviceOf as agent, pushBrowser } from '#lib/testing/browser.ts';
 import { fakeCaches } from '#lib/testing/caches.ts';
+import { pushDeviceOf } from '#lib/testing/users.ts';
 
 describe('this device', () => {
 	afterEach(() => vi.restoreAllMocks());
@@ -103,12 +103,6 @@ describe('this device', () => {
 });
 
 const ENDPOINT = 'https://push.example/own';
-const device = (id: string, endpoint: string) => ({
-	id,
-	name: 'Mac · Safari',
-	endpoint,
-	locale: 'de'
-});
 
 describe('a subscription of an earlier server key', () => {
 	// Two keys of the server, as bytes and as the base64url text the API gives.
@@ -147,7 +141,7 @@ describe('a subscription of an earlier server key', () => {
 	it('ends it and has the server forget its device before subscribing anew', async () => {
 		const { held, made } = browserSubscribed(OLD);
 		const api = fakeApi({
-			'GET /api/v1/push/devices': () => [device('d-own', ENDPOINT)],
+			'GET /api/v1/push/devices': () => [pushDeviceOf('d-own', ENDPOINT)],
 			'DELETE /api/v1/push/devices/d-own': () => noContent()
 		});
 		vi.stubGlobal('fetch', api);
@@ -208,8 +202,8 @@ describe('giving this device up on signing out', () => {
 		const { subscription, notifications, badgeCleared } = pushBrowser(ENDPOINT, { shown: 2 });
 		const api = fakeApi({
 			'GET /api/v1/push/devices': () => [
-				device('d-other', 'https://push.example/phone'),
-				device('d-own', ENDPOINT)
+				pushDeviceOf('d-other', 'https://push.example/phone'),
+				pushDeviceOf('d-own', ENDPOINT)
 			],
 			'DELETE /api/v1/push/devices/d-own': () => noContent()
 		});
@@ -270,7 +264,7 @@ describe('giving this device up on signing out', () => {
 });
 
 describe('a subscription this browser has as the app starts', () => {
-	const PHONE = device('d-phone', 'https://push.example/phone');
+	const PHONE = pushDeviceOf('d-phone', 'https://push.example/phone');
 	const NOTE = { user: 'u1', endpoint: ENDPOINT, name: 'Mac · Safari', locale: 'de' } as const;
 
 	beforeEach(() => {
@@ -278,13 +272,13 @@ describe('a subscription this browser has as the app starts', () => {
 	});
 
 	/** The API with the devices of the signed-in user. */
-	function serve(devices: ReturnType<typeof device>[]) {
+	function serve(devices: ReturnType<typeof pushDeviceOf>[]) {
 		const sent: Sent[] = [];
 		const api = fakeApi(
 			recording(
 				{
 					'GET /api/v1/push/devices': () => devices,
-					'POST /api/v1/push/devices': () => json({ ...NOTE, id: 'd-new' }, 201),
+					'POST /api/v1/push/devices': () => pushDeviceOf('d-new', ENDPOINT),
 					'DELETE /api/v1/push/devices/d-own': () => noContent()
 				},
 				sent
@@ -308,7 +302,7 @@ describe('a subscription this browser has as the app starts', () => {
 
 	it("stays when it is one of the user's own devices, which the device notes", async () => {
 		const { subscription, notifications } = pushBrowser(ENDPOINT, { shown: 1 });
-		serve([device('d-own', ENDPOINT)]);
+		serve([pushDeviceOf('d-own', ENDPOINT)]);
 
 		await settleSubscription('u1');
 
@@ -321,7 +315,7 @@ describe('a subscription this browser has as the app starts', () => {
 		const RENEWED = 'https://push.example/renewed';
 		await noteDevice(NOTE);
 		const { subscription, notifications } = pushBrowser(RENEWED, { shown: 1 });
-		const { api, sent } = serve([PHONE, device('d-own', ENDPOINT)]);
+		const { api, sent } = serve([PHONE, pushDeviceOf('d-own', ENDPOINT)]);
 
 		await settleSubscription('u1');
 
@@ -359,7 +353,7 @@ describe('a subscription this browser has as the app starts', () => {
 			'fetch',
 			fakeApi({
 				'GET /api/v1/push/devices': () => [],
-				'POST /api/v1/push/devices': () => problem(503)
+				'POST /api/v1/push/devices': () => problem(500)
 			})
 		);
 		await expect(settleSubscription('u1')).resolves.toBeUndefined();
@@ -393,7 +387,7 @@ describe('a subscription this browser has as the app starts', () => {
 
 	it('stays while the API does not say whose it is', async () => {
 		const { subscription } = pushBrowser(ENDPOINT);
-		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/push/devices': () => problem(503) }));
+		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/push/devices': () => problem(500) }));
 
 		await expect(settleSubscription('u1')).resolves.toBeUndefined();
 

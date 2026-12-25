@@ -10,14 +10,21 @@ import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import { returnTo } from '#lib/return-to.svelte.ts';
 import { session, type User } from '#lib/session.svelte.ts';
-import { inboxItem, openCheck, openNode, OWNER, summaryOf } from '#lib/testing/documents.ts';
+import {
+	acceptedOf,
+	inboxItem,
+	openCheck,
+	openNode,
+	OWNER,
+	summaryOf
+} from '#lib/testing/documents.ts';
+import { memberOf, spaceOf, userOf } from '#lib/testing/master-data.ts';
 import { FakeEventSource, streamEvents } from '#lib/testing/events.ts';
 import {
 	calls,
 	fakeApi,
 	held,
 	holdReads,
-	json,
 	masterData,
 	noContent,
 	problem
@@ -36,34 +43,20 @@ vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
 const USERS = [
-	{ id: OWNER, username: 'john', role: 'user', active: true },
-	{ id: 'admin-1', username: 'admin', role: 'admin', active: true }
+	userOf({ id: OWNER, username: 'john' }),
+	userOf({ id: 'admin-1', username: 'admin' })
 ];
 const SPACES = [
-	{
-		id: 'space-1',
-		name: 'Personal',
-		personal_of: OWNER,
-		role: 'edit',
-		members: [{ user_id: OWNER, role: 'edit' }]
-	},
-	{
-		id: 'space-2',
-		name: 'Personal',
-		personal_of: 'admin-1',
-		role: 'edit',
-		members: [{ user_id: 'admin-1', role: 'edit' }]
-	},
-	{
+	spaceOf({ id: 'space-1', personal_of: OWNER, members: [memberOf(OWNER)] }),
+	spaceOf({ id: 'space-2', personal_of: 'admin-1', members: [memberOf('admin-1')] }),
+	spaceOf({
 		id: 'space-house',
 		name: 'Haushalt',
-		personal_of: null,
-		role: 'edit',
 		members: [
-			{ user_id: OWNER, role: 'edit', username: 'john', active: true },
-			{ user_id: 'erika-1', role: 'read', username: 'erika', active: true }
+			memberOf(OWNER, { username: 'john' }),
+			memberOf('erika-1', { username: 'erika', role: 'read' })
 		]
-	}
+	})
 ];
 
 type Items = ReturnType<typeof inboxItem>[];
@@ -80,7 +73,7 @@ function start(items: Items | ((tab: string | null) => Items), summary = summary
 		'POST /api/v1/inbox/seen': () => ({ marked: 2 }),
 		'PUT /api/v1/documents/n1/seen': () => noContent(),
 		'DELETE /api/v1/documents/s1/seen': () => noContent(),
-		'POST /api/v1/documents': () => json({ id: 'doc-new' }, 202),
+		'POST /api/v1/documents': () => acceptedOf('doc-new'),
 		'GET /api/v1/spaces': () => SPACES
 	});
 	vi.stubGlobal('fetch', api);
@@ -325,7 +318,7 @@ describe('inbox rows', () => {
 			inboxItem(
 				'intervene',
 				{ id: 'r1', title: 'Rot' },
-				{ open: [{ node: 'ocr', outcome: 'failed', reason: 'OCR gescheitert', fields: [] }] }
+				{ open: [openNode('ocr', 'OCR gescheitert', [], { outcome: 'failed' })] }
 			)
 		]);
 		const row = (await screen.findByText('Rot')).closest('li')!;
@@ -531,7 +524,14 @@ describe('inbox rows', () => {
 				inboxItem(
 					'done',
 					{ id: 'c1', title: 'Bestätigt' },
-					{ done: { how: 'confirmed', at: '2026-10-18T10:00:00Z', by: 'admin-1' } }
+					{
+						done: {
+							how: 'confirmed',
+							at: '2026-10-18T10:00:00Z',
+							by: 'admin-1',
+							via_token: null
+						}
+					}
 				)
 			],
 			summaryOf({ done: 2 })
@@ -571,7 +571,7 @@ describe('inbox rows', () => {
 			'GET /api/v1/inbox/summary': () => summaryOf({ done: 2 }),
 			'DELETE /api/v1/documents/s1/seen': () => {
 				renewed = true;
-				return new Response(null, { status: 204 });
+				return noContent();
 			}
 		});
 		vi.stubGlobal('fetch', api);

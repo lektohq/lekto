@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { components } from '#lib/api/schema.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { signIn } from '#lib/testing/session.ts';
 import type { ProfileData } from '#lib/profile.ts';
@@ -8,13 +9,15 @@ import { session } from '#lib/session.svelte.ts';
 import ProfileForm from './ProfileForm.svelte';
 import { fakeApi, held, masterData, problem } from '#lib/testing/api.ts';
 import { typePartially } from '#lib/testing/date.ts';
+import { contactOf } from '#lib/testing/master-data.ts';
+import { profileOf } from '#lib/testing/users.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 
 let fetchMock: ReturnType<typeof fakeApi>;
 const sent: { path: string; body: unknown }[] = [];
 
-const stored = {
+const stored = profileOf({
 	user_id: 'erika',
 	display_name: 'Erika Mustermann',
 	aliases: ['E. Mustermann'],
@@ -44,22 +47,29 @@ const stored = {
 			topic_id: null
 		}
 	]
-};
+});
 
 const contacts = [
-	{ id: 'employer', name: 'Employer', topic_ids: [] },
-	{ id: 'insurer', name: 'Insurer', topic_ids: [] }
+	contactOf({ id: 'employer', name: 'Employer' }),
+	contactOf({ id: 'insurer', name: 'Insurer' })
 ];
 
-const data = { profile: stored, contacts, topics: [] } as unknown as ProfileData;
+const data: ProfileData = { profile: stored, contacts, topics: [] };
 
 beforeEach(() => {
 	signIn('user', { id: 'erika', username: 'erika' });
 	sent.length = 0;
 	const save = async (request: Request, url: URL) => {
-		const body = await request.json();
+		const body: components['schemas']['ProfilePatch'] = await request.json();
 		sent.push({ path: url.pathname, body });
-		return { ...stored, ...body };
+		// The profile as it is then: without the numbers declined, each with its source.
+		const kept = Object.entries(body).filter(([key]) => key in stored);
+		const numbers = (body.numbers ?? stored.numbers).map((number) => ({
+			source: 'manual',
+			topic_id: null,
+			...number
+		}));
+		return { ...stored, ...Object.fromEntries(kept), numbers };
 	};
 	fetchMock = fakeApi({
 		...masterData({ contacts }),
@@ -173,7 +183,7 @@ describe('ProfileForm', () => {
 			'fetch',
 			fakeApi({
 				...masterData({ contacts }),
-				'PATCH /api/v1/auth/me/profile': () => problem(503)
+				'PATCH /api/v1/auth/me/profile': () => problem(500)
 			})
 		);
 		const ondirty = vi.fn();

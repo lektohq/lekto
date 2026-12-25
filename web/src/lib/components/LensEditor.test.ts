@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fakeApi, json, notFound, recording, type Sent } from '#lib/testing/api.ts';
+import { fakeApi, recording, type Sent, noContent, problem } from '#lib/testing/api.ts';
 import { lensOf, listedOf } from '#lib/testing/documents.ts';
 import { isOff } from '#lib/testing/greyed.ts';
 import type { Lens } from '#lib/lenses.ts';
@@ -44,8 +44,10 @@ const CONDITIONS = { all: [], not: false };
 const requests: Sent[] = [];
 
 function api() {
-	const saved = (request: Request, body: unknown) =>
-		json({ ...LENS, ...(body as object) }, request.method === 'POST' ? 201 : 200);
+	const saved = (_request: Request, body: unknown) => {
+		const sent = body as Partial<Lens>;
+		return lensOf({ ...LENS, ...sent, filter: { ...LENS.filter, ...sent.filter } });
+	};
 	vi.stubGlobal(
 		'fetch',
 		fakeApi(
@@ -55,12 +57,12 @@ function api() {
 					'PATCH /api/v1/lenses/l1': async (request) =>
 						saved(request, await request.clone().json()),
 					// The conditions the draft names: gone, or those of the page.
-					'GET /api/v1/documents/conditions/old': () => notFound('conditions', 'old'),
+					'GET /api/v1/documents/conditions/old': () => problem(422),
 					'GET /api/v1/documents/conditions/page': () => ({
 						ref: 'page',
 						conditions: CONDITIONS
 					}),
-					'DELETE /api/v1/lenses/l1': () => new Response(null, { status: 204 })
+					'DELETE /api/v1/lenses/l1': () => noContent()
 				},
 				requests
 			)

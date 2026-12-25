@@ -11,7 +11,6 @@ import type { Component } from 'svelte';
 import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
-import type { components } from '#lib/api/schema.ts';
 import { events } from '#lib/events.svelte.ts';
 import type { FolderFile } from '#lib/folder-log.ts';
 import { formatNumber } from '#lib/i18n.ts';
@@ -32,15 +31,14 @@ import {
 import { streamEvents } from '#lib/testing/events.ts';
 import { isOff } from '#lib/testing/greyed.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
+import { reasonOf } from '#lib/testing/reasons.ts';
 import { choose } from '#lib/testing/select.ts';
 import { signIn } from '#lib/testing/session.ts';
-import { folderOf, mailboxOf, webhookOf } from '#lib/testing/system.ts';
+import { folderOf, mailboxOf, webhookOf, deliveryOf } from '#lib/testing/system.ts';
 import { settled } from '#lib/testing/time.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
-
-type Delivery = components['schemas']['DeliveryOut'];
 
 /** A page of a channel: where it is, what its API answers, what it says. */
 interface ChannelPageCase {
@@ -135,23 +133,7 @@ const FILE: FolderFile = {
 	next_rule: null
 };
 
-const DELIVERY: Delivery = {
-	id: 'd1',
-	webhook_id: 'c1',
-	event_id: 'e1',
-	event_type: 'document.filed',
-	document_id: 'doc-1',
-	attempt: 1,
-	started_at: '2026-10-27T08:15:59Z',
-	duration_ms: 48,
-	outcome: 'delivered',
-	status_code: 200,
-	error: null,
-	reason: null,
-	next_attempt_at: null,
-	document: { id: 'doc-1', title: 'Stadtwerke – Abschlag' },
-	document_hidden: false
-};
+const DELIVERY = deliveryOf({ webhook_id: 'c1' });
 
 const RULE = { id: 'r1', name: 'Post', enabled: true };
 
@@ -182,7 +164,7 @@ const INTAKE: IntakePageCase[] = [
 		waiting: { rule: RULE, mails: 1 },
 		waitingText: () =>
 			m.mailbox_waiting_note_one({ rules: m.mailbox_waiting_rule({ name: 'Post', count: '1' }) }),
-		fallback: { code: 'mail_fallback_person_gone', params: { user: 'anna' } },
+		fallback: reasonOf('mail_fallback_person_gone', { user: 'anna' }),
 		dialog: { 'GET /api/v1/users': () => [], 'GET /api/v1/document-types': () => [] }
 	},
 	{
@@ -210,7 +192,7 @@ const INTAKE: IntakePageCase[] = [
 		waiting: { rule: RULE, files: 1 },
 		waitingText: () =>
 			m.folder_waiting_note_one({ rules: m.mailbox_waiting_rule({ name: 'Post', count: '1' }) }),
-		fallback: { code: 'folder_fallback_person_gone', params: { user: 'anna' } },
+		fallback: reasonOf('folder_fallback_person_gone', { user: 'anna' }),
 		dialog: { 'GET /api/v1/users': () => [] }
 	}
 ];
@@ -349,7 +331,7 @@ describe.each(PAGES)('the page of $name', (page) => {
 	it('loads the log too when trying again brought the channel', async () => {
 		let down = true;
 		const api = serve(page, {
-			[`GET ${page.api}/c1`]: () => (down ? problem(503) : page.channel('c1', FIRST.name))
+			[`GET ${page.api}/c1`]: () => (down ? problem(500) : page.channel('c1', FIRST.name))
 		});
 		render(Page);
 		await screen.findByRole('alert');
@@ -452,7 +434,7 @@ describe.each(PAGES)('the page of $name', (page) => {
 	it('stays as it is, the problem above, when a break of the stream leaves the server away', async () => {
 		let down = false;
 		const api = serve(page, {
-			[`GET ${page.api}/c1`]: () => (down ? problem(503) : page.channel('c1', FIRST.name)),
+			[`GET ${page.api}/c1`]: () => (down ? problem(500) : page.channel('c1', FIRST.name)),
 			[`GET ${page.api}/c1/${page.items}`]: () => ({
 				items: [page.item],
 				total: 60,
@@ -634,7 +616,7 @@ describe.each(INTAKE)('the page of $name, which runs', (page) => {
 
 	it('starts a run on demand, one at a time', async () => {
 		const run = `POST ${page.api}/c1/${page.run}`;
-		const { promise, resolve } = Promise.withResolvers<Response>();
+		const { promise, resolve } = Promise.withResolvers<null>();
 		const api = serve(page, { [run]: () => promise });
 		render(Page);
 		await screen.findByRole('table');
@@ -645,7 +627,7 @@ describe.each(INTAKE)('the page of $name, which runs', (page) => {
 		expect(isOff(start)).toBe(true);
 		await user.click(start);
 		expect(calls(api).filter((call) => call === run)).toHaveLength(1);
-		resolve(new Response(null, { status: 202 }));
+		resolve(null);
 		await waitFor(() => expect(isOff(start)).toBe(false));
 	});
 

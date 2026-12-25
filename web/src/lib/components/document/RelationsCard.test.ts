@@ -17,7 +17,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { formatDate } from '#lib/i18n.ts';
 import { kindLabel } from '#lib/identifiers.ts';
 import { goTo, testPage } from '#lib/testing/page-state.svelte.ts';
-import { documentOf } from '#lib/testing/documents.ts';
+import { listedOf } from '#lib/testing/documents.ts';
 import { isOff } from '#lib/testing/greyed.ts';
 import RelationsCard from './RelationsCard.svelte';
 import { streamEvents } from '#lib/testing/events.ts';
@@ -336,7 +336,7 @@ describe('RelationsCard', () => {
 				await user.click(await screen.findByRole('button', { name: m.relations_remove_short() }));
 			}
 			await waitFor(() => expect(isOff(button)).toBe(true));
-			change.answer(problem(503));
+			change.answer(problem(500));
 			await waitFor(() => expect(isOff(button)).toBe(false));
 			await waitFor(() => expect(document.activeElement).toBe(button));
 			await settled();
@@ -375,8 +375,8 @@ describe('RelationsCard', () => {
 				return posted.length === 1 ? first.route() : accepted;
 			},
 			'GET /api/v1/documents': () => ({
-				items: [documentOf({ id: 'later', title: 'Mahnung 2' })],
-				total: 1
+				items: [listedOf({ id: 'later', title: 'Mahnung 2' })],
+				next_cursor: null
 			})
 		});
 		render(RelationsCard, { props: { documentId: 'reminder', lookup: null } });

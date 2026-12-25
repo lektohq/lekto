@@ -21,7 +21,9 @@ describe('DocumentFacts', () => {
 							title: 'Mahnung',
 							document_type_id: null,
 							contact_id: null,
-							document_date: null
+							document_date: null,
+							in_trash: false,
+							hidden: false
 						},
 						origin: 'person',
 						state: 'set',
@@ -34,7 +36,7 @@ describe('DocumentFacts', () => {
 				suggested: [],
 				editable: true
 			}),
-			'GET /api/v1/documents/d1/origin': () => ({ mail: null })
+			'GET /api/v1/documents/d1/origin': () => ({ mail: null, folder: null })
 		});
 		vi.stubGlobal('fetch', api);
 		render(DocumentFacts, {

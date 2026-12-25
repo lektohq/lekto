@@ -7,7 +7,7 @@ import {
 	type FilterConditions
 } from '#lib/filter-conditions.svelte.ts';
 import { NO_FILTERS } from '#lib/filters.ts';
-import { knowConditions } from '#lib/testing/refs.ts';
+import { knowConditions, sealedAs } from '#lib/testing/refs.ts';
 import { fakeApi, inTurn, problem, held, noAnswer } from '#lib/testing/api.ts';
 import { settled } from '#lib/testing/time.ts';
 
@@ -20,7 +20,7 @@ describe('the conditions behind their references', () => {
 	it('asks the API about a reference it has not met, once, and keeps a refusal', async () => {
 		const api = fakeApi({
 			'GET /api/v1/documents/conditions/r1': () => ({ ref: 'r1', conditions: EMPTY }),
-			'GET /api/v1/documents/conditions/r2': () => problem(404)
+			'GET /api/v1/documents/conditions/r2': () => problem(422)
 		});
 		vi.stubGlobal('fetch', api);
 		expect(conditionsOfRef('r1')).toBeUndefined();
@@ -100,7 +100,7 @@ describe('the changes of the conditions', () => {
 			fakeApi({
 				'POST /api/v1/documents/conditions': inTurn(
 					() => problem(422),
-					() => ({ ref: 'r1', conditions: iban })
+					() => ({ ref: 'r1', conditions: sealedAs(iban) })
 				)
 			})
 		);
@@ -117,7 +117,7 @@ describe('the changes of the conditions', () => {
 			fakeApi({
 				'POST /api/v1/documents/conditions': inTurn(noAnswer, () => ({
 					ref: 'r1',
-					conditions: iban
+					conditions: sealedAs(iban)
 				}))
 			})
 		);

@@ -4,7 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { m } from '#lib/paraglide/messages.js';
 import { openMenu } from '#lib/testing/layers.ts';
+import { contactOf } from '#lib/testing/master-data.ts';
 import { meOf, signIn } from '#lib/testing/session.ts';
+import { accountOf, fullUserOf, linkOf, profileOf } from '#lib/testing/users.ts';
 import { phone } from '#lib/phone.svelte.ts';
 import { connectSession, session } from '#lib/session.svelte.ts';
 import UserManage from './UserManage.svelte';
@@ -32,16 +34,9 @@ vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 
 let fetchMock: ReturnType<typeof fakeApi>;
 
-const account = {
-	id: 'john',
-	username: 'john',
-	role: 'user',
-	active: true,
-	created_at: '2026-10-01T12:00:00Z',
-	has_password: true,
-	totp_enabled: false,
-	linked_accounts: []
-};
+/** John as the answer of a change has him: who he is, not how he signs in. */
+const john = fullUserOf({ id: 'john' });
+const account = accountOf(john);
 
 const ROLES: Role[] = [
 	{
@@ -65,26 +60,22 @@ async function openRoleMenu(): Promise<HTMLElement> {
 	return openMenu(await screen.findByRole('button', { name: m.user_role() }));
 }
 
-const profile = {
+const profile = profileOf({
 	user_id: 'john',
 	display_name: 'John',
-	aliases: [],
-	birth_date: null,
-	email: null,
-	identifiers: [],
 	numbers: [
 		{ contact_id: 'c1', kind: 'customer_number', value: 'K1', source: 'learned', topic_id: null }
 	]
-};
+});
 
 /** The API of the dialog for john: account and profile, saving either, the questions of
  * removal; `more` before these. */
 function serve(more: Routes = {}) {
 	fetchMock = fakeApi({
-		...masterData({ contacts: [{ id: 'c1', name: 'Insurer', topic_ids: [] }] }),
+		...masterData({ contacts: [contactOf({ id: 'c1', name: 'Insurer' })] }),
 		'GET /api/v1/users/john': () => account,
 		'GET /api/v1/users/john/profile': () => profile,
-		'PATCH /api/v1/users/john': async (request) => ({ ...account, ...(await request.json()) }),
+		'PATCH /api/v1/users/john': async (request) => ({ ...john, ...(await request.json()) }),
 		'PATCH /api/v1/users/john/profile': async (request) => ({
 			...profile,
 			...(await request.json())
@@ -109,14 +100,14 @@ describe('UserManage', () => {
 	it('adds and removes roles at once, Admin as the built-in one', async () => {
 		const user = userEvent.setup();
 		const patches: unknown[] = [];
-		let stored: Record<string, unknown> = { ...account, roles: ['r1'] };
+		let stored: object = { roles: ['r1'] };
 		serve({
-			'GET /api/v1/users/john': () => stored,
+			'GET /api/v1/users/john': () => ({ ...account, ...stored }),
 			'PATCH /api/v1/users/john': async (request) => {
 				const body = await request.json();
 				patches.push(body);
 				stored = { ...stored, ...body };
-				return stored;
+				return { ...john, ...stored };
 			}
 		});
 		render(UserManage, {
@@ -272,7 +263,7 @@ describe('UserManage', () => {
 						() => ({ ...account, roles: ['r1', 'r2'] }),
 						() => ({ ...account, roles: ['r1'] })
 					),
-					'PATCH /api/v1/users/john': () => ({ ...account, roles: [] })
+					'PATCH /api/v1/users/john': () => ({ ...john, roles: [] })
 				},
 				sent
 			)
@@ -302,7 +293,7 @@ describe('UserManage', () => {
 			'PATCH /api/v1/users/john': async (request) => {
 				// The API keeps the role of the intake, whatever was asked.
 				stored = ['r2'];
-				return { ...account, ...(await request.json()), roles: stored };
+				return { ...john, ...(await request.json()), roles: stored };
 			}
 		});
 		render(UserManage, {
@@ -328,13 +319,13 @@ describe('UserManage', () => {
 	it('waits with the ✕ of a role until it is taken, then goes on to what adds one', async () => {
 		const user = userEvent.setup();
 		const saving = held();
-		let stored = { ...account, roles: ['r1'] };
+		let stored: object = { roles: ['r1'] };
 		serve({
-			'GET /api/v1/users/john': () => stored,
+			'GET /api/v1/users/john': () => ({ ...account, ...stored }),
 			'PATCH /api/v1/users/john': async (request) => {
 				await saving.route();
 				stored = { ...stored, ...(await request.json()) };
-				return stored;
+				return { ...john, ...stored };
 			}
 		});
 		render(UserManage, {
@@ -416,7 +407,7 @@ describe('UserManage', () => {
 			'GET /api/v1/users/john': () => ({
 				...account,
 				totp_enabled: true,
-				linked_accounts: [{ issuer: 'i' }]
+				linked_accounts: [linkOf()]
 			})
 		});
 		render(UserManage, {
@@ -453,7 +444,7 @@ describe('UserManage', () => {
 			'GET /api/v1/users/john': () => ({
 				...account,
 				totp_enabled: true,
-				linked_accounts: [{ issuer: 'i' }]
+				linked_accounts: [linkOf()]
 			}),
 			'DELETE /api/v1/users/john/totp': () => noContent(),
 			'DELETE /api/v1/users/john/oidc': () => ({ removed: 1 })
@@ -497,7 +488,7 @@ describe('UserManage', () => {
 			onchanged: vi.fn(),
 			ondeleted: vi.fn()
 		});
-		const linked = { ...account, linked_accounts: [{ issuer: 'i' }] };
+		const linked = { ...account, linked_accounts: [linkOf()] };
 		await vi.waitFor(() => expect(reads.asked).toBe(1));
 		reads.answer({ ...linked, totp_enabled: true });
 		for (const [open, confirm] of [
@@ -521,7 +512,7 @@ describe('UserManage', () => {
 		serve({
 			'GET /api/v1/users/john': inTurn(
 				() => account,
-				() => problem(503, { detail: 'boom' }),
+				() => problem(500, { detail: 'boom' }),
 				() => ({ ...account, active: false })
 			)
 		});
@@ -621,14 +612,8 @@ describe('UserManage', () => {
 	});
 
 	describe('at the own account', () => {
-		const own = {
-			...account,
-			id: 'erika',
-			username: 'erika',
-			role: 'admin',
-			totp_enabled: true,
-			linked_accounts: [{ issuer: 'i' }]
-		};
+		const erika = fullUserOf({ id: 'erika', username: 'erika', role: 'admin' });
+		const own = accountOf({ ...erika, totp_enabled: true, linked_accounts: [linkOf()] });
 		const over = vi.fn();
 		let sent: Sent[];
 
@@ -660,9 +645,9 @@ describe('UserManage', () => {
 			await manageOwn(
 				() => {
 					if (!gone) return problem(409, { detail: 'the last admin' });
-					return { ...own, role: 'user' };
+					return { ...erika, role: 'user' };
 				},
-				() => meOf({ user: { id: 'erika', username: 'erika', role: 'user', active: true } })
+				() => meOf({ user: { id: 'erika', username: 'erika' } })
 			);
 			const told = vi.spyOn(toast, 'error').mockImplementation(() => '');
 			await user.click(screen.getByRole('button', { name: m.user_role_remove({ name: 'Admin' }) }));
@@ -687,15 +672,13 @@ describe('UserManage', () => {
 		it('takes nobody back who went on while the role was given up', async () => {
 			const user = userEvent.setup();
 			const answer = held();
-			await manageOwn(answer.route, () =>
-				meOf({ user: { id: 'erika', username: 'erika', role: 'user', active: true } })
-			);
+			await manageOwn(answer.route, () => meOf({ user: { id: 'erika', username: 'erika' } }));
 			await user.click(screen.getByRole('button', { name: m.user_role_remove({ name: 'Admin' }) }));
 			const ask = await screen.findByRole('alertdialog', { name: m.user_own_admin() });
 			await user.click(within(ask).getByRole('button', { name: m.user_own_admin_do() }));
 			await vi.waitFor(() => expect(answer.asked).toBe(1));
 			cleanup();
-			answer.answer({ ...own, role: 'user' });
+			answer.answer({ ...erika, role: 'user' });
 			await vi.waitFor(() => expect(session.isAdmin).toBe(false));
 			await settled();
 			expect(goto).not.toHaveBeenCalled();
@@ -704,7 +687,7 @@ describe('UserManage', () => {
 		it('asks before it is deactivated, and goes on to the sign-in page', async () => {
 			const user = userEvent.setup();
 			await manageOwn(
-				() => ({ ...own, active: false }),
+				() => ({ ...erika, active: false }),
 				() => problem(401, { detail: 'no session' })
 			);
 			await user.click(screen.getByRole('button', { name: m.user_deactivate() }));

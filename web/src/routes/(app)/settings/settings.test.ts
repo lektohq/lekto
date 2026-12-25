@@ -7,32 +7,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi, holdReads, masterData, noContent, problem } from '#lib/testing/api.ts';
+import { calls, fakeApi, holdReads, masterData, problem } from '#lib/testing/api.ts';
 import { left } from '#lib/testing/layers.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { shortcutsDialog } from '#lib/shortcuts-dialog.svelte.ts';
 import Page from './+page.svelte';
 import { meOf, sessionOf } from '#lib/testing/session.ts';
 import { settled } from '#lib/testing/time.ts';
+import { linkOf, profileOf } from '#lib/testing/users.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
-const USER = { id: 'u1', username: 'jane' };
-const ME = meOf({ user: { ...USER, display_name: 'Jane Doe', role: 'user', active: true } });
-const PROFILE = {
-	user_id: 'u1',
-	display_name: 'Jane Doe',
-	aliases: [],
-	birth_date: null,
-	email: null,
-	identifiers: [],
-	numbers: []
-};
+const ME = meOf({ user: { username: 'jane', display_name: 'Jane Doe' } });
+const PROFILE = profileOf({ display_name: 'Jane Doe' });
 
 describe('the settings', () => {
 	beforeEach(() => {
-		session.start(sessionOf(USER));
+		session.start(sessionOf(ME.user));
 		goTo('/ui/settings');
 	});
 
@@ -49,7 +41,7 @@ describe('the settings', () => {
 				'GET /api/v1/auth/me': () => ME,
 				'GET /api/v1/auth/me/profile': () => PROFILE,
 				'GET /api/v1/auth/oidc': () =>
-					down ? problem(503, { detail: 'boom' }) : { enabled: false, display_name: null }
+					down ? problem(500, { detail: 'boom' }) : { enabled: false, display_name: null }
 			})
 		);
 		render(Page);
@@ -70,7 +62,7 @@ describe('the settings', () => {
 				'GET /api/v1/auth/me': () => ME,
 				'GET /api/v1/auth/me/profile': () => PROFILE,
 				'GET /api/v1/auth/oidc': () =>
-					down ? problem(503) : { enabled: false, display_name: null },
+					down ? problem(500) : { enabled: false, display_name: null },
 				'POST /api/v1/auth/totp': () => ({
 					secret: 'ABC',
 					otpauth_uri: 'otpauth://totp/x?secret=ABC'
@@ -148,10 +140,10 @@ describe('the settings', () => {
 	it('shows at once that the link to the provider is removed, before the account is read anew', async () => {
 		const api = fakeApi({
 			...masterData(),
-			'GET /api/v1/auth/me': () => ({ ...ME, linked_accounts: [{ issuer: 'i' }] }),
+			'GET /api/v1/auth/me': () => ({ ...ME, linked_accounts: [linkOf()] }),
 			'GET /api/v1/auth/me/profile': () => PROFILE,
 			'GET /api/v1/auth/oidc': () => ({ enabled: true, display_name: 'Muster ID' }),
-			'DELETE /api/v1/auth/oidc/link': () => noContent()
+			'DELETE /api/v1/auth/oidc/link': () => ({ removed: 1 })
 		});
 		vi.stubGlobal('fetch', api);
 		goTo('/ui/settings?tab=sign-in');
@@ -210,7 +202,7 @@ describe('the settings', () => {
 
 describe('the switch of the shortcuts of one key', () => {
 	beforeEach(() => {
-		session.start(sessionOf(USER));
+		session.start(sessionOf(ME.user));
 		goTo('/ui/settings?tab=profile');
 	});
 

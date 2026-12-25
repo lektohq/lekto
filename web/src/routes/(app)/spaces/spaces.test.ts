@@ -19,47 +19,38 @@ import {
 	type Routes,
 	sentTo
 } from '#lib/testing/api.ts';
+import { memberOf, spaceOf, userOf } from '#lib/testing/master-data.ts';
 import { choose, optionsOf, selectedValue } from '#lib/testing/select.ts';
 import Page from './+page.svelte';
 
 type Space = components['schemas']['SpaceOut'];
-type User = components['schemas']['UserOut'];
 
-const USERS: User[] = [
-	{ id: 'u1', username: 'john', role: 'user', active: true },
-	{ id: 'u2', username: 'erika', role: 'user', active: true },
-	{ id: 'u3', username: 'admin', role: 'admin', active: true }
-] as User[];
+const USERS = [
+	userOf({ id: 'u1', username: 'john' }),
+	userOf({ id: 'u2', username: 'erika' }),
+	userOf({ id: 'u3', username: 'admin' })
+];
 
-const space = (id: string, changes: Partial<Space>): Space => ({
-	id,
-	name: 'Personal',
-	personal_of: null,
-	description: null,
-	role: 'edit',
-	members: [],
-	created_at: '2026-10-21T08:00:00Z',
-	version: 1,
-	...changes
-});
-
-const HOUSE = space('house', {
+const HOUSE = spaceOf({
+	id: 'house',
 	name: 'Haushalt',
 	members: [
-		{ user_id: 'u1', role: 'edit', username: 'john', active: true },
-		{ user_id: 'u2', role: 'read', username: 'erika', active: true }
+		memberOf('u1', { username: 'john' }),
+		memberOf('u2', { username: 'erika', role: 'read' })
 	]
 });
-const JOHN = space('john', {
+const JOHN = spaceOf({
+	id: 'john',
 	personal_of: 'u1',
-	members: [{ user_id: 'u1', role: 'edit', username: 'john', active: true }]
+	members: [memberOf('u1', { username: 'john' })]
 });
-const ERIKA = space('erika', {
+const ERIKA = spaceOf({
+	id: 'erika',
 	personal_of: 'u2',
 	role: 'read',
 	members: [
-		{ user_id: 'u2', role: 'edit', username: 'erika', active: true },
-		{ user_id: 'u1', role: 'read', username: 'john', active: true }
+		memberOf('u2', { username: 'erika' }),
+		memberOf('u1', { username: 'john', role: 'read' })
 	]
 });
 
@@ -109,9 +100,10 @@ describe('spaces', () => {
 	it('shows an admin the spaces they are no member of apart, with all users included', async () => {
 		signIn('admin', { id: 'u3', username: 'admin' });
 		scope.set(true);
-		const admins = space('admins', {
+		const admins = spaceOf({
+			id: 'admins',
 			personal_of: 'u3',
-			members: [{ user_id: 'u3', role: 'edit', username: 'admin', active: true }]
+			members: [memberOf('u3', { username: 'admin' })]
 		});
 		const api = start([HOUSE, JOHN, admins]);
 		const others = await screen.findByRole('region', { name: m.spaces_others() });
@@ -126,9 +118,10 @@ describe('spaces', () => {
 
 	it('shows an admin only their own spaces without all users, like everyone', async () => {
 		signIn('admin', { id: 'u3', username: 'admin' });
-		const admins = space('admins', {
+		const admins = spaceOf({
+			id: 'admins',
 			personal_of: 'u3',
-			members: [{ user_id: 'u3', role: 'edit', username: 'admin', active: true }]
+			members: [memberOf('u3', { username: 'admin' })]
 		});
 		const api = start([admins]);
 		await screen.findByRole('heading', { name: m.spaces_own() });
@@ -291,8 +284,8 @@ describe('spaces', () => {
 		const gone = {
 			...HOUSE,
 			members: [
-				{ user_id: 'u1', role: 'edit' as const, username: 'john', active: true },
-				{ user_id: 'u9', role: 'read' as const, username: 'jane', active: false }
+				memberOf('u1', { username: 'john' }),
+				memberOf('u9', { username: 'jane', role: 'read', active: false })
 			]
 		};
 		start([gone, JOHN]);
@@ -317,13 +310,10 @@ describe('spaces', () => {
 
 	it('offers no editor for the personal space of another one edits along', async () => {
 		// The API lets only its user and admins describe it; "edit" there means the documents.
-		const lent = space('erika', {
+		const lent = spaceOf({
 			...ERIKA,
 			role: 'edit',
-			members: [
-				{ user_id: 'u2', role: 'edit', username: 'erika', active: true },
-				{ user_id: 'u1', role: 'edit', username: 'john', active: true }
-			]
+			members: [memberOf('u2', { username: 'erika' }), memberOf('u1', { username: 'john' })]
 		});
 		start([HOUSE, lent, JOHN]);
 		const own = await screen.findByRole('region', { name: m.spaces_own() });
@@ -392,7 +382,7 @@ describe('while the spaces load again', () => {
 			signIn('admin', { id: 'u1', username: 'john' });
 			scope.set(true);
 		}
-		const members = [{ user_id: 'u2', role: 'edit' as const, username: 'erika', active: true }];
+		const members = [memberOf('u2', { username: 'erika' })];
 		const both = { ...HOUSE, members: [...members, HOUSE.members[0]] };
 		const api = start([both, JOHN], {
 			'DELETE /api/v1/spaces/house/members/u1': () => (admin ? { ...HOUSE, members } : noContent())
@@ -440,7 +430,7 @@ describe('while the spaces load again', () => {
 
 	it('goes on at the title once the last one is removed whom nobody can add again', async () => {
 		const user = userEvent.setup();
-		const gone = { user_id: 'u9', role: 'read' as const, username: 'gone', active: false };
+		const gone = memberOf('u9', { username: 'gone', role: 'read', active: false });
 		const api = start([{ ...HOUSE, members: [HOUSE.members[0], gone] }, JOHN], {
 			'GET /api/v1/users': () => USERS.slice(0, 1),
 			'DELETE /api/v1/spaces/house/members/u9': () => ({ ...HOUSE, members: [HOUSE.members[0]] })
@@ -467,10 +457,7 @@ describe('while the spaces load again', () => {
 			'DELETE /api/v1/spaces/house/members/u2': () => ({ ...HOUSE, members: [HOUSE.members[0]] }),
 			'PUT /api/v1/spaces/house/members/u3': () => ({
 				...HOUSE,
-				members: [
-					HOUSE.members[0],
-					{ user_id: 'u3', role: 'read', username: 'admin', active: true }
-				]
+				members: [HOUSE.members[0], memberOf('u3', { username: 'admin', role: 'read' })]
 			})
 		});
 		await user.click(

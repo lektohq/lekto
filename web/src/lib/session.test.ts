@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '#lib/api/client.ts';
 import { CSRF_HEADER, setSessionHooks } from '#lib/api/fetch.ts';
 import {
-	json,
+	badGateway,
 	problem,
 	type Routes,
 	fakeApi,
@@ -15,6 +15,7 @@ import {
 	sentTo,
 	held
 } from '#lib/testing/api.ts';
+import { spaceOf } from '#lib/testing/master-data.ts';
 import { meOf, sessionOf } from '#lib/testing/session.ts';
 import { settled } from '#lib/testing/time.ts';
 import { connectSession, recheckSession, session } from './session.svelte.ts';
@@ -30,7 +31,7 @@ let fetchMock: ReturnType<typeof fakeApi>;
 const holding =
 	(id: string, token: string): Route =>
 	() =>
-		meOf({ user: { id, username: id, role: 'user', active: true }, csrf_token: token });
+		meOf({ user: { id, username: id }, csrf_token: token });
 
 /** The app read its session: the user `id`, whom the tab knows, with this token. */
 async function signedInAs(id = 'jane', token = 'one') {
@@ -79,7 +80,7 @@ describe('loading the session', () => {
 	});
 
 	it('knows the currency of the instance', async () => {
-		server[ME] = () => json(meOf({ currency: 'CHF' }));
+		server[ME] = () => meOf({ currency: 'CHF' });
 		await session.load();
 		expect(session.currency).toBe('CHF');
 	});
@@ -94,12 +95,10 @@ describe('loading the session', () => {
 
 describe('a proxy answering for a Lekto that is not there', () => {
 	// A 502 of the proxy while the API restarts is no sign-out.
-	const gateway = () => new Response('Bad Gateway', { status: 502 });
-
 	it('keeps user and token when the session cannot be read', async () => {
 		await signedInAs();
 		const user = session.user;
-		server[ME] = gateway;
+		server[ME] = badGateway;
 
 		await expect(session.load()).rejects.toMatchObject({ status: 502 });
 
@@ -120,7 +119,7 @@ describe('a proxy answering for a Lekto that is not there', () => {
 
 	it('leaves the app as it is when the stream asks who is signed in', async () => {
 		await signedInAs();
-		server[ME] = gateway;
+		server[ME] = badGateway;
 
 		await recheckSession();
 
@@ -131,7 +130,7 @@ describe('a proxy answering for a Lekto that is not there', () => {
 
 	it('stays signed in while the server did not sign out', async () => {
 		await signedInAs();
-		server['POST /api/v1/auth/logout'] = gateway;
+		server['POST /api/v1/auth/logout'] = badGateway;
 
 		await expect(session.logout()).rejects.toMatchObject({ status: 502 });
 
@@ -153,7 +152,7 @@ describe('a proxy answering for a Lekto that is not there', () => {
 describe('a stale CSRF token', () => {
 	it('is fetched anew for the same user, and the change is repeated', async () => {
 		await signedInAs('jane', 'old');
-		server['POST /api/v1/spaces'] = inTurn(stale, () => json({}, 201));
+		server['POST /api/v1/spaces'] = inTurn(stale, () => spaceOf({ id: 'home' }));
 		server[ME] = holding('jane', 'new');
 
 		const { response } = await api.POST('/api/v1/spaces', { body: { name: 'Bills' } });
@@ -213,7 +212,7 @@ describe('asking anew who is signed in', () => {
 		expect(session.may('manage:tags')).toBe(false);
 		server[ME] = () =>
 			meOf({
-				user: { id: 'jane', username: 'jane', role: 'admin', active: true },
+				user: { id: 'jane', username: 'jane', role: 'admin' },
 				rights: ['manage:tags'],
 				csrf_token: 'two'
 			});
@@ -332,7 +331,7 @@ describe('the shortcuts of a single key', () => {
 	});
 
 	it('switch back when the server does not keep it', async () => {
-		server[PREFERENCES] = () => problem(503);
+		server[PREFERENCES] = () => problem(500);
 		await expect(session.setCharacterKeys(false)).rejects.toThrow();
 		expect(session.characterKeys).toBe(true);
 	});
@@ -343,7 +342,7 @@ describe('the shortcuts of a single key', () => {
 		const changes = [session.setCharacterKeys(false), session.setCharacterKeys(true)];
 		await vi.waitFor(() => expect(late.asked).toBe(2));
 		for (const at of [0, 1]) {
-			late.answer(problem(503), at);
+			late.answer(problem(500), at);
 			await expect(changes[at]).rejects.toThrow();
 		}
 		expect(session.characterKeys).toBe(true);

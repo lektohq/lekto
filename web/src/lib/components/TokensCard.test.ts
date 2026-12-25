@@ -4,10 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { operationText } from '#lib/roles.ts';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi, holdReads, json, noContent } from '#lib/testing/api.ts';
+import { fakeApi, holdReads, noContent } from '#lib/testing/api.ts';
 import { typePartially } from '#lib/testing/date.ts';
 import { choose } from '#lib/testing/select.ts';
 import { signIn } from '#lib/testing/session.ts';
+import { tokenOf } from '#lib/testing/users.ts';
 import { tokensChanged } from '#lib/tokens.svelte.ts';
 import TokensCard from './TokensCard.svelte';
 
@@ -24,19 +25,7 @@ beforeEach(() => {
 			'GET /api/v1/auth/tokens': () => [],
 			'POST /api/v1/auth/tokens': async (request) => {
 				created.push(await request.json());
-				return json(
-					{
-						id: 't1',
-						name: 'Skript',
-						scope: 'read',
-						rights: [],
-						created_at: '2026-11-06T10:00:00Z',
-						expires_at: null,
-						last_used_at: null,
-						token: 'lekto_secret'
-					},
-					201
-				);
+				return { ...tokenOf('read', { name: 'Skript' }), token: 'lekto_secret' };
 			}
 		})
 	);
@@ -46,15 +35,7 @@ afterEach(() => session.clear());
 
 describe('TokensCard', () => {
 	it('asks anew as it opens: another browser may have made or revoked one', async () => {
-		const token = (name: string) => ({
-			id: name,
-			name,
-			scope: 'read',
-			rights: [],
-			created_at: '2026-11-06T10:00:00Z',
-			expires_at: null,
-			last_used_at: null
-		});
+		const token = (id: string) => tokenOf('read', { id });
 		let there = [token('Skript')];
 		const api = fakeApi({ 'GET /api/v1/auth/tokens': () => there });
 		vi.stubGlobal('fetch', api);
@@ -148,15 +129,7 @@ describe('TokensCard', () => {
 
 	it('lists a new token behind its secret', async () => {
 		const user = userEvent.setup();
-		const made = {
-			id: 't1',
-			name: 'Skript',
-			scope: 'read',
-			rights: [],
-			created_at: '2026-11-06T10:00:00Z',
-			expires_at: null,
-			last_used_at: null
-		};
+		const made = tokenOf('read', { name: 'Skript' });
 		const there: object[] = [];
 		vi.stubGlobal(
 			'fetch',
@@ -164,7 +137,7 @@ describe('TokensCard', () => {
 				'GET /api/v1/auth/tokens': () => there,
 				'POST /api/v1/auth/tokens': () => {
 					there.push(made);
-					return json({ ...made, token: 'lekto_secret' }, 201);
+					return { ...made, token: 'lekto_secret' };
 				}
 			})
 		);
@@ -223,15 +196,11 @@ describe('TokensCard', () => {
 				'fetch',
 				fakeApi({
 					'GET /api/v1/auth/tokens': () => [
-						{
-							id: 't1',
+						tokenOf('read', {
 							name: 'Skript',
 							scope: null,
-							rights: ['manage:contacts_create', 'manage:tags'],
-							created_at: '2026-11-06T10:00:00Z',
-							expires_at: null,
-							last_used_at: null
-						}
+							rights: ['manage:contacts_create', 'manage:tags']
+						})
 					]
 				})
 			);
@@ -251,17 +220,11 @@ describe('TokensCard', () => {
 
 	it('takes a revoked token out at once, before the list is read again', async () => {
 		const user = userEvent.setup();
-		const token = (id: string, name: string) => ({
-			id,
-			name,
-			scope: 'read',
-			rights: [],
-			created_at: '2026-11-06T10:00:00Z',
-			expires_at: null,
-			last_used_at: null
-		});
 		const api = fakeApi({
-			'GET /api/v1/auth/tokens': () => [token('t1', 'Skript'), token('t2', 'Kalender')],
+			'GET /api/v1/auth/tokens': () => [
+				tokenOf('read', { id: 't1', name: 'Skript' }),
+				tokenOf('read', { id: 't2', name: 'Kalender' })
+			],
 			'DELETE /api/v1/auth/tokens/t1': () => noContent()
 		});
 		vi.stubGlobal('fetch', api);

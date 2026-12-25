@@ -141,8 +141,13 @@ const exchange = {
 		{
 			system: 'You read one document.',
 			user: 'Contacts: …',
+			document: '',
+			task: '',
+			retry: null,
+			request: '',
 			images: [],
 			answer: '{"contact": null}',
+			read: null,
 			model: 'qwen3:8b',
 			input_tokens: 2318,
 			output_tokens: 184,

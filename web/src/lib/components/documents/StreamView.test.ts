@@ -226,7 +226,7 @@ describe('StreamView', () => {
 			fakeApi({
 				'GET /api/v1/documents/stream': inTurn(
 					() => stream,
-					() => problem(503)
+					() => problem(500)
 				)
 			})
 		);

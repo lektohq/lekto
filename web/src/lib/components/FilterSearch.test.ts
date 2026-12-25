@@ -5,6 +5,7 @@ import { NO_FILTERS, yearPeriod } from '#lib/filters.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { held, problem } from '#lib/testing/api.ts';
 import { fieldOf, lookupOf } from '#lib/testing/master-data.ts';
+import { asTold, sealedAs } from '#lib/testing/refs.ts';
 import { settled } from '#lib/testing/time.ts';
 import { coarsePointer } from '#lib/touch.svelte.ts';
 import {
@@ -140,9 +141,10 @@ describe('FilterSearch', () => {
 					conditions: 'r2'
 				})
 			);
+			// The page sends the first back as the API answered with it.
 			expect(sealed).toEqual([
 				{ all: [BETRAG], not: false },
-				{ all: [BETRAG, FAELLIG], not: false }
+				{ all: [asTold(BETRAG), FAELLIG], not: false }
 			]);
 		});
 	});
@@ -158,13 +160,13 @@ describe('FilterSearch', () => {
 		await user.type(field(), 'fällig{Enter}');
 		await user.keyboard('{Escape}zähler{Enter}');
 		expect(sealed).toEqual([]);
-		told.answer({ ref: 'late', conditions: { all: [BETRAG], not: false } });
+		told.answer({ ref: 'late', conditions: sealedAs({ all: [BETRAG] }) });
 		await waitFor(() =>
 			expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, conditions: 'r2' })
 		);
 		expect(sealed).toEqual([
-			{ all: [BETRAG, FAELLIG], not: false },
-			{ all: [BETRAG, FAELLIG, ZAEHLER], not: false }
+			{ all: [asTold(BETRAG), FAELLIG], not: false },
+			{ all: [asTold(BETRAG), asTold(FAELLIG), ZAEHLER], not: false }
 		]);
 	});
 
@@ -178,7 +180,7 @@ describe('FilterSearch', () => {
 		followed(onchange, rerender);
 		await user.type(field(), 'fällig{Enter}');
 		await user.click(screen.getByRole('button', { name: m.filters_reset() }));
-		told.answer({ ref: 'reset', conditions: { all: [BETRAG], not: false } });
+		told.answer({ ref: 'reset', conditions: sealedAs({ all: [BETRAG] }) });
 		await settled();
 		expect(onchange.mock.calls).toEqual([[NO_FILTERS]]);
 		expect(sealed).toEqual([]);
@@ -186,7 +188,7 @@ describe('FilterSearch', () => {
 
 	it('takes a field in place of conditions that cannot be read', async () => {
 		const user = userEvent.setup();
-		const sealed = sealing(undefined, { foreign: () => problem(404) });
+		const sealed = sealing(undefined, { foreign: () => problem(422) });
 		panel({ ...NO_FILTERS, conditions: 'foreign' }, true, { lookup: withFields });
 		await screen.findByText(m.filter_conditions_unknown());
 		await user.type(field(), 'fällig{Enter}');

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { kindLabel } from '#lib/identifiers.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { fakeApi } from '#lib/testing/api.ts';
+import { fakeApi, newer } from '#lib/testing/api.ts';
 import { goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import HolderEvaluationCard from './HolderEvaluationCard.svelte';
 
@@ -28,16 +28,17 @@ describe('the holders against the decisions', () => {
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
-				'GET /api/v1/automation/holders': () => ({
-					kinds: [
-						{ kind: 'email_domain', ...tally({ right: 2, unclear: 1 }) },
-						{ kind: 'iban', ...tally({ right: 29 }) },
-						// A kind this build does not know stands after the known ones, as it comes.
-						{ kind: 'lei', ...tally({ unread: 1 }) },
-						{ kind: 'customer_number', ...tally({ unread: 3 }) }
-					],
-					recommendation: tally({ right: 40, learned_rejected: 3, unclear: 25 })
-				})
+				// A kind this build does not know stands after the known ones, as it comes.
+				'GET /api/v1/automation/holders': () =>
+					newer({
+						kinds: [
+							{ kind: 'email_domain', ...tally({ right: 2, unclear: 1 }) },
+							{ kind: 'iban', ...tally({ right: 29 }) },
+							{ kind: 'lei', ...tally({ unread: 1 }) },
+							{ kind: 'customer_number', ...tally({ unread: 3 }) }
+						],
+						recommendation: tally({ right: 40, learned_rejected: 3, unclear: 25 })
+					})
 			})
 		);
 		render(HolderEvaluationCard);

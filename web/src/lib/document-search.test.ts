@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeApi, problem, sentTo, calls } from '#lib/testing/api.ts';
+import { listedOf, searchPageOf } from '#lib/testing/documents.ts';
 import { TYPING_PAUSE_MS } from './coalesce.ts';
 import { searchTyped } from './document-search.ts';
 
@@ -24,9 +25,8 @@ afterEach(() => vi.useRealTimers());
 describe('the documents a picker finds for what was typed', () => {
 	it('asks after a pause and shows the hits', async () => {
 		const fetchMock = fakeApi({
-			'POST /api/v1/documents/search': () => ({
-				items: [{ document: doc('c', 'Stromrechnung April') }]
-			})
+			'POST /api/v1/documents/search': () =>
+				searchPageOf([listedOf({ id: 'c', title: 'Stromrechnung April' })])
 		});
 		vi.stubGlobal('fetch', fetchMock);
 		const { shown, to } = picker();
@@ -60,7 +60,7 @@ describe('the documents a picker finds for what was typed', () => {
 	});
 
 	it('keeps what was found until the answer, and shows nothing found without a text', async () => {
-		const fetchMock = fakeApi({ 'POST /api/v1/documents/search': () => ({ items: [] }) });
+		const fetchMock = fakeApi({ 'POST /api/v1/documents/search': () => searchPageOf() });
 		vi.stubGlobal('fetch', fetchMock);
 		const { shown, to } = picker();
 		// Typing on: nothing is shown anew before the answer, and the earlier key asks nothing.

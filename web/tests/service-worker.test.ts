@@ -22,7 +22,6 @@ import { keyBytes, noteDevice, ownDevice } from '#lib/push-subscription.ts';
 import { keepShare } from '#lib/shared-files.ts';
 import {
 	fakeApi,
-	json,
 	noContent,
 	problem,
 	recording,
@@ -33,6 +32,7 @@ import { fakeCaches, type FakeCaches } from '#lib/testing/caches.ts';
 import { subscriptionAt } from '#lib/testing/browser.ts';
 import { meOf } from '#lib/testing/session.ts';
 import { fixedDate } from '#lib/testing/time.ts';
+import { pushDeviceOf } from '#lib/testing/users.ts';
 
 /** The file under test, by a name TypeScript does not follow: a worker has types of its own. */
 const WORKER = '../src/service-worker/index.ts';
@@ -275,13 +275,12 @@ describe('the service worker', () => {
 		function lekto(user: string | null, routes: Routes = {}) {
 			[sent, tokens] = [[], []];
 			const all: Routes = {
-				'GET /api/v1/auth/me': () =>
-					user ? meOf({ user: { ...meOf().user, id: user } }) : problem(401),
+				'GET /api/v1/auth/me': () => (user ? meOf({ user: { id: user } }) : problem(401)),
 				'GET /api/v1/push': () => ({ enabled: true, public_key: 'BAUG' }),
-				'GET /api/v1/push/devices': () => [{ ...NOTE, id: 'd-own' }],
+				'GET /api/v1/push/devices': () => [pushDeviceOf('d-own', NOTE.endpoint)],
 				'POST /api/v1/push/devices': (request) => {
 					tokens.push(request.headers.get(CSRF_HEADER));
-					return json({ ...NOTE, id: 'd-new' }, 201);
+					return pushDeviceOf('d-new', renewed.endpoint);
 				},
 				'DELETE /api/v1/push/devices/d-own': () => noContent(),
 				...routes
@@ -338,7 +337,7 @@ describe('the service worker', () => {
 		});
 
 		it('leaves it to the app where Lekto does not answer', async () => {
-			lekto('u1', { 'POST /api/v1/push/devices': () => problem(503) });
+			lekto('u1', { 'POST /api/v1/push/devices': () => problem(500) });
 			await fire('pushsubscriptionchange', { newSubscription: renewed });
 			expect(await ownDevice()).toEqual(NOTE);
 		});

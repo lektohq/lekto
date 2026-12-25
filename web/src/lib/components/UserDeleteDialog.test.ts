@@ -5,6 +5,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { fakeApi, inTurn, problem, sentTo, type Route } from '#lib/testing/api.ts';
 import { isOff } from '#lib/testing/greyed.ts';
+import { spaceOf } from '#lib/testing/master-data.ts';
 import { choose, optionsOf, selectedValue } from '#lib/testing/select.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { settled } from '#lib/testing/time.ts';
@@ -28,8 +29,8 @@ const shared: BlockingSpace = {
 	choices: ['move_to', 'editor']
 };
 const spaces = [
-	{ id: 'home', name: 'Haushalt', personal_of: null, members: [] },
-	{ id: 'archive', name: 'Archiv', personal_of: null, members: [] }
+	spaceOf({ id: 'home', name: 'Haushalt' }),
+	spaceOf({ id: 'archive', name: 'Archiv' })
 ];
 
 /** The dialog for john, who leaves the two spaces behind, his documents to go to "Haushalt" and
@@ -67,7 +68,7 @@ describe('deleting a user whose spaces are decided', () => {
 				// Without `all_users` an admin gets the spaces they are a member of, as everyone does.
 				'GET /api/v1/spaces': (_, url) =>
 					url.searchParams.get('all_users') === 'true'
-						? [...spaces, { id: 'janes', name: 'jane', personal_of: 'jane', members: [] }]
+						? [...spaces, spaceOf({ id: 'janes', name: 'jane', personal_of: 'jane' })]
 						: [spaces[0]],
 				[REMOVAL]: () => ({ blocking_spaces: [personal] })
 			})
@@ -85,7 +86,7 @@ describe('deleting a user whose spaces are decided', () => {
 	it('keeps every decision when the server cannot delete right now, and sends them again', async () => {
 		const both = () => ({ blocking_spaces: [personal, shared] });
 		const removal = vi.fn(both);
-		const { api, user, targets, confirm } = await decided(removal, () => problem(503));
+		const { api, user, targets, confirm } = await decided(removal, () => problem(500));
 		await user.click(confirm);
 		await settled();
 		expect(targets().map(selectedValue)).toEqual(['home', 'archive']);
@@ -141,7 +142,7 @@ describe('deleting a user whose spaces are decided', () => {
 		const { user, dialog, targets, confirm } = await decided(
 			inTurn(
 				() => ({ blocking_spaces: [personal, shared] }),
-				() => problem(503, { detail: 'boom' })
+				() => problem(500, { detail: 'boom' })
 			),
 			() => problem(409)
 		);

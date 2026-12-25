@@ -10,7 +10,6 @@ import { session } from '#lib/session.svelte.ts';
 import {
 	fakeApi,
 	inTurn,
-	json,
 	noContent,
 	problem,
 	recording,
@@ -53,7 +52,8 @@ interface Channel {
 	queuedText: () => string;
 	/** The routes the dialog loads its choices from, besides the people. */
 	choices: Routes;
-	/** The id and the name of the stored object the dialogs show. */
+	/** The stored object the dialogs show, with its id and its name. */
+	object: { id: string; name: string };
 	id: string;
 	stored: string;
 	/** Shows the dialog of the stored object. */
@@ -96,6 +96,7 @@ const CHANNELS: Channel[] = [
 		runButton: () => m.mailbox_fetch(),
 		queuedText: () => m.mailbox_fetch_queued(),
 		choices: { 'GET /api/v1/document-types': () => [] },
+		object: MAILBOX,
 		id: MAILBOX.id,
 		stored: MAILBOX.name,
 		show: (handlers) => {
@@ -142,6 +143,7 @@ const CHANNELS: Channel[] = [
 		runButton: () => m.folder_scan(),
 		queuedText: () => m.folder_scan_queued(),
 		choices: {},
+		object: FOLDER,
 		id: FOLDER.id,
 		stored: FOLDER.name,
 		show: (handlers) => {
@@ -183,10 +185,10 @@ function serve(channel: Channel, instead: Routes = {}) {
 						peopleFail ? problem(500, { detail: 'an unexpected error occurred' }) : PEOPLE,
 					...channel.choices,
 					[`POST ${channel.testPath}`]: () => channel.found,
-					[`POST ${channel.api}`]: () => json({}, 201),
-					[`PATCH ${channel.api}/${id}`]: () => ({}),
+					[`POST ${channel.api}`]: () => channel.object,
+					[`PATCH ${channel.api}/${id}`]: () => channel.object,
 					[`DELETE ${channel.api}/${id}`]: () => noContent(),
-					[`POST ${channel.api}/${id}/${channel.run}`]: () => noContent(),
+					[`POST ${channel.api}/${id}/${channel.run}`]: () => null,
 					...instead
 				},
 				sent
@@ -254,8 +256,8 @@ describe.each(CHANNELS)('the dialog of a $name', (channel) => {
 		const said = vi.spyOn(toast, 'success').mockImplementation(() => '');
 		serve(channel, {
 			[`POST ${channel.api}/${channel.id}/${channel.run}`]: inTurn(
-				() => problem(503, { detail: 'boom' }),
-				() => noContent()
+				() => problem(500, { detail: 'boom' }),
+				() => null
 			)
 		});
 		channel.show(noHandlers());
@@ -271,7 +273,7 @@ describe.each(CHANNELS)('the dialog of a $name', (channel) => {
 		const user = userEvent.setup();
 		serve(channel, {
 			[`POST ${channel.testPath}`]: inTurn(
-				() => problem(503, { detail: 'boom' }),
+				() => problem(500, { detail: 'boom' }),
 				() => channel.found
 			)
 		});

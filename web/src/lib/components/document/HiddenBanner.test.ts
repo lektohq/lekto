@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatDate, quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { fakeApi, noContent, notFound, recording, type Sent, held } from '#lib/testing/api.ts';
+import { ruleOf } from '#lib/testing/rules.ts';
 import { settled } from '#lib/testing/time.ts';
 import HiddenBanner from './HiddenBanner.svelte';
 
@@ -18,7 +19,7 @@ beforeEach(() => {
 		fakeApi(
 			recording(
 				{
-					'GET /api/v1/rules/old': () => ({ id: 'old', name: 'Alte Belege' }),
+					'GET /api/v1/rules/old': () => ruleOf({ id: 'old', name: 'Alte Belege' }),
 					'GET /api/v1/rules/other': () => notFound('rule', 'other'),
 					'DELETE /api/v1/documents/doc-1/hidden': () => noContent()
 				},
@@ -78,7 +79,7 @@ describe('HiddenBanner', () => {
 			'fetch',
 			fakeApi({
 				'GET /api/v1/rules/old': late.route,
-				'GET /api/v1/rules/new': () => ({ id: 'new', name: 'Neue Belege' })
+				'GET /api/v1/rules/new': () => ruleOf({ id: 'new', name: 'Neue Belege' })
 			})
 		);
 		const given = props({ rule_id: 'old', rule_version: 2 });
@@ -86,7 +87,7 @@ describe('HiddenBanner', () => {
 		await rerender({ ...given, hidden: { ...given.hidden, rule_id: 'new', rule_version: 1 } });
 		const named = m.hidden_by_rule({ rule: quoted('Neue Belege') });
 		expect(await screen.findByText(named, { exact: false })).toBeTruthy();
-		late.answer({ id: 'old', name: 'Alte Belege' });
+		late.answer(ruleOf({ id: 'old', name: 'Alte Belege' }));
 		await settled();
 		expect(screen.getByText(named, { exact: false })).toBeTruthy();
 	});
@@ -96,7 +97,7 @@ describe('HiddenBanner', () => {
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
-				'GET /api/v1/rules/old': () => ({ id: 'old', name: 'Alte Belege' }),
+				'GET /api/v1/rules/old': () => ruleOf({ id: 'old', name: 'Alte Belege' }),
 				'GET /api/v1/rules/new': next.route
 			})
 		);

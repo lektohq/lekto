@@ -6,6 +6,7 @@ type Schemas = components['schemas'];
 type Mailbox = Schemas['MailboxOut'];
 type IntakeFolder = Schemas['IntakeFolderOut'];
 type Webhook = Schemas['WebhookOut'];
+type Delivery = Schemas['DeliveryOut'];
 type JobsSummary = Schemas['JobsSummaryOut'];
 type JobKind = Schemas['JobKind'];
 type KindSummary = Schemas['KindSummaryOut'];
@@ -111,6 +112,28 @@ export function webhookOf(overrides: Partial<Webhook> = {}): Webhook {
 		created_at: '2026-10-25T10:00:00Z',
 		updated_at: '2026-10-25T10:00:00Z',
 		...overrides
+	};
+}
+
+/** A delivery of the webhook `hook`: a document filed, taken at the first attempt. */
+export function deliveryOf(changes: Partial<Delivery> = {}): Delivery {
+	return {
+		id: 'd1',
+		webhook_id: 'hook',
+		event_id: 'e1',
+		event_type: 'document.filed',
+		document_id: 'doc-1',
+		attempt: 1,
+		started_at: '2026-10-27T08:15:59Z',
+		duration_ms: 48,
+		outcome: 'delivered',
+		status_code: 200,
+		error: null,
+		reason: null,
+		next_attempt_at: null,
+		document: { id: 'doc-1', title: 'Stadtwerke – Abschlag' },
+		document_hidden: false,
+		...changes
 	};
 }
 

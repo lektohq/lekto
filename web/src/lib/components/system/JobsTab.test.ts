@@ -8,6 +8,7 @@ import { signIn } from '#lib/testing/session.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, held, inTurn, problem } from '#lib/testing/api.ts';
+import { documentOf } from '#lib/testing/documents.ts';
 import { isOff } from '#lib/testing/greyed.ts';
 import { choose } from '#lib/testing/select.ts';
 import JobsTab from './JobsTab.svelte';
@@ -86,7 +87,7 @@ function routes() {
 						next_offset: 2
 					},
 		'POST /api/v1/jobs/f2/retry': () => ({ ...failedLogo, state: 'due', retry: null }),
-		'POST /api/v1/documents/d1/retry': () => ({})
+		'POST /api/v1/documents/d1/retry': () => documentOf({ id: 'd1' })
 	});
 }
 

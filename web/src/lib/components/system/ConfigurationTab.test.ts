@@ -10,7 +10,8 @@ const API = {
 	host: 'lekto-api',
 	version: '0.21.0',
 	config_file: '/config/lekto.yaml',
-	recorded_at: null
+	recorded_at: null,
+	time_zone: null
 };
 const DATES = { last_day: null, last_at: null, next_at: null };
 

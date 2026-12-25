@@ -9,7 +9,7 @@ import { summaryOf } from '#lib/testing/documents.ts';
 import { streamEvents } from '#lib/testing/events.ts';
 import { elapse, fakeTime } from '#lib/testing/time.ts';
 import { badgeLabel, badgeText, badgeTone, inbox } from './inbox.svelte.ts';
-import { calls, fakeApi, json } from '#lib/testing/api.ts';
+import { calls, fakeApi } from '#lib/testing/api.ts';
 
 const summary = summaryOf;
 
@@ -85,11 +85,10 @@ describe('inbox summary', () => {
 
 	it('counts the caller’s own inbox for the app’s icon, whatever the scope', async () => {
 		// The counter may count everyone's; the icon carries what a notification sets.
-		api = fakeApi({}, (_, url) =>
-			url.pathname === '/api/v1/inbox/summary'
-				? json(summary(url.searchParams.has('all_users') ? { review: 7 } : { review: 2 }))
-				: json({})
-		);
+		api = fakeApi({
+			'GET /api/v1/inbox/summary': (_, url) =>
+				summary({ review: url.searchParams.has('all_users') ? 7 : 2 })
+		});
 		vi.stubGlobal('fetch', api);
 		scope.set(true);
 		await inbox.refresh();

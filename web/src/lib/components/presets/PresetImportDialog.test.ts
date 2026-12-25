@@ -26,6 +26,7 @@ import {
 import { left } from '#lib/testing/layers.ts';
 import { documentTypeOf } from '#lib/testing/master-data.ts';
 import { presetThingOf, presetPreviewOf } from '#lib/testing/presets.ts';
+import { reasonOf } from '#lib/testing/reasons.ts';
 import { choose } from '#lib/testing/select.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { elapse, fakeTime, settled } from '#lib/testing/time.ts';
@@ -486,7 +487,7 @@ describe('the import of a preset', () => {
 			...THING,
 			kind: 'webhook',
 			settings: { headers: ['X-Token', 'X-Topic'] },
-			refused: { code: 'preset_webhook_url_missing', params: {} }
+			refused: reasonOf('preset_webhook_url_missing')
 		}));
 		const header = (name: string) => screen.findByLabelText(m.preset_webhook_header({ name }));
 		const given = () =>

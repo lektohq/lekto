@@ -2,7 +2,7 @@
  * The fields the tests of their list (`FieldsPanel`) and of their editor (`FieldDialog`) share,
  * and the API that keeps them.
  */
-import { json, noContent, type Routes } from '#lib/testing/api.ts';
+import { noContent, type Routes } from '#lib/testing/api.ts';
 import { documentTypeOf, fieldOf } from '#lib/testing/master-data.ts';
 
 export const INVOICE = '0199a6c4-0000-7000-8000-0000000000e1';
@@ -28,11 +28,13 @@ export const AMOUNT = fieldOf({
 });
 export const FIELDS = [NUMBER, AMOUNT];
 
+/** What the API says of the values read for a field: none yet, so its editor has no tab
+ * "Werte". */
+export const noValues = () => ({ since: '2026-09-08T00:00:00Z', counts: {}, latest: [] });
+
 /** The API of the fields: `FIELDS`, their two types, making, changing and deleting one; `more`
  * before these. */
 export function fieldRoutes(more: Routes = {}): Routes {
-	// No values read yet: the editor has no tab "Werte".
-	const values = () => ({ since: '2026-09-08T00:00:00Z', counts: {}, latest: [] });
 	return {
 		'GET /api/v1/fields': () => FIELDS,
 		'GET /api/v1/document-types': () => [
@@ -40,12 +42,12 @@ export function fieldRoutes(more: Routes = {}): Routes {
 			documentTypeOf({ id: REMINDER, name: 'Mahnung', document_count: 9 })
 		],
 		// Saving answers with what was saved.
-		'POST /api/v1/fields': () => json({ ...NUMBER, id: 'f3' }, 201),
+		'POST /api/v1/fields': () => ({ ...NUMBER, id: 'f3' }),
 		'PATCH /api/v1/fields/f1': () => NUMBER,
 		'PATCH /api/v1/fields/f2': () => AMOUNT,
 		'DELETE /api/v1/fields/f1': () => noContent(),
-		'GET /api/v1/fields/f1/values': values,
-		'GET /api/v1/fields/f2/values': values,
+		'GET /api/v1/fields/f1/values': noValues,
+		'GET /api/v1/fields/f2/values': noValues,
 		...more
 	};
 }

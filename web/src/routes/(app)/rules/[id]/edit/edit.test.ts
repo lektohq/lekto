@@ -8,9 +8,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi, held, json, masterData, problem } from '#lib/testing/api.ts';
+import { fakeApi, held, masterData, problem } from '#lib/testing/api.ts';
 import { spaceOf } from '#lib/testing/master-data.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
+import { cond, ruleOf } from '#lib/testing/rules.ts';
 import { choose, selectedValue } from '#lib/testing/select.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { settled } from '#lib/testing/time.ts';
@@ -20,21 +21,8 @@ import Page from './+page.svelte';
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
-const rule = (changes: Record<string, unknown> = {}) => ({
-	id: 'r1',
-	name: 'Muster Versicherung',
-	scope: 'global',
-	space_id: null,
-	enabled: true,
-	version: 1,
-	priority: 100,
-	triggers: ['ingest'],
-	conditions: { all: [], not: false },
-	actions: [],
-	managed_by_document_type_id: null,
-	disabled_reason: null,
-	...changes
-});
+const rule = (changes: Parameters<typeof ruleOf>[0] = {}) =>
+	ruleOf({ name: 'Muster Versicherung', ...changes });
 
 const serve = (found: ReturnType<typeof rule>) =>
 	vi.stubGlobal('fetch', fakeApi({ ...masterData(), 'GET /api/v1/rules/r1': () => found }));
@@ -134,7 +122,7 @@ describe('the page that edits a rule', () => {
 	});
 
 	it.each([
-		['saved', () => json(rule({ version: 2 })), 'success', () => m.rule_saved()],
+		['saved', () => rule({ version: 2 }), 'success', () => m.rule_saved()],
 		['refused', () => problem(409, { detail: 'taken' }), 'error', () => 'taken']
 	] as [string, () => unknown, 'success' | 'error', () => string][])(
 		'leaves who went on to another rule there, and says that the one before was %s',
@@ -143,8 +131,9 @@ describe('the page that edits a rule', () => {
 			const said = vi.spyOn(toast, kind).mockImplementation(() => '');
 			const late = held();
 			const whole = {
-				conditions: { all: [{ field: 'contact', op: 'present', value: null }], not: false },
-				actions: [{ type: 'force_review', reason: 'Vertrag' }]
+				name: 'Muster Versicherung',
+				conditions: { all: [cond('contact', 'present')], not: false },
+				actions: [{ type: 'force_review' as const, reason: 'Vertrag' }]
 			};
 			const api = fakeApi({
 				...masterData(),

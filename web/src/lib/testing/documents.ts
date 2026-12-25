@@ -5,9 +5,10 @@
 import { fieldId } from '#lib/check-fields.ts';
 import type { components } from '#lib/api/schema.ts';
 import { nodeState } from '#lib/testing/pipeline.ts';
+import { reasonOf } from '#lib/testing/reasons.ts';
 
-type Document = components['schemas']['DocumentDetails'];
-type Listed = components['schemas']['ListedDocument'];
+type Document = Required<components['schemas']['DocumentDetails']>;
+type Listed = Required<components['schemas']['ListedDocument']>;
 type InboxItem = components['schemas']['InboxItemOut'];
 type InboxTab = components['schemas']['InboxTab'];
 type Summary = components['schemas']['InboxSummaryOut'];
@@ -60,8 +61,13 @@ export function documentOf(changes: Partial<Document> = {}): Document {
 		first_lane: null,
 		page_count: 1,
 		confirmed_at: null,
+		space_confirmed_at: null,
 		processing: processingOf({ status: changes.lane === null ? 'processing' : 'completed' }),
 		reviews: [],
+		resubmission: null,
+		retention: null,
+		hidden: null,
+		trash: null,
 		created_at: '2026-10-18T08:00:00Z',
 		updated_at: '2026-10-18T08:00:00Z',
 		...changes
@@ -70,6 +76,26 @@ export function documentOf(changes: Partial<Document> = {}): Document {
 
 export function listedOf(changes: Partial<Listed> = {}): Listed {
 	return { ...documentOf(changes), in_inbox: false, ...changes };
+}
+
+type SearchPage = components['schemas']['SearchResultPage'];
+
+/** A page of the search by words that found these documents, all there are; nothing of their
+ * text. */
+export function searchPageOf(found: Listed[] = [], changes: Partial<SearchPage> = {}): SearchPage {
+	const total = changes.estimated_total ?? found.length;
+	return {
+		items: found.map((document) => ({ document, score: 0.9, snippet: [] })),
+		estimated_total: total,
+		total_at_least: false,
+		word_total: total,
+		next_offset: null,
+		semantic: false,
+		mode: 'words',
+		reason: null,
+		meaning_pending: false,
+		...changes
+	};
 }
 
 const LANES: Record<InboxTab, Document['lane']> = {
@@ -91,7 +117,10 @@ export function inboxItem(
 		tab,
 		group: GROUPS[tab],
 		open: [],
-		done: tab === 'done' ? { how: 'seen', at: '2026-10-18T09:30:00Z', by: OWNER } : null,
+		done:
+			tab === 'done'
+				? { how: 'seen', at: '2026-10-18T09:30:00Z', by: OWNER, via_token: null }
+				: null,
 		...extra
 	};
 }
@@ -117,9 +146,100 @@ export function summaryOf(counts: Partial<Summary> = {}): Summary {
 	};
 }
 
+/** What an upload answers with: the document it became, still to be processed. */
+export function acceptedOf(id: string): components['schemas']['DocumentAccepted'] {
+	return { id, status_url: `/api/v1/documents/${id}` };
+}
+
+/** What saving a document answers with: the document as it is now, no rule set off by it. */
+export function changedOf(
+	document: components['schemas']['DocumentDetails'],
+	rules: components['schemas']['DocumentChanged']['rules'] = null
+): components['schemas']['DocumentChanged'] {
+	return { ...document, rules };
+}
+
+type StreamDocument = components['schemas']['StreamDocumentOut'];
+type StreamLane = components['schemas']['StreamLaneOut'];
+
+/** A document that stands on `day`: without a date of its own and received on another day, so
+ * only the day the API names puts it there. */
+export function streamDocumentOf(
+	id: string,
+	day: string,
+	changes: Partial<StreamDocument> = {}
+): StreamDocument {
+	return {
+		id,
+		title: id,
+		document_date: null,
+		created_at: '2020-01-15T10:00:00Z',
+		day,
+		contact_id: 'c1',
+		document_type_id: 't1',
+		lane: 'green',
+		...changes
+	};
+}
+
+/** A lane of the stream: the series of these documents, of the contact `c1` and the type `t1`. */
+export function laneOf(
+	documents: StreamDocument[] = [],
+	changes: Partial<StreamLane> = {}
+): StreamLane {
+	return {
+		kind: 'series',
+		documents,
+		contact_id: 'c1',
+		document_type_id: 't1',
+		number: null,
+		target: null,
+		expected: null,
+		parent: null,
+		joins: null,
+		folded: false,
+		...changes
+	};
+}
+
+type Operation = components['schemas']['BulkOperationOut'];
+
+/** The action `op-1` on many: two documents to confirm, queued; `done` with all of them, what it
+ * neither found so nor skipped changed. */
+export function operationOf(changes: Partial<Operation> = {}): Operation {
+	const { status = 'queued', total = 2, unchanged = 0, skipped = [] } = changes;
+	const { done = status === 'done' ? total : 0 } = changes;
+	return {
+		id: 'op-1',
+		kind: 'confirm',
+		status,
+		total,
+		done,
+		changed: Math.max(0, done - unchanged - skipped.length),
+		unchanged,
+		skipped,
+		error: null,
+		created_at: '2026-10-28T12:00:00Z',
+		finished_at: status === 'done' ? '2026-10-28T12:00:05Z' : null,
+		...changes
+	};
+}
+
 type Resubmission = components['schemas']['ResubmissionOut'];
 type Retention = components['schemas']['RetentionOut'];
+type Trash = Required<components['schemas']['TrashOut']>;
 type RuleReview = components['schemas']['RuleReviewOut'];
+
+/** To be kept for so many years from the end of the year of the document's date. */
+export function keptFor(years: number): Required<components['schemas']['DateTriggerSchema']> {
+	return {
+		base: 'document_date',
+		field_id: null,
+		bound: null,
+		shift: { count: years, unit: 'years' },
+		end_of: 'year'
+	};
+}
 
 /** A resubmission on 15 January 2026, set by the owner a week before, with a note. */
 export function resubmissionOf(changes: Partial<Resubmission> = {}): Resubmission {
@@ -129,6 +249,20 @@ export function resubmissionOf(changes: Partial<Resubmission> = {}): Resubmissio
 		set_at: '2026-01-08T09:00:00Z',
 		set_by: OWNER,
 		rule_id: null,
+		...changes
+	};
+}
+
+/** Why a document lies in the trash: its owner deleted it on 9 December 2026, and it goes for
+ * good on 8 January 2027. */
+export function trashOf(changes: Partial<Trash> = {}): Trash {
+	return {
+		trashed_at: '2026-12-09T10:00:00Z',
+		trashed_by: OWNER,
+		reason: 'deleted',
+		merged_into: null,
+		split_into: [],
+		purge_at: '2027-01-08T10:00:00Z',
 		...changes
 	};
 }
@@ -153,7 +287,7 @@ export function ruleReviewOf({
 	...changes
 }: { text?: string; rule?: string } & Partial<RuleReview> = {}): RuleReview {
 	return {
-		reason: { code: 'text', params: { text }, rule },
+		reason: reasonOf('text', { text }, { rule }),
 		rule_id: 'r1',
 		version: 3,
 		since: '2027-03-17T06:00:00Z',
@@ -269,25 +403,39 @@ export function lensOf(
 	};
 }
 
-type OpenNode = InboxItem['open'][number];
-type FieldCheck = OpenNode['fields'][number];
+type OpenNode = Required<InboxItem['open'][number]>;
+type FieldCheck = Required<OpenNode['fields'][number]>;
 
 type Candidate = components['schemas']['CandidateOut'];
-type CandidateSource = Candidate['sources'][number];
+type CandidateSource = Required<Candidate['sources'][number]>;
 
 /** What `signal` says about a value: it names it, without a score or a quote. */
 export function sourceOf(
 	signal: CandidateSource['signal'],
 	changes: Partial<CandidateSource> = {}
 ): CandidateSource {
-	return { signal, names: true, named_in_text: false, recipient: false, ...changes };
+	return {
+		signal,
+		names: true,
+		score: null,
+		threshold: null,
+		similarity: null,
+		votes: null,
+		found: null,
+		quote: null,
+		identifiers: [],
+		documents: [],
+		named_in_text: false,
+		recipient: false,
+		...changes
+	};
 }
 
 /** A value the signals propose, contradicted only where `changes` says so. */
 export function candidateOf(
 	value: unknown,
 	label: string,
-	sources: CandidateSource[] = [],
+	sources: Candidate['sources'] = [],
 	changes: Partial<Candidate> = {}
 ): Candidate {
 	return { value, label, contradicted: false, sources, ...changes };
@@ -309,6 +457,7 @@ export function checkOf(field: string, changes: Partial<FieldCheck> = {}): Field
 		outcome: 'ok',
 		confidence: 1,
 		reason: null,
+		reasons: [],
 		proposed: null,
 		evidence: null,
 		value: null,
@@ -317,6 +466,8 @@ export function checkOf(field: string, changes: Partial<FieldCheck> = {}): Field
 		quote_shows_value: null,
 		locations: [],
 		candidates: [],
+		label: null,
+		unseen_by: [],
 		...changes
 	};
 }
@@ -334,19 +485,19 @@ export function openCheck(
 export function openNode(
 	node: OpenNode['node'],
 	reason: string | null,
-	fields: FieldCheck[] = [],
+	fields: OpenNode['fields'] = [],
 	changes: Partial<OpenNode> = {}
 ): OpenNode {
-	return { node, outcome: 'uncertain', reason, fields, ...changes };
+	return { node, outcome: 'uncertain', reason, reasons: [], fields, ...changes };
 }
 
 type Review = components['schemas']['ReviewOut'];
-type NodeReview = Review['nodes'][number];
+type NodeReview = Required<Review['nodes'][number]>;
 
 /** What `node` checked in its latest run, all of it sure. */
 export function nodeReviewOf(
 	node: NodeReview['node'],
-	fields: FieldCheck[] = [],
+	fields: NodeReview['fields'] = [],
 	changes: Partial<NodeReview> = {}
 ): NodeReview {
 	return {
@@ -354,6 +505,7 @@ export function nodeReviewOf(
 		run: 1,
 		outcome: 'ok',
 		reason: null,
+		reasons: [],
 		model_version: 'qwen3:8b',
 		truncated: false,
 		fields,
