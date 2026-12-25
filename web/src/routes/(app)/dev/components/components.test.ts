@@ -57,6 +57,9 @@ describe('the styleguide', () => {
 		).toBe(2);
 		expect(screen.getByRole('button', { name: m.document_resubmit() + ' · many' })).toBeTruthy();
 		expect(screen.getByLabelText(m.rule_date_count())).toBeTruthy();
+		// A document's field that changed while the person typed.
+		const meanwhile = m.field_changed_meanwhile({ value: m.dev_sample_document() });
+		expect(screen.getByText(meanwhile)).toBeTruthy();
 		await screen.findByText(new RegExp(m.hidden_by_rule({ rule: quoted('Ausblenden') })));
 	});
 });

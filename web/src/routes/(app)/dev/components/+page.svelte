@@ -11,6 +11,7 @@
 	import Upload from '@lucide/svelte/icons/upload';
 	import { toast } from 'svelte-sonner';
 	import ChangeDialog from '#lib/components/ChangeDialog.svelte';
+	import FieldShell from '#lib/components/document/FieldShell.svelte';
 	import HiddenBanner from '#lib/components/document/HiddenBanner.svelte';
 	import KeepingCard from '#lib/components/document/KeepingCard.svelte';
 	import ResubmitDialog from '#lib/components/document/ResubmitDialog.svelte';
@@ -969,6 +970,18 @@
 			<Field.Label for="sample-text">{m.dev_sample_input()}</Field.Label>
 			<Textarea id="sample-text" />
 		</Field.Field>
+		<!-- A field of a document that got another value while the person typed theirs. -->
+		<FieldShell
+			key="title"
+			label={m.field_title()}
+			inputId="sample-meanwhile"
+			lookup={{ ...SEARCH_LOOKUP, tags: TAGS }}
+			meanwhile={m.dev_sample_document()}
+			onfocus={() => {}}
+			onjump={() => {}}
+		>
+			<Input id="sample-meanwhile" value={m.dev_sample_text()} />
+		</FieldShell>
 		<SearchField bind:value={words} label={m.dev_sample_search_select()}>
 			{#snippet end()}
 				<KeyHint key="/" />
