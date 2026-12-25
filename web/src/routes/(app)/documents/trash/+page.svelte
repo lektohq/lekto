@@ -19,6 +19,7 @@
 	import BulkSkipped from '#lib/components/BulkSkipped.svelte';
 	import DocumentLink from '#lib/components/DocumentLink.svelte';
 	import { coalesced, LIST_PAUSE_MS } from '#lib/coalesce.ts';
+	import { desktop } from '#lib/desktop.svelte.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
@@ -60,7 +61,7 @@
 	// turns on the selection mode, whose bar restores the chosen ones (on the right, the primary
 	// action; of them the editors', the API skips the others) and, for admins, deletes them for
 	// good after asking (on the left). A reader is offered neither: no selection mode without an
-	// action. On a desktop a table, on a phone rows.
+	// action. On a desktop a table, on a phone and a tablet rows.
 	const list = new PagedList<Document>(async (cursor) => {
 		const page = await unwrap(
 			api.GET('/api/v1/documents/trash', {
@@ -313,13 +314,13 @@ box instead, which starts it: a tap chooses it. -->
 		class={selecting
 			? cn(
 					'flex min-w-0 flex-1 gap-3 rounded-lg',
-					phone.current ? 'items-start' : 'min-h-10 items-center'
+					desktop.current ? 'min-h-10 items-center' : 'items-start'
 				)
 			: cn('group flex min-w-0 flex-col rounded-lg', className)}
 	>
 		{#if selecting}
 			<ChoiceBox
-				class={cn('shrink-0', phone.current && 'mt-0.5')}
+				class={cn('shrink-0', !desktop.current && 'mt-0.5')}
 				checked={chosen.has(document.id)}
 				aria-label={m.bulk_select_document({ title: document.title })}
 				onchange={(event) => chosen.turn(document.id, event.currentTarget.checked)}
@@ -344,8 +345,8 @@ box instead, which starts it: a tap chooses it. -->
 	<span id="{uid}-{document.id}-more" class="contents">{@render below(document)}</span>
 {/snippet}
 
-<!-- Below the title of a row on a phone: contact · type · space, why and since when, until when. -->
-{#snippet phoneLines(document: Document)}
+<!-- Below the title of a row: contact · type · space, why and since when, until when. -->
+{#snippet rowLines(document: Document)}
 	<span class="truncate text-meta text-muted-foreground">
 		{[metaOf(document), spaceOf(document)].filter(Boolean).join(' · ')}
 	</span>
@@ -409,7 +410,7 @@ box instead, which starts it: a tap chooses it. -->
 	{:else if list.empty}
 		<EmptyNote>{m.trash_empty()}</EmptyNote>
 	{:else}
-		{#if phone.current}
+		{#if !desktop.current}
 			<Card.Root size="flush" class="overflow-hidden">
 				<ul class="divide-y" aria-label={m.trash_title()}>
 					{#each list.items as document (document.id)}
@@ -423,7 +424,7 @@ box instead, which starts it: a tap chooses it. -->
 							)}
 							onclick={selecting ? (event) => chooseRow(event, document.id) : undefined}
 						>
-							{@render title(document, phoneLines, 'flex-1 gap-0.5')}
+							{@render title(document, rowLines, 'flex-1 gap-0.5')}
 							{#if !selecting}{@render restoreButton(document)}{/if}
 						</li>
 					{/each}

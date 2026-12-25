@@ -1,11 +1,12 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { toast } from 'svelte-sonner';
 import { goto } from '$app/navigation';
 import type { components } from '#lib/api/schema.ts';
 import { POLL } from '#lib/bulk.svelte.ts';
 import { LIST_PAUSE_MS } from '#lib/coalesce.ts';
+import { desktop } from '#lib/desktop.svelte.ts';
 import { events } from '#lib/events.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
@@ -57,8 +58,18 @@ function start(items: Document[], routes: Parameters<typeof fakeApi>[0] = {}) {
 	return api;
 }
 
+/** A screen that wide: a desktop has the table, a tablet and a phone the rows. */
+const SCREENS = ['desktop', 'tablet', 'phone'] as const;
+function onScreen(kind: (typeof SCREENS)[number]) {
+	desktop.override(kind === 'desktop');
+	phone.override(kind === 'phone');
+}
+
+beforeEach(() => onScreen('desktop'));
+
 afterEach(() => {
 	session.clear();
+	desktop.override(null);
 	phone.override(null);
 	vi.restoreAllMocks();
 });
@@ -109,10 +120,10 @@ describe('the trash', () => {
 		);
 	});
 
-	it.each([false, true])(
-		'takes a finger on the title and the lines below it, named by the title, described by the lines (phone: %s)',
-		async (onPhone) => {
-			phone.override(onPhone);
+	it.each(SCREENS)(
+		'takes a finger on the title and the lines below it, named by the title, described by the lines (%s)',
+		async (kind) => {
+			onScreen(kind);
 			signIn('user', { id: OWNER });
 			start([trashed('d1', 'Werbung')]);
 			// As a row or a card of the documents: the link is the title with what stands below it,
@@ -122,7 +133,7 @@ describe('the trash', () => {
 			// A screen reader hears the lines after the name.
 			const described = document.getElementById(link.getAttribute('aria-describedby')!)!;
 			expect(described.textContent).toContain(m.doc_no_contact());
-			if (onPhone) {
+			if (kind !== 'desktop') {
 				const reason = m.trash_reason_deleted({ name: 'Erika Mustermann' });
 				expect(link.textContent).toContain(reason);
 				expect(described.textContent).toContain(reason);
@@ -137,10 +148,10 @@ describe('the trash', () => {
 		}
 	);
 
-	it.each([false, true])(
-		'chooses a document in the selection mode with a tap on its title or the lines below it (phone: %s)',
-		async (onPhone) => {
-			phone.override(onPhone);
+	it.each(SCREENS)(
+		'chooses a document in the selection mode with a tap on its title or the lines below it (%s)',
+		async (kind) => {
+			onScreen(kind);
 			signIn('user', { id: OWNER });
 			start([trashed('d1', 'Werbung')]);
 			const user = userEvent.setup();
@@ -163,11 +174,11 @@ describe('the trash', () => {
 					.mock.calls.some(([, options]) =>
 						Boolean((options as { state?: { beam?: unknown } } | undefined)?.state?.beam)
 					);
-			// The line below the title: on a phone the reason, on a desktop "Kein Kontakt".
+			// The line below the title: in a row the reason, in the table "Kein Kontakt".
 			await tap(
-				onPhone
-					? screen.getByText(new RegExp(m.trash_reason_deleted({ name: 'Erika Mustermann' })))
-					: screen.getByText(m.doc_no_contact())
+				kind === 'desktop'
+					? screen.getByText(m.doc_no_contact())
+					: screen.getByText(new RegExp(m.trash_reason_deleted({ name: 'Erika Mustermann' })))
 			);
 			expect({ beam: beam(), chosen: box.checked }).toEqual({ beam: false, chosen: true });
 			expect(
@@ -184,7 +195,6 @@ describe('the trash', () => {
 	);
 
 	it('chooses a document in the selection mode with a click anywhere in its row of the table, once', async () => {
-		phone.override(false);
 		signIn('user', { id: OWNER });
 		start([trashed('d1', 'Werbung')]);
 		const user = userEvent.setup();
@@ -231,7 +241,7 @@ describe('the trash', () => {
 	});
 
 	it('chooses a document in the selection mode with a tap anywhere in its row on a phone, once', async () => {
-		phone.override(true);
+		onScreen('phone');
 		signIn('user', { id: OWNER });
 		start([trashed('d1', 'Werbung')]);
 		const user = userEvent.setup();
@@ -273,7 +283,6 @@ describe('the trash', () => {
 	});
 
 	it('leaves the cells of a row to themselves outside the selection mode', async () => {
-		phone.override(false);
 		signIn('user', { id: OWNER });
 		start([trashed('d1', 'Werbung')]);
 		const link = await screen.findByRole('link', { name: 'Werbung' });
