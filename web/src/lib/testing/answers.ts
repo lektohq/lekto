@@ -21,8 +21,9 @@ type Schema = {
 };
 /** What the API answers to an operation, by status; without `content` no body. */
 type Answers = Record<string, { content?: Record<string, { schema?: Schema }> }>;
+type Operation = { responses: Answers; parameters?: { name: string }[] };
 type Description = {
-	paths: Record<string, Record<string, { responses: Answers }>>;
+	paths: Record<string, Record<string, Operation>>;
 	components: { schemas: Record<string, Schema> };
 };
 
@@ -112,8 +113,12 @@ const SPARSE = ['GET /api/v1/users', 'GET /api/v1/users/{id}'];
 
 type Path = { path: string; like: RegExp };
 let paths: Path[] | undefined;
-/** The operation at `method` and `pathname`: its name in the description, what it answers. */
-function operationAt(method: string, pathname: string): { name: string; answers: Answers } | null {
+/** The operation at `method` and `pathname`: its name in the description, what it takes in its
+ * address, what it answers. */
+function operationAt(
+	method: string,
+	pathname: string
+): { name: string; takes: string[]; answers: Answers } | null {
 	paths ??= Object.keys(description().paths)
 		.map((path) => ({ path, like: new RegExp(`^${path.replace(/\{[^}]+\}/g, '[^/]+')}$`) }))
 		// `/inbox/order` before `/inbox/{id}`.
@@ -123,10 +128,20 @@ function operationAt(method: string, pathname: string): { name: string; answers:
 		({ path, like }) => like.test(pathname) && verb in description().paths[path]
 	);
 	if (!found) return null;
+	const { responses, parameters = [] } = description().paths[found.path][verb];
 	return {
 		name: `${method} ${found.path}`,
-		answers: description().paths[found.path][verb].responses
+		takes: parameters.map(({ name }) => name),
+		answers: responses
 	};
+}
+
+/** Whether the answer at `method` and `url` can cover all users: the operation takes `all_users`,
+ * master data for the documents it counts alone. */
+export function takesReach(method: string, url: URL): boolean {
+	const takes = operationAt(method, url.pathname)?.takes ?? [];
+	const counts = !takes.includes('document_counts') || url.searchParams.has('document_counts');
+	return takes.includes('all_users') && counts;
 }
 
 /**

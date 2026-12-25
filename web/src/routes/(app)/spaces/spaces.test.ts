@@ -20,6 +20,7 @@ import {
 	sentTo
 } from '#lib/testing/api.ts';
 import { memberOf, spaceOf, userOf } from '#lib/testing/master-data.ts';
+import { followsReach } from '#lib/testing/reach.ts';
 import { choose, optionsOf, selectedValue } from '#lib/testing/select.ts';
 import Page from './+page.svelte';
 
@@ -114,6 +115,11 @@ describe('spaces', () => {
 		expect(
 			within(others).getByRole('button', { name: m.space_members({ name: 'john' }) })
 		).toBeTruthy();
+	});
+
+	it('asks for the spaces of all users while an admin includes them, and only then', async () => {
+		signIn('admin', { id: 'u3', username: 'admin' });
+		await followsReach(start([HOUSE]));
 	});
 
 	it('shows an admin only their own spaces without all users, like everyone', async () => {

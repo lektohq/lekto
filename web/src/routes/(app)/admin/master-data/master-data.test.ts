@@ -8,6 +8,7 @@ import { calls, fakeApi, masterData } from '#lib/testing/api.ts';
 import { proposalOf } from '#lib/testing/master-data.ts';
 import { settled } from '#lib/testing/time.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
+import { followsReach } from '#lib/testing/reach.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { MANAGED_KINDS, type Right } from '#lib/token-rights.ts';
 import Page from './+page.svelte';
@@ -47,6 +48,17 @@ describe('the master data page', () => {
 		expect(screen.queryByRole('button', { name: m.master_add_contact() })).toBeNull();
 		expect(await screen.findByText('Beispiel')).toBeTruthy();
 	});
+
+	it.each(['contacts', 'document-types', 'tags', 'fields'])(
+		'counts the documents of all users while an admin includes them, and only then (%s)',
+		async (tab) => {
+			goTo(`/ui/admin/master-data?tab=${tab}`);
+			signIn('admin');
+			serve();
+			render(Page);
+			await followsReach(fetchMock);
+		}
+	);
 
 	it('leaves it out for who may create only fields', () => {
 		goTo('/ui/admin/master-data?tab=proposals');

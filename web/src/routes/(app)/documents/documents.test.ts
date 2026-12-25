@@ -39,6 +39,7 @@ import {
 } from '#lib/testing/documents.ts';
 import { contactOf, fieldOf } from '#lib/testing/master-data.ts';
 import { pipelineOf } from '#lib/testing/pipeline.ts';
+import { followsReach } from '#lib/testing/reach.ts';
 import { reasonOf } from '#lib/testing/reasons.ts';
 import { filterConditionOf } from '#lib/testing/refs.ts';
 import {
@@ -79,6 +80,10 @@ const NO_FACETS = {
 	years: [],
 	undated: 0
 };
+
+/** The years of the facets, one document in each. */
+const yearsOf = (...years: number[]) =>
+	[...new Set(years)].map((year) => ({ year, count: 1, months: [] }));
 
 /** Why a search went by words alone: its meaning came too late. */
 const TOO_LATE = reasonOf('search_embed_timeout', { seconds: 5 });
@@ -183,6 +188,31 @@ describe('the archive page', () => {
 		const listed = pathsOf(opened).includes('GET /api/v1/documents');
 		expect(listed).toBe(!search.includes('stream'));
 	});
+
+	it.each([
+		['the list', ''],
+		['the stream', '?layout=stream'],
+		['a lens with a sum', '?lens=l1&tag=t1'],
+		['a search', '', 'Strom']
+	])(
+		'shows and counts what all users have while an admin includes them, and only then (%s)',
+		async (_what, search, words?: string) => {
+			signIn('admin', { id: OWNER });
+			testPage.url = new URL(`http://lekto/ui/documents${search}`);
+			if (words) testPage.state = { words, by: OWNER };
+			const api = archiveApi({
+				'GET /api/v1/fields': () => [fieldOf({ id: 'f2', data_type: 'amount' })],
+				'GET /api/v1/documents/stream': () => ({ lanes: [], truncated: false }),
+				'GET /api/v1/documents/sums': () => ({ sums: [] }),
+				'GET /api/v1/lenses': () => [
+					lensOf({ filter: { tag_ids: ['t1'] }, card_field_ids: ['f2'] })
+				]
+			});
+			vi.stubGlobal('fetch', api);
+			render(Page);
+			await followsReach(api);
+		}
+	);
 
 	it('asks for each address once when an admin switches the reach', async () => {
 		signIn('admin', { id: OWNER });
@@ -741,7 +771,6 @@ describe('the archive page', () => {
 		testPage.url = new URL('http://lekto/ui/documents?contact=c1');
 		fixedDate('2026-10-15T10:00:00Z');
 		const now = 2026;
-		const yearsOf = (...years: number[]) => years.map((year) => ({ year, count: 1, months: [] }));
 		const api = archiveApi({
 			// The choice holds documents of this year; the archive goes back five years.
 			'GET /api/v1/documents/facets': (_, url) => ({
@@ -756,6 +785,35 @@ describe('the archive page', () => {
 		await waitFor(() => expect(axis.querySelectorAll('button[data-year]')).toHaveLength(6));
 		// Asked without a filter, as far as the scope reaches.
 		expect(calls(api)).toContain('GET /api/v1/documents/facets');
+	});
+
+	it('spans the axis over the archive of all users while an admin includes them', async () => {
+		signIn('admin', { id: OWNER });
+		onTestFinished(() => scope.set(false));
+		testPage.url = new URL('http://lekto/ui/documents?contact=c1');
+		fixedDate('2026-10-15T10:00:00Z');
+		vi.stubGlobal(
+			'fetch',
+			archiveApi({
+				'GET /api/v1/documents/facets': (_, url) => {
+					// The choice holds documents of this year alone.
+					const chosen = url.searchParams.has('contact_id');
+					const back = chosen ? 0 : url.searchParams.has('all_users') ? 5 : 3;
+					return { ...NO_FACETS, total: 1, years: yearsOf(2026, 2026 - back) };
+				}
+			})
+		);
+		render(Page);
+		const spans = async (years: number) =>
+			waitFor(() => {
+				const axis = screen.getByRole('group', { name: m.facet_years() });
+				expect(axis.querySelectorAll('button[data-year]')).toHaveLength(years);
+			});
+		await spans(4);
+		scope.set(true);
+		await spans(6);
+		scope.set(false);
+		await spans(4);
 	});
 
 	it('keeps title and close of the filter sheet at the top, reset and show at the bottom', async () => {

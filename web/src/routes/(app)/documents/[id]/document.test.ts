@@ -41,6 +41,7 @@ import {
 	held
 } from '#lib/testing/api.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
+import { followsReach } from '#lib/testing/reach.ts';
 import { returnTo } from '#lib/return-to.svelte.ts';
 import type { InboxPlace } from '#lib/step-places.svelte.ts';
 import Page from './+page.svelte';
@@ -1049,5 +1050,22 @@ describe('opened from the document list', () => {
 		// Left out once one stepped on.
 		goTo('/ui/documents/doc-3?from=list', { id: 'doc-3' });
 		expect(await screen.findByText(m.doc_list_position({ position: 2, total: 2 }))).toBeTruthy();
+	});
+});
+
+describe('opened by an admin', () => {
+	it.each([
+		['inbox', 'the inbox'],
+		['list', 'the list']
+	])('steps through %s of all users while they are included, and only then', async (from) => {
+		signIn('admin', { id: OWNER });
+		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '?tag=t1' }, '');
+		goTo(`/ui/documents/doc-1?from=${from}`, { id: 'doc-1' });
+		const api = serve(() => documentOf({ lane: 'green' }), {
+			'GET /api/v1/inbox/order': () => standing('new', 'doc-1'),
+			'GET /api/v1/documents/order': () => listOf('doc-1')
+		});
+		render(Page);
+		await followsReach(api);
 	});
 });

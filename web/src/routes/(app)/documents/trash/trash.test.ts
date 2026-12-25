@@ -18,6 +18,7 @@ import { documentOf, operationOf, OWNER, trashOf } from '#lib/testing/documents.
 import { FakeEventSource, streamEvents } from '#lib/testing/events.ts';
 import { left, takeFromMenu } from '#lib/testing/layers.ts';
 import { userOf } from '#lib/testing/master-data.ts';
+import { followsReach } from '#lib/testing/reach.ts';
 import { reasonOf } from '#lib/testing/reasons.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { elapse, fakeTime, settled } from '#lib/testing/time.ts';
@@ -521,6 +522,11 @@ describe('the trash', () => {
 		expect(screen.queryByRole('alert')).toBeNull();
 		const lists = calls(api).filter((call) => /^GET \/api\/v1\/documents\/trash(\?|$)/.test(call));
 		expect(lists.map((call) => call.includes('cursor=c1'))).toEqual([false, true, true]);
+	});
+
+	it('asks for the trash of all users while an admin includes them, and only then', async () => {
+		signIn('admin', { id: 'admin-1' });
+		await followsReach(start([trashed('d1', 'Werbung')]));
 	});
 
 	it('counts for the reach of now, also where the count of the one before comes last', async () => {

@@ -19,6 +19,7 @@ import {
 } from '#lib/testing/api.ts';
 import { fieldOf, lookupOf } from '#lib/testing/master-data.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
+import { followsReach } from '#lib/testing/reach.ts';
 import { mailRuleOf, ruleOf } from '#lib/testing/rules.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { folderOf, mailboxOf } from '#lib/testing/system.ts';
@@ -73,6 +74,19 @@ describe('the rules', () => {
 		expect(screen.getByText('Eingang').closest('li')?.textContent).toContain(
 			m.rule_trigger_ingest()
 		);
+	});
+
+	it('are asked for those of all users while an admin includes them, and only then', async () => {
+		signIn('admin', { id: 'admin-1' });
+		const api = fakeApi({
+			...masterData(),
+			'GET /api/v1/rules': () => [ruleOf()],
+			'GET /api/v1/mail-rules': () => [],
+			'GET /api/v1/folder-rules': () => []
+		});
+		vi.stubGlobal('fetch', api);
+		render(Page);
+		await followsReach(api);
 	});
 
 	it('stay in sight below the problem when they cannot be read anew', async () => {

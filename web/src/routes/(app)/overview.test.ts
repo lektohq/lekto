@@ -11,6 +11,7 @@ import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, inTurn, problem } from '#lib/testing/api.ts';
 import Page from './+page.svelte';
 import { summaryOf } from '#lib/testing/documents.ts';
+import { followsReach } from '#lib/testing/reach.ts';
 import { jobsSummaryOf } from '#lib/testing/system.ts';
 import { proposalOf } from '#lib/testing/master-data.ts';
 import type { Proposal } from '#lib/proposals.ts';
@@ -60,6 +61,14 @@ afterEach(() => {
 });
 
 describe('Übersicht', () => {
+	it('asks what is due for all users while an admin includes them, and only then', async () => {
+		signIn('admin');
+		const api = routes();
+		vi.stubGlobal('fetch', api);
+		render(Page);
+		await followsReach(api);
+	});
+
 	it('shows the inbox, the identifiers and the jobs to an admin', async () => {
 		signIn('admin');
 		vi.stubGlobal('fetch', routes());

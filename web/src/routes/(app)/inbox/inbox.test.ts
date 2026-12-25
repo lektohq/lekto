@@ -9,6 +9,7 @@ import { signIn } from '#lib/testing/session.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import { returnTo } from '#lib/return-to.svelte.ts';
+import { scope } from '#lib/scope.svelte.ts';
 import { session, type User } from '#lib/session.svelte.ts';
 import {
 	acceptedOf,
@@ -20,6 +21,7 @@ import {
 } from '#lib/testing/documents.ts';
 import { memberOf, spaceOf, userOf } from '#lib/testing/master-data.ts';
 import { FakeEventSource, streamEvents } from '#lib/testing/events.ts';
+import { followsReach } from '#lib/testing/reach.ts';
 import {
 	calls,
 	fakeApi,
@@ -36,6 +38,7 @@ import Page from './+page.svelte';
 import { fakeBack, fakeGoto, goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import { uploadDialog } from '#lib/upload-dialog.svelte.ts';
 import { isOff } from '#lib/testing/greyed.ts';
+import { left } from '#lib/testing/layers.ts';
 import { settled } from '#lib/testing/time.ts';
 import { tooltipOf } from '#lib/testing/tooltip.ts';
 
@@ -515,6 +518,18 @@ describe('inbox rows', () => {
 		await waitFor(() => expect(calls(api)).toContain('POST /api/v1/inbox/seen'));
 		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
 		await waitFor(() => expect(document.body.style.pointerEvents).not.toBe('none'));
+	});
+
+	it('lists and marks what all users have while an admin includes them, and only then', async () => {
+		signedIn('admin');
+		const api = start([inboxItem('new')]);
+		await followsReach(api);
+		scope.set(true);
+		await userEvent.click(screen.getByRole('button', { name: m.inbox_all_seen() }));
+		const dialog = await screen.findByRole('alertdialog');
+		await userEvent.click(within(dialog).getByRole('button', { name: m.inbox_all_seen_confirm() }));
+		await left('alertdialog');
+		expect(calls(api)).toContain('POST /api/v1/inbox/seen?all_users=true');
 	});
 
 	it('offers "mark all as seen" only while something is new', async () => {
