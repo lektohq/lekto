@@ -9,6 +9,7 @@ import { assets } from '$app/manifest';
 import { self as worker } from '$app/service-worker';
 import {
 	appFiles,
+	DEVICE_CACHE,
 	pageFiles,
 	pageKey,
 	fittingFiles,
@@ -20,13 +21,19 @@ import {
 	unreachable,
 	CACHE_PREFIX
 } from '#lib/app-cache.ts';
+import { unwrap } from '#lib/api/call.ts';
+import { api } from '#lib/api/client.ts';
+import { setSessionHooks } from '#lib/api/fetch.ts';
 import { askToOpen } from '#lib/app-open.ts';
 import { BASE as base } from '#lib/base.ts';
+import { moveDevice, ownDevice, subscribeWith } from '#lib/push-subscription.ts';
 import { pushPayload, pushText } from '#lib/push-text.ts';
 import { keepShare, tendShares } from '#lib/shared-files.ts';
 import { messageIn, type VersionAnswer } from '#lib/worker-messages.ts';
 
 const CACHE = `${CACHE_PREFIX}${version}`;
+/** What stays when this version takes over. */
+const KEPT = new Set([CACHE, SHARED_CACHE, DEVICE_CACHE]);
 const PAGE = pageKey(base);
 // The small files of `static/`; PDF.js's decoders, fonts and maps come from the network.
 const SHELL = new Set(
@@ -53,7 +60,7 @@ worker.addEventListener('activate', (event) => {
 	event.waitUntil(
 		(async () => {
 			for (const key of await caches.keys()) {
-				if (key !== CACHE && key !== SHARED_CACHE && key.startsWith(CACHE_PREFIX)) {
+				if (!KEPT.has(key) && key.startsWith(CACHE_PREFIX)) {
 					await caches.delete(key);
 				}
 			}
@@ -185,6 +192,33 @@ async function show(data: PushMessageData | null): Promise<void> {
 		icon: `${base}/icon-192.png`,
 		data: { url: payload.url }
 	});
+}
+
+/** The browser gave this device's subscription another address, or none and takes a new one: the
+ * server learns it. What does not work now (no connection, nobody signed in) the next start of
+ * the app does (`settleSubscription`). */
+worker.addEventListener('pushsubscriptionchange', (event) => {
+	event.waitUntil(renew(event.newSubscription ?? null).catch(() => undefined));
+});
+
+async function renew(renewed: PushSubscription | null): Promise<void> {
+	const own = await ownDevice();
+	if (!own) return;
+	const me = await unwrap(api.GET('/api/v1/auth/me'));
+	if (me.user.id !== own.user) return;
+	setSessionHooks({
+		csrfToken: () => me.csrf_token ?? null,
+		refreshCsrfToken: async () => null,
+		unauthorized: () => undefined,
+		rightRefused: () => undefined
+	});
+	const manager = worker.registration.pushManager;
+	const { public_key: key } = await unwrap(api.GET('/api/v1/push'));
+	const subscription =
+		renewed ??
+		(await manager.getSubscription()) ??
+		(key ? await subscribeWith(manager, key) : null);
+	if (subscription) await moveDevice(own, subscription);
 }
 
 /** A tap opens what it is about: in an open window of the app, else a new one. */

@@ -6,6 +6,8 @@ import { events } from '#lib/events.svelte.ts';
 import { inbox } from '#lib/inbox.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, held, masterData } from '#lib/testing/api.ts';
+import { pushBrowser } from '#lib/testing/browser.ts';
+import { fakeCaches } from '#lib/testing/caches.ts';
 import { streamEvents } from '#lib/testing/events.ts';
 import { summaryOf } from '#lib/testing/documents.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
@@ -36,6 +38,25 @@ describe('the app frame', () => {
 		render(Layout, { children: createRawSnippet(() => ({ render: () => '<p>Seite</p>' })) });
 		await elapse(5000);
 		expect(calls(api).filter((call) => call === 'GET /api/v1/inbox/summary')).toHaveLength(1);
+	});
+
+	it('ends the notifications of someone else who never signed out here', async () => {
+		streamEvents();
+		fakeCaches();
+		const { subscription } = pushBrowser('https://push.example/theirs');
+		signIn('user', { id: 'u1', username: 'jane' });
+		goTo('/ui/inbox');
+		const api = fakeApi(
+			{
+				...masterData(),
+				'GET /api/v1/inbox/summary': () => summaryOf(),
+				'GET /api/v1/push/devices': () => []
+			},
+			() => ({})
+		);
+		vi.stubGlobal('fetch', api);
+		render(Layout, { children: createRawSnippet(() => ({ render: () => '<p>Seite</p>' })) });
+		await vi.waitFor(() => expect(subscription!.unsubscribe).toHaveBeenCalledOnce());
 	});
 
 	it('asks who is signed in as the browser brings its page back as it was left', async () => {

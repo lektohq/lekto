@@ -8,7 +8,7 @@
 	import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 	import { events } from '#lib/events.svelte.ts';
 	import { inbox } from '#lib/inbox.svelte.ts';
-	import { closeWaiting, endForeignSubscription } from '#lib/push-device.ts';
+	import { closeWaiting, settleSubscription } from '#lib/push-device.ts';
 	import { recheckSession, session } from '#lib/session.svelte.ts';
 	import { uploads } from '#lib/upload.svelte.ts';
 	import { whileVisible } from '#lib/visible.ts';
@@ -28,9 +28,10 @@
 	});
 
 	// A push subscription this browser still has from someone else (their session ran out, they
-	// never signed out) ends when another user starts the app.
+	// never signed out) ends when another user starts the app; their own stays, also under
+	// another address.
 	$effect(() => {
-		if (userId) void endForeignSubscription();
+		if (userId) void settleSubscription(userId);
 	});
 
 	// After a reconnect the session is asked for anew and the counter read again.

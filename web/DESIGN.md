@@ -2374,7 +2374,12 @@ worker, and Lekto works as a website.
   clears the icon's number (`leaveDevice`); whoever signs in again switches notifications on
   again. A session that only
   runs out keeps the device. A subscription that is none of the signed-in user's devices (someone
-  else's, who never signed out) ends when the app starts (`endForeignSubscription`).
+  else's, who never signed out, or one removed elsewhere) ends when the app starts
+  (`settleSubscription`).
+- **A browser may give the device another address:** the device notes for whom notifications were
+  switched on and under which address (`lib/push-subscription.ts`). The service worker, told by
+  the browser (`pushsubscriptionchange`), or else the next start of the app enters the new
+  address in place of the old one; the person keeps their notifications and hears nothing of it.
 - **A new version:** a toast that stays until it is answered, "Neue Version bereit" with the
   action "Neu laden"; its ✕ puts it off until the app starts again. It is the one toast that
   waits for the person ("Alerts"). "Neu laden" asks before it loses what is not saved ("Saving and

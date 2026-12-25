@@ -6,6 +6,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	CACHE_PREFIX,
+	DEVICE_CACHE,
 	isUnkept,
 	pageKey,
 	SHARED_CACHE,
@@ -16,8 +17,21 @@ import {
 	unkeptAddress
 } from '#lib/app-cache.ts';
 import { BASE } from '#lib/base.ts';
+import { CSRF_HEADER } from '#lib/api/fetch.ts';
+import { keyBytes, noteDevice, ownDevice } from '#lib/push-subscription.ts';
 import { keepShare } from '#lib/shared-files.ts';
+import {
+	fakeApi,
+	json,
+	noContent,
+	problem,
+	recording,
+	type Routes,
+	type Sent
+} from '#lib/testing/api.ts';
 import { fakeCaches, type FakeCaches } from '#lib/testing/caches.ts';
+import { subscriptionAt } from '#lib/testing/browser.ts';
+import { meOf } from '#lib/testing/session.ts';
 import { fixedDate } from '#lib/testing/time.ts';
 
 /** The file under test, by a name TypeScript does not follow: a worker has types of its own. */
@@ -104,15 +118,16 @@ describe('the service worker', () => {
 		await expect(fire('install')).rejects.toThrow('503');
 	});
 
-	it('removes the files of other versions as it takes over, not what was shared', async () => {
+	it('removes the files of other versions as it takes over, and nothing else', async () => {
 		await device.open(`${CACHE_PREFIX}v1`);
 		await device.open(NOW);
 		await device.open('of-another-app');
 		await keepShare(ID, [new File(['x'], 'eins.pdf')]);
+		await device.open(DEVICE_CACHE);
 
 		await fire('activate');
 
-		expect(await device.keys()).toEqual([NOW, 'of-another-app', SHARED_CACHE]);
+		expect(await device.keys()).toEqual([NOW, 'of-another-app', SHARED_CACHE, DEVICE_CACHE]);
 		expect(device.paths(SHARED_CACHE)).toEqual([sharedKey(BASE, ID, 0)]);
 	});
 
@@ -242,6 +257,97 @@ describe('the service worker', () => {
 			await share(Array.from({ length: SHARED_MAX_FILES }, (_, index) => pdf(`${index}.pdf`)));
 			expect(device.paths(SHARED_CACHE)).toHaveLength(SHARED_MAX_FILES);
 			expect(device.paths(SHARED_CACHE)).not.toContain(sharedKey(BASE, ID, 0));
+		});
+	});
+
+	describe('told that the browser changed the subscription of this device', () => {
+		const NOTE = {
+			user: 'u1',
+			endpoint: 'https://push.example/yesterday',
+			name: 'Android · Chrome',
+			locale: 'de'
+		} as const;
+		const renewed = subscriptionAt('https://push.example/renewed');
+		let sent: Sent[];
+		let tokens: (string | null)[];
+
+		/** Lekto with `user` signed in, and what the browser's push service says to the worker. */
+		function lekto(user: string | null, routes: Routes = {}) {
+			[sent, tokens] = [[], []];
+			const all: Routes = {
+				'GET /api/v1/auth/me': () =>
+					user ? meOf({ user: { ...meOf().user, id: user } }) : problem(401),
+				'GET /api/v1/push': () => ({ enabled: true, public_key: 'BAUG' }),
+				'GET /api/v1/push/devices': () => [{ ...NOTE, id: 'd-own' }],
+				'POST /api/v1/push/devices': (request) => {
+					tokens.push(request.headers.get(CSRF_HEADER));
+					return json({ ...NOTE, id: 'd-new' }, 201);
+				},
+				'DELETE /api/v1/push/devices/d-own': () => noContent(),
+				...routes
+			};
+			vi.stubGlobal('fetch', fakeApi(recording(all, sent)));
+		}
+		const pushManager = {
+			getSubscription: vi.fn(async () => null),
+			subscribe: vi.fn<(options: PushSubscriptionOptionsInit) => Promise<typeof renewed>>()
+		};
+		const changes = () => sent.filter(({ method }) => method !== 'GET');
+
+		beforeEach(async () => {
+			pushManager.subscribe.mockReset().mockResolvedValue(renewed);
+			Object.assign(worker, { registration: { pushManager } });
+			await noteDevice(NOTE);
+		});
+
+		it('enters the new address in place of the old one', async () => {
+			lekto('u1');
+			await fire('pushsubscriptionchange', { newSubscription: renewed });
+			expect(changes().map(({ method, path }) => `${method} ${path}`)).toEqual([
+				'DELETE /api/v1/push/devices/d-own',
+				'POST /api/v1/push/devices'
+			]);
+			expect(sent.at(-1)!.body).toMatchObject({
+				endpoint: renewed.endpoint,
+				name: 'Android · Chrome',
+				locale: 'de'
+			});
+			// The API takes a change only with the session's token.
+			expect(tokens).toEqual([meOf().csrf_token]);
+			expect(await ownDevice()).toEqual({ ...NOTE, endpoint: renewed.endpoint });
+			expect(pushManager.subscribe).not.toHaveBeenCalled();
+		});
+
+		it('subscribes anew with the server’s key where the browser brings no subscription', async () => {
+			lekto('u1');
+			await fire('pushsubscriptionchange');
+			expect(pushManager.subscribe).toHaveBeenCalledWith({
+				userVisibleOnly: true,
+				applicationServerKey: keyBytes('BAUG')
+			});
+			expect((await ownDevice())?.endpoint).toBe(renewed.endpoint);
+		});
+
+		it('leaves it to the app where nobody or someone else is signed in', async () => {
+			for (const user of [null, 'u2']) {
+				lekto(user);
+				await fire('pushsubscriptionchange', { newSubscription: renewed });
+				expect(changes(), String(user)).toEqual([]);
+				expect(await ownDevice()).toEqual(NOTE);
+			}
+		});
+
+		it('leaves it to the app where Lekto does not answer', async () => {
+			lekto('u1', { 'POST /api/v1/push/devices': () => problem(503) });
+			await fire('pushsubscriptionchange', { newSubscription: renewed });
+			expect(await ownDevice()).toEqual(NOTE);
+		});
+
+		it('does nothing on a device that is switched off', async () => {
+			await noteDevice(null);
+			lekto('u1');
+			await fire('pushsubscriptionchange', { newSubscription: renewed });
+			expect(sent).toEqual([]);
 		});
 	});
 });

@@ -32,3 +32,46 @@ export function deviceOf(agent: string, touchPoints = 0): void {
 		else Reflect.deleteProperty(navigator, 'maxTouchPoints');
 	});
 }
+
+/** A push subscription as a browser gives it. */
+export const subscriptionAt = (endpoint: string) => ({
+	endpoint,
+	unsubscribe: vi.fn<() => Promise<boolean>>(async () => true),
+	toJSON: () => ({ endpoint, keys: { p256dh: 'p', auth: 'a' } })
+});
+
+/** What a browser that can have notifications gives this device: a push subscription at
+ * `endpoint` (or none until the person switches them on, then at `next`) and `shown`
+ * notifications it still shows. */
+export function pushBrowser(
+	endpoint: string | null,
+	{ shown = 0, next = 'https://push.example/next' } = {}
+) {
+	const subscription = endpoint === null ? null : subscriptionAt(endpoint);
+	const notifications = Array.from({ length: shown }, () => ({ close: vi.fn() }));
+	let current = subscription;
+	const registration = {
+		pushManager: {
+			getSubscription: async () => current,
+			subscribe: async () => (current = subscriptionAt(next))
+		},
+		getNotifications: async () => notifications
+	};
+	const badge = vi.fn(async () => {});
+	const has = {
+		serviceWorker: { getRegistration: async () => registration },
+		setAppBadge: vi.fn(async () => {}),
+		clearAppBadge: badge
+	};
+	for (const [name, value] of Object.entries(has))
+		Object.defineProperty(navigator, name, { value, configurable: true });
+	onTestFinished(() => {
+		for (const name of Object.keys(has)) Reflect.deleteProperty(navigator, name);
+	});
+	vi.stubGlobal('PushManager', class {});
+	vi.stubGlobal('Notification', {
+		permission: 'granted',
+		requestPermission: async () => 'granted'
+	});
+	return { subscription, notifications, badgeCleared: badge, current: () => current };
+}

@@ -3,7 +3,20 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi, held, holdReads, noContent, problem, type Routes } from '#lib/testing/api.ts';
+import { ownDevice } from '#lib/push-subscription.ts';
+import {
+	calls,
+	fakeApi,
+	held,
+	holdReads,
+	json,
+	noContent,
+	problem,
+	type Routes
+} from '#lib/testing/api.ts';
+import { pushBrowser } from '#lib/testing/browser.ts';
+import { fakeCaches } from '#lib/testing/caches.ts';
+import { signIn } from '#lib/testing/session.ts';
 import NotificationsCard from './NotificationsCard.svelte';
 import { settled } from '#lib/testing/time.ts';
 
@@ -93,6 +106,74 @@ describe('NotificationsCard', () => {
 			saves.answer({ kinds: ['rule', 'waiting'], titles: true, offered }, 0);
 			await settled();
 			expect(shown()).toEqual(['true', 'true', 'true']);
+		});
+	});
+
+	describe('this device', () => {
+		const PUSH = 'https://push.example/own';
+		const phone = { id: 'd2', name: 'Handy', endpoint: 'https://push.example/phone' };
+		/** The card of a signed-in person whose devices the API keeps, the phone among them. */
+		function show(endpoint: string | null) {
+			fakeCaches();
+			signIn('user', { id: 'u1' });
+			const browser = pushBrowser(endpoint, { next: PUSH });
+			const own = { id: 'd1', name: 'Laptop', endpoint: PUSH };
+			const rest = { created_at: '2026-12-01T09:00:00Z', last_success_at: null };
+			let kept = endpoint === null ? [phone] : [own, phone];
+			const remove = (id: string) => () => {
+				kept = kept.filter((device) => device.id !== id);
+				return noContent();
+			};
+			const served = fakeApi({
+				'GET /api/v1/push': () => ({ enabled: true, public_key: 'BAUG' }),
+				'GET /api/v1/push/devices': () => kept.map((device) => ({ ...device, ...rest })),
+				'GET /api/v1/push/preferences': () => ({ kinds: [], titles: true, offered: ['waiting'] }),
+				'POST /api/v1/push/devices': () => {
+					kept = [own, phone];
+					return json({ ...own, ...rest }, 201);
+				},
+				'DELETE /api/v1/push/devices/d1': remove('d1'),
+				'DELETE /api/v1/push/devices/d2': remove('d2')
+			});
+			vi.stubGlobal('fetch', served);
+			render(NotificationsCard);
+			return { ...browser, api: served, user: userEvent.setup() };
+		}
+		const switchOff = () => screen.findByRole('button', { name: m.notifications_switch_off() });
+		const confirm = async (user: ReturnType<typeof userEvent.setup>) =>
+			user.click(
+				within(await screen.findByRole('alertdialog')).getByRole('button', {
+					name: m.notifications_remove()
+				})
+			);
+
+		it('is entered as it is switched on, and notes for whom', async () => {
+			const { api, user } = show(null);
+			await user.click(await screen.findByRole('button', { name: m.notifications_switch_on() }));
+			await switchOff();
+			expect(calls(api)).toContain('POST /api/v1/push/devices');
+			expect(await ownDevice()).toMatchObject({ user: 'u1', endpoint: PUSH });
+		});
+
+		it('gives its subscription up as it is switched off', async () => {
+			const { subscription, user } = show(PUSH);
+			await user.click(await switchOff());
+			await confirm(user);
+			await screen.findByRole('button', { name: m.notifications_switch_on() });
+			expect(subscription!.unsubscribe).toHaveBeenCalledOnce();
+		});
+
+		it('stays switched on as another one is removed', async () => {
+			const { subscription, user } = show(PUSH);
+			await switchOff();
+			await user.click(
+				screen.getByRole('button', { name: m.notifications_remove_named({ name: phone.name }) })
+			);
+			await confirm(user);
+			await waitFor(() => expect(screen.queryByText(phone.name)).toBeNull());
+			await settled();
+			expect(subscription!.unsubscribe).not.toHaveBeenCalled();
+			expect(await switchOff()).toBeTruthy();
 		});
 	});
 

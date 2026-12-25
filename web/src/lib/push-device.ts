@@ -3,7 +3,18 @@ import { api } from '#lib/api/client.ts';
 import { setAppBadge } from '#lib/app-badge.ts';
 import { BASE } from '#lib/base.ts';
 import { appleDevice, isAndroid } from '#lib/install.svelte.ts';
+import { getLocale } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { isLocale } from '#lib/paraglide/runtime.js';
+import {
+	enterDevice,
+	keyBytes,
+	moveDevice,
+	noteDevice,
+	ownDevice,
+	removeDevice,
+	subscribeWith
+} from '#lib/push-subscription.ts';
 
 /**
  * Notifications on this device (web/DESIGN.md, "App"): whether it can have them, its
@@ -47,13 +58,6 @@ export async function currentSubscription(
 	return held && publicKey !== null && !madeWith(held, publicKey) ? null : held;
 }
 
-/** A base64url key as the bytes `applicationServerKey` takes. */
-export function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {
-	const base64 = base64url.replace(/-/g, '+').replace(/_/g, '/');
-	const raw = atob(base64 + '='.repeat((4 - (base64.length % 4)) % 4));
-	return Uint8Array.from(raw, (char) => char.charCodeAt(0));
-}
-
 /** Whether `subscription` was made with the server key `publicKey`; a browser that does not
  * tell the key of a subscription is taken at its word. */
 export function madeWith(subscription: PushSubscription, publicKey: string): boolean {
@@ -77,10 +81,7 @@ export async function subscribe(
 		await forget(held);
 		await held.unsubscribe();
 	}
-	return found.pushManager.subscribe({
-		userVisibleOnly: true,
-		applicationServerKey: keyBytes(publicKey)
-	});
+	return subscribeWith(found.pushManager, publicKey);
 }
 
 /** How long signing out waits for the device to be given up. */
@@ -88,6 +89,7 @@ const LEAVE_WITHIN_MS = 3000;
 
 /** End this browser's subscription and close the notifications it still shows. */
 async function silence(found: ServiceWorkerRegistration, subscription: PushSubscription | null) {
+	await noteDevice(null);
 	await subscription?.unsubscribe().catch(() => false);
 	const shown = await found.getNotifications().catch(() => []);
 	for (const notification of shown) notification.close();
@@ -96,15 +98,8 @@ async function silence(found: ServiceWorkerRegistration, subscription: PushSubsc
 /** The server forgets the device of `subscription`; if it cannot be told, the ended
  * subscription tells it with the next message it tries to send. Never throws. */
 async function forget(subscription: PushSubscription): Promise<void> {
-	try {
-		const devices = await unwrap(api.GET('/api/v1/push/devices'));
-		const own = devices.find((device) => device.endpoint === subscription.endpoint);
-		if (own) {
-			await unwrap(api.DELETE('/api/v1/push/devices/{id}', { params: { path: { id: own.id } } }));
-		}
-	} catch {
-		// Offline, or the session is gone already.
-	}
+	// Offline, or the session is gone already.
+	await removeDevice(subscription.endpoint).catch(() => undefined);
 }
 
 async function leave(): Promise<void> {
@@ -150,20 +145,41 @@ export async function closeWaiting(): Promise<void> {
 	}
 }
 
+/** Switch notifications on for `user` with the subscription the browser gave. */
+export async function switchDeviceOn(user: string, subscription: PushSubscription): Promise<void> {
+	await enterDevice(subscription, { user, name: deviceName(), locale: getLocale() });
+}
+
+/** Switch them off on this device, which the server has forgotten already. */
+export async function switchDeviceOff(): Promise<void> {
+	await noteDevice(null);
+	await (await currentSubscription())?.unsubscribe();
+}
+
 /**
- * End a subscription of this browser that is none of the signed-in user's devices: someone else
- * switched notifications on here and never signed out (their session ran out), or the server
- * has forgotten the device. Called once the app starts for a user. Never throws; without an
- * answer of the API the subscription stays.
+ * Settle whose a subscription of this browser is. One of the signed-in user's devices stays. One
+ * the browser gave another address since `user` switched notifications on is entered under it.
+ * Any other ends: someone else switched them on here and never signed out (their session ran
+ * out), or the device was removed elsewhere. Called once the app starts for a user. Never
+ * throws; without an answer of the API the subscription stays as it is.
  */
-export async function endForeignSubscription(): Promise<void> {
+export async function settleSubscription(user: string): Promise<void> {
 	try {
 		const found = await registration();
 		const subscription = await found?.pushManager.getSubscription();
 		if (!found || !subscription) return;
+		const { endpoint } = subscription;
+		const own = await ownDevice();
 		const devices = await unwrap(api.GET('/api/v1/push/devices'));
-		if (devices.some((device) => device.endpoint === subscription.endpoint)) return;
-		await silence(found, subscription);
+		const here = devices.find((device) => device.endpoint === endpoint);
+		if (here) {
+			const { name, locale } = here;
+			await noteDevice({ user, endpoint, name, locale: isLocale(locale) ? locale : getLocale() });
+		} else if (own?.user === user && own.endpoint !== endpoint) {
+			await moveDevice(own, subscription);
+		} else {
+			await silence(found, subscription);
+		}
 	} catch {
 		// Not now: the next start tries again.
 	}

@@ -1,18 +1,31 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setLocale } from '#lib/paraglide/runtime.js';
 import {
 	closeWaiting,
 	deviceName,
-	endForeignSubscription,
 	currentSubscription,
-	keyBytes,
 	leaveDevice,
 	notificationsBlocked,
+	settleSubscription,
 	subscribe,
+	switchDeviceOff,
+	switchDeviceOn,
 	unblockSteps,
 	watchPermission
 } from '#lib/push-device.ts';
-import { calls, fakeApi, noContent, problem, offline } from '#lib/testing/api.ts';
-import { deviceOf as agent } from '#lib/testing/browser.ts';
+import { keyBytes, noteDevice, ownDevice } from '#lib/push-subscription.ts';
+import {
+	calls,
+	fakeApi,
+	json,
+	noContent,
+	offline,
+	problem,
+	recording,
+	type Sent
+} from '#lib/testing/api.ts';
+import { deviceOf as agent, pushBrowser } from '#lib/testing/browser.ts';
+import { fakeCaches } from '#lib/testing/caches.ts';
 
 describe('this device', () => {
 	afterEach(() => vi.restoreAllMocks());
@@ -90,29 +103,12 @@ describe('this device', () => {
 });
 
 const ENDPOINT = 'https://push.example/own';
-const device = (id: string, endpoint: string) => ({ id, name: 'Mac · Safari', endpoint });
-
-/** A service worker of this browser with a push subscription (or none) and shown notifications. */
-function browserWith(endpoint: string | null, shown = 0) {
-	const subscription = endpoint
-		? { endpoint, unsubscribe: vi.fn<() => Promise<boolean>>(async () => true) }
-		: null;
-	const notifications = Array.from({ length: shown }, () => ({ close: vi.fn() }));
-	const registration = {
-		pushManager: { getSubscription: async () => subscription },
-		getNotifications: async () => notifications
-	};
-	vi.stubGlobal('navigator', {
-		userAgent: 'test',
-		serviceWorker: { getRegistration: async () => registration },
-		clearAppBadge: vi.fn(async () => {}),
-		setAppBadge: vi.fn(async () => {})
-	});
-	return { subscription, notifications };
-}
-
-const clearedBadge = () =>
-	vi.mocked((navigator as Navigator & { clearAppBadge: () => Promise<void> }).clearAppBadge);
+const device = (id: string, endpoint: string) => ({
+	id,
+	name: 'Mac · Safari',
+	endpoint,
+	locale: 'de'
+});
 
 describe('a subscription of an earlier server key', () => {
 	// Two keys of the server, as bytes and as the base64url text the API gives.
@@ -209,7 +205,7 @@ describe('giving this device up on signing out', () => {
 	});
 
 	it('removes the device at the server, ends the subscription, closes what is shown', async () => {
-		const { subscription, notifications } = browserWith(ENDPOINT, 2);
+		const { subscription, notifications, badgeCleared } = pushBrowser(ENDPOINT, { shown: 2 });
 		const api = fakeApi({
 			'GET /api/v1/push/devices': () => [
 				device('d-other', 'https://push.example/phone'),
@@ -227,21 +223,21 @@ describe('giving this device up on signing out', () => {
 		]);
 		expect(subscription!.unsubscribe).toHaveBeenCalledTimes(1);
 		for (const notification of notifications) expect(notification.close).toHaveBeenCalled();
-		expect(clearedBadge()).toHaveBeenCalled();
+		expect(badgeCleared).toHaveBeenCalled();
 	});
 
 	it('ends the subscription even when the server cannot be told', async () => {
-		const { subscription } = browserWith(ENDPOINT, 1);
+		const { subscription, badgeCleared } = pushBrowser(ENDPOINT, { shown: 1 });
 		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/push/devices': offline }));
 
 		await expect(leaveDevice()).resolves.toBeUndefined();
 
 		expect(subscription!.unsubscribe).toHaveBeenCalledTimes(1);
-		expect(clearedBadge()).toHaveBeenCalled();
+		expect(badgeCleared).toHaveBeenCalled();
 	});
 
 	it('asks the server nothing without a subscription, and still clears what is shown', async () => {
-		const { notifications } = browserWith(null, 1);
+		const { notifications, badgeCleared } = pushBrowser(null, { shown: 1 });
 		const api = fakeApi();
 		vi.stubGlobal('fetch', api);
 
@@ -249,12 +245,12 @@ describe('giving this device up on signing out', () => {
 
 		expect(calls(api)).toEqual([]);
 		expect(notifications[0].close).toHaveBeenCalled();
-		expect(clearedBadge()).toHaveBeenCalled();
+		expect(badgeCleared).toHaveBeenCalled();
 	});
 
 	it('does not hold signing out up when the push service does not answer', async () => {
 		vi.useFakeTimers();
-		const { subscription } = browserWith(ENDPOINT);
+		const { subscription } = pushBrowser(ENDPOINT);
 		subscription!.unsubscribe.mockReturnValue(new Promise(() => {}));
 		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/push/devices': () => [] }));
 
@@ -273,15 +269,36 @@ describe('giving this device up on signing out', () => {
 	});
 });
 
-describe('a subscription this browser still has from someone else', () => {
-	it("ends when it is none of the signed-in user's devices", async () => {
-		const { subscription, notifications } = browserWith(ENDPOINT, 1);
-		const api = fakeApi({
-			'GET /api/v1/push/devices': () => [device('d-phone', 'https://push.example/phone')]
-		});
-		vi.stubGlobal('fetch', api);
+describe('a subscription this browser has as the app starts', () => {
+	const PHONE = device('d-phone', 'https://push.example/phone');
+	const NOTE = { user: 'u1', endpoint: ENDPOINT, name: 'Mac · Safari', locale: 'de' } as const;
 
-		await endForeignSubscription();
+	beforeEach(() => {
+		fakeCaches();
+	});
+
+	/** The API with the devices of the signed-in user. */
+	function serve(devices: ReturnType<typeof device>[]) {
+		const sent: Sent[] = [];
+		const api = fakeApi(
+			recording(
+				{
+					'GET /api/v1/push/devices': () => devices,
+					'POST /api/v1/push/devices': () => json({ ...NOTE, id: 'd-new' }, 201),
+					'DELETE /api/v1/push/devices/d-own': () => noContent()
+				},
+				sent
+			)
+		);
+		vi.stubGlobal('fetch', api);
+		return { api, sent };
+	}
+
+	it("ends when it is none of the signed-in user's devices", async () => {
+		const { subscription, notifications } = pushBrowser(ENDPOINT, { shown: 1 });
+		const { api } = serve([PHONE]);
+
+		await settleSubscription('u1');
 
 		expect(subscription!.unsubscribe).toHaveBeenCalledTimes(1);
 		expect(notifications[0].close).toHaveBeenCalled();
@@ -289,40 +306,131 @@ describe('a subscription this browser still has from someone else', () => {
 		expect(calls(api)).toEqual(['GET /api/v1/push/devices']);
 	});
 
-	it("stays when it is one of the user's own devices", async () => {
-		const { subscription, notifications } = browserWith(ENDPOINT, 1);
-		vi.stubGlobal(
-			'fetch',
-			fakeApi({ 'GET /api/v1/push/devices': () => [device('d-own', ENDPOINT)] })
-		);
+	it("stays when it is one of the user's own devices, which the device notes", async () => {
+		const { subscription, notifications } = pushBrowser(ENDPOINT, { shown: 1 });
+		serve([device('d-own', ENDPOINT)]);
 
-		await endForeignSubscription();
+		await settleSubscription('u1');
 
 		expect(subscription!.unsubscribe).not.toHaveBeenCalled();
 		expect(notifications[0].close).not.toHaveBeenCalled();
+		expect(await ownDevice()).toEqual(NOTE);
 	});
 
-	it('stays while the API does not say whose it is', async () => {
-		const { subscription } = browserWith(ENDPOINT);
+	it('moves to the address the browser gave it since', async () => {
+		const RENEWED = 'https://push.example/renewed';
+		await noteDevice(NOTE);
+		const { subscription, notifications } = pushBrowser(RENEWED, { shown: 1 });
+		const { api, sent } = serve([PHONE, device('d-own', ENDPOINT)]);
+
+		await settleSubscription('u1');
+
+		expect(subscription!.unsubscribe).not.toHaveBeenCalled();
+		expect(notifications[0].close).not.toHaveBeenCalled();
+		// The old address goes first: a person has a limited number of devices.
+		expect(calls(api).filter((call) => !call.startsWith('GET'))).toEqual([
+			'DELETE /api/v1/push/devices/d-own',
+			'POST /api/v1/push/devices'
+		]);
+		expect(sent.at(-1)!.body).toEqual({
+			endpoint: RENEWED,
+			keys: { p256dh: 'p', auth: 'a' },
+			name: 'Mac · Safari',
+			locale: 'de'
+		});
+		expect(await ownDevice()).toEqual({ ...NOTE, endpoint: RENEWED });
+	});
+
+	it('moves also where the server has let go of the old address by itself', async () => {
+		await noteDevice(NOTE);
+		const { subscription } = pushBrowser('https://push.example/renewed');
+		const { api } = serve([]);
+
+		await settleSubscription('u1');
+
+		expect(subscription!.unsubscribe).not.toHaveBeenCalled();
+		expect(calls(api)).toContain('POST /api/v1/push/devices');
+	});
+
+	it('is still to be moved by the next start where this one cannot tell the server', async () => {
+		await noteDevice(NOTE);
+		const { subscription } = pushBrowser('https://push.example/renewed');
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
-				'GET /api/v1/push/devices': () => problem(503)
+				'GET /api/v1/push/devices': () => [],
+				'POST /api/v1/push/devices': () => problem(503)
 			})
 		);
+		await expect(settleSubscription('u1')).resolves.toBeUndefined();
+		expect(subscription!.unsubscribe).not.toHaveBeenCalled();
+		expect(await ownDevice()).toEqual(NOTE);
+	});
 
-		await expect(endForeignSubscription()).resolves.toBeUndefined();
+	it('ends where the device was removed elsewhere, its address as it was', async () => {
+		await noteDevice(NOTE);
+		const { subscription } = pushBrowser(ENDPOINT);
+		const { api } = serve([PHONE]);
+
+		await settleSubscription('u1');
+
+		expect(subscription!.unsubscribe).toHaveBeenCalledTimes(1);
+		expect(calls(api)).toEqual(['GET /api/v1/push/devices']);
+		expect(await ownDevice()).toBeNull();
+	});
+
+	it('ends where someone else switched it on, renewed or not', async () => {
+		await noteDevice(NOTE);
+		const { subscription } = pushBrowser('https://push.example/renewed');
+		const { api } = serve([PHONE]);
+
+		await settleSubscription('u2');
+
+		expect(subscription!.unsubscribe).toHaveBeenCalledTimes(1);
+		expect(calls(api)).toEqual(['GET /api/v1/push/devices']);
+		expect(await ownDevice()).toBeNull();
+	});
+
+	it('stays while the API does not say whose it is', async () => {
+		const { subscription } = pushBrowser(ENDPOINT);
+		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/push/devices': () => problem(503) }));
+
+		await expect(settleSubscription('u1')).resolves.toBeUndefined();
 
 		expect(subscription!.unsubscribe).not.toHaveBeenCalled();
 	});
 
 	it('asks the API nothing in a browser without a subscription', async () => {
-		browserWith(null);
-		const api = fakeApi();
-		vi.stubGlobal('fetch', api);
-
-		await endForeignSubscription();
-
+		pushBrowser(null);
+		const { api } = serve([]);
+		await settleSubscription('u1');
 		expect(calls(api)).toEqual([]);
+	});
+
+	it('is entered also where the device has no room for a note', async () => {
+		fakeCaches().room = 0;
+		const { subscription } = pushBrowser(ENDPOINT);
+		const { api } = serve([]);
+		await switchDeviceOn('u1', subscription as unknown as PushSubscription);
+		expect(calls(api)).toContain('POST /api/v1/push/devices');
+		expect(await ownDevice()).toBeNull();
+	});
+
+	it('is noted when switched on, and the note gone when switched off or signed out', async () => {
+		const { subscription } = pushBrowser(ENDPOINT);
+		const { sent } = serve([]);
+		setLocale('de', { reload: false });
+
+		await switchDeviceOn('u1', subscription as unknown as PushSubscription);
+		expect(sent.at(-1)!.body).toMatchObject({ endpoint: ENDPOINT, locale: 'de' });
+		expect(await ownDevice()).toMatchObject({ user: 'u1', endpoint: ENDPOINT, locale: 'de' });
+
+		await switchDeviceOff();
+		expect(subscription!.unsubscribe).toHaveBeenCalledTimes(1);
+		expect(await ownDevice()).toBeNull();
+
+		await switchDeviceOn('u1', subscription as unknown as PushSubscription);
+		await leaveDevice();
+		expect(await ownDevice()).toBeNull();
 	});
 });

@@ -18,20 +18,22 @@
 	import SwitchRow from '#lib/components/SwitchRow.svelte';
 	import { without } from '#lib/entries.ts';
 	import { describeError, reportError } from '#lib/errors.ts';
-	import { getLocale, formatMoment } from '#lib/i18n.ts';
+	import { formatMoment } from '#lib/i18n.ts';
 	import { latest } from '#lib/latest.ts';
 	import { appleDevice } from '#lib/install.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		currentSubscription,
-		deviceName,
 		notificationsBlocked,
 		pushSupport,
 		subscribe,
+		switchDeviceOff,
+		switchDeviceOn,
 		unblockSteps,
 		watchPermission,
 		type UnblockStep
 	} from '#lib/push-device.ts';
+	import { session } from '#lib/session.svelte.ts';
 
 	// Settings › Benachrichtigungen (web/DESIGN.md, "App"): this device (switch on, test, switch
 	// off; on an iPhone in Safari the way into the app instead), what the person is told about,
@@ -130,17 +132,7 @@
 				toast.error(m.notifications_unsupported());
 				return;
 			}
-			const keys = subscription.toJSON().keys ?? {};
-			await unwrap(
-				api.POST('/api/v1/push/devices', {
-					body: {
-						endpoint: subscription.endpoint,
-						keys: { p256dh: keys.p256dh ?? '', auth: keys.auth ?? '' },
-						name: deviceName(),
-						locale: getLocale()
-					}
-				})
-			);
+			if (session.user) await switchDeviceOn(session.user.id, subscription);
 			await load();
 		} catch (failure) {
 			reportError(failure);
@@ -158,7 +150,7 @@
 		const device = removing;
 		if (!device) return;
 		await unwrap(api.DELETE('/api/v1/push/devices/{id}', { params: { path: { id: device.id } } }));
-		if (device.endpoint === endpoint) await (await currentSubscription())?.unsubscribe();
+		if (device.endpoint === endpoint) await switchDeviceOff();
 		if (devices) devices = without(devices, device.id);
 		focusAfterDelete(null, devicesTitle);
 		void load();

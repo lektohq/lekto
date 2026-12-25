@@ -102,6 +102,15 @@ export const CACHE_PREFIX = 'lekto-';
  * keeps them. */
 export const SHARED_CACHE = `${CACHE_PREFIX}shared`;
 
+/** The cache of the note about this device's notifications (`lib/push-subscription.ts`): it too
+ * stays when a new version takes over. */
+export const DEVICE_CACHE = `${CACHE_PREFIX}device`;
+
+/** The address of that note. */
+export function deviceKey(base: string): string {
+	return `${base}/push-device`;
+}
+
 /** What is noted with a shared file that is kept: its name (encoded for a URL), when its share
  * came and its size; and in the note beside the files (`ownerKey`) the user they belong to. */
 export const SHARE_HEADERS = {
