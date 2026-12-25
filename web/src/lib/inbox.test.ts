@@ -174,5 +174,15 @@ describe('inbox summary', () => {
 		expect(calls(api)).toHaveLength(before + 1);
 		await elapse(10_000);
 		expect(calls(api)).toHaveLength(before + 1);
+		// By either of the two alone: another tab has the focus, or a window beside this one.
+		for (const back of [
+			() => document.dispatchEvent(new Event('visibilitychange')),
+			() => window.dispatchEvent(new Event('focus'))
+		]) {
+			const now = calls(api).length;
+			back();
+			await elapse(0);
+			expect(calls(api)).toHaveLength(now + 1);
+		}
 	});
 });

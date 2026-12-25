@@ -14,12 +14,12 @@ describe('the room of the bars that stick', () => {
 		// The keyboard's target was scrolled just into view: under the header or a bar.
 		const tools = keepClear('top', 112);
 		const bar = keepClear('top', 140);
+		const strip = keepClear('top', 64);
 		const below = keepClear('bottom', 96.4);
 		expect([room('top'), room('bottom')]).toEqual(['140px', '96px']);
 		bar();
 		expect(room('top')).toBe('112px');
-		tools();
-		below();
+		for (const gone of [tools, strip, below]) gone();
 		// Nothing of a page left: the header alone, as the style sheet says.
 		expect([room('top'), room('bottom')]).toEqual(['', '']);
 	});

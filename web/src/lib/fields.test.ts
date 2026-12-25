@@ -79,10 +79,9 @@ describe('field values', () => {
 		const september = { start: '2026-09-01', end: '2026-09-30' };
 		expect(toInput('period', september)).toEqual(september);
 		expect(toApi('period', { start: ' 2026-09-01', end: '2026-09-30 ' })).toEqual(september);
-		expect(toApi('period', { start: '2026-09-15', end: '' })).toEqual({
-			start: '2026-09-15',
-			end: '2026-09-15'
-		});
+		const day = { start: '2026-09-15', end: '2026-09-15' };
+		expect(toApi('period', { ...day, end: '' })).toEqual(day);
+		expect(toApi('period', { ...day, start: '' })).toEqual(day);
 		expect(toApi('period', emptyValue('period'))).toBeNull();
 		expect(isPeriod(september) && !isMoney(september)).toBe(true);
 		expect(isMoney({ amount: '1', currency: 'EUR' }) && !isPeriod({ amount: '1' })).toBe(true);

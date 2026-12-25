@@ -390,12 +390,16 @@ describe.each(PAGES)('the page of $name', (page) => {
 		render(Page);
 		await screen.findByRole('table');
 		const user = userEvent.setup();
-		await user.click(screen.getByRole('button', { name: m.pagination_next() }));
-		await waitFor(() => expect(logReads(api, page).at(-1)).toMatch(/\?offset=25&limit=25$/));
+		const next = async () => {
+			await user.click(screen.getByRole('button', { name: m.pagination_next() }));
+			await waitFor(() => expect(logReads(api, page).at(-1)).toMatch(/\boffset=25&limit=25$/));
+		};
+		await next();
 		await user.click(view(page.view.label()));
 		await waitFor(() =>
 			expect(logReads(api, page).at(-1)).toMatch(`?${page.view.query}&offset=0&limit=25`)
 		);
+		await next();
 		await choose(
 			user,
 			screen.getByRole('combobox', { name: page.filter.label() }),

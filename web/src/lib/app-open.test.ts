@@ -50,7 +50,7 @@ describe('the app, asked by the worker', () => {
 		const go = vi.fn();
 		answerOpen('/ui', go);
 		const port = { postMessage: vi.fn() } as unknown as MessagePort;
-		send({ type: 'keep', urls: [] }, port);
+		send({ type: 'keep', url: `${location.origin}/ui/inbox` }, port);
 		send({ type: 'open', url: 'https://elsewhere.example/ui/inbox' }, port);
 		expect(go).not.toHaveBeenCalled();
 		expect(port.postMessage).not.toHaveBeenCalled();

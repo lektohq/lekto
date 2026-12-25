@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { FilterConditions } from '#lib/filter-conditions.svelte.ts';
 import { lookupOf } from '#lib/testing/master-data.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { newGroup } from '#lib/rules/tree.ts';
 import {
 	completeTree,
 	conditionParts,
@@ -9,6 +10,7 @@ import {
 	FILTER_CONDITION_FIELDS,
 	fieldPresent,
 	holdsCondition,
+	newFilterCondition,
 	newTree,
 	toLens,
 	treeOf,
@@ -52,6 +54,7 @@ describe('the conditions of the filters', () => {
 		toLens(lens);
 		expect(completeTree(tree, lookup.fields)).toBeNull();
 		lens.value = 'l1';
+		tree.items.push(newGroup('any', [newFilterCondition()]));
 		expect(conditionsOfTree(completeTree(tree, lookup.fields)!)).toEqual({
 			all: [{ field: 'lens', op: 'is', value: 'l1' }],
 			not: false

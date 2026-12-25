@@ -60,6 +60,7 @@ describe('event stream', () => {
 		const stop = events.on('classifier.trained', (event) => trained.push(event.number));
 		events.start(() => {});
 		FakeEventSource.last.send('classifier.trained', { number: 3 });
+		FakeEventSource.last.send('mailbox.fetched', { number: 5 });
 		expect(trained).toEqual([3]);
 		expect(documents).toEqual([]);
 		stop();

@@ -74,23 +74,28 @@ describe('a shortcut of one key', () => {
 	});
 
 	it('does not act in an open dialog, list or menu, unless its field stands there too', () => {
-		const body = html(`
-			<input id="behind" />
-			<div role="dialog" aria-modal="true"><button id="done">Fertig</button><input id="inside" /></div>
-			<div role="listbox"><div role="option" tabindex="-1" id="option">Bezugszeitraum</div></div>
-			<div role="menu"><div role="menuitem" tabindex="-1" id="item">Löschen</div></div>
-			<button role="combobox" aria-expanded="true" id="select">Feld</button>
-		`);
-		const at = (id: string) => body.querySelector(`#${id}`)!;
+		/** Whether F, pressed at `#at` beside nothing but `layer`, reaches the field `#to`. */
+		const reaches = (layer: string, to = 'behind') => {
+			const body = html(`<input id="behind" />${layer}`);
+			const at = body.querySelector('#at') ?? body;
+			return isShortcut(press(at), SHORTCUTS.filters, body.querySelector(`#${to}`));
+		};
+		const dialog = (button: string) =>
+			`<div role="dialog" aria-modal="true"><button ${button}>Fertig</button><input id="inside" /></div>`;
 		// Not from a dialog to a field behind it; to one inside it.
-		expect(isShortcut(press(at('done')), SHORTCUTS.filters, at('behind'))).toBe(false);
-		expect(isShortcut(press(at('done')), SHORTCUTS.filters, at('inside'))).toBe(true);
+		expect(reaches(dialog('id="at"'))).toBe(false);
+		expect(reaches(dialog('id="at"'), 'inside')).toBe(true);
 		// Not in a list or a menu, also not in a `Select`, which keeps the focus.
-		expect(isShortcut(press(at('option')), SHORTCUTS.filters, at('behind'))).toBe(false);
-		expect(isShortcut(press(at('item')), SHORTCUTS.filters, at('behind'))).toBe(false);
-		expect(isShortcut(press(at('select')), SHORTCUTS.filters, at('behind'))).toBe(false);
+		const option = '<div role="option" tabindex="-1" id="at">Bezugszeitraum</div>';
+		expect(reaches(`<div role="listbox">${option}</div>`)).toBe(false);
+		const item = '<div role="menuitem" tabindex="-1" id="at">Löschen</div>';
+		expect(reaches(`<div role="menu">${item}</div>`)).toBe(false);
+		expect(reaches('<button role="combobox" aria-expanded="true" id="at">Feld</button>')).toBe(
+			false
+		);
 		// The page's body while a modal dialog is open.
-		expect(isShortcut(press(body), SHORTCUTS.filters, at('behind'))).toBe(false);
+		expect(reaches(dialog(''))).toBe(false);
+		expect(reaches('')).toBe(true);
 	});
 
 	it('acts on every key of a shortcut, not only on its first', () => {

@@ -46,8 +46,9 @@ describe('the sort of the document view', () => {
 		expect(sortOf(byDue, true)).toBe('relevance');
 		expect(sortFieldOf(byDue, true)).toBeNull();
 		expect(sortFieldOf(new URLSearchParams('sort=title&sort_field=f1'), false)).toBeNull();
+		rememberSort('title', false);
 		rememberSort('field', false);
-		expect(sortOf(new URLSearchParams(), false)).toBe('-document_date');
+		expect(sortOf(new URLSearchParams(), false)).toBe('title');
 	});
 
 	it('remembers grid or list, grid at first', () => {
