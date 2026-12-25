@@ -1349,7 +1349,10 @@ above the footer, on the phone under the bar on top.
 - **Unsaved changes are guarded.** A form with changes asks before the user leaves it: by a link,
   a tab, the back button, closing the dialog or closing the browser (`beforeNavigate`,
   `beforeunload`). The question is a `ConfirmDialog` with "Verwerfen" and "Abbrechen", asked once
-  even where a form and a dialog over it both hold something (`UnsavedGuard`).
+  even where a form and a dialog over it both hold something (`UnsavedGuard`). What takes the form
+  away otherwise (signing out, a new version of the app, the trash) asks before it does anything
+  (`unsaved.before`). A session that has ended asks nothing: nothing could be saved without it,
+  and the page would stay in sight.
 - **A dialog with a form** (`FormDialog`, `EditorShell`, the template editor) asks the same
   question before Escape, a click beside it, its X or leaving the page close it over what was
   typed. With nothing typed it closes with the page. Typing counts, in a text field or an area; a
@@ -2247,8 +2250,9 @@ worker, and Lekto works as a website.
   else's, who never signed out) ends when the app starts (`endForeignSubscription`).
 - **A new version:** a toast that stays until it is answered, "Neue Version bereit" with the
   action "Neu laden"; its ✕ puts it off until the app starts again. It is the one toast that
-  waits for the person ("Alerts"). A page that already runs the new version (it was reloaded)
-  takes the new worker without a word.
+  waits for the person ("Alerts"). "Neu laden" asks before it loses what is not saved ("Saving and
+  leaving"), before the new worker takes over; "Abbrechen" keeps the toast. A page that already
+  runs the new version (it was reloaded) takes the new worker without a word.
 - **Safe areas:** the page reaches under the notch and the home indicator (`viewport-fit=cover`;
   the status bar stays opaque, `apple-mobile-web-app-status-bar-style` `default`). The shell
   keeps the side insets free; full-screen editors on the phone, bars stuck to the bottom, sheets
