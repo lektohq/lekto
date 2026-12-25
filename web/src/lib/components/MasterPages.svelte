@@ -30,13 +30,13 @@
 	const shown = $derived(items.slice((current - 1) * size, current * size));
 
 	/** Show `next` as the page in the link (`replace`: no new history entry, the list changed). */
-	function show(next: number, replace = false) {
-		void goto(pageHref(page.url, next), replace ? { replace: true, reset: false } : {});
+	function show(next: number, replace = false): Promise<void> {
+		return goto(pageHref(page.url, next), replace ? { replace: true, reset: false } : {});
 	}
 
 	// The link follows a page that is no longer there.
 	$effect(() => {
-		if (wanted > last) show(last, true);
+		if (wanted > last) void show(last, true);
 	});
 
 	// Typing in the search goes back to the first page; the focus stays in the field.
@@ -44,7 +44,7 @@
 	$effect(() => {
 		if (query === searched) return;
 		searched = query;
-		if (page.url.searchParams.has('page')) show(1, true);
+		if (page.url.searchParams.has('page')) void show(1, true);
 	});
 
 	/** `next` items per page, on the page that holds the first item shown so far. */
@@ -52,7 +52,7 @@
 		const first = (current - 1) * size;
 		size = next;
 		const target = Math.floor(first / next) + 1;
-		if (target !== current) show(target, true);
+		if (target !== current) void show(target, true);
 	}
 </script>
 

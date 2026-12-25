@@ -471,16 +471,17 @@
 
 	const pageNumber = $derived(pageOf(page.url.searchParams));
 
-	/** Show another page: a new entry in the history (`replace`: none, the list changed). */
-	function goToPage(next: number, replace = false) {
-		void gotoSearching(pageHref(page.url, next), query, { replace });
+	/** Show another page: a new entry in the history, from the top of the page (`replace`:
+	 * neither, the list changed). */
+	function goToPage(next: number, replace = false): Promise<void> {
+		return gotoSearching(pageHref(page.url, next), query, { replace, reset: !replace });
 	}
 
 	/** Show `size` documents per page, on the page that holds the first one shown so far; that
 	 * page goes into the link (`replace`: the list did not change). */
 	async function resize(size: number) {
 		await list.resize(size);
-		if (list.page !== pageNumber) goToPage(list.page, true);
+		if (list.page !== pageNumber) await goToPage(list.page, true);
 	}
 
 	// How many documents the filters leave: estimated while searching, unknown until then.
@@ -675,7 +676,7 @@
 		if (before !== null && before !== shownList) {
 			letGo();
 			if (wanted !== 1) {
-				goToPage(1, true);
+				void goToPage(1, true);
 				return;
 			}
 		}

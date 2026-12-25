@@ -369,7 +369,11 @@ describe('the archive page', () => {
 		await userEvent.click(
 			within(pages).getByRole('button', { name: m.pagination_page({ page: '3' }) })
 		);
-		expect(goto).toHaveBeenLastCalledWith('?sort=title&page=3', searching('', { replace: false }));
+		// A page turned shows from its top.
+		expect(goto).toHaveBeenLastCalledWith(
+			'?sort=title&page=3',
+			searching('', { replace: false, reset: true })
+		);
 	});
 
 	it('loads the page shown again after a reconnect of the event stream, not the first', async () => {

@@ -1420,7 +1420,7 @@
 			total={240}
 			{size}
 			table="jobs"
-			onchange={(next) => (page = next)}
+			onchange={(next) => void (page = next)}
 			onsize={(next) => (size = next)}
 		/>
 		<SortMenu

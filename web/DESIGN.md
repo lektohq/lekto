@@ -2165,8 +2165,10 @@ or a dialog reach nothing, and a screen reader stands nowhere.
   (`focusAfterDelete`, [Destructive actions](#destructive-actions)), the title of a card that shows
   its next step (`focusHeading`), the row that was moved (`lib/rules/row-focus.ts`), the first entry
   that was loaded, the first field of a step of the sign-in.
-- **A tab and what is chosen within a page keep it**, though the address changes: the links of
-  `TabBar` and a `goto` of the same page say `reset: false`.
+- **A tab, a page of a list and what is chosen within a page keep it**, though the address changes:
+  the links of `TabBar` and a `goto` of the same page say `reset: false`. Only turning a page
+  scrolls to the top; `Pagination` takes the focus back to the button pressed, at either end to the
+  number of the page.
 - A person who went on elsewhere meanwhile is not called back.
 
 ### Keyboard shortcuts

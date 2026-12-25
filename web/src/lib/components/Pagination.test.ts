@@ -1,11 +1,12 @@
 // The pages of a table: which items show, the page before and after, the numbers near by.
 import { render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import Pagination from './Pagination.svelte';
 import { openMenu } from '#lib/testing/layers.ts';
+import { settled } from '#lib/testing/time.ts';
 
 afterEach(() => localStorage.clear());
 
@@ -31,6 +32,65 @@ describe('the pagination', () => {
 		await userEvent.click(screen.getByRole('button', { name: m.pagination_page({ page: '26' }) }));
 		await userEvent.click(screen.getByRole('button', { name: m.pagination_page({ page: '10' }) }));
 		expect(onchange.mock.calls).toEqual([[11], [26]]);
+	});
+
+	// A navigation scrolls to the top and lets go of the focus, as SvelteKit does.
+	const navigating = (props: { page: number; total: number }) => {
+		const shown = render(Pagination, {
+			...props,
+			size: 50,
+			onchange: async (page: number) => {
+				await shown.rerender({ page });
+				(document.activeElement as HTMLElement).blur();
+				await Promise.resolve();
+			}
+		});
+	};
+	const press = async (name: string) => {
+		screen.getByRole('button', { name }).focus();
+		await userEvent.keyboard('{Enter}');
+		await settled();
+	};
+	const focused = () => document.activeElement?.getAttribute('aria-label');
+
+	it('leaves the focus on the button that turned the page, to turn on', async () => {
+		navigating({ page: 1, total: 200 });
+		await press(m.pagination_next());
+		expect(focused()).toBe(m.pagination_next());
+		await userEvent.keyboard('{Enter}');
+		await settled();
+		expect(screen.getByText(range(101, 150, 200))).toBeTruthy();
+		await press(m.pagination_page({ page: '2' }));
+		expect(focused()).toBe(m.pagination_page({ page: '2' }));
+	});
+
+	it('gives it to the number of the page at the end, where there is nothing more to turn', async () => {
+		navigating({ page: 1, total: 100 });
+		await press(m.pagination_next());
+		expect(focused()).toBe(m.pagination_page({ page: '2' }));
+		await press(m.pagination_previous());
+		expect(focused()).toBe(m.pagination_page({ page: '1' }));
+	});
+
+	it('leaves it on the number pressed, whose place among the numbers changes', async () => {
+		const shown = render(Pagination, {
+			page: 10,
+			total: 1284,
+			size: 50,
+			onchange: async (page: number) => void (await shown.rerender({ page }))
+		});
+		await press(m.pagination_page({ page: '11' }));
+		expect(screen.getByText(range(501, 550, 1284))).toBeTruthy();
+		expect(focused()).toBe(m.pagination_page({ page: '11' }));
+	});
+
+	it('takes it from nothing that has it by then', async () => {
+		const field = document.createElement('input');
+		document.body.append(field);
+		onTestFinished(() => field.remove());
+		render(Pagination, { page: 1, total: 200, size: 50, onchange: () => field.focus() });
+		await press(m.pagination_next());
+		expect(document.activeElement).toBe(field);
 	});
 
 	it('shows only the count on a single page', () => {
