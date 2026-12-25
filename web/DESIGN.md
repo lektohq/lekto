@@ -2385,9 +2385,10 @@ worker, and Lekto works as a website.
 
 ## Touch targets
 
-- **Phone (below `sm`):** every control is at least 44 × 44 px. A smaller visual element (the ✕ of
-  a chip) gets an invisible larger hit area (`after:absolute after:-inset-*`). Neighbouring targets
-  do not overlap.
+- **Phone (below `sm`):** every control is at least 44 × 44 px. A smaller visual element gets an
+  invisible larger hit area: `max-sm:hit-area` (`app.css`), 44 px around its middle. No inset is
+  counted by hand there (`max-sm:after:-inset-*`; `design-system.test.ts`): it forgets the border.
+  The ✕ of a chip reaches to its free sides (`ChipRemove`). Neighbouring targets do not overlap.
 - **Desktop:** at least 32 px for controls in rows and cards, 40 px elsewhere. No target is smaller
   than 24 × 24 px.
 - The components implement this (`Button`, `IconButton`, `Chip`, `Segmented`, `TabBar`, `Select`,

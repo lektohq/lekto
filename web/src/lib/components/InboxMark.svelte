@@ -9,7 +9,7 @@
 	// as opened from the inbox (to the document, not to the inbox), with its
 	// neighbours there and the next one to decide. On a phone only its icon shows. As a `badge`
 	// (in a card's head) only its icon, in the accent's tone, the words as tooltip. Its area
-	// reaches about 44 pixels for a finger.
+	// reaches 44 pixels for a finger.
 	let {
 		id,
 		badge = false,
@@ -22,7 +22,7 @@
 		{...props}
 		href={documentHref(id, 'inbox')}
 		class={cn(
-			'relative inline-flex shrink-0 items-center gap-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors after:absolute after:-inset-2.5',
+			'relative inline-flex shrink-0 items-center gap-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors after:absolute after:-inset-2.5 max-sm:hit-area',
 			badge
 				? 'size-6 justify-center border border-primary/30 bg-primary/10 text-brand hover:bg-primary/20'
 				: 'h-7 border bg-card px-2 text-brand hover:border-primary sm:px-2.5',

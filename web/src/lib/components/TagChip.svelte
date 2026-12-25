@@ -147,7 +147,7 @@
 						// The chosen chip's ring takes the place of the faint one.
 						chipLook(look, tag.color, !pressed),
 						size === 'sm' ? 'h-6 px-2 text-xs' : 'h-8 px-3 text-sm',
-						'relative transition-shadow max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-inset-y-1.5',
+						'relative transition-shadow max-sm:hit-area',
 						// Chosen: 2 px of `primary` at the pill's edge and 2 px of the card inside it,
 						// all within the pill (web/DESIGN.md, "Chips"); an edged chip's own edge is one
 						// of the 2 px.

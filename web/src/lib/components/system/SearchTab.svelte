@@ -209,7 +209,7 @@
 				</span>
 				<a
 					href={systemHref('jobs')}
-					class="relative inline-flex items-center gap-1.5 text-meta text-brand after:absolute after:inset-x-0 after:-inset-y-0.5 hover:underline max-sm:after:-inset-y-3"
+					class="relative inline-flex items-center gap-1.5 text-meta text-brand after:absolute after:inset-x-0 after:-inset-y-0.5 hover:underline max-sm:hit-area"
 				>
 					{m.search_open_link()}<ArrowRight class="size-3.5" aria-hidden="true" />
 				</a>

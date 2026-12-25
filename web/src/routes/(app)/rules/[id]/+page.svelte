@@ -167,7 +167,7 @@
 					<li class="flex flex-wrap items-center gap-2 text-sm">
 						<a
 							href={ruleVersionHref(rule.id, version.version)}
-							class="relative font-medium after:absolute after:inset-x-0 after:-inset-y-0.5 hover:underline max-sm:after:-inset-y-3"
+							class="relative font-medium after:absolute after:inset-x-0 after:-inset-y-0.5 hover:underline max-sm:hit-area"
 						>
 							{m.rule_version_n({ number: version.version })}
 						</a>

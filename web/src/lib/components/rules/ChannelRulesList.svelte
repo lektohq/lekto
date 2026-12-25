@@ -74,7 +74,7 @@
 	// 24 px with a mouse and a finger's 44 px on a phone (web/DESIGN.md, "Touch targets").
 	const ownLink = cn(
 		textLink,
-		'relative after:absolute after:inset-x-0 after:-inset-y-0.5 max-sm:after:-inset-y-3'
+		'relative after:absolute after:inset-x-0 after:-inset-y-0.5 max-sm:hit-area'
 	);
 
 	const fallback = (channel: C) =>

@@ -1470,6 +1470,14 @@ describe('the design system (web/DESIGN.md)', () => {
 				{ except: EXCEPTIONS.inlineStyle }
 			)
 		).toEqual([]);
+	it('reckons the hit area of a small control on a phone, never counts it by hand', () => {
+		// `max-sm:hit-area` ("Touch targets"): an inset counted from the size drawn forgets the
+		// border, inside which it starts. The layout spec measures what comes of it.
+		const counted = /max-sm:after:-inset-/;
+		expect(offenders((source) => line(source, counted))).toEqual([]);
+		expect(counted.test('relative h-8 max-sm:after:-inset-y-1.5')).toBe(true);
+	});
+
 	});
 
 	it('writes a colour as a value only where DESIGN.md names the file', () => {

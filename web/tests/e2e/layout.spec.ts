@@ -190,13 +190,17 @@ async function measure(root: Locator, target: number) {
 			}
 			// A larger invisible hit area (`after:absolute after:-inset-*`) counts: around the
 			// element when it is positioned, else around the box it is placed in; not where it is
-			// not drawn (`display: none`).
+			// not drawn (`display: none`). Its insets start inside the border of what it is placed in.
 			const after = getComputedStyle(element, '::after');
 			if (after.position === 'absolute' && after.content !== 'none' && after.display !== 'none') {
 				const placed = getComputedStyle(element).position !== 'static';
-				const base = placed ? box : (element.offsetParent?.getBoundingClientRect() ?? box);
-				w = Math.max(w, base.width - px(after.left) - px(after.right));
-				h = Math.max(h, base.height - px(after.top) - px(after.bottom));
+				const base = placed ? element : (element.offsetParent ?? element);
+				const outer = base.getBoundingClientRect();
+				const edge = getComputedStyle(base);
+				const wide = outer.width - px(edge.borderLeftWidth) - px(edge.borderRightWidth);
+				const high = outer.height - px(edge.borderTopWidth) - px(edge.borderBottomWidth);
+				w = Math.max(w, wide - px(after.left) - px(after.right));
+				h = Math.max(h, high - px(after.top) - px(after.bottom));
 			}
 			if (w + 0.5 < target || h + 0.5 < target) {
 				const name = (element.getAttribute('aria-label') ?? element.textContent ?? '').trim();

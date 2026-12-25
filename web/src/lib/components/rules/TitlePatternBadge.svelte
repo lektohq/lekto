@@ -18,7 +18,7 @@
 	{#if session.may('manage:document_types')}
 		<button
 			type="button"
-			class="relative z-10 min-w-0 cursor-pointer after:absolute after:-inset-x-2 after:-inset-y-3 hover:underline max-sm:after:-inset-y-3.5"
+			class="relative z-10 min-w-0 cursor-pointer after:absolute after:-inset-x-2 after:-inset-y-3 hover:underline max-sm:hit-area"
 			onclick={() => masterDataDialogs.open('document-types', documentTypeId, { fromRule: ruleId })}
 		>
 			<span class="block truncate">{m.rule_title_pattern_of({ type: name })}</span>

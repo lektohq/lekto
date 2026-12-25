@@ -14,9 +14,9 @@ describe('the badge of a title pattern', () => {
 	it('opens the type for an admin, with a hit area a finger tall on a phone', () => {
 		signIn('admin');
 		render(TitlePatternBadge, props);
-		// 16 px of text: 12 px above and below with a mouse, 14 px on a phone.
+		// 16 px of text: 12 px above and below with a mouse, a finger's 44 px on a phone.
 		expect(screen.getByRole('button', { name: words }).className.split(' ')).toEqual(
-			expect.arrayContaining(['after:absolute', 'after:-inset-y-3', 'max-sm:after:-inset-y-3.5'])
+			expect.arrayContaining(['after:absolute', 'after:-inset-y-3', 'max-sm:hit-area'])
 		);
 	});
 

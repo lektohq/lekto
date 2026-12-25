@@ -19,9 +19,9 @@ describe('toasts above a layer', () => {
 	});
 
 	it('gives the ✕ of a toast a hit area, a finger wide on a phone', () => {
-		// 20 px as drawn: 2 px around it make 24, 12 px make 44.
+		// 20 px as drawn: 2 px around it make 24.
 		expect(TOAST_CLOSE_CLASS.split(' ')).toEqual(
-			expect.arrayContaining(['after:absolute', 'after:-inset-0.5', 'max-sm:after:-inset-3'])
+			expect.arrayContaining(['after:absolute', 'after:-inset-0.5', 'max-sm:hit-area'])
 		);
 	});
 });

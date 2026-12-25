@@ -126,6 +126,19 @@
 }
 
 /*
+ * The hit area of a control smaller than a finger, on a phone (`max-sm:hit-area`; web/DESIGN.md,
+ * "Touch targets"): 44 px around its middle, each way it is smaller. Reckoned from the control,
+ * which is positioned itself: an inset counted by hand forgets its border, inside which it starts.
+ */
+@utility hit-area {
+	&::after {
+		content: '';
+		position: absolute;
+		inset: min(0px, (100% - 2.75rem) / 2);
+	}
+}
+
+/*
  * The type scale (web/DESIGN.md, "Typography"): Tailwind's steps plus the in-between ones the UI
  * uses. No other font size is allowed; `tests/design-system.test.ts` checks it.
  */

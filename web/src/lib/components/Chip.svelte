@@ -79,8 +79,7 @@
 						}[variant],
 			'disabled:cursor-default disabled:opacity-50 aria-disabled:cursor-default aria-disabled:opacity-50',
 			// A finger's tap on a phone: 44 pixels high around the pill.
-			(toggle || variant === 'add' || onclick) &&
-				'relative max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-inset-y-1.5',
+			(toggle || variant === 'add' || onclick) && 'relative max-sm:hit-area',
 			className
 		)
 	);

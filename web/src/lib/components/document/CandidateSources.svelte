@@ -38,7 +38,7 @@
 								type="button"
 								aria-label={m.candidate_document({ number: number + 1 })}
 								class={cn(
-									'relative font-mono after:absolute after:-inset-1.5 hover:underline max-sm:after:-inset-3',
+									'relative font-mono after:absolute after:-inset-1.5 hover:underline max-sm:hit-area',
 									inverted ? 'underline' : 'text-brand'
 								)}
 								onclick={() => openBeam(chip.documents, id, m.signal_neighbours())}

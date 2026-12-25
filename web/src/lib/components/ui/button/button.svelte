@@ -7,7 +7,7 @@
 	import type { HTMLAnchorAttributes, HTMLButtonAttributes } from 'svelte/elements';
 
 	const SM =
-		"relative h-8 gap-1 rounded-lg px-2.5 text-meta max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-inset-y-1.5 in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3.5";
+		"relative h-8 gap-1 rounded-lg px-2.5 text-meta max-sm:hit-area in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3.5";
 
 	export const buttonVariants = tv({
 		base: "focus-visible:border-ring aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 rounded-xl border border-transparent bg-clip-padding text-sm font-medium aria-invalid:ring-3 active:not-aria-[haspopup]:translate-y-px [&_svg:not([class*='size-'])]:size-4 group/button inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-all select-none disabled:pointer-events-none disabled:opacity-50 aria-disabled:cursor-default aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
@@ -36,7 +36,7 @@
 				lg: 'h-12 gap-2 px-5 text-md font-semibold',
 				icon: 'size-10 max-sm:size-11',
 				'icon-sm':
-					'relative size-8 rounded-lg max-sm:after:absolute max-sm:after:-inset-1.5 in-data-[slot=button-group]:rounded-lg',
+					'relative size-8 rounded-lg max-sm:hit-area in-data-[slot=button-group]:rounded-lg',
 				/** An action of a phone's selection bar of four or more: its icon over its word. */
 				stack: "h-14 flex-col gap-1 px-1 text-xs [&_svg:not([class*='size-'])]:size-4.5",
 				/** A text action beside a value, outside running text (`link`): no padding, 24 px high and

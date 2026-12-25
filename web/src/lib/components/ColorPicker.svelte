@@ -100,7 +100,7 @@
 						aria-checked={value === null}
 						tabindex={focused === null ? 0 : -1}
 						aria-label={m.color_none()}
-						class="relative grid size-8 place-items-center rounded-full border border-dashed bg-background aria-checked:ring-2 aria-checked:ring-ring aria-checked:ring-offset-2 aria-checked:ring-offset-background max-sm:size-9 max-sm:after:absolute max-sm:after:-inset-[5px]"
+						class="relative grid size-8 place-items-center rounded-full border border-dashed bg-background aria-checked:ring-2 aria-checked:ring-ring aria-checked:ring-offset-2 aria-checked:ring-offset-background max-sm:hit-area max-sm:size-9"
 					>
 						{#if value === null}<Check
 								class="size-4 text-muted-foreground"
@@ -119,7 +119,7 @@
 							aria-checked={value === color}
 							tabindex={focused === color ? 0 : -1}
 							aria-label={COLOR_LABELS[color]()}
-							class="relative grid size-8 place-items-center rounded-full border border-(--chip-fg)/30 bg-(--chip-bg) text-(--chip-fg) aria-checked:ring-2 aria-checked:ring-ring aria-checked:ring-offset-2 aria-checked:ring-offset-background max-sm:size-9 max-sm:after:absolute max-sm:after:-inset-[5px]"
+							class="relative grid size-8 place-items-center rounded-full border border-(--chip-fg)/30 bg-(--chip-bg) text-(--chip-fg) aria-checked:ring-2 aria-checked:ring-ring aria-checked:ring-offset-2 aria-checked:ring-offset-background max-sm:hit-area max-sm:size-9"
 							style="--chip-bg: var(--tag-{color}); --chip-fg: var(--tag-{color}-foreground)"
 						>
 							{#if value === color}<Check class="size-4" aria-hidden="true" />{/if}

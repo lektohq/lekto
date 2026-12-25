@@ -152,7 +152,7 @@ describe('TemplateInput', () => {
 		expect(row.className).not.toContain('outline-none');
 		expect(row.className.split(' ')).toContain('max-sm:min-h-11');
 		expect(within(sheet).getByRole('button', { name: 'upcase' }).className).toContain(
-			'max-sm:after:-inset-y-1.5'
+			'max-sm:hit-area'
 		);
 		// Its footer is a dialog's: "Abbrechen" as a ghost before the action.
 		const cancel = within(sheet).getByRole('button', { name: m.cancel() });

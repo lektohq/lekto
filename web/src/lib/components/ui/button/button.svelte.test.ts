@@ -58,22 +58,10 @@ describe('the sizes of a button on a phone', () => {
 	// web/DESIGN.md, "Touch targets": 44 px for a finger, drawn or as an invisible hit area.
 	const SIZES: ButtonSize[] = ['default', 'sm', 'sm-phone-icon', 'lg', 'icon', 'icon-sm', 'stack'];
 	const TALL = /(?:^|\s)(?:max-sm:)?(?:h|size)-(?:11|12|14)(?:\s|$)/;
-	const AREA = /max-sm:after:absolute.*max-sm:after:-inset-(?:y-)?[\d.]+/;
 
 	it.each(SIZES)('%s is a finger tall, or has a hit area that is', (size) => {
 		const classes = buttonVariants({ size });
-		expect(TALL.test(classes) || AREA.test(classes)).toBe(true);
-	});
-
-	it('reaches 44 px with the hit area of each small size', () => {
-		// The size drawn plus twice the inset, in quarters of a rem.
-		const reach = (size: ButtonSize) => {
-			const classes = buttonVariants({ size });
-			const drawn = Number(/(?:^|\s)(?:h|size)-(\d+)/.exec(classes)?.[1]);
-			const inset = Number(/max-sm:after:-inset-(?:y-)?([\d.]+)/.exec(classes)?.[1]);
-			return (drawn + 2 * inset) * 4;
-		};
-		expect((['sm', 'sm-phone-icon', 'icon-sm'] as ButtonSize[]).map(reach)).toEqual([44, 44, 44]);
+		expect(TALL.test(classes) || classes.split(' ').includes('max-sm:hit-area')).toBe(true);
 	});
 
 	it('is a finger wide as `sm-phone-icon`, whose word is for a screen reader there', () => {

@@ -96,9 +96,7 @@
 			size === 'sm' ? 'h-7 gap-1.5 px-2.5 text-xs' : 'h-8 gap-2 px-3 text-sm',
 			names === 'hidden' && (size === 'sm' ? 'w-7 px-0 max-sm:w-11' : 'w-8 px-0 max-sm:w-11'),
 			// A finger's tap on a phone: 44 pixels high, the bar keeps its look.
-			size === 'sm'
-				? 'max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-inset-y-2'
-				: 'max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-inset-y-1.5',
+			'max-sm:hit-area',
 			chosen ? 'font-medium text-foreground' : 'text-muted-foreground enabled:hover:text-foreground'
 		)}
 	>
