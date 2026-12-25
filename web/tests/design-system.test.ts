@@ -2560,6 +2560,18 @@ describe('the design system (web/DESIGN.md)', () => {
 		expect(offenders(bare, { files: components })).toEqual([]);
 	});
 
+	it('says in a dialog itself that its text could not be copied', () => {
+		// "Saving and leaving": `copyText` says so in a toast, over the dialog.
+		const over = (source: string) =>
+			/\bcopyText\b/.test(source) && elementsOf(source, 'Dialog.Content').length > 0
+				? 'copyText'
+				: null;
+		expect(offenders(over, { files: components })).toEqual([]);
+		const dialog = (call: string) => `<script>${call}</script><Dialog.Content>x</Dialog.Content>`;
+		expect(over(dialog('copyText(body);'))).toBe('copyText');
+		expect(over(dialog('writeClipboard(body);'))).toBeNull();
+	});
+
 	it('holds what a row runs by its own id, not one for all rows', () => {
 		// "Lists": with one `busy` the answer to one row lets go of another that still waits.
 		const shared = /\{busy === [\w.]+\.id\}/;

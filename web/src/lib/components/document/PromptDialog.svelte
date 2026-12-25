@@ -7,9 +7,11 @@
 	import MessageSquareReply from '@lucide/svelte/icons/message-square-reply';
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 	import Settings2 from '@lucide/svelte/icons/settings-2';
+	import { toast } from 'svelte-sonner';
 	import type { components } from '#lib/api/schema.ts';
-	import { copyText } from '#lib/clipboard.ts';
+	import { writeClipboard } from '#lib/clipboard.ts';
 	import CodeBlock from '#lib/components/CodeBlock.svelte';
+	import DialogError from '#lib/components/DialogError.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import Segmented from '#lib/components/Segmented.svelte';
 	import Select from '#lib/components/Select.svelte';
@@ -18,6 +20,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { phone } from '#lib/phone.svelte.ts';
 	import { splitInput } from '#lib/usage.ts';
+	import { onChange } from '#lib/watch.svelte.ts';
 
 	type Part = 'system' | 'document' | 'task' | 'retry' | 'user' | 'answer';
 	// In the order they were sent; the answer last. On a phone the icons only (up to five parts).
@@ -122,7 +125,16 @@
 		return m.prompt_input({ characters, tokens: formatNumber(shares[sent.indexOf(part)] ?? 0) });
 	});
 
-	const copy = () => copyText(body);
+	let failed = $state(false);
+	onChange(
+		() => body,
+		() => (failed = false)
+	);
+
+	async function copy() {
+		failed = !(await writeClipboard(body));
+		if (!failed) toast.success(m.content_copied());
+	}
 </script>
 
 {#snippet discarded(part: string)}{#if part}<del class="text-muted-foreground line-through">
@@ -181,6 +193,7 @@
 					pieces.after
 				)}{:else}{body}{/if}
 		</CodeBlock>
+		<DialogError error={failed ? m.copy_failed() : null} />
 		<Dialog.Footer class="items-center sm:justify-between">
 			<p class="text-sm text-muted-foreground">
 				{call?.document ? m.prompt_parts_note() : m.prompt_document_note()}
