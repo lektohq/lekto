@@ -684,6 +684,7 @@
 	"field_document_type": "Document type",
 	"field_tags": "Tags",
 	"field_space": "Space",
+	"field_review": "Review",
 	"filter_field": "Field with a value",
 	"filter_fact_any_kind": "Any kind",
 	"filter_fact": "Fact",

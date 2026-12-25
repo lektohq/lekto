@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CHECK_FIELDS } from '#lib/check-fields.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { describeValue, fieldLabel } from './describe.ts';
 import { lookupOf } from '#lib/testing/master-data.ts';
@@ -35,5 +36,9 @@ describe('describing changes', () => {
 	it('names fields', () => {
 		expect(fieldLabel('field:a1', lookup)).toBe('Due');
 		expect(fieldLabel('field:zz', lookup)).toBe('field:zz');
+	});
+
+	it.each(CHECK_FIELDS)('names %s in words, not as the API does', (field) => {
+		expect(fieldLabel(field, lookup)).not.toBe(field);
 	});
 });
