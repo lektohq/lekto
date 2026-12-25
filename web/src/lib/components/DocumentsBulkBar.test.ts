@@ -12,7 +12,10 @@ import { pipelineOf, graphOf } from '#lib/testing/pipeline.ts';
 import { reasonOf } from '#lib/testing/reasons.ts';
 import { choose } from '#lib/testing/select.ts';
 import { fakeApi, held, ruleDates } from '#lib/testing/api.ts';
-import { BulkRun } from '#lib/bulk.svelte.ts';
+import { BulkRun, type BulkAction } from '#lib/bulk.svelte.ts';
+import { HOME, JOHN, householdOf } from '#lib/testing/master-data.ts';
+import type { Lookup } from '#lib/masterdata.svelte.ts';
+import { signIn } from '#lib/testing/session.ts';
 import { MAX_CHOSEN } from '#lib/bulk.ts';
 import DocumentsBulkBar from './DocumentsBulkBar.svelte';
 import { left, takeFromMenu, openMenu } from '#lib/testing/layers.ts';
@@ -36,9 +39,12 @@ function renderBar(
 	count: number,
 	merge: { blocked: string | null; start: () => void } | null = null,
 	all = false,
-	sums: string | null = null
+	sums: string | null = null,
+	props: { capped?: number; lookup?: Lookup } = {}
 ) {
 	const ondetails = vi.fn();
+	const onclear = vi.fn();
+	const onend = vi.fn();
 	const run = new BulkRun({ onended: vi.fn(), onchanged: vi.fn(), ondetails });
 	// The page stops its run when it is left; here the test ends it.
 	onTestFinished(() => run.stop());
@@ -55,10 +61,11 @@ function renderBar(
 		lookup: lookupOf(),
 		onpage: vi.fn(),
 		onall: vi.fn(),
-		onclear: vi.fn(),
-		onend: vi.fn()
+		onclear,
+		onend,
+		...props
 	});
-	return { ...rendered, run, ondetails };
+	return { ...rendered, run, ondetails, onclear, onend };
 }
 
 /** What opens the menu of further actions. */
@@ -184,7 +191,7 @@ describe('the selection bar of the documents', () => {
 	});
 
 	/** The bar with `count` chosen documents, the actions it starts in `sent`. */
-	function serveBulk(count: number, all = false): unknown[] {
+	function serveBulk(count: number, all = false, lookup?: Lookup): unknown[] {
 		const sent: unknown[] = [];
 		const op = { id: 'op', total: count };
 		vi.stubGlobal(
@@ -198,7 +205,7 @@ describe('the selection bar of the documents', () => {
 				'GET /api/v1/documents/bulk/op': () => operationOf({ ...op, status: 'done', done: count })
 			})
 		);
-		renderBar(count, null, all);
+		renderBar(count, null, all, null, lookup ? { lookup } : {});
 		return sent;
 	}
 
@@ -299,6 +306,164 @@ describe('the selection bar of the documents', () => {
 		expect(within(dialog).getByRole('button', { name: m.bulk_set() })).toBeTruthy();
 		started.answer(taken);
 		await left(dialog);
+	});
+
+	const LOOKUP = householdOf({
+		tags: [
+			{ id: 'paid', name: 'Paid' },
+			{ id: 'open', name: 'Open' },
+			{ id: 'work', name: 'Work', scope: 'topic' },
+			{ id: 'house', name: 'House', scope: 'topic' }
+		],
+		contacts: [
+			{ id: 'c1', name: 'Muster Bank' },
+			{ id: 'c2', name: 'Muster Energie' }
+		],
+		documentTypes: [
+			{ id: 'invoice', name: 'Invoice' },
+			{ id: 'letter', name: 'Letter' }
+		]
+	});
+
+	// The popovers of the pickers count as hidden here.
+	const hidden = { hidden: true };
+
+	/** The popover of the tag picker in the group `label` of the dialog, opened. */
+	async function picker(dialog: HTMLElement, label: string, add: string) {
+		const group = within(dialog).getByRole('group', { name: label });
+		await userEvent.click(within(group).getByRole('button', { name: add }));
+		return waitFor(() => {
+			const [popover] = screen
+				.getAllByRole('dialog', hidden)
+				.filter((each) => each !== dialog && each.isConnected);
+			expect(popover).toBeTruthy();
+			return popover;
+		});
+	}
+
+	async function chooseIn(dialog: HTMLElement, label: string, wanted: string) {
+		await choose(userEvent.setup(), within(dialog).getByLabelText(label), wanted);
+	}
+
+	type Kind = Exclude<
+		BulkAction['kind'],
+		// Each has a case of its own, here, with the page of the documents or on the trash page.
+		| 'confirm'
+		| 'delete'
+		| 'hide'
+		| 'unhide'
+		| 'resubmit'
+		| 'reprocess'
+		| 'set_field'
+		| 'restore'
+		| 'purge'
+	>;
+
+	/** For each action with a dialog of one choice or more: how it is opened and filled, what
+	 * sends it, and the action asked for. */
+	const DIALOGS: Record<
+		Kind,
+		{
+			open: () => Promise<unknown>;
+			title: () => string;
+			fill: (dialog: HTMLElement) => Promise<void>;
+			submit: () => string;
+			action: BulkAction;
+		}
+	> = {
+		change_tags: {
+			open: () => userEvent.click(screen.getByRole('button', { name: m.field_tags() })),
+			title: () => m.bulk_tags_title(),
+			fill: async (dialog) => {
+				const adding = await picker(dialog, m.bulk_add(), m.field_tag_add());
+				await userEvent.click(within(adding).getByLabelText('Paid'));
+				await userEvent.click(within(adding).getByText(m.picker_done()));
+				await left(adding);
+				const removing = await picker(dialog, m.bulk_remove(), m.field_tag_add());
+				// What is to be added is not offered to be taken away.
+				expect(within(removing).queryByLabelText('Paid')).toBeNull();
+				await userEvent.click(within(removing).getByLabelText('Open'));
+				await userEvent.click(within(removing).getByText(m.picker_done()));
+				await left(removing);
+			},
+			submit: () => m.bulk_change(),
+			action: { kind: 'change_tags', add_tag_ids: ['paid'], remove_tag_ids: ['open'] }
+		},
+		set_contact: {
+			open: () => userEvent.click(screen.getByRole('button', { name: m.field_contact() })),
+			title: () => m.bulk_contact_title(),
+			fill: (dialog) => chooseIn(dialog, m.field_contact(), 'c2'),
+			submit: () => m.bulk_set(),
+			action: { kind: 'set_contact', contact_id: 'c2' }
+		},
+		set_document_type: {
+			open: () => userEvent.click(screen.getByRole('button', { name: m.bulk_type() })),
+			title: () => m.bulk_type_title(),
+			fill: (dialog) => chooseIn(dialog, m.field_document_type(), 'letter'),
+			submit: () => m.bulk_set(),
+			action: { kind: 'set_document_type', document_type_id: 'letter' }
+		},
+		set_topic: {
+			open: () => takeFromMenu(more(), m.bulk_set_topic()),
+			title: () => m.bulk_topic_title(),
+			fill: async (dialog) => {
+				const topics = await picker(dialog, m.field_topic(), m.picker_add_topic_label());
+				await userEvent.click(within(topics).getByLabelText('House'));
+				await left(topics);
+			},
+			submit: () => m.bulk_set(),
+			action: { kind: 'set_topic', topic_id: 'house' }
+		},
+		move: {
+			open: () => takeFromMenu(more(), m.bulk_move()),
+			title: () => m.bulk_move_title(),
+			fill: (dialog) => chooseIn(dialog, m.field_space(), HOME),
+			submit: () => m.move_title(),
+			action: { kind: 'move', space_id: HOME }
+		}
+	};
+
+	it.each(Object.entries(DIALOGS))(
+		'sends what was chosen for every chosen document: %s',
+		async (_, { open, title, fill, submit, action }) => {
+			signIn('user', { id: JOHN });
+			const sent = serveBulk(2, false, LOOKUP);
+			await open();
+			const dialog = await screen.findByRole('dialog', { name: title() });
+			await fill(dialog);
+			await userEvent.click(within(dialog).getByRole('button', { name: submit() }));
+			await vi.waitFor(() => expect(sent).toEqual([{ document_ids: ['d1'], action }]));
+		}
+	);
+
+	it('takes the contact away where none is chosen', async () => {
+		const sent = serveBulk(2, false, LOOKUP);
+		await userEvent.click(screen.getByRole('button', { name: m.field_contact() }));
+		const dialog = await screen.findByRole('dialog', { name: m.bulk_contact_title() });
+		await userEvent.click(within(dialog).getByRole('button', { name: m.bulk_set() }));
+		await vi.waitFor(() =>
+			expect(sent).toEqual([
+				{ document_ids: ['d1'], action: { kind: 'set_contact', contact_id: null } }
+			])
+		);
+	});
+
+	it('chooses none and stays in the selection mode, which has its own way out', async () => {
+		vi.stubGlobal('fetch', fakeApi());
+		const { onclear, onend } = renderBar(2);
+		const mode = () => screen.getByRole('button', { name: m.bulk_mode() });
+		await takeFromMenu(mode(), m.bulk_select_none());
+		expect(onclear).toHaveBeenCalledOnce();
+		expect(onend).not.toHaveBeenCalled();
+		await takeFromMenu(mode(), m.bulk_mode_end());
+		expect(onend).toHaveBeenCalledOnce();
+		expect(onclear).toHaveBeenCalledOnce();
+	});
+
+	it('says how many hits the search reaches where "all hits" are more', () => {
+		renderBar(1000, null, true, null, { capped: 1000 });
+		expect(screen.getByText(m.bulk_all_hits_capped({ count: formatNumber(1000) }))).toBeTruthy();
+		expect(screen.queryByText(m.bulk_all_hits())).toBeNull();
 	});
 
 	it('says what the chosen documents of a lens add up to', () => {

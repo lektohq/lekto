@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { createRawSnippet } from 'svelte';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
 import { formatDate } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -177,6 +177,28 @@ describe('the archive', () => {
 			expect(shown.container.querySelector('.opacity-60')).toBeNull();
 			shown.unmount();
 		}
+	});
+
+	it.each([
+		['a card', DocumentCard],
+		['a row', DocumentRow]
+	])('chooses a document in the selection mode and takes it out again: %s', async (_, Shown) => {
+		const onchoose = vi.fn();
+		const { rerender } = render(Shown, {
+			document: listed(),
+			lookup: null,
+			chosen: false,
+			onchoose
+		});
+		const box = () =>
+			screen.getByRole('checkbox', {
+				name: m.bulk_select_document({ title: listed().title })
+			}) as HTMLInputElement;
+		await userEvent.click(box());
+		expect(onchoose).toHaveBeenLastCalledWith(true);
+		await rerender({ chosen: true });
+		await userEvent.click(box());
+		expect(onchoose).toHaveBeenLastCalledWith(false);
 	});
 
 	it('leads to the document as opened from the inbox', () => {

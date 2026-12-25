@@ -1,12 +1,13 @@
 import { render, screen, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { toast } from 'svelte-sonner';
 import { m } from '#lib/paraglide/messages.js';
 import { fakeApi, noContent, recording, type Sent, ruleDates } from '#lib/testing/api.ts';
 import { presetDay } from '#lib/resubmission.ts';
 import { serverDay } from '#lib/server-day.svelte.ts';
 import DocumentRowMenu from './DocumentRowMenu.svelte';
-import { resubmissionOf } from '#lib/testing/documents.ts';
+import { documentOf, resubmissionOf } from '#lib/testing/documents.ts';
 import { openMenu, takeFromMenu } from '#lib/testing/layers.ts';
 
 let sent: Sent[] = [];
@@ -25,7 +26,9 @@ beforeEach(() => {
 						rules: []
 					}),
 					'PUT /api/v1/documents/doc-1/hidden': () => noContent(),
-					'DELETE /api/v1/documents/doc-1/hidden': () => noContent()
+					'DELETE /api/v1/documents/doc-1/hidden': () => noContent(),
+					'DELETE /api/v1/documents/doc-1': () => noContent(),
+					'POST /api/v1/documents/doc-1/restore': () => documentOf({ id: 'doc-1' })
 				},
 				sent
 			)
@@ -66,6 +69,22 @@ describe('DocumentRowMenu', () => {
 		expect(sent.map((call) => `${call.method} ${call.path}`)).toContain(
 			'DELETE /api/v1/documents/doc-1/hidden'
 		);
+	});
+
+	it('takes it out of the trash again with "Undo" of the toast, and reads the list anew', async () => {
+		const told = vi.spyOn(toast, 'success').mockImplementation(() => '');
+		const onchanged = vi.fn();
+		render(DocumentRowMenu, { document: document(false), href: '/ui/documents/doc-1', onchanged });
+		await takeFromMenu(trigger(), m.trash_move());
+		await vi.waitFor(() => expect(onchanged).toHaveBeenCalledOnce());
+		const action = told.mock.calls[0]?.[1]?.action as { label: string; onClick: () => void };
+		expect(action.label).toBe(m.trash_undo());
+		action.onClick();
+		await vi.waitFor(() => expect(onchanged).toHaveBeenCalledTimes(2));
+		expect(sent.map((call) => `${call.method} ${call.path}`)).toEqual([
+			'DELETE /api/v1/documents/doc-1',
+			'POST /api/v1/documents/doc-1/restore'
+		]);
 	});
 
 	it('resubmits it, saying that no rule reacts', async () => {
