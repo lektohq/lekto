@@ -8,6 +8,7 @@ import {
 	notFound,
 	offline,
 	problem,
+	sentTo,
 	type Route
 } from '#lib/testing/api.ts';
 import { operationOf } from '#lib/testing/documents.ts';
@@ -230,6 +231,40 @@ describe('an action on many documents, as the page follows it', () => {
 		await vi.advanceTimersByTimeAsync(0);
 		expect(sent.at(-1)).toEqual({ document_ids: ['d1', 'd2'], action: { kind: 'restore' } });
 		run.stop();
+	});
+
+	it.each([
+		['one document', 1, () => m.trash_purged_count_one()],
+		['two documents', 2, () => m.trash_purged_count({ count: '2' })]
+	])('says that %s was deleted for good', async (_what, changed, words) => {
+		vi.useFakeTimers();
+		const success = vi.spyOn(toast, 'success').mockImplementation(() => '');
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'POST /api/v1/documents/bulk': () => operation('queued'),
+				'GET /api/v1/documents/bulk/op-1': () =>
+					operation('done', changed, { kind: 'purge', changed, total: changed })
+			})
+		);
+		const run = new BulkRun(pageOf());
+		await run.start({ ids: ['d1', 'd2'].slice(0, changed), query: {} }, { kind: 'purge' });
+		await vi.advanceTimersByTimeAsync(POLL);
+		expect(success).toHaveBeenCalledExactlyOnceWith(words());
+	});
+
+	it('takes the words of a search along only where the action is for every hit', async () => {
+		const api = fakeApi({ 'POST /api/v1/documents/bulk': () => operation('queued') });
+		vi.stubGlobal('fetch', api);
+		const sent = () => sentTo(api, 'POST /api/v1/documents/bulk');
+		const every = new BulkRun(pageOf());
+		await every.start({ ids: null, query: {}, words: 'Muster' }, { kind: 'delete' });
+		expect(await sent()).toEqual({ document_ids: null, q: 'Muster', action: { kind: 'delete' } });
+		every.stop();
+		const chosen = new BulkRun(pageOf());
+		await chosen.start({ ids: ['d1'], query: {}, words: 'Muster' }, { kind: 'delete' });
+		expect(await sent()).toEqual({ document_ids: ['d1'], action: { kind: 'delete' } });
+		chosen.stop();
 	});
 
 	it('offers no way back for every hit of a search', async () => {
