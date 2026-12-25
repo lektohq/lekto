@@ -1103,11 +1103,13 @@ and a `caution` are `role="alert"`, the others `role="note"`; one that changes a
 passes `role="status"`. Not a hint and so no `Alert`: the figures of the search check,
 `StatTile`s in the tones of the lanes ("Cards").
 
-Toasts (`svelte-sonner`) confirm an action that has finished ("Gespeichert", "3 Dokumente
-eingereiht") or report an error of an action. One toast waits for the person instead: a new
-version of the app ([App](#app)). **A toast never replaces a load error on the page.** A toast
-stays within reach above a dialog or a sheet: it takes the tap (to answer it, to close it), and
-a tap on it is none on the page behind, so the layer stays open (`lib/toasts.ts`).
+Toasts (`svelte-sonner`) confirm an action that has finished ("Gespeichert.", "3 Dokumente
+eingereiht.") or report an error of an action. Each ends with a full stop, also a short one
+(`messages.test.ts`); a state over a second line ("Fertig", below it what a rule changed) and the
+words on its buttons have none. One toast waits for the person instead: a new version of the app
+([App](#app)). **A toast never replaces a load error on the page.** A toast stays within reach above
+a dialog or a sheet: it takes the tap (to answer it, to close it), and a tap on it is none on the
+page behind, so the layer stays open (`lib/toasts.ts`).
 Toasts stand at the top in the middle, just below the header (`position="top-center"`, 12 px
 under its 64 px and its line, 8 px on a phone, where they take the whole width). Above an open
 dialog one toast fits into the gap over its top ([Dialogs, sheets, editors](#dialogs-sheets-editors)). No toast
@@ -1629,14 +1631,14 @@ each document once.
 
 ### Computed fields
 
-A field Lekto computes from a template is marked "berechnet" wherever it is named beside fields
-that are set (`ComputedBadge`: `Badge` `note` with `Braces`): its label in the document's form, its
-row in the template editor. In the form its value stands locked (`ComputedField`: the look of a
-disabled input with `Lock` at its end, no description); a click opens a popover (on a phone a
-`PhoneSheet`, both `PickerShell`) with its template, the values it read, when and why Lekto last
-computed it (from the document's log, for those who may read it) and, for who maintains the
-fields (`manage:fields`), "Feld ändern". A choice of fields to set (a rule's "Feld setzen", "Feld setzen" for many) leaves them
-out and names them in one line ("Ohne „Netto“: Lekto rechnet sie aus ihrem Template.").
+A field Lekto computes from a template is marked "berechnet" wherever it is named beside fields that
+are set (`ComputedBadge`: `Badge` `note` with `Braces`): its label in the document's form, its row
+in the template editor. In the form its value stands locked (`ComputedField`: the look of a disabled
+input with `Lock` at its end, no description); a click opens a popover (on a phone a `PhoneSheet`,
+both `PickerShell`) with its template, the values it read, when and why Lekto last computed it (from
+the document's log, for those who may read it) and, for who maintains the fields (`manage:fields`),
+"Feld bearbeiten". A choice of fields to set (a rule's "Feld setzen", "Feld setzen" for many) leaves
+them out and names them in one line ("Ohne „Netto“: Lekto rechnet sie aus ihrem Template.").
 
 ### What the signals propose
 
@@ -2541,14 +2543,28 @@ variable (`LEKTO_…`): that is for those who run Lekto, in `docs/`.
 
 One thing has one name (`messages-tone.test.ts` keeps the other words out):
 
-| Thing                                | German                      | Not                         |
-| ------------------------------------ | --------------------------- | --------------------------- |
-| A webhook that does not deliver      | pausiert                    | ausgeschaltet, abgeschaltet |
-| The model that reads the page images | VLM                         | Bildmodell                  |
-| What a rule or a webhook fills in    | Template                    | Vorlage                     |
-| An API token                         | das Token                   | der Token                   |
-| The second step of a sign-in         | zweiter Faktor              | Zwei-Faktor-Anmeldung       |
-| The channels a document comes in by  | Web, API, Migration, E-Mail | Web-Oberfläche, Mail        |
+| Thing                                      | German                      | English                     | Not                                                    |
+| ------------------------------------------ | --------------------------- | --------------------------- | ------------------------------------------------------ |
+| A rule, webhook, mailbox or folder at work | aktiv, aktivieren           | active, activate            | eingeschaltet, switched on                             |
+| One of them at rest                        | pausiert, pausieren         | paused, pause               | ausgeschaltet, abgeschaltet, switched off              |
+| A rule for mails or for files              | Mail-Regel, Ordner-Regel    | mail rule, folder rule      | Mailregel, Ordnerregel                                 |
+| What a rule would change                   | Probelauf                   | dry run                     | Vorschau, preview                                      |
+| Who a webhook belongs to                   | Inhaber                     | owner                       | Besitzer                                               |
+| The model that reads the page images       | VLM                         | VLM                         | Bildmodell, Vision-Sprachmodell, vision language model |
+| What a rule or a webhook fills in          | Template                    | template                    | Vorlage                                                |
+| An API token                               | das Token                   | token                       | der Token                                              |
+| The second step of a sign-in               | zweiter Faktor              | second factor               | Zwei-Faktor-Anmeldung, two-factor                      |
+| The name one signs in with                 | Benutzername                | username                    | Benutzer, user name                                    |
+| Several persons                            | Personen                    | people                      | persons                                                |
+| The channels a document comes in by        | Web, API, Migration, E-Mail | Web, API, migration, e-mail | Web-Oberfläche, Mail                                   |
+| What Lekto does with a document            | Verarbeitung                | processing                  | Pipeline                                               |
+| What a person decides                      | Entscheidung                | decision                    | Entscheid                                              |
+| How documents belong together              | Bezug                       | relation                    | Beziehung                                              |
+| To give a contact a value as identifier    | anheften                    | attach                      | pin                                                    |
+
+A text that names a label of the UI in quotes („Genau prüfen“) writes it as the label reads, in its
+language; the same guard looks each one up. Quotes that are none, an example or what a phone's
+settings say, stand in its list.
 
 ### Glossary
 
@@ -2606,16 +2622,16 @@ document says where from before how it came: "Aus „…“ (dort Fassung 1) · 
 
 ### Formats
 
-Dates and numbers follow the UI language (`Intl`): day, month and year with dots, `123,45 €`
-in German. Durations
-are short and do not wrap ("4,2s", "1m 3s"). Every format comes from `lib/i18n.ts`, one way each:
-`formatMoment` (medium in lines, `short` in table rows; with seconds only in a log whose entries
-lie seconds apart: the start of a run, the attempts of a delivery), `formatTime` for a time alone
-(with seconds in such a log), `formatPercent`, `formatList` for lists ("A, B und C"; never `join(', ')` or an `Intl.ListFormat` of one's own),
-`browserZone`, `quoted` for a quoted name („…“, “…”). A number a message counts with (`count`,
-`total`, `done`, `pages`, …) is written `formatNumber(…)` where the message is called ("12.345
-Mails"), never raw or as `String(…)`; no component reads a locale or a time zone of its own, and no
-quotation mark stands in code.
+Dates and numbers follow the UI language (`Intl`): day, month and year with dots, `123,45 €` in
+German. Durations are short and do not wrap ("4,2s", "1m 3s"). Every format comes from
+`lib/i18n.ts`, one way each: `formatMoment` (medium in lines, `short` in table rows; with seconds
+only in a log whose entries lie seconds apart: the start of a run, the attempts of a delivery),
+`formatTime` for a time alone (with seconds in such a log), `formatPercent`, `formatList` for a list
+within a sentence ("A, B und C"; never an `Intl.ListFormat` of one's own; a short list that stands
+on its own, a cell, a line of values, a tooltip, takes `join(', ')`), `browserZone`, `quoted` for a
+quoted name („…“, “…”). A number a message counts with (`count`, `total`, `done`, `pages`, …) is
+written `formatNumber(…)` where the message is called ("12.345 Mails"), never raw or as `String(…)`;
+no component reads a locale or a time zone of its own, and no quotation mark stands in code.
 
 A text with a number right before what it counts has its singular beside it, `<key>_one` ("1
 Dokument", never "1 Dokumente"); a text counts one thing, two of them are two texts. A reason of the

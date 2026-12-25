@@ -1,5 +1,6 @@
 """What the texts of the web UI repeat from the core: its languages, and the types some reasons
-name, the names of what a notification says, and the colours of its palette."""
+name, the names of what a notification says, the colours of its palette, and the dates a rule
+counts from."""
 
 import json
 import re
@@ -9,6 +10,7 @@ import pytest
 
 from lekto.core.domain import media_types
 from lekto.core.domain.appearance import PaletteColor
+from lekto.core.domain.date_trigger import DOCUMENT_BASES, DateBase, DateTrigger
 from lekto.core.domain.fields import DATED_TYPES, SORTABLE_TYPES, SUMMED_TYPES, FieldType
 from lekto.core.domain.proposals import PROPOSAL_KIND, PROPOSED_BY, PROPOSED_NAME
 from lekto.core.domain.push import DEFAULT_LOCALE, LOCALES, WAITING_TAG, PushParam
@@ -58,6 +60,14 @@ def test_the_web_ui_draws_every_colour_of_the_palette() -> None:
     source = (WEB / "src/lib/colors.ts").read_text("utf-8")
     palette = source.partition("export const PALETTE = [")[2].partition("]")[0]
     assert re.findall(r"'(\w+)'", palette) == list(PaletteColor)
+
+
+@pytest.mark.parametrize("language", ["de", "en"])
+def test_a_template_names_a_date_as_the_rule_editor_does(language: str) -> None:
+    named = DOCUMENT_BASES - {DateBase.FIELD}  # a field goes by its own name
+    labels = {base: DateTrigger(base=base).label(None, language) for base in named}
+    messages = _messages(language)
+    assert labels == {base: messages[f"rule_date_base_{base.value}"] for base in named}
 
 
 @pytest.mark.parametrize(

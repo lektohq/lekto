@@ -631,9 +631,7 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.SPACE_OTHER: "suggests another space",
     ReasonCode.SPACES_DISAGREE: "the signals name different spaces",
     ReasonCode.DATE_NONE: "no date recognised",
-    ReasonCode.DATE_NONE_FROM_MODEL: (
-        "no date recognised: the language model gave none ({why:reason})"
-    ),
+    ReasonCode.DATE_NONE_FROM_MODEL: "no date recognised: {why:reason}",
     ReasonCode.NOT_A_DATE: "'{value}' is not a date",
     ReasonCode.DATE_IMPLAUSIBLE: "{date:date} is not plausible",
     ReasonCode.SAME_AS_DOCUMENT_DATE: "the same date as the document date",
@@ -1120,7 +1118,7 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ),
     ReasonCode.RULE_CONDITIONS_DROPPED: (
         "an update dropped every condition of this version of rule '{rule}' or of one of its "
-        "condition steps: it matches no document and is neither saved, applied nor switched on"
+        "condition steps: it matches no document and is neither saved, applied nor activated"
     ),
     ReasonCode.RULE_WEBHOOK_GONE: (
         "rule '{rule}': its webhook is gone or no longer belongs to whoever saved the rule; "
@@ -1336,7 +1334,7 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.URL_INVALID: "the URL is not valid",
     ReasonCode.URL_SCHEME: "the URL must start with http:// or https://",
     ReasonCode.URL_NO_HOST: "the URL needs a host",
-    ReasonCode.URL_CREDENTIALS: "the URL must not contain a user name or password",
+    ReasonCode.URL_CREDENTIALS: "the URL must not contain a username or password",
     ReasonCode.URL_FRAGMENT: "the URL must not have a fragment",
     ReasonCode.WEBHOOK_PRIVATE_ADMINS: (
         "only the webhook of an admin or a role with manage:private_webhooks may reach an "
@@ -1390,7 +1388,7 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.CLASSIFIER_NOT_CONFIGURED: "no classifier is configured",
     ReasonCode.MAIL_UNREACHABLE: "the mail server {host} cannot be reached",
     ReasonCode.MAIL_TLS_FAILED: "no secure connection to the mail server {host}",
-    ReasonCode.MAIL_LOGIN_FAILED: "the mail server refused the user name or the password",
+    ReasonCode.MAIL_LOGIN_FAILED: "the mail server refused the username or the password",
     ReasonCode.MAIL_FOLDER_MISSING: "the mailbox has no folder '{folder}'",
     ReasonCode.MAIL_SERVER_ERROR: "the mail server answered with an error: {detail}",
     ReasonCode.MAIL_PASSWORD_UNREADABLE: (
@@ -1423,11 +1421,11 @@ TEMPLATES: Mapping[ReasonCode, str] = {
         "'{user}', for whom it took every mail without a rule, is deleted or deactivated: "
         "such mails are not taken now"
     ),
-    ReasonCode.WEBHOOK_FAILING: "Lekto switched it off after repeated failed deliveries",
+    ReasonCode.WEBHOOK_FAILING: "Lekto paused it after repeated failed deliveries",
     ReasonCode.WEBHOOK_TEMPLATE_FACT_KIND_GONE: (
-        "Lekto switched it off: its body writes '{kind}', a kind of number Lekto no longer knows"
+        "Lekto paused it: its body writes '{kind}', a kind of number Lekto no longer knows"
     ),
-    ReasonCode.DELIVERY_WEBHOOK_OFF: "the webhook is switched off",
+    ReasonCode.DELIVERY_WEBHOOK_OFF: "the webhook is paused",
     ReasonCode.DELIVERY_OWNER_INACTIVE: "the owner's account is not active",
     ReasonCode.DELIVERY_DOCUMENT_UNAVAILABLE: "the document is not available to the owner",
     ReasonCode.DELIVERY_OWNER_NO_ADMIN: "the owner is no admin any more",

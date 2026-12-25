@@ -371,7 +371,7 @@
 							<Field.Description>{m.password_rules()}</Field.Description>
 						{/if}
 					</Field.Field>
-					<Choice bind:checked={revoke}>{m.user_revoke_tokens()}</Choice>
+					<Choice bind:checked={revoke}>{m.password_revoke_tokens()}</Choice>
 					<div>
 						<Button type="submit" {busy} disabled={password === ''}>
 							{m.user_password_reset()}

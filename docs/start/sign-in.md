@@ -23,9 +23,9 @@ Admins manage the accounts under **Users**:
   For your own account Lekto asks first, as when you give up your role **Admin**: only another
   admin can undo either.
 - **Reset password** sets a new one and ends the user's sessions; with
-  **Also revoke API tokens** their tokens end too.
-- **Remove two-factor** and **Remove link** (to the identity provider) help someone who lost their
-  authenticator or their provider account. For your own account both are under
+  **Also revoke all API tokens** their tokens end too.
+- **Remove second factor** and **Remove link** (to the identity provider) help someone who lost
+  their authenticator or their provider account. For your own account both are under
   **Settings › Sign-in**.
 - **Delete user** asks what becomes of the spaces they leave behind: the documents of their
   personal space move into another space; a shared space they alone edit goes with them
@@ -68,7 +68,7 @@ but not that browser.
 **Set up**, scan the QR code, **Confirm with a code**. Lekto then shows ten recovery codes,
 once; each signs in one time in place of a code. **Generate new codes** replaces them. Turning
 the second factor off needs a current code or a recovery code, or an admin
-(**Remove two-factor**). After a change of `LEKTO_SECRET_KEY` Lekto can check no code any more and
+(**Remove second factor**). After a change of `LEKTO_SECRET_KEY` Lekto can check no code any more and
 says so: sign in with a recovery code, turn the second factor off with another one, and set it up
 again.
 

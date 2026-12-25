@@ -62,7 +62,7 @@ document names each reason with its rule and since when. Seeing it does not end 
 
 While the resubmission is due (from its day in the server's time zone, `TZ`), a review a rule on
 the **Resubmission** asked shows the clock and the day the resubmission was set, also when that rule
-has been switched off since or no longer reaches the document's space. **Confirm** ends the
+has been paused since or no longer reaches the document's space. **Confirm** ends the
 resubmission with the review, and **Later** puts it off instead: a new day, the note kept and
 changeable; it ends only the reviews of the rules on the resubmission and confirms nothing
 ([Resubmission and retention](documents.md#resubmission-and-retention)). **Later** stands only

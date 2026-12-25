@@ -4,8 +4,10 @@ import { toast } from 'svelte-sonner';
 import { fakeApi, held, notFound, offline, problem } from '#lib/testing/api.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { getLocale, setLocale } from '#lib/paraglide/runtime.js';
 import { session } from '#lib/session.svelte.ts';
 import { BulkRun, POLL, type BulkOperation } from './bulk.svelte.ts';
+import { bulkResult } from './bulk.ts';
 
 const operation = (status: string, done = 0, changes: Partial<BulkOperation> = {}) => ({
 	id: 'op-1',
@@ -31,9 +33,30 @@ type Buttons = {
 	action?: { label: string; onClick: () => void };
 };
 
+const locale = getLocale();
+
 afterEach(() => {
+	setLocale(locale, { reload: false });
 	vi.useRealTimers();
 	vi.restoreAllMocks();
+});
+
+describe('what an action on many documents did, in a line', () => {
+	const said = (changes: Partial<BulkOperation>) =>
+		bulkResult({ ...operation('done', 2), ...changes } as BulkOperation);
+
+	it('names the documents that were so already, one of them in the singular', () => {
+		setLocale('de', { reload: false });
+		expect(said({})).toBe('2 geändert.');
+		expect(said({ unchanged: 1 })).toBe('2 geändert. 1 war schon so.');
+		expect(said({ unchanged: 1_200 })).toBe('2 geändert. 1.200 waren schon so.');
+	});
+
+	it('names only what came back, or went for good', () => {
+		setLocale('de', { reload: false });
+		expect(said({ kind: 'restore', unchanged: 1 })).toBe('2 wiederhergestellt.');
+		expect(said({ kind: 'purge', unchanged: 1 })).toBe('2 endgültig gelöscht.');
+	});
 });
 
 describe('an action on many documents, as the page follows it', () => {

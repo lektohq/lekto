@@ -14,7 +14,8 @@
 {#if run.last}
 	<span class="flex min-w-0 flex-wrap items-baseline gap-x-2">
 		<span>
-			{bulkResult(run.last)} · {m.bulk_skipped({ count: formatNumber(run.last.skipped.length) })}
+			{bulkResult(run.last)}
+			{m.bulk_skipped({ count: formatNumber(run.last.skipped.length) })}
 		</span>
 		<Button variant="link" size="inline" onclick={() => run.details()}>
 			{m.bulk_details()}

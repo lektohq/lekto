@@ -73,9 +73,7 @@
 	];
 
 	const creating = $derived(mailbox === null);
-	const title = $derived(
-		mailbox ? m.mailbox_edit_title({ name: mailbox.name }) : m.mailbox_new_title()
-	);
+	const title = $derived(mailbox ? m.mailbox_edit_title({ name: mailbox.name }) : m.mailbox_new());
 
 	// The form, the test of the connection, "Jetzt abrufen", saving and deleting. What a test
 	// found says nothing of another connection: a change of one of the fields it asks with

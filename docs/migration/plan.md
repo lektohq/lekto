@@ -116,7 +116,7 @@ that is none) is a problem of the plan, as is a bound of a custom field that doe
 
 | Paperless-ngx | Lekto |
 | --- | --- |
-| users | users by user name (below) |
+| users | users by username (below) |
 | correspondents, document types, tags | contacts, document types and tags by name; tags below the tag above them |
 | custom fields | global fields: string and longtext become text, url a link, date a date, boolean yes/no, integer and float a number, monetary an amount, select a choice; `documentlink` is dropped |
 | ASN | the field `ASN` (a number) |

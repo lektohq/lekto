@@ -139,37 +139,35 @@ describe('a reason in the user language', () => {
 		const read = (code: string, params: Record<string, unknown>) =>
 			reasonText({ code, params: { ...model, ...params } } as unknown as Reason);
 		expect(read('vision_read_primary', { pages: '1' })).toBe(
-			"the vision language model vlm (chat.example) read in Tesseract's place, as set for every scan (page 1)"
+			"the VLM vlm (chat.example) read in Tesseract's place, as set for every scan (page 1)"
 		);
 		expect(read('vision_read_poor', { pages: '1, 2', poor: '2' })).toBe(
-			'Tesseract read poorly (page 2): the vision language model vlm (chat.example) read again (page 1, 2)'
+			'Tesseract read poorly (page 2): the VLM vlm (chat.example) read again (page 1, 2)'
 		);
 		setLocale('de', { reload: false });
 		expect(read('vision_read_primary', { pages: '1' })).toBe(
-			'das Vision-Sprachmodell vlm (chat.example) hat an Tesseracts Stelle gelesen, wie für jeden Scan eingestellt (Seite 1)'
+			'das VLM vlm (chat.example) hat an Tesseracts Stelle gelesen, wie für jeden Scan eingestellt (Seite 1)'
 		);
 		expect(read('vision_read_no_text', { pages: '1, 2' })).toBe(
-			'Tesseract hat keinen Text erkannt: das Vision-Sprachmodell vlm (chat.example) hat neu gelesen (Seite 1, 2)'
+			'Tesseract hat keinen Text erkannt: das VLM vlm (chat.example) hat neu gelesen (Seite 1, 2)'
 		);
 		expect(read('vision_read_poor', { pages: '1, 2', poor: '2' })).toBe(
-			'Tesseract hat schlecht gelesen (Seite 2): das Vision-Sprachmodell vlm (chat.example) hat neu gelesen (Seite 1, 2)'
+			'Tesseract hat schlecht gelesen (Seite 2): das VLM vlm (chat.example) hat neu gelesen (Seite 1, 2)'
 		);
 		// Words, of an IBAN whose check sum fails too: not only numbers.
 		expect(reasonText({ code: 'vision_disputed', params: { numbers: 6 } } as Reason)).toBe(
-			'Wörter des Vision-Sprachmodells gelten als unsicher, wo Tesseract eine Zahl anders gelesen hat oder die Prüfsumme einer IBAN nicht stimmt: 6'
+			'Wörter des VLM gelten als unsicher, wo Tesseract eine Zahl anders gelesen hat oder die Prüfsumme einer IBAN nicht stimmt: 6'
 		);
 		expect(
 			reasonText({ code: 'vision_omitted', params: { numbers: 2, pages: '1, 3' } } as Reason)
-		).toBe(
-			'im Text des Vision-Sprachmodells fehlen Zahlen, die Tesseract gelesen hat (Seite 1, 3): 2'
-		);
+		).toBe('im Text des VLM fehlen Zahlen, die Tesseract gelesen hat (Seite 1, 3): 2');
 	});
 
 	it('writes a reason within a reason, the field a node names and a log output', () => {
 		setLocale('de', { reload: false });
 		const why = { code: 'no_language_model', params: {} };
 		expect(reasonText({ code: 'date_none_from_model', params: { why } } as unknown as Reason)).toBe(
-			'kein Datum erkannt: das Sprachmodell hat keins genannt (kein Sprachmodell eingerichtet)'
+			'kein Datum erkannt: kein Sprachmodell eingerichtet'
 		);
 		const field = { code: 'contact_none', params: {}, field: 'contact' } as Reason;
 		expect(reasonText(field, { field: () => 'Kontakt' })).toBe('Kontakt: kein Kontakt erkannt');
@@ -277,8 +275,8 @@ describe('a reason in the user language', () => {
 			'Regel „Prüfen“: Grund „from_the_future“ (im Klartext nach dem Neuladen)'
 		);
 		expect(reasonsText([unknown], null)).toBe(reasonText(unknown));
-		expect(
-			reasonText({ code: 'date_none_from_model', params: { why } } as unknown as Reason)
-		).toContain('(Grund „from_the_future“ (im Klartext nach dem Neuladen))');
+		expect(reasonText({ code: 'date_none_from_model', params: { why } } as unknown as Reason)).toBe(
+			'kein Datum erkannt: Grund „from_the_future“ (im Klartext nach dem Neuladen)'
+		);
 	});
 });

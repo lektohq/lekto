@@ -969,7 +969,7 @@ async def test_a_switched_off_webhook_or_deactivated_owner_or_vanished_document_
     assert world.sender.requests == []
     rows = [(await log(world, h))[0] for h in hooks]
     assert [row.error for row in rows] == [
-        "the webhook is switched off",
+        "the webhook is paused",
         "the owner's account is not active",
         "the document is not available to the owner",
     ]

@@ -18,9 +18,8 @@ Muster Energie, **File into space** Household and **Add tags** utilities.
   **When a date is reached**, or on more than one of them;
 - its **Conditions** and its **Actions**.
 
-**Save and see what it does** saves a new rule paused and shows what it would change on the
-documents already there ([Dry run](#dry-run)). A rule is **Active** or **Paused**; a paused one
-never runs.
+**Save and dry run** saves a new rule paused and shows what it would change on the documents
+already there ([Dry run](#dry-run)). A rule is **Active** or **Paused**; a paused one never runs.
 
 ## From a preset
 
@@ -63,7 +62,7 @@ rules. Deleting a space deletes its rules.
   or the start or end of a period field; the day is that date, or a number of days, weeks, months or
   years before or after it, and if wanted the end of that day's month, quarter or year: "14 days
   before *Cancellable by*". A rule acts once per document and day; a date changed to another day
-  sets it off again. It counts from the day it was saved with its date or switched on: dates that
+  sets it off again. It counts from the day it was saved with its date or activated: dates that
   passed before are not reached by the daily run, only by **Dry run**, which leaves out a document
   the rule already ran on for its day. A document still in processing or waiting in the inbox gets
   its turn once it is done; one in the trash never. As after a change, values a person set stay
@@ -119,7 +118,7 @@ Rules read the first `LEKTO_RULE_MAX_TEXT` characters of the text.
 | **Set field** | `set_field` | sets a field to a fixed **Value** or a **Template** |
 | **Ask for a review** | `force_review` | puts the document up for review in the inbox with a **Reason** |
 | **Send webhook** | `send_webhook` | tells a webhook about the document ([Webhooks](../connect/webhooks.md#rules-that-send)) |
-| **Notify** | `notify` | notifies the editors of the document's space, or chosen persons, on their devices with a **Title** and a **Text** ([Notifications](#notifications)) |
+| **Notify** | `notify` | notifies the editors of the document's space, or chosen people, on their devices with a **Title** and a **Text** ([Notifications](#notifications)) |
 | **Ask a webhook** | `ask_webhook` | gives a webhook a task and waits for its answer ([Tasks](../connect/tasks.md#rules-that-ask)) |
 | **Set resubmission** | `set_resubmission` | sets the day the document's editors look at it again, counted from a date of the document or from the day the rule runs, with a note from a template; a day before today (in the server's time zone (`TZ`)) becomes today, and a resubmission a person set stays |
 | **Hide** | `hide` | hides the document; on arrival once it is filed: a green one at once, a yellow one after it was confirmed, a red one never |
@@ -190,13 +189,13 @@ reported, and **Ask for a review** puts the document up for review while it stay
 ## Notifications
 
 **Notify** notifies the **Editors of the space** the document lies in, or up to 20 chosen
-**Persons**, on their devices ([Notifications](notifications.md)); a space's rule chooses among
+**People**, on their devices ([Notifications](notifications.md)); a space's rule chooses among
 its members only. **Title** and **Text** are templates as a title is; a notification shows at
 most 100 characters of the title and 300 of the text.
 
-Only active persons can be chosen. A person who is deactivated or deleted later stays in the list
+Only active people can be chosen. A person who is deactivated or deleted later stays in the list
 by name until you take them off. A rule that still names one keeps running and skips them, but it
-can be saved or switched on again only once they are removed from it.
+can be saved or activated again only once they are removed from it.
 
 A notification goes when the rule acts: after a change or on a date at once, on arrival once the
 document is filed (a yellow one after it was confirmed, a red one never). Only whoever may read

@@ -70,9 +70,7 @@
 	];
 
 	const creating = $derived(folder === null);
-	const title = $derived(
-		folder ? m.folder_edit_title({ name: folder.name }) : m.folder_new_title()
-	);
+	const title = $derived(folder ? m.folder_edit_title({ name: folder.name }) : m.folder_new());
 
 	// The form, the check of its paths, "Jetzt einlesen", saving and deleting. What the check
 	// found says nothing of other paths: a change of one of them forgets it.

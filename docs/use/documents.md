@@ -158,10 +158,10 @@ sees it, who uploaded it, and whether a person decided the space; it is yellow a
 Lekto asks where the document belongs ([Spaces and rights](spaces.md#moving-and-handing-over)).
 
 The tab **Facts** shows the document's facts in one card, each saying what it belongs to: it backs
-the contact, belongs to another contact, or to no contact yet (who maintains the contacts pins it to
-one). The document's own numbers and those a person added follow, the IBANs of third parties (in the
-bookings of a statement) folded away at the end. Below stand the persons the document names and the
-codes on the pages ([How Lekto decides](deciding.md#facts-and-persons)).
+the contact, belongs to another contact, or to no contact yet (who maintains the contacts attaches
+it to one). The document's own numbers and those a person added follow, the IBANs of third parties
+(in the bookings of a statement) folded away at the end. Below stand the persons the document names
+and the codes on the pages ([How Lekto decides](deciding.md#facts-and-persons)).
 
 ### Properties
 
@@ -195,7 +195,7 @@ from it a resubmission is due and a retention date expired, and the quick picks 
 - Under **Properties**, **Resubmission** shows the day, **due** from that day on, the note and who
   set it, with **Change** and **Remove**.
 - In the inbox, while the resubmission is due, the review such a rule asked shows the clock and
-  the day the resubmission was set, also once the rule is switched off. **Confirm** ends it and
+  the day the resubmission was set, also once the rule is paused. **Confirm** ends it and
   the resubmission that is due; a later one stays. **Later**, only beside such a review, asks the
   day anew, with the note kept and changeable, ends only the reviews of the rules on the
   resubmission, and confirms nothing ([Inbox](inbox.md#a-review-by-a-rule)).

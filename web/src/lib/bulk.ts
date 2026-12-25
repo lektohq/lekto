@@ -30,11 +30,13 @@ export function bulkDocuments(count: number): string {
 }
 
 /** What an action did: restored, deleted for good, or changed and those that were so already. */
-export function bulkResult(operation: Operation): string {
-	const changed = formatNumber(operation.changed);
-	if (operation.kind === 'restore') return m.bulk_restored({ changed });
-	if (operation.kind === 'purge') return m.bulk_purged({ changed });
-	return operation.unchanged > 0
-		? m.bulk_done_unchanged({ changed, unchanged: formatNumber(operation.unchanged) })
-		: m.bulk_done({ changed });
+export function bulkResult({ kind, changed: count, unchanged }: Operation): string {
+	const changed = formatNumber(count);
+	if (kind === 'restore') return m.bulk_restored({ changed });
+	if (kind === 'purge') return m.bulk_purged({ changed });
+	const done = m.bulk_done({ changed });
+	if (unchanged === 0) return done;
+	return `${done} ${
+		unchanged === 1 ? m.bulk_unchanged_one() : m.bulk_unchanged({ count: formatNumber(unchanged) })
+	}`;
 }

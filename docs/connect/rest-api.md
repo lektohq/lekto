@@ -19,8 +19,8 @@ page describes what holds for every operation.
 
 A client sends a personal API token as `Authorization: Bearer lekto_…`
 ([API tokens](api-tokens.md)). Its rights decide what it may do, and never more than its user.
-Signing in, the own profile, passwords, two-factor, sessions and tokens need a session of the web
-UI: a leaked token cannot take an account over.
+Signing in, the own profile, passwords, the second factor, sessions and tokens need a session of the
+web UI: a leaked token cannot take an account over.
 
 A session of the web UI is a cookie from signing in. With a session, every request that changes
 something needs the header `X-CSRF-Token` (from the answer to signing in, or `GET /auth/me`). A

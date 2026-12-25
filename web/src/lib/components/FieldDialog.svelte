@@ -353,7 +353,11 @@
 
 <EditorShell
 	bind:open
-	title={initial === null ? m.master_add_field() : readonly ? initial.name : m.field_def_edit()}
+	title={initial === null
+		? m.master_add_field()
+		: readonly
+			? initial.name
+			: m.master_edit({ name: initial.name })}
 	shortTitle={initial === null ? m.master_add_field() : m.master_field()}
 	description={readonly ? readOnlyNote('fields') : draft ? m.preset_draft_hint() : undefined}
 	submitLabel={draft ? m.preset_draft_take() : initial ? m.save() : m.create()}

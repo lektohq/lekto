@@ -69,7 +69,7 @@ test('a rule is built, dry-run, applied, changed and deleted', async ({ page, ad
 	await expect(page.getByRole('heading', { name: 'New rule', level: 1 })).toBeVisible();
 
 	// Checked before saving: no name, no value, no action.
-	await page.getByRole('button', { name: 'Save and see what it does' }).click();
+	await page.getByRole('button', { name: 'Save and dry run' }).click();
 	await expect(page.getByText('Give the rule a name.')).toBeVisible();
 	await expect(page.getByText('Add at least one action.')).toBeVisible();
 
@@ -96,7 +96,7 @@ test('a rule is built, dry-run, applied, changed and deleted', async ({ page, ad
 	page.on('request', (request) => {
 		if (request.url().endsWith('/apply/preview')) previews++;
 	});
-	await page.getByRole('button', { name: 'Save and see what it does' }).click();
+	await page.getByRole('button', { name: 'Save and dry run' }).click();
 
 	// Saved switched off; the dry run shows the document, chosen.
 	await page.waitForURL(/\/ui\/rules\/[^/]+\/apply\?saved=1$/);
@@ -125,7 +125,7 @@ test('a rule is built, dry-run, applied, changed and deleted', async ({ page, ad
 	await expect(page.getByRole('link', { name: 'Dry run', exact: true })).toBeVisible();
 	await page.getByRole('link', { name: 'Edit' }).click();
 	await page.getByRole('textbox', { name: 'Name', exact: true }).fill(`${NAME} v2`);
-	await page.getByRole('button', { name: 'Save and see what it does' }).click();
+	await page.getByRole('button', { name: 'Save and dry run' }).click();
 	await page.waitForURL(/\/apply\?saved=1$/);
 	// Left paused: back to the rule without applying.
 	await page.getByRole('link', { name: `${NAME} v2`, exact: true }).click();
@@ -161,7 +161,7 @@ test('a rule is built, dry-run, applied, changed and deleted', async ({ page, ad
 
 	// The builder gives an unchanged rule back unchanged: saving makes no version.
 	await page.goto(`${ruleUrl}/edit`);
-	await page.getByRole('button', { name: 'Save and see what it does' }).click();
+	await page.getByRole('button', { name: 'Save and dry run' }).click();
 	await page.waitForURL(ruleUrl);
 	await expect(page.getByRole('link', { name: 'Version 3' })).toHaveCount(0);
 

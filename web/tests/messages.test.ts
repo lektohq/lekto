@@ -6,7 +6,7 @@ import de from '../messages/de.json';
 import en from '../messages/en.json';
 import openapi from '../openapi.json';
 import { m } from '#lib/paraglide/messages.js';
-import { product } from './sources.ts';
+import { asComponent, nodesOf, product, treeOf, type Node } from './sources.ts';
 
 const catalogues: Record<string, Record<string, string>> = { de, en };
 
@@ -385,6 +385,44 @@ describe('the words of a hand-over', () => {
 			);
 			expect(m.move_handed_over({ name: 'Erika' }, options)).not.toMatch(/^An Erika/);
 		}
+	});
+});
+
+describe('a toast', () => {
+	// A state over a second line: "Fertig", and below it what the rule changed.
+	const STATES = ['rule_apply_done', 'rule_apply_failed', 'rule_apply_running'];
+
+	/** The texts the calls of `toast` in a source say first. */
+	function said(path: string, source: string): string[] {
+		const calls = (tree: unknown, pick: (callee: Node) => boolean) =>
+			nodesOf(tree, (node) => node.type === 'CallExpression' && pick(node.callee as Node));
+		const named = (node: Node, name: string) => node.type === 'Identifier' && node.name === name;
+		const toasts = calls(
+			treeOf(path.endsWith('.svelte') ? source : asComponent(source)),
+			(callee) =>
+				named(callee, 'toast') ||
+				(callee.type === 'MemberExpression' && named(callee.object as Node, 'toast'))
+		);
+		return toasts.flatMap((toast) =>
+			calls(
+				(toast.arguments as Node[])[0],
+				(callee) => callee.type === 'MemberExpression' && named(callee.object as Node, 'm')
+			).map((call) => String(((call.callee as Node).property as Node).name))
+		);
+	}
+
+	it('ends with a full stop, also a short one', () => {
+		const keys = new Set(
+			Object.entries(product)
+				.filter(([path, source]) => !path.includes('/dev/') && /\btoast\b/.test(source))
+				.flatMap(([path, source]) => said(path, source))
+		);
+		expect(keys.size).toBeGreaterThan(80);
+		// A text that ends with a reason ends as the reason does.
+		const open = [...keys].filter((key) =>
+			Object.values(catalogues).some((texts) => !/(?:[.!?]|\{reason\})$/.test(texts[key]))
+		);
+		expect(open.sort()).toEqual(STATES);
 	});
 });
 

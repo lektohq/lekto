@@ -783,4 +783,4 @@ async def test_the_preview_names_the_date_in_the_language_and_counts_the_zone_of
         date=added,
     )
 
-    assert shown.rendered == "Hinzugefügt 2026-10-06 2026-11-30"
+    assert shown.rendered == "Eingang 2026-10-06 2026-11-30"

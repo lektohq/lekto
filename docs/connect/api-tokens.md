@@ -34,7 +34,7 @@ Each area has a right to read and one to change (`…:read`, `…:write`).
 
 Each operation of the REST API names the right it needs as `x-right` in the OpenAPI document
 (`/api/v1/openapi.json`): a right, `any` (every token, such as `GET /auth/me`) or `session`
-(signing in, the own profile, passwords, two-factor, tokens: never a token). A token without
+(signing in, the own profile, passwords, the second factor, tokens: never a token). A token without
 the right gets `403` with the reason `token_lacks_right` and the right it lacks; a token of a
 scope gets the reasons it always got (`read_only_token`, `upload_only_token`). The MCP server
 shows a token the tools its rights open.

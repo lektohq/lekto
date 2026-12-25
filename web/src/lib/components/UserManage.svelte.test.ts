@@ -609,7 +609,7 @@ describe('UserManage', () => {
 		expect(await sentTo(fetchMock, RESET)).toEqual({ password: 'short', revoke_tokens: false });
 
 		await user.type(field, ' but longer');
-		await user.click(screen.getByRole('checkbox', { name: m.user_revoke_tokens() }));
+		await user.click(screen.getByRole('checkbox', { name: m.password_revoke_tokens() }));
 		await user.click(reset);
 		await vi.waitFor(() => expect(field.value).toBe(''));
 		expect(await sentTo(fetchMock, RESET)).toEqual({
