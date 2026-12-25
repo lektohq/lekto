@@ -32,6 +32,24 @@ function pageOf(number: number): Promise<HTMLElement> {
 	});
 }
 
+/** A text of three pages, each at its top in `tops`, as one scrolls; `measured`: each look. */
+function laidOut(tops: number[]) {
+	answer = {
+		text: 'eins\n\f\nzwei\n\f\ndrei',
+		offset: 0,
+		total_length: 17,
+		next_offset: null
+	};
+	const measured = vi
+		.spyOn(Element.prototype, 'getBoundingClientRect')
+		.mockImplementation(function (this: Element) {
+			const page = Number((this as HTMLElement).dataset?.page);
+			const top = page ? tops[page - 1] : 0;
+			return { top, bottom: page ? top + 400 : 800, left: 0, right: 400 } as DOMRect;
+		});
+	return { tops, measured };
+}
+
 describe('DocumentText', () => {
 	it('reads the text again only when its node has read it again', async () => {
 		// Of a run's events only the text's node changes the text.
@@ -99,20 +117,7 @@ describe('DocumentText', () => {
 
 	it('tells the page in the upper third of what is seen', async () => {
 		// Page 1 has gone up, page 2 starts above the line a third down the window, page 3 below.
-		const tops: Record<string, number> = { '1': -500, '2': 100, '3': 900 };
-		vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
-			this: Element
-		) {
-			const page = (this as HTMLElement).dataset?.page;
-			const top = page ? tops[page] : 0;
-			return { top, bottom: page ? top + 400 : 800, left: 0, right: 400 } as DOMRect;
-		});
-		answer = {
-			text: 'eins\n\f\nzwei\n\f\ndrei',
-			offset: 0,
-			total_length: 17,
-			next_offset: null
-		};
+		laidOut([-500, 100, 900]);
 		const onpage = vi.fn();
 		render(DocumentText, { documentId: 'doc-1', onpage });
 		await pageOf(3);
@@ -121,29 +126,28 @@ describe('DocumentText', () => {
 	});
 
 	it('follows the scrolling once a frame, and not while it is hidden', async () => {
-		answer = {
-			text: 'eins\n\f\nzwei\n\f\ndrei',
-			offset: 0,
-			total_length: 17,
-			next_offset: null
-		};
+		const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+		const { tops, measured } = laidOut([0, 400, 800]);
 		const onpage = vi.fn();
 		render(DocumentText, { documentId: 'doc-1', onpage });
 		await pageOf(3);
-		await new Promise((resolve) => requestAnimationFrame(resolve));
-		const measured = vi.spyOn(Element.prototype, 'getBoundingClientRect');
+		await frame();
+		expect(onpage).toHaveBeenLastCalledWith(1, 3);
+		measured.mockClear();
+		tops.splice(0, 3, -300, 100, 500);
 		for (let step = 0; step < 5; step++) window.dispatchEvent(new Event('scroll'));
-		await new Promise((resolve) => requestAnimationFrame(resolve));
-		expect(measured.mock.calls.length).toBeLessThanOrEqual(4); // the box and its three pages
+		await frame();
+		expect(onpage).toHaveBeenLastCalledWith(2, 3);
+		expect(measured).toHaveBeenCalledTimes(4); // the box and its three pages
 		// Hidden (another tab of the page), everything measures nothing: it is no last page.
 		Element.prototype.checkVisibility = () => false;
 		onTestFinished(() => {
 			delete (Element.prototype as Partial<Element>).checkVisibility;
 		});
-		onpage.mockClear();
+		tops.fill(0);
 		window.dispatchEvent(new Event('scroll'));
-		await new Promise((resolve) => requestAnimationFrame(resolve));
-		expect(onpage).not.toHaveBeenCalledWith(3, 3);
+		await frame();
+		expect(onpage).toHaveBeenLastCalledWith(2, 3);
 	});
 
 	it('marks the quotes it is given where they stand, however their spaces fall', async () => {

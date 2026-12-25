@@ -336,8 +336,10 @@ describe('DocumentForm', () => {
 	});
 
 	it('shows no link to the facts without them', () => {
-		render(DocumentForm, props({ factCounts: { evidence: 0, unknown: 0, codes: 0 } }));
-		expect(screen.queryByRole('link', { name: /Belege|evidence/ })).toBeNull();
+		const none = { evidence: 0, unknown: 0, codes: 0 };
+		render(DocumentForm, props({ factCounts: none, factsHref: '/documents/d/content' }));
+		// Nor one that says nothing.
+		expect(document.querySelector('a[href="/documents/d/content"]')).toBeNull();
 	});
 
 	it('tells under a field what belongs in it', () => {

@@ -57,7 +57,9 @@ describe('HiddenBanner', () => {
 			await screen.findByText(m.hidden_by_rule({ rule: quoted('Alte Belege') }), { exact: false })
 		).toBeTruthy();
 		render(HiddenBanner, props({ rule_id: 'other', rule_version: 1 }));
-		expect(await screen.findByText(m.hidden_by_some_rule(), { exact: false })).toBeTruthy();
+		await vi.waitFor(() => expect(sent.at(-1)?.path).toBe('/api/v1/rules/other'));
+		await settled();
+		expect(screen.getByText(m.hidden_by_some_rule(), { exact: false })).toBeTruthy();
 	});
 
 	it('keeps the rule by its name, asked once, while the view reads the document anew', async () => {

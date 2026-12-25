@@ -21,7 +21,7 @@ import { listedOf } from '#lib/testing/documents.ts';
 import { isOff } from '#lib/testing/greyed.ts';
 import RelationsCard from './RelationsCard.svelte';
 import { streamEvents } from '#lib/testing/events.ts';
-import { settled } from '#lib/testing/time.ts';
+import { settled, turn } from '#lib/testing/time.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/app-navigation.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
@@ -386,6 +386,8 @@ describe('RelationsCard', () => {
 		await waitFor(() => expect(posted).toHaveLength(1));
 		await user.click(screen.getByRole('button', { name: m.relations_add() }));
 		await user.click(await screen.findByText('Mahnung 2'));
+		await turn();
+		expect(posted).toHaveLength(1);
 		first.answer(accepted);
 		await waitFor(() =>
 			expect(posted).toEqual([{ document_id: 'invoice' }, { document_id: 'later' }])

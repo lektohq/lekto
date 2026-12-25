@@ -3,6 +3,7 @@ import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { m } from '#lib/paraglide/messages.js';
+import { returnTo } from '#lib/return-to.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
@@ -34,11 +35,13 @@ describe('DocumentBackLink', () => {
 		expect(document.body.textContent).not.toContain('Mietvertrag');
 	});
 
-	it('leads to the inbox or the list without a jump', () => {
+	it('leads to the inbox or the list as it was left without a jump', () => {
 		goTo('/ui/documents/a');
 		render(DocumentBackLink, { inbox: true });
-		expect(screen.getByRole('link', { name: m.nav_inbox() }).getAttribute('href')).toBe(
-			'/ui/inbox'
-		);
+		const way = (name: string) => screen.getByRole('link', { name }).getAttribute('href');
+		expect(way(m.nav_inbox())).toBe('/ui/inbox');
+		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '?status=review' }, '');
+		render(DocumentBackLink, { inbox: false });
+		expect(way(m.nav_documents())).toBe('/ui/documents?status=review');
 	});
 });

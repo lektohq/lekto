@@ -5,12 +5,14 @@ import { goto } from '$app/navigation';
 import { NODE_LABELS } from '#lib/node-labels.ts';
 import type { components } from '#lib/api/schema.ts';
 import { desktop, wideDesktop } from '#lib/desktop.svelte.ts';
+import { formatDuration } from '#lib/duration.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import DocumentProcessing from './DocumentProcessing.svelte';
 import { fakeApi, problem, type Route } from '#lib/testing/api.ts';
 import { documentOf, filesOf, processingOf } from '#lib/testing/documents.ts';
 import { graphOf, logEntry, confirmedEntry } from '#lib/testing/pipeline.ts';
+import { elapse, fakeTime } from '#lib/testing/time.ts';
 
 type Document = components['schemas']['DocumentDetails'];
 
@@ -517,7 +519,17 @@ describe('DocumentProcessing', () => {
 			document: documentAt(1, 'processing', [state('receive', 'ok'), state('ocr', null, 'running')])
 		});
 		await waitFor(() => expect(clocks()).toBe(1));
-		ticking.mockRestore();
+	});
+
+	it('counts the seconds of the step at work', async () => {
+		fakeTime();
+		vi.setSystemTime('2026-10-13T09:14:42Z');
+		const { container } = show({
+			document: documentAt(1, 'processing', [state('receive', 'ok'), state('ocr', null, 'running')])
+		});
+		expect(card(container, 'ocr').textContent).toContain(formatDuration(20));
+		await elapse(1000);
+		expect(card(container, 'ocr').textContent).toContain(formatDuration(21));
 	});
 
 	it('shows only the states to someone who may not read the log', async () => {
