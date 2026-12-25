@@ -186,6 +186,32 @@ describe('the classifier tab', () => {
 		expect(model()).toBeTruthy();
 	});
 
+	it('shows the model where only the hit rates fail, and reads them again on request', async () => {
+		let down = true;
+		serve(undefined, {
+			'GET /api/v1/automation/signals': () => (down ? problem(500, { detail: 'boom' }) : signals)
+		});
+		render(Page);
+		const alert = await screen.findByRole('alert');
+		expect(alert.textContent).toContain('boom');
+		expect(
+			screen.getByRole('heading', { name: m.classifier_model_title({ number: 2 }) })
+		).toBeTruthy();
+		expect(screen.getByRole('button', { name: m.classifier_train() })).toBeTruthy();
+		// In the card of the hit rates.
+		const card = alert.closest('section') as HTMLElement;
+		expect(within(card).getByRole('heading', { name: m.classifier_signals_title() })).toBeTruthy();
+		expect(within(card).queryByText(m.classifier_signals_none())).toBeNull();
+
+		down = false;
+		fetchMock.mockClear();
+		await userEvent.click(within(alert).getByRole('button', { name: m.retry() }));
+		expect(await within(card).findByRole('table')).toBeTruthy();
+		expect(screen.queryByRole('alert')).toBeNull();
+		// The classifier is not asked again.
+		expect(calls(fetchMock)).toHaveLength(1);
+	});
+
 	it('draws the accuracy over the models', async () => {
 		render(Page);
 		expect(await screen.findByRole('img', { name: m.classifier_history_label() })).toBeTruthy();
@@ -288,6 +314,20 @@ describe('the choice of decisions', () => {
 		expect(pressed(m.decided_by_token())).toBe('true');
 		expect(screen.getByText(counted(7))).toBeTruthy();
 		expect(screen.queryByText(counted(400))).toBeNull();
+	});
+
+	it('says in their card that they could not be read, where a choice overtook the first', async () => {
+		const first = held();
+		serve(undefined, {
+			'GET /api/v1/automation/signals': (request, url) =>
+				url.searchParams.get('via') === 'token'
+					? problem(500, { detail: 'boom' })
+					: first.route(request, url)
+		});
+		render(Page);
+		await userEvent.click(await screen.findByRole('button', { name: m.decided_by_token() }));
+		expect((await screen.findByRole('alert')).textContent).toContain('boom');
+		expect(pressed(m.decided_by_all())).toBe('true');
 	});
 
 	it('goes back to the choice it shows when another could not be read', async () => {

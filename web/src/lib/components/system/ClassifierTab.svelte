@@ -63,6 +63,7 @@
 	let via = $state<DecidedVia>('all');
 	let unavailable = $state(false);
 	let problem = $state<string | null>(null);
+	let signalsProblem = $state<string | null>(null);
 	let busy = $state(false);
 
 	// Loaded again after a break of the stream and after a training: the newest answer wins.
@@ -72,8 +73,7 @@
 		try {
 			const found = await Promise.all([
 				unwrap(api.GET('/api/v1/classifier')),
-				unwrap(api.GET('/api/v1/classifier/models')),
-				readSignals(via)
+				unwrap(api.GET('/api/v1/classifier/models'))
 			]);
 			if (!current()) return;
 			[status, models] = found;
@@ -87,13 +87,15 @@
 		}
 	}
 
-	// The hit rates, read by a load and by a choice alike, under one guard: the newest asked
-	// wins, so a load asked before a choice cannot answer over it. `shown`: what they count.
+	// The hit rates on their own, read by a load and by a choice alike, under one guard: the
+	// newest asked wins, so a load asked before a choice cannot answer over it. `shown`: what
+	// they count.
 	const beginSignals = latest();
 	let shown: DecidedVia = 'all';
 	/** Reads the hit rates of `chosen` into `signals`, unless a later read overtook it. Where
-	 * the newest fails, the choice goes back to the one the rates shown count. */
-	async function readSignals(chosen: DecidedVia) {
+	 * the newest fails, the choice goes back to the one the rates shown count, and the words for
+	 * the failure come back. */
+	async function readSignals(chosen: DecidedVia): Promise<string | null> {
 		const current = beginSignals();
 		try {
 			const found = await unwrap(
@@ -101,29 +103,35 @@
 					params: { query: { via: viaQuery(chosen), tz: zone } }
 				})
 			);
-			if (!current()) return;
-			[signals, shown] = [found, chosen];
+			if (current()) [signals, shown, signalsProblem] = [found, chosen, null];
+			return null;
 		} catch (failure) {
-			if (!current()) return;
+			if (!current()) return null;
 			via = shown;
-			throw failure;
+			return describeError(failure);
 		}
+	}
+
+	async function loadSignals() {
+		signalsProblem = (await readSignals(via)) ?? signalsProblem;
 	}
 
 	// Another choice of decisions: the hit rates alone again.
 	async function choose(next: DecidedVia) {
 		via = next;
-		try {
-			await readSignals(next);
-		} catch (failure) {
-			toast.error(describeError(failure));
-		}
+		const failed = await readSignals(next);
+		if (!failed) return;
+		if (signals) toast.error(failed);
+		else signalsProblem = failed;
 	}
 
 	// Again after a break of the stream.
 	$effect(() => {
 		void events.generation;
-		untrack(() => void load());
+		untrack(() => {
+			void load();
+			void loadSignals();
+		});
 	});
 
 	// A training runs in the background: its model shows once it is stored.
@@ -131,6 +139,7 @@
 		events.on('classifier.trained', (event) => {
 			toast.success(m.classifier_trained({ number: String(event.number) }));
 			void load();
+			void loadSignals();
 		})
 	);
 
@@ -443,10 +452,15 @@
 				</SectionTitle>
 			</div>
 			<DecidedViaChoice class="mt-3" bind:value={() => via, (next) => void choose(next)} />
-			{#if !anySignal}
-				<EmptyNote size="line">{m.classifier_signals_none()}</EmptyNote>
-			{:else}
-				<div class="mt-4">
+			<div class="mt-4 flex flex-col gap-4">
+				<PanelState
+					problem={signalsProblem}
+					loading={!signals}
+					empty={anySignal ? null : m.classifier_signals_none()}
+					size="line"
+					onretry={loadSignals}
+				/>
+				{#if anySignal}
 					<Table.Root
 						label={m.classifier_signals_title()}
 						class="w-full min-w-[720px] border-collapse tabular-nums"
@@ -508,8 +522,8 @@
 							{/each}
 						</Table.Body>
 					</Table.Root>
-				</div>
-			{/if}
+				{/if}
+			</div>
 		</Card.Root>
 	{/if}
 </div>

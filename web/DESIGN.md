@@ -1689,7 +1689,8 @@ numbers beside the channels and the period and counts for all of them; in Klassi
 under the title of the hit rates per signal and counts for those alone. Each tab opens with
 "Alle"; the choice is not kept in the address. Where the numbers of a choice fail to load,
 Automatisierung says so above those it read before ("States"); Klassifikator goes back to the
-choice whose hit rates it shows, with a toast.
+choice whose hit rates it shows, with a toast. Its hit rates load on their own: where they fail,
+their card says so, and the model above stands.
 
 The tab Konfiguration only reads. At its top a `<dl>` of the configuration file (`font-mono`),
 the API and the worker (host and version, when the worker reported; "Noch nicht gemeldet"
