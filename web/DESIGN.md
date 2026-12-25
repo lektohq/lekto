@@ -2276,10 +2276,10 @@ worker, and Lekto works as a website.
   proxy's error page, and a call says "Der Server ist nicht erreichbar." The person stays
   signed in; only the API's 401 ends a session.
   What could not load then asks again by itself, with the waits of the event stream (5 s,
-  doubled up to a minute, one count for the tab): `LoadProblem` its retry, the error page of a
-  start by loading again, each with "Lekto versucht es von selbst erneut." below the problem.
-  It does not say "restarting". Any other problem
-  waits for the person.
+  doubled up to a minute; one count and one moment for the tab, so the cards of a page ask
+  together): `LoadProblem` its retry, the error page of a start by loading again, each with
+  "Lekto versucht es von selbst erneut." below the problem. It does not say "restarting". Any
+  other problem waits for the person.
 - **Parts loaded on demand** (`OnDemand`, `loadPart`: the Beam, the dialogs of the master data,
   "PDF bearbeiten", the template editor, the PDF viewer): a file that does not arrive never takes
   the page with it. Its problem stands in its place (`LoadProblem`); what opens over the page
