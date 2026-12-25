@@ -52047,6 +52047,11 @@
             ],
             "title": "Own Keywords",
             "description": "Whether the server stores keywords of Lekto's own; null before a fetch."
+          },
+          "held": {
+            "type": "boolean",
+            "title": "Held",
+            "description": "Whether it reads no further until a mail rule is switched on: 500 mails are read that no rule and no fallback takes, and a rule could not take the oldest of them any more."
           }
         },
         "type": "object",
@@ -52061,7 +52066,8 @@
           "step_failed_at",
           "step_failed",
           "keywords",
-          "own_keywords"
+          "own_keywords",
+          "held"
         ],
         "title": "MailboxStatusOut",
         "description": "What the fetches found."

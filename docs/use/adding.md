@@ -61,6 +61,10 @@ or add reaches any server Lekto's network reaches: give the role only to people 
   to the trash). A mail no rule takes goes by the mailbox's fallback: nothing, or everything for
   one person. If that person is deactivated or deleted, the fallback becomes nothing and the
   mailbox says why.
+- A mail no rule took waits for one: a rule switched on later takes it at the next fetch. This
+  holds for the latest 500 mails of a mailbox. While no rule is on and the fallback is nothing,
+  Lekto therefore stops reading at 500 mails, says so at the mailbox, and reads on once a rule
+  is on. So a new mailbox loses nothing while you write its first rule.
 - A rule's conditions look at the **Sender**, the **Recipient (To/Cc)**, the **Subject**, the
   **Folder**, the **Attachments**, the **Keywords**, the **Flag** and the **Importance**. Before
   you switch a rule on, Lekto shows what it would do with the mails it fetched last.

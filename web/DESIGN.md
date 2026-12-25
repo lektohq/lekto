@@ -1661,7 +1661,9 @@ with words of their own: the row, the head of the page (`ChannelHead`), the stat
   mail left out because it was too large (beyond `api.max_upload_size` with its Base64) as a
   line in `lane-yellow-foreground`: "Ausgelassen am …: Die Mail „…“ hat … MB …". When Lekto set
   the fallback to nothing because its person was deleted or deactivated, the reason stands
-  first in the same yellow, until the fallback is chosen anew.
+  first in the same yellow, until the fallback is chosen anew. A mailbox without an active rule
+  or a fallback that keeps as many waiting mails as it can says so in the same yellow
+  ("Angehalten: …") until a rule is active.
   Trailing: the `Switch` (Aktiv / Pausiert, no badge for it) and the `EditButton`, which opens
   the dialog. The lines under the name are `ChannelLines`, the same in the head of its page.
 - **The page of a mailbox** (`/system/mailboxes/<id>`), built as the page of a webhook: `PageHeader`

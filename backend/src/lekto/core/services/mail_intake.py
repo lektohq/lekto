@@ -7,7 +7,9 @@ every intake channel (`_channel.ChannelIntake`). A fetch signs in once, looks in
 for the mails its start allows (since setup, from a day, unread, all) that were not fetched before
 (by the folder's UIDVALIDITY and UID, by Message-ID across folders and mailboxes), reads each
 with `BODY.PEEK` (nothing marked) and records what became of it. At most `MAX_PER_RUN` mails a
-run; with more, the next run comes at once.
+run; with more, the next run comes at once. A mailbox that takes nothing, without a rule switched
+on and without a fallback, reads only as many as may wait for a rule (`room_left`), then holds
+until there is one.
 
 What a mail brings in, the first mail rule that matches decides, else the mailbox's fallback:
 nothing, or everything for one person into their personal space. Of each letter of the mail
@@ -38,7 +40,7 @@ from lekto.core.domain.errors import (
 )
 from lekto.core.domain.events import MailboxFetched
 from lekto.core.domain.ids import DocumentId, MailboxId, new_id
-from lekto.core.domain.intake import first_match, megabytes
+from lekto.core.domain.intake import Fallback, first_match, megabytes
 from lekto.core.domain.jobs import JobKind
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.mail import (
@@ -53,6 +55,7 @@ from lekto.core.domain.mail import (
     step_flags,
 )
 from lekto.core.domain.mail_intake import (
+    KEPT_RECORDS,
     Letter,
     MailDecision,
     MailOrigin,
@@ -64,6 +67,7 @@ from lekto.core.domain.mail_intake import (
     letters,
     mail_limit,
     record_id,
+    room_left,
     taken_names,
 )
 from lekto.core.domain.mail_message import MailMessage, address_line, read_mail
@@ -113,6 +117,13 @@ class _Count(RunCount):
     step_failed: Reason | None = None  # the latest step on a mail the server refused
     keywords: set[str] = field(default_factory=set)  # those the folders know
     own_keywords: bool | None = None  # whether the server stores Lekto's own (in every folder)
+    room: int | None = None  # the mails a mailbox that takes nothing may read; none: any
+    held: bool = False  # mails were left because of it
+
+    @property
+    def free(self) -> int:
+        """The mails the run may still take."""
+        return MAX_PER_RUN - self.mails - self.later
 
 
 class MailIntakeService(
@@ -173,6 +184,7 @@ class MailIntakeService(
 
     async def _read(self, channel: Mailbox, count: _Count) -> None:
         login = self._login(channel)
+        count.room = await self._room(channel)
         async with self._server.session(login) as session:
             for folder in channel.folders:
                 await self._folder(session, channel, folder, count)
@@ -203,6 +215,7 @@ class MailIntakeService(
                     status.keywords if error else tuple(sorted(count.keywords, key=str.casefold))
                 ),
                 own_keywords=status.own_keywords if error else count.own_keywords,
+                held=status.held if error else count.held,
             )
         )
 
@@ -236,14 +249,27 @@ class MailIntakeService(
             password=password,
         )
 
+    async def _room(self, mailbox: Mailbox) -> int | None:
+        """How many mails the mailbox may read while it takes nothing; None where a rule or the
+        fallback takes mails."""
+        if mailbox.fallback is Fallback.EVERYTHING:
+            return None
+        async with self._uow() as uow:
+            if any(rule.enabled for rule in await self._rules(uow, mailbox)):
+                return None
+            return room_left(await uow.mail_records.page(mailbox.id, limit=KEPT_RECORDS))
+
     async def _folder(
         self, session: MailSession, mailbox: Mailbox, folder: str, count: _Count
     ) -> None:
+        """The folder's waiting mails first, then its new ones: these would push the waiting ones
+        out of what the records keep (`KEPT_RECORDS`)."""
         search = _search(mailbox)
         found = await session.search(folder, search)
         count.keywords.update(found.keywords)
         count.own_keywords = found.own_keywords and count.own_keywords is not False
         await self._steps_due(session, mailbox, folder, found.uidvalidity, count)
+        await self._waiting(session, mailbox, folder, found.uidvalidity, count)
         async with self._uow() as uow:
             known = await uow.mail_records.known_uids(mailbox.id, folder, found.uidvalidity)
         new = [uid for uid in found.uids if uid not in known]
@@ -252,7 +278,6 @@ class MailIntakeService(
             if made is not None:
                 count.mails += 1
                 count.documents += made
-        await self._waiting(session, mailbox, folder, found.uidvalidity, count)
 
     async def _waiting(
         self,
@@ -289,7 +314,7 @@ class MailIntakeService(
             facts = replace(record_facts(record), marks=MailMarks.of_flags(info.flags))
             if first_match(rules, facts, self.matches) is None:
                 continue
-            if count.mails + count.later >= MAX_PER_RUN:
+            if count.free <= 0:
                 count.more = True
                 return
             made = await self._later(session, mailbox, record, facts, count)
@@ -351,15 +376,22 @@ class MailIntakeService(
         count: _Count,
     ) -> list[MailInfo]:
         """The mails of `new` (not fetched before) this run takes: at most the room `MAX_PER_RUN`
-        leaves; the rest waits for the next run, which comes at once. What came before the
-        mailbox starts (`_search` finds it too) gets no record and takes no room."""
+        leaves; the rest waits for the next run, which comes at once, or, in a mailbox that takes
+        nothing and has no room left for more (`_Count.room`), until a rule is switched on. What
+        came before the mailbox starts (`_search` finds it too) gets no record and takes no
+        room."""
         due: list[MailInfo] = []
+        left = None if count.room is None else count.room - count.mails
+        free = count.free if left is None else min(count.free, left)
         for uids in batched(new, MAX_PER_RUN, strict=False):
             for info in await session.info(folder, uids):
                 if self._too_early(mailbox, info):
                     continue
-                if count.mails + len(due) == MAX_PER_RUN:
-                    count.more = True
+                if len(due) == free:
+                    if free == left:
+                        count.held = True
+                    else:
+                        count.more = True
                     return due
                 due.append(info)
         return due

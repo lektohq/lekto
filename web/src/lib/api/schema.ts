@@ -11231,6 +11231,11 @@ export interface components {
 			 * @description Whether the server stores keywords of Lekto's own; null before a fetch.
 			 */
 			own_keywords: boolean | null;
+			/**
+			 * Held
+			 * @description Whether it reads no further until a mail rule is switched on: 500 mails are read that no rule and no fallback takes, and a rule could not take the oldest of them any more.
+			 */
+			held: boolean;
 		};
 		/**
 		 * Me

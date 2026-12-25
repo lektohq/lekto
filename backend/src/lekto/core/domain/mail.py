@@ -186,6 +186,7 @@ class MailboxStatus(ChannelStatus):
     step_failed: Reason | None = None  # which, on which mail, and the server's answer
     keywords: tuple[str, ...] = ()  # the keywords its folders knew at the last fetch
     own_keywords: bool | None = None  # whether the server stores Lekto's own; none: not known
+    held: bool = False  # it reads no further until a rule takes mails (`mail_intake.room_left`)
 
 
 @dataclass(frozen=True, kw_only=True)

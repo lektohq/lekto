@@ -68,6 +68,7 @@ async def test_a_mailbox_is_created_tested_changed_and_deleted(api: Api) -> None
         "step_failed": None,
         "keywords": [],
         "own_keywords": None,
+        "held": False,
     }
     url = f"{PREFIX}/mailboxes/{created['id']}"
 

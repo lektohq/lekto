@@ -6914,6 +6914,7 @@ _ADDED: dict[str, dict[str, set[str]]] = {
         },
         "tags": {"retention"},
     },
+    "0109": {"mailboxes": {"held"}},
 }
 """The columns each revision added to a table there was, or gave another type; a renamed column
 is one added and one gone (`_GONE`). A new revision that adds a column gets its row here."""

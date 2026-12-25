@@ -176,6 +176,13 @@ class MailboxStatusOut(ChannelStatusOut):
     own_keywords: bool | None = Field(
         description="Whether the server stores keywords of Lekto's own; null before a fetch."
     )
+    held: bool = Field(
+        description=(
+            f"Whether it reads no further until a mail rule is switched on: {KEPT_RECORDS} mails "
+            "are read that no rule and no fallback takes, and a rule could not take the oldest "
+            "of them any more."
+        )
+    )
 
 
 class MailboxOut(BaseModel):
@@ -229,6 +236,7 @@ class MailboxOut(BaseModel):
                 step_failed=(maybe(ReasonOut.of, status.step_failed)),
                 keywords=list(status.keywords),
                 own_keywords=status.own_keywords,
+                held=status.held,
             ),
             created_at=mailbox.created_at,
             updated_at=mailbox.updated_at,

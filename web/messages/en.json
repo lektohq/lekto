@@ -411,6 +411,7 @@
 	"mail_status_never": "Not fetched yet",
 	"mail_skipped": "Left out on {when}: {reason}",
 	"mail_step_failed": "On {when} a step failed: {reason}",
+	"mail_held": "On hold: no mail rule is switched on, and Lekto keeps no more waiting mails. It reads on with the first rule switched on.",
 	"mail_last_success": "last succeeded {when}",
 	"mail_last_attempt": "last tried {when}",
 	"mail_counts": "Mails: {mails}, documents: {documents}",

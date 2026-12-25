@@ -411,6 +411,7 @@
 	"mail_status_never": "Noch nicht abgerufen",
 	"mail_skipped": "Ausgelassen am {when}: {reason}",
 	"mail_step_failed": "Am {when} ging ein Schritt nicht: {reason}",
+	"mail_held": "Angehalten: Keine Mail-Regel ist aktiv, und mehr wartende Mails merkt sich Lekto nicht. Mit der ersten aktiven Regel liest es weiter.",
 	"mail_last_success": "zuletzt erfolgreich {when}",
 	"mail_last_attempt": "zuletzt versucht {when}",
 	"mail_counts": "Mails: {mails}, Dokumente: {documents}",
