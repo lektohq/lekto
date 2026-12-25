@@ -7,6 +7,7 @@
  */
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
+import { entryState, ownState } from '#lib/entry-state.ts';
 
 type Key = 'beam' | 'identifier' | 'holders';
 
@@ -18,7 +19,7 @@ export function pushEntry<K extends Key>(key: K, value: App.PageState[K]): void 
 	pushed[key] = true;
 	void goto(page.url.href, {
 		shallow: true,
-		state: { ...page.state, [key]: value },
+		state: ownState({ ...entryState(), [key]: value }),
 		persistState: true
 	});
 }
@@ -28,20 +29,20 @@ export function replaceEntry<K extends Key>(key: K, value: App.PageState[K]): vo
 	void goto(page.url.href, {
 		shallow: true,
 		replace: true,
-		state: { ...page.state, [key]: value },
+		state: ownState({ ...entryState(), [key]: value }),
 		persistState: true
 	});
 }
 
 /** Close `key`: back to the entry before it, or that entry's state without it. */
 export function dropEntry(key: Key): void {
-	if (page.state[key] === undefined) return;
+	if (entryState()[key] === undefined) return;
 	if (pushed[key]) {
 		pushed[key] = false;
 		history.back();
 		return;
 	}
-	const state = { ...page.state };
+	const state = ownState(entryState());
 	delete state[key];
 	void goto(page.url.href, { shallow: true, replace: true, state, persistState: true });
 }
@@ -49,7 +50,7 @@ export function dropEntry(key: Key): void {
 /** Leave the entry of `key` for good (a jump replaces it): whether this page pushed it, so that
  * the jump may take its place; a restored one is the page's own entry and stays. */
 export function leaveEntry(key: Key): boolean {
-	const own = pushed[key] === true && page.state[key] !== undefined;
+	const own = pushed[key] === true && entryState()[key] !== undefined;
 	pushed[key] = false;
 	return own;
 }
@@ -65,7 +66,7 @@ export function entryOf<K extends Key>(key: K): () => App.PageState[K] | undefin
 	let kept: App.PageState[K] | undefined;
 	let written: string | undefined;
 	return () => {
-		const value = page.state[key];
+		const value = entryState()[key];
 		// Gone from the entry: the back button left the one this page pushed.
 		if (value === undefined) pushed[key] = false;
 		const now = value === undefined ? undefined : JSON.stringify(value);

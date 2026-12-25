@@ -2028,9 +2028,9 @@ number) never stands in a URL: not in the address bar, not in a request to the A
   conditions of the filters are sealed into one reference for their user
   (`POST /documents/conditions`): `conditions=<ref>`; the chips ask the API for what it names
   (`filter-conditions.svelte.ts`), and a lens gives its conditions with their reference.
-- State that carries such data lives in the history entry: `goto(url, { state, persistState:
-true })`, read from `page.state` (`lib/words.ts` for the words of the documents). The back
-  button and F5 bring it back; a plain link opens without it.
+- State that carries such data lives in the history entry: `gotoWithState(url, state)`
+  (`lib/held-state.ts`), read with `entryState()` (`lib/entry-state.ts`), never from `page.state`
+  itself. The back button and F5 bring it back; a plain link opens without it.
 - Words go to the API in a body (`POST /documents/search`); never put them into a query.
 - Not in `localStorage` either.
 - **What the browser keeps belongs to its user.** The words of a history entry name their

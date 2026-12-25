@@ -32,6 +32,7 @@
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import * as Sheet from '#lib/components/ui/sheet/index.ts';
 	import { Switch } from '#lib/components/ui/switch/index.ts';
+	import { entryState } from '#lib/entry-state.ts';
 	import { reportError } from '#lib/errors.ts';
 	import { searchPlaces } from '#lib/header-search.ts';
 	import { showPageSearch } from '#lib/page-search.ts';
@@ -517,6 +518,6 @@
 <!-- The Beam opens over any page, loaded when first wanted (`OnDemand`). -->
 <OnDemand
 	load={() => import('#lib/components/Beam.svelte')}
-	wanted={page.state.beam !== undefined}
+	wanted={entryState().beam !== undefined}
 	onfail={closeBeam}
 />

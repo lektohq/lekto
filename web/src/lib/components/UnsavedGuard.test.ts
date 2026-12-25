@@ -82,7 +82,7 @@ describe('UnsavedGuard', () => {
 
 	it('carries on the state the held navigation had: the words of a search', async () => {
 		render(UnsavedGuard, { dirty: true });
-		const state = { words: 'Strom', by: 'u1' };
+		const state = { words: 'Strom' };
 		// The header's search starts it; the guard holds it back.
 		void gotoWithState(LIST, state);
 		goto.mockClear();
@@ -111,7 +111,7 @@ describe('UnsavedGuard', () => {
 
 	it.each<[string, URL, App.PageState]>([
 		["U's wish to upload", INBOX, { upload: true }],
-		['the words of a search', LIST, { words: 'Strom', by: 'u1' }]
+		['the words of a search', LIST, { words: 'Strom' }]
 	])('takes %s held back for no later link to the same address', async (_, to, state) => {
 		render(UnsavedGuard, { dirty: true });
 		void gotoWithState(to, state);
@@ -164,7 +164,7 @@ describe('UnsavedGuard', () => {
 			.mockImplementationOnce(() => new Promise<void>((done) => (endFirst = done)))
 			.mockImplementationOnce(() => new Promise<void>(() => {}));
 		const first = gotoWithState(INBOX, { upload: true }); // under way
-		void gotoWithState(LIST, { words: 'Strom', by: 'u1' }); // a second one starts
+		void gotoWithState(LIST, { words: 'Strom' }); // a second one starts
 		endFirst();
 		await first; // the first ends while the second is still under way
 		goto.mockClear();
@@ -173,7 +173,7 @@ describe('UnsavedGuard', () => {
 		await discard();
 		await waitFor(() =>
 			expect(goto).toHaveBeenCalledWith(LIST, {
-				state: { words: 'Strom', by: 'u1' },
+				state: { words: 'Strom' },
 				persistState: true
 			})
 		);

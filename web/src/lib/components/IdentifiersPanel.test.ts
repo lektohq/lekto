@@ -358,7 +358,8 @@ describe('IdentifiersPanel', () => {
 			'/ui/admin/master-data?tab=identifiers',
 			{},
 			{
-				identifier: { kind: 'customer_number', ref: CUSTOMER.ref }
+				identifier: { kind: 'customer_number', ref: CUSTOMER.ref },
+				by: 'admin'
 			}
 		);
 		render(IdentifiersPanel);
@@ -377,7 +378,8 @@ describe('IdentifiersPanel', () => {
 			'/ui/admin/master-data?tab=identifiers',
 			{},
 			{
-				identifier: { kind: 'customer_number', ref: 'gone' }
+				identifier: { kind: 'customer_number', ref: 'gone' },
+				by: 'admin'
 			}
 		);
 		render(IdentifiersPanel);

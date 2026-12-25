@@ -11,6 +11,9 @@ import { calls, fakeApi, notFound, pdf, pdfWorker } from '#lib/testing/api.ts';
 import { leaveBeam, openBeam, showPages } from '#lib/beam.svelte.ts';
 import { contactOf, fieldOf } from '#lib/testing/master-data.ts';
 import { goTo, testPage } from '#lib/testing/page-state.svelte.ts';
+import { signIn } from '#lib/testing/session.ts';
+import { settled } from '#lib/testing/time.ts';
+import { session } from '#lib/session.svelte.ts';
 import Beam from './Beam.svelte';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
@@ -129,6 +132,7 @@ beforeEach(() => {
 afterEach(() => {
 	vi.restoreAllMocks();
 	processing = processingOf();
+	session.clear();
 	goTo('/ui/inbox');
 });
 
@@ -219,7 +223,8 @@ describe('Beam', () => {
 		await userEvent.click(screen.getByRole('button', { name: m.beam_open_document() }));
 		expect(goto).toHaveBeenLastCalledWith('/ui/documents/a', {
 			state: { from: { label: 'Dokumente' } },
-			persistState: true
+			persistState: true,
+			replace: false
 		});
 	});
 
@@ -252,8 +257,23 @@ describe('Beam', () => {
 		await userEvent.click(screen.getByRole('button', { name: m.beam_open_document() }));
 		expect(goto).toHaveBeenLastCalledWith('/ui/documents/a?from=inbox', {
 			state: { from: { label: 'Eingang' } },
-			persistState: true
+			persistState: true,
+			replace: false
 		});
+	});
+
+	it('does not open on what someone else left in the history: neither documents nor words', async () => {
+		signIn('user', { id: 'u2' });
+		const api = vi.mocked(fetch) as ReturnType<typeof fakeApi>;
+		const source = { kind: 'search', words: 'Strom Rechnung' } as const;
+		goTo(LIST, {}, { beam: { ...beam(0), source }, by: 'u1' });
+		render(Beam);
+		await settled(api);
+		expect(screen.queryByRole('dialog')).toBeNull();
+		expect(calls(api)).toEqual([]);
+		// Their own opens.
+		goTo(LIST, {}, { beam: beam(0), by: 'u2' });
+		expect(await screen.findByRole('dialog', { name: 'Stromrechnung März' })).toBeTruthy();
 	});
 
 	it('closes when its document is gone, and says so', async () => {

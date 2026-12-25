@@ -3,7 +3,9 @@ import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { m } from '#lib/paraglide/messages.js';
+import { session } from '#lib/session.svelte.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
+import { signIn } from '#lib/testing/session.ts';
 import DocumentBackLink from './DocumentBackLink.svelte';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
@@ -11,6 +13,7 @@ vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
 afterEach(() => {
 	vi.restoreAllMocks();
+	session.clear();
 	goTo('/ui/inbox');
 });
 
@@ -22,6 +25,14 @@ describe('DocumentBackLink', () => {
 		await userEvent.click(screen.getByRole('link', { name: m.back_to({ place: 'Eingang' }) }));
 		expect(back).toHaveBeenCalledOnce();
 		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('names no place someone else jumped from', () => {
+		signIn('user', { id: 'u2' });
+		goTo('/ui/documents/a', {}, { from: { label: 'Mietvertrag' }, by: 'u1' });
+		render(DocumentBackLink, { inbox: false });
+		expect(screen.getByRole('link', { name: m.nav_documents() })).toBeTruthy();
+		expect(document.body.textContent).not.toContain('Mietvertrag');
 	});
 
 	it('leads to the inbox or the list without a jump', () => {

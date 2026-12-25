@@ -6,9 +6,9 @@
  *
  * Why it is built so: `.knowledge/ops/secure-context-on-dev.md`.
  */
-import { page } from '$app/state';
 import type { Origin } from '#lib/addresses.ts';
 import type { ShownPage } from '#lib/document-view.ts';
+import { entryState } from '#lib/entry-state.ts';
 import type { IdentifierKind } from '#lib/identifiers.ts';
 import { dropEntry, leaveEntry, pushEntry, replaceEntry } from '#lib/history-state.ts';
 
@@ -105,7 +105,7 @@ export function beamCount(beam: BeamState): number {
 
 /** Show the document (or part) at `index` of the open Beam, in the same history entry. */
 export function beamTo(index: number): void {
-	const beam = page.state.beam;
+	const beam = entryState().beam;
 	if (!beam || index < 0 || index >= beamCount(beam)) return;
 	replaceEntry('beam', { ...beam, index, page: undefined });
 }

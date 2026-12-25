@@ -4,7 +4,6 @@
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import X from '@lucide/svelte/icons/x';
 	import { toast } from 'svelte-sonner';
-	import { page } from '$app/state';
 	import { fieldId } from '#lib/check-fields.ts';
 	import { documentHref } from '#lib/addresses.ts';
 	import { TEXT_HINT, type TextHint } from '#lib/viewer/text-hint.ts';
@@ -32,6 +31,7 @@
 	import * as Sheet from '#lib/components/ui/sheet/index.ts';
 	import { fieldLabel } from '#lib/describe.ts';
 	import { marksOf, type Mark, marksAt, BEAM_REVEAL_WAIT } from '#lib/document-view.ts';
+	import { entryState } from '#lib/entry-state.ts';
 	import { describeError } from '#lib/errors.ts';
 	import { formatDate, formatNumber } from '#lib/i18n.ts';
 	import { kindLabel } from '#lib/identifiers.ts';
@@ -61,7 +61,7 @@
 	type TextHit = components['schemas']['TextHitOut'];
 	type SearchPlaces = components['schemas']['SearchPlacesOut'];
 
-	const beam = $derived(page.state.beam ?? null);
+	const beam = $derived(entryState().beam ?? null);
 	const id = $derived(beam ? (beam.ids[beam.index] ?? null) : null);
 	// The parts of an edit before they are stored (`showPages`), in place of documents: the same
 	// head, paging and viewer, their pages as they are to be, and nothing to open.
