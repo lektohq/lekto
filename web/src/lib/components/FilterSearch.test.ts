@@ -3,9 +3,19 @@ import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { NO_FILTERS, yearPeriod } from '#lib/filters.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { held } from '#lib/testing/api.ts';
 import { fieldOf, lookupOf } from '#lib/testing/master-data.ts';
 import { coarsePointer } from '#lib/touch.svelte.ts';
-import { dialog, panel, sealing, withCounter } from '#lib/testing/filter-bar.ts';
+import {
+	BETRAG,
+	dialog,
+	FAELLIG,
+	followed,
+	panel,
+	sealing,
+	withCounter,
+	withFields
+} from '#lib/testing/filter-bar.ts';
 
 describe('FilterSearch', () => {
 	const field = () => screen.getByRole('combobox', { name: m.filter_search() });
@@ -87,6 +97,52 @@ describe('FilterSearch', () => {
 		// The field of the older address taken again lets it go, with its period.
 		await user.type(field(), 'bezugs{Enter}');
 		expect(onchange).toHaveBeenLastCalledWith(NO_FILTERS);
+	});
+
+	describe('while the conditions with a field taken are being sealed', () => {
+		/** A contact chosen and "Betrag" taken, the answer still held. */
+		async function taking() {
+			const user = userEvent.setup();
+			const seal = held();
+			const sealed = sealing(seal.route);
+			const { onchange, rerender } = panel({ ...NO_FILTERS, contacts: ['nord'] }, true, {
+				lookup: withFields
+			});
+			followed(onchange, rerender);
+			await user.type(field(), 'betrag{Enter}');
+			await waitFor(() => expect(seal.asked).toBe(1));
+			return { user, seal, sealed, onchange };
+		}
+
+		it('keeps what else changed, and the words typed since', async () => {
+			const { user, seal, onchange } = await taking();
+			await user.keyboard('{Escape}nord{Enter}'); // lets the contact go
+			await user.type(field(), 'west');
+			seal.answer();
+			await waitFor(() =>
+				expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, conditions: 'r1' })
+			);
+			expect((field() as HTMLInputElement).value).toBe('west');
+		});
+
+		it('takes a second field after it, beside the first', async () => {
+			const { user, seal, sealed, onchange } = await taking();
+			await user.keyboard('{Escape}fällig{Enter}');
+			seal.answer();
+			await waitFor(() => expect(seal.asked).toBe(2));
+			seal.answer(undefined, 1);
+			await waitFor(() =>
+				expect(onchange).toHaveBeenLastCalledWith({
+					...NO_FILTERS,
+					contacts: ['nord'],
+					conditions: 'r2'
+				})
+			);
+			expect(sealed).toEqual([
+				{ all: [BETRAG], not: false },
+				{ all: [BETRAG, FAELLIG], not: false }
+			]);
+		});
 	});
 
 	it('finds every word in any order, and marks each as it is written', async () => {

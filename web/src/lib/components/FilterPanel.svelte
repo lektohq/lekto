@@ -11,6 +11,7 @@
 	import FilterSearch from '#lib/components/FilterSearch.svelte';
 	import FilterValues, { type FilterValue } from '#lib/components/FilterValues.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
+	import Loading from '#lib/components/Loading.svelte';
 	import PeriodFacet from '#lib/components/PeriodFacet.svelte';
 	import TagChip from '#lib/components/TagChip.svelte';
 	import TypeIcon from '#lib/components/TypeIcon.svelte';
@@ -26,6 +27,7 @@
 		type FilterChip,
 		type LensName
 	} from '#lib/filter-chips.ts';
+	import { changesThrough } from '#lib/filter-conditions.svelte.ts';
 	import { valuesByKind, type KindValue } from '#lib/filter-values.ts';
 	import { suggestionsOf } from '#lib/suggestions.ts';
 	import { reportError } from '#lib/errors.ts';
@@ -78,7 +80,8 @@
 		lookup: Lookup;
 		facets: Facets | null;
 		showCounts: boolean;
-		onchange: (filters: Filters) => void;
+		/** Done once `filters` hold them. */
+		onchange: (filters: Filters) => unknown;
 		/** How many documents the filters leave; null while unknown. */
 		shown?: number | null;
 		/** How many documents there are; null while unknown. */
@@ -109,10 +112,9 @@
 	}
 	/** A value of `list` one step on: chosen, left out, neither. */
 	const step = (list: ChosenList, value: string) => set(stepped(filters, list, value));
-	/** Lets `chip` go; a part of the conditions seals the rest first. */
 	async function remove(chip: FilterChip) {
 		try {
-			onchange(await dropChip(filters, chip));
+			await dropChip(chip, () => filters, onchange);
 		} catch (error) {
 			reportError(error);
 		}
@@ -268,6 +270,8 @@
 
 	let dialogOpen = $state(false);
 	let kind = $state<Kind>('contact');
+	// The dialog of the conditions starts from what the changes before it leave.
+	let through = $state(false);
 	// A new editor of the conditions after "Auswahl leeren", which lets them go.
 	let conditionsRun = $state(0);
 	let conditionsBody = $state<ReturnType<typeof FilterConditions>>();
@@ -281,6 +285,8 @@
 		);
 		kind = next;
 		dialogOpen = true;
+		through = false;
+		void changesThrough().then(() => (through = true));
 	}
 	/** `items` in their places of the open dialog; one that came since stands at the end. */
 	function placed(items: ChipItem[]): ChipItem[] {
@@ -580,9 +586,11 @@
 			onstep={stepStatus}
 		/>
 		<p class="text-sm text-muted-foreground">{m.filter_status_hint()}</p>
-	{:else}
+	{:else if through}
 		{#key conditionsRun}
 			<FilterConditions bind:this={conditionsBody} {filters} {lookup} {lenses} {onchange} />
 		{/key}
+	{:else}
+		<Loading />
 	{/if}
 </FilterDialog>

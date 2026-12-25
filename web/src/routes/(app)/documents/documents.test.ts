@@ -1672,6 +1672,64 @@ describe('the sums of a lens', () => {
 	});
 });
 
+describe('conditions let go shortly after one another', () => {
+	/** The documents under three conditions, the first already on its way out: the API seals the
+	 * rest once the test answers. The page goes on a moment after it is told to, as in the
+	 * browser. */
+	async function lettingGo() {
+		vi.mocked(goto).mockImplementation(async (...to) => {
+			await new Promise((resolve) => setTimeout(resolve));
+			await fakeGoto(...to);
+		});
+		onTestFinished(() => void vi.mocked(goto).mockReset());
+		goTo('/ui/documents?conditions=r0');
+		const subject = (value: string) => ({ field: 'mail_subject', op: 'contains', value });
+		const all = ['Angebot', 'Mahnung', 'Vertrag'].map(subject);
+		const seal = held();
+		const sealed: unknown[] = [];
+		const api = archiveApi({
+			'GET /api/v1/documents/conditions/r0': () => ({ ref: 'r0', conditions: { all, not: false } }),
+			'POST /api/v1/documents/conditions': async (request: Request) => {
+				const { conditions } = (await request.json()) as {
+					conditions: { all: { value: string }[] };
+				};
+				const nth = sealed.push(conditions.all.map(({ value }) => value));
+				await seal.route();
+				return { ref: `r${nth}`, conditions };
+			}
+		});
+		vi.stubGlobal('fetch', api);
+		const user = userEvent.setup();
+		const { unmount } = render(Page);
+		const letGo = async (value: string) => {
+			const above = await screen.findByRole('group', { name: m.filters_active() });
+			await user.click(await within(above).findByRole('button', { name: new RegExp(value) }));
+		};
+		await letGo('Angebot');
+		await waitFor(() => expect(seal.asked).toBe(1));
+		return { letGo, seal, sealed, unmount };
+	}
+
+	it('both go, the second from what the first leaves', async () => {
+		const { letGo, seal, sealed } = await lettingGo();
+		await letGo('Mahnung');
+		seal.answer();
+		await waitFor(() => expect(seal.asked).toBe(2));
+		seal.answer(undefined, 1);
+		await waitFor(() => expect(testPage.url.search).toBe('?conditions=r2'));
+		expect(sealed).toEqual([['Mahnung', 'Vertrag'], ['Vertrag']]);
+	});
+
+	it('goes nowhere from the page one has opened meanwhile', async () => {
+		const { seal, unmount } = await lettingGo();
+		unmount();
+		goTo('/ui/documents/d1', { id: 'd1' });
+		seal.answer();
+		await answered();
+		expect(testPage.url.href).toBe('http://lekto/ui/documents/d1');
+	});
+});
+
 describe('the page in the link', () => {
 	/** The documents at `search`, each page of them a row that names it and its sort, with or
 	 * without words; the page goes where it navigates to. `lists` counts what it asked for rows. */

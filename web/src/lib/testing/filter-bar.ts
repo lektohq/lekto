@@ -5,7 +5,8 @@
  */
 import { render, screen, within } from '@testing-library/svelte';
 import type { userEvent } from '@testing-library/user-event';
-import { vi } from 'vitest';
+import { tick } from 'svelte';
+import { vi, type Mock } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
 import FilterPanel from '#lib/components/FilterPanel.svelte';
 import { NO_FILTERS, type Filters } from '#lib/filters.ts';
@@ -80,9 +81,24 @@ export function panel(
 		lenses?: { id: string; name: string }[];
 	} = {}
 ) {
-	const onchange = vi.fn<(filters: Filters) => void>();
+	const onchange = vi.fn<Change>();
 	const shown = render(FilterPanel, { filters, lookup, facets, showCounts, onchange, ...extra });
 	return { onchange, ...shown };
+}
+
+/** What a part of the bar tells its page: the filters changed. */
+export type Change = (filters: Filters) => unknown;
+
+/** From now on the page takes what `onchange` tells it: `rerender` (of `render`) brings the
+ * filters back a moment later, as a navigation does. */
+export function followed(
+	onchange: Mock<Change>,
+	rerender: (props: { filters: Filters }) => Promise<void>
+): void {
+	onchange.mockImplementation(async (filters) => {
+		await tick();
+		await rerender({ filters });
+	});
 }
 
 /** The master data with one field more, "Zähler", to ask for in a condition. */
@@ -90,6 +106,26 @@ export const withCounter = {
 	...lookup,
 	fields: [fieldOf({ id: 'f2', name: 'Zähler', key: 'zaehler' })]
 };
+
+/** The master data with three fields, `BETRAG`, `FAELLIG` and `ZAEHLER` the conditions that a
+ * document has a value for them. */
+export const withFields = {
+	...lookup,
+	fields: [
+		fieldOf({ id: 'f1', name: 'Betrag', data_type: 'amount' }),
+		fieldOf({ id: 'f3', name: 'Fällig', data_type: 'date' }),
+		...withCounter.fields
+	]
+};
+const present = (id: string) => ({
+	field: 'field' as const,
+	op: 'present' as const,
+	field_id: id,
+	value: null
+});
+export const BETRAG = present('f1');
+export const FAELLIG = present('f3');
+export const ZAEHLER = present('f2');
 
 /** Fills the empty condition of `conditions` (the dialog of the conditions): whether a document
  * has a value for "Zähler". */

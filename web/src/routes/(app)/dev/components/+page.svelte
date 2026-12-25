@@ -1220,7 +1220,12 @@
 			{#each filterChips(chosenFilters, { ...SEARCH_LOOKUP, tags: TAGS }) as chip (chip.key)}
 				<ChosenFilterChip
 					{chip}
-					onremove={async () => (chosenFilters = await dropChip(chosenFilters, chip))}
+					onremove={() =>
+						dropChip(
+							chip,
+							() => chosenFilters,
+							(next) => (chosenFilters = next)
+						)}
 				/>
 			{/each}
 		</div>

@@ -5,7 +5,7 @@
 	import ConditionRow from '#lib/components/rules/ConditionRow.svelte';
 	import { coalesced, LIST_PAUSE_MS } from '#lib/coalesce.ts';
 	import { describeError, reportError } from '#lib/errors.ts';
-	import { conditionsOfRef, sealConditions } from '#lib/filter-conditions.svelte.ts';
+	import { conditionsOfRef, holdChanges, sealConditions } from '#lib/filter-conditions.svelte.ts';
 	import {
 		asRule,
 		completeTree,
@@ -39,7 +39,8 @@
 		filters: Filters;
 		lookup: Lookup;
 		lenses: readonly { id: string; name: string }[];
-		onchange: (filters: Filters) => void;
+		/** Done once `filters` hold them. */
+		onchange: (filters: Filters) => unknown;
 	} = $props();
 
 	// The tree as it stood when the dialog opened, then the user's.
@@ -57,7 +58,7 @@
 		return complete ? conditionsOfTree(complete) : null;
 	}
 
-	const apply = coalesced(() => void seal(), LIST_PAUSE_MS);
+	const apply = coalesced(() => holdChanges(seal()), LIST_PAUSE_MS);
 	// The answer of an earlier call of `seal`, come late, is dropped.
 	const begin = latest();
 	// Whether the dialog has closed: what the API refuses after that has no tree to stand under.
@@ -81,7 +82,7 @@
 			problem = null;
 			taken = ref;
 			// On the filters as they stand now: what changed beside them meanwhile stays.
-			onchange({ ...filters, conditions: ref });
+			await onchange({ ...filters, conditions: ref });
 		} catch (error) {
 			if (!current() || !ours(from)) return;
 			// Under the tree while it is there; a toast once the dialog has closed.

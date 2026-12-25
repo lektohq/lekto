@@ -64,11 +64,11 @@ describe('the conditions of the filters', () => {
 			m.filter_lens_not_in({ name: 'Erledigt' }),
 			expect.stringContaining('IBAN')
 		]);
-		// Each without the other.
-		expect(all[0].rest).toEqual({ all: [{ ...iban, value: null }], not: false });
+		// Each names its item, to let it go by itself.
+		expect(all.map((part) => part.item)).toEqual([inLens, iban]);
 		const any = conditionParts({ any: [inLens, iban], not: false }, lookup, lensName);
 		expect(any).toHaveLength(1);
-		expect(any[0].rest).toBeNull();
+		expect(any[0].item).toBeUndefined();
 		expect(any[0].name).toContain(m.rule_or().trim());
 	});
 
@@ -82,5 +82,20 @@ describe('the conditions of the filters', () => {
 		const any: FilterConditions = { any: [inLens, iban], not: false };
 		expect(withCondition(any, present)).toEqual({ all: [any, present], not: false });
 		expect(holdsCondition(any, present)).toBe(false);
+	});
+
+	it('let an item go whatever the API adds to it, a group too, and stay where they lack it', () => {
+		const told = { ...hasAmount, fact_kind: null };
+		const group: FilterConditions = { any: [inLens, { ...iban, value: null }], not: true };
+		const conditions: FilterConditions = { all: [told, group], not: false };
+		expect(withoutCondition(conditions, fieldPresent('f1'))).toEqual({ all: [group], not: false });
+		expect(withoutCondition(conditions, { any: [inLens, iban], not: true })).toEqual({
+			all: [told],
+			not: false
+		});
+		// The very same: there is nothing to seal.
+		expect(withoutCondition(conditions, iban)).toBe(conditions);
+		expect(withCondition(conditions, fieldPresent('f1'))).toBe(conditions);
+		expect(withoutCondition(null, iban)).toBeNull();
 	});
 });

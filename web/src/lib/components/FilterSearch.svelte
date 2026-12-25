@@ -14,7 +14,7 @@
 	import Eyebrow from '#lib/components/page/Eyebrow.svelte';
 	import TypeAvatar from '#lib/components/TypeAvatar.svelte';
 	import { reportError } from '#lib/errors.ts';
-	import { conditionsOfRef, sealConditions } from '#lib/filter-conditions.svelte.ts';
+	import { changeConditions, conditionsOfRef } from '#lib/filter-conditions.svelte.ts';
 	import {
 		fieldPresent,
 		holdsCondition,
@@ -27,7 +27,6 @@
 		stateOf,
 		withField,
 		yearPeriod,
-		type ChosenList,
 		type Filters,
 		withState
 	} from '#lib/filters.ts';
@@ -59,7 +58,8 @@
 		filters: Filters;
 		/** The values of each kind, counted from the facets of the choice (`valuesByKind`). */
 		values: ValuesByKind;
-		onchange: (filters: Filters) => void;
+		/** Done once `filters` hold them. */
+		onchange: (filters: Filters) => unknown;
 		query?: string;
 	} = $props();
 
@@ -209,37 +209,40 @@
 	});
 	const optionId = (index: number) => `${id}-option-${index}`;
 
-	/** The filters with `found` taken, or let go. */
-	async function taken(found: Found): Promise<Filters> {
-		const match = found.match;
+	/** The filters with a year or a value of a list taken, or let go; without the field of an
+	 * older address, which goes with the period of its values (`withField`). */
+	function toggled(match: Match, chosen: boolean): Filters {
+		if (match.kind === 'field') return withField(filters, null);
 		if (match.kind === 'year') {
-			return found.chosen
+			return chosen
 				? cleared(filters, 'period')
 				: { ...filters, ...yearPeriod(match.year), period: null };
 		}
-		if (match.kind === 'field') {
-			// A field of an older address goes with the period of its values (`withField`).
-			if (filters.field === match.id) return withField(filters, null);
-			const condition = fieldPresent(match.id);
-			const next = found.chosen
-				? withoutCondition(conditions, condition)
-				: withCondition(conditions, condition);
-			return { ...filters, conditions: await sealConditions(next) };
-		}
-		const list: ChosenList = match.kind;
-		return { ...filters, ...withState(filters, list, match.id, found.chosen ? null : 'on') };
+		return { ...filters, ...withState(filters, match.kind, match.id, chosen ? null : 'on') };
 	}
 
-	async function take(found: Found) {
-		try {
-			onchange(await taken(found));
-		} catch (error) {
-			reportError(error);
-			return;
-		}
-		query = '';
+	/** Takes a match, or lets it go; a field is a condition: the words stand until it is sealed. */
+	async function take({ match, chosen }: Found) {
 		// Back into the field for the next words; not under a finger.
 		if (!coarsePointer.current) input?.focus();
+		if (match.kind === 'field' && filters.field !== match.id) {
+			const condition = fieldPresent(match.id);
+			const asked = query;
+			try {
+				await changeConditions(
+					() => filters,
+					(held) => (chosen ? withoutCondition(held, condition) : withCondition(held, condition)),
+					onchange
+				);
+			} catch (error) {
+				reportError(error);
+				return;
+			}
+			if (query !== asked) return; // the next words are typed already
+		} else {
+			onchange(toggled(match, chosen));
+		}
+		query = '';
 	}
 
 	function keydown(event: KeyboardEvent) {

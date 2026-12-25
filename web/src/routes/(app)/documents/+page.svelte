@@ -258,7 +258,7 @@
 			toast.success(m.lens_saved({ name: kept.name }));
 			await loadLenses();
 			// As the lens keeps it (a fact's value normalised): the page no longer differs.
-			go(lensParams(kept, today), kept.query ?? '');
+			void go(lensParams(kept, today), kept.query ?? '');
 		} catch (error) {
 			toast.error(describeError(error));
 		} finally {
@@ -274,7 +274,7 @@
 	async function saved(saved: Lens, created: boolean) {
 		await loadLenses();
 		if (created) {
-			go(lensParams(saved, today), saved.query ?? '');
+			void go(lensParams(saved, today), saved.query ?? '');
 			return;
 		}
 		// The page takes the lens's sort and layout; its filters stay as they stand.
@@ -288,14 +288,14 @@
 		next.delete('fact');
 		for (const fact of lensParams(saved, today).getAll('fact')) next.append('fact', fact);
 		layout = saved.layout;
-		go(next);
+		void go(next);
 	}
 
 	function deleted(id: string) {
 		lenses = without(lenses, id);
 		focusAfterDelete(); // the page's title says what it shows now
 		void loadLenses();
-		if (params.get('lens') === id) go(new URLSearchParams(), '');
+		if (params.get('lens') === id) void go(new URLSearchParams(), '');
 	}
 
 	// The header's search names the open lens.
@@ -736,7 +736,7 @@
 		const plain = !isFiltered(filters) && !searching && selected.length === 0;
 		if (remembered && plain && !params.has('lens')) {
 			const next = writeFilters(new URLSearchParams(page.url.search), remembered);
-			go(next, query, { replace: true });
+			void go(next, query, { replace: true });
 		}
 		void pageLookup.load();
 		void loadLenses();
@@ -763,13 +763,19 @@
 		};
 	});
 
+	// Filters that waited for the API (conditions being sealed) may come once the page is left.
+	let gone = false;
+	onDestroy(() => (gone = true));
+
 	/** Show the list of `next`, searching for `words` (the words searched for so far): another
-	 * list from its first page on. A new entry in the history, unless it is to `replace` this. */
-	function go(next: URLSearchParams, words = query, entry: { replace?: true } = {}) {
+	 * list from its first page on. A new entry in the history, unless it is to `replace` this.
+	 * Done once the address holds it. */
+	async function go(next: URLSearchParams, words = query, entry: { replace?: true } = {}) {
+		if (gone) return;
 		if (keyOfList(next, words) !== keyOfList(params, query)) next.delete('page');
 		const search = next.toString();
 		const url = search ? `?${search}` : page.url.pathname;
-		void gotoSearching(url, words, { ...entry, reset: false });
+		await gotoSearching(url, words, { ...entry, reset: false });
 	}
 
 	// What the page shows outside a lens is remembered for the next opening, whether a chip or
@@ -781,7 +787,7 @@
 
 	function change(next: Filters) {
 		if (!params.has('lens')) rememberFilters(next, session.user?.id);
-		go(writeFilters(new URLSearchParams(page.url.search), next));
+		return go(writeFilters(new URLSearchParams(page.url.search), next));
 	}
 
 	function search(term: string) {
@@ -792,14 +798,14 @@
 		next.delete('sort_field');
 		// Words search every document: a selection by link ends.
 		if (term) next.delete('ids');
-		go(next, term);
+		void go(next, term);
 	}
 
 	function clearSelection() {
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity
 		const next = new URLSearchParams(page.url.search);
 		next.delete('ids');
-		go(next);
+		void go(next);
 	}
 
 	async function sortBy(value: string) {
@@ -816,7 +822,7 @@
 		}
 		next.set('sort', chosen);
 		if (!isFieldSort(chosen)) next.delete('sort_field');
-		go(next);
+		void go(next);
 		rememberSort(chosen, searching);
 	}
 
@@ -828,7 +834,7 @@
 			// eslint-disable-next-line svelte/prefer-svelte-reactivity
 			const next = new URLSearchParams(page.url.search);
 			next.delete('layout');
-			go(next);
+			void go(next);
 		}
 	}
 
@@ -1300,7 +1306,7 @@ is its own. -->
 						<Button
 							variant="ghost"
 							disabled={!isFiltered(filters)}
-							onclick={() => change(NO_FILTERS)}
+							onclick={() => void change(NO_FILTERS)}
 						>
 							{m.filters_reset()}
 						</Button>
@@ -1355,7 +1361,7 @@ is its own. -->
 						problem={draft.unreadable ? m.lens_conditions_unreadable() : undefined}
 						onsave={keep}
 						onsaveas={() => edit(null)}
-						ondiscard={() => lens && go(lensParams(lens, today), lens.query ?? '')}
+						ondiscard={() => lens && void go(lensParams(lens, today), lens.query ?? '')}
 					/>
 				{/if}
 				{#if lookup}

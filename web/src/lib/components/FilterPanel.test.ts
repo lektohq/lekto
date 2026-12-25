@@ -10,14 +10,19 @@ import { tooltipOf } from '#lib/testing/tooltip.ts';
 import { knowConditions } from '#lib/testing/refs.ts';
 import { fakeApi, problem, held, offline, type Route } from '#lib/testing/api.ts';
 import {
+	BETRAG,
 	dialog,
+	FAELLIG,
 	facets,
+	followed,
 	lookup,
 	panel,
 	row,
 	rows,
 	sealing,
 	withCounter,
+	withFields,
+	ZAEHLER,
 	completeCondition
 } from '#lib/testing/filter-bar.ts';
 import { choose, optionsOf } from '#lib/testing/select.ts';
@@ -489,7 +494,7 @@ describe('FilterPanel', () => {
 		await waitFor(() =>
 			expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, conditions: 'r1' })
 		);
-		expect(sealed).toEqual([{ all: [{ ...fact, value: null }], not: false }]);
+		expect(sealed).toEqual([{ all: [fact], not: false }]);
 	});
 
 	it('shows the field of an older address among the conditions, to let it go', async () => {
@@ -617,6 +622,56 @@ describe('FilterPanel', () => {
 				contacts: ['nord'],
 				conditions: 'r1'
 			});
+		});
+	});
+
+	describe('changing one condition while another change is being sealed', () => {
+		/** The panel of three conditions, its page following, the answers held. */
+		async function three() {
+			const user = userEvent.setup();
+			const seal = held();
+			const sealed = sealing(seal.route);
+			await knowConditions('r0', { all: [BETRAG, FAELLIG, ZAEHLER], not: false });
+			const { onchange, rerender } = panel({ ...NO_FILTERS, conditions: 'r0' }, true, {
+				lookup: withFields
+			});
+			followed(onchange, rerender);
+			const letGo = (name: RegExp) =>
+				user.click(within(row(m.facet_conditions())).getByRole('button', { name }));
+			return { user, seal, sealed, onchange, letGo };
+		}
+
+		it('lets one go by its chip after what the closed dialog changed', async () => {
+			const { user, seal, sealed, onchange, letGo } = await three();
+			const conditions = await dialog(user, m.facet_conditions());
+			const [first] = within(conditions).getAllByLabelText(m.rule_condition_operator());
+			await choose(user, first, 'missing');
+			await user.keyboard('{Escape}');
+			await waitFor(() => expect(seal.asked).toBe(1));
+			await letGo(/Fällig/);
+			seal.answer();
+			await waitFor(() => expect(seal.asked).toBe(2));
+			seal.answer(undefined, 1);
+			await waitFor(() =>
+				expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, conditions: 'r2' })
+			);
+			const missing = { ...BETRAG, op: 'missing' };
+			expect(sealed).toEqual([
+				{ all: [missing, FAELLIG, ZAEHLER], not: false },
+				{ all: [missing, ZAEHLER], not: false }
+			]);
+		});
+
+		it('opens the dialog without one let go by its chip, once that is through', async () => {
+			const { user, seal, letGo } = await three();
+			await letGo(/Betrag/);
+			await waitFor(() => expect(seal.asked).toBe(1));
+			const conditions = await dialog(user, m.facet_conditions());
+			expect(within(conditions).queryByLabelText(m.rule_condition_operator())).toBeNull();
+			seal.answer();
+			await waitFor(() =>
+				expect(within(conditions).getAllByLabelText(m.rule_condition_operator())).toHaveLength(2)
+			);
 		});
 	});
 

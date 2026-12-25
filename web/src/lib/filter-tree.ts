@@ -171,12 +171,16 @@ export function conditionIcon(node: FilterNode, lookup: Lookup | null): Componen
 	return sourceOf(field) === 'mail' ? Mail : Folder;
 }
 
-/** One chip of the conditions: its words, its icon, and the conditions without it. */
+/** An item of the conditions: one of them, or a group. */
+export type ConditionItem = FilterCondition | FilterConditions;
+
+/** One chip of the conditions: its words, its icon, and the item it stands for; none where it
+ * stands for all of them. */
 export interface ConditionPart {
 	key: string;
 	name: string;
 	icon: Component;
-	rest: FilterConditions | null;
+	item?: ConditionItem;
 }
 
 /** The conditions as the chips of the bar: each item of a root "all" its own chip (a group
@@ -189,15 +193,15 @@ export function conditionParts(
 	const tree = treeOf(conditions);
 	const describe = (node: FilterNode) => describeFilter(node, lookup, lensName);
 	if (tree.mode !== 'all' || tree.negate) {
-		return [{ key: 'conditions', name: treeText(tree, describe), icon: ListTree, rest: null }];
+		return [{ key: 'conditions', name: treeText(tree, describe), icon: ListTree }];
 	}
-	return tree.items.map((item, index) => {
-		const others = tree.items.filter((_, at) => at !== index);
+	return itemsOf(conditions).map((item, index) => {
+		const node = tree.items[index];
 		return {
 			key: `conditions:${index}`,
-			name: isGroup(item) ? treeText(item, describe, true) : describe(item),
-			icon: isGroup(item) ? ListTree : conditionIcon(item, lookup),
-			rest: others.length > 0 ? conditionsOfTree({ ...tree, items: others }) : null
+			name: isGroup(node) ? treeText(node, describe, true) : describe(node),
+			icon: isGroup(node) ? ListTree : conditionIcon(node, lookup),
+			item
 		};
 	});
 }
@@ -208,41 +212,42 @@ export function fieldPresent(id: string): FilterCondition {
 	return { field: 'field', op: 'present', field_id: id, value: null };
 }
 
-const sameCondition = (a: FilterCondition | FilterConditions, b: FilterCondition) =>
-	'field' in a && a.field === b.field && a.op === b.op && (a.field_id ?? null) === b.field_id;
+/** An item as the editor would write it, to compare with another whatever the API adds to it. */
+const itemKey = (item: ConditionItem) =>
+	JSON.stringify(conditionsOfTree(treeOf({ all: [item], not: false })));
 
-/** Whether `condition` is an item of its own of a root "all". */
-export function holdsCondition(
-	conditions: FilterConditions | null,
-	condition: FilterCondition
-): boolean {
-	return (
-		conditions !== null &&
-		'all' in conditions &&
-		!conditions.not &&
-		conditions.all.some((item) => sameCondition(item, condition))
-	);
+/** The items of a root "all", each to let go by itself; none of any other root. */
+const itemsOf = (conditions: FilterConditions | null): readonly ConditionItem[] =>
+	conditions !== null && 'all' in conditions && !conditions.not ? conditions.all : [];
+
+/** Whether `item` is an item of its own of a root "all". */
+export function holdsCondition(conditions: FilterConditions | null, item: ConditionItem): boolean {
+	const key = itemKey(item);
+	return itemsOf(conditions).some((each) => itemKey(each) === key);
 }
 
 /** The conditions with `condition` too: a root "all" takes it, any other root goes with it into
- * a new one. */
+ * a new one; the same where they hold it. */
 export function withCondition(
 	conditions: FilterConditions | null,
 	condition: FilterCondition
 ): FilterConditions {
 	if (conditions === null) return { all: [condition], not: false };
+	if (holdsCondition(conditions, condition)) return conditions;
 	if ('all' in conditions && !conditions.not) {
 		return { all: [...conditions.all, condition], not: false };
 	}
 	return { all: [conditions, condition], not: false };
 }
 
-/** The conditions without `condition` as an item of a root "all"; null where none is left. */
+/** The conditions without `item` as an item of a root "all"; null where none is left, the same
+ * where they do not hold it. */
 export function withoutCondition(
 	conditions: FilterConditions | null,
-	condition: FilterCondition
+	item: ConditionItem
 ): FilterConditions | null {
-	if (conditions === null || !('all' in conditions) || conditions.not) return conditions;
-	const rest = conditions.all.filter((item) => !sameCondition(item, condition));
-	return rest.length > 0 ? { all: rest, not: false } : null;
+	if (!holdsCondition(conditions, item)) return conditions;
+	const key = itemKey(item);
+	const rest = itemsOf(conditions).filter((each) => itemKey(each) !== key);
+	return rest.length > 0 ? { all: [...rest], not: false } : null;
 }

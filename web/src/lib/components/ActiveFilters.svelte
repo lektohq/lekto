@@ -27,7 +27,8 @@
 	}: {
 		filters: Filters;
 		lookup: Lookup;
-		onchange?: (filters: Filters) => void;
+		/** Done once `filters` hold them. */
+		onchange?: (filters: Filters) => unknown;
 		/** How many documents a link selected (`lib/selection.ts`); its chip stands first. */
 		selection?: number;
 		onclearselection?: () => void;
@@ -39,10 +40,13 @@
 	} = $props();
 
 	const chips = $derived(values ? filterChips(filters, lookup, lenses) : []);
-	/** Lets `chip` go; a part of the conditions seals the rest first. */
 	async function remove(chip: FilterChip) {
 		try {
-			onchange?.(await dropChip(filters, chip));
+			await dropChip(
+				chip,
+				() => filters,
+				(next) => onchange?.(next)
+			);
 		} catch (error) {
 			reportError(error);
 		}

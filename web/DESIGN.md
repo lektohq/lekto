@@ -1268,8 +1268,11 @@ the card keeps its height and is never cut to fit (`tests/e2e/layout.spec.ts`).
   no text (the search finds it), no pattern. A complete condition applies a moment after the
   last change, a half one waits ("Eine unvollständige Bedingung wirkt, sobald sie vollständig
   ist."). Each item of a root "Alle" is a chip of its own, a group or another root one chip in
-  words; one let go takes the rest of them. The field of an older address (`field`, with the
-  period of its value) and its facts (`fact`) stand as chips among the conditions, to let go.
+  words; one let go takes the rest of them. The changes of the conditions go one after the
+  other: one made while another is being sealed (a second chip, a field of the search) waits and
+  starts from what that one leaves; the dialog opened then says `Loading` until it is through. The
+  field of an older address (`field`, with the period of its value) and its facts (`fact`) stand
+  as chips among the conditions, to let go.
   Choices apply at once; "Auswahl leeren" lets go of the kind, "Fertig" closes. Closing seals a
   change still waiting at once; clearing drops it, and no answer of a seal already asked sets the
   conditions again. What the API refuses stands under the tree; where the dialog has closed

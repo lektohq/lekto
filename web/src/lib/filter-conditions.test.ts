@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+	changeConditions,
 	conditionsOfRef,
 	forgetConditions,
-	sealConditions
+	sealConditions,
+	type FilterConditions
 } from '#lib/filter-conditions.svelte.ts';
+import { NO_FILTERS } from '#lib/filters.ts';
 import { knowConditions } from '#lib/testing/refs.ts';
-import { fakeApi, problem, held, noAnswer } from '#lib/testing/api.ts';
+import { fakeApi, inTurn, problem, held, noAnswer } from '#lib/testing/api.ts';
 
 const EMPTY = { all: [], not: false };
 
@@ -69,5 +72,59 @@ describe('the conditions behind their references', () => {
 		forgetConditions();
 		await sealConditions(EMPTY);
 		expect(conditionsOfRef('r3')).toEqual(EMPTY);
+	});
+});
+
+describe('the changes of the conditions', () => {
+	const iban: FilterConditions = {
+		all: [{ field: 'fact', op: 'present', fact_kind: 'iban' }],
+		not: false
+	};
+	/** Conditions where there were none, and what the page takes of them. */
+	function add() {
+		const take = vi.fn();
+		return {
+			take,
+			done: changeConditions(
+				() => NO_FILTERS,
+				() => iban,
+				take
+			)
+		};
+	}
+
+	it('go on after one the API refuses', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'POST /api/v1/documents/conditions': inTurn(
+					() => problem(422),
+					() => ({ ref: 'r1', conditions: iban })
+				)
+			})
+		);
+		const [refused, next] = [add(), add()];
+		await expect(refused.done).rejects.toThrow();
+		await next.done;
+		expect(refused.take).not.toHaveBeenCalled();
+		expect(next.take).toHaveBeenCalledWith({ ...NO_FILTERS, conditions: 'r1' });
+	});
+
+	it('wait for none of the person before', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'POST /api/v1/documents/conditions': inTurn(noAnswer, () => ({
+					ref: 'r1',
+					conditions: iban
+				}))
+			})
+		);
+		add();
+		await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+		forgetConditions();
+		const next = add();
+		await next.done;
+		expect(next.take).toHaveBeenCalled();
 	});
 });
