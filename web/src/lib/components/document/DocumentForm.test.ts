@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { tick } from 'svelte';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
 	calls,
 	fakeApi,
@@ -1898,6 +1898,28 @@ describe('leaving the form', () => {
 			slow.answer(problem(409, { detail: 'is being processed' }));
 			await screen.findByText('is being processed');
 			expect(heldBack('/ui/inbox')).toBe(true);
+		});
+
+		it('takes nobody back who has left, and says there what became of it', async () => {
+			const success = vi.spyOn(toast, 'success');
+			const failure = vi.spyOn(toast, 'error');
+			onTestFinished(() => {
+				success.mockRestore();
+				failure.mockRestore();
+			});
+			const onconfirmed = vi.fn();
+			for (const answer of [json(green, 202), problem(409, { detail: 'is being processed' })]) {
+				const slow = held();
+				serve({ [CONFIRM]: slow.route });
+				const view = render(DocumentForm, props({ onconfirmed }));
+				await press(m.review_confirm());
+				view.unmount();
+				slow.answer(answer);
+				await settled(fetchMock);
+			}
+			expect(onconfirmed).not.toHaveBeenCalled();
+			expect(success).toHaveBeenCalledExactlyOnceWith(m.review_confirmed());
+			expect(failure).toHaveBeenCalledExactlyOnceWith('is being processed');
 		});
 	});
 });

@@ -11,7 +11,7 @@
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 	import Shapes from '@lucide/svelte/icons/shapes';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point';
-	import { untrack, type Snippet } from 'svelte';
+	import { onDestroy, untrack, type Snippet } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { goto } from '$app/navigation';
 	import { api } from '#lib/api/client.ts';
@@ -52,7 +52,7 @@
 		type Place,
 		type Review
 	} from '#lib/document-view.ts';
-	import { describeError, fieldErrors as fieldMessages } from '#lib/errors.ts';
+	import { describeError, fieldErrors as fieldMessages, reportError } from '#lib/errors.ts';
 	import TrashTwin from '#lib/components/document/TrashTwin.svelte';
 	import { TONE_TEXT } from '#lib/tones.ts';
 	import { trashTwin } from '#lib/trash.ts';
@@ -261,6 +261,9 @@
 	// (`saving`): what the person types after that is not in it.
 	let sent: Draft | null = null;
 	let saving = $state.raw<Draft | null>(null);
+	// The person left while an answer was on its way: only a toast tells of it then.
+	let gone = false;
+	onDestroy(() => (gone = true));
 	const stored = $derived(storedDraft(document, lookup.fields));
 
 	const same = (key: DraftKey, a: Draft, b: Draft) => sameIn(key, a, b, lookup.fields);
@@ -533,9 +536,10 @@
 				})
 			);
 			toast.success(m.review_confirmed());
-			onconfirmed(openNext ? next : null);
+			if (!gone) onconfirmed(openNext ? next : null);
 		} catch (error) {
-			readProblem(error);
+			if (gone) reportError(error);
+			else readProblem(error);
 		} finally {
 			busy = false;
 		}
@@ -564,9 +568,10 @@
 					? leftText(target, lookup, { id: session.user?.id })
 					: m.review_confirmed()
 			);
-			onconfirmed(openNext ? next : null);
+			if (!gone) onconfirmed(openNext ? next : null);
 		} catch (error) {
-			readProblem(error);
+			if (gone) reportError(error);
+			else readProblem(error);
 		} finally {
 			saving = null;
 			busy = false;
@@ -612,12 +617,14 @@
 			// The rules filed the document where the caller can no longer read it.
 			const left = outOfReach(result);
 			if (left) toast.info(leftText(null, lookup, { id: session.user?.id }));
+			if (gone) return;
 			if (!left) onsaved(result);
 			else if (onleave) onleave();
 			else await goto(PAGES.documents);
 		} catch (error) {
 			preview = null;
-			readProblem(error);
+			if (gone) reportError(error);
+			else readProblem(error);
 		} finally {
 			saving = null;
 			busy = false;
@@ -630,7 +637,8 @@
 			await retryProcessing(document.id);
 			toast.success(m.retry_started());
 		} catch (error) {
-			formError = describeError(error);
+			if (gone) reportError(error);
+			else formError = describeError(error);
 		} finally {
 			busy = false;
 		}
