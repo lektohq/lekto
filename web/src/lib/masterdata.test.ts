@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
+import { scope } from '#lib/scope.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, masterData } from '#lib/testing/api.ts';
 import { memberOf, userOf } from '#lib/testing/master-data.ts';
 import { signIn } from '#lib/testing/session.ts';
-import { folderOf, mailboxOf } from '#lib/testing/system.ts';
+import { folderOf, mailboxOf, webhookOf } from '#lib/testing/system.ts';
 import {
 	byId,
 	foreignSpace,
@@ -83,6 +84,18 @@ describe('spaces by name', () => {
 			{ value: 'erika', label: m.move_hand_over({ name: 'erika' }) },
 			{ value: 'bobs', label: m.move_hand_over({ name: 'bob' }) }
 		]);
+	});
+
+	it('offers a space once, also one that would be a hand-over besides', () => {
+		const bobs = space('bobs', { personal_of: 'u3' });
+		expect(spaceOptions([bobs], users, users[0]).map((option) => option.value)).toEqual([
+			'bobs',
+			'erika'
+		]);
+	});
+
+	it('calls the own space "Personal" also where it is not listed', () => {
+		expect(spaceNameFor('mine', { spaces: [], users }, 'u1')).toBe(m.space_personal());
 	});
 
 	it('offers the personal space of another user as a hand-over, also one the caller edits', () => {
@@ -206,6 +219,30 @@ describe('loadRuleLookup', () => {
 		expect(lookup.mailboxes).toEqual([{ id: 'mb1', name: 'Post', keywords: ['rechnung'] }]);
 		expect(lookup.folders).toEqual([{ id: 'f1', name: 'Scans' }]);
 		expect(calls(api)).toContain('GET /api/v1/mailboxes');
+	});
+
+	it('keeps the owner of each webhook', async () => {
+		signIn('user');
+		const api = fakeApi({
+			...masterData(),
+			'GET /api/v1/webhooks': () => [webhookOf({ id: 'w1', name: 'Archiv', owner_id: 'u2' })]
+		});
+		vi.stubGlobal('fetch', api);
+		expect((await loadRuleLookup()).webhooks).toEqual([
+			{ id: 'w1', name: 'Archiv', owner_id: 'u2' }
+		]);
+	});
+
+	it.each([
+		['an admin who includes all users', true, 'GET /api/v1/spaces?all_users=true'],
+		['an admin who does not', false, 'GET /api/v1/spaces']
+	])('asks %s for the spaces of that reach', async (_, all, asked) => {
+		signIn('admin');
+		scope.set(all);
+		const api = serve();
+		await loadRuleLookup();
+		expect(calls(api)).toContain(asked);
+		scope.set(false);
 	});
 
 	it('leaves them out, and asks for neither, for who may not, a neighbour right aside', async () => {
