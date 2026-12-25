@@ -52,6 +52,24 @@ describe('a list whose entries are switched in their rows', () => {
 		expect(list.items).toEqual([on('c1')]);
 	});
 
+	it('shows what was saved at once and reads the list anew, for a new entry too', async () => {
+		const { reads, list } = listed();
+		void list.load();
+		reads.answer([on('c1'), on('c2')]);
+		await settled();
+
+		list.saved(off('c2'));
+		expect(list.items).toEqual([on('c1'), off('c2')]);
+		expect(reads.asked).toBe(2);
+		reads.answer([on('c1'), off('c2')], 1);
+
+		list.saved(null); // a new one: only the list knows it
+		expect(reads.asked).toBe(3);
+		reads.answer([on('c1'), off('c2'), on('c3')], 2);
+		await settled();
+		expect(list.items).toEqual([on('c1'), off('c2'), on('c3')]);
+	});
+
 	it('holds each switch until its own answer', async () => {
 		const list = new SwitchList<Entry>(async () => []);
 		const slow = Promise.withResolvers<Entry | null>();
