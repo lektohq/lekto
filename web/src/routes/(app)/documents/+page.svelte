@@ -657,20 +657,14 @@
 
 	// Reload when the words, filters or sort change: the choice is let go and the first page
 	// shows. Another page of the same list only loads that page.
-	// After a reconnect of the event stream the page shown is loaded again as it stands: nobody
-	// is thrown back to the first page by it.
 	let shownKey: string | null = null;
-	let seenGeneration = 0;
 	$effect(() => {
 		const shown = [...params].filter(([name]) => name !== 'page');
 		const shownList = `${JSON.stringify([shown, query])}|${scope.allUsers}`;
-		const generation = events.generation;
 		const wanted = pageNumber;
 		const before = shownKey;
-		const reconnected = before !== null && generation !== seenGeneration;
 		shownKey = shownList;
-		seenGeneration = generation;
-		if (before !== shownList || reconnected) void loadFacets();
+		if (before !== shownList) void loadFacets();
 		if (before !== null && before !== shownList) {
 			letGo();
 			if (wanted !== 1) {
@@ -680,15 +674,30 @@
 		}
 		// Not tracked: the pager's own state (its page, its size) is read while it loads.
 		untrack(() => {
-			if (before !== null && before === shownList && wanted === list.page) {
-				// The same list on the same page (the link took the page the pager is on, after a
-				// resize): only a reconnect loads it again, as it stands.
-				if (reconnected) void list.refresh();
-				return;
-			}
+			// The same list on the same page: the link took the page the pager is on, after a resize.
+			if (before === shownList && wanted === list.page) return;
 			void list.go(wanted);
 		});
 	});
+
+	// What the page shows is read again where it stands, once for a burst: its rows for a step of
+	// a document being processed, its numbers too (the count, the facets, the lenses, the years,
+	// the stream) for an event that may change them and after a reconnect of the event stream.
+	let numbers = false;
+	const refresh = coalesced(() => {
+		void list.refresh();
+		if (!numbers) return;
+		numbers = false;
+		void loadFacets();
+		void loadLensCounts();
+		void loadArchive();
+		streamVersion += 1;
+	}, LIST_PAUSE_MS);
+	function refreshAll() {
+		numbers = true;
+		refresh();
+	}
+	onChange(() => events.generation, refreshAll);
 
 	// Back from a document one stands where one stood (`lib/list-place.svelte.ts`): the back
 	// button brings the place in the snapshot, the document's way back in its history entry; the
@@ -733,25 +742,10 @@
 		// from it on another page, the field takes the focus at once.
 		const withdrawSearch = offerPageSearch(showSearch);
 		if (location.hash === '#search') void tick().then(showSearch);
-		// An event fetches the list again, at most once in a while. Its numbers (the count, the
-		// facets, the lenses, the stream) only for an event that may change them; a step of a
-		// document being processed reads the rows alone, and only if the page shows that
-		// document (`lib/list-events.ts`).
-		let numbers = false;
-		const refresh = coalesced(() => {
-			void list.refresh();
-			if (!numbers) return;
-			numbers = false;
-			void loadFacets();
-			void loadLensCounts();
-			void loadArchive();
-			streamVersion += 1;
-		}, LIST_PAUSE_MS);
 		const stop = events.subscribe((event) => {
 			const wanted = listRefresh(event, (id) => list.items.some((item) => item.document.id === id));
-			if (wanted === 'none') return;
-			if (wanted === 'all') numbers = true;
-			refresh();
+			if (wanted === 'all') refreshAll();
+			else if (wanted === 'rows') refresh();
 		});
 		const stopMeaning = events.on('search.meaning_ready', (event) =>
 			searchNote.meaningReady(typeof event.query === 'string' ? event.query : '')

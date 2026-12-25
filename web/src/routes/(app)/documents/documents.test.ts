@@ -28,7 +28,7 @@ import { OWNER, lensOf, listedOf } from '#lib/testing/documents.ts';
 import { contactOf } from '#lib/testing/master-data.ts';
 import { calls, fakeApi, holdReads, masterData, noContent, held } from '#lib/testing/api.ts';
 import Page from './+page.svelte';
-import { FakeEventSource } from '#lib/testing/events.ts';
+import { FakeEventSource, streamEvents } from '#lib/testing/events.ts';
 import { testPage } from '#lib/testing/page-state.svelte.ts';
 import { elapse, fakeTime, fixedDate, settled as answered } from '#lib/testing/time.ts';
 import { left, takeFromMenu, openMenu } from '#lib/testing/layers.ts';
@@ -108,58 +108,72 @@ afterEach(() => {
 });
 
 describe('the archive page', () => {
-	it('asks for its numbers only when an event may change them', async () => {
+	/** The page on an open event stream, the waits for a burst passing at once. `asked(act)` is
+	 * what the page asks the API for after `act`: the addresses without their queries, sorted. */
+	async function follow() {
 		const api = archiveApi({
 			'GET /api/v1/documents': () => ({
 				items: [listedOf({ id: 'd1', title: 'Eins' })],
 				next_cursor: null
-			})
+			}),
+			'GET /api/v1/documents/stream': () => ({ lanes: [], folded: 0, total: 0, documents: 0 })
 		});
 		vi.stubGlobal('fetch', api);
-		fakeTime(); // the page gathers events for a while (`coalesced`): it passes at once
-		events.useFactory((url) => new FakeEventSource(url) as unknown as EventSource);
-		events.start(() => {});
+		fakeTime();
+		const send = streamEvents();
+		FakeEventSource.last.onopen?.();
 		render(Page);
-		await vi.waitFor(() => screen.getByText('Eins'));
-		const send = (type: string, id: string) => FakeEventSource.last.send(type, { document_id: id });
-		// The burst gathered and what it reads answered.
-		const settled = async () => {
+		const asked = async (act: () => void) => {
+			const from = calls(api).length;
+			act();
 			await elapse(1000);
 			await vi.waitFor(() =>
 				expect(api.mock.settledResults.some((result) => result.type === 'incomplete')).toBe(false)
 			);
-		};
-		const since = (from: number) =>
-			calls(api)
+			return calls(api)
 				.slice(from)
-				.map((call) => call.split('?')[0]);
+				.map((call) => call.split('?')[0])
+				.toSorted();
+		};
+		await asked(() => {}); // what the page asks for as it opens
+		return { send, asked };
+	}
 
+	it('asks for its numbers only when an event may change them', async () => {
+		const { send, asked } = await follow();
 		// A step of a document the page does not show: nothing.
-		let from = calls(api).length;
-		send('document.node_started', 'elsewhere');
-		send('document.node_completed', 'elsewhere');
-		await settled();
-		expect(since(from)).toEqual([]);
+		expect(
+			await asked(() => {
+				send('document.node_started', { document_id: 'elsewhere' });
+				send('document.node_completed', { document_id: 'elsewhere' });
+			})
+		).toEqual([]);
 
 		// A step of one it shows: its rows with their own count, no facets, no lens numbers.
-		from = calls(api).length;
-		send('document.node_completed', 'd1');
-		await settled();
-		expect(since(from).toSorted()).toEqual([
+		expect(await asked(() => send('document.node_completed', { document_id: 'd1' }))).toEqual([
 			'GET /api/v1/documents',
 			'GET /api/v1/documents/count'
 		]);
 
 		// What may change the hits: the numbers too.
-		from = calls(api).length;
-		send('document.lane_changed', 'elsewhere');
-		await settled();
-		const all = since(from);
+		const all = await asked(() => send('document.lane_changed', { document_id: 'elsewhere' }));
 		expect(all).toContain('GET /api/v1/documents');
 		expect(all).toContain('GET /api/v1/documents/facets');
 		// The list's own count and that of "all documents" beside the lenses.
 		expect(all.filter((call) => call === 'GET /api/v1/documents/count').length).toBeGreaterThan(1);
 	});
+
+	it.each(['list', 'stream'] as const)(
+		'reads after a reconnect all that an event reads which changes numbers (%s)',
+		async (layout) => {
+			rememberLayout(layout);
+			const { send, asked } = await follow();
+			const byEvent = await asked(() => send('document.updated', { document_id: 'd1' }));
+			expect(byEvent).toContain('GET /api/v1/documents/trash/count');
+			if (layout === 'stream') expect(byEvent).toContain('GET /api/v1/documents/stream');
+			expect(await asked(() => FakeEventSource.last.onopen?.())).toEqual(byEvent);
+		}
+	);
 
 	describe('comes back to the place it was left at', () => {
 		// The page goes to its place itself, once the list stands.
