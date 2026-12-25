@@ -164,9 +164,10 @@
 		};
 	});
 
-	// After seen or new again the list starts over.
+	// After seen or new again the list is read again where it stands: the document leaves it, the
+	// others stay, with the focus on the next one.
 	async function changed() {
-		await Promise.all([list.reload(), inbox.refresh()]);
+		await Promise.all([list.refresh(), inbox.refresh()]);
 	}
 
 	async function more() {

@@ -17,6 +17,7 @@ import { FakeEventSource, streamEvents } from '#lib/testing/events.ts';
 import {
 	calls,
 	fakeApi,
+	held,
 	holdReads,
 	json,
 	masterData,
@@ -425,6 +426,50 @@ describe('inbox rows', () => {
 		await userEvent.keyboard('j');
 		await userEvent.keyboard('m');
 		await waitFor(() => expect(calls(api)).toContain('PUT /api/v1/documents/n1/seen'));
+	});
+
+	it('goes on from the next document after M, and keeps the list it had loaded', async () => {
+		let left = ['n1', 'n2', 'n3', 'n4'];
+		const page = (from: number, next: string | null) => ({
+			items: left.slice(from, from + 2).map((id) => inboxItem('new', { id, title: `Neu ${id}` })),
+			next_cursor: next
+		});
+		const again = held();
+		const api = fakeApi({
+			...masterData(),
+			'GET /api/v1/inbox': (_, url) => {
+				if (left.length < 4) return again.route();
+				return url.searchParams.get('cursor') ? page(2, null) : page(0, 'more');
+			},
+			'GET /api/v1/inbox/summary': () => summaryOf({ new: left.length }),
+			'PUT /api/v1/documents/n2/seen': () => {
+				left = left.filter((id) => id !== 'n2');
+				return noContent();
+			}
+		});
+		vi.stubGlobal('fetch', api);
+		inbox.summary = summaryOf({ new: 4 });
+		render(Page);
+		await screen.findByText('Neu n1');
+		await userEvent.click(screen.getByRole('button', { name: m.load_more() }));
+		await screen.findByText('Neu n4');
+		const at = () =>
+			document.activeElement?.closest('[data-list-item]')?.getAttribute('data-list-item');
+		await userEvent.keyboard('jj');
+		expect(at()).toBe('n2');
+		await userEvent.keyboard('m');
+		// While the list is read again it stands as it was.
+		await waitFor(() => expect(again.asked).toBe(1));
+		expect(screen.getAllByText(/^Neu n\d$/)).toHaveLength(4);
+		again.answer(page(0, 'more'));
+		await waitFor(() => expect(again.asked).toBe(2));
+		again.answer(page(2, null), 1);
+		await waitFor(() => expect(screen.queryByText('Neu n2')).toBeNull());
+		expect(screen.getAllByText(/^Neu n\d$/)).toHaveLength(3);
+		await settled();
+		expect(at()).toBe('n3');
+		await userEvent.keyboard('j');
+		expect(at()).toBe('n4');
 	});
 
 	it('asks before it marks everything new as seen', async () => {
