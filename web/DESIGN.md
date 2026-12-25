@@ -68,6 +68,10 @@ keeps the lane's light tone; the band of a 90th percentile (`chart-5`) about
 card. Every value a chart shows also stands as text: a chart with a tooltip has a table folded away
 below it, "Als Tabelle", the latest first (`ChartTable`).
 
+**Links** take `brand`. One in a sentence is underlined (`underline underline-offset-2`), not only
+under the pointer: its colour alone does not tell it from the text beside it. A link that stands on
+its own (a title, an action beside a value) is underlined under the pointer.
+
 **Lane tones:** a mark of a lane (badge, chip, step of the processing band, counter) has the lane's
 ground, its text in the lane's foreground, and a border in the foreground at low opacity. In light
 mode there are no dark fills. One map, `tones.ts`, turns a lane or tone into these classes. Nobody

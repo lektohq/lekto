@@ -143,7 +143,7 @@
 				{session.characterKeys ? m.shortcuts_character_keys_on() : m.shortcuts_character_keys_off()}
 				<a
 					href="{settingsHref('profile')}#shortcuts"
-					class="text-primary underline-offset-4 hover:underline"
+					class="text-primary underline underline-offset-2"
 					onclick={() => (shortcutsDialog.open = false)}
 				>
 					{m.shortcuts_change()}

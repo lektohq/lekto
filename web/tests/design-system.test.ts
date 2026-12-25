@@ -2323,6 +2323,44 @@ describe('the design system (web/DESIGN.md)', () => {
 		expect(headed).toContain('/src/routes/(app)/dev/components/+page.svelte');
 	});
 
+	it('underlines a link in a sentence, not only under the pointer', () => {
+		// "Links": beside the text around it, a link is told by more than its colour.
+		const told = /(?<![\w:-])underline(?![\w-])/;
+		const bare = (source: string) => {
+			for (const paragraph of elementsOf(source, 'p')) {
+				for (const link of nodesOf(paragraph.fragment, ({ name }) => name === 'a')) {
+					const written = attributesOf(link).find(({ name }) => name === 'class');
+					if (!told.test(JSON.stringify(written?.value ?? ''))) return '<a> in a <p>';
+				}
+			}
+			return null;
+		};
+		for (const sample of [
+			'<p>Text <a href="/">here</a></p>',
+			'<p>Text <a href="/" class="text-brand underline-offset-2 hover:underline">here</a></p>',
+			'<p>Text <span><a href="/" class={textLink}>here</a></span></p>'
+		]) {
+			expect(bare(sample), sample).not.toBeNull();
+		}
+		for (const sample of [
+			'<p>Text <a href="/" class="text-brand underline underline-offset-2">here</a></p>',
+			'<p>Text <a href="/" class={cn(textLink, \'underline\')}>here</a></p>',
+			'<a href="/" class="hover:underline">A link of its own</a>'
+		]) {
+			expect(bare(sample), sample).toBeNull();
+		}
+		expect(
+			offenders(bare, {
+				files: components,
+				// Told by its colour alone still.
+				except: [
+					'/src/lib/components/document/KeepingCard.svelte',
+					'/src/lib/components/rules/ChannelRulesList.svelte'
+				]
+			})
+		).toEqual([]);
+	});
+
 	it('tells the values of every chart as text, in a table below it', () => {
 		// "Charts": a chart is one image, its tooltip is for a mouse; `ChartTable` has its values.
 		const drawn = (source: string) => tags(source, 'Chart.Container').length;

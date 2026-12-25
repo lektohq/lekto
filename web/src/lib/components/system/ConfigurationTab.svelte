@@ -485,7 +485,7 @@
 				href={CONFIGURATION_REFERENCE}
 				target="_blank"
 				rel="noopener noreferrer"
-				class="text-brand underline-offset-2 hover:underline"
+				class="text-brand underline underline-offset-2"
 			>
 				{m.configuration_reference()}
 			</a>
