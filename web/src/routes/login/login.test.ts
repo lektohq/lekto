@@ -145,6 +145,19 @@ describe('sign-in page', () => {
 		expect((await screen.findByRole('alert')).textContent).toContain(m.login_code_failed());
 	});
 
+	it('goes back to the name of the user, for another one', async () => {
+		serve(secondFactor);
+		render(Page, { data: { next: '/ui/', oidc: null, error: null } });
+
+		const user = await enterPassword();
+		await user.click(await screen.findByRole('button', { name: m.login_back() }));
+
+		await vi.waitFor(() =>
+			expect(document.activeElement).toBe(screen.getByLabelText(m.login_username()))
+		);
+		expect(screen.getByLabelText<HTMLInputElement>(m.login_username()).value).toBe('john');
+	});
+
 	it('says why no code can be checked, and still takes a recovery code', async () => {
 		serve(secondFactor, () => problem(409, { code: 'totp_secret_unreadable' }));
 		render(Page, { data: { next: '/ui/', oidc: null, error: null } });

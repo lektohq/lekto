@@ -25,6 +25,15 @@ function acts(control: Control, event: Event): boolean {
 	return picks(control) && event.key !== 'Tab' && event.key !== 'Escape';
 }
 
+/** What holds a control that is off, as if it had the focus. */
+const holds = new WeakMap<Element, () => void>();
+
+/** Ready the element for the focus, which it is about to get: a control that is disabled takes
+ * none, one of `disabledWhen` is held for it (the button of a dialog whose step disabled it). */
+export function readyForFocus(element: Element) {
+	holds.get(element)?.();
+}
+
 /** `{@attach disabledWhen(off)}` on a control, in the place of `disabled={off}`. While its action
  * runs (`busy`) it is held with the focus and without. */
 export function disabledWhen(
@@ -32,15 +41,16 @@ export function disabledWhen(
 	busy = false
 ): Attachment<HTMLButtonElement | HTMLSelectElement> {
 	return (control) => {
-		const look = () => {
-			// A window that loses the focus leaves it with the control.
-			const focused = document.activeElement === control;
+		const set = (focused: boolean) => {
 			control.disabled = Boolean(off) && !focused;
 			if (busy || (off && focused)) control.setAttribute('aria-disabled', 'true');
 			else control.removeAttribute('aria-disabled');
 		};
+		// A window that loses the focus leaves it with the control.
+		const look = () => set(document.activeElement === control);
 		look();
 		if (!off && !busy) return;
+		holds.set(control, () => set(true));
 		const swallow = (event: Event) => {
 			if (!acts(control, event)) return;
 			event.preventDefault();
@@ -50,6 +60,7 @@ export function disabledWhen(
 		for (const type of taken) control.addEventListener(type, swallow, { capture: true });
 		control.addEventListener('blur', look);
 		return () => {
+			holds.delete(control);
 			for (const type of taken) control.removeEventListener(type, swallow, { capture: true });
 			control.removeEventListener('blur', look);
 		};

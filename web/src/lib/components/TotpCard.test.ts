@@ -41,6 +41,14 @@ describe('TotpCard', () => {
 		await user.click(within(dialog).getByRole('button', { name: m.totp_setup() }));
 		expect((await screen.findByText(SETUP.secret)).textContent).toContain(SETUP.secret);
 		expect(sent).toEqual([{ password: 'wrong' }, { password: 'correct horse battery' }]);
+		// The code took the place of the button: one reads on from the card's title, and after
+		// "Cancel" the button has the focus again.
+		const title = screen.getByRole('heading', { name: `${m.totp_title()} ${m.totp_off()}` });
+		await vi.waitFor(() => expect(document.activeElement).toBe(title));
+		await user.click(screen.getByRole('button', { name: m.cancel() }));
+		await vi.waitFor(() =>
+			expect(document.activeElement).toBe(screen.getByRole('button', { name: m.totp_setup() }))
+		);
 	});
 
 	it('offers no setup to an account without a password, and says why', () => {

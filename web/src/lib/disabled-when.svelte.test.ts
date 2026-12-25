@@ -122,6 +122,40 @@ describe('a control that is disabled while the focus is on it', () => {
 		expect(document.activeElement).toBe(button);
 	});
 
+	it('is held as well once a dialog it opened gives the focus back', async () => {
+		const props = $state({ children, onclick: acted, disabled: false });
+		render(Button, props);
+		const button = screen.getByRole('button') as HTMLButtonElement;
+		/** Open a dialog from the button; what is disabled (or not) by its steps, then it closes. */
+		const opened = async (...steps: boolean[]) => {
+			button.focus();
+			document.body.insertAdjacentHTML('beforeend', '<p role="dialog"><a href="#s">Save</a></p>');
+			screen.getByRole('link').focus();
+			for (const disabled of steps) {
+				props.disabled = disabled;
+				await settled();
+				expect(button.disabled).toBe(disabled);
+			}
+			screen.getByRole('dialog').remove();
+			await settled();
+			expect(document.activeElement).toBe(button);
+		};
+		await opened(true);
+		expect(button.getAttribute('aria-disabled')).toBe('true');
+		await userEvent.keyboard('{Enter}');
+		expect(acted).not.toHaveBeenCalled();
+		await userEvent.tab();
+		expect(button.disabled).toBe(true);
+
+		// Free again by then, it is held no more.
+		props.disabled = false;
+		await settled();
+		await opened(true, false);
+		expect(button.hasAttribute('aria-disabled')).toBe(false);
+		await userEvent.keyboard('{Enter}');
+		expect(acted).toHaveBeenCalledTimes(1);
+	});
+
 	it('is disabled at once where the focus is elsewhere', async () => {
 		const props = $state({ children, disabled: false });
 		render(Button, props);

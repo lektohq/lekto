@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { calls, fakeApi, holdReads, noContent, held } from '#lib/testing/api.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
+import { left } from '#lib/testing/layers.ts';
 import { signIn } from '#lib/testing/session.ts';
 import IntakeTab from './IntakeTab.svelte';
 import { folderOf, mailboxOf } from '#lib/testing/system.ts';
@@ -209,7 +210,8 @@ describe('IntakeTab', () => {
 			);
 			const ask = await screen.findByRole('alertdialog');
 			await user.click(within(ask).getByRole('button', { name: m.delete_title() }));
-			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			await left('alertdialog');
+			await left('dialog');
 		}
 		await waitFor(() => expect(reads.asked).toBe(3));
 		reads.answer([], 2);

@@ -747,7 +747,8 @@ describe('the archive page', () => {
 			await user.click(await screen.findByRole('button', { name: m.lens_delete({ name }) }));
 			const ask = await screen.findByRole('alertdialog');
 			await user.click(within(ask).getByRole('button', { name: m.delete_title() }));
-			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			await left('alertdialog');
+			await left('dialog');
 		}
 		await waitFor(() => expect(reads.asked).toBe(3));
 		reads.answer([], 2);

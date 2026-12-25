@@ -8,6 +8,7 @@
 	import { startAppUpdates } from '#lib/app-update.ts';
 	import { Toaster } from '#lib/components/ui/sonner/index.ts';
 	import { BASE } from '#lib/base.ts';
+	import { keepFocus } from '#lib/focus-keeper.ts';
 	import { getLocale } from '#lib/i18n.ts';
 	// Listens from the start for the browser's offer to install.
 	import '#lib/install.svelte.ts';
@@ -25,8 +26,14 @@
 
 	onMount(() => {
 		startAppUpdates();
+		// What has the focus may leave the page; the focus stays.
+		const letGo = keepFocus();
 		// A tap on a notification moves the open app through its router.
-		return answerOpen(BASE, (path) => goto(path));
+		const unanswered = answerOpen(BASE, (path) => goto(path));
+		return () => {
+			letGo();
+			unanswered();
+		};
 	});
 </script>
 

@@ -2,6 +2,7 @@
 	import Check from '@lucide/svelte/icons/check';
 	import { renderSVG } from 'uqr';
 	import { toast } from 'svelte-sonner';
+	import { focusHeading } from '#lib/after-delete.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
@@ -32,11 +33,14 @@
 	let renewing = $state(false);
 	let codes = $state<string | null>(null);
 	let asking = $state(false);
+	let title = $state<HTMLElement | null>(null);
 
 	const qr = $derived(setup ? renderSVG(setup.otpauth_uri, { border: 2 }) : '');
 
 	async function start(password: string) {
 		setup = await unwrap(api.POST('/api/v1/auth/totp', { body: { password } }));
+		// The code stands in the place of the button: read on from the card's title.
+		focusHeading(title);
 	}
 
 	async function confirm(code: string) {
@@ -60,7 +64,7 @@
 
 <Card.Root>
 	<Card.Header>
-		<Card.Title class="flex items-center gap-2">
+		<Card.Title bind:ref={title} class="flex items-center gap-2">
 			{m.totp_title()}
 			<Badge variant={enabled ? 'green' : 'muted'}>
 				{#if enabled}<Check aria-hidden="true" />{/if}

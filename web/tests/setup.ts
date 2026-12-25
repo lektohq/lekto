@@ -2,6 +2,7 @@
 import { configure } from '@testing-library/svelte';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { factKinds } from '#lib/fact-kinds.svelte.ts';
+import { keepFocus } from '#lib/focus-keeper.ts';
 import { serverDay } from '#lib/server-day.svelte.ts';
 import { takeUnrouted } from '#lib/testing/api.ts';
 import { CATALOG } from '#lib/testing/fact-kinds.ts';
@@ -14,6 +15,11 @@ factKinds.set(CATALOG);
 // So is the server's time zone, that of the tests' browser (`vite.config.ts`); a test of
 // another browser stubs `TZ`.
 serverDay.set('Europe/Berlin');
+
+// The focus is kept as the app's layout keeps it (`routes/+layout.svelte`), in each test anew.
+beforeEach(({ onTestFinished }) => {
+	onTestFinished(keepFocus());
+});
 
 // Gives the pointer back after each test: a dialog or menu of bits-ui sets `pointer-events: none`
 // on the body while it is open. No test switches the check of the pointer off

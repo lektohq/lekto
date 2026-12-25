@@ -2153,6 +2153,19 @@ or a dialog reach nothing, and a screen reader stands nowhere.
   `SearchSelect`, `Segmented`, `Chip` and the trigger of a menu do so from `disabled`. A `<button>` or
   `<select>` of one's own says `{@attach disabledWhen(off)}` (`lib/disabled-when.ts`) in the place of
   `disabled={off}`.
+- **What leaves the page hands the focus on** (`lib/focus-keeper.ts`, for the whole app): to what
+  comes in its place, else to the same control of the next row or chip, else of the one before, else
+  to what follows in a named group (`role="group"`: the button that adds another), else to the
+  control or heading right before it, never into a field one types in. A key still held presses
+  nothing there.
+- **A layer gives it back** (a dialog, a sheet, a menu, the box of an info button) to what opened it,
+  also to a button its step disabled, which is held then; or to what stands in that one's place by
+  then.
+- **A place that knows better gives it itself**, after the change: the field that adds a row
+  (`focusAfterDelete`, [Destructive actions](#destructive-actions)), the title of a card that shows
+  its next step (`focusHeading`), the row that was moved (`lib/rules/row-focus.ts`), the first entry
+  that was loaded, the first field of a step of the sign-in.
+- A person who went on elsewhere meanwhile is not called back.
 
 ### Keyboard shortcuts
 
