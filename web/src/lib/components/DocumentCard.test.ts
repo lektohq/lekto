@@ -10,6 +10,7 @@ import DocumentCard from './DocumentCard.svelte';
 import DocumentRow from './DocumentRow.svelte';
 import InboxMark from './InboxMark.svelte';
 import { lookupOf } from '#lib/testing/master-data.ts';
+import { signIn } from '#lib/testing/session.ts';
 import { sized, tooltipOf } from '#lib/testing/tooltip.ts';
 
 type Listed = components['schemas']['ListedDocument'];
@@ -42,6 +43,49 @@ describe('the archive', () => {
 		expect(said[0]).toBe(listed().title);
 		expect(said[1]).toBe(m.doc_no_contact());
 		expect(said.join(' ')).not.toContain(m.doc_pages_short({ count: '3' }));
+	});
+
+	it('describes its link by the states, the space, the tags, the fields and the pages it shows', () => {
+		signIn('admin', { id: 'admin' });
+		const lookup = lookupOf({
+			tags: [
+				{ id: 't1', name: 'zu bezahlen', path: ['zu bezahlen'], scope: 'document', shown: true }
+			],
+			spaces: [{ id: 's9', name: 'Buchhaltung' }]
+		});
+		render(DocumentCard, {
+			document: listed({
+				space_id: 's9',
+				resubmission: { day: '2026-10-01', note: null, set_at: '2026-09-01T08:00:00Z' } as never,
+				retention: { until: '2026-01-01' } as never,
+				hidden: { since: '2026-01-08T09:00:00Z', by: null, rule_id: null, rule_version: null },
+				tag_ids: ['t1'],
+				page_count: 3
+			}),
+			lookup,
+			fields: [{ kind: 'value', name: 'Rechnungsnummer', text: '12345', due: null }],
+			children: createRawSnippet(() => ({ render: () => '<span>found here</span>' }))
+		});
+		const link = screen.getByRole('link', { name: /Stromrechnung/ });
+		const said = (link.getAttribute('aria-describedby') ?? '')
+			.split(' ')
+			.map((id) => document.getElementById(id)?.textContent?.trim() ?? `nothing at ${id}`);
+		const text = said.join(' ');
+		for (const part of [
+			m.resubmission_on_due({ day: formatDate('2026-10-01') }),
+			m.state_expired(),
+			m.state_hidden(),
+			'Buchhaltung',
+			'zu bezahlen',
+			'12345',
+			'found here',
+			m.doc_pages_short({ count: '3' })
+		]) {
+			expect(text).toContain(part);
+		}
+		// The states come first, and every id names something on the card.
+		expect(said[0]).toContain(m.state_hidden());
+		expect(text).not.toContain('nothing at');
 	});
 
 	it('shows no progress of a document in processing', () => {

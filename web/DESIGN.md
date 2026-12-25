@@ -1171,6 +1171,10 @@ The grid card "contact on top":
 `InboxRow` (inbox) is a `DocumentRow` with the document's state and its actions. Card and row
 share what opens them (`DocumentLink`) and what they name (`documentParts`).
 
+A card is named by its title, contact, type and date; a screen reader hears the rest after that as
+its description, the states first ("fällig", "abgelaufen", "ausgeblendet"). `DocumentLink` takes a
+name of its own (`labelledby`) only with what describes it (`describedby`).
+
 ### Overview tiles
 
 The overview (`/`) shows what waits for someone as tiles in a grid: two to a row below `lg`,

@@ -110,7 +110,7 @@ describe('the trash', () => {
 	});
 
 	it.each([false, true])(
-		'takes a finger on the title and the lines below it, named by the title (phone: %s)',
+		'takes a finger on the title and the lines below it, named by the title, described by the lines (phone: %s)',
 		async (onPhone) => {
 			phone.override(onPhone);
 			signIn('user', { id: OWNER });
@@ -119,8 +119,13 @@ describe('the trash', () => {
 			// not the line of the title alone; on a desktop as tall as a target there.
 			const link = await screen.findByRole('link', { name: 'Werbung' });
 			expect(link.textContent).toContain(m.doc_no_contact());
+			// A screen reader hears the lines after the name.
+			const described = document.getElementById(link.getAttribute('aria-describedby')!)!;
+			expect(described.textContent).toContain(m.doc_no_contact());
 			if (onPhone) {
-				expect(link.textContent).toContain(m.trash_reason_deleted({ name: 'Erika Mustermann' }));
+				const reason = m.trash_reason_deleted({ name: 'Erika Mustermann' });
+				expect(link.textContent).toContain(reason);
+				expect(described.textContent).toContain(reason);
 			} else {
 				expect(link.className).toContain('min-h-10');
 			}

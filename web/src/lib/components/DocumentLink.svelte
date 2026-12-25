@@ -13,17 +13,24 @@
 		choosing = false,
 		onview,
 		labelledby,
+		describedby,
 		class: className,
 		children
 	}: {
 		href: string;
 		choosing?: boolean;
 		onview?: () => void;
-		/** The ids of what names the link, in order: its title first, not what stands first. */
-		labelledby?: string;
 		class?: string;
 		children: Snippet;
-	} = $props();
+	} & (
+		| { labelledby?: never; describedby?: never }
+		| {
+				/** The ids of what names the link, in order: its title first, not what stands first. */
+				labelledby: string;
+				/** The ids of what it shows besides: a name of its own keeps it from a screen reader. */
+				describedby: string;
+		  }
+	) = $props();
 
 	const viewing = $derived(onview !== undefined && !choosing);
 </script>
@@ -33,6 +40,7 @@
 	href={choosing ? undefined : href}
 	aria-haspopup={viewing ? 'dialog' : undefined}
 	aria-labelledby={choosing ? undefined : labelledby}
+	aria-describedby={choosing ? undefined : describedby}
 	class={cn(
 		className,
 		choosing && 'cursor-pointer',

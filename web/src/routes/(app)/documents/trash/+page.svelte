@@ -294,14 +294,15 @@ Before the count on a desktop, after it on a phone. -->
 {/snippet}
 
 <!-- A list of documents (web/DESIGN.md, "Beam"): the title with the lines below it is the link,
-named by the title, without the eye; a click shows the document in the Beam, a double click or a
-long press opens it. In the selection mode it is the label of the row's box instead, which starts
-it: a tap chooses it. -->
+named by the title, without the eye, and described by the lines; a click shows the document in the
+Beam, a double click or a long press opens it. In the selection mode it is the label of the row's
+box instead, which starts it: a tap chooses it. -->
 {#snippet title(document: Document, below: Snippet<[Document]>, className: string)}
 	<DocumentLink
 		href={documentHref(document.id)}
 		choosing={selecting}
 		labelledby="{uid}-{document.id}"
+		describedby="{uid}-{document.id}-more"
 		onview={() =>
 			openBeam(
 				list.items.map((item) => item.id),
@@ -339,7 +340,7 @@ it: a tap chooses it. -->
 	>
 		{document.title}
 	</span>
-	{@render below(document)}
+	<span id="{uid}-{document.id}-more" class="contents">{@render below(document)}</span>
 {/snippet}
 
 <!-- Below the title of a row on a phone: contact · type · space, why and since when, until when. -->

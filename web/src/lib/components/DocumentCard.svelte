@@ -69,6 +69,20 @@
 	const FITS = 3;
 	const rest = $derived(chips.slice(FITS));
 	const uid = $props.id();
+	/** What the card shows besides its name, for a screen reader: its states first. */
+	const more = $derived(
+		[
+			'states',
+			foreign && 'space',
+			chips.length > 0 && 'tags',
+			children && 'line',
+			fields.length > 0 && 'fields',
+			document.page_count && 'pages'
+		]
+			.filter(Boolean)
+			.map((part) => `${uid}-${part}`)
+			.join(' ')
+	);
 </script>
 
 <!-- The inbox mark is a link of its own: it stands over the card's link, not inside it. -->
@@ -80,10 +94,12 @@
 			chosen && 'border-primary bg-panel'
 		)}
 	>
-		<!-- Named by its title, then contact, type and date, not by what stands first. -->
+		<!-- Named by its title, then contact, type and date, not by what stands first; described by
+		the rest. -->
 		<DocumentLink
 			{href}
 			labelledby="{uid}-title {uid}-contact {uid}-type {uid}-date"
+			describedby={more}
 			choosing={onchoose !== undefined}
 			{onview}
 			class="group flex min-w-0 flex-1 flex-col text-sm"
@@ -117,6 +133,7 @@
 				/>
 				{#if document.page_count}
 					<span
+						id="{uid}-pages"
 						class="mark-glass absolute right-2 bottom-2 rounded-full bg-card/80 px-1.5 text-micro leading-[1.125rem] font-medium tabular-nums"
 					>
 						{m.doc_pages_short({ count: formatNumber(document.page_count) })}
@@ -145,7 +162,7 @@
 					</span>
 				</span>
 				{#if chips.length > 0}
-					<span class="mt-1 flex min-w-0 items-center gap-1 overflow-hidden">
+					<span id="{uid}-tags" class="mt-1 flex min-w-0 items-center gap-1 overflow-hidden">
 						{#each chips.slice(0, FITS) as chip (chip.tag.id)}
 							<TagChip tag={chip.tag} look={chip.look} size="sm" />
 						{/each}
@@ -159,12 +176,16 @@
 						{/if}
 					</span>
 				{/if}
-				{#if foreign}<Badge variant="outline" class="w-fit">{foreign}</Badge>{/if}
-				<DocumentStateMarks {document} class="mt-1" />
-				{@render children?.()}
+				{#if foreign}
+					<Badge id="{uid}-space" variant="outline" class="w-fit">{foreign}</Badge>
+				{/if}
+				<span id="{uid}-states" class="contents">
+					<DocumentStateMarks {document} class="mt-1" />
+				</span>
+				<div id="{uid}-line" class="contents">{@render children?.()}</div>
 			</div>
 			{#if fields.length > 0}
-				<div class="mx-3 border-t py-2.5"><CardFields lines={fields} /></div>
+				<div id="{uid}-fields" class="mx-3 border-t py-2.5"><CardFields lines={fields} /></div>
 			{/if}
 		</DocumentLink>
 	</Card.Root>
