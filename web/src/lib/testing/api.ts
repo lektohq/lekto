@@ -284,11 +284,14 @@ export function inTurn(...routes: Route[]): Route {
 	return (request, url) => routes[Math.min(asked++, routes.length - 1)](request, url);
 }
 
-/** From now on `api` answers no GET, as while a list loads: what stands meanwhile stays. */
-export function holdReads(api: ReturnType<typeof fakeApi>): void {
+/** From now on `api` answers no GET, as while a list loads: what stands meanwhile stays. The
+ * paths `still` are answered: what saving reads itself. */
+export function holdReads(api: ReturnType<typeof fakeApi>, ...still: string[]): void {
 	const answer = api.getMockImplementation()!;
 	api.mockImplementation((request) =>
-		request.method === 'GET' ? new Promise<Response>(() => {}) : answer(request)
+		request.method === 'GET' && !still.includes(new URL(request.url).pathname)
+			? new Promise<Response>(() => {})
+			: answer(request)
 	);
 }
 

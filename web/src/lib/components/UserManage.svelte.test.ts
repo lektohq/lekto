@@ -256,6 +256,39 @@ describe('UserManage', () => {
 		expect(changed).not.toHaveBeenCalled();
 	});
 
+	it('takes one role away and gives none back that was taken away meanwhile', async () => {
+		const user = userEvent.setup();
+		const sent: Sent[] = [];
+		serve(
+			recording(
+				{
+					// Another admin took "Intake" away after this dialog read the account.
+					'GET /api/v1/users/john': inTurn(
+						() => ({ ...account, roles: ['r1', 'r2'] }),
+						() => ({ ...account, roles: ['r1'] })
+					),
+					'PATCH /api/v1/users/john': () => ({ ...account, roles: [] })
+				},
+				sent
+			)
+		);
+		render(UserManage, {
+			open: true,
+			userId: 'john',
+			roles: ROLES,
+			onchanged: vi.fn(),
+			ondeleted: vi.fn()
+		});
+		await user.click(
+			await screen.findByRole('button', { name: m.user_role_remove({ name: 'Master data' }) })
+		);
+		await vi.waitFor(() =>
+			expect(sent.filter((request) => request.method === 'PATCH')).toEqual([
+				{ method: 'PATCH', path: '/api/v1/users/john', body: { roles: [] } }
+			])
+		);
+	});
+
 	it('reads the account again after a change and shows what the API now holds', async () => {
 		const user = userEvent.setup();
 		let stored = ['r1', 'r2'];

@@ -1,4 +1,5 @@
 import type { components } from '#lib/api/schema.ts';
+import { carried } from '#lib/entries.ts';
 import { formatList } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import {
@@ -98,6 +99,30 @@ export function withOperation(
 	const rest = rights.filter((right) => right !== operation);
 	if (on) rest.push(operation);
 	return ordered(rest);
+}
+
+/** What a person changed of a role since they opened it (`before`), and only that: its rights and
+ * its members carried over to what they are `now`, so that nobody has again what was taken from
+ * them meanwhile. */
+export function roleChanges(
+	before: Role,
+	after: Pick<Role, 'name' | 'rights' | 'members'>,
+	now: Role
+): components['schemas']['RolePatch'] {
+	const same = <T>(some: readonly T[], others: readonly T[]) =>
+		some.length === others.length && some.every((item) => others.includes(item));
+	const rights = () =>
+		MANAGED_KINDS.reduce<Right[]>(
+			(all, { kind }) => withLevel(all, kind, levelOf(all, kind)),
+			carried(before.rights, after.rights, now.rights)
+		);
+	return {
+		...(after.name === before.name ? {} : { name: after.name }),
+		...(same(after.rights, before.rights) ? {} : { rights: rights() }),
+		...(same(after.members, before.members)
+			? {}
+			: { members: carried(before.members, after.members, now.members) })
+	};
 }
 
 /** What a role gives, in one line: "Kontakte und Typen pflegen · Felder anlegen · Eingang";

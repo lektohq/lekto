@@ -159,18 +159,14 @@
 			m.user_saved()
 		);
 
-	const setRoles = (ids: string[]) =>
-		run(
-			() =>
-				unwrap(
-					api.PATCH('/api/v1/users/{id}', {
-						params: { path: { id: userId } },
-						body: { roles: ids }
-					})
-				),
-			m.user_saved()
-		);
-	const heldIds = $derived(held.map((role) => role.id));
+	/** Give or take one role: the others stay as they are by now, not as this dialog read them. */
+	const setRoles = (change: (held: string[]) => string[]) =>
+		run(async () => {
+			const params = { path: { id: userId } };
+			const now = await unwrap(api.GET('/api/v1/users/{id}', { params }));
+			const body = { roles: change(now.roles ?? []) };
+			await unwrap(api.PATCH('/api/v1/users/{id}', { params, body }));
+		}, m.user_saved());
 
 	const setActive = (active: boolean) =>
 		run(
@@ -249,7 +245,7 @@
 							removeLabel={m.user_role_remove({ name: role.name })}
 							onremove={busy || provided
 								? undefined
-								: () => void setRoles(heldIds.filter((id) => id !== role.id))}
+								: () => void setRoles((held) => held.filter((id) => id !== role.id))}
 						>
 							{role.name}
 						</Chip>
@@ -277,7 +273,9 @@
 									</DropdownMenu.Item>
 								{/if}
 								{#each free as role (role.id)}
-									<DropdownMenu.Item onSelect={() => void setRoles([...heldIds, role.id])}>
+									<DropdownMenu.Item
+										onSelect={() => void setRoles((held) => [...new Set([...held, role.id])])}
+									>
 										<span class="flex flex-col gap-0.5">
 											<span>{role.name}</span>
 											<span class="text-xs text-muted-foreground">{roleSummary(role.rights)}</span>

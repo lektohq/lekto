@@ -401,10 +401,11 @@ describe('while the lists load again', () => {
 
 	it('a changed role stands as saved, a deleted one is gone', async () => {
 		const { user, api } = await standing('roles', {
+			'GET /api/v1/roles/r1': () => ROLES[0],
 			'PATCH /api/v1/roles/r1': async (request) => ({ ...ROLES[0], ...(await request.json()) }),
 			'DELETE /api/v1/roles/r1': () => noContent()
 		});
-		holdReads(api);
+		holdReads(api, '/api/v1/roles/r1');
 		await user.click(screen.getByRole('button', { name: 'Master data' }));
 		const name = within(await screen.findByRole('dialog')).getByLabelText(m.field_name());
 		await user.clear(name);
@@ -506,19 +507,13 @@ describe('the roles', () => {
 
 	it('show the members the identity provider gives without letting them change', async () => {
 		const user = userEvent.setup();
-		const patched: unknown[] = [];
 		goTo('/ui/admin/users?tab=roles');
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
 				...masterData(),
 				'GET /api/v1/roles': () => ROLES,
-				'GET /api/v1/users': () => [USERS[0], { ...USERS[1], roles_from_provider: true }],
-				'PATCH /api/v1/roles/r1': async (request) => {
-					const body = await request.json();
-					patched.push(body);
-					return { ...ROLES[0], ...body };
-				}
+				'GET /api/v1/users': () => [USERS[0], { ...USERS[1], roles_from_provider: true }]
 			})
 		);
 		render(Page);
@@ -529,16 +524,6 @@ describe('the roles', () => {
 		expect(
 			within(dialog).getByText(m.role_members_provider({ group: '“Master data”' }))
 		).toBeTruthy();
-		await user.click(within(dialog).getByRole('button', { name: m.save() }));
-		await waitFor(() =>
-			expect(patched).toEqual([
-				{
-					name: 'Master data',
-					rights: ['manage:contacts', 'manage:fields_create'],
-					members: ['u2']
-				}
-			])
-		);
 	});
 
 	it('keep the members the identity provider gives when others are chosen', async () => {
@@ -550,6 +535,7 @@ describe('the roles', () => {
 			fakeApi({
 				...masterData(),
 				'GET /api/v1/roles': () => ROLES,
+				'GET /api/v1/roles/r1': () => ROLES[0],
 				'GET /api/v1/users': () => [
 					{ ...USERS[0], username: 'jane' },
 					{ ...USERS[1], roles_from_provider: true },
@@ -567,15 +553,7 @@ describe('the roles', () => {
 		const dialog = await screen.findByRole('dialog');
 		await user.click(within(dialog).getByRole('checkbox', { name: 'max' }));
 		await user.click(within(dialog).getByRole('button', { name: m.save() }));
-		await waitFor(() =>
-			expect(patched).toEqual([
-				{
-					name: 'Master data',
-					rights: ['manage:contacts', 'manage:fields_create'],
-					members: ['u2', 'u3']
-				}
-			])
-		);
+		await waitFor(() => expect(patched).toEqual([{ members: ['u2', 'u3'] }]));
 	});
 
 	it('offer the active users as members, and an inactive one only while it is one', async () => {
