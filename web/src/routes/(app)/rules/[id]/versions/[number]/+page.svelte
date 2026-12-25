@@ -12,9 +12,8 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { RuleLoader } from '#lib/rules/page.svelte.ts';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
+	import PanelState from '#lib/components/PanelState.svelte';
 	import * as Card from '#lib/components/ui/card/index.ts';
-	import Loading from '#lib/components/Loading.svelte';
 
 	// One saved version of a rule, to read; it offers no restoring.
 	const id = $derived(page.params.id ?? '');
@@ -69,11 +68,8 @@
 			{/if}
 		{/snippet}
 	</PageHeader>
-	{#if problem}
-		<LoadProblem {problem} onretry={loader.onretry} />
-	{:else if !version}
-		<Loading />
-	{:else}
+	<PanelState {problem} loading={!version} onretry={loader.onretry} />
+	{#if version}
 		<p class="text-sm text-muted-foreground">{m.rule_version_hint()}</p>
 		<Card.Root as="section">
 			<RuleView definition={version} {lookup} />

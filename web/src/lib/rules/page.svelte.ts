@@ -16,7 +16,8 @@ import { m } from '#lib/paraglide/messages.js';
 export class RuleLoader<L = Lookup> {
 	/** The master data; null until the first load succeeded. */
 	lookup = $state<L | null>(null);
-	/** Why the last load failed, as text; null after a load that worked. */
+	/** Why the last load failed, as text; null after a load that worked, and from the start of
+	 * another one. */
 	problem = $state<string | null>(null);
 	/** Whether trying again cannot help: the rule is not there, or not the caller's. */
 	final = $state(false);
@@ -51,11 +52,22 @@ export class RuleLoader<L = Lookup> {
 	async load<T>(
 		data: () => Promise<T>,
 		then: (found: T, lookup: L) => void,
-		options: { fresh?: boolean } = {}
+		{ fresh = false }: { fresh?: boolean } = {}
 	): Promise<void> {
-		this.#last = () => this.load(data, then, options);
+		// What went wrong with the rule before says nothing of this one.
+		this.problem = null;
+		this.final = false;
+		this.#last = () => this.#attempt(data, then, fresh);
+		await this.#last();
+	}
+
+	async #attempt<T>(
+		data: () => Promise<T>,
+		then: (found: T, lookup: L) => void,
+		fresh: boolean
+	): Promise<void> {
 		const current = this.#begin();
-		const kept = options.fresh ? null : untrack(() => this.lookup);
+		const kept = fresh ? null : untrack(() => this.lookup);
 		try {
 			const [found, loaded] = await Promise.all([data(), kept ?? this.#loadLookup()]);
 			if (!current()) return;
@@ -71,7 +83,7 @@ export class RuleLoader<L = Lookup> {
 		}
 	}
 
-	/** Load again what the last load asked for, after it failed. */
+	/** Load again what the last load asked for, after it failed; the problem stays meanwhile. */
 	retry(): void {
 		void this.#last?.();
 	}

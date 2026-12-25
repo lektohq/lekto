@@ -53,6 +53,7 @@
 	import { Choice, ChoiceBox } from '#lib/components/ui/choice/index.ts';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
 	import Loading from '#lib/components/Loading.svelte';
+	import PanelState from '#lib/components/PanelState.svelte';
 
 	// A rule's dry run (web/DESIGN.md, "Choosing many"): what its current version would change on
 	// existing documents, loaded page by page until all are there or the reader stops it; the
@@ -391,11 +392,8 @@
 				: m.rule_apply_hint()}
 	/>
 
-	{#if problem}
-		<LoadProblem {problem} onretry={loader.onretry} />
-	{:else if !rule}
-		<Loading />
-	{:else}
+	<PanelState {problem} loading={!rule} onretry={loader.onretry} />
+	{#if rule && !loader.final}
 		{#if showBar && !phone.current}{@render bar()}{/if}
 
 		{#if items.length > 0}

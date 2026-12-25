@@ -151,9 +151,8 @@
 				</Button>
 			{/if}
 		</LoadProblem>
-	{:else if !rule || !model || !lookup}
-		<Loading />
-	{:else}
+	{/if}
+	{#if rule && model && lookup}
 		<RuleBuilder
 			{model}
 			{place}
@@ -170,5 +169,7 @@
 			cancelHref={ruleHref(rule.id)}
 			onsubmit={save}
 		/>
+	{:else if !problem}
+		<Loading />
 	{/if}
 </div>

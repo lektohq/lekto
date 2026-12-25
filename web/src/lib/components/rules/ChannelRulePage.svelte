@@ -7,8 +7,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ruleHref, rulesHref, savedRuleHref } from '#lib/addresses.ts';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
-	import Loading from '#lib/components/Loading.svelte';
+	import PanelState from '#lib/components/PanelState.svelte';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
 	import type { DryRunItem } from '#lib/components/rules/ChannelDryRun.svelte';
 	import UnsavedGuard from '#lib/components/UnsavedGuard.svelte';
@@ -83,11 +82,8 @@
 		back={{ href: back, label: id ? (rule?.name ?? m.nav_rules()) : m.nav_rules() }}
 	/>
 
-	{#if loader.problem}
-		<LoadProblem problem={loader.problem} onretry={loader.onretry} />
-	{:else if !form || !lookup}
-		<Loading />
-	{:else}
+	<PanelState problem={loader.problem} loading={!form || !lookup} onretry={loader.onretry} />
+	{#if form && lookup}
 		<channel.Form
 			{...channel.formProps(lookup)}
 			{form}

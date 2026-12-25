@@ -1127,6 +1127,51 @@ describe('the design system (web/DESIGN.md)', () => {
 		expect(offenders((source) => bare(source), { except: ['/src/lib/icons/load.ts'] })).toEqual([]);
 	});
 
+	it('keeps what was read before under the problem of a failed reload', () => {
+		// "States": `PanelState` puts the problem above it. A branch beside `LoadProblem` takes it
+		// away, unless its condition says that nothing is read (`&& !…`), or it only says "Lädt".
+		const hides = (source: string) => {
+			const problems = (tree: unknown) =>
+				nodesOf(tree, (node) => node.type === 'Component' && node.name === 'LoadProblem', [
+					'IfBlock'
+				]);
+			const SHOWN = ['Component', 'RegularElement', 'RenderTag'];
+			const shows = (tree: unknown) =>
+				nodesOf(tree, ({ type = '', name }) => SHOWN.includes(type) && name !== 'Loading').length >
+				0;
+			for (const block of nodesOf(treeOf(source).fragment, (node) => node.type === 'IfBlock')) {
+				const { start, end } = block.test as { start: number; end: number };
+				const condition = source.slice(start, end);
+				if (!/problem|error/i.test(condition) || /&& !/.test(condition)) continue;
+				if (block.alternate && problems(block.consequent).length > 0 && shows(block.alternate))
+					return `{#if ${condition}}`;
+			}
+			return null;
+		};
+		const page = (condition: string, other: string) =>
+			`{#if ${condition}}<div><LoadProblem {problem} /></div>${other}{/if}`;
+		expect(hides(page('problem', '{:else if !rows}<Loading />{:else}<Rows />'))).not.toBeNull();
+		expect(hides(page('problem', '{:else if !rows}<Loading />'))).toBeNull();
+		expect(hides(page('list.error && !list.loaded', '{:else}<Rows />'))).toBeNull();
+		expect(hides(page('problem', ''))).toBeNull();
+		expect(
+			offenders((source) => hides(source), {
+				files: components,
+				except: [
+					// What was read before is another document, another page or another file.
+					'/src/lib/components/Beam.svelte',
+					'/src/lib/components/PageViewer.svelte',
+					'/src/lib/components/presets/PresetExportDialog.svelte',
+					'/src/routes/(app)/documents/+page.svelte',
+					// Its problem is only one with the first load, or says that the document is gone.
+					'/src/routes/(app)/documents/[id]/+page.svelte',
+					// Beside the problem of the next page: the button for it.
+					'/src/lib/components/LoadMore.svelte'
+				]
+			})
+		).toEqual([]);
+	});
+
 	it('reads and writes the state of a history entry as that of its user', () => {
 		// "No plain data in addresses": `entryState()` gives what an entry holds to the user it was
 		// kept for, `ownState` writes whose it is.

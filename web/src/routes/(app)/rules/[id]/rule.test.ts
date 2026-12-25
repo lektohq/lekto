@@ -4,9 +4,10 @@ import userEvent from '@testing-library/user-event';
 import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
+import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi, held, masterData, noContent, type Routes } from '#lib/testing/api.ts';
+import { fakeApi, held, masterData, noContent, problem, type Routes } from '#lib/testing/api.ts';
 import { left } from '#lib/testing/layers.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
@@ -75,6 +76,32 @@ describe('the page of a rule', () => {
 		render(Page);
 		await remove();
 		await waitFor(() => expect(goto).toHaveBeenCalledExactlyOnceWith('/ui/rules'));
+	});
+
+	it('keeps the rule under the problem where reading it again fails, and drops one that is gone', async () => {
+		let answer = () => problem(500, { detail: 'boom' });
+		let first = true;
+		serve({
+			'GET /api/v1/rules/r1': () => (first ? rule('r1', 'Strom') : answer()),
+			'GET /api/v1/rules/r1/versions': () => [
+				{ ...rule('r1', 'Strom'), created_at: '2026-10-18T10:00:00Z', created_by: null }
+			]
+		});
+		render(Page);
+		await theSwitch('Strom');
+		// A dialog of the master data saved: the rule is read again with its names.
+		first = false;
+		masterDataDialogs.saved();
+		expect((await screen.findByRole('alert')).textContent).toContain('boom');
+		expect(await theSwitch('Strom')).toBeTruthy();
+		expect(screen.getByRole('heading', { name: m.rule_versions() })).toBeTruthy();
+
+		answer = () => problem(404, { detail: 'no such rule' });
+		await userEvent.click(screen.getByRole('button', { name: m.retry() }));
+		await screen.findByText(m.rule_not_found());
+		expect(document.body.textContent).not.toContain('Strom');
+		expect(screen.queryByRole('switch')).toBeNull();
+		expect(screen.queryByRole('heading', { name: m.rule_versions() })).toBeNull();
 	});
 });
 

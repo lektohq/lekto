@@ -6,8 +6,7 @@
 	import { page } from '$app/state';
 	import { ruleHref, rulesHref, justSaved } from '#lib/addresses.ts';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
-	import Loading from '#lib/components/Loading.svelte';
+	import PanelState from '#lib/components/PanelState.svelte';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
 	import ChannelDryRun, { type DryRunItem } from '#lib/components/rules/ChannelDryRun.svelte';
 	import RuleSwitch from '#lib/components/rules/RuleSwitch.svelte';
@@ -109,13 +108,14 @@
 		subtitle={saved ? channel.texts.savedHint() : channel.texts.applyHint()}
 	/>
 
-	{#if loader.problem}
-		<LoadProblem problem={loader.problem} onretry={loader.onretry} />
-	{:else if !rule || !items || !lookup}
-		<Loading />
-	{:else if items.length === 0}
+	<PanelState
+		problem={loader.problem}
+		loading={!rule || !items || !lookup}
+		onretry={loader.onretry}
+	/>
+	{#if items?.length === 0}
 		<EmptyNote>{channel.texts.dryRunNone()}</EmptyNote>
-	{:else}
+	{:else if rule && items && lookup}
 		<ChannelDryRun
 			{items}
 			enabled={rule.enabled}

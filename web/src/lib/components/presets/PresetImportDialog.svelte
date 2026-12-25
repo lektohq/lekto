@@ -290,10 +290,11 @@
 					onretry={catalogProblem.retry ? loadCatalog : undefined}
 				/>
 				<p class="text-sm text-muted-foreground">{m.preset_paste_instead()}</p>
-			{:else if entries === null}
-				<Loading />
-			{:else}
+			{/if}
+			{#if entries}
 				<PresetCatalog {entries} {kinds} bind:chosen />
+			{:else if !catalogProblem}
+				<Loading />
 			{/if}
 		{:else}
 			<PresetPaste bind:yaml />

@@ -7,8 +7,7 @@
 	import { goto } from '$app/navigation';
 	import { ruleApplyHref, ruleEditHref, rulesHref } from '#lib/addresses.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
-	import Loading from '#lib/components/Loading.svelte';
+	import PanelState from '#lib/components/PanelState.svelte';
 	import type { DryRunItem } from '#lib/components/rules/ChannelDryRun.svelte';
 	import ChannelRuleView from '#lib/components/rules/ChannelRuleView.svelte';
 	import RuleHeader from '#lib/components/rules/RuleHeader.svelte';
@@ -92,11 +91,8 @@
 		{/snippet}
 	</RuleHeader>
 
-	{#if loader.problem}
-		<LoadProblem problem={loader.problem} onretry={loader.onretry} />
-	{:else if !rule || !lookup}
-		<Loading />
-	{:else}
+	<PanelState problem={loader.problem} loading={!rule || !lookup} onretry={loader.onretry} />
+	{#if rule && lookup}
 		<Card.Root as="section">
 			<ChannelRuleView {channel} {rule} {place} {lookup} />
 		</Card.Root>

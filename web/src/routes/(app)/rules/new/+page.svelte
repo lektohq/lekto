@@ -17,8 +17,7 @@
 	import { session } from '#lib/session.svelte.ts';
 	import { stillHere } from '#lib/still-here.ts';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
-	import Loading from '#lib/components/Loading.svelte';
+	import PanelState from '#lib/components/PanelState.svelte';
 	import UnsavedGuard from '#lib/components/UnsavedGuard.svelte';
 
 	// "Regel anlegen" at a resubmission (`?for=resubmission`, with the document's `space`) fills
@@ -88,11 +87,8 @@
 		</Alert.Root>
 	{/if}
 
-	{#if problem}
-		<LoadProblem {problem} onretry={loadLookup} />
-	{:else if !lookup}
-		<Loading />
-	{:else}
+	<PanelState {problem} loading={!lookup} onretry={loadLookup} />
+	{#if lookup}
 		<RuleBuilder
 			{model}
 			{place}

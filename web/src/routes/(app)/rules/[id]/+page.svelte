@@ -28,17 +28,18 @@
 	import { stillHere } from '#lib/still-here.ts';
 	import { onChange } from '#lib/watch.svelte.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
+	import PanelState from '#lib/components/PanelState.svelte';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
-	import Loading from '#lib/components/Loading.svelte';
 
 	type Rule = components['schemas']['RuleOut'];
 	type Version = components['schemas']['RuleVersionOut'];
 
 	const id = $derived(page.params.id ?? '');
-	let rule = $state<Rule | null>(null);
-	let versions = $state<Version[]>([]);
 	const loader = new RuleLoader();
+	let loaded = $state<Rule | null>(null);
+	// Gone, or no longer the caller's: nothing of it stays.
+	const rule = $derived(loader.final ? null : loaded);
+	let versions = $state<Version[]>([]);
 	const lookup = $derived(loader.lookup);
 	const problem = $derived(loader.problem);
 	let removing = $state(false);
@@ -62,7 +63,7 @@
 					unwrap(api.GET('/api/v1/rules/{id}/versions', { params: { path: { id: wanted } } }))
 				]),
 			([found, history]) => {
-				rule = found;
+				loaded = found;
 				versions = [...history].reverse();
 			},
 			{ fresh }
@@ -75,7 +76,7 @@
 	$effect(() => {
 		void id;
 		untrack(() => {
-			rule = null;
+			loaded = null;
 			busy = removing = false;
 			void load();
 		});
@@ -93,7 +94,7 @@
 		busy = true;
 		const changed = await switchRule(rule.id, enabled);
 		if (!still()) return;
-		rule = changed ?? rule;
+		loaded = changed ?? loaded;
 		busy = false;
 	}
 
@@ -149,11 +150,8 @@
 		{/snippet}
 	</RuleHeader>
 
-	{#if problem}
-		<LoadProblem {problem} onretry={loader.onretry} />
-	{:else if !rule}
-		<Loading />
-	{:else}
+	<PanelState {problem} loading={!rule} onretry={loader.onretry} />
+	{#if rule}
 		<Card.Root as="section">
 			<RuleView definition={rule} {lookup} />
 		</Card.Root>

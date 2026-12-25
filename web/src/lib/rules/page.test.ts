@@ -67,6 +67,22 @@ describe('the loader of a rule page', () => {
 		expect(then).toHaveBeenCalledOnce();
 	});
 
+	it('keeps a problem while it tries again, and drops it as the page asks for another rule', async () => {
+		vi.stubGlobal('fetch', fakeApi(masterData()));
+		const loader = new RuleLoader();
+		const waiting = () => new Promise<never>(() => {});
+		const data = vi.fn(waiting).mockRejectedValueOnce(refusal(500));
+		await loader.load(data, vi.fn());
+		const said = loader.problem;
+		expect(said).not.toBeNull();
+		loader.retry();
+		expect(data).toHaveBeenCalledTimes(2);
+		expect(loader.problem).toBe(said);
+
+		void loader.load(waiting, vi.fn());
+		expect(loader.problem).toBeNull();
+	});
+
 	it('offers no retry for a rule that is not there, in the words of its kind', async () => {
 		vi.stubGlobal('fetch', fakeApi(masterData()));
 		const gone = () => Promise.reject(refusal(404));
