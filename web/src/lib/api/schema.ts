@@ -11470,7 +11470,7 @@ export interface components {
 			 * @description The model's text as it came.
 			 */
 			answer: string;
-			/** @description The part of `answer` Lekto read where it read a part: the last JSON object of an answer that is no JSON as a whole (a model that corrected itself); the rest was discarded. Null where it read the whole answer, and for a call without a document. */
+			/** @description The part of `answer` Lekto read where it read a part: the last JSON object of an answer that is no JSON as a whole (a model that corrected itself); the rest was discarded. Null where it read the whole answer. */
 			read: components['schemas']['AnswerPartOut'] | null;
 			/**
 			 * Model
