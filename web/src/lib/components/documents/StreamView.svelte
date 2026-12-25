@@ -43,11 +43,18 @@
 	// runs down, newest first. Lanes beyond the limit come folded and open on demand. `version`
 	// changes when documents change: the stream loads again, and stays where the person looks
 	// (the month scrolled to, the lanes unfolded). Only the stream of other filters opens anew.
+	// `onread` hears each time its lanes have been read.
 	let {
 		query,
 		lookup,
-		version = 0
-	}: { query: ReturnType<typeof apiQuery>; lookup: Lookup | null; version?: number } = $props();
+		version = 0,
+		onread
+	}: {
+		query: ReturnType<typeof apiQuery>;
+		lookup: Lookup | null;
+		version?: number;
+		onread?: () => void;
+	} = $props();
 
 	let stream = $state<StreamOut | null>(null);
 	let problem = $state<string | null>(null);
@@ -58,22 +65,25 @@
 	// (an event, a retry) does not count.
 	let opened = $state(0);
 	let openedFor: string | null = null;
+	// The query by its content: the same filters in another address ask for nothing.
+	const key = $derived(JSON.stringify(query));
 
 	$effect(() => {
-		const asked = query;
-		const key = JSON.stringify(asked);
+		const asked = key;
 		void attempt;
 		void version;
 		let current = true;
-		void unwrap(api.GET('/api/v1/documents/stream', { params: { query: asked } })).then(
+		const params = { query: untrack(() => query) };
+		void unwrap(api.GET('/api/v1/documents/stream', { params })).then(
 			(found) => {
 				if (!current) return;
 				stream = found;
 				problem = null;
-				if (key !== openedFor) {
-					openedFor = key;
+				if (asked !== openedFor) {
+					openedFor = asked;
 					opened++;
 				}
+				onread?.();
 			},
 			(error) => {
 				if (current) problem = describeError(error);

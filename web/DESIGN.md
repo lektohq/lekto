@@ -774,11 +774,13 @@ progress of its own.
 with `Pagination` and the page in the link (`?page=`); it offers 25, 50 and 100 to a page (50
 at first), remembered as a table's size is. A reconnect of the event stream loads the page
 shown again as it stands; only another list (other words, filters, sort or scope) starts at its
-first page, and "back" leads to the page one left, in the sort it had. The inbox and the trash,
-which grow with "Mehr laden" (`LoadMore`), load every page they show again so: the place and the
-choice stay. A page that does not load leaves the rows there are and says so, a table above them,
-a list that grows in place of "Mehr laden"; "Erneut versuchen" asks for that page again, not for
-the first.
+first page, and "back" leads to the page one left, in the sort it had. An action of the page and
+the event that comes with it load the list and its numbers once (`coalesced`), not each for
+itself; until then a row stays that is about to go, its button `busy` (a document restored from
+the trash). The inbox and the trash, which grow with "Mehr laden" (`LoadMore`), load every page
+they show again so: the place and the choice stay. A page that does not load leaves the rows there
+are and says so, a table above them, a list that grows in place of "Mehr laden"; "Erneut
+versuchen" asks for that page again, not for the first.
 
 **A recommendation** (the open identifiers): where the data tell what to do with
 an item, its row says so in a column of its own as a `Badge` without an icon,

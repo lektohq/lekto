@@ -4,6 +4,7 @@
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import X from '@lucide/svelte/icons/x';
 	import { onMount, type Snippet } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { toast } from 'svelte-sonner';
 	import { PAGES, documentHref } from '#lib/addresses.ts';
 	import { api } from '#lib/api/client.ts';
@@ -77,11 +78,12 @@
 	let total = $state<number | null>(null);
 	let selectionMode = $state(false);
 	const chosen = new Chosen();
-	let restoring = $state<string | null>(null);
+	// The buttons of the documents being restored wait until these have left the list.
+	const restoring = new SvelteSet<string>();
 	let asking = $state(false);
 	const run = new BulkRun({
 		onended: () => chosen.clear(),
-		onchanged: () => void refresh(),
+		onchanged: () => refreshSoon(),
 		ondetails: (operation) => (skipped = operation)
 	});
 	// The action whose skipped documents are shown ("Details"), and the titles of all the page
@@ -128,10 +130,12 @@
 
 	async function refresh() {
 		await Promise.all([list.refresh(), count()]);
-		chosen.keep(list.items.map((item) => item.id));
+		const listed = list.items.map((item) => item.id);
+		chosen.keep(listed);
+		for (const id of [...restoring]) if (!listed.includes(id)) restoring.delete(id);
 	}
-	// An event reads the list again where it stands, at most once in a while; so does a reconnect
-	// of the event stream.
+	// An event reads the list again where it stands, at most once in a while; so do an action of
+	// the page, whose own event comes with it, and a reconnect of the event stream.
 	const refreshSoon = coalesced(() => void refresh(), LIST_PAUSE_MS);
 	onChange(() => events.generation, refreshSoon);
 
@@ -184,15 +188,14 @@
 	}
 
 	async function restore(document: Document) {
-		restoring = document.id;
+		restoring.add(document.id);
 		try {
 			await restoreDocument(document.id);
 			toast.success(m.trash_restored_one({ title: quoted(document.title) }));
-			await refresh();
+			refreshSoon();
 		} catch (error) {
+			restoring.delete(document.id);
 			reportError(error);
-		} finally {
-			restoring = null;
 		}
 	}
 
@@ -369,8 +372,7 @@ it: a tap chooses it. -->
 			variant="outline"
 			size="sm-phone-icon"
 			class="shrink-0"
-			busy={restoring === document.id}
-			disabled={restoring !== null && restoring !== document.id}
+			busy={restoring.has(document.id)}
 			aria-label={m.trash_restore_named({ title: document.title })}
 			onclick={() => restore(document)}
 		>

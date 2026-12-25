@@ -133,6 +133,7 @@
 	import { onChange } from '#lib/watch.svelte.ts';
 	import { openBeam } from '#lib/beam.svelte.ts';
 	import { returnTo } from '#lib/return-to.svelte.ts';
+	import { Round } from '#lib/round.ts';
 	import { gotoSearching, stateWords } from '#lib/words.ts';
 	import { selectionOf } from '#lib/selection.ts';
 	import { visibleSections } from '#lib/sections.ts';
@@ -269,6 +270,8 @@
 	function edit(target: Lens | null) {
 		editing = target;
 		editorOpen = true;
+		// Its preview shows a card of the list, which waits while the stream stands.
+		if (streaming) void list.go(pageNumber);
 	}
 
 	async function saved(saved: Lens, created: boolean) {
@@ -321,6 +324,20 @@
 	// How many values are chosen: as many as their chips.
 	const activeFilters = $derived(filterChips(filters, lookup ?? NO_LOOKUP, lenses).length);
 
+	// Numbers are asked for once in a round, whoever shows them: a count for the list, "all
+	// documents" and a lens, the facets for the filters and the years of the archive. A round
+	// begins with each list and page one goes to, and when an event or an action may have changed
+	// them.
+	const round = new Round();
+	const countOf = (query: ReturnType<typeof listQuery>) =>
+		round.once(['count', query], () =>
+			unwrap(api.GET('/api/v1/documents/count', { params: { query } }))
+		);
+	const facetsOf = (query: ReturnType<typeof listQuery>) =>
+		round.once(['facets', query], () =>
+			unwrap(api.GET('/api/v1/documents/facets', { params: { query } }))
+		);
+
 	const beginLenses = latest();
 	async function loadLenses() {
 		const current = beginLenses();
@@ -345,7 +362,8 @@
 		const counted = await Promise.all([
 			...[null, ...lenses].map(async (entry) => {
 				try {
-					return [entry?.id ?? 'all', await lensCount(entry, today, scope.allUsers)] as const;
+					const count = await lensCount(entry, today, scope.allUsers, countOf);
+					return [entry?.id ?? 'all', count] as const;
 				} catch {
 					return null;
 				}
@@ -376,11 +394,7 @@
 	async function loadArchive() {
 		const current = beginArchive();
 		try {
-			const found = await unwrap(
-				api.GET('/api/v1/documents/facets', {
-					params: { query: { all_users: scope.allUsers || undefined } }
-				})
-			);
+			const found = await facetsOf(apiQuery(NO_FILTERS, scope.allUsers));
 			if (current()) archiveYears = found.years.map((year) => year.year);
 		} catch {
 			// The axis then spans the years of the choice.
@@ -396,7 +410,7 @@
 		const query = listQuery();
 		try {
 			untrack(() => (sumsVersion += 1));
-			const found = await unwrap(api.GET('/api/v1/documents/facets', { params: { query } }));
+			const found = await facetsOf(query);
 			if (current()) facets = found;
 		} catch {
 			// The list stands without counts; it says what went wrong itself.
@@ -479,7 +493,7 @@
 					}
 				})
 			),
-			unwrap(api.GET('/api/v1/documents/count', { params: { query: listed } }))
+			countOf(listed)
 		]);
 		if (current()) lastTally = { of, total, words: null, atLeast: false };
 		return { items: data.items.map((document) => ({ document, snippet: [] })), total };
@@ -632,24 +646,15 @@
 		}
 	}
 
-	// The page changed documents (a row's menu, an action on many): the list, its numbers and the
-	// lenses anew.
-	function documentsChanged() {
-		void list.refresh();
-		void loadFacets();
-		void loadLensCounts();
-		void loadArchive();
-	}
-
 	function merged() {
 		letGo();
-		documentsChanged();
+		refreshAll();
 	}
 
 	// The action on the choice, followed by the page until it ends, whichever bar shows it.
 	const bulk = new BulkRun({
 		onended: letGo,
-		onchanged: documentsChanged,
+		onchanged: refreshAll,
 		ondetails: (operation) => (skipped = operation)
 	});
 	// The action whose skipped documents are shown ("Details").
@@ -683,31 +688,36 @@
 	// Another list (words, filters, sort) loads at the page of its address: the first (`go`), or
 	// after "back" the one it was left at. It lets go of the choice; another page of the same list
 	// only loads that page. The reach stands in no address: another one starts at the first page.
-	let shown: { key: string; allUsers: boolean } | null = null;
+	// While the stream stands instead of the list, the list waits, and loads once it is back.
+	let shown: { key: string; allUsers: boolean; listed: boolean } | null = null;
 	$effect(() => {
-		const now = { key: keyOfList(params, query), allUsers: scope.allUsers };
+		const now = { key: keyOfList(params, query), allUsers: scope.allUsers, listed: !streaming };
 		const wanted = pageNumber;
 		const before = shown;
 		shown = now;
 		const otherReach = before !== null && before.allUsers !== now.allUsers;
 		const same = before?.key === now.key && !otherReach;
-		if (!same) void loadFacets();
 		if (before && !same) letGo();
 		// Not tracked: the pager's own state (its page, its size) is read while it loads.
 		untrack(() => {
 			// The same list on the same page: the link took the page the pager is on, after a resize.
-			if (same && wanted === list.page) return;
-			void list.go(otherReach ? 1 : wanted);
+			const there = same && before?.listed && wanted === list.page;
+			if (there || (same && !now.listed)) return;
+			round.begin();
+			if (now.listed) void list.go(otherReach ? 1 : wanted);
+			if (!same) void loadFacets();
 			if (otherReach && wanted !== 1) void goToPage(1, true);
 		});
 	});
 
 	// What the page shows is read again where it stands, once for a burst: its rows for a step of
 	// a document being processed, its numbers too (the count, the facets, the lenses, the years,
-	// the stream) for an event that may change them and after a reconnect of the event stream.
+	// the stream) for an event that may change them, after a reconnect of the event stream and
+	// after an action of the page, whose own event comes with it.
 	let numbers = false;
 	const refresh = coalesced(() => {
-		void list.refresh();
+		if (numbers) round.begin();
+		if (!streaming) void list.refresh();
 		if (!numbers) return;
 		numbers = false;
 		void loadFacets();
@@ -716,22 +726,25 @@
 		streamVersion += 1;
 	}, LIST_PAUSE_MS);
 	function refreshAll() {
+		if (gone) return; // an action taken back from its toast, later
 		numbers = true;
 		refresh();
 	}
 	onChange(() => events.generation, refreshAll);
 
-	// Back from a document one stands where one stood (`lib/list-place.svelte.ts`): the back
-	// button brings the place in the snapshot, the document's way back in its history entry; the
-	// focus on that document.
+	// Back from a document one stands where one stood (`lib/list-place.svelte.ts`), once the list
+	// or the lanes of the stream stand: the back button brings the place in the snapshot, the
+	// document's way back in its history entry; the focus on that document.
 	const place = new ListPlace();
 	export const snapshot = {
 		capture: (): Place => ({ y: window.scrollY }),
 		restore: (kept: Place) => place.want(kept)
 	};
 	beforeNavigate(() => returnTo.rememberPlace('documents', { y: window.scrollY }));
+	let lanesStand = $state(false);
 	$effect(() => {
-		if (place.wanted && list.loaded && !list.loading) void place.reach(() => listElement);
+		const stands = streaming ? lanesStand : list.loaded && !list.loading;
+		if (place.wanted && stands) void place.reach(() => listElement);
 	});
 
 	// Again when an admin switches the reach.
@@ -781,7 +794,8 @@
 		};
 	});
 
-	// Filters that waited for the API (conditions being sealed) may come once the page is left.
+	// Filters that waited for the API (conditions being sealed) and the way back of an action may
+	// come once the page is left.
 	let gone = false;
 	onDestroy(() => (gone = true));
 
@@ -1428,7 +1442,12 @@ is its own. -->
 
 			{#if showBar && !phone.current}{@render bulkBar()}{/if}
 			{#if streaming}
-				<StreamView query={apiQuery(filters, scope.allUsers)} {lookup} version={streamVersion} />
+				<StreamView
+					query={apiQuery(filters, scope.allUsers)}
+					{lookup}
+					version={streamVersion}
+					onread={() => (lanesStand = true)}
+				/>
 			{:else if list.error}
 				<LoadProblem problem={describeError(list.error)} onretry={() => list.retry()}>
 					{#if indexDown}
@@ -1525,7 +1544,7 @@ is its own. -->
 														<DocumentRowMenu
 															document={item.document}
 															href={documentHref(item.document.id, 'list')}
-															onchanged={documentsChanged}
+															onchanged={refreshAll}
 														/>
 													{/if}
 												{/snippet}

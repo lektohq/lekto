@@ -26,6 +26,7 @@ import {
 	apiQuery,
 	FILTER_KINDS,
 	ID_LISTS,
+	NO_FILTERS,
 	quickPick,
 	writeFilters,
 	type Filters,
@@ -173,15 +174,14 @@ export function lensDiffers(
 }
 
 /** How many documents a lens shows today (null: all documents): with words, as the search by
- * words alone estimates them (no embedding for a count); else as the filters count them. */
+ * words alone estimates them (no embedding for a count); else as `countOf` counts its filters. */
 export async function lensCount(
 	lens: Lens | null,
 	today: Date,
-	allUsers: boolean
+	allUsers: boolean,
+	countOf: (query: ReturnType<typeof apiQuery>) => Promise<{ total: number }>
 ): Promise<number> {
-	const query = lens
-		? apiQuery(lensFilters(lens, today), allUsers)
-		: { all_users: allUsers || undefined };
+	const query = apiQuery(lens ? lensFilters(lens, today) : NO_FILTERS, allUsers);
 	if (lens?.query) {
 		const found = await unwrap(
 			api.POST('/api/v1/documents/search', {
@@ -191,6 +191,5 @@ export async function lensCount(
 		);
 		return found.estimated_total;
 	}
-	const counted = await unwrap(api.GET('/api/v1/documents/count', { params: { query } }));
-	return counted.total;
+	return (await countOf(query)).total;
 }

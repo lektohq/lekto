@@ -1,5 +1,5 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
-import { render, screen, waitFor, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -101,6 +101,11 @@ const searching = (words: string, options: object = { reset: false }) => ({
 	persistState: true
 });
 
+/** The addresses `asked` without their queries, sorted. */
+const pathsOf = (asked: string[]) => asked.map((call) => call.split('?')[0]).toSorted();
+/** What `asked` holds more than once. */
+const repeated = (asked: string[]) => asked.filter((call, at) => asked.indexOf(call) !== at);
+
 beforeEach(() => {
 	forgetMeaningSearch();
 	testPage.url = new URL('http://lekto/ui/documents');
@@ -118,36 +123,81 @@ afterEach(() => {
 });
 
 describe('the archive page', () => {
-	/** The page on an open event stream, the waits for a burst passing at once. `asked(act)` is
-	 * what the page asks the API for after `act`: the addresses without their queries, sorted. */
+	/** The page on an open event stream, the waits for a burst passing at once: the addresses it
+	 * asked the API for as it `opened`, and those it asks for after `act` (`asked(act)`). */
 	async function follow() {
 		const api = archiveApi({
 			'GET /api/v1/documents': () => ({
 				items: [listedOf({ id: 'd1', title: 'Eins' })],
 				next_cursor: null
 			}),
-			'GET /api/v1/documents/stream': () => ({ lanes: [], folded: 0, total: 0, documents: 0 })
+			'GET /api/v1/documents/count': () => ({ total: 120 }),
+			'GET /api/v1/documents/stream': () => ({ lanes: [], truncated: false }),
+			'GET /api/v1/lenses': () => [lensOf({ filter: { tag_ids: ['t1'] } })]
 		});
 		vi.stubGlobal('fetch', api);
 		fakeTime();
 		const send = streamEvents();
 		FakeEventSource.last.onopen?.();
 		render(Page);
-		const asked = async (act: () => unknown) => {
-			const from = calls(api).length;
-			await act();
+		const quiet = async () => {
 			await elapse(1000);
 			await vi.waitFor(() =>
 				expect(api.mock.settledResults.some((result) => result.type === 'incomplete')).toBe(false)
 			);
-			return calls(api)
-				.slice(from)
-				.map((call) => call.split('?')[0])
-				.toSorted();
 		};
-		await asked(() => {}); // what the page asks for as it opens
-		return { send, asked };
+		await quiet();
+		const opened = calls(api);
+		const asked = async (act: () => unknown) => {
+			const from = calls(api).length;
+			await act();
+			await quiet();
+			return calls(api).slice(from);
+		};
+		return { send, opened, asked };
 	}
+
+	it.each([
+		['the list', ''],
+		['the stream', '?layout=stream'],
+		['a lens', '?lens=l1&tag=t1']
+	])('asks for each address once as it opens (%s)', async (_what, search) => {
+		testPage.url = new URL(`http://lekto/ui/documents${search}`);
+		const { opened } = await follow();
+		expect(repeated(opened)).toEqual([]);
+		// All of it: how many "all documents" and the lens hold, the values and the years.
+		expect(opened).toContain('GET /api/v1/documents/count');
+		expect(opened).toContain('GET /api/v1/documents/count?tag_id=t1');
+		expect(opened).toContain('GET /api/v1/documents/facets');
+		// The list only where it stands.
+		const listed = pathsOf(opened).includes('GET /api/v1/documents');
+		expect(listed).toBe(!search.includes('stream'));
+	});
+
+	it('asks for each address once when an admin switches the reach', async () => {
+		signIn('admin', { id: OWNER });
+		onTestFinished(() => scope.set(false));
+		const { asked } = await follow();
+		const switched = await asked(() => scope.set(true));
+		expect(repeated(switched)).toEqual([]);
+		expect(switched).toContain('GET /api/v1/documents/count?all_users=true');
+		expect(switched).toContain('GET /api/v1/documents/facets?all_users=true');
+	});
+
+	it('asks for the numbers of now with each list and page one goes to', async () => {
+		const { asked } = await follow();
+		await asked(() => goTo('/ui/documents?tag=t1'));
+		// Back in the list before: what was counted then may have changed.
+		expect(pathsOf(await asked(() => goTo('/ui/documents')))).toEqual([
+			'GET /api/v1/documents',
+			'GET /api/v1/documents/count',
+			'GET /api/v1/documents/facets'
+		]);
+		expect(pathsOf(await asked(() => goTo('/ui/documents?page=2')))).toEqual([
+			'GET /api/v1/documents',
+			'GET /api/v1/documents/count'
+		]);
+	});
 
 	it('asks for its numbers only when an event may change them', async () => {
 		const { send, asked } = await follow();
@@ -159,18 +209,20 @@ describe('the archive page', () => {
 			})
 		).toEqual([]);
 
-		// A step of one it shows: its rows with their own count, no facets, no lens numbers.
-		expect(await asked(() => send('document.node_completed', { document_id: 'd1' }))).toEqual([
-			'GET /api/v1/documents',
-			'GET /api/v1/documents/count'
-		]);
+		// A step of one it shows: its rows, no number.
+		const step = await asked(() => send('document.node_completed', { document_id: 'd1' }));
+		expect(pathsOf(step)).toEqual(['GET /api/v1/documents']);
 
-		// What may change the hits: the numbers too.
-		const all = await asked(() => send('document.lane_changed', { document_id: 'elsewhere' }));
-		expect(all).toContain('GET /api/v1/documents');
-		expect(all).toContain('GET /api/v1/documents/facets');
-		// The list's own count and that of "all documents" beside the lenses.
-		expect(all.filter((call) => call === 'GET /api/v1/documents/count').length).toBeGreaterThan(1);
+		// What may change the hits: the numbers too, each once.
+		const change = await asked(() => send('document.lane_changed', { document_id: 'elsewhere' }));
+		expect(pathsOf(change)).toEqual([
+			'GET /api/v1/documents',
+			'GET /api/v1/documents/count', // of "all documents", which the list shows
+			'GET /api/v1/documents/count', // of the lens
+			'GET /api/v1/documents/facets',
+			'GET /api/v1/documents/trash/count'
+		]);
+		expect(repeated(change)).toEqual([]);
 	});
 
 	it('reads its rows every few seconds while events come without a pause', async () => {
@@ -182,7 +234,7 @@ describe('the archive page', () => {
 			}
 		});
 		// After three seconds, after six and after the last.
-		expect(all.filter((call) => call === 'GET /api/v1/documents')).toHaveLength(3);
+		expect(pathsOf(all).filter((path) => path === 'GET /api/v1/documents')).toHaveLength(3);
 	});
 
 	it.each(['list', 'stream'] as const)(
@@ -192,40 +244,76 @@ describe('the archive page', () => {
 			const { send, asked } = await follow();
 			const byEvent = await asked(() => send('document.updated', { document_id: 'd1' }));
 			expect(byEvent).toContain('GET /api/v1/documents/trash/count');
-			if (layout === 'stream') expect(byEvent).toContain('GET /api/v1/documents/stream');
+			// The stream or the list, whichever stands.
+			expect(pathsOf(byEvent).includes('GET /api/v1/documents/stream')).toBe(layout === 'stream');
+			expect(pathsOf(byEvent).includes('GET /api/v1/documents')).toBe(layout === 'list');
 			expect(await asked(() => FakeEventSource.last.onopen?.())).toEqual(byEvent);
 		}
 	);
 
+	it('reads the list when it comes back from the stream', async () => {
+		rememberLayout('stream');
+		const { asked } = await follow();
+		expect(screen.queryByText('Eins')).toBeNull();
+		expect(pathsOf(await asked(() => goTo('/ui/documents?layout=list')))).toEqual([
+			'GET /api/v1/documents',
+			'GET /api/v1/documents/count'
+		]);
+		expect(screen.getByText('Eins')).toBeTruthy();
+	});
+
 	describe('comes back to the place it was left at', () => {
-		// The page goes to its place itself, once the list stands.
+		// The page goes to its place itself, once the list or the stream stands.
 		const listed = () => ({
 			items: [listedOf({ id: 'd1', title: 'Eins' }), listedOf({ id: 'd2', title: 'Zwei' })],
 			next_cursor: null
 		});
+		const streamed = () => ({
+			lanes: [
+				{
+					kind: 'rest',
+					documents: listed().items.map(({ id, title }) => ({
+						id,
+						title,
+						day: '2026-10-01',
+						lane: 'green'
+					})),
+					folded: false
+				}
+			],
+			truncated: false
+		});
 
-		function serve() {
-			const list = held();
+		function serve(layout: 'list' | 'stream' = 'list') {
+			const documents = held();
 			const scrolled: { y: number; rows: number }[] = [];
 			vi.stubGlobal('scrollTo', (_x: number, y: number) =>
 				scrolled.push({ y, rows: screen.queryAllByText(/^(Eins|Zwei)$/).length })
 			);
-			vi.stubGlobal('fetch', archiveApi({ 'GET /api/v1/documents': list.route }));
-			return { scrolled, answer: () => list.answer(listed()) };
+			rememberLayout(layout);
+			const [route, found] =
+				layout === 'list'
+					? ['GET /api/v1/documents', listed()]
+					: ['GET /api/v1/documents/stream', streamed()];
+			vi.stubGlobal('fetch', archiveApi({ [route]: documents.route }));
+			return { scrolled, answer: () => documents.answer(found) };
 		}
 
-		it('by the way back of a document: the place in its history entry', async () => {
-			fakeTime(); // a while passes at once before the list comes
-			const { scrolled, answer } = serve();
-			testPage.state = { place: { y: 1500 } };
-			render(Page);
-			await elapse(1000);
-			expect(scrolled).toEqual([]); // not while the list is empty
-			answer();
-			await vi.waitFor(() => screen.getByText('Eins'));
-			await elapse(1000);
-			expect(scrolled).toEqual([{ y: 1500, rows: 2 }]);
-		});
+		it.each(['list', 'stream'] as const)(
+			'by the way back of a document: the place in its history entry (%s)',
+			async (layout) => {
+				fakeTime(); // a while passes at once before the documents come
+				const { scrolled, answer } = serve(layout);
+				testPage.state = { place: { y: 1500 } };
+				render(Page);
+				await elapse(1000);
+				expect(scrolled).toEqual([]); // not before they stand
+				answer();
+				await vi.waitFor(() => screen.getByText('Eins'));
+				await elapse(1000);
+				expect(scrolled).toEqual([{ y: 1500, rows: 2 }]);
+			}
+		);
 
 		it('with the focus on the document one comes back from, J going on from it', async () => {
 			const { answer } = serve();
@@ -969,6 +1057,28 @@ describe('the archive page', () => {
 		expect(sums()).toHaveLength(1);
 	});
 
+	it('shows a card of the documents in the editor of a lens, from the stream too', async () => {
+		rememberLayout('stream');
+		testPage.url = new URL('http://lekto/ui/documents?lens=l1');
+		vi.stubGlobal(
+			'fetch',
+			archiveApi({
+				'GET /api/v1/documents': () => ({
+					items: [listedOf({ id: 'd1', title: 'Strom' })],
+					next_cursor: null
+				}),
+				'GET /api/v1/documents/count': () => ({ total: 1 }),
+				'GET /api/v1/documents/stream': () => ({ lanes: [], truncated: false }),
+				'GET /api/v1/lenses': () => [lensOf({ layout: 'stream' })]
+			})
+		);
+		render(Page);
+		await screen.findByText(m.stream_none());
+		await userEvent.click((await screen.findAllByRole('button', { name: m.lens_edit() }))[0]);
+		const editor = await screen.findByRole('dialog', { name: m.lens_edit() });
+		expect(await within(editor).findByText('Strom')).toBeTruthy();
+	});
+
 	it('offers to keep in the lens what the page shows beyond it, or to go back', async () => {
 		testPage.url = new URL('http://lekto/ui/documents?lens=l1&tag=t1&tag=t2');
 		const lens = lensOf({ filter: { tag_ids: ['t1'] } });
@@ -1517,7 +1627,8 @@ describe('the menu of a row', () => {
 				next_cursor: null
 			}),
 			'GET /api/v1/documents/count': () => ({ total: 2 }),
-			'DELETE /api/v1/documents/d1': () => noContent()
+			'DELETE /api/v1/documents/d1': () => noContent(),
+			'POST /api/v1/documents/d1/restore': () => listedOf({ id: 'd1', title: 'Strom' })
 		});
 		vi.stubGlobal('fetch', api);
 		return api;
@@ -1564,6 +1675,47 @@ describe('the menu of a row', () => {
 		);
 		await vi.waitFor(() => expect(counted()).toBeGreaterThan(before));
 		success.mockRestore();
+	});
+
+	it('asks for nothing when one takes an action back after leaving the page', async () => {
+		const said = vi.spyOn(toast, 'success').mockReturnValue('');
+		const api = rows();
+		const { unmount } = render(Page);
+		await openRowMenu('Strom');
+		await userEvent.click(screen.getByRole('menuitem', { name: m.trash_move() }));
+		await vi.waitFor(() => expect(said).toHaveBeenCalled());
+		unmount();
+		await answered(api);
+		const before = calls(api).length;
+		fakeTime(); // the wait for a burst passes at once
+		const options = said.mock.calls[0][1];
+		(options as unknown as { action: { onClick: () => void } }).action.onClick();
+		await elapse(1000);
+		expect(calls(api).slice(before)).toEqual(['POST /api/v1/documents/d1/restore']);
+		said.mockRestore();
+	});
+
+	it('reads the list and its numbers once for an action and the event of it', async () => {
+		const api = rows();
+		const send = streamEvents();
+		FakeEventSource.last.onopen?.();
+		render(Page);
+		await screen.findByText('Strom');
+		await answered(api);
+		const before = calls(api).length;
+		await openRowMenu('Strom');
+		fakeTime(); // the wait for a burst passes at once
+		await fireEvent.click(screen.getByRole('menuitem', { name: m.trash_move() }));
+		await vi.waitFor(() => expect(calls(api)).toContain('DELETE /api/v1/documents/d1'));
+		send('document.trashed', { document_id: 'd1' });
+		await elapse(1000);
+		expect(pathsOf(calls(api).slice(before))).toEqual([
+			'DELETE /api/v1/documents/d1',
+			'GET /api/v1/documents',
+			'GET /api/v1/documents/count',
+			'GET /api/v1/documents/facets',
+			'GET /api/v1/documents/trash/count'
+		]);
 	});
 });
 

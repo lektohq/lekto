@@ -1,10 +1,11 @@
-import { render, screen, waitFor, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { toast } from 'svelte-sonner';
 import { goto } from '$app/navigation';
 import type { components } from '#lib/api/schema.ts';
 import { POLL } from '#lib/bulk.svelte.ts';
+import { LIST_PAUSE_MS } from '#lib/coalesce.ts';
 import { events } from '#lib/events.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
@@ -301,6 +302,93 @@ describe('the trash', () => {
 		await waitFor(() => expect(calls(api)).toContain('POST /api/v1/documents/d1/restore'));
 	});
 
+	it.each([
+		['with its event', true],
+		['without', false]
+	])(
+		'reads the list once after a restore, whose button waits until then (%s)',
+		async (_, heard) => {
+			signIn('user', { id: OWNER });
+			const send = streamEvents();
+			onTestFinished(() => events.stop());
+			FakeEventSource.last.onopen?.();
+			let items = [trashed('d1', 'Werbung'), trashed('d2', 'Strom')];
+			const api = start(items, {
+				'GET /api/v1/documents/trash': () => ({ items, next_cursor: null }),
+				'POST /api/v1/documents/d1/restore': () => {
+					items = items.slice(1);
+					return documentOf({ id: 'd1' });
+				}
+			});
+			const restore = (title: string) =>
+				screen.getByRole('button', { name: m.trash_restore_named({ title }) });
+			await screen.findByText('Werbung');
+			await settled(api);
+			const before = calls(api).length;
+			const asked = () =>
+				calls(api)
+					.slice(before)
+					.map((call) => call.split('?')[0]);
+			fakeTime(); // the wait for a burst passes at once
+			await fireEvent.click(restore('Werbung'));
+			await elapse(100);
+			// Restored, and still there: a double click asks for nothing, the others may go meanwhile.
+			await fireEvent.click(restore('Werbung'));
+			expect(asked()).toEqual(['POST /api/v1/documents/d1/restore']);
+			expect(restore('Werbung').getAttribute('aria-disabled')).toBe('true');
+			expect(restore('Strom').hasAttribute('disabled')).toBe(false);
+			if (heard) send('document.restored', { document_id: 'd1' });
+			await elapse(1000);
+			expect(asked().slice(1)).toEqual([
+				'GET /api/v1/documents/trash',
+				'GET /api/v1/documents/trash/count'
+			]);
+			expect(screen.queryByText('Werbung')).toBeNull();
+		}
+	);
+
+	it('offers a restore again that the API refused', async () => {
+		signIn('user', { id: OWNER });
+		const refused = vi.spyOn(toast, 'error').mockReturnValue('');
+		const api = start([trashed('d1', 'Werbung')], {
+			'POST /api/v1/documents/d1/restore': () => problem(500, { detail: 'boom' })
+		});
+		const restore = await screen.findByRole('button', {
+			name: m.trash_restore_named({ title: 'Werbung' })
+		});
+		await userEvent.click(restore);
+		await waitFor(() => expect(refused).toHaveBeenCalledTimes(1));
+		await userEvent.click(restore);
+		await waitFor(() => expect(refused).toHaveBeenCalledTimes(2));
+		expect(calls(api).filter((call) => call.startsWith('POST'))).toHaveLength(2);
+	});
+
+	it('offers to restore again what comes back to the trash', async () => {
+		signIn('user', { id: OWNER });
+		const send = streamEvents();
+		onTestFinished(() => events.stop());
+		FakeEventSource.last.onopen?.();
+		const there = [trashed('d1', 'Werbung')];
+		let items = there;
+		start(items, {
+			'GET /api/v1/documents/trash': () => ({ items, next_cursor: null }),
+			'POST /api/v1/documents/d1/restore': () => {
+				items = [];
+				return documentOf({ id: 'd1' });
+			}
+		});
+		const name = m.trash_restore_named({ title: 'Werbung' });
+		const restore = await screen.findByRole('button', { name });
+		fakeTime(); // the wait for a burst passes at once
+		await fireEvent.click(restore);
+		await elapse(1000);
+		expect(screen.queryByText('Werbung')).toBeNull();
+		items = there;
+		send('document.trashed', { document_id: 'd1' });
+		await elapse(1000);
+		expect(screen.getByRole('button', { name }).getAttribute('aria-disabled')).not.toBe('true');
+	});
+
 	it('restores the chosen ones; only admins delete them for good, after asking', async () => {
 		signIn('admin', { id: 'admin-1' });
 		const sent: unknown[] = [];
@@ -504,7 +592,7 @@ describe('the trash', () => {
 		for (const title of ['Werbung', 'Prospekt'])
 			await user.click(screen.getByRole('checkbox', { name: m.bulk_select_document({ title }) }));
 		await user.click(screen.getByRole('button', { name: m.trash_restore() }));
-		await elapse(POLL);
+		await elapse(POLL + LIST_PAUSE_MS); // the action ends, then the list is read anew
 		vi.useRealTimers();
 		const [text, { description, action }] = warned.mock.calls[0] as unknown as [
 			string,
