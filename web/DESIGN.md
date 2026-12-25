@@ -2019,8 +2019,9 @@ Things from a preset (lekto-presets, or YAML pasted) come in through one dialog,
   row's end, held while the rule waits for what it names. A preset that holds a thing another
   holds too takes it once, without a note, unless the two differ. The counts stand only in the
   footer ("Übernimmt: 2 neu, 1 überschrieben"), "Zurück" at its start; on the phone at the end of
-  the body. Every choice asks the server for the preview again. A webhook's secret is shown once
-  after (`SecretDialog`).
+  the body. Every choice asks the server for the preview again, and "Übernehmen" waits until the
+  preview knows it: where that failed, a `LoadProblem` stands above the preview, and the footer
+  says "Die Vorschau ist nicht aktuell." A webhook's secret is shown once after (`SecretDialog`).
 - **Export:** an `IconButton` without a label (`FileOutput`, its tooltip "Exportieren",
   `PresetExportButton`) in an editor's head left of the X (`EditorShell` `headAction`), on the
   phone beside its tabs; on the page of a rule or a webhook among the head's actions. Never beside

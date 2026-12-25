@@ -10,9 +10,19 @@ import {
 	type PresetPreview,
 	type PresetThing
 } from '#lib/presets.ts';
-import { fakeApi, masterData, problem, recording, type Sent } from '#lib/testing/api.ts';
+import {
+	fakeApi,
+	held,
+	inTurn,
+	masterData,
+	problem,
+	recording,
+	type Route,
+	type Sent
+} from '#lib/testing/api.ts';
 import { presetThingOf, presetPreviewOf } from '#lib/testing/presets.ts';
 import { signIn } from '#lib/testing/session.ts';
+import { settled } from '#lib/testing/time.ts';
 import PresetImportDialog from './PresetImportDialog.svelte';
 
 function entryOf(given: Partial<PresetEntry> & Pick<PresetEntry, 'path' | 'name'>): PresetEntry {
@@ -153,26 +163,129 @@ describe('the import of a preset', () => {
 		expect(await screen.findByRole('button', { name: /Rechnung/ })).toBeTruthy();
 		expect(sent[0].body).toEqual({ yaml, decisions: [] });
 	});
-	/** Pasted YAML, previewed with `answer`; the requests of the previews in `sent`. */
-	async function previewed(answer: (decision: PresetDecision | undefined) => PresetThing) {
+
+	/** The catalog of `ENTRIES`, each preview answered by `preview`; what is asked for in `sent`. */
+	function served(preview: Route): Sent[] {
 		const sent: Sent[] = [];
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
 				...masterData(),
 				'GET /api/v1/lenses': () => [],
-				'GET /api/v1/presets': () => [],
+				'GET /api/v1/presets': () => ENTRIES,
 				...recording(
 					{
-						'POST /api/v1/presets/preview': async (request) => {
-							const { decisions } = (await request.json()) as { decisions: PresetDecision[] };
-							return presetPreviewOf([answer(decisions[0])]);
-						}
+						'POST /api/v1/presets/preview': preview,
+						'POST /api/v1/presets/import': () => ({ ...IMPORTED, secrets: [] })
 					},
 					sent
 				)
 			})
 		);
+		return sent;
+	}
+
+	const button = (name: string | RegExp) => screen.getByRole('button', { name });
+	const apply = () => button(m.preset_apply()) as HTMLButtonElement;
+
+	it('imports the preset it shows, whatever answers late', async () => {
+		const late = held();
+		const rule = presetPreviewOf([{ ...THING, kind: 'rule', name: 'Abschlag zuordnen' }]);
+		const sent = served(
+			inTurn(
+				() => presetPreviewOf([THING]),
+				late.route,
+				() => rule
+			)
+		);
+		render(PresetImportDialog, { open: true, title: m.preset_import_title() });
+
+		// The answer to a choice takes its time; meanwhile another preset is chosen.
+		await userEvent.click(await screen.findByRole('checkbox', { name: /Rechnung/ }));
+		await userEvent.click(button(m.preset_to_preview()));
+		await opened(/Rechnung/);
+		await userEvent.click(button(m.preset_target_skip()));
+		await waitFor(() => expect(late.asked).toBe(1));
+		await userEvent.click(button(m.editor_back()));
+		await userEvent.click(await screen.findByRole('checkbox', { name: /Rechnung/ }));
+		await userEvent.click(screen.getByRole('checkbox', { name: /Abschlag/ }));
+		await userEvent.click(button(m.preset_to_preview()));
+		await screen.findByRole('button', { name: /Abschlag/ });
+
+		late.answer(presetPreviewOf([{ ...THING, target: 'skip' }]));
+		await settled();
+		expect(button(/Abschlag/)).toBeTruthy();
+		expect(screen.queryByRole('button', { name: /Rechnung/ })).toBeNull();
+		await userEvent.click(apply());
+		await waitFor(() => expect(sent.at(-1)?.path).toBe('/api/v1/presets/import'));
+		expect(sent.at(-1)?.body).toEqual({ paths: ['de/abschlag.yaml'], decisions: [] });
+	});
+
+	it('takes nothing before the preview knows the last choice, also after that failed', async () => {
+		const answers = held();
+		const sent = served(inTurn(() => presetPreviewOf([THING]), answers.route));
+		render(PresetImportDialog, { open: true, title: m.preset_import_title() });
+		await userEvent.click(await screen.findByRole('checkbox', { name: /Rechnung/ }));
+		await userEvent.click(button(m.preset_to_preview()));
+		await opened(/Rechnung/);
+		expect(apply().disabled).toBe(false);
+
+		await userEvent.click(button(m.preset_target_skip()));
+		expect(apply().disabled).toBe(true);
+		await waitFor(() => expect(answers.asked).toBe(1));
+		answers.answer(problem(500, { detail: 'the preview failed' }));
+		expect((await screen.findByRole('alert')).textContent).toContain('the preview failed');
+		expect(apply().disabled).toBe(true);
+		expect(screen.getByText(m.preset_stale())).toBeTruthy();
+
+		await userEvent.click(button(m.retry()));
+		await waitFor(() => expect(answers.asked).toBe(2));
+		expect(apply().disabled).toBe(true);
+		answers.answer(presetPreviewOf([{ ...THING, target: 'skip' }]), 1);
+		await waitFor(() => expect(apply().disabled).toBe(false));
+		expect(screen.queryByRole('alert')).toBeNull();
+		await userEvent.click(apply());
+		await waitFor(() => expect(sent).toHaveLength(4));
+		expect(sent[2].body).toEqual(sent[1].body);
+		expect(sent[3]).toMatchObject({ path: '/api/v1/presets/import', body: sent[1].body });
+	});
+
+	it('starts anew when opened again, whatever the last opening waits for', async () => {
+		const late = held();
+		served(
+			inTurn(
+				() => presetPreviewOf([THING]),
+				late.route,
+				() => presetPreviewOf([THING])
+			)
+		);
+		const title = m.preset_import_title();
+		const view = render(PresetImportDialog, { open: true, title });
+		const previewed = async () => {
+			await userEvent.click(await screen.findByRole('checkbox', { name: /Rechnung/ }));
+			await userEvent.click(button(m.preset_to_preview()));
+			await opened(/Rechnung/);
+		};
+		await previewed();
+		await userEvent.click(button(m.preset_target_skip()));
+		await waitFor(() => expect(late.asked).toBe(1));
+
+		await view.rerender({ open: false, title });
+		await view.rerender({ open: true, title });
+		await previewed();
+		expect(apply().disabled).toBe(false);
+		late.answer(presetPreviewOf([{ ...THING, target: 'skip' }]));
+		await settled();
+		expect(screen.getByText(m.preset_state_new())).toBeTruthy();
+		expect(screen.queryByText(m.preset_state_skipped())).toBeNull();
+	});
+
+	/** Pasted YAML, previewed with `answer`; the requests of the previews in `sent`. */
+	async function previewed(answer: (decision: PresetDecision | undefined) => PresetThing) {
+		const sent = served(async (request) => {
+			const { decisions } = (await request.json()) as { decisions: PresetDecision[] };
+			return presetPreviewOf([answer(decisions[0])]);
+		});
 		render(PresetImportDialog, { open: true, title: m.preset_import_title(), way: 'paste' });
 		await userEvent.type(
 			screen.getByRole('textbox', { name: m.preset_yaml() }),
@@ -246,6 +359,7 @@ describe('the import of a preset', () => {
 			})
 		).toHaveProperty('checked', false);
 	});
+
 	it('edits a field the import makes in the field editor', async () => {
 		const field: PresetThing = {
 			...THING,

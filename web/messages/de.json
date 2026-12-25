@@ -4271,6 +4271,7 @@
 	"preset_chosen_one": "1 Preset gewählt",
 	"preset_takes": "Übernimmt: {parts}",
 	"preset_takes_nothing": "Übernimmt nichts.",
+	"preset_stale": "Die Vorschau ist nicht aktuell.",
 	"preset_preview_intro": "Noch ist nichts gespeichert. „Übernehmen“ legt alles in einem Schritt an, oder nichts.",
 	"preset_count_created": "{count} neu",
 	"preset_count_changed": "{count} überschrieben",

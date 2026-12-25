@@ -95,6 +95,8 @@
 	// The thing whose editor is open.
 	let editing = $state<PresetThing | null>(null);
 	let lookup = $state<PresetLookup | null>(null);
+	// The preview does not know the last choice yet: it is asked about, or that failed. Taken is
+	// only what the preview shows.
 	let refreshing = $state(false);
 	let problem = $state<string | null>(null);
 	let secrets = $state<{ name: string; secret: string }[]>([]);
@@ -110,7 +112,6 @@
 			source = null;
 			current = null;
 			decisions = new Decisions();
-			problem = null;
 		});
 	});
 
@@ -145,6 +146,7 @@
 		if (step === 'choose') {
 			const next: PresetSource = tab === 'catalog' ? { paths: [...chosen] } : { yaml };
 			const [found, loaded] = await Promise.all([preview(next, []), lookupOnce()]);
+			forget();
 			source = next;
 			decisions = new Decisions();
 			current = found;
@@ -178,9 +180,19 @@
 		again();
 	}
 
+	/** Another preview takes the place of the one the choices were made in: what they asked for,
+	 * or are about to, changes nothing any more. */
+	function forget() {
+		again.cancel();
+		begin();
+		refreshing = false;
+		problem = null;
+	}
+
 	async function refresh() {
 		if (!source) return;
 		const mine = begin();
+		refreshing = true;
 		try {
 			const found = await preview(source, decisions.list);
 			if (!mine()) return;
@@ -214,9 +226,11 @@
 	const summary = $derived(current ? countsText(counts(current)) : []);
 	const footNote = $derived(
 		step === 'preview'
-			? summary.length > 0
-				? m.preset_takes({ parts: formatList(summary) })
-				: m.preset_takes_nothing()
+			? problem
+				? m.preset_stale()
+				: summary.length > 0
+					? m.preset_takes({ parts: formatList(summary) })
+					: m.preset_takes_nothing()
 			: tab === 'catalog' && chosen.length > 0
 				? chosen.length === 1
 					? m.preset_chosen_one()
@@ -243,7 +257,7 @@
 	back={step === 'preview' ? () => (step = 'choose') : undefined}
 	submitLabel={step === 'choose' ? m.preset_to_preview() : m.preset_apply()}
 	shortSubmitLabel={step === 'choose' ? m.preset_next() : m.preset_apply()}
-	disabled={step === 'choose' ? !ready : refreshing}
+	disabled={step === 'choose' ? !ready : refreshing || problem !== null}
 	{footNote}
 	action={submit}
 >
@@ -264,9 +278,7 @@
 			<PresetPaste bind:yaml />
 		{/if}
 	{:else if current && lookup}
-		{#if problem}
-			<p class="text-sm text-destructive" role="alert">{problem}</p>
-		{/if}
+		{#if problem}<LoadProblem {problem} onretry={refresh} />{/if}
 		<PresetPreview
 			preview={current}
 			{origins}

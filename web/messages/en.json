@@ -4271,6 +4271,7 @@
 	"preset_chosen_one": "1 preset chosen",
 	"preset_takes": "Takes: {parts}",
 	"preset_takes_nothing": "Takes nothing.",
+	"preset_stale": "The preview is out of date.",
 	"preset_preview_intro": "Nothing is saved yet. “Apply” makes all of it in one step, or nothing.",
 	"preset_count_created": "{count} new",
 	"preset_count_changed": "{count} overwritten",
