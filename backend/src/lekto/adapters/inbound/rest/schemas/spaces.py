@@ -15,6 +15,7 @@ from lekto.core.domain.permissions import space_role
 from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.users import User
 from lekto.core.domain.validation import MAX_REFERENCES
+from lekto.core.services.spaces import IntakeSpace
 
 SpaceDescription = Annotated[
     str,
@@ -86,7 +87,7 @@ class SpacePatch(RequestBody):
     description: SpaceDescription | None = None
 
 
-class SpaceOut(BaseModel):
+class _SpaceNamed(BaseModel):
     id: UUID
     name: str = Field(
         examples=["Household"],
@@ -95,6 +96,26 @@ class SpaceOut(BaseModel):
     personal_of: UUID | None = Field(
         description="The user whose personal space it is: what they upload lands there."
     )
+
+
+class IntakeSpaceOut(_SpaceNamed):
+    """A space as the rules of the intake see it."""
+
+    editors: list[UUID] = Field(
+        description="The users who edit it: a mail or folder rule files into it for one of them."
+    )
+
+    @classmethod
+    def of(cls, space: IntakeSpace) -> IntakeSpaceOut:
+        return cls(
+            id=space.id,
+            name=space.name,
+            personal_of=space.personal_of,
+            editors=sorted(space.editors),
+        )
+
+
+class SpaceOut(_SpaceNamed):
     description: str | None = Field(
         description="What belongs in the space, for the language model."
     )

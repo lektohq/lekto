@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { namesOf } from './mail-rule-lookup.ts';
-import { userOf, spaceOf, documentTypeOf } from '#lib/testing/master-data.ts';
+import { userOf, intakeSpaceOf, documentTypeOf } from '#lib/testing/master-data.ts';
 
 const users = [userOf({ id: 'u1', username: 'erika', display_name: 'Jane Doe' })];
-const spaces = [spaceOf({ id: 's1', name: 'Haushalt' })];
+const spaces = [intakeSpaceOf({ id: 's1', name: 'Haushalt' })];
 const types = [documentTypeOf({ id: 't1', name: 'E-Mail' })];
 
 describe('the names a mail rule shows', () => {

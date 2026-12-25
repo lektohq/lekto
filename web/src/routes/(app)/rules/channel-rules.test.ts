@@ -6,9 +6,12 @@ import { toast } from 'svelte-sonner';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { m } from '#lib/paraglide/messages.js';
+import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, noContent, notFound, type Routes, sentTo } from '#lib/testing/api.ts';
+import { intakeSpaceOf } from '#lib/testing/master-data.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { selectedValue } from '#lib/testing/select.ts';
+import { signIn } from '#lib/testing/session.ts';
 import { folderOf, mailboxOf } from '#lib/testing/system.ts';
 import FolderApply from './folder/[id]/apply/+page.svelte';
 import FolderEdit from './folder/[id]/edit/+page.svelte';
@@ -157,7 +160,7 @@ function serve(channel: Channel, routes: Routes = {}) {
 		'GET /api/v1/users': () => [
 			{ id: 'u1', username: 'erika', display_name: 'Erika Mustermann', active: true }
 		],
-		'GET /api/v1/spaces': () => [],
+		'GET /api/v1/intake-spaces': () => [],
 		...routes
 	});
 	vi.stubGlobal('fetch', api);
@@ -165,6 +168,7 @@ function serve(channel: Channel, routes: Routes = {}) {
 }
 
 afterEach(() => {
+	session.clear();
 	vi.clearAllMocks();
 	vi.restoreAllMocks();
 });
@@ -176,6 +180,19 @@ describe.each(CHANNELS)('the page of a $name rule', (channel) => {
 		render(channel.Page);
 		expect(await screen.findByText(channel.badge)).toBeTruthy();
 		expect(screen.getByRole('heading', { name: 'Strom' })).toBeTruthy();
+	});
+
+	it('names the space the rule files into to who manages the intake by a role alone', async () => {
+		signIn('user', { id: 'u7', roles: ['manage:intake'] });
+		goTo(`/ui/rules/${channel.path}/r1`, { id: 'r1' });
+		serve(channel, {
+			[`GET /api/v1/${channel.api}/r1`]: () => ({ ...channel.rule, space_id: 's1' }),
+			'GET /api/v1/intake-spaces': () => [
+				intakeSpaceOf({ id: 's1', name: 'Garten', editors: ['u1'] })
+			]
+		});
+		render(channel.Page);
+		expect(await screen.findByText(/Garten/)).toBeTruthy();
 	});
 
 	it('deletes the rule and goes back to the rules of its kind', async () => {
@@ -304,7 +321,7 @@ describe('a file in the dry run of a folder rule', () => {
 				[`GET /api/v1/${channel.api}/r1`]: () => channel.rule,
 				...channel.serves,
 				'GET /api/v1/users': () => [],
-				'GET /api/v1/spaces': () => [],
+				'GET /api/v1/intake-spaces': () => [],
 				[`POST /api/v1/${channel.api}/dry-run`]: () => [channel.item({ subfolder: 'post' })]
 			})
 		);

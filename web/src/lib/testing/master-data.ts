@@ -4,6 +4,7 @@ import type {
 	Contact,
 	DocumentType,
 	FieldDefinition,
+	IntakeSpace,
 	Lookup,
 	Space,
 	Tag,
@@ -115,6 +116,11 @@ export function spaceOf(given: Given<Space>): Space {
 		version: 1,
 		...given
 	};
+}
+
+/** A shared space as the rules of the intake see it, which nobody edits yet. */
+export function intakeSpaceOf(given: Given<IntakeSpace>): IntakeSpace {
+	return { name: given.id, personal_of: null, editors: [], ...given };
 }
 
 /** A user by their name. */

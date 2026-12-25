@@ -179,6 +179,7 @@ type MasterData =
 	| 'tags'
 	| 'fields'
 	| 'spaces'
+	| 'intake-spaces'
 	| 'users'
 	| 'webhooks'
 	| 'mailboxes'
@@ -195,6 +196,7 @@ export function masterData(given: Partial<Record<MasterData, unknown[]>> = {}): 
 		'tags',
 		'fields',
 		'spaces',
+		'intake-spaces',
 		'users',
 		'webhooks',
 		'mailboxes',
@@ -218,11 +220,18 @@ export function takeUnrouted(): string[] {
 	return unrouted.splice(0);
 }
 
+/** Whether an admin is signed in. The session is read here only: `tests/setup.ts` loads this file
+ * before a test mocks what the session reads. */
+async function byAdmin(): Promise<boolean> {
+	const { session } = await import('#lib/session.svelte.ts');
+	return session.isAdmin;
+}
+
 /**
  * A fetch that answers by `METHOD /path` (`GET /api/v1/inbox`): JSON of what the route returns,
  * or its response. Without a route `otherwise` answers, if given; else nothing does: the
- * request gets a 501 and fails the test (`tests/setup.ts`). Stub it with
- * `vi.stubGlobal('fetch', …)`.
+ * request gets a 501 and fails the test (`tests/setup.ts`). `all_users` is for admins at every
+ * route, as the API has it: anyone else gets a 403. Stub it with `vi.stubGlobal('fetch', …)`.
  */
 export function fakeApi(routes: Routes = {}, otherwise?: Route) {
 	return vi.fn(async (request: Request) => {
@@ -233,6 +242,9 @@ export function fakeApi(routes: Routes = {}, otherwise?: Route) {
 			return problem(501, {
 				detail: `the fake has no route for ${request.method} ${url.pathname}`
 			});
+		}
+		if (url.searchParams.get('all_users') === 'true' && !(await byAdmin())) {
+			return problem(403, { detail: 'only admins see what all users have' });
 		}
 		// A copy: the body of the request itself stays to be read by the test (`sentTo`).
 		const answer = await route(request.clone(), url);

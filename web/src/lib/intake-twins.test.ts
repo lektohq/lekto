@@ -11,7 +11,7 @@ import { saveErrorsAt, type Places } from '#lib/rules/errors.ts';
 import { LIMITS } from '#lib/rules/model.ts';
 import { newGroup, TREE_LIMITS, type TreeCondition, type TreeGroup } from '#lib/rules/tree.ts';
 import { refusal } from '#lib/testing/api.ts';
-import { spaceOf, memberOf } from '#lib/testing/master-data.ts';
+import { intakeSpaceOf } from '#lib/testing/master-data.ts';
 import { FOLDER_FIELD_OPERATORS, type FolderField } from './folder-fields.ts';
 import {
 	noteOf as folderNoteOf,
@@ -199,19 +199,12 @@ const RULE_CHANNELS: RuleChannel[] = [
 ];
 
 describe.each(RULE_CHANNELS)('a $name rule', (channel) => {
-	const member = (role: 'edit' | 'read') =>
-		spaceOf({
-			id: 's1',
-			name: 'Haushalt',
-			members: [memberOf('u1', { role })]
-		}) as unknown as Spaces extends readonly (infer S)[] | undefined ? S : never;
-
 	it.each([
-		{ label: 'a space the person edits', spaceId: 's1', role: 'edit', refused: false },
-		{ label: 'a space the person only reads', spaceId: 's1', role: 'read', refused: true },
-		{ label: 'a space that is not there', spaceId: 'gone', role: 'edit', refused: true }
-	] as const)('wants $label', ({ spaceId, role, refused }) => {
-		const problems = channel.validate(spaceId, [member(role)]);
+		{ label: 'a space the person edits', spaceId: 's1', editor: 'u1', refused: false },
+		{ label: 'a space only another edits', spaceId: 's1', editor: 'u2', refused: true },
+		{ label: 'a space that is not there', spaceId: 'gone', editor: 'u1', refused: true }
+	])('wants $label', ({ spaceId, editor, refused }) => {
+		const problems = channel.validate(spaceId, [intakeSpaceOf({ id: 's1', editors: [editor] })]);
 		expect(problems.space).toBe(refused ? m.rule_error_choose() : undefined);
 	});
 
@@ -422,11 +415,11 @@ describe.each(FORM_CHANNELS)('the form of a $name rule', (channel) => {
 
 	it('checks the space only where it was added and the spaces are known', () => {
 		const form = channel.formOf(true);
-		const reading = spaceOf({ id: 's1', members: [memberOf('u1', { role: 'read' })] });
+		const others = intakeSpaceOf({ id: 's1', editors: ['u2'] });
 		expect(channel.validate(form).space).toBeUndefined();
-		expect(channel.validate(form, [reading]).space).toBe(m.rule_error_choose());
+		expect(channel.validate(form, [others]).space).toBe(m.rule_error_choose());
 		channel.showSpace(form, false);
-		expect(channel.validate(form, [reading]).space).toBeUndefined();
+		expect(channel.validate(form, [others]).space).toBeUndefined();
 	});
 
 	it('adds conditions and groups within the limits of the tree', () => {

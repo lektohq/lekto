@@ -3763,6 +3763,26 @@ export interface paths {
 		patch: operations['update_folder_rule_api_v1_folder_rules__id__patch'];
 		trace?: never;
 	};
+	'/api/v1/intake-spaces': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * List spaces for intake rules
+		 * @description Every space, also those the caller is no member of, for the mail and folder rules, which file for anyone: its name and who edits it, no more; in the order of `GET /spaces`. Needs `manage:intake`, from a role or as an admin (403).
+		 */
+		get: operations['list_intake_spaces_api_v1_intake_spaces_get'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/documents/{id}/origin': {
 		parameters: {
 			query?: never;
@@ -9385,6 +9405,33 @@ export interface components {
 			name: string;
 			/** Enabled */
 			enabled: boolean;
+		};
+		/**
+		 * IntakeSpaceOut
+		 * @description A space as the rules of the intake see it.
+		 */
+		IntakeSpaceOut: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/**
+			 * Name
+			 * @description A personal space has a fixed name; it is shown by its user's name.
+			 * @example Household
+			 */
+			name: string;
+			/**
+			 * Personal Of
+			 * @description The user whose personal space it is: what they upload lands there.
+			 */
+			personal_of: string | null;
+			/**
+			 * Editors
+			 * @description The users who edit it: a mail or folder rule files into it for one of them.
+			 */
+			editors: string[];
 		};
 		/** JobDurationsOut */
 		JobDurationsOut: {
@@ -44085,6 +44132,77 @@ export interface operations {
 					 *       "title": "Unprocessable Content",
 					 *       "status": 422,
 					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	list_intake_spaces_api_v1_intake_spaces_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['IntakeSpaceOut'][];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
 					 *     }
 					 */
 					'application/problem+json': components['schemas']['Problem'];

@@ -29,7 +29,7 @@
 		type FolderRuleForm
 	} from '#lib/folder-rules.ts';
 	import type { IntakeFolder } from '#lib/intake-folders.ts';
-	import type { Space, UserName } from '#lib/masterdata.svelte.ts';
+	import type { IntakeSpace, UserName } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	// The editor of a folder rule, in the frame of the mail rule's: name and priority, the
@@ -54,7 +54,7 @@
 		form: FolderRuleForm;
 		folders: IntakeFolder[];
 		users: UserName[];
-		spaces: Space[];
+		spaces: IntakeSpace[];
 		stored: boolean;
 		errors?: Record<string, string>;
 		busy?: boolean;

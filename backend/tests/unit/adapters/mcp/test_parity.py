@@ -260,6 +260,7 @@ ENDPOINTS: dict[str, str | Excluded] = {
     "POST /intake-folders/{id}/scan": MANAGING,
     "GET /intake-folders/{id}/files": MANAGING,
     "GET /intake-folders/{id}/files/summary": MANAGING,
+    "GET /intake-spaces": MANAGING,
     "GET /folder-rules": MANAGING,
     "POST /folder-rules": MANAGING,
     "POST /folder-rules/dry-run": MANAGING,

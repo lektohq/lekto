@@ -1,11 +1,16 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
+import { session } from '#lib/session.svelte.ts';
 import { listedOf } from '#lib/testing/documents.ts';
 import { calls, fakeApi } from '#lib/testing/api.ts';
+import { signIn } from '#lib/testing/session.ts';
 import { listPlaces, SEARCH_PAGE_MAX } from './list-places.ts';
+
+afterEach(() => session.clear());
 
 describe('the documents of the list a document was opened from', () => {
 	it('reads the list page by page, with its filters, sort and selection', async () => {
+		signIn('admin');
 		const api = fakeApi({
 			'GET /api/v1/documents': (_, url) =>
 				url.searchParams.get('cursor') === 'next'

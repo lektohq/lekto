@@ -8,7 +8,7 @@
 import type { Component } from 'svelte';
 import type { RuleChannelKind } from '#lib/addresses.ts';
 import type { DryRunItem, DryRunTexts } from '#lib/components/rules/ChannelDryRun.svelte';
-import type { Space, UserName } from '#lib/masterdata.svelte.ts';
+import type { IntakeSpace, UserName } from '#lib/masterdata.svelte.ts';
 import type { Reason } from '#lib/reasons.ts';
 import type { Places } from '#lib/rules/errors.ts';
 import type { TreeCondition, TreeGroup } from '#lib/rules/tree.ts';
@@ -26,14 +26,14 @@ export interface ChannelRule {
 /** What the pages of every channel's rules load besides the rule. */
 export interface ChannelLookup {
 	users: UserName[];
-	spaces: Space[];
+	spaces: IntakeSpace[];
 }
 
 /** What the editor of every channel's rules is given; the channel adds its own (`formProps`). */
 export interface ChannelFormProps<F> {
 	form: F;
 	users: UserName[];
-	spaces: Space[];
+	spaces: IntakeSpace[];
 	/** A stored rule: it keeps its channel. */
 	stored: boolean;
 	errors?: Record<string, string>;
@@ -78,7 +78,7 @@ export interface RuleChannel<
 	/** The form of a stored rule, or of a new one for the channel `wanted` names (else the
 	 * first). */
 	formOf: (rule: R | null, lookup: L, wanted: string | null) => F;
-	validate: (form: F, spaces: readonly Space[]) => Record<string, string>;
+	validate: (form: F, spaces: readonly IntakeSpace[]) => Record<string, string>;
 	/** Where the places the API names lie in the form. */
 	places: (form: F) => Places;
 	/** The editor. */

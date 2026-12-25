@@ -12,7 +12,9 @@ from lekto.core.domain.mail import Mailbox, MailboxChanges
 from lekto.core.domain.mail_rules import MailRuleChanges
 from lekto.core.domain.reasons import Action, ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
+from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role, User
+from lekto.core.services.spaces import IntakeSpace
 from tests.mails import LOGIN
 from tests.unit.services.support import World
 
@@ -115,3 +117,26 @@ async def test_who_manages_the_intake_lets_it_take_for_anyone(world: World) -> N
         Actor(clerk.id), mailbox.id, MailRuleChanges(name="Jane", user_id=jane.id)
     )
     assert mail.user_id == jane.id
+
+
+async def test_who_manages_the_intake_sees_every_space_its_rules_can_file_into(
+    world: World,
+) -> None:
+    admin, clerk, jane = await _people(world)
+    shared = await world.spaces.create(
+        Actor(jane.id),
+        "Household",
+        members={admin.id: SpaceRole.READ},
+        description="Bills of the flat",
+    )
+    seen = {space.id: space for space in await world.spaces.list_for_intake(Actor(clerk.id))}
+    # The name and who edits it; not who reads it, nor its description.
+    assert seen[shared.id] == IntakeSpace(shared.id, "Household", None, frozenset({jane.id}))
+    everything = await world.spaces.list_spaces(Actor(admin.id), all_users=True)
+    assert list(seen) == [space.id for space in everything]
+    assert {space.personal_of for space in seen.values()} == {None, admin.id, clerk.id, jane.id}
+    # Nobody else gets it, and whose the lists of all users are does not change.
+    with pytest.raises(PermissionDeniedError):
+        await world.spaces.list_for_intake(Actor(jane.id))
+    with pytest.raises(PermissionDeniedError):
+        await world.spaces.list_spaces(Actor(clerk.id), all_users=True)

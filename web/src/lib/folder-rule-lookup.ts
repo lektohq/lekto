@@ -7,19 +7,19 @@ import { unwrap } from '#lib/api/call.ts';
 import type { Names } from '#lib/folder-rules.ts';
 import type { IntakeFolder } from '#lib/intake-folders.ts';
 import { namesOf as mailNames } from '#lib/mail-rule-lookup.ts';
-import type { Space, UserName } from '#lib/masterdata.svelte.ts';
+import type { IntakeSpace, UserName } from '#lib/masterdata.svelte.ts';
 
 export interface FolderRuleLookup {
 	folders: IntakeFolder[];
 	users: UserName[];
-	spaces: Space[];
+	spaces: IntakeSpace[];
 }
 
 export async function loadFolderRuleLookup(): Promise<FolderRuleLookup> {
 	const [folders, users, spaces] = await Promise.all([
 		unwrap(api.GET('/api/v1/intake-folders')),
 		unwrap(api.GET('/api/v1/users')),
-		unwrap(api.GET('/api/v1/spaces', { params: { query: { all_users: true } } }))
+		unwrap(api.GET('/api/v1/intake-spaces'))
 	]);
 	return { folders, users, spaces };
 }

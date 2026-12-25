@@ -1,5 +1,6 @@
 """The routes of the two intake channels, mail and folder (`/mailboxes`, `/mail-rules`,
-`/intake-folders`, `/folder-rules`): who holds `manage:intake` may use each, a user without it
+`/intake-folders`, `/folder-rules`), and of the spaces their rules file into
+(`/intake-spaces`): who holds `manage:intake` may use each, a user without it
 gets 403 from each, the log of each keeps as many records as its domain says, and a rule of each
 goes to another person by a patch."""
 
@@ -17,7 +18,7 @@ from lekto.core.domain.users import User
 from tests.api import auth
 from tests.unit.adapters.rest.support import Api, post
 
-PREFIXES = ("/mailboxes", "/mail-rules", "/intake-folders", "/folder-rules")
+PREFIXES = ("/mailboxes", "/mail-rules", "/intake-folders", "/folder-rules", "/intake-spaces")
 METHODS = ("get", "post", "put", "patch", "delete")
 
 MAILBOX = {
@@ -118,6 +119,7 @@ CASES = (
     Case("GET", "/folder-rules/{id}", "rule", _none),
     Case("PATCH", "/folder-rules/{id}", "rule", _renamed),
     Case("DELETE", "/folder-rules/{id}", "rule", _none, 204),
+    Case("GET", "/intake-spaces", "rule", _none),
 )
 
 

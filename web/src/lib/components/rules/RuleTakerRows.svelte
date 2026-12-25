@@ -3,7 +3,7 @@
 	import SearchSelect from '#lib/components/SearchSelect.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import { editsSpace } from '#lib/intake-rules.ts';
-	import { userChoices, type Space, type UserName } from '#lib/masterdata.svelte.ts';
+	import { userChoices, type IntakeSpace, type UserName } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	// For whom a rule of an intake channel (a mail rule, a folder rule) takes what it takes, and
@@ -24,7 +24,7 @@
 		userId: string;
 		spaceId: string;
 		users: readonly UserName[];
-		spaces: readonly Space[];
+		spaces: readonly IntakeSpace[];
 		/** Whether the space was added. */
 		space: boolean;
 		errors?: Record<string, string>;

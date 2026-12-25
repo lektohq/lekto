@@ -33,7 +33,7 @@
 	import { MAIL_FIELD_LABELS, MAIL_FIELD_OPERATORS, MAIL_TEXT_MAX } from '#lib/mail-traits.ts';
 	import { mailOperatorLabel } from '#lib/rules/describe.ts';
 	import { folderLabel, LIMITS as MAILBOX_LIMITS, type Mailbox } from '#lib/mailboxes.ts';
-	import type { DocumentType, Space, UserName } from '#lib/masterdata.svelte.ts';
+	import type { DocumentType, IntakeSpace, UserName } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { move } from '#lib/rules/tree.ts';
 
@@ -61,7 +61,7 @@
 		form: MailRuleForm;
 		mailboxes: Mailbox[];
 		users: UserName[];
-		spaces: Space[];
+		spaces: IntakeSpace[];
 		types: DocumentType[];
 		stored: boolean;
 		errors?: Record<string, string>;

@@ -5,7 +5,7 @@
  */
 import type { components } from '#lib/api/schema.ts';
 import { formatNumber, quoted } from '#lib/i18n.ts';
-import type { Space } from '#lib/masterdata.svelte.ts';
+import type { IntakeSpace } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import {
 	fileTypeLabel,
@@ -126,7 +126,10 @@ export function formOf(rule: FolderRule | null, folderId = ''): FolderRuleForm {
 
 /** The problems of the form in words, by key: `name`, `priority`, `folder`, `user`, `space`,
  * and the key of a condition or an empty group (as the document rules' `validate`). */
-export function validate(form: FolderRuleForm, spaces?: readonly Space[]): Record<string, string> {
+export function validate(
+	form: FolderRuleForm,
+	spaces?: readonly IntakeSpace[]
+): Record<string, string> {
 	const problems = headProblems(form, headOf(form), spaces);
 	for (const item of conditionsOf(form.conditions)) {
 		const value = item.value.trim();

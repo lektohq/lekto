@@ -11,7 +11,7 @@ import type { Mailbox } from '#lib/mailboxes.ts';
 import {
 	userChoice,
 	type DocumentType,
-	type Space,
+	type IntakeSpace,
 	type UserName
 } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -19,7 +19,7 @@ import { m } from '#lib/paraglide/messages.js';
 export interface MailRuleLookup {
 	mailboxes: Mailbox[];
 	users: UserName[];
-	spaces: Space[];
+	spaces: IntakeSpace[];
 	types: DocumentType[];
 }
 
@@ -27,7 +27,7 @@ export async function loadMailRuleLookup(): Promise<MailRuleLookup> {
 	const [mailboxes, users, spaces, types] = await Promise.all([
 		unwrap(api.GET('/api/v1/mailboxes')),
 		unwrap(api.GET('/api/v1/users')),
-		unwrap(api.GET('/api/v1/spaces', { params: { query: { all_users: true } } })),
+		unwrap(api.GET('/api/v1/intake-spaces')),
 		unwrap(api.GET('/api/v1/document-types'))
 	]);
 	return { mailboxes, users, spaces, types };

@@ -5,7 +5,7 @@ import { formOf, newCondition } from '#lib/mail-rules.ts';
 import type { Mailbox } from '#lib/mailboxes.ts';
 import { MAIL_TEXT_MAX } from '#lib/mail-traits.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { userOf, spaceOf, memberOf, documentTypeOf } from '#lib/testing/master-data.ts';
+import { userOf, intakeSpaceOf, documentTypeOf } from '#lib/testing/master-data.ts';
 import { choose } from '#lib/testing/select.ts';
 import MailRuleForm from './MailRuleForm.svelte';
 
@@ -14,8 +14,8 @@ const mailboxes = [
 ] as unknown as Mailbox[];
 const users = [userOf({ id: 'u1', username: 'erika', display_name: 'Erika' })];
 const spaces = [
-	spaceOf({ id: 's1', name: 'Haushalt', members: [memberOf('u1')] }),
-	spaceOf({ id: 's2', name: 'Fremd', role: 'read' })
+	intakeSpaceOf({ id: 's1', name: 'Haushalt', editors: ['u1'] }),
+	intakeSpaceOf({ id: 's2', name: 'Fremd' })
 ];
 const types = [documentTypeOf({ id: 't1', name: 'E-Mail' })];
 

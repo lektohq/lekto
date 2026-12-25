@@ -115,7 +115,7 @@ function serve(channel: Channel, patch: () => unknown, routes: Record<string, ()
 		'GET /api/v1/users': () => [
 			{ id: 'u1', username: 'erika', display_name: 'Erika Mustermann', active: true }
 		],
-		'GET /api/v1/spaces': () => [],
+		'GET /api/v1/intake-spaces': () => [],
 		[`PATCH /api/v1/${channel.api}/r1`]: patch,
 		...routes
 	});

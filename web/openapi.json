@@ -34795,6 +34795,89 @@
         ]
       }
     },
+    "/api/v1/intake-spaces": {
+      "get": {
+        "tags": [
+          "intake spaces"
+        ],
+        "summary": "List spaces for intake rules",
+        "description": "Every space, also those the caller is no member of, for the mail and folder rules, which file for anyone: its name and who edits it, no more; in the order of `GET /spaces`. Needs `manage:intake`, from a role or as an admin (403).",
+        "operationId": "list_intake_spaces_api_v1_intake_spaces_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/IntakeSpaceOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Intake Spaces Api V1 Intake Spaces Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "system:read",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
     "/api/v1/documents/{id}/origin": {
       "get": {
         "tags": [
@@ -47783,6 +47866,54 @@
         ],
         "title": "IntakeRuleRefOut",
         "description": "A rule of an intake channel (a mail rule, a folder rule) as a log names it."
+      },
+      "IntakeSpaceOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "A personal space has a fixed name; it is shown by its user's name.",
+            "examples": [
+              "Household"
+            ]
+          },
+          "personal_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Personal Of",
+            "description": "The user whose personal space it is: what they upload lands there."
+          },
+          "editors": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Editors",
+            "description": "The users who edit it: a mail or folder rule files into it for one of them."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "personal_of",
+          "editors"
+        ],
+        "title": "IntakeSpaceOut",
+        "description": "A space as the rules of the intake see it."
       },
       "JobDurationsOut": {
         "properties": {

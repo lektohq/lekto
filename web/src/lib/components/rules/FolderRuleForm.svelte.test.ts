@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { FOLDER_VALUE_MAX, formOf, newCondition } from '#lib/folder-rules.ts';
 import type { IntakeFolder } from '#lib/intake-folders.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { userOf, spaceOf, memberOf } from '#lib/testing/master-data.ts';
+import { userOf, intakeSpaceOf } from '#lib/testing/master-data.ts';
 import { choose } from '#lib/testing/select.ts';
 import { folderOf } from '#lib/testing/system.ts';
 import FolderRuleForm from './FolderRuleForm.svelte';
@@ -12,8 +12,8 @@ import FolderRuleForm from './FolderRuleForm.svelte';
 const folders: IntakeFolder[] = [folderOf()];
 const users = [userOf({ id: 'u1', username: 'erika', display_name: 'Erika' })];
 const spaces = [
-	spaceOf({ id: 's1', name: 'Haushalt', members: [memberOf('u1')] }),
-	spaceOf({ id: 's2', name: 'Fremd', role: 'read' })
+	intakeSpaceOf({ id: 's1', name: 'Haushalt', editors: ['u1'] }),
+	intakeSpaceOf({ id: 's2', name: 'Fremd' })
 ];
 
 /** The form of a new folder rule, held in `$state` as the page holds it. */

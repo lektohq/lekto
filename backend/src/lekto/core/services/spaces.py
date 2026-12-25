@@ -4,6 +4,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-permissions.md`.
 """
 
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 
 from lekto.core.domain.changes import UNSET, Unset
 from lekto.core.domain.errors import ConflictError, NotFoundError, PermissionDeniedError
@@ -17,13 +18,30 @@ from lekto.core.domain.users import User
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.repository import DocumentFilter
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
-from lekto.core.services._access import load_actor, load_lister, user_labels, visible_space
+from lekto.core.services._access import (
+    load_actor,
+    load_lister,
+    require_right,
+    user_labels,
+    visible_space,
+)
 from lekto.core.services._template_fields import queue_recompute_space
 from lekto.core.services.rules.references import (
     disable_rules,
     pause_intake_rules_into,
     refers_to,
 )
+
+
+@dataclass(frozen=True)
+class IntakeSpace:
+    """What who manages the intake sees of a space, also of one that is not theirs: enough for a
+    mail or folder rule to file into it for one of its editors."""
+
+    id: SpaceId
+    name: str
+    personal_of: UserId | None
+    editors: frozenset[UserId]
 
 
 class SpaceService:
@@ -43,10 +61,17 @@ class SpaceService:
                 spaces = await uow.spaces.list_all()
             else:
                 spaces = await uow.spaces.list_accessible(actor.id)
-            people = await user_labels(uow)
-        return sorted(
-            spaces, key=lambda space: (sort_key(space_label(space, people)), str(space.id))
-        )
+            return await _by_name(uow, spaces)
+
+    async def list_for_intake(self, actor: Actor) -> list[IntakeSpace]:
+        """Every space for the rules of the intake, which file for anyone (`manage:intake`), in
+        the order of `list_spaces`. Its description and who reads it stay with its members."""
+        async with self._uow() as uow:
+            await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
+            spaces = await _by_name(uow, await uow.spaces.list_all())
+        return [
+            IntakeSpace(space.id, space.name, space.personal_of, space.editors) for space in spaces
+        ]
 
     async def members(self, actor: Actor, spaces: Iterable[Space]) -> dict[UserId, User]:
         """The members of `spaces`, which the service gave the caller, by id: their names and
@@ -174,6 +199,12 @@ class SpaceService:
             await queue_recompute_space(uow, space.id, self._clock.now())
             await uow.commit()
         return space
+
+
+async def _by_name(uow: UnitOfWork, spaces: Iterable[Space]) -> list[Space]:
+    """`spaces` as every list sorts them: by how they read (`space_label`)."""
+    people = await user_labels(uow)
+    return sorted(spaces, key=lambda space: (sort_key(space_label(space, people)), str(space.id)))
 
 
 async def _managed_space(uow: UnitOfWork, user: User, id: SpaceId) -> Space:
