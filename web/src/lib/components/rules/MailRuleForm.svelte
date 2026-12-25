@@ -55,7 +55,6 @@
 		busy = false,
 		error = null,
 		cancelHref,
-		oncancel,
 		onsubmit
 	}: {
 		form: MailRuleForm;
@@ -68,7 +67,6 @@
 		busy?: boolean;
 		error?: string | null;
 		cancelHref: string;
-		oncancel?: () => void;
 		onsubmit: () => void;
 	} = $props();
 
@@ -294,5 +292,5 @@
 		{/if}
 	</section>
 
-	<RuleFormFoot {error} held={busy} {cancelHref} {oncancel} />
+	<RuleFormFoot {error} held={busy} {cancelHref} />
 </form>

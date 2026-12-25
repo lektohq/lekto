@@ -26,7 +26,7 @@
 	const model = $state(wantedSpace !== null ? resubmissionRuleModel() : newModel());
 	// Empty: the caller's personal space, once the spaces are known.
 	let chosen = $state('');
-	// What it was, to ask before changes are lost; cleared once saved or cancelled.
+	// What it was, to ask before changes are lost; no more once saved (`leaving`).
 	const initial = JSON.stringify(toApi(model));
 	let leaving = $state(false);
 	// The space it was filled in for, which is no change of the person's.
@@ -105,7 +105,6 @@
 			general={form.general}
 			busy={form.busy}
 			cancelHref={PAGES.rules}
-			oncancel={() => (leaving = true)}
 			onsubmit={save}
 		/>
 	{/if}

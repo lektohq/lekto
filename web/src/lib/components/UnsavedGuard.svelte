@@ -16,7 +16,8 @@
 
 	// Asks before changes are lost (web/DESIGN.md, "Saving and leaving"): while `dirty`, leaving
 	// the page by a link, a tab, the back button or closing the window asks first; "Discard"
-	// goes on, anything else stays. The form clears `dirty` once it saved or the person cancelled.
+	// goes on, anything else stays. The form clears `dirty` once it saved; "Abbrechen" of a form that
+	// is a page, a link, is followed unasked (`data-discards` on it).
 	// `keeps`: a move within the page that keeps the form (a pane shown instead of another) asks
 	// nothing. "Discard" goes on the way the person went: back or forward in the history where the
 	// browser's buttons led (no new entry), else to the address with the state the navigation
@@ -57,6 +58,13 @@
 		return keeps?.(from.url, to.url) ?? false;
 	}
 
+	/** Whether the person follows a link that drops the changes on purpose. */
+	function discards(navigation: BeforeNavigate): boolean {
+		if (navigation.type !== 'link') return false;
+		const { target } = navigation.event;
+		return target instanceof Element && target.closest('[data-discards]') !== null;
+	}
+
 	beforeNavigate((navigation) => {
 		if (!dirty || unsaved.leaving) return;
 		// Closing the window or leaving the app: the browser's own question.
@@ -64,7 +72,7 @@
 			navigation.cancel();
 			return;
 		}
-		if (!navigation.to || stays(navigation)) return;
+		if (!navigation.to || stays(navigation) || discards(navigation)) return;
 		navigation.cancel();
 		const target = navigation.to.url;
 		// How far the browser's back or forward button went; null for a link or a `goto`.

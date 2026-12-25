@@ -10,6 +10,8 @@ export interface Leaving {
 	type: string;
 	shallow: boolean;
 	delta?: number;
+	/** The click of a navigation by a link. */
+	event?: MouseEvent;
 	from: { url: URL } | null;
 	to: { url: URL } | null;
 }
@@ -40,6 +42,7 @@ export function leave(to: URL | null, how: Partial<Leaving> = {}): boolean {
 	const navigation = {
 		type: 'link',
 		shallow: false,
+		event: new MouseEvent('click'),
 		from: { url: HERE },
 		to: to && { url: to },
 		...how
@@ -49,6 +52,22 @@ export function leave(to: URL | null, how: Partial<Leaving> = {}): boolean {
 	if (cancel.mock.calls.length > 0) return true;
 	if (navigation.type !== 'leave') for (const hook of on) hook(navigation);
 	return false;
+}
+
+/** The person clicks `link`, with these keys held; whether a guard held them back. With a key held
+ * the browser opens the link elsewhere: nobody is asked, and the page stands as before. */
+export function follow(link: HTMLElement, keys: MouseEventInit = {}): boolean {
+	let stopped = false;
+	const router = (event: MouseEvent) => {
+		const elsewhere = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
+		if (!elsewhere && !event.defaultPrevented) {
+			stopped = leave(new URL(link.getAttribute('href')!, HERE), { event });
+		}
+		event.preventDefault(); // jsdom follows no link
+	};
+	document.addEventListener('click', router, { once: true });
+	link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...keys }));
+	return stopped;
 }
 
 /** The navigation has arrived. */

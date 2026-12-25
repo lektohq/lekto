@@ -1924,6 +1924,25 @@ describe('the design system (web/DESIGN.md)', () => {
 		).toEqual([]);
 	});
 
+	it('marks "Abbrechen" of a page form, a link, as what drops the changes', () => {
+		// "Saving and leaving": the guard asks at every other link. A click that says so itself
+		// (`onclick`) says it too where the link opens in another tab.
+		const says = (node: Node) =>
+			nodesOf(
+				node.fragment,
+				({ type, property }) => type === 'MemberExpression' && (property as Node).name === 'cancel'
+			).length > 0;
+		const unmarked = (source: string) =>
+			elementsOf(source, 'Button', 'a')
+				.filter((node) => carries(node, 'href') && says(node))
+				.filter((node) => !carries(node, 'data-discards') || carries(node, 'onclick'))
+				.map(() => 'a link "Abbrechen" without data-discards, or with onclick')[0] ?? null;
+		expect(unmarked('<Button {href} onclick={leave}>{m.cancel()}</Button>')).not.toBeNull();
+		expect(unmarked('<Button {href} variant="ghost">{m.cancel()}</Button>')).not.toBeNull();
+		expect(unmarked('<Button {href} data-discards>{m.cancel()}</Button>')).toBeNull();
+		expect(offenders(unmarked, { files: components })).toEqual([]);
+	});
+
 	it("shows a run's progress only in the selection bar of a run on many", () => {
 		expect(
 			offenders(

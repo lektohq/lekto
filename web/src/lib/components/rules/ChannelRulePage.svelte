@@ -97,7 +97,6 @@
 			busy={saving.busy}
 			error={saving.general}
 			cancelHref={back}
-			oncancel={() => (leaving = true)}
 			onsubmit={save}
 		/>
 	{/if}

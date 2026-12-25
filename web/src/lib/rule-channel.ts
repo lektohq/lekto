@@ -40,7 +40,6 @@ export interface ChannelFormProps<F> {
 	busy?: boolean;
 	error?: string | null;
 	cancelHref: string;
-	oncancel?: () => void;
 	onsubmit: () => void;
 }
 

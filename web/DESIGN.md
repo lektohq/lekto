@@ -1364,6 +1364,9 @@ above the footer, on the phone under the bar on top.
   away otherwise (signing out, a new version of the app, the trash) asks before it does anything
   (`unsaved.before`). A session that has ended asks nothing: nothing could be saved without it,
   and the page would stay in sight.
+- **"Abbrechen" of a form that is a page is a link** to where one came from, with `data-discards`:
+  followed, it drops the changes unasked. Opened in another tab it drops nothing, and every other
+  link to the same address asks.
 - **A dialog with a form** (`FormDialog`, `EditorShell`, the template editor) asks the same
   question before Escape, a click beside it, its X or leaving the page close it over what was
   typed. With nothing typed it closes with the page. Typing counts, in a text field or an area; a

@@ -170,7 +170,7 @@
 
 	// Whether the form differs from how it opened, to ask before that is lost. Held against
 	// what it holds, not against events; what is typed back is no change. Not asked once saved
-	// or cancelled (`leaving`).
+	// (`leaving`).
 	const held = () =>
 		JSON.stringify([
 			name,
@@ -486,9 +486,7 @@
 		<div class="flex flex-col gap-3 border-t pt-4">
 			{#if error}<Field.Error>{error}</Field.Error>{/if}
 			<div class="flex flex-wrap justify-end gap-2">
-				<Button href={cancelHref} variant="ghost" onclick={() => (leaving = true)}>
-					{m.cancel()}
-				</Button>
+				<Button href={cancelHref} variant="ghost" data-discards>{m.cancel()}</Button>
 				<ShortcutTip shortcut={SHORTCUTS.dialogSubmit} label={webhook ? m.save() : m.create()}>
 					{#snippet children(props)}
 						<Button {...props} type="submit" {busy}>

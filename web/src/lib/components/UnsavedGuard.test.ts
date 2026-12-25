@@ -1,11 +1,11 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { tick } from 'svelte';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { goto as navigateTo } from '$app/navigation';
 import { gotoWithState } from '#lib/held-state.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { arrive, HERE, leave } from '#lib/testing/leaving.ts';
+import { arrive, follow, HERE, leave } from '#lib/testing/leaving.ts';
 import { unsaved } from '#lib/unsaved.svelte.ts';
 import UnsavedGuard from './UnsavedGuard.svelte';
 
@@ -150,6 +150,19 @@ describe('UnsavedGuard', () => {
 		leave(LIST);
 		await discard();
 		await waitFor(() => expect(goto).toHaveBeenCalledWith(LIST));
+	});
+
+	it('lets the link go on that drops the changes, and no other to its address', () => {
+		render(UnsavedGuard, { dirty: true });
+		const [cancel, other] = [document.createElement('a'), document.createElement('a')];
+		cancel.dataset.discards = '';
+		for (const link of [cancel, other]) {
+			link.href = LIST.pathname;
+			document.body.append(link);
+			onTestFinished(() => link.remove());
+		}
+		expect(follow(cancel)).toBe(false);
+		expect(follow(other)).toBe(true);
 	});
 
 	it('asks nothing of a move within the page that keeps the form', () => {

@@ -49,7 +49,6 @@
 		general,
 		busy,
 		cancelHref,
-		oncancel,
 		onsubmit
 	}: {
 		model: RuleModel;
@@ -71,8 +70,6 @@
 		general: string | null;
 		busy: boolean;
 		cancelHref: string;
-		/** "Cancel" was chosen: the changes are dropped on purpose (no question on leaving). */
-		oncancel?: () => void;
 		onsubmit: () => void;
 	} = $props();
 
@@ -209,5 +206,5 @@
 		{#if errors.actions}<Field.Error>{errors.actions}</Field.Error>{/if}
 	</section>
 
-	<RuleFormFoot error={general} held={busy || blocked} {cancelHref} {oncancel} />
+	<RuleFormFoot error={general} held={busy || blocked} {cancelHref} />
 </form>

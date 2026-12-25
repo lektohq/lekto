@@ -49,7 +49,7 @@
 	);
 
 	// The rule files where whoever saves it may file (the API checks it for the caller).
-	// Changed since it loaded, to ask before it is lost; cleared once saved or cancelled.
+	// Changed since it loaded, to ask before it is lost; no more once saved (`leaving`).
 	let leaving = $state(false);
 	const changed = $derived(
 		rule !== null &&
@@ -162,7 +162,6 @@
 			general={form.general}
 			busy={form.busy}
 			cancelHref={ruleHref(rule.id)}
-			oncancel={() => (leaving = true)}
 			onsubmit={save}
 		/>
 	{/if}
