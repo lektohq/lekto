@@ -754,8 +754,8 @@ were skipped, and "Zur Regel", with a toast. The link carries the application (`
 coming back shows its progress, not a new dry run.
 
 **A run's progress has one place:** a `Progress` stands only in the selection bar of a run on many
-(`DocumentsBulkBar`, `RuleApplyBar`) and in the summary of an upload (and, no run, for how far
-the next training of the classifier is); a page does not draw a run's
+(`DocumentsBulkBar`, `InboxBulkBar`, `RuleApplyBar`) and in the summary of an upload (and, no run,
+for how far the next training of the classifier is); a page does not draw a run's
 progress of its own.
 
 **Pages**: the documents list pages as a table does, in its grid and its list,
@@ -1499,6 +1499,12 @@ each document once.
   each with the rule, its version and since when, and "Bestätigen" there confirms it as it is.
 - **Nothing is decided in the list:** no candidates to pick, no confirming many at once; the
   row opens the document. "Als gesehen markieren" stays.
+- **Processing many again:** "Prüfen" and "Eingreifen" have the selection mode of the documents
+  list ("Choosing many"): "Auswählen" (on a phone its icon) at the end of the row of tabs, and
+  `InboxBulkBar` with "Neu verarbeiten …" as its one action. A document in several groups is
+  marked in each and counts once. The chooser offers "Geladene auswählen", while more stand under
+  the tab than are loaded "Alle 137 unter „Prüfen“ auswählen", and "Keine auswählen". Another tab
+  ends the mode.
 
 ### Computed fields
 

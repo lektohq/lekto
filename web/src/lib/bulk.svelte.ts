@@ -19,11 +19,14 @@ import { trashedToast } from '#lib/trash.ts';
 export type BulkOperation = components['schemas']['BulkOperationOut'];
 export type BulkAction = components['schemas']['BulkActionIn'];
 
-/** The documents an action is for: `ids` one by one, else every hit of `query` (the filters)
- * and, with them, `words` (the search; they go in the body, never in an address). */
+/** The documents an action is for: `ids` one by one, else every hit of `query` (the filters, or
+ * a tab of the inbox) and, with them, `words` (the search; they go in the body, never in an
+ * address). */
 export interface BulkSelection {
 	ids: string[] | null;
-	query: Partial<ReturnType<typeof apiQuery>>;
+	query: Partial<ReturnType<typeof apiQuery>> & {
+		inbox_tab?: components['schemas']['OpenInboxTab'];
+	};
 	words?: string;
 }
 

@@ -69,7 +69,7 @@ describe('the keyboard shortcuts (web/DESIGN.md, "Keyboard shortcuts")', () => {
 
 	it('of one list stand only with that list, and with every list where none is asked', () => {
 		const lists = (page?: 'documents' | 'inbox') => shortcutsOf('lists', () => false, page);
-		expect(lists('inbox')).not.toContain(SHORTCUTS.listChoose);
+		expect(lists('inbox')).not.toContain(SHORTCUTS.filters);
 		expect(lists('inbox')).toContain(SHORTCUTS.inboxSeen);
 		expect(lists('documents')).not.toContain(SHORTCUTS.inboxTabs);
 		expect(lists('documents')).toContain(SHORTCUTS.filters);

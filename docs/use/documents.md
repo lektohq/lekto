@@ -125,6 +125,9 @@ Selected one by one, up to 500 documents go at once; all hits of filters up to 1
 with words up to 1,000. A search that counts **Hits: at least …** ([Search](search.md#the-hits))
 offers no **Select all … hits**: narrow it first.
 
+The inbox selects documents the same way to process them again
+([Reviewing a document](inbox.md#reviewing-a-document)).
+
 ## The document view
 
 The head shows the title, the lane and the file, with **Download** (**Download original**,

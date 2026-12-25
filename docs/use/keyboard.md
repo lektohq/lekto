@@ -52,7 +52,7 @@ In the list of documents and in the inbox:
 | `J`, `K` | next, previous document |
 | `Enter` | shows the document, as a click does |
 | `Shift Enter` | opens the document |
-| `X` | selects the document, in the list of documents ([Many documents at once](documents.md#many-documents-at-once)) |
+| `X` | selects the document, in the list of documents ([Many documents at once](documents.md#many-documents-at-once)) and in the inbox under **Review** and **Action needed** |
 | `F` | goes into the search of the filters, in the list of documents |
 | `1` … `6` | the tabs of the inbox: **All**, **New**, **Review**, **Action needed**, **Processing**, **Done** |
 | `M` | marks a new document as seen, in the inbox |

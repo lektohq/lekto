@@ -48,6 +48,7 @@ the building blocks.
 | `ui/alert`    | A box of tone (note, warning, error, tip) with its icon             | [Alerts](DESIGN.md#alerts)                       |
 | `ui/sonner`   | Toasts that confirm what has finished                               | [Alerts](DESIGN.md#alerts)                       |
 | `AlertDot`    | A dot beside a label that something there needs a look              | [Tabs and switches](DESIGN.md#tabs-and-switches) |
+| `BulkHint`    | How far an action on many has come, then what it skipped            | [Lists](DESIGN.md#lists)                         |
 | `BulkSkipped` | The documents an action on many left as they were, each with why    | [Lists](DESIGN.md#lists)                         |
 
 ### Buttons and menus
@@ -237,6 +238,7 @@ the building blocks.
 
 | Component                  | For                                                           | DESIGN.md                                  |
 | -------------------------- | ------------------------------------------------------------- | ------------------------------------------ |
+| `InboxBulkBar`             | The selection bar of the inbox                                | [Inbox](DESIGN.md#inbox)                   |
 | `InboxRow`                 | One document of the inbox, by where it stands                 | [Inbox](DESIGN.md#inbox)                   |
 | `UploadDialog`             | Upload into the personal space, from the inbox                | [States](DESIGN.md#states)                 |
 | `UploadSummary`            | What came of the uploads, until dismissed                     | [Lists](DESIGN.md#lists)                   |

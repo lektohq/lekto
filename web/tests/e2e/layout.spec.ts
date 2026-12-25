@@ -25,6 +25,7 @@ const NAME = `e2e-layout-${Date.now()}`;
 const PATHS = [
 	'/ui/',
 	'/ui/inbox',
+	'/ui/inbox?tab=review',
 	'/ui/documents',
 	'/ui/documents/trash',
 	'/ui/spaces',

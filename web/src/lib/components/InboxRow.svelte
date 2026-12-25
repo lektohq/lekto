@@ -25,12 +25,14 @@
 	// "Inbox"); new calmly, marked and with "seen" (no call to act); done with how, when and by
 	// whom, and "new again" for one seen. The actions stand beside the row's link; on a phone as
 	// icons a finger can hit. `onview`: a click or a tap shows it in the Beam, a double click or
-	// a long press opens it.
+	// a long press opens it. With `onchoose` (the selection mode) the row is the label of its box.
 	let {
 		item,
 		lookup,
 		grouped = false,
 		busy = false,
+		chosen = false,
+		onchoose,
 		onseen,
 		onunseen,
 		onview
@@ -41,6 +43,8 @@
 		grouped?: boolean;
 		/** An action of this row is running. */
 		busy?: boolean;
+		chosen?: boolean;
+		onchoose?: (chosen: boolean) => void;
 		onseen: (id: string) => void;
 		onunseen: (id: string) => void;
 		onview?: (id: string) => void;
@@ -70,6 +74,8 @@
 	{lookup}
 	href={documentHref(document.id, 'inbox')}
 	onview={onview ? () => onview(document.id) : undefined}
+	{chosen}
+	{onchoose}
 >
 	{#if item.tab === 'processing'}
 		<ProcessingProgress processing={document.processing} compact class="mt-1 max-w-48" />
