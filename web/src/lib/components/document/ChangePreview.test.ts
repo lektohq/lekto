@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/svelte';
+import { render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
 import { formatList, formatMoney } from '#lib/i18n.ts';
@@ -157,6 +157,33 @@ describe('ChangePreview', () => {
 		expect(screen.getByText('Familie')).toBeTruthy();
 		const john = screen.getByText(m.space_member_reads({ name: 'John Doe' }));
 		expect(john.parentElement?.textContent).toContain(m.dryrun_new());
+	});
+
+	it('names each tag a rule adds', () => {
+		const adds = (tag: string) => ({ field: 'tags', old: null, new: tag });
+		render(ChangePreview, {
+			before,
+			lookup,
+			preview: previewOf({
+				rules: [
+					{
+						rule_id: 'r1',
+						version: 1,
+						name: 'Steuer',
+						scope: 'global',
+						applied: [adds('t-review'), adds('t-tax')],
+						notes: [],
+						sends: []
+					}
+				]
+			})
+		});
+		const rule = within(screen.getByText('Steuer', { selector: 'span' }).closest('li')!);
+		const lines = rule.getAllByRole('listitem').map((line) => line.textContent);
+		expect(lines.map((line) => line?.replace(/\s+/g, ' ').trim())).toEqual([
+			`${m.field_tags()}: ${m.value_unset()} → Review`,
+			`${m.field_tags()}: ${m.value_unset()} → Steuer`
+		]);
 	});
 
 	it('names a space the person cannot see in words, not by its id', () => {

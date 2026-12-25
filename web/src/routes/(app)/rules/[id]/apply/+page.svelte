@@ -418,7 +418,7 @@
 							/>
 						{/snippet}
 						{#snippet head()}
-							{#each group.shared as effect (effect.field)}
+							{#each group.shared as effect, index (index)}
 								<RuleEffectChange
 									field={effect.field}
 									old={'old' in effect ? effect.old : undefined}

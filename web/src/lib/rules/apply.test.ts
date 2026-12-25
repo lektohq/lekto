@@ -27,7 +27,7 @@ const item = (id: string, conflict = false): PreviewItem => ({
 	document_date: null,
 	created_at: '2026-10-08T10:00:00Z',
 	page_count: 1,
-	changes: [{ field: 'tags', old: [], new: ['t'] }],
+	changes: [{ field: 'tags', old: null, new: 't' }],
 	conflicts: conflict
 		? [{ field: 'contact', kind: 'conflict', reason: 'has another contact', reasons: [] }]
 		: [],
@@ -208,7 +208,7 @@ describe('the chain of a rule applied to a document', () => {
 				chain: [
 					{
 						space_id: 'house',
-						rules: [report('Rechnungen', [{ field: 'tags', old: [], new: 't1' }])],
+						rules: [report('Rechnungen', [{ field: 'tags', old: null, new: 't1' }])],
 						moved_to: null,
 						looped_to: null,
 						problem: null
@@ -310,5 +310,32 @@ describe('the groups of a dry run', () => {
 		// Those with a conflict come last, the conflict said once where it reads the same.
 		expect(groups[2].conflict).toBe(true);
 		expect(groups[2].conflicts.map((note) => note.field)).toEqual(['contact']);
+	});
+
+	it('says every tag a rule adds or removes, in the head or at the document', () => {
+		const added = (tag: string) => ({ field: 'tags', old: null, new: tag });
+		const removed = (tag: string) => ({ field: 'tags', old: tag, new: null });
+		const said = (items: PreviewItem[]) => {
+			const [group, ...others] = groupPreview(items);
+			expect(others).toEqual([]);
+			return [group.shared, ...group.items.map((entry) => ownEffects(entry, group))];
+		};
+		expect(
+			said([changing('a', [added('x'), added('y')]), changing('b', [added('x'), added('y')])])
+		).toEqual([[added('x'), added('y')], [], []]);
+		expect(
+			said([changing('a', [added('x'), added('y')]), changing('b', [added('z'), added('x')])])
+		).toEqual([[added('x')], [added('y')], [added('z')]]);
+		expect(said([changing('a', [removed('x')]), changing('b', [removed('y')])])).toEqual([
+			[],
+			[removed('x')],
+			[removed('y')]
+		]);
+		expect(
+			said([
+				changing('a', [removed('x'), removed('y')]),
+				changing('b', [removed('x'), removed('z')])
+			])
+		).toEqual([[removed('x')], [removed('y')], [removed('z')]]);
 	});
 });

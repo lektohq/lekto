@@ -55,7 +55,8 @@ export function applyRequest(
 export type Effect = components['schemas']['RuleEffectOut'];
 
 /** What a rule changes on every document of a group alike: the field and its new value, the old
- * one where it is the same on all of them (else undefined). */
+ * one where it is the same on all of them (else undefined). Tags come one by one, added
+ * (`old` null) or removed (`new` null), so a field can come more than once. */
 export interface SharedEffect {
 	field: string;
 	old?: unknown;
@@ -99,22 +100,34 @@ export function groupPreview(items: readonly PreviewItem[]): PreviewGroup[] {
 	return [...found.filter((group) => !group.conflict), ...found.filter((group) => group.conflict)];
 }
 
+const sameEffect = (a: Effect, b: Effect) =>
+	a.field === b.field && same(a.new, b.new) && same(a.old, b.old);
+
 function sharedEffects(first: PreviewItem, rest: readonly PreviewItem[]): SharedEffect[] {
-	const of = (item: PreviewItem, field: string) =>
-		item.changes.find((effect) => effect.field === field);
-	return first.changes
-		.filter((effect) => rest.every((item) => same(of(item, effect.field)?.new, effect.new)))
-		.map((effect) =>
-			rest.every((item) => same(of(item, effect.field)?.old, effect.old))
-				? { field: effect.field, old: effect.old, new: effect.new }
-				: { field: effect.field, new: effect.new }
-		);
+	return first.changes.flatMap((effect): SharedEffect[] => {
+		if (rest.every((item) => item.changes.some((other) => sameEffect(other, effect)))) {
+			return [{ field: effect.field, old: effect.old, new: effect.new }];
+		}
+		// A tag removed is named by its old value alone; any other field has one new value.
+		const alike =
+			!isCheckField(effect.field, 'tags') &&
+			rest.every((item) =>
+				item.changes.some((other) => other.field === effect.field && same(other.new, effect.new))
+			);
+		return alike ? [{ field: effect.field, new: effect.new }] : [];
+	});
 }
 
 /** The changes of `item` its group's head does not say. */
 export function ownEffects(item: PreviewItem, group: PreviewGroup): Effect[] {
 	return item.changes.filter(
-		(effect) => !group.shared.some((shared) => shared.field === effect.field)
+		(effect) =>
+			!group.shared.some(
+				(shared) =>
+					shared.field === effect.field &&
+					same(shared.new, effect.new) &&
+					(!('old' in shared) || same(shared.old, effect.old))
+			)
 	);
 }
 

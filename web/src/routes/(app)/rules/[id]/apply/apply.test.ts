@@ -195,6 +195,20 @@ describe("a rule's dry run", () => {
 		expect(screen.getByRole('button', { name: m.rule_group_unfold() })).toBeTruthy();
 	});
 
+	it('names each tag the rule adds', async () => {
+		const page = preview(['a'], null);
+		page.items[0].changes = ['Haushalt', 'Steuer'].map((tag) => ({
+			field: 'tags',
+			old: null,
+			new: tag
+		}));
+		const { release } = heldPages([page]);
+		render(Page);
+		await release();
+		expect(await screen.findByText('Haushalt')).toBeTruthy();
+		expect(screen.getByText('Steuer')).toBeTruthy();
+	});
+
 	it('keeps the application in the link and says what it waits for', async () => {
 		const { release } = heldPages([preview(['a'], null)], {
 			'POST /api/v1/rules/r1/apply': () => application('queued'),

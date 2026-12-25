@@ -6,6 +6,7 @@ import {
 	LIMITS,
 	MAX_SHIFT,
 	asFixed,
+	asksBefore,
 	asTemplate,
 	isTemplated,
 	canAddGroup,
@@ -601,6 +602,17 @@ describe('steps of a rule', () => {
 		);
 		model.actions = [one, two];
 		expect(validate(model, FIELDS)[two.key]).toEqual({ code: 'twice' });
+	});
+
+	it('offers a step the answers of those before it, a name taken twice once', () => {
+		const model = newModel();
+		model.actions = ['flow', 'flow', 'later'].map((name) => newAction('ask_webhook', { name }));
+		expect([0, 1, 2, 3].map((index) => asksBefore(model, index))).toEqual([
+			[],
+			['flow'],
+			['flow'],
+			['flow', 'later']
+		]);
 	});
 
 	it('names the field a step counts a resubmission from', () => {

@@ -755,9 +755,11 @@ export function allConditions(model: RuleModel): ConditionNode[] {
 /** The names of the steps that ask before the step at `index`: what its conditions and
  * templates may look at (`steps.<name>`). */
 export function asksBefore(model: RuleModel, index: number): string[] {
-	return model.actions
+	const names = model.actions
 		.slice(0, index)
 		.flatMap((action) => (action.type === 'ask_webhook' && action.name ? [action.name] : []));
+	// Two steps may bear one name while the rule is edited (saving refuses it).
+	return [...new Set(names)];
 }
 
 export function canAddCondition(model: RuleModel): boolean {
