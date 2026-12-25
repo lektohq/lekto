@@ -1,18 +1,28 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { toast } from 'svelte-sonner';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { fieldLabel } from '#lib/describe.ts';
+import { BEAM_REVEAL_WAIT } from '#lib/document-view.ts';
 import { kindLabel } from '#lib/identifiers.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { documentOf, processingOf, reviewOf, openNode, openCheck } from '#lib/testing/documents.ts';
-import { calls, fakeApi, notFound, pdf, pdfWorker } from '#lib/testing/api.ts';
+import {
+	calls,
+	fakeApi,
+	held,
+	notFound,
+	pdf,
+	pdfWorker,
+	problem,
+	type Routes
+} from '#lib/testing/api.ts';
 import { leaveBeam, openBeam, showPages } from '#lib/beam.svelte.ts';
 import { contactOf, fieldOf } from '#lib/testing/master-data.ts';
 import { goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
-import { settled } from '#lib/testing/time.ts';
+import { elapse, fakeTime, settled } from '#lib/testing/time.ts';
 import { session } from '#lib/session.svelte.ts';
 import Beam from './Beam.svelte';
 
@@ -47,6 +57,11 @@ beforeEach(() => {
 			disconnect() {}
 		}
 	);
+	serve();
+});
+
+/** The API with the documents the cases open, `more` before its routes. */
+function serve(more: Routes = {}) {
 	vi.stubGlobal(
 		'fetch',
 		fakeApi({
@@ -124,10 +139,11 @@ beforeEach(() => {
 							]
 						};
 			},
-			'GET /api/v1/document-types/t1': () => ({ id: 't1', name: 'Rechnung' })
+			'GET /api/v1/document-types/t1': () => ({ id: 't1', name: 'Rechnung' }),
+			...more
 		})
 	);
-});
+}
 
 afterEach(() => {
 	vi.restoreAllMocks();
@@ -326,6 +342,43 @@ describe('Beam', () => {
 		expect(sheet.querySelectorAll('[data-pinned]')).toHaveLength(1);
 		// It pages through the documents, not through places.
 		expect(sheet.textContent).toContain(m.beam_position({ current: 1, total: 2 }));
+	});
+
+	it('marks what it knows when the names of the fields cannot be read', async () => {
+		serve({ 'GET /api/v1/fields': () => problem(503) });
+		goTo('/ui/inbox', {}, { beam: { ...beam(0), from: 'Eingang', source: { kind: 'review' } } });
+		render(Beam);
+		const sheet = await screen.findByRole('dialog', { name: 'Stromrechnung März' });
+		await waitFor(() => expect(sheet.querySelectorAll('[data-mark="found"]')).toHaveLength(2));
+		expect(sheet.textContent).toContain(fieldLabel('contact', null));
+		// Nor the reference the API names the other by.
+		expect(sheet.textContent).not.toContain('field:f1');
+	});
+
+	it('names a mark once the names are read, and does not scroll there again', async () => {
+		fakeTime(); // the Beam waits a moment before it scrolls to a mark
+		const names = held();
+		serve({ 'GET /api/v1/fields': names.route });
+		// The pages are taller than the sheet.
+		vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(2000);
+		const scroll = vi.fn();
+		Element.prototype.scrollBy = scroll;
+		onTestFinished(() => {
+			delete (Element.prototype as Partial<Element>).scrollBy;
+		});
+		goTo('/ui/inbox', {}, { beam: { ...beam(0), from: 'Eingang', source: { kind: 'review' } } });
+		render(Beam);
+		const sheet = await vi.waitFor(() =>
+			screen.getByRole('dialog', { name: 'Stromrechnung März' })
+		);
+		await vi.waitFor(() => expect(sheet.querySelectorAll('[data-mark="found"]')).toHaveLength(2));
+		await elapse(BEAM_REVEAL_WAIT);
+		expect(scroll).toHaveBeenCalledOnce();
+		names.answer([fieldOf({ id: 'f1', name: 'Betrag' })]);
+		await elapse(BEAM_REVEAL_WAIT);
+		expect(sheet.textContent).toContain('Betrag');
+		await elapse(BEAM_REVEAL_WAIT);
+		expect(scroll).toHaveBeenCalledOnce();
 	});
 
 	it('marks nothing on the page images: the places belong to the archive', async () => {

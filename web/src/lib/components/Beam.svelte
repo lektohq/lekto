@@ -241,13 +241,24 @@
 			const found = await unwrap(
 				api.GET('/api/v1/documents/{id}/review', { params: { path: { id: wanted } } })
 			);
+			if (!current()) return;
 			const checks = found.open.flatMap((node) => node.fields);
-			if (checks.some((check) => fieldId(check.field) !== null) && fields === null) {
-				fields = await unwrap(api.GET('/api/v1/fields'));
+			ownMarks = { id: wanted, source: from, place: null, checks, hits: [] };
+			if (fields === null && checks.some((check) => fieldId(check.field) !== null)) {
+				void loadFields();
 			}
-			if (current()) ownMarks = { id: wanted, source: from, place: null, checks, hits: [] };
 		} catch {
 			// The pages show all the same, unmarked.
+		}
+	}
+
+	/** The names of the fields, for the marks of the inbox; until they are there, and without them,
+	 * the mark of one stands without a name. */
+	async function loadFields() {
+		try {
+			fields = await unwrap(api.GET('/api/v1/fields'));
+		} catch {
+			// The marks stand all the same.
 		}
 	}
 
@@ -274,6 +285,13 @@
 		return value.length > 24 ? `${value.slice(0, 23)}…` : value;
 	}
 
+	/** The name of an open field; empty while that of a custom one is not known. */
+	function nameOf(field: string): string {
+		const custom = fieldId(field);
+		if (custom === null) return fieldLabel(field, null);
+		return fields?.find((entry) => entry.id === custom)?.name ?? '';
+	}
+
 	const place = $derived.by(() => {
 		if (!id) return null;
 		if (own?.place) return own.place;
@@ -285,9 +303,7 @@
 		if (beam?.source?.kind === 'review') {
 			if (!own) return [];
 			return own.checks.flatMap((check, index) =>
-				marksOf(check.field, fieldLabel(check.field, { fields: fields ?? [] }), check, {
-					pinned: index === 0
-				})
+				marksOf(check.field, nameOf(check.field), check, { pinned: index === 0 })
 			);
 		}
 		if (beam?.source?.kind === 'rule') {
@@ -320,14 +336,17 @@
 		);
 	});
 
-	// To the fact's own place (else the first; the first quote) once the pages stand.
-	$effect(() => {
+	// To the fact's own place (else the first; the first quote) once the pages stand. Page and
+	// boxes each on their own: a name that comes later makes the marks anew, not their places.
+	const first = $derived.by(() => {
 		const occurrence = place?.occurrences.find((item) => item.own) ?? place?.occurrences[0];
-		const first = marks.find((mark) => mark.pinned) ?? marks[0];
-		const target =
-			occurrence?.locations[0] ?? (first ? { page: first.page, boxes: first.boxes } : undefined);
-		if (!target || !images || document?.id !== asked) return;
-		const shown = images;
+		return occurrence?.locations[0] ?? marks.find((mark) => mark.pinned) ?? marks[0];
+	});
+	const page = $derived(first?.page);
+	const boxes = $derived(first?.boxes);
+	$effect(() => {
+		if (page === undefined || !boxes || !images || document?.id !== asked) return;
+		const [shown, target] = [images, { page, boxes }];
 		const timer = setTimeout(() => shown.reveal(target), BEAM_REVEAL_WAIT);
 		return () => clearTimeout(timer);
 	});
