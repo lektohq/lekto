@@ -1,5 +1,6 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-master-data.md`.
+	import { untrack } from 'svelte';
 	import Braces from '@lucide/svelte/icons/braces';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
@@ -168,9 +169,17 @@
 		}
 	}
 
+	// The form starts from the field, or the draft of one, when the dialog opens or shows another
+	// one, never again while it is open; what the person typed and chose stays.
+	let filledFor: string | null = null;
 	$effect(() => {
-		if (!open) return;
-		// What the form starts from: the field, or the draft of one.
+		const key = open ? (initial?.id ?? (draft ? `draft:${draft.field.name}` : 'new')) : null;
+		if (key === filledFor) return;
+		filledFor = key;
+		if (key !== null) untrack(fill);
+	});
+
+	function fill() {
 		const base = initial ?? draft?.field ?? null;
 		tab = 'general';
 		name = base?.name ?? '';
@@ -193,7 +202,7 @@
 			if (session.may('manage:fields')) void loadValued(initial);
 			if (session.isAdmin) void loadApplies(initial);
 		}
-	});
+	}
 
 	const isChoice = $derived((initial?.data_type ?? dataType) === 'choice');
 	// The options as they are typed, one per line.

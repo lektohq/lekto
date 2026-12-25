@@ -19,6 +19,7 @@
 </script>
 
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import Chip from '#lib/components/Chip.svelte';
 	import { cn } from '#lib/utils.ts';
 	import X from '@lucide/svelte/icons/x';
@@ -99,8 +100,17 @@
 	let layout = $state<Layout>('grid');
 	let cardIds = $state<string[]>([]);
 
+	// The form starts from the lens, or from the page, when the dialog opens, never again while it
+	// is open; the page's conditions may become known meanwhile (`draft`).
+	let filledFor: string | null = null;
 	$effect(() => {
-		if (!open) return;
+		const key = open ? (initial?.id ?? 'new') : null;
+		if (key === filledFor) return;
+		filledFor = key;
+		if (key !== null) untrack(fill);
+	});
+
+	function fill() {
 		name = initial?.name ?? '';
 		const field = initial ? initial.sort_field_id : draft.sortField;
 		const chosen = initial ? initial.sort : draft.sort;
@@ -109,7 +119,7 @@
 		grouping = initial?.grouping ?? 'none';
 		layout = initial?.layout ?? draft.layout;
 		cardIds = [...(initial?.card_field_ids ?? [])];
-	});
+	}
 
 	const filter = $derived(initial?.filter ?? draft.filter);
 	const query = $derived(initial ? initial.query : draft.query);

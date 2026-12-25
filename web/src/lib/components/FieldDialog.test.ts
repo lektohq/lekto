@@ -17,6 +17,7 @@ import { signIn } from '#lib/testing/session.ts';
 import { previewRoutes } from '#lib/testing/templates.ts';
 import { settled } from '#lib/testing/time.ts';
 import WithDialogs from '#lib/testing/WithDialogs.svelte';
+import FieldDialog from './FieldDialog.svelte';
 
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
@@ -160,6 +161,28 @@ describe('the editor of a field', () => {
 		await userEvent.clear(options);
 		await userEvent.type(options, 'monatlich{Enter}im Jahr');
 		expect(screen.getByText(m.field_def_choices_removed())).toBeTruthy();
+	});
+
+	it('keeps what is typed for a field an import makes while its preview is asked for again', async () => {
+		const ontake = vi.fn();
+		const draft = () => ({ field: { ...NUMBER, id: '' }, ontake });
+		const { rerender } = render(FieldDialog, {
+			open: true,
+			types: [],
+			draft: draft(),
+			onsaved: vi.fn()
+		});
+		const description = screen.getByLabelText(m.field_def_description()) as HTMLTextAreaElement;
+		await userEvent.clear(description);
+		await userEvent.type(description, 'Nicht die Kundennummer');
+		await rerender({ draft: draft() });
+		expect(description.value).toBe('Nicht die Kundennummer');
+		await userEvent.click(screen.getByRole('button', { name: m.preset_draft_take() }));
+		await vi.waitFor(() =>
+			expect(ontake).toHaveBeenCalledWith(
+				expect.objectContaining({ description: 'Nicht die Kundennummer' })
+			)
+		);
 	});
 
 	it('shows in a tab of its editor what people did with the values read for a field', async () => {
