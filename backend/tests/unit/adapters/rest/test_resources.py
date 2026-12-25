@@ -61,6 +61,30 @@ async def test_an_amount_given_names_an_active_currency(api: Api) -> None:
     assert response.status_code == 201, response.text
 
 
+async def test_a_value_a_field_refuses_names_the_field_and_its_type(api: Api) -> None:
+    """The part of the request with a reason a client translates, in a change, its preview and a
+    confirmation."""
+    admin, owner = await api.admin(), await api.user()
+    o = auth(owner)
+    amount = await post(api, "/fields", {"name": "Total", "data_type": "amount"}, auth(admin))
+    document = f"{PREFIX}/documents/{await upload(api, o)}"
+    changes = {"fields": {amount["id"]: {"amount": "\u22125,00", "currency": "EUR"}}}
+    for part, answer in (
+        ("fields", await api.client.patch(document, json=changes, headers=o)),
+        ("fields", await api.client.post(f"{document}/dry-run", json=changes, headers=o)),
+        (
+            "changes.fields",
+            await api.client.post(f"{document}/confirm", json={"changes": changes}, headers=o),
+        ),
+    ):
+        assert answer.status_code == 422, answer.text
+        [error] = answer.json()["errors"]
+        assert error["field"] == f"{part}.{amount['id']}"
+        assert error["reason"]["code"] == "field_value_refused"
+        assert error["reason"]["params"]["field"] == "Total"
+        assert error["reason"]["params"]["type"] == "amount"
+
+
 async def test_a_number_with_decimals_is_given_as_text_in_a_patch(api: Api) -> None:
     """A JSON number with a decimal point or an exponent is refused (it would be rounded), as
     text it is kept exactly; a whole JSON number is read exactly."""

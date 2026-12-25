@@ -13694,6 +13694,7 @@ export interface components {
 			| 'field_is_global'
 			| 'field_only_this_type'
 			| 'field_not_for_type'
+			| 'field_value_refused'
 			| 'field_is_template'
 			| 'field_set_by_rules'
 			| 'template_field_needs_template'

@@ -6,6 +6,7 @@ import {
 	calls,
 	fakeApi,
 	json,
+	type InputError,
 	noContent,
 	problem,
 	type Routes,
@@ -903,6 +904,56 @@ describe('DocumentForm', () => {
 			await userEvent.type(title(), ' neu{Enter}');
 			await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/dry-run');
 			expect(await screen.findByRole('button', { name: m.edit_save() })).toBeTruthy();
+		});
+	});
+
+	describe('what the API refuses', () => {
+		const title = () => globalThis.document.getElementById('doc-title') as HTMLInputElement;
+		const alerts = () => screen.queryAllByRole('alert').map((alert) => alert.textContent?.trim());
+
+		it('stands at the field that shows it, in a confirmation as in a preview', async () => {
+			const errors = [
+				{ field: 'title', code: 'input_too_short', params: { min: 1 } },
+				{ field: `fields.${NOTE}`, code: 'input_not_text' }
+			] satisfies InputError[];
+			const expected = [m.reason_input_too_short({ min: '1' }), m.reason_input_not_text()];
+			serve({
+				'POST /api/v1/documents/doc-1/confirm': () =>
+					problem(422, {
+						errors: errors.map((error) => ({ ...error, field: `changes.${error.field}` }))
+					}),
+				'POST /api/v1/documents/doc-1/dry-run': () => problem(422, { errors })
+			});
+			const view = render(DocumentForm, props());
+			await userEvent.click(screen.getByRole('button', { name: m.review_confirm() }));
+			await waitFor(() => expect(alerts()).toEqual(expected));
+			expect(title().getAttribute('aria-invalid')).toBe('true');
+			view.unmount();
+
+			render(DocumentForm, props({ document: documentOf('completed', 'green'), review: null }));
+			await userEvent.type(title(), ' neu');
+			await userEvent.click(screen.getByRole('button', { name: m.edit_review() }));
+			await waitFor(() => expect(alerts()).toEqual(expected));
+		});
+
+		it('stands above the buttons, with its name, where no field shows it', async () => {
+			serve({
+				'POST /api/v1/documents/doc-1/confirm': () =>
+					problem(422, {
+						errors: [
+							{ field: 'changes.title', code: 'input_too_short', params: { min: 1 } },
+							{ field: 'changes.tag_ids', code: 'input_too_many', params: { max: 50 } }
+						]
+					})
+			});
+			render(DocumentForm, props());
+			await userEvent.click(screen.getByRole('button', { name: m.review_confirm() }));
+			await waitFor(() =>
+				expect(alerts()).toEqual([
+					m.reason_input_too_short({ min: '1' }),
+					`${m.field_tags()}: ${m.reason_input_too_many({ max: '50' })}`
+				])
+			);
 		});
 	});
 

@@ -114,11 +114,12 @@ function separators(): { decimal: string; group: string } {
  * a number a model wrote (`evidence.read_number`): "1.234,5" in German and "1,234.5" in English
  * are "1234.5". A separator groups only three digits after it: what only the other format fits
  * is read in that one ("12.50" in German is "12.50", not 1250), what both fit in the user's
- * ("1.234" in German is 1234). Text that fits neither comes back without its spaces, for the
- * API to refuse. */
+ * ("1.234" in German is 1234). A minus sign or a dash before it ("−5,00", copied from a
+ * document) is a minus. Text that fits neither comes back without its spaces, for the API to
+ * refuse. */
 export function readNumber(text: string): string {
 	const { decimal } = separators();
-	const bare = text.trim().replace(/\s/g, '');
+	const bare = text.replace(/\s/g, '').replace(/^[\u2212\u2013]/, '-');
 	const sign = bare.startsWith('-') ? '-' : '';
 	const digits = bare.slice(sign.length);
 	const [own, other] = decimal === ',' ? [',', '.'] : ['.', ','];

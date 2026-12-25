@@ -4,7 +4,7 @@ import { ApiError, type Problem } from '#lib/api/problem.ts';
 import { problemOf, refusal } from '#lib/testing/api.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale, setLocale } from '#lib/paraglide/runtime.js';
-import { describeError, describeLoad, fieldErrors } from './errors.ts';
+import { describeError, describeLoad, fieldErrors, formErrors } from './errors.ts';
 
 const before = getLocale();
 afterEach(() => setLocale(before, { reload: false }));
@@ -172,9 +172,39 @@ describe('fieldErrors', () => {
 		});
 	});
 
+	it('names a field confirmed with its document as a changed one', () => {
+		const error = refusal(422, {
+			detail: 'changes.title: too short; changes.fields.abc-1: bad value'
+		});
+		expect(fieldErrors(error)).toEqual({ title: 'too short', 'field:abc-1': 'bad value' });
+	});
+
 	it('is empty for other errors', () => {
 		expect(fieldErrors(refusal(409, { detail: 'title: x' }))).toEqual({});
 		expect(fieldErrors(new Error('x'))).toEqual({});
 		expect(fieldErrors(refusal(422, { detail: 'Name is taken.' }))).toEqual({});
+	});
+});
+
+describe('formErrors', () => {
+	const shows = (field: string) => field === 'title';
+
+	it('says at the field what it shows, and in a line what no field does', () => {
+		const error = refusal(422, { detail: 'title: too short; tag_ids: too many; note: no text' });
+		expect(formErrors(error, shows, (field) => (field === 'tag_ids' ? 'Tags' : field))).toEqual({
+			fields: { title: 'too short' },
+			line: 'Tags: too many note: no text'
+		});
+		expect(formErrors(refusal(422, { detail: 'title: too short' }), shows)).toEqual({
+			fields: { title: 'too short' },
+			line: null
+		});
+	});
+
+	it('says in the line what names no field', () => {
+		expect(formErrors(refusal(409, { detail: 'Name taken.' }), shows)).toEqual({
+			fields: {},
+			line: 'Name taken.'
+		});
 	});
 });

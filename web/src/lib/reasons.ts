@@ -545,6 +545,7 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	field_is_global: entry(m.reason_field_is_global),
 	field_only_this_type: entry(m.reason_field_only_this_type),
 	field_not_for_type: entry(m.reason_field_not_for_type),
+	field_value_refused: entry(m.reason_field_value_refused, { type: 'field_type' }),
 	not_a_url: entry(m.reason_not_a_url),
 	url_not_http: entry(m.reason_url_not_http),
 	receipt_in_future: entry(m.reason_receipt_in_future),

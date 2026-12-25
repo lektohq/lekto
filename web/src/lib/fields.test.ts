@@ -37,6 +37,9 @@ describe('field values', () => {
 		expect(toApi('number', '1.234.567,89')).toBe('1234567.89');
 		expect(toApi('number', '1 234,5')).toBe('1234.5');
 		expect(toApi('number', '-12,5')).toBe('-12.5');
+		// The minus sign and the dash of a printed document.
+		expect(toApi('number', '\u2212 12,5')).toBe('-12.5');
+		expect(toApi('number', '\u20131.234,5')).toBe('-1234.5');
 		expect(toApi('number', ',5')).toBe('0.5');
 		// What fits no notation goes to the API as typed, which refuses it.
 		expect(toApi('number', '1.2.3')).toBe('1.2.3');

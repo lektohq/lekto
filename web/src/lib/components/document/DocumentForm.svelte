@@ -52,7 +52,7 @@
 		type Place,
 		type Review
 	} from '#lib/document-view.ts';
-	import { describeError, fieldErrors as fieldMessages, reportError } from '#lib/errors.ts';
+	import { describeError, formErrors, reportError } from '#lib/errors.ts';
 	import TrashTwin from '#lib/components/document/TrashTwin.svelte';
 	import { TONE_TEXT } from '#lib/tones.ts';
 	import { trashTwin } from '#lib/trash.ts';
@@ -502,13 +502,22 @@
 		overtaken = [];
 	}
 
+	/** Whether the field shows its own error; what no field shows stands above the buttons. */
+	const showsError = (key: string) =>
+		key === 'title' || shown.some((field) => fieldKey(field.id) === key);
+
 	function readProblem(error: unknown): void {
-		fieldErrors = fieldMessages(error);
 		if (error instanceof ApiError && error.problem?.open_fields) {
+			fieldErrors = {};
 			formError = m.review_open_fields({
 				fields: error.problem.open_fields.map((field) => fieldLabel(field, lookup)).join(', ')
 			});
-		} else formError = Object.keys(fieldErrors).length === 0 ? describeError(error) : null;
+			return;
+		}
+		({ fields: fieldErrors, line: formError } = formErrors(error, showsError, (name) => {
+			const field = Object.entries(BASIC_FIELDS).find(([, property]) => property === name)?.[0];
+			return fieldLabel(field ?? name, lookup);
+		}));
 	}
 
 	async function submit(event: SubmitEvent) {

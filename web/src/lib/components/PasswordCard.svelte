@@ -6,7 +6,7 @@
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
-	import { describeError, fieldErrors } from '#lib/errors.ts';
+	import { formErrors } from '#lib/errors.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { session } from '#lib/session.svelte.ts';
 	import { Choice } from '#lib/components/ui/choice/index.ts';
@@ -15,6 +15,8 @@
 	let current = $state('');
 	let next = $state('');
 	let revoke = $state(false);
+	// The fields that show their own error.
+	const SHOWN = new Set(['current_password', 'new_password']);
 	let errors = $state<Record<string, string>>({});
 	let problem = $state<string | null>(null);
 	let busy = $state(false);
@@ -35,8 +37,7 @@
 			revoke = false;
 			toast.success(m.password_changed());
 		} catch (error) {
-			errors = fieldErrors(error);
-			if (Object.keys(errors).length === 0) problem = describeError(error);
+			({ fields: errors, line: problem } = formErrors(error, (field) => SHOWN.has(field)));
 		} finally {
 			busy = false;
 		}

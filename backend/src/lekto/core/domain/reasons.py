@@ -492,6 +492,7 @@ class ReasonCode(StrEnum):
     FIELD_IS_GLOBAL = "field_is_global"
     FIELD_ONLY_THIS_TYPE = "field_only_this_type"
     FIELD_NOT_FOR_TYPE = "field_not_for_type"
+    FIELD_VALUE_REFUSED = "field_value_refused"
     FIELD_IS_TEMPLATE = "field_is_template"
     FIELD_SET_BY_RULES = "field_set_by_rules"
     TEMPLATE_FIELD_NEEDS_TEMPLATE = "template_field_needs_template"
@@ -1310,6 +1311,9 @@ TEMPLATES: Mapping[ReasonCode, str] = {
         "'{field}' belongs to no other type: give it one or delete it in its own dialog"
     ),
     ReasonCode.FIELD_NOT_FOR_TYPE: "field '{field}' does not apply to this document type",
+    ReasonCode.FIELD_VALUE_REFUSED: (
+        "field '{field}' takes {type:field_type} and does not accept {value}"
+    ),
     ReasonCode.NOT_A_URL: "invalid URL '{value}'",
     ReasonCode.URL_NOT_HTTP: "URL must be absolute http(s), got '{value}'",
     ReasonCode.RECEIPT_IN_FUTURE: "created_at: not in the future",

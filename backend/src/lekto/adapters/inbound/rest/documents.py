@@ -127,7 +127,7 @@ from lekto.core.domain.documents import (
     changed_fields,
 )
 from lekto.core.domain.editing import MAX_ADDED, MAX_PREVIEW_PAGES
-from lekto.core.domain.errors import PermissionDeniedError, ValidationError
+from lekto.core.domain.errors import InputError, PermissionDeniedError, ValidationError
 from lekto.core.domain.fields import MAX_SUMMED_FIELDS, FieldDefinition, field_from_input
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import (
@@ -1336,7 +1336,7 @@ async def review(id: UUID, user: CurrentUser, context: Context) -> ReviewOut:
 async def confirm(
     id: UUID, body: ConfirmRequest, user: CurrentUser, via: Via, context: Context
 ) -> DocumentDetails | DocumentOutOfReach:
-    changes = await _changes(body.changes, user, context)
+    changes = await _changes(body.changes, user, context, part="changes.")
     view = await context.services.pipeline.confirm(
         user,
         DocumentId(id),
@@ -1467,7 +1467,10 @@ def _rule_reports(rules: RuleRun | None) -> list[RuleReportOut] | None:
     return [RuleReportOut.of(report, rules.sends) for report in rules.plan.reports]
 
 
-async def _changes(body: DocumentPatch, user: Actor, context: Context) -> DocumentChanges:
+async def _changes(
+    body: DocumentPatch, user: Actor, context: Context, *, part: str = ""
+) -> DocumentChanges:
+    """The changes a request gives; `part` is where in it they stand (`changes.`)."""
     given = body.model_fields_set
     fields: dict[FieldId, object] = {}
     if body.fields:
@@ -1476,7 +1479,10 @@ async def _changes(body: DocumentPatch, user: Actor, context: Context) -> Docume
             definition = definitions.get(FieldId(field_id))
             value: object = given_value
             if definition is not None and given_value is not None:
-                value = field_from_input(definition, given_value)
+                try:
+                    value = field_from_input(definition, given_value)
+                except ValidationError as error:
+                    raise InputError(f"{part}fields.{field_id}", error.reason) from None
             fields[FieldId(field_id)] = value
     if "title" in given and body.title is None:
         raise ValidationError("title: must not be null")

@@ -121,6 +121,11 @@ export function reportError(error: unknown): void {
 	toast.error(describeError(error));
 }
 
+/** The name of a field in a form from the one the API gives it: `fields.<id>` is `field:<id>`,
+ * and what is confirmed with a document stands in `changes`. */
+const nameOf = (field: string) =>
+	field.replace(/^changes\./, '').replace(/^fields\./, fieldKey(''));
+
 /**
  * The messages of a 422 by field (`fields.<id>` of the API as `field:<id>`): each part's reason
  * in the user's language (`errors` of the problem), or, from an API without them, the details
@@ -132,16 +137,34 @@ export function fieldErrors(error: unknown): Record<string, string> {
 	const parts = error.problem?.errors;
 	if (parts?.length) {
 		for (const part of parts) {
-			const name = part.field.replace(/^fields\./, fieldKey(''));
-			found[name] = reasonsText([part.reason], part.message) ?? part.message;
+			found[nameOf(part.field)] = reasonsText([part.reason], part.message) ?? part.message;
 		}
 		return found;
 	}
 	for (const part of (error.problem?.detail ?? '').split('; ')) {
 		const match = /^([\w-]+(?:\.[\w-]+)*): (.+)$/.exec(part);
-		if (!match) continue;
-		const name = match[1].replace(/^fields\./, fieldKey(''));
-		found[name] = match[2];
+		if (match) found[nameOf(match[1])] = match[2];
 	}
 	return found;
+}
+
+/**
+ * What a form shows of a failed call: at the fields that show their own error (`shows`, by the
+ * names of `fieldErrors`) what they say, and in a line of its own whatever no field shows, a
+ * field there by its `label`. Null for no such line.
+ */
+export function formErrors(
+	error: unknown,
+	shows: (field: string) => boolean,
+	label: (field: string) => string = (field) => field
+): { fields: Record<string, string>; line: string | null } {
+	const all = Object.entries(fieldErrors(error));
+	const others = all.filter(([field]) => !shows(field));
+	const line = others.map(([field, text]) =>
+		m.error_at_field({ field: label(field), error: text })
+	);
+	return {
+		fields: Object.fromEntries(all.filter(([field]) => shows(field))),
+		line: all.length === 0 ? describeError(error) : line.join(' ') || null
+	};
 }
