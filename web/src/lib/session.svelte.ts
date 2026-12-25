@@ -36,7 +36,7 @@ class Session {
 	#keysChanges = 0;
 	#keysWaiting = 0;
 	#csrf: string | null = null;
-	/** The user this tab last knew; kept when the session ends. */
+	/** The user this tab knows, kept when the session ends: what it holds in memory is theirs. */
 	#known: string | null = null;
 	#another = false;
 
@@ -62,15 +62,30 @@ class Session {
 	}
 
 	/**
-	 * Who is signed in, from the server; false without a session. Called when the app starts and
-	 * whenever it asks anew (`recheckSession`): the user object is replaced only when something
-	 * about the user changed. Only the API's own "no session" (401) ends the
-	 * session here: any other failure (a proxy answering 502 while Lekto restarts) leaves user and
-	 * token as they are and is thrown, like no answer at all.
+	 * Who is signed in, for a page that loads; null without a session. Where someone else signed
+	 * in than this tab knew, the app starts afresh (`ask`) and no answer comes: nothing here goes
+	 * on as them.
 	 */
 	async load(): Promise<Me | null> {
+		const me = await this.ask();
+		return me === 'another' ? new Promise(() => {}) : me;
+	}
+
+	/**
+	 * Ask the server who is signed in; null without a session. The user object is replaced only
+	 * when something about the user changed. Someone else than this tab knew (another tab signed
+	 * them in): nothing is taken over, the app starts afresh (`SessionEvents.replaced`). Only the
+	 * API's own "no session" (401) ends the session here: any other failure (a proxy answering 502
+	 * while Lekto restarts) leaves user and token as they are and is thrown, like no answer at
+	 * all.
+	 */
+	async ask(): Promise<Me | 'another' | null> {
 		const { data, error, response } = await api.GET('/api/v1/auth/me');
 		if (data) {
+			if (this.#known !== null && this.#known !== data.user.id) {
+				connected?.replaced();
+				return 'another';
+			}
 			if (JSON.stringify(this.user) !== JSON.stringify(data.user)) this.user = data.user;
 			if ([...this.rights].join() !== data.rights.join()) this.rights = new Set(data.rights);
 			this.#known = data.user.id;
@@ -139,7 +154,7 @@ export const session = new Session();
 export interface SessionEvents {
 	/** The session ended or never existed: sign in again. */
 	unauthorized(): void;
-	/** Another sign-in in this browser (another tab) replaced the session: start afresh. */
+	/** Someone else than this tab knew signed in in this browser (in another tab): start afresh. */
 	replaced(): void;
 }
 
@@ -147,19 +162,18 @@ let connected: SessionEvents | null = null;
 let rechecking: Promise<void> | null = null;
 
 /**
- * Ask the server anew who is signed in. The app asks when the tab comes to the front again,
- * when the event stream reconnects and when the API refuses a call for a right. Another user than before: start afresh (`replaced`); no
+ * Ask the server anew who is signed in. The app asks when the tab comes to the front again or
+ * the browser brings its page back, when the event stream reconnects and when the API refuses a
+ * call for a right. Another user than before: start afresh (`replaced`); no
  * session any more: sign in again (`unauthorized`); the same user with another role or name: the
  * app follows. Without an answer nothing changes; the next occasion asks again.
  */
 export function recheckSession(): Promise<void> {
 	rechecking ??= (async () => {
-		const before = session.user?.id ?? null;
+		const before = session.user;
 		try {
-			const signedIn = await session.load();
-			if (before === null) return;
-			if (!signedIn) connected?.unauthorized();
-			else if (session.user?.id !== before) connected?.replaced();
+			const signedIn = await session.ask();
+			if (before && !signedIn) connected?.unauthorized();
 		} catch {
 			// The API is not reachable right now.
 		} finally {
@@ -175,19 +189,15 @@ export function connectSession({ unauthorized, replaced }: SessionEvents): void 
 	setSessionHooks({
 		csrfToken: () => session.csrfToken,
 		refreshCsrfToken: async () => {
-			const before = session.user?.id ?? null;
+			const before = session.user;
 			try {
-				if (!(await session.load())) return null;
+				const signedIn = await session.ask();
+				// As someone else, or after no one, the change is not repeated.
+				return before && signedIn && signedIn !== 'another' ? session.csrfToken : null;
 			} catch (error) {
 				if (error instanceof ApiError) return null;
 				throw error;
 			}
-			// Another user than before: the change is not repeated.
-			if (before === null || session.user?.id !== before) {
-				if (before !== null) replaced();
-				return null;
-			}
-			return session.csrfToken;
 		},
 		unauthorized: () => {
 			session.clear();

@@ -1,5 +1,5 @@
 // The frame of the signed-in app: what it asks when it starts.
-import { render } from '@testing-library/svelte';
+import { fireEvent, render } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { events } from '#lib/events.svelte.ts';
@@ -11,7 +11,7 @@ import { summaryOf } from '#lib/testing/documents.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { meOf, signIn } from '#lib/testing/session.ts';
 import Layout from './+layout.svelte';
-import { elapse, fakeTime } from '#lib/testing/time.ts';
+import { elapse, fakeTime, settled } from '#lib/testing/time.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
@@ -36,6 +36,28 @@ describe('the app frame', () => {
 		render(Layout, { children: createRawSnippet(() => ({ render: () => '<p>Seite</p>' })) });
 		await elapse(5000);
 		expect(calls(api).filter((call) => call === 'GET /api/v1/inbox/summary')).toHaveLength(1);
+	});
+
+	it('asks who is signed in as the browser brings its page back as it was left', async () => {
+		streamEvents();
+		signIn('user', { id: 'u1', username: 'jane' });
+		goTo('/ui/inbox');
+		const api = fakeApi(
+			{
+				...masterData(),
+				'GET /api/v1/inbox/summary': () => summaryOf(),
+				'GET /api/v1/auth/me': () => meOf()
+			},
+			() => ({})
+		);
+		vi.stubGlobal('fetch', api);
+		render(Layout, { children: createRawSnippet(() => ({ render: () => '<p>Seite</p>' })) });
+		const asked = () => calls(api).filter((call) => call === 'GET /api/v1/auth/me').length;
+		await fireEvent(window, new PageTransitionEvent('pageshow', { persisted: false }));
+		await settled(api);
+		expect(asked()).toBe(0);
+		await fireEvent(window, new PageTransitionEvent('pageshow', { persisted: true }));
+		await vi.waitFor(() => expect(asked()).toBe(1));
 	});
 });
 

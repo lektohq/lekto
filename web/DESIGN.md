@@ -2033,11 +2033,13 @@ number) never stands in a URL: not in the address bar, not in a request to the A
   itself. The back button and F5 bring it back; a plain link opens without it.
 - Words go to the API in a body (`POST /documents/search`); never put them into a query.
 - Not in `localStorage` either.
-- **What the browser keeps belongs to its user.** The words of a history entry name their
-  user (`by`) and count for that user only; the remembered filters of the documents are kept with
-  their user, apply for that user only and are removed on signing out. When another user signs in
-  than the tab knew before, the app starts afresh (a full load) and keeps nothing it held in
-  memory. Signing out, and a session that ends, also empty what the page learned about the
+- **What the browser keeps belongs to its user.** A history entry names its user (`by`), and
+  what it holds (the words of a search, the Beam, the name of a way back) counts for that user
+  only; the remembered filters of the documents are kept with their user, apply for that user
+  only and are removed on signing out. When another user signs in than the tab knew before, in
+  this tab or in another one, the app starts afresh: a full load in place of the page shown, so
+  that the back button does not bring it back, and nothing it held in memory stays. Signing out,
+  and a session that ends, also empty what the page learned about the
   references (the conditions of the filters, the values of the facts): the next person in the
   tab does not see them. Signing out empties them twice, before the session ends and again
   after: the page still open asks for them anew in between, and what it was told then goes too. Preferences without content (sort, layout, a table's size) stay per browser.

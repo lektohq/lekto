@@ -42,14 +42,22 @@
 		void inbox.refresh();
 	});
 
-	// Back in front, the session is asked for anew.
+	// Back in front, the session is asked for anew; also where the browser brings the page back
+	// as it was left (its back button, from a page elsewhere).
 	$effect(() => {
 		if (!userId) return;
 		const seen = () => {
 			if (document.visibilityState === 'visible') void recheckSession();
 		};
+		const back = (event: PageTransitionEvent) => {
+			if (event.persisted) void recheckSession();
+		};
 		document.addEventListener('visibilitychange', seen);
-		return () => document.removeEventListener('visibilitychange', seen);
+		window.addEventListener('pageshow', back);
+		return () => {
+			document.removeEventListener('visibilitychange', seen);
+			window.removeEventListener('pageshow', back);
+		};
 	});
 
 	// Attempts in a row that the API closed; the wait before the next one grows with them.

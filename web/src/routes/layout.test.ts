@@ -17,11 +17,11 @@ import './+layout.ts';
 vi.mock('$app/navigation', () => import('#lib/testing/leaving.ts'));
 
 const IBAN = 'DE89 3704 0044 0532 0130 00';
-const assign = vi.fn();
+const replace = vi.fn();
 
 beforeEach(async () => {
-	assign.mockReset();
-	vi.stubGlobal('location', { pathname: '/ui/documents', search: '?tag=t1', assign });
+	replace.mockReset();
+	vi.stubGlobal('location', { pathname: '/ui/documents', search: '?tag=t1', replace });
 	signIn();
 	await knowRef('iban', 'r1', IBAN);
 	expect(refValue('iban', 'r1')).toBe(IBAN);
@@ -41,10 +41,10 @@ it('forgets what the filters name and asks to sign in when the session has expir
 	expect(refValue('iban', 'r1')).toBeUndefined();
 });
 
-it('forgets it and starts anew when someone else signed in in another tab', async () => {
+it('forgets it and starts anew, in place of its page, when someone else signed in in another tab', async () => {
 	answers(() => meOf({ user: { id: 'u2', username: 'jane', role: 'user', active: true } }));
 	await recheckSession();
-	expect(assign).toHaveBeenCalledWith(home());
+	expect(replace).toHaveBeenCalledWith(home());
 	expect(refValue('iban', 'r1')).toBeUndefined();
 });
 
@@ -54,7 +54,7 @@ it('asks nobody about what is unsaved: without the session it cannot be saved', 
 	vi.mocked(goto).mockImplementation(
 		async (to) => void held.push(leave(new URL(to, 'http://lekto'), { type: 'goto' }))
 	);
-	assign.mockImplementation(() => void held.push(leave(null, { type: 'leave' })));
+	replace.mockImplementation(() => void held.push(leave(null, { type: 'leave' })));
 	answers(() => problem(401));
 	await recheckSession();
 	signIn();

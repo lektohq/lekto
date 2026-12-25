@@ -16,6 +16,7 @@ import {
 	held
 } from '#lib/testing/api.ts';
 import { meOf, sessionOf } from '#lib/testing/session.ts';
+import { settled } from '#lib/testing/time.ts';
 import { connectSession, recheckSession, session } from './session.svelte.ts';
 
 const ME = 'GET /api/v1/auth/me';
@@ -31,8 +32,9 @@ const holding =
 	() =>
 		meOf({ user: { id, username: id, role: 'user', active: true }, csrf_token: token });
 
-/** The app read its session: the user `id`, with this token. */
+/** The app read its session: the user `id`, whom the tab knows, with this token. */
 async function signedInAs(id = 'jane', token = 'one') {
+	session.start(sessionOf({ id }));
 	server[ME] = holding(id, token);
 	await session.load();
 }
@@ -56,6 +58,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	// The next test's tab knows the user of `meOf`, whoever this one's knew.
+	session.start(sessionOf());
 	session.clear();
 	setSessionHooks(null);
 });
@@ -64,12 +68,14 @@ describe('loading the session', () => {
 	it('keeps the user object while nothing about the user changed', async () => {
 		await signedInAs('jane', 'one');
 		const first = session.user;
-		await signedInAs('jane', 'two');
+		server[ME] = holding('jane', 'two');
+		await session.load();
 		expect(session.user).toBe(first); // effects on `session.user` do not run again
 		expect(session.csrfToken).toBe('two');
-		await signedInAs('john', 'three');
+		server[ME] = () => meOf({ user: { ...first!, display_name: 'Jane Doe' } });
+		await session.load();
 		expect(session.user).not.toBe(first);
-		expect(session.user?.username).toBe('john');
+		expect(session.user?.display_name).toBe('Jane Doe');
 	});
 
 	it('knows the currency of the instance', async () => {
@@ -172,10 +178,7 @@ describe('a stale CSRF token', () => {
 
 describe('another user in the same tab', () => {
 	it('is told apart from the one the tab knew before, also after the session ended', async () => {
-		// Each test file starts with a tab that knew no one.
 		await signedInAs();
-		expect(session.another).toBe(false);
-
 		session.clear();
 		session.start(sessionOf({ id: 'jane' }));
 		expect(session.another).toBe(false);
@@ -233,6 +236,22 @@ describe('asking anew who is signed in', () => {
 		expect(events.unauthorized).not.toHaveBeenCalled();
 	});
 
+	it('starts afresh when a page loads for someone else than the tab knew, and goes on no further', async () => {
+		await signedInAs();
+		session.clear();
+		server[ME] = holding('erika', 'theirs');
+		const goesOn = vi.fn();
+		void session.load().then(goesOn, goesOn);
+		await vi.waitFor(() => expect(events.replaced).toHaveBeenCalledOnce());
+		await settled(fetchMock);
+		expect(goesOn).not.toHaveBeenCalled();
+		expect(session.user).toBeNull();
+		// The browser brings the page back all the same: it starts afresh again.
+		await recheckSession();
+		expect(events.replaced).toHaveBeenCalledTimes(2);
+		expect(events.unauthorized).not.toHaveBeenCalled();
+	});
+
 	it('leads to signing in when the session is gone', async () => {
 		await signedInAs();
 		server[ME] = () => problem(401);
@@ -284,11 +303,11 @@ describe('asking anew who is signed in', () => {
 	});
 
 	it('tells no one when nobody was signed in before', async () => {
-		server[ME] = holding('jane', 'one');
+		server[ME] = holding('u1', 'one');
 
 		await recheckSession();
 
-		expect(session.user?.id).toBe('jane');
+		expect(session.user?.id).toBe('u1');
 		expect(events.replaced).not.toHaveBeenCalled();
 	});
 });

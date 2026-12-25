@@ -19,9 +19,10 @@ connectSession({
 		const here = window.location.pathname + window.location.search;
 		void unsaved.pass(() => goto(loginHref(here), { replace: true }));
 	},
-	// Someone else signed in in another tab: the app loads anew at its start.
+	// Someone else signed in in another tab: the app loads anew at its start, in place of the page
+	// shown, which the browser would else bring back as it was.
 	replaced: () => {
 		forgetFilterValues();
-		void unsaved.pass(() => window.location.assign(home()));
+		void unsaved.pass(() => window.location.replace(home()));
 	}
 });
