@@ -24,7 +24,7 @@ export async function loadFolderRuleLookup(): Promise<FolderRuleLookup> {
 	return { folders, users, spaces };
 }
 
-/** The names a folder rule shows: a person as a choice names them, spaces by name. */
+/** The names a folder rule shows, as a mail rule's. */
 export function namesOf(lookup: Pick<FolderRuleLookup, 'users' | 'spaces'>): Names {
 	return mailNames({ ...lookup, types: [] });
 }

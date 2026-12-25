@@ -15,6 +15,12 @@ describe('the names a mail rule shows', () => {
 		expect(names.type('t1')).toBe('E-Mail');
 	});
 
+	it('names a personal space by its user, not by the name every one of them has', () => {
+		const personal = intakeSpaceOf({ id: 's2', name: 'Personal', personal_of: 'u1' });
+		const names = namesOf({ users, spaces: [...spaces, personal], types });
+		expect(names.space('s2')).toBe('Jane Doe');
+	});
+
 	it('says "unknown" for what is gone', () => {
 		const names = namesOf({ users, spaces, types });
 		expect(names.user('nobody')).toBe(m.rule_unknown());
