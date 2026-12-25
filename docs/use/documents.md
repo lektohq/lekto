@@ -187,11 +187,11 @@ from it a resubmission is due and a retention date expired, and the quick picks 
   **More** asks **When**: **Tomorrow**, **In 1 week**, **In 1 month** or **Date …** (today or
   later), and a **Note** of up to 500 characters. It shows the day with its weekday and the time
   of the daily run of the rules.
-- A resubmission does nothing by itself: a switched-on rule with the trigger **Date reached** on
-  **Resubmission** says what happens on the day ([Rules](rules.md#when-a-rule-runs)), most often
-  **Ask for a review** with the note as its reason. Without such a rule reaching the document, the
-  dialog and the document say so, with **Create rule**: it opens the rule editor filled in for
-  that, and saves nothing until you do.
+- A resubmission does nothing by itself: a switched-on rule with the trigger
+  **When a date is reached** on **Resubmission** says what happens on the day
+  ([Rules](rules.md#when-a-rule-runs)), most often **Ask for a review** with the note as its
+  reason. Without such a rule reaching the document, the dialog and the document say so, with
+  **Create rule**: it opens the rule editor filled in for that, and saves nothing until you do.
 - Under **Properties**, **Resubmission** shows the day, **due** from that day on, the note and who
   set it, with **Change** and **Remove**.
 - In the inbox, while the resubmission is due, the review such a rule asked shows the clock and
@@ -212,8 +212,8 @@ type, a type group or a tag ([Master data](master-data.md)), or you set it by ha
 - A document still being processed or waiting in the inbox shows **Once decided**: once it is
   done, its date comes from what holds then. Until then it keeps the date it has, also from a
   type, type group or tag deleted since, which it names **(deleted)**.
-- Expiring does nothing by itself either: a rule with the trigger **Date reached** on **Retain
-  until** hides the document or moves it to the [trash](trash.md) ([Rules](rules.md)).
+- Expiring does nothing by itself either: a rule with the trigger **When a date is reached** on
+  **Retain until** hides the document or moves it to the [trash](trash.md) ([Rules](rules.md)).
 
 A **hidden** document is missing from the list, the search, the lenses, the counts, the sums, the
 overview, the stream and the inbox's **New** until you choose **Hidden** in the row **Status** of

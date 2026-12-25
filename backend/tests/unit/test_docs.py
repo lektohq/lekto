@@ -33,6 +33,8 @@ STEP = " \N{SINGLE RIGHT-POINTING ANGLE QUOTATION MARK} "
 FENCE = re.compile(r"^(```|~~~).*?^\1", re.MULTILINE | re.DOTALL)
 CODE = re.compile(r"`[^`\n]*`")
 BOLD = re.compile(r"\*\*(.+?)\*\*")
+# What a page names after the word "trigger", bold or in italics.
+TRIGGER_NAMED = re.compile(r"\btriggers?\s+\*{1,2}([^*]+)\*{1,2}")
 # A label's value, such as `{name}` in "Hand over to {name}": bold writes a name or "…" there.
 PLACEHOLDER = re.compile(r"\{[^{}]+\}")
 # A page named as a path of the repository (`docs/use/shortcut.md`, `../docs/...`), not inside
@@ -144,6 +146,20 @@ def test_bold_is_a_label_of_the_web_ui() -> None:
         if not all(is_label(part) for part in text.split(STEP))
     ]
     assert not wrong, "bold names no label of web/messages/en.json:\n" + "\n".join(wrong)
+
+
+def test_a_trigger_has_its_name_in_the_rule_editor() -> None:
+    """A label of another page (*Date reached* of the configuration) names no trigger: who builds
+    the rule after the page would look for a switch that is not there."""
+    messages: dict[str, str] = json.loads(MESSAGES.read_text())
+    triggers = {text for key, text in messages.items() if key.startswith("rule_trigger_")}
+    named = [
+        (str(page.relative_to(ROOT)), " ".join(text.split()))
+        for page in PAGES
+        for text in TRIGGER_NAMED.findall(_prose(page.read_text()))
+    ]
+    assert named, "no page names a trigger any more: take this test out"
+    assert [(page, text) for page, text in named if text not in triggers] == []
 
 
 def test_every_link_to_a_page_finds_one() -> None:

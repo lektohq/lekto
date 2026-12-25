@@ -14,7 +14,8 @@ Muster Energie, **File into space** Household and **Add tags** utilities.
 
 - the name and the **Priority**, from 0 to 1000: higher runs first;
 - where it **Applies to**: a space, or **All documents (global)**;
-- when it **Runs**: **When a document arrives**, **When someone changes a document**, or both;
+- when it **Runs**: **When a document arrives**, **When someone changes a document**,
+  **When a date is reached**, or on more than one of them;
 - its **Conditions** and its **Actions**.
 
 **Save and see what it does** saves a new rule paused and shows what it would change on the
