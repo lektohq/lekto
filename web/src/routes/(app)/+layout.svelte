@@ -19,10 +19,10 @@
 	const userId = $derived(session.user?.id ?? null);
 
 	// The installed app's icon shows the caller's own inbox, also while the counter counts
-	// everyone's (web/DESIGN.md, "App"). With nothing waiting, the notification that said so
-	// closes.
+	// everyone's (web/DESIGN.md, "App"), as soon as it is read; until then it stays as a
+	// notification set it. With nothing waiting, the notification that said so closes.
 	$effect(() => {
-		if (!userId) return;
+		if (!userId || inbox.own === null) return;
 		setAppBadge(inbox.own);
 		if (inbox.own === 0) void closeWaiting();
 	});

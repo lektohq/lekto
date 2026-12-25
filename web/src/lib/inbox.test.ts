@@ -108,6 +108,19 @@ describe('inbox summary', () => {
 		expect(calls(api)).toEqual(['GET /api/v1/inbox/summary']);
 	});
 
+	it('forgets all of it with the one who signs out', async () => {
+		await inbox.refresh();
+		api.mockRejectedValue(new TypeError('Failed to fetch'));
+		await inbox.refresh();
+		expect([inbox.summary?.review, inbox.own, inbox.failure]).toEqual([
+			1,
+			1,
+			expect.any(TypeError)
+		]);
+		inbox.stop();
+		expect([inbox.summary, inbox.own, inbox.failure]).toEqual([null, null, null]);
+	});
+
 	it('keeps the last summary while the server cannot be reached', async () => {
 		await inbox.refresh();
 		expect(inbox.open).toBe(1);

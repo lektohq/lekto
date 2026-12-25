@@ -1,11 +1,11 @@
 // The frame of the signed-in app: what it asks when it starts.
 import { fireEvent, render } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { events } from '#lib/events.svelte.ts';
 import { inbox } from '#lib/inbox.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi, masterData } from '#lib/testing/api.ts';
+import { calls, fakeApi, held, masterData } from '#lib/testing/api.ts';
 import { streamEvents } from '#lib/testing/events.ts';
 import { summaryOf } from '#lib/testing/documents.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
@@ -90,4 +90,33 @@ describe('the load of the signed-in pages', () => {
 		await loading;
 		expect(serverDay.zone).toBe('America/New_York');
 	});
+});
+
+describe('the number on the app’s icon', () => {
+	it.each([3, 0])(
+		'stays as it is until the inbox is read, then is what it holds: %i',
+		async (own) => {
+			const icon = { setAppBadge: vi.fn(async () => {}), clearAppBadge: vi.fn(async () => {}) };
+			Object.assign(navigator, icon);
+			onTestFinished(() => {
+				for (const key of Object.keys(icon)) Reflect.deleteProperty(navigator, key);
+			});
+			streamEvents();
+			signIn('user', { id: 'u1', username: 'jane' });
+			goTo('/ui/inbox');
+			const summary = held();
+			vi.stubGlobal(
+				'fetch',
+				fakeApi({ ...masterData(), 'GET /api/v1/inbox/summary': summary.route }, () => ({}))
+			);
+			render(Layout, { children: createRawSnippet(() => ({ render: () => '<p>Seite</p>' })) });
+			await vi.waitFor(() => expect(summary.asked).toBe(1));
+			expect(icon.setAppBadge).not.toHaveBeenCalled();
+			expect(icon.clearAppBadge).not.toHaveBeenCalled();
+			summary.answer(summaryOf({ new: own }));
+			await vi.waitFor(() => expect(inbox.own).toBe(own));
+			expect(icon.setAppBadge.mock.calls).toEqual(own > 0 ? [[own]] : []);
+			expect(icon.clearAppBadge).toHaveBeenCalledTimes(own > 0 ? 0 : 1);
+		}
+	);
 });

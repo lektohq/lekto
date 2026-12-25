@@ -113,7 +113,7 @@ class Inbox {
 		this.#stop?.();
 		this.#stop = null;
 		this.#begin(); // what is under way is dropped
-		[this.summary, this.failure] = [null, null];
+		[this.summary, this.own, this.failure] = [null, null, null];
 	}
 }
 
