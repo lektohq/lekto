@@ -2,6 +2,7 @@
 // the hit rate of each signal; training on request for admins.
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { events } from '#lib/events.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
@@ -104,6 +105,26 @@ describe('the classifier tab', () => {
 		expect(screen.getByText(space)).toBeTruthy();
 		await userEvent.click(screen.getByRole('button', { name: m.classifier_train() }));
 		expect(calls(fetchMock)).toContain('POST /api/v1/classifier/train');
+	});
+
+	it('says why it cannot train now, and can be asked again', async () => {
+		const refused = vi.spyOn(toast, 'error').mockImplementation(() => '');
+		const queued = vi.spyOn(toast, 'success').mockImplementation(() => '');
+		serve(undefined, {
+			'POST /api/v1/classifier/train': inTurn(
+				() => problem(503, { detail: 'boom' }),
+				() => new Response(null, { status: 202 })
+			)
+		});
+		render(Page);
+		const train = await screen.findByRole('button', { name: m.classifier_train() });
+		await userEvent.click(train);
+		await waitFor(() => expect(refused).toHaveBeenCalledExactlyOnceWith('boom'));
+		expect(queued).not.toHaveBeenCalled();
+		await userEvent.click(train);
+		await waitFor(() =>
+			expect(queued).toHaveBeenCalledExactlyOnceWith(m.classifier_train_queued())
+		);
 	});
 
 	it('asks the hit rates again, alone, for the decisions made over a token', async () => {

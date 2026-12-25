@@ -8,7 +8,7 @@ import { formatDate } from '#lib/i18n.ts';
 import { inbox } from '#lib/inbox.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi } from '#lib/testing/api.ts';
+import { calls, fakeApi, inTurn, problem } from '#lib/testing/api.ts';
 import Page from './+page.svelte';
 import { jobsSummaryOf } from '#lib/testing/system.ts';
 import { proposalOf } from '#lib/testing/master-data.ts';
@@ -141,6 +141,28 @@ describe('Übersicht', () => {
 		// With the proposals four tiles, two by two.
 		expect(screen.getByRole('region', { name: m.master_proposals() })).toBeTruthy();
 		expect(container.querySelector('.lg\\:grid-cols-3')).toBeNull();
+	});
+
+	it('says that the identifiers could not be counted, and counts them on request', async () => {
+		signIn('admin');
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/expected': () => [],
+				'GET /api/v1/jobs/summary': () => JOBS,
+				'GET /api/v1/identifiers/open/summary': inTurn(
+					() => problem(500, { detail: 'boom' }),
+					() => ({ learned: 31, suggested: 2 })
+				),
+				'GET /api/v1/proposals': () => []
+			})
+		);
+		render(Page);
+		const tile = within(screen.getByRole('region', { name: m.master_identifiers() }));
+		expect((await tile.findByRole('alert')).textContent).toContain('boom');
+		await userEvent.click(tile.getByRole('button', { name: m.retry() }));
+		expect(await tile.findByText('2')).toBeTruthy();
+		expect(tile.queryByRole('alert')).toBeNull();
 	});
 
 	it('shows the open proposals by kind to who may create a kind of them', async () => {

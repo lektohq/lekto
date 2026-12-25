@@ -1,15 +1,18 @@
 // The tab "Jobs": counts, the jobs as a table with pages, the failed ones tried again by an admin.
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Job } from '#lib/jobs.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi, problem } from '#lib/testing/api.ts';
+import { calls, fakeApi, held, inTurn, problem } from '#lib/testing/api.ts';
+import { isOff } from '#lib/testing/greyed.ts';
 import { choose } from '#lib/testing/select.ts';
 import JobsTab from './JobsTab.svelte';
 import { jobsSummaryOf } from '#lib/testing/system.ts';
+import { elapse, fakeTime } from '#lib/testing/time.ts';
 
 const summary = jobsSummaryOf({
 	'contacts.logo': { failed: 1, done: 41 },
@@ -284,6 +287,82 @@ describe('the jobs tab', () => {
 		await userEvent.click(within(step).getByRole('button', { name: m.jobs_retry() }));
 		const posts = calls(api).filter((call) => call.startsWith('POST'));
 		expect(posts).toEqual(['POST /api/v1/jobs/f2/retry', 'POST /api/v1/documents/d1/retry']);
+	});
+
+	it('tries a failed job again by itself where only its document is named', async () => {
+		const index = job({
+			id: 'f3',
+			kind: 'search.index',
+			state: 'failed',
+			node: null,
+			finished_at: '2026-10-24T09:12:00Z',
+			error: 'index away',
+			retry: 'job'
+		});
+		const slow = held();
+		const api = fakeApi({
+			'GET /api/v1/jobs/summary': () => summary,
+			'GET /api/v1/jobs/durations': noDurations,
+			'GET /api/v1/jobs': () => ({ items: [index, failedLogo], total: 2, next_offset: null }),
+			'POST /api/v1/jobs/f3/retry': slow.route
+		});
+		vi.stubGlobal('fetch', api);
+		const done = vi.spyOn(toast, 'success').mockImplementation(() => '');
+		render(JobsTab);
+		const row = (await screen.findByText('Stadtwerke – Abschlag')).closest('tr') as HTMLElement;
+		const buttons = () => screen.getAllByRole('button', { name: m.jobs_retry() });
+		await userEvent.click(within(row).getByRole('button', { name: m.jobs_retry() }));
+		await waitFor(() => expect(slow.asked).toBe(1));
+		// One at a time: until its answer none can be tried again.
+		expect(buttons().map(isOff)).toEqual([true, true]);
+		slow.answer({ ...index, state: 'due', retry: null });
+		await waitFor(() => expect(done).toHaveBeenCalledExactlyOnceWith(m.jobs_retry_queued()));
+		await waitFor(() => expect(buttons().map(isOff)).toEqual([false, false]));
+		expect(calls(api).filter((call) => call.startsWith('POST'))).toEqual([
+			'POST /api/v1/jobs/f3/retry'
+		]);
+	});
+
+	it('asks again and again while it is open, and no more once it is left', async () => {
+		fakeTime();
+		const api = routes();
+		vi.stubGlobal('fetch', api);
+		const asked = (path: string) =>
+			calls(api).filter((call) => call.split('?')[0] === `GET /api/v1/jobs${path}`).length;
+		const all = () => [asked(''), asked('/summary'), asked('/durations')];
+		const { unmount } = render(JobsTab);
+		await vi.waitFor(() => expect(all()).toEqual([1, 1, 1]));
+		await elapse(5000);
+		expect(all()).toEqual([2, 2, 1]);
+		await elapse(55_000);
+		expect(all()).toEqual([13, 13, 2]);
+		unmount();
+		await elapse(180_000);
+		expect(all()).toEqual([13, 13, 2]);
+	});
+
+	it('keeps the counts below the problem when they cannot be read anew, until they are', async () => {
+		fakeTime();
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/jobs/summary': inTurn(
+					() => summary,
+					() => problem(500, { detail: 'boom' }),
+					() => summary
+				),
+				'GET /api/v1/jobs/durations': noDurations,
+				'GET /api/v1/jobs': () => ({ items: [], total: 0, next_offset: null })
+			})
+		);
+		render(JobsTab);
+		const works = () => screen.getByText(m.jobs_worker_active());
+		await vi.waitFor(() => expect(works()).toBeTruthy());
+		await elapse(5000);
+		await vi.waitFor(() => expect(screen.getByRole('alert').textContent).toContain('boom'));
+		expect(works()).toBeTruthy();
+		await elapse(5000);
+		await vi.waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
 	});
 
 	it('shows the done jobs with their times and how long each kind takes', async () => {

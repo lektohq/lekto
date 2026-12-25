@@ -1,0 +1,66 @@
+// The jobs on the overview: what failed, whether a worker takes them, and asked again meanwhile.
+import { render, screen, within } from '@testing-library/svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { m } from '#lib/paraglide/messages.js';
+import { session } from '#lib/session.svelte.ts';
+import { calls, fakeApi, inTurn, problem, type Route } from '#lib/testing/api.ts';
+import { signIn } from '#lib/testing/session.ts';
+import { jobsSummaryOf } from '#lib/testing/system.ts';
+import { elapse, fakeTime } from '#lib/testing/time.ts';
+import SystemTile from './SystemTile.svelte';
+
+const FAILED = jobsSummaryOf({ 'contacts.logo': { failed: 2, done: 10 } });
+
+function serve(summary: Route) {
+	const api = fakeApi({ 'GET /api/v1/jobs/summary': summary });
+	vi.stubGlobal('fetch', api);
+	return api;
+}
+
+const tile = () => within(screen.getByRole('region', { name: m.nav_system() }));
+
+beforeEach(() => signIn('user'));
+afterEach(() => session.clear());
+
+describe('SystemTile', () => {
+	it('says that no worker takes jobs where some are due and none was started for a while', async () => {
+		serve(() =>
+			jobsSummaryOf({ 'search.index': { due: 3 } }, { last_started_at: '2026-10-24T11:50:00Z' })
+		);
+		render(SystemTile);
+		expect(await tile().findByText(m.jobs_worker_stale())).toBeTruthy();
+		expect(tile().queryByText(m.overview_jobs_ok())).toBeNull();
+	});
+
+	it('asks again every half minute, and no more once it is left', async () => {
+		fakeTime();
+		const api = serve(() => FAILED);
+		const { unmount } = render(SystemTile);
+		await vi.waitFor(() => expect(tile().getByText('2')).toBeTruthy());
+		expect(calls(api)).toHaveLength(1);
+		await elapse(30_000);
+		expect(calls(api)).toHaveLength(2);
+		unmount();
+		await elapse(120_000);
+		expect(calls(api)).toHaveLength(2);
+	});
+
+	it('keeps what it showed below the problem of a later read, until one succeeds', async () => {
+		fakeTime();
+		serve(
+			inTurn(
+				() => FAILED,
+				() => problem(500, { detail: 'boom' }),
+				() => jobsSummaryOf({ 'contacts.logo': { done: 12 } })
+			)
+		);
+		render(SystemTile);
+		await vi.waitFor(() => expect(tile().getByText('2')).toBeTruthy());
+		await elapse(30_000);
+		await vi.waitFor(() => expect(tile().getByRole('alert').textContent).toContain('boom'));
+		expect(tile().getByText('2')).toBeTruthy();
+		await elapse(30_000);
+		await vi.waitFor(() => expect(tile().getByText(m.overview_jobs_ok())).toBeTruthy());
+		expect(tile().queryByRole('alert')).toBeNull();
+	});
+});
