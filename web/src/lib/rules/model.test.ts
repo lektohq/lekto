@@ -4,6 +4,8 @@ import {
 	ACTION_TYPES,
 	FIELD_TYPE_OPERATORS,
 	CONDITION_FIELD_OPERATORS,
+	CONDITION_FIELDS,
+	checkCondition,
 	LIMITS,
 	MAX_SHIFT,
 	asFixed,
@@ -35,6 +37,7 @@ import {
 	type SetFieldNode,
 	type RuleModel
 } from './model.ts';
+import { TIMEOUT } from '#lib/tasks.ts';
 import cases from './check-cases.json';
 import { cond, ID, fieldCondition, definition, FIELDS } from '#lib/testing/rules.ts';
 
@@ -901,5 +904,184 @@ describe('the trigger date', () => {
 		model.triggers = ['ingest', 'date'];
 		model.actions = [newAction('ask_webhook', { name: 'flow', webhook_id: ID(900) })];
 		expect(validate(model, FIELDS).triggers).toEqual({ code: 'triggers_ask' });
+	});
+});
+
+const without = (condition: ConditionNode) => ({ ...condition, key: '' });
+
+describe('a condition moved to another subject', () => {
+	const SUBJECTS = [...CONDITION_FIELDS, 'step'] as const;
+
+	it.each(SUBJECTS)('holds nothing of what it held as %s', (from) => {
+		for (const to of SUBJECTS) {
+			const condition: ConditionNode = {
+				...newCondition(from),
+				value: 'old',
+				fieldId: ID(101),
+				caseSensitive: true,
+				path: 'flow.total',
+				factKind: 'iban'
+			};
+			changeConditionField(condition, to, FIELDS);
+			expect(without(condition), to).toEqual(without(newCondition(to)));
+		}
+	});
+
+	it('keeps a fitting comparison for another field, the case only of a pattern', () => {
+		const condition: ConditionNode = {
+			...newCondition('field'),
+			fieldId: ID(101),
+			op: 'contains',
+			caseSensitive: true
+		};
+		changeField(condition, ID(101), FIELDS);
+		expect([condition.op, condition.caseSensitive]).toEqual(['contains', false]);
+	});
+
+	it('empties a value of another shape when the comparison changes', () => {
+		const fields = [{ id: 'p', data_type: 'period', choices: [] }] as const;
+		const condition: ConditionNode = {
+			...newCondition('field'),
+			fieldId: 'p',
+			op: 'gt',
+			value: '2026-01-01'
+		};
+		changeOperator(condition, 'is', fields);
+		expect(condition.value).toEqual({ start: '', end: '' });
+	});
+});
+
+describe('a rule before it is saved', () => {
+	const found = (change: (model: RuleModel) => void, key: string) => {
+		const model = newModel();
+		model.name = 'x';
+		model.conditions.items = [{ ...newCondition('channel'), value: 'web' }];
+		model.actions = [newAction('hide')];
+		change(model);
+		return validate(model, FIELDS)[key]?.code;
+	};
+	const many = <T>(count: number, make: (n: number) => T) =>
+		Array.from({ length: count }, (_, n) => make(n));
+
+	it('starts to run on new and changed documents, a question without answer flags red', () => {
+		expect(newModel().triggers).toEqual(['ingest', 'change']);
+		expect(newAction('ask_webhook').missing).toBe('red');
+	});
+
+	it.each([
+		['name', 'name_long', (m: RuleModel) => (m.name = 'x'.repeat(LIMITS.name + 1))],
+		['name', undefined, (m: RuleModel) => (m.name = 'x'.repeat(LIMITS.name))],
+		['priority', 'priority', (m: RuleModel) => (m.priority = 1.5)],
+		['priority', 'priority', (m: RuleModel) => (m.priority = -1)],
+		[
+			'actions',
+			'actions_many',
+			(m: RuleModel) => (m.actions = many(LIMITS.actions + 1, () => newAction('force_review')))
+		],
+		[
+			'actions',
+			undefined,
+			(m: RuleModel) => (m.actions = many(LIMITS.actions, () => newAction('force_review')))
+		]
+	])('checks the %s of a rule: %s', (key, code, change) => {
+		expect(found(change, key)).toBe(code);
+	});
+
+	it('takes a question to a webhook only of a rule that runs on new documents alone', () => {
+		const ask = (triggers: RuleModel['triggers']) =>
+			found((m) => {
+				m.triggers = triggers;
+				m.actions = [newAction('ask_webhook', { name: 'erp', webhook_id: ID(900) })];
+			}, 'triggers');
+		expect([ask(['ingest']), ask(['change'])]).toEqual([undefined, 'triggers_ask']);
+	});
+
+	it('counts the conditions of the steps with those of the head', () => {
+		const model = newModel();
+		model.conditions.items = many(LIMITS.conditions, () => newCondition('channel'));
+		model.actions = [newAction('condition')];
+		expect(validate(model, FIELDS)[model.conditions.key]?.code).toBe('conditions_many');
+	});
+
+	it.each([
+		['set_space', () => newAction('set_space'), 'choose'],
+		['set_contact', () => newAction('set_contact'), 'choose'],
+		['set_document_type', () => newAction('set_document_type'), 'choose'],
+		['send_webhook', () => newAction('send_webhook'), 'choose'],
+		['ask_webhook', () => newAction('ask_webhook', { name: 'erp' }), 'choose'],
+		[
+			'a question that waits too long',
+			() =>
+				newAction('ask_webhook', {
+					name: 'erp',
+					webhook_id: ID(900),
+					timeout_seconds: TIMEOUT.max + 1
+				}),
+			'timeout'
+		],
+		[
+			'too many tags',
+			() => newAction('add_tags', { tag_ids: many(LIMITS.list + 1, ID) }),
+			'list_long'
+		]
+	])('says what %s lacks', (_, make, code) => {
+		const action = make();
+		expect(found((m) => (m.actions = [action]), action.key)).toBe(code);
+	});
+
+	it.each([
+		['one field', () => newAction('set_field', { field_id: ID(101), value: 'a' }), 'twice'],
+		['one webhook', () => newAction('send_webhook', { webhook_id: ID(900) }), 'twice'],
+		['the check by a person', () => newAction('force_review', { reason: 'x' }), undefined]
+	])('takes %s a second time as far as it may', (_, make, code) => {
+		const [first, second] = [make(), make()];
+		expect(found((m) => (m.actions = [first, second]), second.key)).toBe(code);
+	});
+
+	it.each([
+		['mail_keyword', 'is', 'two words', 'value'],
+		['channel', 'in', many(LIMITS.list + 1, () => 'web'), 'list_long'],
+		['step', 'gt', 'much', 'number'],
+		['step', 'contains', '', 'value']
+	] as const)('checks a condition on %s %s', (field, op, value, code) => {
+		const condition = {
+			...newCondition(field),
+			op,
+			value,
+			path: field === 'step' ? 'flow.total' : null
+		} as ConditionNode;
+		expect(checkCondition(condition, FIELDS, ['flow'])?.code).toBe(code);
+	});
+
+	it('takes a currency of three letters only', () => {
+		const condition: ConditionNode = {
+			...newCondition('field'),
+			fieldId: ID(104),
+			op: 'gt',
+			value: { amount: '1', currency: 'EU' }
+		};
+		expect(checkCondition(condition, FIELDS)?.code).toBe('amount');
+	});
+
+	it('keeps a choice with markup as the choice it is, a negative amount as an amount', () => {
+		const choice = { id: 'c', data_type: 'choice', choices: ['{{x}}'] } as const;
+		expect(isTemplated(choice, '{{x}}')).toBe(false);
+		const amount = { id: 'a', data_type: 'amount', choices: [] } as const;
+		expect(asFixed(amount, '-5.50 EUR')).toEqual({ amount: '-5.50', currency: 'EUR' });
+	});
+});
+
+describe('a group in a condition step', () => {
+	it('takes another group only as deep as one of the head', () => {
+		let inner = newGroup('all', [newCondition('step')]);
+		const chain = [inner];
+		while (chain.length < LIMITS.depth) {
+			inner = newGroup('any', [chain[0]]);
+			chain.unshift(inner);
+		}
+		const model = newModel();
+		model.actions = [newAction('condition', { conditions: chain[0] })];
+		expect(canAddGroup(model, chain[0])).toBe(true);
+		expect(canAddGroup(model, chain[chain.length - 1])).toBe(false);
 	});
 });

@@ -3,7 +3,15 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { RuleForm } from '#lib/rules/form.svelte.ts';
-import { newAction, newCondition, newGroup, newModel, type RuleModel } from '#lib/rules/model.ts';
+import {
+	LIMITS,
+	newAction,
+	newCondition,
+	newGroup,
+	newModel,
+	type RuleModel
+} from '#lib/rules/model.ts';
+import { isOff } from '#lib/testing/greyed.ts';
 import RuleBuilder from './RuleBuilder.svelte';
 import { fakeApi, recording, type Sent, ruleDates } from '#lib/testing/api.ts';
 import { typePartially } from '#lib/testing/date.ts';
@@ -468,5 +476,17 @@ describe('what the builder writes into the rule', () => {
 		expect(save.disabled).toBe(false);
 		await typePartially(document.querySelector<HTMLElement>('[data-stand="DateInput"]')!);
 		expect(save.disabled).toBe(true);
+	});
+});
+
+describe('the steps of a rule at their most', () => {
+	it.each([
+		['one less than all', LIMITS.actions - 1, false],
+		['all', LIMITS.actions, true]
+	])('offers another step with %s', (_, count, off) => {
+		const model = $state(newModel());
+		model.actions = Array.from({ length: count }, () => newAction('force_review'));
+		build(model);
+		expect(isOff(button(m.rule_add_action()))).toBe(off);
 	});
 });

@@ -23,6 +23,7 @@ import { session } from '#lib/session.svelte.ts';
 import ActionRow from './ActionRow.svelte';
 import { quoted } from '#lib/i18n.ts';
 import { choose, optionsOf } from '#lib/testing/select.ts';
+import { isOff } from '#lib/testing/greyed.ts';
 import { fieldOf, lookupOf, memberOf, tagOf } from '#lib/testing/master-data.ts';
 import { namesOffered } from '#lib/testing/fake-template-editor.ts';
 import { previewRoutes, previewOf, openTemplateEditor } from '#lib/testing/templates.ts';
@@ -818,5 +819,20 @@ describe('what a step holds after one change', () => {
 		});
 		await userEvent.click(screen.getByRole('button', { name: m.rule_value_fixed() }));
 		expect(onunreadable).toHaveBeenCalledExactlyOnceWith(false);
+	});
+});
+
+describe('the persons a rule notifies', () => {
+	it('takes no more than a rule may name', async () => {
+		const users = Array.from({ length: LIMITS.notifyUsers + 1 }, (_, n) => ({
+			id: `u${n}`,
+			display_name: `Person ${n}`
+		}));
+		const chosen = users.slice(1).map((user) => user.id);
+		row(newAction('notify', { recipients: 'users', user_ids: chosen }), {
+			lookup: lookupOf({ users })
+		});
+		await userEvent.click(screen.getByRole('button', { name: m.rule_notify_users() }));
+		expect(isOff(screen.getByRole('checkbox', { name: /^Person 0\b/ }))).toBe(true);
 	});
 });
