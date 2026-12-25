@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
@@ -682,6 +682,23 @@ describe('UserManage', () => {
 			expect(changes().at(-1)?.body).toEqual({ role: 'user' });
 			expect(session.isAdmin).toBe(false);
 			expect(over).not.toHaveBeenCalled();
+		});
+
+		it('takes nobody back who went on while the role was given up', async () => {
+			const user = userEvent.setup();
+			const answer = held();
+			await manageOwn(answer.route, () =>
+				meOf({ user: { id: 'erika', username: 'erika', role: 'user', active: true } })
+			);
+			await user.click(screen.getByRole('button', { name: m.user_role_remove({ name: 'Admin' }) }));
+			const ask = await screen.findByRole('alertdialog', { name: m.user_own_admin() });
+			await user.click(within(ask).getByRole('button', { name: m.user_own_admin_do() }));
+			await vi.waitFor(() => expect(answer.asked).toBe(1));
+			cleanup();
+			answer.answer({ ...own, role: 'user' });
+			await vi.waitFor(() => expect(session.isAdmin).toBe(false));
+			await settled();
+			expect(goto).not.toHaveBeenCalled();
 		});
 
 		it('asks before it is deactivated, and goes on to the sign-in page', async () => {

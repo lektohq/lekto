@@ -28,6 +28,7 @@
 	import { loadProfile, type Profile, type ProfileData } from '#lib/profile.ts';
 	import { home } from '#lib/navigation.ts';
 	import { roleSummary, type Role as CustomRole } from '#lib/roles.ts';
+	import { stillHere } from '#lib/still-here.ts';
 
 	type Account = components['schemas']['AccountOut'];
 	type Role = components['schemas']['Role'];
@@ -86,6 +87,7 @@
 	]);
 
 	const own = $derived(account?.id === session.user?.id);
+	const here = stillHere(() => userId);
 
 	const begin = latest();
 	async function load(initial = false) {
@@ -245,11 +247,12 @@
 	/** Give up what the own account needs to be here: this page is the admins', and without the
 	 * account the session is over (it leads to the sign-in page itself). */
 	async function leave(given: components['schemas']['UserPatch']) {
+		const still = here();
 		const now = await change(given);
 		if (account) account = { ...account, ...now };
 		toast.success(now.active ? m.user_own_admin_done() : m.user_own_deactivate_done());
 		await recheckSession();
-		if (session.user) await goto(home());
+		if (session.user && still()) await goto(home());
 	}
 </script>
 

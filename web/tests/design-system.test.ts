@@ -2614,9 +2614,8 @@ describe('the design system (web/DESIGN.md)', () => {
 				unasked(path.endsWith('.ts') ? asComponent(source) : source).map((way) => `${path}: ${way}`)
 			);
 		expect(found.toSorted()).toEqual([
-			// Signed out, or without the rights the page needs.
+			// Signed out.
 			'/src/lib/components/AppShell.svelte: goto(loginHref(home()), { replace: true })',
-			'/src/lib/components/UserManage.svelte: goto(home())',
 			// `RuleForm` asks: it returns nothing once the person went on.
 			'/src/lib/components/rules/ChannelRulePage.svelte: goto(savedRuleHref(saved.id, channel.kind))',
 			// Asks whether the address still names what it looked up.
