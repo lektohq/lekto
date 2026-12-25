@@ -7,15 +7,24 @@
 	import { m } from '#lib/paraglide/messages.js';
 
 	// A preset pasted as YAML, or a file of one chosen or dragged onto the field: its text
-	// stands in the field, where it can be changed before the preview.
+	// stands in the field, where it can be changed before the preview. What gives no text (a
+	// folder dragged here) leaves the field as it is and is named below it.
 	let { yaml = $bindable('') }: { yaml?: string } = $props();
 
 	const uid = $props.id();
 	let picker = $state<HTMLInputElement | null>(null);
 	let over = $state(false);
+	// The name of the file that could not be read, until other text comes in.
+	let unread = $state<string | null>(null);
 
 	async function take(file: File | undefined) {
-		if (file) yaml = await file.text();
+		if (!file) return;
+		try {
+			yaml = await file.text();
+			unread = null;
+		} catch {
+			unread = file.name;
+		}
 	}
 </script>
 
@@ -44,6 +53,7 @@
 			class="font-mono text-meta"
 			placeholder={m.preset_yaml_placeholder()}
 			aria-describedby="{uid}-hint"
+			oninput={() => (unread = null)}
 		/>
 	</div>
 	<div class="flex flex-wrap items-center gap-2">
@@ -65,5 +75,8 @@
 			}}
 		/>
 	</div>
+	{#if unread !== null}
+		<Field.Error>{m.preset_file_unreadable({ name: unread })}</Field.Error>
+	{/if}
 	<Field.Description id="{uid}-hint">{m.preset_yaml_hint()}</Field.Description>
 </Field.Field>

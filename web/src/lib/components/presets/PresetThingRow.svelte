@@ -93,6 +93,12 @@
 		ondecide(decided(decisions, thing, change));
 	}
 
+	/** The header values with `value` for the header `name`; an empty one is none. */
+	function withHeader(name: string, value: string): Record<string, string> {
+		const values = { ...decision?.headers, [name]: value };
+		return Object.fromEntries(Object.entries(values).filter(([, given]) => given !== ''));
+	}
+
 	function choose(value: string) {
 		decide({ target: value as PresetTarget, id: null, overwrite: false, settings: null });
 	}
@@ -362,7 +368,7 @@
 									oninput={(event) =>
 										decide({
 											target: 'create',
-											headers: { ...decision?.headers, [header]: event.currentTarget.value }
+											headers: withHeader(header, event.currentTarget.value)
 										})}
 								/>
 							</Field.Field>

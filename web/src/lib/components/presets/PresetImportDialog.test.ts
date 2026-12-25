@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TYPING_PAUSE_MS } from '#lib/coalesce.ts';
@@ -456,6 +456,46 @@ describe('the import of a preset', () => {
 			})
 		]);
 		expect(sent.every(({ path }) => path === '/api/v1/presets/preview')).toBe(true);
+	});
+
+	it('says which file it cannot read, until another text comes in', async () => {
+		served(() => presetPreviewOf([THING]));
+		render(PresetImportDialog, { open: true, title: m.preset_import_title(), way: 'paste' });
+		const field = await screen.findByRole('textbox', { name: m.preset_yaml() });
+		const unread = m.preset_file_unreadable({ name: 'presets' });
+		// A folder comes as a file that gives no text.
+		const folder = new File([], 'presets');
+		folder.text = () => Promise.reject(new DOMException('gone', 'NotFoundError'));
+		const drop = (file: File) => fireEvent.drop(field, { dataTransfer: { files: [file] } });
+
+		await drop(folder);
+		expect((await screen.findByRole('alert')).textContent).toBe(unread);
+		await drop(new File(['webhooks: []'], 'webhooks.yaml'));
+		await waitFor(() => expect(field).toHaveProperty('value', 'webhooks: []'));
+		expect(screen.queryByRole('alert')).toBeNull();
+
+		await drop(folder);
+		expect(await screen.findByText(unread)).toBeTruthy();
+		expect(field).toHaveProperty('value', 'webhooks: []');
+		await userEvent.type(field, '#');
+		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
+	it("sends of a webhook's header values those that are given", async () => {
+		const sent = await previewed(() => ({
+			...THING,
+			kind: 'webhook',
+			settings: { headers: ['X-Token', 'X-Topic'] },
+			refused: { code: 'preset_webhook_url_missing', params: {} }
+		}));
+		const header = (name: string) => screen.findByLabelText(m.preset_webhook_header({ name }));
+		const given = () =>
+			(sent.at(-1)?.body as { decisions: PresetDecision[] }).decisions[0]?.headers;
+		await userEvent.type(await header('X-Token'), 'a');
+		await userEvent.type(await header('X-Topic'), 'b');
+		await waitFor(() => expect(given()).toEqual({ 'X-Token': 'a', 'X-Topic': 'b' }));
+		await userEvent.clear(await header('X-Token'));
+		await waitFor(() => expect(given()).toEqual({ 'X-Topic': 'b' }));
 	});
 
 	it('overwrites only the settings that stay ticked', async () => {

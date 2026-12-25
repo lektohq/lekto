@@ -4265,6 +4265,7 @@
 	"preset_yaml_hint": "At most 1 MiB and 500 things.",
 	"preset_file_choose": "Choose a file",
 	"preset_file_drop": "Or drag a file (.yaml, .yml) onto the field.",
+	"preset_file_unreadable": "“{name}” cannot be read.",
 	"preset_to_preview": "On to the preview",
 	"preset_next": "Next",
 	"preset_apply": "Apply",
