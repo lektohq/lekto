@@ -105,7 +105,7 @@
 				{:else if groups.length > 1}
 					<span
 						class={cn(
-							'h-1.5 rounded-b border-2 border-t-0',
+							'h-1.5 rounded-b-xs border-2 border-t-0',
 							marked ? 'border-primary' : 'border-transparent'
 						)}
 						aria-hidden="true"

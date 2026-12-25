@@ -126,7 +126,7 @@ The scale is defined in `@theme`. Use these steps only:
 | Cards, dialogs, sheets, panes, empty notes               | `rounded-2xl`               | `--radius-2xl`                |
 | Chips, badges, `Segmented`, switches, avatars            | `rounded-full`              |                               |
 | Small marks inside a component (code thumb, bar segment) | `rounded-md` / `rounded-sm` | `--radius-md` / `--radius-sm` |
-| The checkbox, swatches of a legend                       | `rounded-xs`                | `--radius-xs`                 |
+| The checkbox, swatches of a legend, a strip's bracket    | `rounded-xs`                | `--radius-xs`                 |
 
 `rounded-lg` is the radius of what is small and stands in a row or a grid of its kind: a small
 button (`sm`), a row of a menu, a picker or a list, a small tile (a colour, a file, a page of the
@@ -134,7 +134,7 @@ stream), a day of the calendar; and the surface such rows stand on: a menu, a po
 the list of a `Select`.
 
 All radii come from `--radius`. `rounded-3xl`, `rounded-4xl` and arbitrary radii are not used, nor
-any step without a row above (`design-system.test.ts`).
+any step without a row above, nor `rounded` without a step (`design-system.test.ts`).
 
 **Borders:** one hairline, `border` in `border-border`. Cards use `border`, not `ring`. Dashed
 borders mean "empty" or "add": `EmptyNote` and the dashed "+ …" chip.

@@ -260,7 +260,7 @@
 			<span
 				data-band-bracket
 				class={cn(
-					'absolute top-[3px] h-1.5 rounded-b border-dot border-t-0',
+					'absolute top-[3px] h-1.5 rounded-b-xs border-dot border-t-0',
 					TONE_LINE[BADGE_TONE[lit.tone]]
 				)}
 				style:left={`${span.left}px`}

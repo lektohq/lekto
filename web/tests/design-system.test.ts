@@ -436,6 +436,9 @@ describe('the design system (web/DESIGN.md)', () => {
 		);
 		const outside = new RegExp(`\\brounded(?:-[trblse]{1,2})?-(?:${without.join('|')})\\b`);
 		expect(offenders((source) => line(source, outside))).toEqual([]);
+		// Without a step it is a fixed 0.25rem, not from `--radius`.
+		const bare = /(?<=['"`\s:])rounded(?:-[trblse]{1,2})?(?=['"`\s])/;
+		expect(offenders((source) => line(source, bare))).toEqual([]);
 	});
 
 	it('takes shadows from the tokens only, and the few DESIGN.md names', () => {
