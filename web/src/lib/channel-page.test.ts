@@ -472,6 +472,24 @@ describe.each(PAGES)('the page of $name', (page) => {
 		expect(logReads(api, page).at(-1)).toMatch(/\?offset=25&limit=25$/);
 	});
 
+	it('shows the newest answer for the channel, not the slowest', async () => {
+		const reads = held();
+		serve(page, { [`GET ${page.api}/c1`]: reads.route });
+		render(Page);
+		await waitFor(() => expect(reads.asked).toBe(1));
+		reads.answer(page.channel('c1', FIRST.name));
+		await screen.findByRole('table');
+		events.generation += 1;
+		await waitFor(() => expect(reads.asked).toBe(2));
+		events.generation += 1;
+		await waitFor(() => expect(reads.asked).toBe(3));
+		reads.answer(page.channel('c1', 'Zuhause'), 2);
+		await heading('Zuhause');
+		reads.answer(page.channel('c1', FIRST.name), 1);
+		await settled();
+		expect(await heading('Zuhause')).toBeTruthy();
+	});
+
 	it('keeps nothing of a channel that is gone or out of reach', async () => {
 		const next = held();
 		let gone = false;

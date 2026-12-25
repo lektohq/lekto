@@ -1,7 +1,8 @@
 /**
  * The intake channels of one kind in the tab "Eingangskanäle" (mailboxes, folders): the list
- * as loaded, its problem, and the one being switched on or off meanwhile.
+ * as loaded, its problem, and those being switched on or off meanwhile.
  */
+import { SvelteSet } from 'svelte/reactivity';
 import { withChanged, without } from '#lib/entries.ts';
 import { describeError } from '#lib/errors.ts';
 import { latest } from '#lib/latest.ts';
@@ -10,8 +11,8 @@ export class ChannelList<T extends { id: string }> {
 	/** Null while they load. */
 	channels = $state<T[] | null>(null);
 	problem = $state<string | null>(null);
-	/** The channel being switched. */
-	busy = $state<string | null>(null);
+	/** The channels being switched. */
+	readonly busy = new SvelteSet<string>();
 	readonly #read: () => Promise<T[]>;
 	readonly #begin = latest();
 
@@ -30,9 +31,10 @@ export class ChannelList<T extends { id: string }> {
 		}
 	};
 
-	/** A channel saved in its dialog, a new one (null) or `changed`: the list loads again. */
+	/** A channel saved, a new one (null) or `changed`: its row at once, while the list loads
+	 * again; one asked for before is dropped. */
 	saved = (changed: T | null): void => {
-		if (changed) this.#take(changed);
+		if (changed && this.channels) this.channels = withChanged(this.channels, changed);
 		void this.load();
 	};
 
@@ -44,13 +46,9 @@ export class ChannelList<T extends { id: string }> {
 
 	/** A channel switched by `change`, kept as it comes back (null: it failed and was reported). */
 	switch = async (id: string, change: () => Promise<T | null>): Promise<void> => {
-		this.busy = id;
+		this.busy.add(id);
 		const changed = await change();
-		if (changed) this.#take(changed);
-		this.busy = null;
+		if (changed) this.saved(changed);
+		this.busy.delete(id);
 	};
-
-	#take(changed: T): void {
-		if (this.channels) this.channels = withChanged(this.channels, changed);
-	}
 }

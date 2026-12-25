@@ -15,6 +15,7 @@ import type { Segment } from '#lib/components/Segmented.svelte';
 import { reportError, describeLoad, type LoadFailure } from '#lib/errors.ts';
 import { events, type AdminEvent, type SystemEventType } from '#lib/events.svelte.ts';
 import { formatNumber } from '#lib/i18n.ts';
+import { latest } from '#lib/latest.ts';
 import { SummaryPager } from '#lib/summary-pager.svelte.ts';
 import { onChange } from '#lib/watch.svelte.ts';
 
@@ -32,6 +33,7 @@ export class ChannelLoader<Channel> {
 	/** Why the last load failed; the channel read before stays. */
 	failure = $state<LoadFailure | null>(null);
 	readonly #settings: ChannelLoaderSettings<Channel>;
+	readonly #begin = latest();
 
 	constructor(settings: ChannelLoaderSettings<Channel>) {
 		this.#settings = settings;
@@ -43,15 +45,24 @@ export class ChannelLoader<Channel> {
 		this.failure = null;
 	}
 
-	/** Load the channel; whether it is there. */
+	/** The channel as a change of it came back; an answer asked for before is dropped. */
+	take(changed: Channel): void {
+		this.#begin();
+		this.channel = changed;
+	}
+
+	/** Load the channel, if the address still names it, the newest answer counting; whether it
+	 * is there. */
 	async load(wanted: string): Promise<boolean> {
+		const here = () => wanted === this.#settings.id();
+		if (!here()) return false;
+		const newest = this.#begin();
 		try {
 			const found = await this.#settings.load(wanted);
-			const current = wanted === this.#settings.id();
-			if (current) [this.channel, this.failure] = [found, null];
-			return current;
+			if (here() && newest()) [this.channel, this.failure] = [found, null];
+			return here() && this.channel !== null;
 		} catch (error) {
-			if (wanted === this.#settings.id()) {
+			if (here() && newest()) {
 				this.failure = describeLoad(error, this.#settings.notFound);
 				if (this.failure.final) this.channel = null;
 			}

@@ -8,6 +8,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
 import { signIn } from '#lib/testing/session.ts';
+import { events } from '#lib/events.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, held } from '#lib/testing/api.ts';
@@ -90,6 +91,7 @@ describe('the page of a webhook', () => {
 	});
 
 	afterEach(() => {
+		events.generation = 0;
 		session.clear();
 		localStorage.clear();
 	});
@@ -150,6 +152,35 @@ describe('the page of a webhook', () => {
 		// The switch is free again once the answer is there.
 		await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('switch').disabled).toBe(false));
 		expect(screen.getByRole('switch', { name: other })).toBeTruthy();
+	});
+
+	it('keeps the switch as it is set when the webhook, asked for before, answers after it', async () => {
+		const reads = held();
+		const log = vi.fn(() => page([], 0));
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/webhooks/hook': reads.route,
+				'GET /api/v1/webhooks/hook/deliveries/summary': () => summary,
+				'GET /api/v1/webhooks/hook/deliveries': log,
+				'PATCH /api/v1/webhooks/hook': () => ({ ...webhook, active: false })
+			})
+		);
+		render(Page);
+		await waitFor(() => expect(reads.asked).toBe(1));
+		reads.answer(webhook);
+		const off = await screen.findByRole('switch', { name: m.webhook_switch_off({ name: 'Test' }) });
+		events.generation += 1; // the stream is back: the page reads the webhook anew
+		await waitFor(() => expect(reads.asked).toBe(2));
+		await userEvent.click(off);
+		await screen.findByRole('switch', { name: m.webhook_switch_on({ name: 'Test' }) });
+		expect(log).toHaveBeenCalledTimes(1);
+		reads.answer(webhook, 1);
+		// Its log is read anew all the same.
+		await waitFor(() => expect(log).toHaveBeenCalledTimes(2));
+		expect(
+			screen.getByRole('switch', { name: m.webhook_switch_on({ name: 'Test' }) })
+		).toBeTruthy();
 	});
 
 	it('shows the deliveries with their documents, counted by outcome', async () => {

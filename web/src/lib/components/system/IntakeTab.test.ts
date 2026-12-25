@@ -1,7 +1,8 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { calls, fakeApi, holdReads, noContent, held } from '#lib/testing/api.ts';
+import { calls, fakeApi, holdReads, noContent, held, problem } from '#lib/testing/api.ts';
+import { isOff } from '#lib/testing/greyed.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { left } from '#lib/testing/layers.ts';
@@ -185,6 +186,31 @@ describe('IntakeTab', () => {
 				expect(document.activeElement).toBe(screen.getByRole('button', { name: channel.add() }))
 			);
 		});
+	});
+
+	it('holds the switch of each channel until its own answer', async () => {
+		const other = mailboxOf({ id: 'm2', name: 'Verein' });
+		const slow = held();
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/mailboxes': () => [MAILBOX, other],
+				'GET /api/v1/intake-folders': () => [],
+				'PATCH /api/v1/mailboxes/m1': () => problem(500),
+				'PATCH /api/v1/mailboxes/m2': slow.route
+			})
+		);
+		const user = userEvent.setup();
+		render(IntakeTab);
+		const [first, second] = ['Haushalt', 'Verein'].map((name) => m.mailbox_switch_off({ name }));
+		await user.click(await screen.findByRole('switch', { name: second }));
+		await waitFor(() => expect(slow.asked).toBe(1));
+		await user.click(screen.getByRole('switch', { name: first }));
+		await waitFor(() => expect(isOff(screen.getByRole('switch', { name: first }))).toBe(false));
+		expect(isOff(screen.getByRole('switch', { name: second }))).toBe(true);
+		slow.answer({ ...other, enabled: false });
+		const on = await screen.findByRole('switch', { name: m.mailbox_switch_on({ name: 'Verein' }) });
+		await waitFor(() => expect(isOff(on)).toBe(false));
 	});
 
 	it('shows the answer of the newest load, not of the slowest', async () => {

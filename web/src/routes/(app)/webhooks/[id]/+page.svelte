@@ -133,7 +133,7 @@
 		if (!webhook) return;
 		switching = true;
 		const changed = await switchWebhook(webhook.id, active);
-		if (changed?.id === id) hook.channel = changed;
+		if (changed?.id === id) hook.take(changed);
 		switching = false;
 	}
 
