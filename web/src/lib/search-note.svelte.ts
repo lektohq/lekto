@@ -44,7 +44,7 @@ export class SearchNote {
 		return this.#pinned === query ? 0 : undefined;
 	}
 
-	/** The answer to the first page of a search for `query`. */
+	/** The answer to a search for `query`, whichever page of it. */
 	answered(query: string, answer: SearchAnswer): void {
 		if (this.#pinned === query) return; // by words as asked: the hint stays as it was
 		clearTimeout(this.#pendingTimer);

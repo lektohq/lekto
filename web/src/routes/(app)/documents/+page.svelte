@@ -438,11 +438,9 @@
 					body: { q: words }
 				})
 			);
-			if (offset === 0) {
-				searchNote.answered(words, data);
-				worded = { total: data.word_total, meaning: data.mode === 'hybrid' };
-				atLeast = data.total_at_least;
-			}
+			searchNote.answered(words, data);
+			worded = { total: data.word_total, meaning: data.mode === 'hybrid' };
+			atLeast = data.total_at_least;
 			const items = data.items.map((hit) => ({ document: hit.document, snippet: hit.snippet }));
 			return { items, total: data.estimated_total };
 		}

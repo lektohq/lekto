@@ -1054,12 +1054,21 @@ describe('the archive page', () => {
 		expect(screen.queryByText(m.search_total_meaning({ count: '12' }))).toBeNull();
 	});
 
-	it('counts at least the hits of a search that does not know them all, and offers no action on all', async () => {
-		testPage.url = new URL('http://lekto/ui/documents?in_inbox=false');
+	it.each([
+		['the first page', ''],
+		['a later page', '&page=2']
+	])('says of a search on %s what it left out, and offers no action on all', async (_, page) => {
+		testPage.url = new URL(`http://lekto/ui/documents?in_inbox=false${page}`);
 		testPage.state = { words: 'Rechnung', by: OWNER };
 		vi.stubGlobal(
 			'fetch',
 			archiveApi({
+				'GET /api/v1/pipeline': () => ({
+					nodes: [],
+					vision: null,
+					logo_fetch: false,
+					meaning_search: true
+				}),
 				'POST /api/v1/documents/search': () => ({
 					items: [{ document: listedOf({ id: 'd1', title: 'Eins' }), score: 0.8, snippet: [] }],
 					estimated_total: 3500,
@@ -1067,7 +1076,9 @@ describe('the archive page', () => {
 					word_total: 3500,
 					next_offset: 1,
 					semantic: false,
-					mode: 'words'
+					mode: 'words',
+					reason: { code: 'search_embed_timeout', params: { seconds: 5 } },
+					meaning_pending: false
 				})
 			})
 		);
@@ -1075,6 +1086,9 @@ describe('the archive page', () => {
 		render(Page);
 		expect(
 			await screen.findByText(m.search_total_at_least({ count: formatNumber(3500) }))
+		).toBeTruthy();
+		expect(
+			await screen.findByText(m.reason_search_embed_timeout({ seconds: '5' }), { exact: false })
 		).toBeTruthy();
 		await user.click(screen.getAllByRole('button', { name: m.bulk_mode() })[0]);
 		await user.click(
