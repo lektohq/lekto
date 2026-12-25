@@ -16,7 +16,8 @@ import {
 	type Routes,
 	type Sent
 } from '#lib/testing/api.ts';
-import { leave } from '#lib/testing/leaving.ts';
+import { isOff } from '#lib/testing/greyed.ts';
+import { follow, leave } from '#lib/testing/leaving.ts';
 import { webhookOf } from '#lib/testing/system.ts';
 import { settled } from '#lib/testing/time.ts';
 import { WEBHOOK_LIMITS } from '#lib/webhooks.ts';
@@ -238,6 +239,65 @@ describe('WebhookForm', () => {
 		expect((sent[0].body as { max_open_tasks: number }).max_open_tasks).toBe(8);
 	});
 
+	it('removes the header whose button is taken, not the first', async () => {
+		render(WebhookForm, {
+			webhook: { ...stored, headers: ['Authorization', 'X-Muster'] },
+			cancelHref: '/ui/webhooks/hook',
+			ondone: () => {}
+		});
+		await userEvent.click(
+			screen.getByRole('button', { name: m.webhook_header_remove({ name: 'X-Muster' }) })
+		);
+		await userEvent.click(screen.getByRole('button', { name: m.save() }));
+		expect((sent[0].body as { headers: unknown }).headers).toEqual([{ name: 'Authorization' }]);
+	});
+
+	it('offers no further header at the most the API takes', async () => {
+		const full = Array.from({ length: WEBHOOK_LIMITS.headers - 1 }, (_, at) => `X-Muster-${at}`);
+		render(WebhookForm, {
+			webhook: { ...stored, headers: full },
+			cancelHref: '/ui/webhooks/hook',
+			ondone: () => {}
+		});
+		const add = screen.getByRole<HTMLButtonElement>('button', { name: m.webhook_header_add() });
+		expect(add.disabled).toBe(false);
+		await userEvent.click(add);
+		expect(isOff(add)).toBe(true);
+	});
+
+	it('sends nothing without an address, and marks it', async () => {
+		render(WebhookForm, { webhook: stored, cancelHref: '/ui/webhooks/hook', ondone: () => {} });
+		const address = screen.getByLabelText(m.webhook_url());
+		await userEvent.clear(address);
+		await userEvent.click(screen.getByRole('button', { name: m.save() }));
+		expect(await screen.findByText(m.form_invalid())).toBeTruthy();
+		expect(address.getAttribute('aria-invalid')).toBe('true');
+		await settled();
+		expect(sent).toEqual([]);
+	});
+
+	it('shows the time a model call has in minutes', async () => {
+		signIn('admin', { id: 'erika', username: 'erika' });
+		render(WebhookForm, {
+			webhook: { ...stored, model_call: { kind: 'extract', timeout_seconds: 300 } },
+			cancelHref: '/ui/webhooks/hook',
+			ondone: () => {}
+		});
+		const time = await screen.findByLabelText<HTMLInputElement>(m.webhook_model_call_time());
+		expect(time.value).toBe('5');
+	});
+
+	it('offers an admin no model call on another’s webhook that has none', async () => {
+		signIn('admin', { id: 'boss', username: 'boss' });
+		render(WebhookForm, {
+			webhook: { ...stored, model_call: null },
+			cancelHref: '/ui/webhooks/hook',
+			ondone: () => {}
+		});
+		await screen.findByLabelText(m.field_name());
+		expect(screen.queryByLabelText(m.webhook_model_call())).toBeNull();
+	});
+
 	it('shows users no model call', async () => {
 		render(WebhookForm, { cancelHref: '/ui/webhooks', ondone: () => {} });
 		await screen.findByLabelText(m.field_name());
@@ -384,6 +444,59 @@ describe('WebhookForm', () => {
 				'propose'
 			);
 			expect(await heldBack()).toBe(true);
+		});
+
+		const PARTS: [string, () => Promise<void>][] = [
+			['the address', () => userEvent.type(screen.getByLabelText(m.webhook_url()), '2')],
+			['"all events"', () => userEvent.click(screen.getByLabelText(m.webhook_events_all()))],
+			['the signing', () => userEvent.click(screen.getByLabelText(m.webhook_signed()))],
+			[
+				'the number of open tasks',
+				() => userEvent.type(screen.getByLabelText(m.webhook_open_tasks()), '1')
+			]
+		];
+
+		it.each(PARTS)('asks after only %s was changed', async (_, change) => {
+			open();
+			await change();
+			expect(await heldBack()).toBe(true);
+		});
+
+		it('asks after only one of the events was taken out', async () => {
+			render(WebhookForm, {
+				webhook: { ...stored, event_types: ['document.filed', 'document.created'] },
+				cancelHref: '/ui/webhooks/hook',
+				ondone: () => {}
+			});
+			await userEvent.click(screen.getByLabelText(m.event_filed()));
+			expect(await heldBack()).toBe(true);
+		});
+
+		it('asks after only the template was changed', async () => {
+			render(WebhookForm, {
+				webhook: { ...stored, body: 'template', body_template: '{}' },
+				cancelHref: '/ui/webhooks/hook',
+				ondone: () => {}
+			});
+			await userEvent.type(await screen.findByLabelText(m.webhook_body_template()), ' ');
+			expect(await heldBack()).toBe(true);
+		});
+
+		it('asks after only the time of the model call was changed', async () => {
+			signIn('admin', { id: 'erika', username: 'erika' });
+			render(WebhookForm, {
+				webhook: { ...stored, model_call: { kind: 'extract', timeout_seconds: 300 } },
+				cancelHref: '/ui/webhooks/hook',
+				ondone: () => {}
+			});
+			await userEvent.type(await screen.findByLabelText(m.webhook_model_call_time()), '0');
+			expect(await heldBack()).toBe(true);
+		});
+
+		it('lets "Cancel" leave without asking', async () => {
+			open();
+			await userEvent.type(screen.getByLabelText(m.field_name()), 'x');
+			expect(follow(screen.getByRole('link', { name: m.cancel() }))).toBe(false);
 		});
 
 		it('asks nothing once saved', async () => {
