@@ -14,9 +14,6 @@ from lekto.adapters.inbound.evaluation.calibration_report import (
     render_calibration,
     suggested_similarity,
 )
-from lekto.adapters.outbound.memory import (
-    FakeClassifier,
-)
 from lekto.core.domain.classifier import Target
 from lekto.core.domain.documents import Document
 from lekto.core.domain.ids import ContactId, DocumentTypeId, TagId, new_id
@@ -36,7 +33,7 @@ from lekto.core.services.calibration import (
     _step,
 )
 from lekto.core.services.classification.signals import abstained
-from lekto.core.services.classifier import HOLDOUT_EVERY, HOLDOUT_FROM, ClassifierService, HeldOut
+from lekto.core.services.classifier import HOLDOUT_EVERY, HOLDOUT_FROM, HeldOut
 from tests import builders
 from tests.unit.services.search_support import Meanings
 from tests.unit.services.support import World
@@ -364,9 +361,8 @@ async def test_every_fifth_is_held_out_and_nothing_is_stored(world: World, count
             contact=contact,
             confirmed=True,
         )
-    classifier = ClassifierService(
-        world.uow, world.object_store, world.clock, FakeClassifier(), builders.CLASSIFIER
-    )
+    classifier = world.classifier
+    assert classifier is not None
     items, examples = await classifier.held_out()
     assert examples == count
     assert len(items) == (0 if count < HOLDOUT_FROM else HOLDOUT_FROM // HOLDOUT_EVERY)
@@ -393,9 +389,8 @@ async def test_the_real_signal_looks_for_each_held_out_document_s_neighbours(wor
             await uow.documents.update(replace(document, uploaded_by=gone.id))
         await uow.commit()
     await world.set_active(gone, False)
-    classifier = ClassifierService(
-        world.uow, world.object_store, world.clock, FakeClassifier(), builders.CLASSIFIER
-    )
+    classifier = world.classifier
+    assert classifier is not None
     found = await CalibrationService(classifier, meanings.signal(count=4)).measure()
     assert found is not None
     assert (found.searched, found.unavailable) == (12, 0)

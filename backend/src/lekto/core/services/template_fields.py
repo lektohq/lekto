@@ -33,7 +33,7 @@ from lekto.core.domain.jobs import Job
 from lekto.core.domain.json_value import JsonObject, JsonValue, as_uuid
 from lekto.core.domain.master_data import Assignment
 from lekto.core.domain.pipeline import TEMPLATE_FIELDS, NodeRun
-from lekto.core.domain.reasons import Reason, ReasonCode, because
+from lekto.core.domain.reasons import Reason, ReasonCode, because, read_reason
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.template_fields import CAUSE, CHANGED, EMPTY, SOURCE, VALUES, Cause
 from lekto.core.ports.clock import Clock
@@ -234,7 +234,7 @@ class TemplateFieldsService:
                     if isinstance(changed, list)
                     else (),
                     source=None if source is None else documents.get(source),
-                    empty=_reason(reason),
+                    empty=None if reason is None else read_reason(reason),
                 )
             )
             if len(found) == COMPUTED_SHOWN:
@@ -408,16 +408,6 @@ def _wanted(
 def _oldest(document: Document) -> tuple[bool, str, datetime]:
     dated = document.document_date
     return (dated is None, "" if dated is None else dated.isoformat(), document.created_at)
-
-
-def _reason(data: JsonValue) -> Reason | None:
-    """Why a computed field is empty, from the log; none for one a newer version wrote."""
-    if data is None:
-        return None
-    try:
-        return Reason.from_json(data)
-    except ValidationError:
-        return None
 
 
 def _source(entry: NodeRun) -> DocumentId | None:

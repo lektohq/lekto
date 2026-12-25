@@ -37,6 +37,7 @@ from lekto.core.services.rules.running import (
     CHANGES_UNFIT,
     HIDES,
     NOTICES,
+    RUN_SPACE,
     SENDS,
     SENDS_REFUSED,
     TRASHES,
@@ -380,3 +381,45 @@ async def test_applying_a_rule_names_who_applied_it_in_the_next_space_too(world:
     who = {ACTOR: str(owner.id), VIA_TOKEN: via.to_json()}
     assert who.items() <= applied.result.input.items()
     assert who.items() <= followed.result.input.items()
+
+
+async def test_a_change_names_who_made_it_in_the_next_space_too(world: World) -> None:
+    """Through an API token: a rule of the change files the document into another space, whose
+    entry names the person and the token as that of the change does."""
+    r = await rule_world(world)
+    owner = await world.user()
+    tag = await r.tag("Archived")
+    archive = await _archive(r, owner, definition("Tag", IS_API, add_tags(tag.id), triggers=INGEST))
+    dated = cond(ConditionField.DOCUMENT_DATE, Operator.PRESENT)
+    await r.personal_rule(owner, definition("File", dated, SetSpace(archive.id), triggers=CHANGE))
+    document = await r.arrive(owner)
+    via = ViaToken(ApiTokenId(new_id()), "Script")
+
+    await r.documents.change_metadata(
+        Actor(owner.id), document.id, DocumentChanges(document_date=TOMORROW), via=via
+    )
+
+    stored = await _now(r, document)
+    assert (stored.space_id, stored.tag_ids) == (archive.id, {tag.id})
+    changed, followed = await r.rule_entries(document, RULES_CHANGE)
+    assert followed.result.input[RUN_SPACE] == str(archive.id)
+    who = {ACTOR: str(owner.id), VIA_TOKEN: via.to_json()}
+    assert who.items() <= changed.result.input.items()
+    assert who.items() <= followed.result.input.items()
+
+
+async def test_a_date_names_nobody_in_the_next_space(world: World) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    tag = await r.tag("Archived")
+    archive = await _archive(r, owner, definition("Tag", IS_API, add_tags(tag.id), triggers=INGEST))
+
+    document = await _on_a_date(r, owner, Classifies(), IS_API, (SetSpace(archive.id),))
+
+    assert (await _now(r, document)).tag_ids == {tag.id}
+    (followed,) = [
+        entry
+        for entry in await r.rule_entries(document, RULES_CHANGE)
+        if entry.result.input.get(RUN_SPACE) == str(archive.id)
+    ]
+    assert ACTOR not in followed.result.input

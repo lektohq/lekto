@@ -540,6 +540,23 @@ async def test_anthropic_s_language_model_from_settings(network: Network) -> Non
     await built.aclose()
 
 
+async def test_the_memory_bus_waits_on_the_clock_it_is_given() -> None:
+    clock = ManualClock(NOW)
+    memory = build_memory_container(clock)
+
+    async def fails(event: DomainEvent) -> None:
+        raise RuntimeError("not today")
+
+    memory.event_bus.subscribe("failing", fails)
+    async with memory.unit_of_work() as uow:
+        await uow.outbox.add([DocumentReceived(document_id=DocumentId(new_id()), occurred_at=NOW)])
+        await uow.commit()
+    await memory.event_bus.dispatch()
+    assert await memory.event_bus.due_in() == builders.EVENT_RETRY.delay
+    clock.advance(builders.EVENT_RETRY.delay)
+    assert await memory.event_bus.due_in() == timedelta(0)
+
+
 @pytest.mark.usefixtures("offline_adapters")
 def test_templates_from_settings() -> None:
     """Dates and amounts of templates in `LEKTO_LOCALE_CODE`, the `currency` filter in

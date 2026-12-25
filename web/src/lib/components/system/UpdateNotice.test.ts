@@ -4,6 +4,7 @@ import { render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { signIn } from '#lib/testing/session.ts';
+import { settled } from '#lib/testing/time.ts';
 import { session } from '#lib/session.svelte.ts';
 import { fakeApi, json } from '#lib/testing/api.ts';
 import UpdateNotice from './UpdateNotice.svelte';
@@ -45,7 +46,7 @@ describe('the note of a newer Lekto', () => {
 		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
 		// Once the answer is read and drawn: asking alone shows nothing yet either way.
 		await fetchMock.mock.results[0].value;
-		await new Promise((resolve) => setTimeout(resolve, 0));
+		await settled();
 		expect(screen.queryByRole('status')).toBeNull();
 	});
 

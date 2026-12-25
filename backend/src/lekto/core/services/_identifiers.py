@@ -59,8 +59,8 @@ async def knows(uow: UnitOfWork, user: User, kind: IdentifierKind, value: str) -
     contact = await uow.contacts.find_by_identifier(kind, value)  # not every contact
     if contact is None:
         return False
-    seen = as_seen(contact, user, await member_spaces(uow, user))
-    return any(item.key == key for item in seen.identifiers)
+    shown = await seen(uow, user, contact)
+    return any(item.key == key for item in shown.identifiers)
 
 
 async def seen(uow: UnitOfWork, user: User, contact: Contact) -> Contact:
@@ -68,6 +68,15 @@ async def seen(uow: UnitOfWork, user: User, contact: Contact) -> Contact:
     if user.may(TokenRight.ADMIN_MANAGE):
         return contact
     return as_seen(contact, user, await member_spaces(uow, user))
+
+
+async def all_seen(uow: UnitOfWork, user: User) -> list[Contact]:
+    """Every contact as `user` sees it (`as_seen`)."""
+    contacts = await uow.contacts.list_all()
+    if user.may(TokenRight.ADMIN_MANAGE):
+        return contacts
+    spaces = await member_spaces(uow, user)
+    return [as_seen(contact, user, spaces) for contact in contacts]
 
 
 def as_seen(contact: Contact, user: User, spaces: frozenset[SpaceId]) -> Contact:

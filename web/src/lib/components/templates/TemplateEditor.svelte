@@ -9,10 +9,10 @@
 	import ReferencePicker, {
 		type Reference
 	} from '#lib/components/templates/ReferencePicker.svelte';
+	import GuardedDialog from '#lib/components/GuardedDialog.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Card } from '#lib/components/ui/card/index.ts';
 	import * as Sheet from '#lib/components/ui/sheet/index.ts';
-	import UnsavedGuard from '#lib/components/UnsavedGuard.svelte';
 	import { latest } from '#lib/latest.ts';
 	import { fieldText } from '#lib/card-fields.ts';
 	import { fieldTypeLabel } from '#lib/fields.ts';
@@ -116,10 +116,6 @@
 		reference = { id: found.document_id, title: found.title, filename: '' };
 	});
 
-	// Escape, a click beside the sheet, its X and leaving the page ask before a changed draft is
-	// dropped; "Abbrechen" drops it at once.
-	let unsaved = $state<UnsavedGuard | null>(null);
-
 	$effect(() => {
 		if (open) {
 			draft = untrack(() => value);
@@ -200,7 +196,9 @@
 	}
 </script>
 
-<Sheet.Root bind:open={() => open, (next) => (next ? (open = true) : unsaved?.close())}>
+<!-- Escape, a click beside the sheet, its X and leaving the page ask before a changed draft is
+	dropped; "Abbrechen" drops it at once. -->
+<GuardedDialog bind:open dirty={draft !== value}>
 	<Sheet.Content
 		side="right"
 		class="gap-0 pt-[env(safe-area-inset-top)] data-[side=right]:w-full data-[side=right]:sm:max-w-2xl"
@@ -402,9 +400,7 @@
 			</div>
 		</Sheet.Footer>
 	</Sheet.Content>
-</Sheet.Root>
-
-<UnsavedGuard bind:this={unsaved} dirty={open && draft !== value} onclose={() => (open = false)} />
+</GuardedDialog>
 
 {#snippet row(path: string, name: string, unknown = false, computed = false)}
 	{@const shown = preview?.values && !unknown ? (preview.values[path] ?? null) : undefined}

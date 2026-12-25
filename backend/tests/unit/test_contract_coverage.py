@@ -22,8 +22,14 @@ ADAPTER_TESTS = (TESTS / "unit" / "adapters", TESTS / "integration" / "adapters"
 SQLITE = TESTS / "unit" / "adapters" / "sql" / "test_sqlite.py"
 POSTGRES = TESTS / "integration" / "adapters" / "sql" / "test_postgres.py"
 
-# The ports without an in-memory adapter: their real adapters serve the memory container too.
-WITHOUT_MEMORY_ADAPTER = {"PatternMatcherContract", "TemplateRendererContract", "YamlTextContract"}
+# The ports without an in-memory adapter, whose real adapters serve the memory container too, and
+# what only an adapter with an endpoint holds.
+WITHOUT_MEMORY_ADAPTER = {
+    "PatternMatcherContract",
+    "RemoteEmbeddingsContract",
+    "TemplateRendererContract",
+    "YamlTextContract",
+}
 
 
 def _classes(path: Path) -> Iterator[ast.ClassDef]:

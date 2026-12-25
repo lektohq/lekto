@@ -252,6 +252,25 @@ const MAX_CONSTANTS: Record<string, string> = {
 	SHARED_MAX_FILES: 'how much shared files wait on the device, no limit of the API'
 };
 
+/** The objects of limits, by the name their lines carry. `LIMITS` spreads `TREE_LIMITS`, whose
+ * keys stand under their own name. */
+const OBJECTS: Record<string, object> = {
+	FOLDER_LIMITS,
+	LENS_LIMITS,
+	LIMITS: Object.fromEntries(Object.entries(LIMITS).filter(([key]) => !(key in TREE_LIMITS))),
+	MAILBOX_LIMITS,
+	MASTER_LIMITS,
+	PROFILE_LIMITS,
+	TREE_LIMITS,
+	WEBHOOK_LIMITS
+};
+
+/** The name of each number of an object of limits, `WEBHOOK_LIMITS.openTasks.min`. */
+const leaves = (name: string, value: unknown): string[] =>
+	typeof value === 'object' && value !== null
+		? Object.entries(value).flatMap(([key, inner]) => leaves(`${name}.${key}`, inner))
+		: [name];
+
 describe('the limits of the forms', () => {
 	it.each(PAIRS)('%s is the API’s (%s %s)', (_, ours, path, key) => {
 		// A default stands at the property itself, before a nullable branch is resolved.
@@ -279,6 +298,16 @@ describe('the limits of the forms', () => {
 		expect(exported.length).toBeGreaterThan(20);
 		expect(exported).toEqual([...new Set([...paired, ...Object.keys(MAX_CONSTANTS)])].sort());
 		expect(paired.filter((name) => name in MAX_CONSTANTS)).toEqual([]);
+	});
+
+	it('holds each key of an object of limits to the API, and knows every such object', () => {
+		const objects = Object.values(product).flatMap((source) => [
+			...source.matchAll(/^\s*export const (?:[A-Z_]+_)?LIMITS\b/gm)
+		]);
+		expect(objects).toHaveLength(Object.keys(OBJECTS).length);
+		const held = new Set([...PAIRS, ...NAMED].map(([name]) => name));
+		const keys = Object.entries(OBJECTS).flatMap(([name, limits]) => leaves(name, limits));
+		expect(keys.filter((key) => !held.has(key))).toEqual([]);
 	});
 
 	it('finds a limit in any branch of a union, not only the first', () => {

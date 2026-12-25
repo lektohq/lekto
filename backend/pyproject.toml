@@ -4,7 +4,7 @@ version = "0.0.0.dev0"
 description = "Self-hosted, headless document management system"
 readme = "README.md"
 license = "GPL-3.0-only"
-requires-python = ">=3.14"
+requires-python = ">=3.15"
 dependencies = [
     "aioboto3==15.5.0",
     "aiosqlite==0.22.1",

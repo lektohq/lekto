@@ -6,6 +6,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from lekto.adapters.inbound.rest.schemas.common import IdentifierKeyOut, NamedOut
+from lekto.adapters.inbound.series import MISSED
 from lekto.core.domain.documents import Document
 from lekto.core.domain.series import SOON, Cadence, SeriesState
 from lekto.core.services.expected import Expected, Place
@@ -45,7 +46,7 @@ class ExpectedOut(BaseModel):
     )
     state: SeriesState = Field(
         description=f"`overdue` (its date and spread are over), `soon` (in the next {SOON.days} "
-        "days), `later`, or `ended` (two dates missed)."
+        f"days), `later`, or `ended` ({MISSED})."
     )
 
     @classmethod

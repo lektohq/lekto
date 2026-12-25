@@ -114,10 +114,8 @@ class ModelCall:
 
     def read_part(self) -> tuple[int, int] | None:
         """Where the part of the answer Lekto read stands, if it read a part (`answer_json`,
-        `last`): the last JSON object of a call that sent a document, which the classification
-        reads so; None for the whole answer and for another call (a page the VLM read)."""
-        if not self.document:
-            return None
+        `last`): the last JSON object, which the classification reads so and the VLM's reading
+        of a page; None for the whole answer."""
         found = answer_json(self.answer)
         return (found.start, found.end) if found is not None and found.last else None
 

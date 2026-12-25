@@ -12,7 +12,7 @@ from lekto.core.domain.master_data import Contact
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.users import Role, User
-from lekto.core.services.profiles import ProfileChanges, ProfileService, new_profile_hints
+from lekto.core.services.profiles import ProfileChanges, new_profile_hints
 from tests import builders
 from tests.unit.services.support import World
 
@@ -28,9 +28,8 @@ async def _to_a_contact(world: World, viewer: User) -> None:
 
 
 async def _to_the_profile(world: World, viewer: User) -> None:
-    service = ProfileService(world.uow, world.clock, zone=world.zone)
     given = Identifier(IdentifierKind.IBAN, IBAN)
-    await service.update(Actor(viewer.id), viewer.id, ProfileChanges(identifiers=[given]))
+    await world.profiles.update(Actor(viewer.id), viewer.id, ProfileChanges(identifiers=[given]))
 
 
 WAYS: dict[str, tuple[Give, ReasonCode]] = {

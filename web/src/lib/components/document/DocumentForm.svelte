@@ -229,7 +229,6 @@
 	const createsTypes = $derived(session.may('manage:document_types_create'));
 	const proposesContacts = $derived(editable && !createsContacts);
 	const proposesTypes = $derived(editable && !createsTypes);
-	const proposesTags = $derived(editable && !session.may('manage:tags_create'));
 	// Confirmed into a space the caller edits (an admin: any), or handed over into another user's
 	// personal space.
 	const spaceChoices = $derived(spaceOptions(lookup.spaces, lookup.users, session.user));
@@ -1062,7 +1061,7 @@
 					onchange={(next) => (draft.tags = normalise(lookup.tags, next))}
 					offered={(tag) => !tagsAbove.has(tag.id)}
 					disabled={!editable}
-					onpropose={proposesTags ? (name) => void proposals.propose('tag', name) : undefined}
+					onpropose={editable ? (name) => void proposals.propose('tag', name) : undefined}
 				/>
 			</FieldShell>
 		</FieldGroup>

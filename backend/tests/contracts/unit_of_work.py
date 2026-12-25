@@ -3110,6 +3110,28 @@ class UnitOfWorkContract:
         async with uow_factory() as uow:
             assert await uow.processing_log.list_for(document.id) == []
 
+    async def test_no_entry_of_the_log_follows_the_removal_of_its_document(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        """Those the unit wrote before go with the document; one written after is refused."""
+        owner, space = await owner_with_space(uow_factory)
+        document = builders.document(owner, space)
+        entry = builders.node_run(document, Node.RECEIVE, OK)
+        async with uow_factory() as uow:
+            await uow.documents.add(document)
+            await uow.commit()
+        with pytest.raises(ConflictError):
+            async with uow_factory() as uow:
+                await uow.documents.remove(document.id)
+                await uow.processing_log.append(entry)
+                await uow.commit()
+        async with uow_factory() as uow:
+            await uow.processing_log.append(entry)
+            await uow.documents.remove(document.id)
+            await uow.commit()
+        async with uow_factory() as uow:
+            assert await uow.processing_log.list_for(document.id) == []
+
     # --- processing log -------------------------------------------------------------------------
 
     async def test_processing_log(self, uow_factory: UnitOfWorkFactory) -> None:

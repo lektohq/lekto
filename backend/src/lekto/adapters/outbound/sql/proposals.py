@@ -92,7 +92,7 @@ class SqlProposalRepository(SqlRepository[ProposalId, Proposal], ProposalReposit
             ],
         )
 
-    async def _delete_children(self, ids: list[UUID]) -> None:
+    async def _delete_children(self, id: UUID) -> None:
         await self._tx.write(
-            delete(t.proposal_documents).where(t.proposal_documents.c.proposal_id.in_(ids))
+            delete(t.proposal_documents).where(t.proposal_documents.c.proposal_id == id)
         )

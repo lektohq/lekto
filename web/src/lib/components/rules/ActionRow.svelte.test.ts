@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { saveErrors } from '#lib/rules/errors.ts';
 import { fakeApi, recording, type Sent, calls, missing } from '#lib/testing/api.ts';
 import { signIn } from '#lib/testing/session.ts';
+import { settled } from '#lib/testing/time.ts';
 import type { Lookup } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import {
@@ -86,7 +87,7 @@ describe('a template of an action', () => {
 	it('names the fields of the rule without asking for them again', async () => {
 		const api = previews();
 		row(newAction('set_title'));
-		await new Promise((resolve) => setTimeout(resolve, 0));
+		await settled();
 		expect(calls(api)).not.toContain('GET /api/v1/fields');
 	});
 });

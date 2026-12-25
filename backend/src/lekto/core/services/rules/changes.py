@@ -138,9 +138,10 @@ class ChangeRules:
         rules of that space (its own, trigger `ingest`) in the manner of change rules, and of
         every space they file it into, each at most once; one log entry per space. `by_person`:
         a person chose the space, the rules leave it. `applier`: the person who set it off
-        (through the API token `via`). `chain`: what the rules that moved it carry on
-        (`running.Chain`). Returns what the rules of each space did, in order (spaces
-        where no rule holds are left out). None run on a document in the trash."""
+        (through the API token `via`), named in the log entries; the rules run with the rights of
+        whoever saved them. `chain`: what the rules that moved it carry on (`running.Chain`).
+        Returns what the rules of each space did, in order (spaces where no rule holds are left
+        out). None run on a document in the trash."""
         steps: list[ArrivalStep] = []
         if document.processing.status is not ProcessingStatus.COMPLETED:
             return steps
@@ -170,7 +171,6 @@ class ChangeRules:
                     origin=origin,
                     definitions=definitions,
                     locked=locked,
-                    applier=None if applier is None else applier.id,
                     now=now,
                     zone=self._zone,
                 ),
@@ -319,5 +319,7 @@ class ChangeRules:
             input=input | {CHECKED: checked_rules(rules)} if log else None,
             arrival=self,
             prepared=prepared,
+            applier=actor,
+            via=via,
         )
         return run

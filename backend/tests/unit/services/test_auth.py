@@ -492,11 +492,10 @@ async def test_end_other_sessions(world: World) -> None:
 # --- own password -------------------------------------------------------------------------------
 
 
-async def test_changing_the_password_ends_other_sessions_and_keeps_tokens(world: World) -> None:
+async def test_the_session_the_password_is_changed_in_is_replaced(world: World) -> None:
     user = await world.account("alice")
     mine = await world.auth.login("alice", PASSWORD)
     other = await world.auth.login("alice", PASSWORD)
-    _, token = await world.auth.create_api_token(Actor(user.id), "cli", TokenScope.READ)
 
     renewed = await world.auth.change_password(
         Actor(user.id), PASSWORD, NEW_PASSWORD, session=mine.session.id
@@ -507,10 +506,6 @@ async def test_changing_the_password_ends_other_sessions_and_keeps_tokens(world:
     for old in (mine, other):
         with pytest.raises(AuthenticationError):
             await world.auth.authenticate_session(old.token)
-    await world.auth.authenticate_token(token)
-    with pytest.raises(AuthenticationError):
-        await world.auth.login("alice", PASSWORD)
-    await world.auth.login("alice", NEW_PASSWORD)
 
 
 async def _reset_by_an_admin(world: World, user: User, *, revoke_tokens: bool) -> None:
@@ -521,9 +516,10 @@ async def _reset_by_an_admin(world: World, user: User, *, revoke_tokens: bool) -
 
 
 async def _changed_by_the_user(world: World, user: User, *, revoke_tokens: bool) -> None:
-    await world.auth.change_password(
+    signed_in = await world.auth.change_password(
         Actor(user.id), PASSWORD, NEW_PASSWORD, revoke_tokens=revoke_tokens
     )
+    assert signed_in is None  # changed with a token: there is no session to replace
 
 
 @pytest.mark.parametrize("revoke_tokens", [False, True])
@@ -563,6 +559,7 @@ async def test_a_new_password_ends_sessions_and_known_devices_and_on_request_rev
         kept_device = await uow.push_devices.find(device.id)
     with pytest.raises(AuthenticationError):
         await world.auth.login("alice", PASSWORD)
+    await world.auth.login("alice", NEW_PASSWORD)
     if revoke_tokens:
         with pytest.raises(AuthenticationError):
             await world.auth.authenticate_token(secret)

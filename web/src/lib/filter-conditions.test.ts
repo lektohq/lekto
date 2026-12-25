@@ -9,6 +9,7 @@ import {
 import { NO_FILTERS } from '#lib/filters.ts';
 import { knowConditions } from '#lib/testing/refs.ts';
 import { fakeApi, inTurn, problem, held, noAnswer } from '#lib/testing/api.ts';
+import { settled } from '#lib/testing/time.ts';
 
 const EMPTY = { all: [], not: false };
 
@@ -64,9 +65,9 @@ describe('the conditions behind their references', () => {
 		expect(conditionsOfRef('r2')).toBeUndefined(); // asks
 		await vi.waitFor(() => expect(api).toHaveBeenCalledTimes(1));
 		forgetConditions();
-		expect(conditionsOfRef('r1')).toBeUndefined();
 		late.answer({ ref: 'r2', conditions: EMPTY });
-		await new Promise((resolve) => setTimeout(resolve, 0));
+		await settled();
+		expect(conditionsOfRef('r1')).toBeUndefined();
 		// The answer was for the person before: it is not kept (and r2 is asked again).
 		expect(conditionsOfRef('r2')).toBeUndefined();
 		forgetConditions();

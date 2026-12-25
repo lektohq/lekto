@@ -86,9 +86,7 @@
 	// A tag is created by who may create its kind (`tagKind`).
 	const mayCreate = $derived(creating && session.may(managed(tagKind(scope), 'create')));
 	const canCreate = $derived(mayCreate && creatable(known, scope, query));
-	const canPropose = $derived(
-		!mayCreate && onpropose !== undefined && creatable(known, scope, query)
-	);
+	const canPropose = $derived(onpropose !== undefined && creatable(known, scope, query));
 	const byId = $derived(new Map(known.map((tag) => [tag.id, tag])));
 	// The closed ones after the open (web/DESIGN.md, "Closed tags").
 	const chips = $derived(

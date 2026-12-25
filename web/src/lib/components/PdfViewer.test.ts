@@ -16,6 +16,7 @@ import {
 	pdfWorker
 } from '#lib/testing/api.ts';
 import { updated } from '#lib/testing/app-state.ts';
+import { settled } from '#lib/testing/time.ts';
 
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
@@ -36,7 +37,6 @@ function task() {
 	};
 }
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const SOURCES = ['/api/v1/documents/d1/archive'];
 
 /** The API whose archived file of the document is `answer`, and what else is asked for. */
@@ -70,7 +70,7 @@ describe('PdfViewer', () => {
 		await vi.waitFor(() => expect(download.asked).toBe(1));
 		unmount();
 		download.answer(bytes());
-		await settle();
+		await settled();
 		expect(pdfjs.getDocument).not.toHaveBeenCalled();
 	});
 
@@ -82,7 +82,7 @@ describe('PdfViewer', () => {
 		await vi.waitFor(() => expect(pdfjs.getDocument).toHaveBeenCalledOnce());
 		unmount();
 		loading.open();
-		await settle();
+		await settled();
 		expect(loading.destroy).toHaveBeenCalled();
 	});
 

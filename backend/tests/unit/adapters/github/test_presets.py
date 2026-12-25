@@ -11,7 +11,7 @@ from lekto.adapters.outbound.github.presets import MAX_ARCHIVE_BYTES, URL, GitHu
 from lekto.core.domain.presets import PresetFile
 from lekto.core.ports.preset_source import PresetSource, PresetSourceError
 from tests.contracts.preset_source import FILES, PresetSourceContract
-from tests.http_stubs import answering, unreachable
+from tests.http_stubs import CountedBody, answering, unreachable
 
 TOP = "lekto-presets-main"
 
@@ -73,9 +73,13 @@ async def test_leaves_out_links_and_text_not_in_utf8() -> None:
     assert await _answering(200, buffer.getvalue()).files() == [FILES[0]]
 
 
-async def test_an_archive_too_large_is_refused() -> None:
+async def test_an_archive_too_large_is_refused_and_not_read_to_its_end() -> None:
+    chunk = 1_048_576
+    body = CountedBody([b"x" * chunk] * (3 * MAX_ARCHIVE_BYTES // chunk))
+    source = GitHubPresetSource(user_agent="Lekto/0.15.6", transport=answering(stream=body))
     with pytest.raises(PresetSourceError, match="too large"):
-        await _answering(200, b"x" * (MAX_ARCHIVE_BYTES + 1)).files()
+        await source.files()
+    assert MAX_ARCHIVE_BYTES < body.read <= MAX_ARCHIVE_BYTES + chunk
 
 
 async def test_an_answer_that_is_no_archive_is_refused() -> None:

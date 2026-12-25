@@ -486,8 +486,9 @@ def _trashed_at(document: Document) -> datetime:
 
 
 class MemoryProcessingLog(ProcessingLog):
-    """The log is a list, not a table of `REFERENCES`: no cascade takes the entries of a
-    document this unit removed. The reads leave them out, the commit drops them."""
+    """The log is a list, not a table of `REFERENCES`: of a document this unit removed, the
+    cascade takes the entries the unit wrote before; the reads leave out the committed ones, and
+    the commit drops them."""
 
     def __init__(self, uow: MemoryUnitOfWork) -> None:
         self._uow = uow

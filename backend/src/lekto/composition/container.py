@@ -417,6 +417,20 @@ def code_reader(settings: Settings) -> ZxingCodeReader:
     )
 
 
+def template_renderer(settings: Settings) -> LiquidTemplateRenderer:
+    return LiquidTemplateRenderer(locale=settings.locale_code, currency=settings.locale_currency)
+
+
+def mail_renderer(settings: Settings) -> WeasyPrintMailRenderer:
+    """The head of a mail set as a PDF speaks the language of the templates' locale (`de` of
+    `de_AT`), not the locale as written."""
+    return WeasyPrintMailRenderer(
+        template_renderer(settings).writing.language,
+        timeout=settings.mail_render_timeout,
+        memory=int(settings.worker_max_child_memory),
+    )
+
+
 OCR_ENGINES: dict[str, Factory[Ocr]] = {"ocrmypdf": ocrmypdf_engine}
 PARSERS: dict[str, Factory[DocumentParser]] = {"layout": layout_parser}
 PAGE_RENDERERS: dict[str, Factory[PageRenderer]] = {"pdfium": page_renderer}
@@ -548,11 +562,6 @@ def build_container(settings: Settings) -> Container:
     embeddings = (
         opened("openai-compatible", EMBEDDINGS) if settings.embedding_base_url is not None else None
     )
-    # The head of a mail set as a PDF speaks the language of the templates' locale (`de` of
-    # `de_AT`), not the locale as written.
-    templates = LiquidTemplateRenderer(
-        locale=settings.locale_code, currency=settings.locale_currency
-    )
     return Container(
         unit_of_work=persistence.unit_of_work,
         event_bus=persistence.event_bus,
@@ -582,14 +591,10 @@ def build_container(settings: Settings) -> Container:
         ),
         mail_server=ImapMailServer(timeout=settings.mail_timeout),
         folder_files=FilesystemFolderFiles(),
-        mail_renderer=WeasyPrintMailRenderer(
-            templates.writing.language,
-            timeout=settings.mail_render_timeout,
-            memory=int(settings.worker_max_child_memory),
-        ),
+        mail_renderer=mail_renderer(settings),
         totp=PyotpTotp(),
         patterns=RegexPatternMatcher(settings.rule_pattern_timeout.total_seconds()),
-        templates=templates,
+        templates=template_renderer(settings),
         oidc=(_select("authlib", OIDC_PROVIDERS, settings) if settings.oidc_enabled else None),
         search_index=search_index,
         language_model=language_model,
@@ -620,13 +625,14 @@ def build_memory_container(
     """All ports on in-memory adapters, for tests and local experiments. Nothing persists.
     `settings`: for the two adapters that take tuning; the shipped defaults without."""
     settings = settings or Settings.model_construct()
+    clock = clock or SystemClock()
     database = MemoryDatabase()
     return Container(
         unit_of_work=MemoryUnitOfWorkFactory(database),
-        event_bus=MemoryEventBus(database, retry=event_retry_of(settings)),
+        event_bus=MemoryEventBus(database, clock=clock, retry=event_retry_of(settings)),
         wakeup=MemoryWakeup(database),
         object_store=MemoryObjectStore(),
-        clock=clock or SystemClock(),
+        clock=clock,
         ocr=FakeOcr(),
         parser=FakeParser(),
         pages=FakePageRenderer(),
@@ -645,9 +651,7 @@ def build_memory_container(
         mail_renderer=FakeMailRenderer(),
         totp=FakeTotp(),
         patterns=RegexPatternMatcher(settings.rule_pattern_timeout.total_seconds()),
-        templates=LiquidTemplateRenderer(
-            locale=settings.locale_code, currency=settings.locale_currency
-        ),
+        templates=template_renderer(settings),
         oidc=None,
         search_index=MemorySearchIndex(locales=settings.items_of("search_locales")),
         language_model=None,

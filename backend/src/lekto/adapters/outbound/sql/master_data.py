@@ -158,10 +158,10 @@ class SqlContactRepository(SqlNamedRepository[ContactId, Contact], ContactReposi
             [{"contact_id": entity.id, "tag_id": topic} for topic in entity.topic_ids],
         )
 
-    async def _delete_children(self, ids: list[UUID]) -> None:
+    async def _delete_children(self, id: UUID) -> None:
         tables = (t.contact_aliases, t.contact_identifiers, t.contact_groups, t.contact_topics)
         for table in tables:
-            await self._tx.write(delete(table).where(table.c.contact_id.in_(ids)))
+            await self._tx.write(delete(table).where(table.c.contact_id == id))
 
 
 class SqlDocumentTypeRepository(
@@ -205,9 +205,9 @@ class SqlDocumentTypeRepository(
             [{"document_type_id": entity.id, "tag_id": group} for group in entity.group_ids],
         )
 
-    async def _delete_children(self, ids: list[UUID]) -> None:
+    async def _delete_children(self, id: UUID) -> None:
         table = t.document_type_groups
-        await self._tx.write(delete(table).where(table.c.document_type_id.in_(ids)))
+        await self._tx.write(delete(table).where(table.c.document_type_id == id))
 
 
 class SqlTagRepository(SqlNamedRepository[TagId, Tag], TagRepository):
@@ -325,6 +325,6 @@ class SqlFieldRepository(SqlNamedRepository[FieldId, FieldDefinition], FieldDefi
             ],
         )
 
-    async def _delete_children(self, ids: list[UUID]) -> None:
+    async def _delete_children(self, id: UUID) -> None:
         table = t.field_document_types
-        await self._tx.write(delete(table).where(table.c.field_id.in_(ids)))
+        await self._tx.write(delete(table).where(table.c.field_id == id))

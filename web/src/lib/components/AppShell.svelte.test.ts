@@ -15,6 +15,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
+import { settled } from '#lib/testing/time.ts';
 import AppShell from './AppShell.svelte';
 import UnsavedGuard from './UnsavedGuard.svelte';
 
@@ -109,10 +110,10 @@ async function signOutWhile(reading: boolean): Promise<number> {
 	await signOut();
 	await vi.waitFor(() => expect(logout).toHaveBeenCalled());
 	// The page asks again while the session holds, and the answers come.
-	await new Promise((resolve) => setTimeout(resolve, 0));
+	await settled();
 	loggedOut();
 	await vi.waitFor(() => expect(gone).toBe(true));
-	await new Promise((resolve) => setTimeout(resolve, 0));
+	await settled();
 	leave();
 	return askedSignedOut;
 }

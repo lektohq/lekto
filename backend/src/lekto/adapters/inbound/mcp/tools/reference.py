@@ -23,13 +23,13 @@ from lekto.adapters.inbound.mcp.output import compact
 from lekto.adapters.inbound.mcp.registry import Tools, principal_of
 from lekto.adapters.inbound.schemas import MAX_POSITION, maybe
 from lekto.core.domain.errors import ValidationError
-from lekto.core.domain.identifiers import MAX_IDENTIFIER_VALUE, normalise_identifier
+from lekto.core.domain.identifiers import MAX_IDENTIFIER_VALUE, IdentifierKind, normalise_identifier
 from lekto.core.domain.ids import short_id
 from lekto.core.domain.jobs import JobKind, JobState
 from lekto.core.domain.json_value import JsonValue
-from lekto.core.domain.open_identifiers import OpenSource
+from lekto.core.domain.open_identifiers import OpenSource, Recommendation
 from lekto.core.domain.rights import Actor, TokenRight
-from lekto.core.domain.rules import Rule
+from lekto.core.domain.rules import Rule, RuleScope, Trigger
 from lekto.core.domain.rules_json import definition_to_json
 from lekto.core.domain.spaces import Space
 from lekto.core.domain.validation import name_key
@@ -45,21 +45,21 @@ class PlaceOut(BaseModel):
 
 
 class IdentifierFoundOut(BaseModel):
-    kind: str
+    kind: IdentifierKind
     value: str
     contacts: list[str]
     documents: list[PlaceOut]
 
 
 class OpenOut(BaseModel):
-    kind: str
+    kind: IdentifierKind
     value: str
-    source: str
+    source: OpenSource
     contacts: list[str]
     person: str | None
     documents: int
     last: date | None
-    recommended: str | None
+    recommended: Recommendation | None
     why: str | None
 
 
@@ -71,11 +71,11 @@ class OpenListOut(BaseModel):
 
 class RuleOut(BaseModel):
     name: str
-    scope: str
+    scope: RuleScope
     space: str | None
     enabled: bool
     disabled_because: str | None
-    triggers: list[str]
+    triggers: list[Trigger]
     priority: int
     managed: bool | None  # a type's title pattern
 
@@ -141,7 +141,7 @@ def add_reference_tools(tools: Tools, context: ApiContext) -> None:
         places = await context.services.documents.identifier_places(user, chosen, normal)
         return compact(
             IdentifierFoundOut(
-                kind=chosen.value,
+                kind=chosen,
                 value=normal,
                 contacts=holders,
                 documents=[
@@ -188,16 +188,14 @@ def add_reference_tools(tools: Tools, context: ApiContext) -> None:
                 total=page.total,
                 items=[
                     OpenOut(
-                        kind=item.kind.value,
+                        kind=item.kind,
                         value=item.written or item.value,
-                        source=item.source.value,
+                        source=item.source,
                         contacts=[page.names[id] for id in item.contacts if id in page.names],
                         person=maybe(page.persons.get, item.person),
                         documents=len(item.seen),
                         last=item.last,
-                        recommended=(
-                            None if item.recommended is None else item.recommended.action.value
-                        ),
+                        recommended=(None if item.recommended is None else item.recommended.action),
                         why=None if item.recommended is None else item.recommended.reason.text,
                     )
                     for item in page.items
@@ -314,11 +312,11 @@ def _rule(rule: Rule, spaces: dict[UUID, tuple[Space, str]]) -> RuleOut:
     definition = rule.current.definition
     return RuleOut(
         name=definition.name,
-        scope=rule.scope.value,
+        scope=rule.scope,
         space=None if rule.space_id is None else spaces.get(rule.space_id, (None, None))[1],
         enabled=rule.enabled,
         disabled_because=None if rule.disabled_reason is None else rule.disabled_reason.text,
-        triggers=sorted(trigger.value for trigger in definition.triggers),
+        triggers=sorted(definition.triggers),
         priority=definition.priority,
         managed=True if rule.managed_by is not None else None,
     )

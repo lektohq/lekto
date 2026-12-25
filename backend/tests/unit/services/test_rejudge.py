@@ -29,7 +29,7 @@ from lekto.core.domain.users import Role, User
 from lekto.core.services._rejudge import REJUDGE_JOB, RejudgeJob
 from lekto.core.services.master_data import replace_learned_identifiers
 from lekto.core.services.pipeline import PipelineService
-from lekto.core.services.profiles import ContactNumber, ProfileChanges, ProfileService
+from lekto.core.services.profiles import ContactNumber, ProfileChanges
 from tests import builders
 from tests.builders import NOW, checked, incoming
 from tests.conditions import IS_API, definition
@@ -505,14 +505,13 @@ async def test_a_number_entered_in_a_profile_judges_again(world: World) -> None:
     admin, pipeline, documents = await received(world, judge)
     await showing(world, documents, number=(NUMBER,))
     contact = await world.master_data.create_contact(Actor(admin.id), "Muster Bank")
-    profiles = ProfileService(world.uow, world.clock, zone=world.zone)
     numbers = ProfileChanges(numbers=[ContactNumber(contact.id, Identifier(*NUMBER))])
-    await profiles.update(Actor(admin.id), admin.id, numbers)
+    await world.profiles.update(Actor(admin.id), admin.id, numbers)
     assert RejudgeJob(CONTACT, contact.id, (), None, (NUMBER,)) in await queued(world)
     await world.drain(pipeline)
     assert judge.runs == {"number.pdf": 2}
     # Entered again it counted already: nothing is judged again.
-    await profiles.update(Actor(admin.id), admin.id, numbers)
+    await world.profiles.update(Actor(admin.id), admin.id, numbers)
     assert await queued(world) == []
 
 

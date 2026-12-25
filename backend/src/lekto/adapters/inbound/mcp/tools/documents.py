@@ -33,6 +33,7 @@ from lekto.core.domain.documents import (
 )
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.fields import FieldValue, field_from_input, field_to_json
+from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import (
     DocumentId,
     FieldId,
@@ -43,18 +44,21 @@ from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.lenses import MAX_FILTER_VALUES, MAX_QUERY_LENGTH, HiddenFilter
 from lekto.core.domain.mail_intake import OriginRole
 from lekto.core.domain.mail_message import address_line
-from lekto.core.domain.pipeline import NodeRun
+from lekto.core.domain.pipeline import Node, NodeRun, Outcome, ProcessingStatus
 from lekto.core.domain.relations import RelationState
 from lekto.core.domain.resubmission import MAX_NOTE, Resubmission
 from lekto.core.domain.retention import Retention, RetentionOrigin
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.rule_planner import NoteKind, RuleReport
+from lekto.core.domain.rules import RuleScope
+from lekto.core.domain.series import Cadence
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.validation import to_utc
 from lekto.core.ports.repository import DocumentFilter
 from lekto.core.ports.search_index import MAX_HITS
 from lekto.core.services.documents import DocumentFacts, DocumentFile
 from lekto.core.services.inbox import OpenNode
+from lekto.core.services.relations import Direction
 
 SEARCH_HITS = 10
 """Hits one search returns unless the client asks for more: fewer than a page of the web
@@ -71,12 +75,12 @@ class RelationOut(BaseModel):
     title: str
     document_type: str | None
     document_date: date | None
-    direction: str
+    direction: Direction
     suggested: bool | None  # only when Lekto suggests it
 
 
 class FactOut(BaseModel):
-    kind: str
+    kind: IdentifierKind
     value: str
     contact: str | None = None  # whose identifier it is
     state: FactState | None = None  # a person's decision
@@ -126,7 +130,7 @@ class SeriesNeighbourOut(BaseModel):
 class SeriesOut(BaseModel):
     """Where the document stands in its series (one contact and type, a steady interval)."""
 
-    cadence: str
+    cadence: Cadence
     previous: SeriesNeighbourOut | None
     next: SeriesNeighbourOut | None
     next_expected: date | None = None  # for the newest: when the next is due
@@ -154,8 +158,8 @@ class StateOut(BaseModel):
 class DocumentOut(FiledDocument):
     original_filename: str
     media_type: str
-    channel: str
-    status: str
+    channel: Channel
+    status: ProcessingStatus
     space: str | None = None  # by name; a personal space by its person's
     access: SpaceRole
     fields: dict[str, FieldJson]
@@ -197,9 +201,9 @@ class TextOut(BaseModel):
 
 
 class LogEntryOut(BaseModel):
-    node: str
+    node: Node
     run: int
-    outcome: str
+    outcome: Outcome
     at: datetime
     reason: str | None
     model: str | None
@@ -228,7 +232,7 @@ class RuleRunOut(BaseModel):
     (decision 7)."""
 
     name: str
-    scope: str
+    scope: RuleScope
     applied: list[EffectOut] = []
     notes: list[NoteOut] = []  # actions not applied, and why
 
@@ -248,7 +252,7 @@ class UpdateOut(BaseModel):
 
 class RetryOut(BaseModel):
     id: str
-    status: str
+    status: ProcessingStatus
 
 
 # The values of a change, once for `ChangesIn` and the parameters of `documents_update` (the
@@ -461,7 +465,7 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
         view = await context.services.pipeline.retry(
             user, await context.services.documents.resolve(user, id)
         )
-        status = view.document.processing.status.value
+        status = view.document.processing.status
         return compact(RetryOut(id=short_id(view.document.id), status=status))
 
     @tools.write(
@@ -627,8 +631,8 @@ def document_out(document: Document, access: SpaceRole, names: Names) -> Documen
         names,
         original_filename=document.original_filename,
         media_type=document.media_type,
-        channel=document.channel.value,
-        status=document.processing.status.value,
+        channel=document.channel,
+        status=document.processing.status,
         access=access,
         fields={
             names.field_name(key): field_json(value)
@@ -656,7 +660,7 @@ async def relations(
             title=item.other.title,
             document_type=names.document_type(item.other.document_type_id),
             document_date=item.other.document_date,
-            direction=item.direction.value,
+            direction=item.direction,
             suggested=True if item.relation.state is RelationState.SUGGESTED else None,
         )
         for item in (*related.refers_to, *related.referred_by, *related.suggested)
@@ -677,7 +681,7 @@ async def series(context: ApiContext, user: Actor, id: DocumentId) -> SeriesOut 
         )
 
     return SeriesOut(
-        cadence=place.series.cadence.value,
+        cadence=place.series.cadence,
         previous=neighbour(place.previous),
         next=neighbour(place.next),
         next_expected=place.series.next_date if place.next is None else None,
@@ -707,7 +711,7 @@ def facts_out(report: DocumentFacts, names: Names) -> list[FactOut]:
     person's decision."""
     found = [
         FactOut(
-            kind=item.found.kind.value,
+            kind=item.found.kind,
             value=item.found.value,
             contact=names.contact(item.found.contact_id),
             state=_decided(item.state),
@@ -716,7 +720,7 @@ def facts_out(report: DocumentFacts, names: Names) -> list[FactOut]:
     ]
     numbers = [
         FactOut(
-            kind=item.fact.kind.value,
+            kind=item.fact.kind,
             value=item.fact.written or item.fact.value,
             state=_decided(item.fact.state),
         )
@@ -732,7 +736,7 @@ def _decided(state: FactState) -> FactState | None:
 
 def open_out(item: OpenNode, names: Names) -> OpenOut:
     return OpenOut(
-        node=item.node.value,
+        node=item.node,
         reason=item.reason,
         fields=[
             CheckOut(
@@ -759,7 +763,7 @@ def rule_run_out(report: RuleReport, names: Names) -> RuleRunOut:
     """`report` by names; `names` with spaces (`Names.with_spaces`)."""
     return RuleRunOut(
         name=report.name,
-        scope=report.scope.value,
+        scope=report.scope,
         applied=[
             EffectOut(
                 field=check_label(effect.field, names),
@@ -779,9 +783,9 @@ def log_out(entry: NodeRun, users: dict[UserId, str]) -> LogEntryOut:
     result = entry.result
     by, via = result.decided_by
     return LogEntryOut(
-        node=entry.node.value,
+        node=entry.node,
         run=entry.run,
-        outcome=result.outcome.value,
+        outcome=result.outcome,
         at=entry.started_at,
         reason=result.reason,
         model=result.model_version,

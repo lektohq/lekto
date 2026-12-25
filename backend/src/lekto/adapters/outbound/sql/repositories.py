@@ -10,7 +10,6 @@ the new version; on SQLite, writers are serialized by the write lock. Why it is 
 
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Sequence
-from dataclasses import replace
 from itertools import batched
 from typing import Any, ClassVar
 from uuid import UUID
@@ -19,10 +18,10 @@ from sqlalchemy import ColumnElement, Row, Table, delete, insert, select, true, 
 
 from lekto.adapters.outbound.sql.transaction import Transaction
 from lekto.core.domain.entity import Entity
-from lekto.core.domain.errors import ConcurrencyError, NotFoundError, ValidationError
+from lekto.core.domain.errors import ConcurrencyError, NotFoundError
 from lekto.core.domain.identity import ViaToken
-from lekto.core.domain.json_value import JsonObject, JsonValue, as_object, as_text
-from lekto.core.domain.reasons import Reason, reasons_from_json, written
+from lekto.core.domain.json_value import JsonObject, JsonValue
+from lekto.core.domain.reasons import Reason, read_reason, reasons_from_json
 from lekto.core.domain.rights import TokenRight
 
 type Values = dict[str, Any]
@@ -54,24 +53,6 @@ def stored_reasons(value: JsonValue, text: str | None) -> tuple[Reason, ...]:
     if value is None or text:
         return reasons_from_json(value, text)
     return tuple(read_reason(item) for item in (value if isinstance(value, list) else [value]))
-
-
-def read_reason(value: JsonValue, text: str | None = None) -> Reason:
-    """A stored reason. One this version cannot read (a code of a newer version, parameters
-    that do not fit) stays a reason, for what hangs on it: as written in `text`, the English
-    stored next to it, or else one that names its code, still with its subject, rule and field."""
-    try:
-        return Reason.from_json(value)
-    except ValidationError:
-        if text:
-            return written(text)
-    found = as_object(value) or {}
-    return replace(
-        written(f"a reason this version of Lekto cannot read: {found.get('code')}"),
-        subject=as_text(found.get("subject")),
-        rule=as_text(found.get("rule")),
-        field=as_text(found.get("field")),
-    )
 
 
 def via_columns(via: ViaToken | None) -> Values:
@@ -130,7 +111,7 @@ class SqlRepository[K: UUID, E: Entity[UUID]]:
                 raise NotFoundError(self.kind, id)
             raise ConcurrencyError(f"{self.kind} {id} was changed concurrently")
         entity.version = version + 1
-        await self._delete_children([id])
+        await self._delete_children(id)
         await self._write_children(entity)
 
     def _changed(self, entity: E) -> Values:
@@ -166,7 +147,7 @@ class SqlRepository[K: UUID, E: Entity[UUID]]:
     async def _write_children(self, entity: E) -> None:
         """Insert the rows of child tables."""
 
-    async def _delete_children(self, ids: list[UUID]) -> None:
+    async def _delete_children(self, id: UUID) -> None:
         """Delete the rows of child tables."""
 
     async def _insert_many(self, table: Table, rows: list[Values]) -> None:

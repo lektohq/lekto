@@ -25,9 +25,9 @@ class ProposedOut(BaseModel):
 
 class ProposalOut(BaseModel):
     id: str
-    kind: str
+    kind: ProposalKind
     name: str
-    status: str
+    status: ProposalStatus
     documents: list[ProposedOut]
     other_documents: int | None = None
     note: str | None = None
@@ -41,9 +41,9 @@ def _out(view: ProposalView, names: dict[UserId, str]) -> ProposalOut:
     proposal = view.proposal
     return ProposalOut(
         id=short_id(proposal.id),
-        kind=proposal.kind.value,
+        kind=proposal.kind,
         name=proposal.name,
-        status=proposal.status.value,
+        status=proposal.status,
         documents=[
             ProposedOut(
                 id=short_id(item.id),

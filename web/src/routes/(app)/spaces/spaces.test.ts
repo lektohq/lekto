@@ -5,6 +5,7 @@ import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
 import { signIn } from '#lib/testing/session.ts';
+import { turn } from '#lib/testing/time.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { scope } from '#lib/scope.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
@@ -366,7 +367,7 @@ describe('while the spaces load again', () => {
 		);
 		await user.click(screen.getByRole('button', { name: m.save() }));
 		await closed();
-		await new Promise((settled) => setTimeout(settled, 0));
+		await turn();
 		expect(document.activeElement).not.toBe(screen.getByRole('button', { name: m.space_new() }));
 		await user.click(screen.getByRole('button', { name: 'Zuhause' }));
 		await user.click(

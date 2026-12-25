@@ -41,7 +41,14 @@ import {
 import Page from './+page.svelte';
 import { FakeEventSource, streamEvents } from '#lib/testing/events.ts';
 import { fakeBack, fakeGoto, goTo, testPage } from '#lib/testing/page-state.svelte.ts';
-import { elapse, FAR_EAST, fakeTime, fixedDate, settled as answered } from '#lib/testing/time.ts';
+import {
+	elapse,
+	FAR_EAST,
+	fakeTime,
+	fixedDate,
+	settled as answered,
+	turn
+} from '#lib/testing/time.ts';
 import { left, takeFromMenu, openMenu } from '#lib/testing/layers.ts';
 import { optionsOf } from '#lib/testing/select.ts';
 
@@ -1997,7 +2004,7 @@ describe('conditions let go shortly after one another', () => {
 	 * browser. */
 	async function lettingGo() {
 		vi.mocked(goto).mockImplementation(async (...to) => {
-			await new Promise((resolve) => setTimeout(resolve));
+			await turn();
 			await fakeGoto(...to);
 		});
 		onTestFinished(() => void vi.mocked(goto).mockReset());

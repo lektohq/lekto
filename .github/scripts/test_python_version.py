@@ -2,9 +2,11 @@
 `python3 -m unittest discover -s .github/scripts`.
 
 `backend/.python-version` and `migration/.python-version` name the Python `uv` takes in CI and in
-the devcontainer. Renovate raises the images' base without them."""
+the devcontainer; `requires-python` of each promises no older one. Renovate raises the images'
+base without them."""
 
 import re
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -33,6 +35,12 @@ class PythonVersionTest(unittest.TestCase):
             self.assertRegex(version, r"^\d+\.\d+$", project)
             pinned[dockerfile] = {version}
         self.assertEqual(image_pythons(), pinned)
+
+    def test_no_project_promises_a_python_the_checks_do_not_run_on(self) -> None:
+        for project in PROJECTS:
+            version = (ROOT / project / ".python-version").read_text(encoding="utf-8").strip()
+            about = tomllib.loads((ROOT / project / "pyproject.toml").read_text(encoding="utf-8"))
+            self.assertEqual(about["project"]["requires-python"], f">={version}", project)
 
 
 if __name__ == "__main__":
