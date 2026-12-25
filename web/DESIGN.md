@@ -122,7 +122,7 @@ The scale is defined in `@theme`. Use these steps only:
 - **Long words** (German compounds) break with hyphens: titles use `hyphens-auto` and `<html lang>`
   follows the UI language. A title is never cut mid-word without hyphenation. A name somebody gives
   may be one long word, and never sticks out of its box: in a text that wraps it breaks
-  (`break-words`, which the head of a page and a row hand on to their lines), clamped in a column
+  (`break-words`, which the heads of a page, a row and a dialog hand on), clamped in a column
   that aligns at the start (`items-start`) with `max-w-full` as well; a button with a name in it
   wraps, a badge cuts it. Words for a screen reader in a text that is cut off stand in a `relative`
   box there, so that they are cut off with it.
@@ -2693,22 +2693,21 @@ LayerChart stand here without one.
   A list of exceptions may only shrink: a file that no longer breaks the rule fails the test until
   it is taken out. How the tests themselves are written stands in `README.md` ("Tests").
 
-- **Layout spec** (Playwright, `tests/e2e/layout.spec.ts`): every area at 320, 390, 1024 and
-  1440 px. No horizontal overflow, no text that sticks out of its box, 44 px targets on the phone
-  and 24 px wider (a larger invisible hit area counts), no console error. It creates what the pages
-  show (a contact, a type with a title pattern and a field, a tag, a space, a rule, a webhook, a
-  paused mailbox with a mail rule, a paused intake folder with a folder rule, all but the webhook
-  with a word of 60 characters in their names; a document, a document in the trash, a deleted user
-  where the instance has none yet) and deletes it again (all but the deleted user, who stays: at
-  most one per instance), visits their pages too, measures the trash also in its selection mode, and
-  opens one of each frame: the navigation sheet and the filter sheet of the phone, a dialog, a form
-  dialog, an editor, a question, a menu. On a phone held sideways (844 × 390) these frames, "PDF
-  bearbeiten" and a calendar stand within the window, with at least 120 px for what scrolls in them,
-  a field wholly in sight beside the keyboard and none in less than 16 px. A new frame gets its
-  entry in `FRAMES`, a new page in
-  `PATHS`, a page in another state in `STATES`. `tests/layout-paths.test.ts` fails for a page under
-  `src/routes` or a tab the spec does not measure, but those it lists with why, and for a page or
-  tab measured twice. CI runs it for every pull request that touches `web/`.
+- **Layout spec** (Playwright, `tests/e2e/layout.spec.ts`): every area at 320, 390, 1024 and 1440
+  px. No horizontal overflow, no text that sticks out of its box, 44 px targets on the phone and 24
+  px wider (a larger invisible hit area counts), no console error. It creates what the pages show (a
+  contact, a type with a title pattern and a field, a tag, a space, a rule, a webhook, a paused
+  mailbox with a mail rule, a paused intake folder with a folder rule, all with a word of 60
+  characters in their names; a document, a document in the trash, a deleted user where the instance
+  has none yet) and deletes it again (all but the deleted user, who stays: at most one per
+  instance), visits their pages too, measures the trash also in its selection mode, and opens one of
+  each frame: the navigation sheet and the filter sheet of the phone, a dialog, a form dialog, an
+  editor, a question, a menu. On a phone held sideways (844 × 390) these frames, "PDF bearbeiten"
+  and a calendar stand within the window, with at least 120 px for what scrolls in them, a field
+  wholly in sight beside the keyboard and none in less than 16 px. A new frame gets its entry in
+  `FRAMES`, a new page in `PATHS`, a page in another state in `STATES`. `tests/layout-paths.test.ts`
+  fails for a page under `src/routes` or a tab the spec does not measure, but those it lists with
+  why, and for a page or tab measured twice. CI runs it for every pull request that touches `web/`.
 - **Living style guide:** `/dev/components` (development builds) shows every component in every
   variant and size, in light and dark. A new component or variant is added there first. A
   guard holds it: a component this document names stands on the page, or in the guard's list of

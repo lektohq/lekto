@@ -326,11 +326,11 @@
 												aria-hidden="true"
 											/>
 										{/if}
-										<CutText text={laneTitle(lane, lookup)} class="line-clamp-2" />
+										<CutText text={laneTitle(lane, lookup)} class="line-clamp-2 break-words" />
 									</span>
 									<!-- What a branch refers to stands there, as on a phone: not only on hover. -->
 									{#if joined(lane)}
-										<span class="line-clamp-2 pl-3 text-xs text-muted-foreground">
+										<span class="line-clamp-2 pl-3 text-xs break-words text-muted-foreground">
 											{joined(lane)}
 										</span>
 									{:else if lane.number}

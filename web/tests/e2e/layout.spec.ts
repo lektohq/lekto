@@ -5,18 +5,17 @@
 // pixels wider, no page logs an error, and none falls to the error page. Every area, with
 // something in it: the spec creates what the pages show (a contact, a type with a title pattern
 // and a field, a tag, a space, a rule, a webhook, a paused mailbox with a mail rule, a paused
-// intake folder with a folder rule, all but the webhook with a word in their names that is wider
-// than a phone; a document, a document in the trash, a deleted user where the instance has none
-// yet) and deletes it again, as far as the API lets it: a deleted user stays deleted, at most one
-// per instance. The deleted users stand unfolded when measured, the trash also in its selection
-// mode (`STATES`). And every frame a page opens, one of each: the navigation sheet and the filter
-// sheet of the phone, a dialog, a form dialog, an editor, a question, a menu. In a window lower
-// than the sidebar beside the documents, the sidebar scrolls and none of its parts is cut. On a
-// phone held sideways the same frames, "Edit PDF" and a calendar: each within the window, with
-// room for what scrolls in it and for a field beside the keyboard, no field in text iOS zooms
-// into. Signs in as the admin of the environment, as `areas.spec.ts` does. CI runs it
-// (`.github/workflows/ci.yml`, job `e2e`). `tests/layout-paths.test.ts` holds the pages and tabs
-// it measures against those of the app.
+// intake folder with a folder rule, all with a word in their names that is wider than a phone; a
+// document, a document in the trash, a deleted user where the instance has none yet) and deletes it
+// again, as far as the API lets it: a deleted user stays deleted, at most one per instance. The
+// deleted users stand unfolded when measured, the trash also in its selection mode (`STATES`). And
+// every frame a page opens, one of each: the navigation sheet and the filter sheet of the phone, a
+// dialog, a form dialog, an editor, a question, a menu. In a window lower than the sidebar beside
+// the documents, the sidebar scrolls and none of its parts is cut. On a phone held sideways the same
+// frames, "Edit PDF" and a calendar: each within the window, with room for what scrolls in it and
+// for a field beside the keyboard, no field in text iOS zooms into. Signs in as the admin of the
+// environment, as `areas.spec.ts` does. CI runs it (`.github/workflows/ci.yml`, job `e2e`).
+// `tests/layout-paths.test.ts` holds the pages and tabs it measures against those of the app.
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-e2e.md`.
 import { expect, type Locator, type Page } from '@playwright/test';
@@ -338,7 +337,7 @@ test.beforeAll(async ({ admin }) => {
 	).id;
 	made.webhook = (
 		await admin.call('post', '/webhooks', {
-			name: `${NAME} webhook`,
+			name: LONG,
 			url: 'https://hooks.example.invalid/lekto',
 			active: false
 		})

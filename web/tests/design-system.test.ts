@@ -675,6 +675,24 @@ describe('the design system (web/DESIGN.md)', () => {
 		expect(offenders(hit, { files: components })).toEqual([]);
 	});
 
+	it('breaks a long word where a text wraps: in the head of a dialog and in lines cut off', () => {
+		// "Typography", long words: a name somebody gives may be one word, wider than its box.
+		const breaks = /(?<![\w-])(?:break-words|break-all|wrap-anywhere)(?![\w-])/;
+		const clamped = /(?<![\w-])line-clamp-\d+(?![\w-])/;
+		const hit = (source: string) =>
+			(source.match(/class=(?:"[^"]*"|\{[^}]*\})/g) ?? []).find(
+				(text) => clamped.test(text) && !breaks.test(text)
+			) ?? null;
+		expect(hit('<span class="line-clamp-2 text-sm">')).not.toBeNull();
+		expect(hit('<span class="line-clamp-2 text-sm break-words">')).toBeNull();
+		expect(offenders(hit, { files: components })).toEqual([]);
+		const heads = Object.entries(components).filter(([path]) =>
+			/\/ui\/(?:dialog|alert-dialog|sheet)\/[\w-]+-(?:title|description)\.svelte$/.test(path)
+		);
+		expect(heads).toHaveLength(6);
+		for (const [path, source] of heads) expect(source, path).toMatch(breaks);
+	});
+
 	it('puts a destructive action of a menu last, behind a line', () => {
 		expect(
 			offenders((source) => {
