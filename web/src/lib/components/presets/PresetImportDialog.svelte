@@ -25,7 +25,7 @@
 	import { KINDS, kindOfScope, type SimpleKind } from '#lib/masterdata-api.ts';
 	import { loadRuleLookup } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { phone } from '#lib/phone.svelte.ts';
+	import { phoneFrame } from '#lib/phone.svelte.ts';
 	import {
 		catalog,
 		counts,
@@ -311,7 +311,7 @@
 			onedit={(thing) => (editing = thing)}
 		/>
 	{/if}
-	{#if phone.current && footNote}
+	{#if phoneFrame.current && footNote}
 		<!-- The phone has no footer: what is chosen or taken ends the body. -->
 		<p class="text-meta text-muted-foreground">{footNote}</p>
 	{/if}

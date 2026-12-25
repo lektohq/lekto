@@ -497,10 +497,12 @@ choose, turn, remove, reorder, cut into parts, and add the pages of a file from 
 of another document. Its tools stand fixed under the title (`EditorShell` `top`), only the stack
 scrolls: the parts as `Badge` `muted` in a `SidewaysRow` ("Teil 2 · S. 3–4"), "Hinzufügen"
 (`outline`, a menu: "Datei vom Gerät …", "Dokument aus Lekto …"), "Rückgängig" and
-"Wiederholen" (`IconButton`), all `sm` on a desktop; below them the selection bar. On a phone the tools are `default`, the parts a row of their own after the number of pages,
-and the selection bar stands fixed under the stack (`EditorShell` `bottom`); while nothing is
-chosen a line there says how to choose, move and cut. The description under the title says
-"12 Seiten · 3 Teile"; the footer starts with how the keyboard works it (`footNote`).
+"Wiederholen" (`IconButton`), all `sm` on a desktop; below them the selection bar. On a phone the
+tools are `default`, the parts a row of their own after the number of pages, and the selection bar
+stands fixed under the stack (`EditorShell` `bottom`); while nothing is chosen a line there says how
+to choose, move and cut. The description under the title says "12 Seiten · 3 Teile"; the footer
+starts with how the keyboard works it (`footNote`). In a low window the tools stay a desktop's, and
+the number of pages stands before the parts, for there is no description.
 
 - **Page tile** (`PageTile`): the paper of a page (its image with `shadow-sm`) in a square, turned
   as it will be, its place below ("Seite 3", `text-meta`) as a `BeamTitle` that shows it in the
@@ -909,8 +911,8 @@ list pages the same way (see [Lists](#lists)).
 | A document's pages without leaving the place                                                     | `Beam`                                                                                 | sheet from the right, 640 px     | full screen                                                                                                                                                                                  |
 
 - **Place:** from `sm` on every dialog stands in the middle across, its top fixed at
-  `--dialog-top` (`app.css`: 9rem, 16 % of a window lower than 900 px), below the header and a
-  toast above it; it grows downward only, to 1rem above the window's edge
+  `--dialog-top` (`app.css`: 9rem, 16 % of a window lower than 900 px, 8 px in a low one), below
+  the header and a toast above it; it grows downward only, to 1rem above the window's edge
   (`--dialog-max-height`). What changes inside (a choice, a search, a fold, what loads) moves
   only its foot. `ui/dialog` and `ui/alert-dialog` place it; no dialog sets a place or a height
   of its own beyond that: a fixed height stops there, `min(…, var(--dialog-max-height))`
@@ -919,15 +921,24 @@ list pages the same way (see [Lists](#lists)).
 - **Scrolling:** a dialog's body scrolls in an area as wide as the dialog, with its own padding,
   so the scrollbar stands at the dialog's edge, never over a field; title, parts and footer stay
   (`FormDialog`, `EditorShell`). A dialog with parts keeps one height (`TALL`).
+- **A low window** (less than 480 px high: a phone held sideways, all the more beside its
+  keyboard) leaves nothing between a head and a foot that stay. `FormDialog` and `EditorShell` take
+  the frame of a phone there, the whole screen under one bar, up to 1024 px of width (`phoneFrame`
+  in `lib/phone.svelte.ts`); their fields are the same elements in both frames, so that the focus
+  stays as the phone turns. Any other layer scrolls as a whole, title and buttons with it
+  (`LAYER_BODY` in `ui/layer-look.ts`, the variant `low:`), and a sheet from the bottom takes the
+  whole window. In any window a popover, a list to choose from, a menu and a calendar are never
+  higher than the room at their button, and scroll inside (`design-system.test.ts`, the layout
+  spec).
 - **Name:** a dialog has its title; a popover, which a screen reader announces as a dialog too, says
   `aria-label` (what one picks there) or `aria-labelledby` (`design-system.test.ts`).
 - **Widths** come from the `size` prop (`sm` 384 px, `md` 512 px, `lg` 672 px, `xl` 768 px), a
   `FormDialog`'s too (`md` unless a form needs fields side by side, `lg`). A
   `class="max-w-*"` on dialog content is not used.
-- **Phone editor bar:** "Abbrechen" · title · the action, fixed on top. The body scrolls. The
-  action is the desktop's word, "Anlegen" for something new, "Speichern" for a change. One longer
-  than 15 characters ("Ins Profil von Erika") has its short verb there ("Übernehmen",
-  `shortSubmitLabel`), and the body names the rest. It is `PhoneEditorBar`, in
+- **Phone editor bar** (also in a low window): "Abbrechen" · title · the action, fixed on top. The
+  body scrolls. The action is the desktop's word, "Anlegen" for something new, "Speichern" for a
+  change. One longer than 15 characters ("Ins Profil von Erika") has its short verb there
+  ("Übernehmen", `shortSubmitLabel`), and the body names the rest. It is `PhoneEditorBar`, in
   `FormDialog` and `EditorShell` alike, with `FULL_SCREEN` for the dialog; a picker's "Fertig" on
   a phone takes its `BAR_ACTION`. An editor whose parts save themselves (`EditorShell` without
   `action`, the account dialog) has no form around them and no footer; its bar shows the title
@@ -2424,8 +2435,9 @@ worker, and Lekto works as a website.
   keeps the side insets free; full-screen editors on the phone, bars stuck to the bottom, sheets
   from below and the menu sheet, fixed buttons and toasts keep theirs
   (`env(safe-area-inset-*)`, at least the padding they had), also at the sides of a phone held
-  sideways: `ui/sheet` pads the sides a sheet touches and sets its X off the edge, so a sheet
-  adds padding of its own at such a side only by the side (`data-[side=right]:pr-…`).
+  sideways: `FULL_SCREEN` pads those of an editor, `ui/sheet` pads the sides a sheet touches and sets
+  its X off the edge, so a sheet adds padding of its own at such a side only by the side
+  (`data-[side=right]:pr-…`).
 - **Offline:** while the device has no connection, the header shows the badge "Offline" beside
   the logo (`Badge`, `muted`, `md`, `wifi-off`). `LoadProblem` says "Keine Verbindung …" in place
   of its problem and tries again by itself once the device is back online. A start without a
@@ -2687,7 +2699,10 @@ LayerChart stand here without one.
   where the instance has none yet) and deletes it again (all but the deleted user, who stays: at
   most one per instance), visits their pages too, measures the trash also in its selection mode, and
   opens one of each frame: the navigation sheet and the filter sheet of the phone, a dialog, a form
-  dialog, an editor, a question, a menu. A new frame gets its entry in `FRAMES`, a new page in
+  dialog, an editor, a question, a menu. On a phone held sideways (844 × 390) these frames, "PDF
+  bearbeiten" and a calendar stand within the window, with at least 120 px for what scrolls in them,
+  a field wholly in sight beside the keyboard and none in less than 16 px. A new frame gets its
+  entry in `FRAMES`, a new page in
   `PATHS`, a page in another state in `STATES`. `tests/layout-paths.test.ts` fails for a page under
   `src/routes` or a tab the spec does not measure, but those it lists with why, and for a page or
   tab measured twice. CI runs it for every pull request that touches `web/`.

@@ -11,14 +11,16 @@
 // per instance. The deleted users stand unfolded when measured, the trash also in its selection
 // mode (`STATES`). And every frame a page opens, one of each: the navigation sheet and the filter
 // sheet of the phone, a dialog, a form dialog, an editor, a question, a menu. In a window lower
-// than the sidebar beside the documents, the sidebar scrolls and none of its parts is cut. Signs
-// in as the admin of the environment, as `areas.spec.ts` does. CI runs it
+// than the sidebar beside the documents, the sidebar scrolls and none of its parts is cut. On a
+// phone held sideways the same frames, "Edit PDF" and a calendar: each within the window, with
+// room for what scrolls in it and for a field beside the keyboard, no field in text iOS zooms
+// into. Signs in as the admin of the environment, as `areas.spec.ts` does. CI runs it
 // (`.github/workflows/ci.yml`, job `e2e`). `tests/layout-paths.test.ts` holds the pages and tabs
 // it measures against those of the app.
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-e2e.md`.
 import { expect, type Locator, type Page } from '@playwright/test';
-import { signIn, test } from './fixtures.ts';
+import { seenArchived, signIn, test } from './fixtures.ts';
 import { watch } from './watch.ts';
 
 const NAME = `e2e-layout-${Date.now()}`;
@@ -499,6 +501,107 @@ test('the sidebar beside the documents scrolls as a whole in a low window', asyn
 		}));
 	expect(sidebar.scrolls).toBe(true);
 	expect(sidebar.cut).toEqual([]);
+	expect(problems).toEqual([]);
+	await context.close();
+});
+
+// A phone held sideways, and what its keyboard leaves of the window.
+const SIDEWAYS = { width: 844, height: 390 };
+const BESIDE_KEYBOARD = { width: 844, height: 190 };
+/** What scrolls in a frame has at least the height of two fields with their labels. */
+const ROOM = 120;
+
+const LOW_FRAMES: Frame[] = [
+	...FRAMES,
+	{
+		name: 'editor (the pages of a PDF)',
+		path: () => `/ui/documents/${made.document}`,
+		open: async (page) => {
+			await page.getByRole('button', { name: 'More actions', exact: true }).click();
+			await page.getByRole('menuitem', { name: 'Edit PDF' }).click();
+		}
+	},
+	{
+		name: 'calendar (the day of a resubmission)',
+		path: () => `/ui/documents/${made.document}`,
+		open: async (page) => {
+			await page.getByRole('button', { name: 'Resubmit', exact: true }).first().click();
+			await frameOf(page).getByRole('button', { name: 'Choose in the calendar' }).click();
+		}
+	}
+];
+
+/** What of a frame lies outside the window, what scrolls in it with less than `ROOM`, and, under
+ * a finger (`touch`), its fields whose text is smaller than 16 px. */
+async function pinched(layer: Locator, touch: boolean) {
+	return layer.evaluate(
+		(layer, { room, touch }) => {
+			const found: string[] = [];
+			const { top, bottom } = layer.getBoundingClientRect();
+			const outside = Math.round(Math.max(-top, bottom - window.innerHeight));
+			if (outside > 0) found.push(`${outside} px outside the window`);
+			for (const part of layer.querySelectorAll<HTMLElement>(':not(textarea)')) {
+				if (!/auto|scroll/.test(getComputedStyle(part).overflowY)) continue;
+				if (part.scrollHeight > part.clientHeight + 1 && part.clientHeight < room) {
+					found.push(`${part.clientHeight} px for what scrolls`);
+				}
+			}
+			if (!touch) return found;
+			const typed = layer.querySelectorAll<HTMLElement>(
+				'input:not([type="checkbox"], [type="radio"], [type="file"], [type="color"], [hidden]), textarea, select'
+			);
+			for (const field of typed) {
+				const size = parseFloat(getComputedStyle(field).fontSize);
+				if (field.getClientRects().length > 0 && size < 16) {
+					found.push(`"${field.getAttribute('aria-label') ?? field.id}" in ${size} px`);
+				}
+			}
+			return found;
+		},
+		{ room: ROOM, touch }
+	);
+}
+
+// A head and a foot that stay leave a low window nothing between them (web/DESIGN.md, "Dialogs,
+// sheets, editors").
+test('every frame has its room on a phone held sideways', async ({ browser, browserName }) => {
+	// Firefox knows no phone, whose pointer is a finger.
+	const touch = browserName === 'chromium';
+	const context = await browser.newContext({
+		viewport: SIDEWAYS,
+		hasTouch: true,
+		...(touch && { isMobile: true })
+	});
+	const page = await context.newPage();
+	const problems = watch(page);
+	await signIn(page);
+	// "Edit PDF" needs the pages of an archive.
+	await seenArchived(page, [made.document]);
+
+	const findings: string[] = [];
+	for (const frame of LOW_FRAMES) {
+		await page.setViewportSize(SIDEWAYS);
+		await page.goto(frame.path());
+		await page.waitForLoadState('networkidle');
+		await frame.open(page);
+		const layer = frameOf(page);
+		await layer.waitFor();
+		// Let it come to rest: a sheet slides in.
+		await page.waitForTimeout(400);
+		for (const finding of await pinched(layer, touch)) findings.push(`${frame.name}: ${finding}`);
+		const field = layer.locator('input:not([type="file"], [type="checkbox"]), textarea').first();
+		if ((await field.count()) === 0) continue;
+		await page.setViewportSize(BESIDE_KEYBOARD);
+		await page.waitForFunction((height) => window.innerHeight === height, BESIDE_KEYBOARD.height);
+		// As the browser does once its keyboard stands.
+		await field.evaluate((field) => {
+			field.focus();
+			field.scrollIntoView({ block: 'nearest' });
+		});
+		// The whole of it but for a rounded pixel.
+		await expect.soft(field, `${frame.name}: its field`).toBeInViewport({ ratio: 0.95 });
+	}
+	expect(findings).toEqual([]);
 	expect(problems).toEqual([]);
 	await context.close();
 });

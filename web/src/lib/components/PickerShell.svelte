@@ -11,7 +11,8 @@
 	// A choice from many by searching (web/DESIGN.md, "Dialogs"): what opens it (`trigger`, given
 	// the props to spread), and the search with its list (`children`, a `Command`). A popover at the
 	// trigger on wider screens; on a phone a sheet from the bottom (`PhoneSheet`) with an X, where
-	// the list takes a finger's rows (`ui/command`). Both are named `title`.
+	// the list takes a finger's rows (`ui/command`). Both are named `title`. In a popover with
+	// little room the list shrinks below its search; anything else scrolls with the popover.
 	let {
 		open = $bindable(false),
 		title,
@@ -61,7 +62,7 @@
 		</Popover.Trigger>
 		<Popover.Content
 			aria-label={title}
-			class={cn('p-0', className)}
+			class={cn('flex flex-col p-0', className)}
 			align="start"
 			collisionPadding={8}
 		>

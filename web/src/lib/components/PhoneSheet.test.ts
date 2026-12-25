@@ -49,6 +49,15 @@ describe('PhoneSheet', () => {
 		expect(classes).not.toContain('data-[side=bottom]:h-[85dvh]');
 	});
 
+	it.each([
+		['takes the whole of a low window', false],
+		['may take the whole of a low window where it fits', true]
+	])('%s', (_name, fit) => {
+		const classes = sheet(fit).dialog.className.split(' ');
+		expect(classes).toContain('low:max-h-dvh');
+		expect(classes.includes('low:data-[side=bottom]:h-dvh')).toBe(!fit);
+	});
+
 	it('takes the focus itself when it opens: no field, and not left behind it', async () => {
 		const field = createRawSnippet(() => ({ render: () => '<input aria-label="Suche" />' }));
 		const opener = document.createElement('button');

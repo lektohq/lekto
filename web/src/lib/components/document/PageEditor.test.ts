@@ -1,9 +1,10 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { forgetParts, showPages } from '#lib/beam.svelte.ts';
 import { quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { low, phone } from '#lib/phone.svelte.ts';
 import { fakeApi, held, problem } from '#lib/testing/api.ts';
 import PageEditor from './PageEditor.svelte';
 import { documentOf, filesOf, versionOf } from '#lib/testing/documents.ts';
@@ -42,6 +43,11 @@ beforeEach(() => {
 	vi.stubGlobal('fetch', fetchMock);
 });
 
+afterEach(() => {
+	phone.override(null);
+	low.override(null);
+});
+
 function open(onedited = vi.fn()) {
 	render(PageEditor, { open: true, document: DOCUMENT, onedited });
 	return onedited;
@@ -74,6 +80,21 @@ describe('PageEditor', () => {
 			'disabled',
 			true
 		);
+	});
+
+	it.each([
+		['under the title', false, false],
+		['before the parts on a phone, whose bar has no line for it', true, false],
+		['before the parts on a phone held sideways too', false, true]
+	])('says how many pages there are %s', (_name, narrow, flat) => {
+		phone.override(narrow);
+		low.override(flat);
+		open();
+		const count = m.page_edit_pages({ count: '3' });
+		const row = screen.getByRole('group', { name: m.page_edit_parts() });
+		expect(within(row).queryAllByText(count)).toHaveLength(narrow || flat ? 1 : 0);
+		const described = screen.queryAllByText(`${count} · ${m.page_edit_parts_one()}`);
+		expect(described).toHaveLength(narrow || flat ? 0 : 1);
 	});
 
 	it('turns, cuts, and lets the chosen part replace the document', async () => {

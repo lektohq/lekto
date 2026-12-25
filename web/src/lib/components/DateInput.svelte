@@ -216,7 +216,7 @@
 			aria-label={m.date_pick()}
 			sideOffset={6}
 			collisionPadding={8}
-			class="z-50 rounded-lg bg-popover p-3 text-popover-foreground shadow-md ring-1 ring-foreground/10"
+			class="z-50 max-h-(--bits-floating-available-height) overflow-y-auto rounded-lg bg-popover p-3 text-popover-foreground shadow-md ring-1 ring-foreground/10"
 		>
 			<DatePicker.Calendar>
 				{#snippet children({ months, weekdays })}

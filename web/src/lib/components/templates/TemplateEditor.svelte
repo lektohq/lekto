@@ -12,6 +12,7 @@
 	import GuardedDialog from '#lib/components/GuardedDialog.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Card } from '#lib/components/ui/card/index.ts';
+	import { LAYER_BODY } from '#lib/components/ui/layer-look.ts';
 	import * as Sheet from '#lib/components/ui/sheet/index.ts';
 	import { latest } from '#lib/latest.ts';
 	import { fieldText } from '#lib/card-fields.ts';
@@ -22,6 +23,7 @@
 	import { previewError, askPreview } from '#lib/templates/preview.ts';
 	import type { EditorHandle } from '#lib/templates/codemirror.ts';
 	import { TEMPLATES_GUIDE } from '#lib/templates/guide.ts';
+	import { cn } from '#lib/utils.ts';
 	import { filterChipsFor, insertFilter, insertValue } from '#lib/templates/liquid.ts';
 	import ComputedBadge from '#lib/components/ComputedBadge.svelte';
 	import {
@@ -201,14 +203,14 @@
 <GuardedDialog bind:open dirty={draft !== value}>
 	<Sheet.Content
 		side="right"
-		class="gap-0 pt-[env(safe-area-inset-top)] data-[side=right]:w-full data-[side=right]:sm:max-w-2xl"
+		class="gap-0 pt-[env(safe-area-inset-top)] data-[side=right]:w-full data-[side=right]:sm:max-w-2xl low:overflow-y-auto"
 		onOpenAutoFocus={(event) => event.preventDefault()}
 	>
 		<Sheet.Header class="border-b">
 			<Sheet.Title>{m.template_editor()}</Sheet.Title>
 			{#if label}<Sheet.Description>{label}</Sheet.Description>{/if}
 		</Sheet.Header>
-		<div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4">
+		<div class={cn(LAYER_BODY, 'flex flex-1 flex-col gap-5 p-4')}>
 			<div class="flex flex-col gap-2">
 				<CodeEditor
 					id="{id}-template"

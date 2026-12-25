@@ -5,6 +5,8 @@
 @import '@fontsource-variable/geist-mono';
 
 @custom-variant dark (&:is(.dark *));
+/* A window too low for a head and a foot that stay: a phone held sideways, a page zoomed in. */
+@custom-variant low (@media (height < 30rem));
 
 /*
  * Design tokens of Lekto, direction "Papier": warm paper white, petrol as the
@@ -19,7 +21,8 @@
 	   page sets it (the documents list, below its tools). */
 	--group-top: 4rem;
 	/* Where the top of a dialog stands from `sm` on (`ui/dialog`, `ui/alert-dialog`): below the
-	   header and a toast above it (77 px down, 54 px tall), 16 % of a lower window. */
+	   header and a toast above it (77 px down, 54 px tall), 16 % of a lower window, at the edge of
+	   a low one (below). */
 	--dialog-top: min(9rem, 16dvh);
 	/* How far a dialog reaches from there: 1rem above the window's edge. */
 	--dialog-max-height: calc(100dvh - var(--dialog-top) - 1rem);
@@ -71,6 +74,13 @@
 	--chart-3: #b83a32;
 	--chart-4: #b4560a;
 	--chart-5: #7fb8af;
+}
+
+/* A low window gives a dialog all its height. */
+@media (height < 30rem) {
+	:root {
+		--dialog-top: 0.5rem;
+	}
 }
 
 .dark {

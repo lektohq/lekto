@@ -109,20 +109,28 @@ export async function signIn(page: Page): Promise<void> {
 }
 
 /** The documents `shown` as the browser sees them once they have an archive: the OCR node done,
- * the original served as the archive. */
+ * the page of each counted and drawn (empty), the original served as the archive. */
 export async function seenArchived(page: Page, shown: (string | null)[]) {
 	const ids = shown.join('|');
 	await page.route(new RegExp(`/api/v1/documents/(${ids})$`), async (route) => {
 		if (route.request().method() !== 'GET') return route.fallback();
 		const response = await route.fetch();
 		const found = (await response.json()) as {
+			page_count: number | null;
 			processing: { nodes: { node: string; status: string; outcome: string | null }[] };
 		};
+		found.page_count ??= 1;
 		found.processing.nodes = found.processing.nodes.map((state) =>
 			state.node === 'ocr' ? { ...state, status: 'done', outcome: 'ok' } : state
 		);
 		await route.fulfill({ response, json: found });
 	});
+	await page.route(new RegExp(`/api/v1/documents/(${ids})/pages/1$`), (route) =>
+		route.fulfill({
+			contentType: 'image/svg+xml',
+			body: '<svg xmlns="http://www.w3.org/2000/svg" width="210" height="297" />'
+		})
+	);
 	await page.route(new RegExp(`/api/v1/documents/(${ids})/archive$`), async (route) =>
 		route.fulfill({
 			response: await route.fetch({

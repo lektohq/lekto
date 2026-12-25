@@ -71,7 +71,7 @@
 	} from '#lib/page-edit.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.ts';
-	import { phone } from '#lib/phone.svelte.ts';
+	import { phone, phoneFrame } from '#lib/phone.svelte.ts';
 	import { scrollerOf } from '#lib/scroller.ts';
 	import { stillHere } from '#lib/still-here.ts';
 	import { unsaved } from '#lib/unsaved.svelte.ts';
@@ -656,11 +656,7 @@
 
 {#snippet tools()}
 	<div class="flex items-center gap-2">
-		{#if !phone.current}
-			<SidewaysRow label={m.page_edit_parts()} class="flex-1">
-				{@render partBadges()}
-			</SidewaysRow>
-		{/if}
+		{#if !phone.current}{@render partsRow('flex-1')}{/if}
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger disabled={adding}>
 				{#snippet child({ props })}
@@ -726,22 +722,21 @@
 			{/each}
 		</SidewaysRow>
 	{/if}
-	{#if phone.current}
-		<SidewaysRow label={m.page_edit_parts()}>
-			<span class="mr-1 text-meta text-muted-foreground">{pageCount}</span>
-			{@render partBadges()}
-		</SidewaysRow>
-	{:else}
-		{@render bar()}
-	{/if}
+	{#if phone.current}{@render partsRow()}{:else}{@render bar()}{/if}
 {/snippet}
 
-{#snippet partBadges()}
-	{#each ranges as range, index (index)}
-		<Badge variant="muted">
-			{m.page_edit_part({ number: String(index + 1) })} · {pageRange(...range)}
-		</Badge>
-	{/each}
+<!-- In the frame of a phone the number of pages stands here, not under the title. -->
+{#snippet partsRow(className?: string)}
+	<SidewaysRow label={m.page_edit_parts()} class={className}>
+		{#if phoneFrame.current}
+			<span class="mr-1 text-meta text-muted-foreground">{pageCount}</span>
+		{/if}
+		{#each ranges as range, index (index)}
+			<Badge variant="muted">
+				{m.page_edit_part({ number: String(index + 1) })} · {pageRange(...range)}
+			</Badge>
+		{/each}
+	</SidewaysRow>
 {/snippet}
 
 {#snippet phoneBottom()}
@@ -760,13 +755,11 @@
 	bind:open
 	{title}
 	shortTitle={merging ? m.merge_short() : m.page_edit_short()}
-	description={phone.current
-		? step === 'parts'
-			? m.page_edit_parts_hint()
-			: undefined
-		: step === 'pages'
-			? `${pageCount} · ${partCount}`
-			: m.page_edit_parts_hint()}
+	description={step === 'parts'
+		? m.page_edit_parts_hint()
+		: phoneFrame.current
+			? undefined
+			: `${pageCount} · ${partCount}`}
 	size="xl"
 	fixed
 	stay

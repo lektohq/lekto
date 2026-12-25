@@ -1,6 +1,6 @@
 <script lang="ts">
 	import * as Field from '#lib/components/ui/field/index.ts';
-	import { phone } from '#lib/phone.svelte.ts';
+	import { phoneFrame } from '#lib/phone.svelte.ts';
 	import { cn } from '#lib/utils.ts';
 
 	// Why the action of a dialog with a form failed (web/DESIGN.md, "Footers"): beside the button
@@ -16,7 +16,7 @@
 {#if error}
 	<Field.Error
 		{id}
-		class={cn('shrink-0', phone.current && 'border-b bg-destructive/5 px-4 py-2', className)}
+		class={cn('shrink-0', phoneFrame.current && 'border-b bg-destructive/5 px-4 py-2', className)}
 	>
 		{error}
 	</Field.Error>

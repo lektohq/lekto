@@ -143,7 +143,7 @@
 			onpointerleave={leave}
 			class={cn(
 				// Gone the moment it closes, not a frame later beside the next box.
-				'z-50 max-w-[calc(100vw-1rem)] rounded-xl bg-foreground px-3.5 py-3 text-meta leading-normal text-background shadow-lg outline-none data-[state=closed]:hidden',
+				'z-50 max-h-(--bits-popover-content-available-height) max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl bg-foreground px-3.5 py-3 text-meta leading-normal text-background shadow-lg outline-none data-[state=closed]:hidden',
 				className
 			)}
 		>

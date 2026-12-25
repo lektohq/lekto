@@ -7,7 +7,7 @@
 
 	// A sheet from the bottom (web/DESIGN.md, "Dialogs"), built on `ui/sheet`: a choice from many
 	// on a phone, 85 % of the screen high, or a short sheet whose content stays (the maintenance)
-	// as high as it needs up to that (`fit`).
+	// as high as it needs up to that (`fit`); a low window (a phone held sideways) it fills.
 	// A grab handle, then a row fixed on top with its `title` and the way out (`close`: an X,
 	// "Fertig"), then what it offers (`children`), which scrolls on its own, and `footer` fixed at
 	// the bottom. Pulled down by the handle or the title it follows the finger, and closes once it
@@ -26,7 +26,7 @@
 		open?: boolean;
 		/** The sheet's heading: "Kontakt wählen". */
 		title: string;
-		/** As high as its content needs (the maintenance), not always 85 %. */
+		/** As high as its content needs (the maintenance), not always 85 % or the whole window. */
 		fit?: boolean;
 		/** Hears of the sheet closing by itself (Escape, a tap outside, a pull). */
 		onOpenChange?: (open: boolean) => void;
@@ -116,7 +116,8 @@
 		class={cn(
 			'gap-0 overflow-hidden rounded-t-2xl p-0 text-base',
 			// The height in the sheet's own variant.
-			fit ? 'max-h-[85dvh]' : 'max-h-[85dvh] data-[side=bottom]:h-[85dvh]',
+			'max-h-[85dvh] low:max-h-dvh',
+			!fit && 'data-[side=bottom]:h-[85dvh] low:data-[side=bottom]:h-dvh',
 			pulling && 'transition-none'
 		)}
 	>

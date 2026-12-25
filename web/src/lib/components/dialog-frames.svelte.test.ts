@@ -1,11 +1,11 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { createRawSnippet } from 'svelte';
+import { createRawSnippet, flushSync } from 'svelte';
 import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { ReasonError } from '#lib/errors.ts';
-import { phone } from '#lib/phone.svelte.ts';
+import { low, phone } from '#lib/phone.svelte.ts';
 import { reasonText, type Reason } from '#lib/reasons.ts';
 import { leave } from '#lib/testing/leaving.ts';
 import CodeDialog from './CodeDialog.svelte';
@@ -97,6 +97,7 @@ const press = (name: string) => screen.getByRole('button', { name });
 
 afterEach(() => {
 	phone.override(null);
+	low.override(null);
 	vi.restoreAllMocks();
 });
 
@@ -173,6 +174,71 @@ describe('the buttons of a dialog', () => {
 			await user.keyboard('{Control>}{Enter}{/Control}');
 			await waitFor(() => expect(props.open).toBe(false));
 			expect(action).toHaveBeenCalledOnce();
+		}
+	);
+});
+
+describe('the frame in a low window (a phone held sideways)', () => {
+	const back = () => {};
+
+	it.each(FRAMES)('$name: is that of a phone', async ({ frame, given }) => {
+		const all = { ...given, back, description: 'What it is' };
+		phone.override(true);
+		show(frame, all);
+		await screen.findByRole('dialog');
+		const upright = [buttons(), screen.getByRole('dialog').className];
+		cleanup();
+		phone.override(false);
+		low.override(true);
+		show(frame, all);
+		const dialog = await screen.findByRole('dialog');
+		expect([buttons(), dialog.className]).toEqual(upright);
+		// The whole screen also where the window is as wide as a desktop's.
+		const from = (start: string) =>
+			dialog.className.split(' ').filter((is) => is.startsWith(start));
+		expect(from('sm:top-')).toEqual(['sm:top-0']);
+		expect(from('sm:max-h-')).toEqual(['sm:max-h-dvh']);
+		expect(from('sm:max-w-')).toEqual(['sm:max-w-none']);
+	});
+
+	it.each(FORMS)('$name: says why its action failed as on a phone', async ({ frame, given }) => {
+		const action = () => Promise.reject(new ReasonError({ code: 'input_missing', params: {} }));
+		const failed = async () => {
+			show(frame, { ...given, action });
+			await screen.findByRole('dialog');
+			await userEvent.setup().click(press('Create'));
+			return (await screen.findByRole('alert')).className;
+		};
+		phone.override(true);
+		const upright = await failed();
+		cleanup();
+		phone.override(false);
+		low.override(true);
+		expect(await failed()).toBe(upright);
+	});
+
+	it.each(FRAMES)(
+		'$name: keeps the field, the focus and what is typed as the window turns',
+		async ({ frame, given }) => {
+			phone.override(false);
+			show(frame, given);
+			const field = await screen.findByLabelText<HTMLInputElement>('Name');
+			await userEvent.setup().type(field, 'Haushalt');
+			for (const [narrow, flat] of [
+				[false, true],
+				[true, false],
+				[false, false]
+			]) {
+				phone.override(narrow);
+				low.override(flat);
+				flushSync();
+				expect(screen.queryByRole('button', { name: m.close() })).toEqual(
+					narrow || flat ? null : expect.anything()
+				);
+				expect(screen.getByLabelText('Name')).toBe(field);
+				expect(document.activeElement).toBe(field);
+				expect(field.value).toBe('Haushalt');
+			}
 		}
 	);
 });

@@ -18,12 +18,13 @@
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import { FormRun } from '#lib/form-run.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { phone } from '#lib/phone.svelte.ts';
+	import { phone, phoneFrame } from '#lib/phone.svelte.ts';
 	import { cn } from '#lib/utils.ts';
 
 	// The frame of a master data editor: a form in a dialog whose body scrolls while its title
-	// and its footer (delete, cancel, save) stay; on a phone a sheet over the whole screen with a
-	// fixed bar on top ("Cancel" · title · "Save") and deleting at the end of the body. Saving
+	// and its footer (delete, cancel, save) stay; on a phone, in either hand (`phoneFrame`), a sheet
+	// over the whole screen with a fixed bar on top ("Cancel" · title · "Save") and deleting at the
+	// end of the body. The body stays the same element in both, with the focus in it. Saving
 	// runs `action`: the editor is busy meanwhile, closes when it resolves and shows the error
 	// beside its button when it throws (`DialogError`). Deleting asks first (`ondelete`, only for an item that
 	// exists; it closes the editor itself). A long editor has `tabs` under its
@@ -118,7 +119,7 @@
 </script>
 
 {#snippet frame(busy: boolean, error: string | null, remove: Snippet | undefined)}
-	{#if phone.current}
+	{#if phoneFrame.current}
 		<PhoneEditorBar
 			title={shortTitle}
 			submitLabel={action ? (shortSubmitLabel ?? submitLabel) : undefined}
@@ -144,8 +145,8 @@
 		<div
 			class={cn(
 				'shrink-0 px-4 pb-3',
-				phone.current && 'pt-3',
-				phone.current && headAction && 'flex items-center gap-2'
+				phoneFrame.current && 'pt-3',
+				phoneFrame.current && headAction && 'flex items-center justify-between gap-2'
 			)}
 		>
 			<Segmented
@@ -155,15 +156,18 @@
 				equal={phone.current}
 				class={phone.current ? (headAction ? 'min-w-0 flex-1' : 'w-full') : ''}
 			/>
-			{#if phone.current && headAction}{@render headAction()}{/if}
+			{#if phoneFrame.current && headAction}{@render headAction()}{/if}
 		</div>
-	{:else if phone.current && headAction}
+	{:else if phoneFrame.current && headAction}
 		<div class="flex shrink-0 justify-end px-4 pt-2">{@render headAction()}</div>
 	{/if}
-	{#if phone.current}<DialogError {error} />{/if}
+	{#if phoneFrame.current}<DialogError {error} />{/if}
 	{#if top}
 		<div
-			class={cn('flex shrink-0 flex-col gap-3 border-b bg-card px-4 pb-3', phone.current && 'pt-3')}
+			class={cn(
+				'flex shrink-0 flex-col gap-3 border-b bg-card px-4 pb-3',
+				phoneFrame.current && 'pt-3'
+			)}
 		>
 			{@render top()}
 		</div>
@@ -172,20 +176,20 @@
 		bind:this={scroller}
 		class={cn(
 			'flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 pb-4',
-			((phone.current && !tabs) || top) && 'pt-4',
+			((phoneFrame.current && !tabs) || top) && 'pt-4',
 			top && 'bg-background'
 		)}
 	>
-		{#if phone.current && description}
+		{#if phoneFrame.current && description}
 			<p class="text-sm text-muted-foreground">{description}</p>
 		{/if}
 		{@render body()}
-		{#if phone.current}{@render remove?.()}{/if}
+		{#if phoneFrame.current}{@render remove?.()}{/if}
 	</div>
 	{#if bottom}
 		<div class="shrink-0">{@render bottom()}</div>
 	{/if}
-	{#if !phone.current && (action || ondelete)}
+	{#if !phoneFrame.current && (action || ondelete)}
 		<DialogError {error} class="border-t bg-destructive/5 px-4 py-2" />
 		<!-- Without an action of its own but with deleting (an API token, which nobody changes):
 		     deleting at the start, "Fertig" at the end (web/DESIGN.md, "Dialogs"). -->
@@ -225,7 +229,7 @@
 		<Dialog.Content
 			bind:ref={content}
 			{size}
-			showCloseButton={!phone.current}
+			showCloseButton={!phoneFrame.current}
 			tabindex={-1}
 			onOpenAutoFocus={(event) => {
 				if (action) return;
@@ -234,7 +238,7 @@
 			}}
 			class={cn(
 				'flex flex-col gap-0 overflow-hidden p-0',
-				phone.current ? FULL_SCREEN : cn(fixed && FIXED, className)
+				phoneFrame.current ? FULL_SCREEN : cn(fixed && FIXED, className)
 			)}
 		>
 			{#if action}

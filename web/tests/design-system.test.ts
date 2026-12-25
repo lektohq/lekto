@@ -455,6 +455,67 @@ describe('the design system (web/DESIGN.md)', () => {
 		expect(modules['/src/lib/templates/codemirror.ts']).toContain("fontSize: 'var(--text-field)'");
 	});
 
+	it('keeps what floats within the room it has', () => {
+		// "Dialogs, sheets, editors", a low window: higher than its room, it would stand over the
+		// window's edge. The base of a kind limits it, or who takes the kind from bits-ui itself;
+		// an own limit stays below that. A tooltip is a line or two.
+		const room = /-available-height\)/;
+		const over = (source: string): string | null => {
+			const own =
+				/import \{[^}]*\b(?:Popover|DropdownMenu|Select|DatePicker)\b[^}]*\} from 'bits-ui'/;
+			const content =
+				/<((?:Popover|DropdownMenu|Select|DatePicker)(?:Primitive)?\.(?:Sub)?Content)\b/g;
+			for (const [, name] of source.matchAll(content)) {
+				for (const tag of tags(source, name)) {
+					const limits = own.test(source) || /\bmax-h-/.test(classOf(tag, source));
+					if (limits && !room.test(tag)) return tag;
+				}
+			}
+			return null;
+		};
+		expect(offenders(over, { files: components })).toEqual([]);
+		const popover = (from: string, classes: string) =>
+			over(
+				`<script>import { Popover } from '${from}';</script>` +
+					`<Popover.Content class="${classes}">x</Popover.Content>`
+			);
+		expect(popover('bits-ui', 'w-72')).not.toBeNull();
+		expect(popover('bits-ui', 'max-h-(--bits-popover-content-available-height)')).toBeNull();
+		expect(popover('#lib/components/ui/popover/index.ts', 'w-72')).toBeNull();
+		expect(popover('#lib/components/ui/popover/index.ts', 'max-h-96')).not.toBeNull();
+	});
+
+	it('leaves nothing to scroll between a head and a foot in a low window', () => {
+		// "Dialogs, sheets, editors", a low window: the frame of a phone (`phoneFrame`), or the
+		// layer scrolls as a whole (`LAYER_BODY`; a sheet needs `low:overflow-y-auto` for it).
+		const pinched = (source: string): string | null => {
+			if (/\bphoneFrame\b/.test(source)) return null;
+			for (const layer of elementsOf(source, 'Dialog.Content', 'Sheet.Content')) {
+				const inside = nodesOf(layer.fragment, (node) => Array.isArray(node.attributes));
+				for (const node of inside) {
+					const own = attributesOf(node).find(({ name }) => name === 'class');
+					if (!own) continue;
+					const classes = source.slice(own.start as number, own.end as number);
+					if (/\bmin-h-0\b/.test(classes) && /\boverflow-y-auto\b/.test(classes)) return classes;
+					if (
+						layer.name === 'Sheet.Content' &&
+						/\bLAYER_BODY\b/.test(classes) &&
+						!/\blow:overflow-y-auto\b/.test(source)
+					)
+						return 'a sheet that does not scroll itself';
+				}
+			}
+			return null;
+		};
+		expect(offenders(pinched, { files: components })).toEqual([]);
+		const layer = (name: string, own: string, body: string) =>
+			`<${name}.Content class="${own}"><h2>x</h2><div class=${body}>x</div></${name}.Content>`;
+		expect(pinched(layer('Dialog', '', '"min-h-0 overflow-y-auto"'))).not.toBeNull();
+		expect(pinched(layer('Dialog', '', "{cn(LAYER_BODY, 'px-5')}"))).toBeNull();
+		expect(pinched(layer('Sheet', '', '{LAYER_BODY}'))).not.toBeNull();
+		expect(pinched(layer('Sheet', 'low:overflow-y-auto', '{LAYER_BODY}'))).toBeNull();
+	});
+
 	it('takes gaps, paddings, margins and the edges of a square from the steps only', () => {
 		// "Spacing and layout". What `ui/` draws is shadcn's; a share, a part of the font size and
 		// what is computed (`calc()`, a safe area) is no step.

@@ -22,7 +22,7 @@
 	import UnsavedGuard from '#lib/components/UnsavedGuard.svelte';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { phone } from '#lib/phone.svelte.ts';
+	import { phoneFrame } from '#lib/phone.svelte.ts';
 
 	// The dialog around a form (`FormDialog`, `EditorShell`) with the questions it asks: before
 	// Escape, a click beside it, its X or leaving the page closes it over what was typed
@@ -72,16 +72,16 @@
 {#snippet remove()}
 	<Button
 		type="button"
-		variant={phone.current ? 'outline' : 'ghost'}
-		class={phone.current
-			? 'mt-2 py-1.5 wrap-anywhere whitespace-normal text-destructive max-sm:h-auto max-sm:min-h-11'
+		variant={phoneFrame.current ? 'outline' : 'ghost'}
+		class={phoneFrame.current
+			? 'mt-2 h-auto min-h-11 py-1.5 wrap-anywhere whitespace-normal text-destructive max-sm:h-auto'
 			: 'text-destructive hover:text-destructive'}
-		aria-label={phone.current ? undefined : deleteTitle}
+		aria-label={phoneFrame.current ? undefined : deleteTitle}
 		disabled={held}
 		onclick={() => (deleting = true)}
 	>
 		<Trash2 aria-hidden="true" />
-		{phone.current ? deleteTitle : deleteLabel}
+		{phoneFrame.current ? deleteTitle : deleteLabel}
 	</Button>
 {/snippet}
 
