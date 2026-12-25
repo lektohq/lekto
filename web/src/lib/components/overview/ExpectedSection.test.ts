@@ -75,4 +75,18 @@ describe('ExpectedSection', () => {
 		expect(await screen.findByText(/Stadtwerke Muster/)).toBeTruthy();
 		expect(screen.queryByRole('alert')).toBeNull();
 	});
+
+	it('says that nothing is due soon where all that is expected is further off', async () => {
+		serve(
+			inTurn(
+				() => [bill('Muster Versicherung')],
+				() => [{ ...bill('Muster Bank'), state: 'later' }]
+			)
+		);
+		render(ExpectedSection);
+		expect(await screen.findByText(/Muster Versicherung/)).toBeTruthy();
+		expect(screen.queryByText(m.overview_expected_nothing_soon())).toBeNull();
+		scope.set(true);
+		expect(await screen.findByText(m.overview_expected_nothing_soon())).toBeTruthy();
+	});
 });

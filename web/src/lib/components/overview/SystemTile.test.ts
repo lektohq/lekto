@@ -45,6 +45,17 @@ describe('SystemTile', () => {
 		expect(calls(api)).toHaveLength(2);
 	});
 
+	it('asks nothing while the tab is hidden', async () => {
+		fakeTime();
+		const api = serve(() => FAILED);
+		render(SystemTile);
+		await elapseUntil(() => expect(tile().getByText('2')).toBeTruthy());
+		vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+		document.dispatchEvent(new Event('visibilitychange'));
+		await elapse(120_000);
+		expect(calls(api)).toHaveLength(1);
+	});
+
 	it('keeps what it showed below the problem of a later read, until one succeeds', async () => {
 		fakeTime();
 		serve(
