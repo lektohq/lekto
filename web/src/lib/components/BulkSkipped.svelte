@@ -15,9 +15,13 @@
 	// reason alone), the rest counted.
 	let {
 		operation,
+		known,
 		onclose
 	}: {
 		operation: { skipped: components['schemas']['SkippedOut'][] } | null;
+		/** The documents the page shows, for those the list of documents does not bring: the trash
+		 * lists its own. */
+		known?: readonly { id: string; title: string }[];
 		onclose: () => void;
 	} = $props();
 
@@ -26,6 +30,7 @@
 
 	const rows = $derived(operation?.skipped.slice(0, SHOWN) ?? []);
 	const more = $derived(Math.max(0, (operation?.skipped.length ?? 0) - SHOWN));
+	const titleOf = (id: string) => titles[id] ?? known?.find((each) => each.id === id)?.title;
 
 	// The titles of the rows in one request (the list takes up to 100 ids, every lane); a
 	// document it does not bring, gone or not readable, shows by its reason alone. An admin sees
@@ -64,7 +69,7 @@
 		</Dialog.Header>
 		<ul class="flex max-h-[60vh] flex-col divide-y overflow-y-auto">
 			{#each rows as row (row.document_id)}
-				{@const title = titles[row.document_id]}
+				{@const title = titleOf(row.document_id)}
 				<li class="flex flex-col gap-0.5 py-2">
 					{#if title}
 						<BeamTitle
@@ -72,7 +77,7 @@
 							class="max-w-full self-start"
 							onview={() =>
 								openBeam(
-									rows.flatMap((each) => (titles[each.document_id] ? [each.document_id] : [])),
+									rows.flatMap((each) => (titleOf(each.document_id) ? [each.document_id] : [])),
 									row.document_id,
 									m.bulk_details_title()
 								)}

@@ -513,6 +513,86 @@ describe('the archive page', () => {
 		);
 	});
 
+	/** The list with "Strom" and "Gas", the selection mode on and an action that ends at the next
+	 * poll; `confirm` starts it on what is chosen. */
+	async function acting() {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+		const operation = {
+			id: 'op-1',
+			kind: 'confirm',
+			status: 'queued',
+			total: 1,
+			done: 0,
+			changed: 0,
+			unchanged: 0,
+			skipped: []
+		};
+		const api = archiveApi({
+			'GET /api/v1/documents': () => ({
+				items: [listedOf({ id: 'd1', title: 'Strom' }), listedOf({ id: 'd2', title: 'Gas' })],
+				next_cursor: null
+			}),
+			'GET /api/v1/documents/count': () => ({ total: 120 }),
+			'POST /api/v1/documents/bulk': () => operation,
+			'GET /api/v1/documents/bulk/op-1': () => ({ ...operation, status: 'done', changed: 1 })
+		});
+		vi.stubGlobal('fetch', api);
+		render(Page);
+		await screen.findByText('Gas');
+		await user.click(screen.getAllByRole('button', { name: m.bulk_mode() })[0]);
+		const bar = () => screen.getByRole('region', { name: /ausgewählt|selected/ });
+		const box = (title: string) =>
+			screen.getByRole('checkbox', {
+				name: m.bulk_select_document({ title })
+			}) as HTMLInputElement;
+		return {
+			user,
+			bar,
+			box,
+			confirm: async () => {
+				const more = within(bar()).getByRole('button', { name: m.bulk_more() });
+				await takeFromMenu(more, m.bulk_confirm());
+				await within(bar()).findByRole('progressbar');
+			},
+			end: async () => {
+				await vi.advanceTimersByTimeAsync(POLL);
+				await vi.waitFor(() => expect(within(bar()).queryByRole('progressbar')).toBeNull());
+			}
+		};
+	}
+
+	it('keeps what is chosen while an action runs, and lets go of what it took', async () => {
+		const { user, box, confirm, end } = await acting();
+		await user.click(box('Strom'));
+		await confirm();
+		await user.click(box('Gas'));
+		await end();
+		expect([box('Strom').checked, box('Gas').checked]).toEqual([false, true]);
+	});
+
+	it('lets go of all after an action on every hit, one taken out of them meanwhile or not', async () => {
+		const { user, bar, box, confirm, end } = await acting();
+		const chooser = within(bar()).getByRole('button', { name: m.bulk_mode() });
+		await takeFromMenu(chooser, m.bulk_select_all({ count: formatNumber(120) }));
+		await confirm();
+		await user.click(box('Gas'));
+		await end();
+		expect([box('Strom').checked, box('Gas').checked]).toEqual([false, false]);
+	});
+
+	it('keeps what is chosen in another list while an action runs on every hit of the one before', async () => {
+		const { user, bar, box, confirm, end } = await acting();
+		const chooser = within(bar()).getByRole('button', { name: m.bulk_mode() });
+		await takeFromMenu(chooser, m.bulk_select_all({ count: formatNumber(120) }));
+		await confirm();
+		testPage.url = new URL('http://lekto/ui/documents?contact=c1');
+		await vi.waitFor(() => expect(box('Strom').checked).toBe(false));
+		await user.click(box('Gas'));
+		await end();
+		expect([box('Strom').checked, box('Gas').checked]).toEqual([false, true]);
+	});
+
 	it('chooses the document J went to with X, the focus staying on it', async () => {
 		vi.stubGlobal(
 			'fetch',

@@ -13,6 +13,7 @@
 	import { BulkRun } from '#lib/bulk.svelte.ts';
 	import { openBeam } from '#lib/beam.svelte.ts';
 	import { Chosen } from '#lib/chosen.svelte.ts';
+	import BulkSkipped from '#lib/components/BulkSkipped.svelte';
 	import DocumentLink from '#lib/components/DocumentLink.svelte';
 	import { coalesced, LIST_PAUSE_MS } from '#lib/coalesce.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
@@ -75,8 +76,9 @@
 	const chosen = new Chosen();
 	let restoring = $state<string | null>(null);
 	let asking = $state(false);
-	const run = new BulkRun(() => {
-		chosen.clear();
+	const run = new BulkRun((taken) => {
+		// What was chosen while the action ran stays.
+		if (taken) chosen.drop(taken);
 		void refresh();
 	});
 
@@ -484,3 +486,5 @@ it: a tap chooses it. -->
 	confirmLabel={m.trash_purge()}
 	onconfirm={purgeChosen}
 />
+
+<BulkSkipped operation={run.skipped} known={list.items} onclose={() => (run.skipped = null)} />

@@ -1,14 +1,17 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { toast } from 'svelte-sonner';
 import { goto } from '$app/navigation';
 import type { components } from '#lib/api/schema.ts';
+import { POLL } from '#lib/bulk.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, json, masterData } from '#lib/testing/api.ts';
 import { documentOf, OWNER } from '#lib/testing/documents.ts';
 import { takeFromMenu } from '#lib/testing/layers.ts';
+import { reasonText } from '#lib/reasons.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { elapse, fakeTime } from '#lib/testing/time.ts';
 import { formatMoment, quoted } from '#lib/i18n.ts';
@@ -394,5 +397,61 @@ describe('the trash', () => {
 		await waitFor(() =>
 			expect(sent).toEqual([{ document_ids: ['d1', 'd2'], action: { kind: 'restore' } }])
 		);
+	});
+
+	it('names what it skipped behind "Details", and keeps what is chosen while it runs', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		onTestFinished(() => void vi.useRealTimers());
+		signIn('user', { id: 'mixed-1' });
+		const warned = vi.spyOn(toast, 'warning').mockImplementation(() => 1);
+		const reason = { code: 'no_write_access_to_document' as const, params: { id: 'd1' } };
+		const operation = {
+			id: 'op-1',
+			kind: 'restore',
+			status: 'queued',
+			total: 2,
+			done: 0,
+			changed: 0,
+			unchanged: 0,
+			skipped: []
+		};
+		const items = [
+			trashed('d1', 'Werbung', { access: 'read' }),
+			trashed('d2', 'Prospekt'),
+			trashed('d3', 'Katalog')
+		];
+		start(items, {
+			'POST /api/v1/documents/bulk': () => operation,
+			'GET /api/v1/documents/bulk/op-1': () => {
+				items.splice(1, 1);
+				const skipped = [{ document_id: 'd1', reason }];
+				return { ...operation, status: 'done', done: 2, changed: 1, skipped };
+			},
+			// The list of documents brings none of the trash.
+			'GET /api/v1/documents': () => ({ items: [], next_cursor: null })
+		});
+		const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+		await user.click(await screen.findByRole('button', { name: m.bulk_mode() }));
+		const box = (title: string) =>
+			screen.getByRole('checkbox', {
+				name: m.bulk_select_document({ title })
+			}) as HTMLInputElement;
+		await user.click(box('Werbung'));
+		await user.click(box('Prospekt'));
+		await user.click(screen.getByRole('button', { name: m.trash_restore() }));
+		await user.click(box('Katalog'));
+		await vi.advanceTimersByTimeAsync(POLL);
+		await vi.waitFor(() => expect(warned).toHaveBeenCalledOnce());
+		await screen.findByRole('region', { name: m.selection_selected({ count: '1' }) });
+		expect([box('Werbung').checked, box('Katalog').checked]).toEqual([false, true]);
+
+		const action = warned.mock.calls[0][1]?.action as { label: string; onClick: () => void };
+		expect(action.label).toBe(m.bulk_details());
+		action.onClick();
+		const dialog = await screen.findByRole('dialog', { name: m.bulk_details_title() });
+		expect(dialog.textContent).toContain('Werbung');
+		expect(dialog.textContent).toContain(reasonText(reason));
+		await user.keyboard('{Escape}');
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 	});
 });

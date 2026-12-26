@@ -715,7 +715,8 @@ but "Bestätigen" opens a `FormDialog` (deleting: a `ConfirmDialog` naming the c
 action runs in the background, owned by the page (`BulkRun`), not by the bar: the bar shows a
 `Progress` with "412 von 1.234 …" in place of its actions; at the end a toast says what it did,
 and where documents were skipped, "Details" opens them with their reasons: in the toast, and in the
-bar (the result and "Details" as a text button in its hint) until the next action starts. The mode
+bar (the result and "Details" as a text button in its hint) until the next action starts. What the
+action took is let go of when it ends; what was chosen while it ran stays. The mode
 stays after an action and when the filters change (the choice is let go) until the person ends it.
 
 **A rule's dry run** (`/rules/{id}/apply`): what the rule's current version would
@@ -1400,7 +1401,8 @@ A deleted document lies in the trash (`lib/trash.ts`) until Lekto deletes it for
   with an X, the `SelectionChooser` as in the documents list ("Diese Seite auswählen", "Keine
   auswählen", "Auswahl beenden"), the count, the hint while none is chosen, then "Endgültig löschen"
   (`outline`, destructive text, admins only) and "Wiederherstellen" (`default`, last; it works once
-  a chosen document may be restored, the API skips the others). "Endgültig löschen" asks. In the
+  a chosen document may be restored, the API skips the others, and "Details" in the toast names
+  them). "Endgültig löschen" asks. In the
   mode a tap anywhere in a row chooses it, as in the documents list; the box stays the way of the
   keyboard. A reader, who may neither, is offered no "Auswählen".
 - **A document in the trash** is read only: no pen, no menu, no move, no form, the badge "Im
