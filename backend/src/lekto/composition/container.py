@@ -15,7 +15,7 @@ from typing import Protocol
 from pydantic import SecretStr
 
 from lekto import __version__
-from lekto.adapters.inbound.rest import OIDC_CALLBACK_PATH
+from lekto.adapters.inbound.rest import MAIL_CALLBACK_PATH, OIDC_CALLBACK_PATH
 from lekto.adapters.inbound.rest.paths import PREFIX as API_PREFIX
 from lekto.adapters.inbound.rest.ui import UI_PREFIX
 from lekto.adapters.inbound.services import Services
@@ -33,12 +33,14 @@ from lekto.adapters.outbound.github.releases import GitHubReleaseFeed
 from lekto.adapters.outbound.imap import ImapMailServer
 from lekto.adapters.outbound.liquid import LiquidTemplateRenderer, language_name
 from lekto.adapters.outbound.logos import HttpLogoFetcher
+from lekto.adapters.outbound.mail_oauth import AuthlibMailOAuth
 from lekto.adapters.outbound.meilisearch import MeilisearchIndex
 from lekto.adapters.outbound.memory import (
     FakeCipher,
     FakeClassifier,
     FakeCodeReader,
     FakeImageNormaliser,
+    FakeMailOAuth,
     FakeMailRenderer,
     FakeMetadataReader,
     FakeOcr,
@@ -107,6 +109,7 @@ from lekto.core.ports.images import ImageNormaliser
 from lekto.core.ports.llm import LanguageModel
 from lekto.core.ports.locator import TextLocator
 from lekto.core.ports.logos import LogoFetcher
+from lekto.core.ports.mail_oauth import MailOAuthProvider
 from lekto.core.ports.mail_renderer import MailRenderer
 from lekto.core.ports.mail_server import MailServer
 from lekto.core.ports.metadata import MetadataReader
@@ -125,6 +128,7 @@ from lekto.core.ports.wakeup import Wakeup
 from lekto.core.ports.webhook_sender import WebhookSender
 from lekto.core.ports.yaml_text import YamlText
 from lekto.core.services._executors import NodeExecutor
+from lekto.core.services._mail_access import MailAccess
 from lekto.core.services.auth import AuthService, SessionPolicy
 from lekto.core.services.automation import AutomationService
 from lekto.core.services.bulk import BulkService
@@ -157,6 +161,7 @@ from lekto.core.services.lenses import LensService
 from lekto.core.services.logos import LogoService
 from lekto.core.services.mail_intake import MailIntakeService
 from lekto.core.services.mail_rules import MailRuleService
+from lekto.core.services.mail_sign_in import MailSignInService
 from lekto.core.services.mailboxes import MailboxService
 from lekto.core.services.maintenance import MaintenanceService
 from lekto.core.services.master_data import MasterDataService
@@ -454,6 +459,12 @@ def redirect_uri(settings: Settings) -> str:
     return public + OIDC_CALLBACK_PATH
 
 
+def mail_redirect_uri(settings: Settings) -> str | None:
+    """Where the provider of a mailbox sends the browser back; None without `LEKTO_PUBLIC_URL`."""
+    public = public_base(settings)
+    return None if public is None else public + MAIL_CALLBACK_PATH
+
+
 def oidc_provider(settings: Settings) -> OidcProvider:
     # Settings guarantee these with OIDC.
     assert settings.oidc_issuer and settings.oidc_client_id and settings.oidc_client_secret
@@ -509,6 +520,7 @@ class Container:
     webhook_sender: WebhookSender
     push_sender: PushSender | None  # with a VAPID key
     mail_server: MailServer
+    mail_oauth: MailOAuthProvider
     mail_renderer: MailRenderer
     folder_files: FolderFiles  # the intake folders, in the container's file system
     totp: Totp
@@ -590,6 +602,7 @@ def build_container(settings: Settings) -> Container:
             else None
         ),
         mail_server=ImapMailServer(timeout=settings.mail_timeout),
+        mail_oauth=AuthlibMailOAuth(),
         folder_files=FilesystemFolderFiles(),
         mail_renderer=mail_renderer(settings),
         totp=PyotpTotp(),
@@ -647,6 +660,7 @@ def build_memory_container(
         webhook_sender=FakeWebhookSender(),
         push_sender=FakePushSender(),
         mail_server=MemoryMailServer(),
+        mail_oauth=FakeMailOAuth(),
         folder_files=MemoryFolderFiles(),
         mail_renderer=FakeMailRenderer(),
         totp=FakeTotp(),
@@ -1060,6 +1074,9 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
             zone=settings.zone,
         )
     )
+    mail_access = MailAccess(
+        uow, clock, container.cipher, container.mail_server, container.mail_oauth
+    )
     return Services(
         auth=auth,
         oidc=(
@@ -1107,7 +1124,15 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
             source=container.preset_source,
         ),
         push=PushService(uow, clock, container.push_sender, inbox, links=links),
-        mailboxes=MailboxService(uow, clock, container.cipher, container.mail_server),
+        mailboxes=MailboxService(uow, clock, mail_access, container.mail_server),
+        mail_sign_in=MailSignInService(
+            uow,
+            clock,
+            container.cipher,
+            mail_access,
+            container.mail_oauth,
+            redirect_uri=mail_redirect_uri(settings),
+        ),
         relations=RelationService(uow, clock, zone=settings.zone),
         expected=ExpectedService(uow, clock),
         stream=StreamService(uow, clock, zone=settings.zone),
@@ -1177,8 +1202,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
         mail_intake=MailIntakeService(
             uow,
             clock,
-            container.cipher,
-            container.mail_server,
+            mail_access,
             pipeline,
             max_attachment=int(settings.api_max_upload_size),
             zone=settings.zone,

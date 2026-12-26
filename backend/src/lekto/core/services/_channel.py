@@ -1,12 +1,12 @@
 """The job of an intake channel, once for a mailbox and a folder (`ChannelIntake`).
 
 Each channel has one job (`ChannelJob`): it runs, then queues the next after the channel's
-interval; reading now brings the waiting one forward. A run of a deleted or paused channel ends
-its job and queues none. Any error a run does not expect ends it with the error at the channel,
-and the next one, at its time, tries again; at most `MAX_PER_RUN` things a run, with more the next
-run comes at once. The end of a run records what it found at the channel, tells who holds
-`manage:intake` when the channel fails after it worked, ends the job and queues the next, in one
-commit (`JobRunner.storing`).
+interval; reading now brings the waiting one forward. A run of a channel that is deleted, paused
+or not ready yet ends its job and queues none. Any error a run does not expect ends it with the
+error at the channel, and the next one, at its time, tries again; at most `MAX_PER_RUN` things a
+run, with more the next run comes at once. The end of a run records what it found at the channel,
+tells who holds `manage:intake` when the channel fails after it worked, ends the job and queues
+the next, in one commit (`JobRunner.storing`).
 
 What a thing brings in, the first of the channel's rules that matches decides, read anew for each
 thing, else the channel's fallback; a rule that cannot take it (its person or space gone) is
@@ -109,6 +109,9 @@ class Channel(Protocol):
 
     @property
     def enabled(self) -> bool: ...
+
+    @property
+    def ready(self) -> bool: ...
 
     @property
     def fallback(self) -> Fallback: ...
@@ -331,6 +334,10 @@ class ChannelIntake[I: UUID, C: Channel, R: Rule, F, D, N: RunCount, O: Origin]:
         """What the channel adds to what they hear."""
         return {}
 
+    def _idle(self, channel: C) -> ReasonCode:
+        """Why a channel that is not ready is not read now."""
+        return self.paused
+
     def _next(self, channel: C, count: N, error: Reason | None, now: datetime) -> datetime:
         """When the next run comes: at once with things left over, else after the interval."""
         return now if count.more and error is None else now + channel.interval
@@ -353,10 +360,10 @@ class ChannelIntake[I: UUID, C: Channel, R: Rule, F, D, N: RunCount, O: Origin]:
     # --- the job --------------------------------------------------------------------------------
 
     async def schedule(self) -> None:
-        """Make sure every enabled channel has its job (at the worker's start)."""
+        """Make sure every channel that is ready has its job (at the worker's start)."""
         async with self._uow() as uow:
             for channel in await self._channels(uow).list_all():
-                if channel.enabled and not await uow.jobs.hasten(
+                if channel.ready and not await uow.jobs.hasten(
                     self.job.key(channel.id), run_at=self._clock.now() + channel.interval
                 ):
                     await self.job.schedule(uow, channel.id, self._clock.now())
@@ -364,12 +371,12 @@ class ChannelIntake[I: UUID, C: Channel, R: Rule, F, D, N: RunCount, O: Origin]:
 
     async def _read_now(self, actor: Actor, id: I) -> None:
         """Run the channel as soon as a worker can (`manage:intake`). ValidationError if it is
-        paused."""
+        not ready (`_idle`)."""
         async with self._uow() as uow:
             await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
             channel = await self._channels(uow).get(id)
-            if not channel.enabled:
-                raise ValidationError(because(self.paused))
+            if not channel.ready:
+                raise ValidationError(because(self._idle(channel)))
             await self.job.schedule(uow, channel.id, self._clock.now())
             await uow.commit()
 
@@ -392,8 +399,8 @@ class ChannelIntake[I: UUID, C: Channel, R: Rule, F, D, N: RunCount, O: Origin]:
             return
         async with self._uow() as uow:
             channel = await self._channels(uow).find(id)
-        if channel is None or not channel.enabled:
-            await self._jobs.end(job)  # deleted or paused: no next run until it is enabled
+        if channel is None or not channel.ready:
+            await self._jobs.end(job)  # deleted or paused: no next run until it is ready
             return
         started = self._clock.now()
         count = self._count()
@@ -440,7 +447,7 @@ class ChannelIntake[I: UUID, C: Channel, R: Rule, F, D, N: RunCount, O: Origin]:
                         )
                     await uow.outbox.add([self._event(channel, count, now)])
                 await uow.jobs.complete(job, now=now, result=self._result(count))
-                if channel is not None and channel.enabled:
+                if channel is not None and channel.ready:
                     await self.job.schedule(uow, channel.id, self._next(channel, count, error, now))
                 await uow.commit()
 

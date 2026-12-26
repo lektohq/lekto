@@ -11,6 +11,7 @@ from urllib.parse import quote
 
 from lekto.core.domain.mail import MailLogin, MailSecurity
 from lekto.core.domain.mail_intake import SMALL_IMAGE
+from lekto.core.domain.mail_oauth import OAuthClient, OAuthProvider
 
 LOGIN = MailLogin(
     host="imap.example.test",
@@ -20,6 +21,15 @@ LOGIN = MailLogin(
     password="right",
 )
 """The account the tests sign in to, on the memory mail server."""
+
+OAUTH_CLIENT = OAuthClient(
+    provider=OAuthProvider.CUSTOM,
+    client_id="lekto-mail",
+    authorize_url="https://login.example.test/authorize",
+    token_url="https://login.example.test/token",
+    scopes=("mail.read", "offline_access"),
+)
+"""The client of a mailbox that signs in to `LOGIN`'s server with OAuth."""
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 24
 PDF = b"%PDF-1.7\n% a test attachment\n%%EOF\n"

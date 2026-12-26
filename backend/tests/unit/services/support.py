@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 from lekto.adapters.inbound.services import Services
 from lekto.adapters.outbound.memory import (
     FakeCipher,
+    FakeMailOAuth,
     FakeOidcProvider,
     FakePasswordHasher,
     FakeTotp,
@@ -73,6 +74,7 @@ from lekto.core.services.lenses import LensService
 from lekto.core.services.logos import LogoService
 from lekto.core.services.mail_intake import MailIntakeService
 from lekto.core.services.mail_rules import MailRuleService
+from lekto.core.services.mail_sign_in import MailSignInService
 from lekto.core.services.mailboxes import MailboxService
 from lekto.core.services.maintenance import MaintenanceService
 from lekto.core.services.master_data import MasterDataService
@@ -279,6 +281,10 @@ class World:
         return _fake(MemoryMailServer, self.container.mail_server)
 
     @property
+    def mail_provider(self) -> FakeMailOAuth:
+        return _fake(FakeMailOAuth, self.container.mail_oauth)
+
+    @property
     def folder_files(self) -> MemoryFolderFiles:
         return _fake(MemoryFolderFiles, self.container.folder_files)
 
@@ -371,6 +377,10 @@ class World:
     @property
     def mailboxes(self) -> MailboxService:
         return self.services.mailboxes
+
+    @property
+    def mail_sign_in(self) -> MailSignInService:
+        return self.services.mail_sign_in
 
     @property
     def mail_rules(self) -> MailRuleService:

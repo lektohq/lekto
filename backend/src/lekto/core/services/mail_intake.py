@@ -48,10 +48,8 @@ from lekto.core.domain.mail import (
     MailAction,
     Mailbox,
     MailboxStatus,
-    MailLogin,
     MailStep,
     StepOutcome,
-    password_context,
     step_flags,
 )
 from lekto.core.domain.mail_intake import (
@@ -79,18 +77,17 @@ from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.users import User
 from lekto.core.ports.clock import Clock
-from lekto.core.ports.identity import DecryptionError, SecretCipher
 from lekto.core.ports.mail_server import (
     FolderMails,
     MailInfo,
     MailSearch,
-    MailServer,
     MailServerError,
     MailSession,
 )
 from lekto.core.ports.repository import MailboxRepository, MailOriginRepository, MailRuleRepository
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._channel import MAX_PER_RUN, ChannelIntake, ChannelJob, RunCount, named
+from lekto.core.services._mail_access import SIGN_IN_ERRORS, MailAccess
 from lekto.core.services.pipeline import IncomingFile, PipelineService
 
 log = logging.getLogger(__name__)
@@ -143,8 +140,7 @@ class MailIntakeService(
         self,
         uow: UnitOfWorkFactory,
         clock: Clock,
-        cipher: SecretCipher,
-        server: MailServer,
+        access: MailAccess,
         pipeline: PipelineService,
         *,
         max_attachment: int,
@@ -153,8 +149,7 @@ class MailIntakeService(
         """`max_attachment`: the largest file taken from a mail, as an upload
         (`LEKTO_API_MAX_UPLOAD_SIZE`); `zone`: where the day a mailbox starts from begins."""
         super().__init__(uow, clock)
-        self._cipher = cipher
-        self._server = server
+        self._access = access
         self._pipeline = pipeline
         self._max_attachment = max_attachment
         self._max_mail = mail_limit(max_attachment)
@@ -162,8 +157,11 @@ class MailIntakeService(
 
     async def fetch_now(self, actor: Actor, id: MailboxId) -> None:
         """Fetch the mailbox as soon as a worker can (`manage:intake`). ValidationError if it is
-        paused."""
+        paused or nobody signed in for it yet."""
         await self._read_now(actor, id)
+
+    def _idle(self, channel: Mailbox) -> ReasonCode:
+        return self.paused if channel.signed_in else ReasonCode.MAIL_SIGN_IN_FIRST
 
     def _channels(self, uow: UnitOfWork) -> MailboxRepository:
         return uow.mailboxes
@@ -187,11 +185,10 @@ class MailIntakeService(
         """The waiting mails of every folder first, then the new ones: these would push the
         waiting ones, also another folder's, out of what the records keep (`KEPT_RECORDS`). A
         folder that is missing ends the run after the new mails of those before it."""
-        login = self._login(channel)
         count.room = await self._room(channel)
         read: list[tuple[str, FolderMails]] = []
         missing: MailServerError | None = None
-        async with self._server.session(login) as session:
+        async with self._access.session(channel) as session:
             for folder in channel.folders:
                 try:
                     read.append((folder, await self._folder(session, channel, folder, count)))
@@ -206,11 +203,7 @@ class MailIntakeService(
             raise missing
 
     def _known(self, error: Exception) -> Reason | None:
-        if isinstance(error, DecryptionError):
-            return because(ReasonCode.MAIL_PASSWORD_UNREADABLE)
-        if isinstance(error, MailServerError):
-            return error.reason
-        return None
+        return error.reason if isinstance(error, SIGN_IN_ERRORS) else None
 
     def _record(
         self, channel: Mailbox, started: datetime, count: _Count, error: Reason | None
@@ -251,19 +244,6 @@ class MailIntakeService(
 
     async def _unfit(self, uow: UnitOfWork, rule: MailRule) -> ReasonCode | None:
         return await rule_unfit(uow, rule)
-
-    def _login(self, mailbox: Mailbox) -> MailLogin:
-        """Raises DecryptionError."""
-        password = self._cipher.decrypt(
-            mailbox.encrypted_password, context=password_context(mailbox.id)
-        ).decode()
-        return MailLogin(
-            host=mailbox.host,
-            port=mailbox.port,
-            security=mailbox.security,
-            username=mailbox.username,
-            password=password,
-        )
 
     async def _room(self, mailbox: Mailbox) -> int | None:
         """How many mails the mailbox may read while it takes nothing; None where a rule or the
