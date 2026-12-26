@@ -302,6 +302,11 @@ class IntakeChannel[X: IntakeChannelChanges, S: ChannelStatus]:
     fallback_reason: Reason | None = None  # why Lekto set the fallback to nothing (`drop_fallback`)
     version: int = 0
 
+    @property
+    def ready(self) -> bool:
+        """Whether its runs come: switched on, and whatever else the channel needs."""
+        return self.enabled
+
     def change(self, changes: X, *, now: datetime) -> None:
         """Apply `changes`; ValidationError if the result is not a valid channel (nothing is
         changed then). Choosing the fallback clears why Lekto dropped it."""

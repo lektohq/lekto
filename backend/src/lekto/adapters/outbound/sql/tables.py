@@ -1208,6 +1208,14 @@ mailboxes = Table(
     Column("own_keywords", Boolean, nullable=True),
     # Whether it reads no further until a rule takes mails (`MailboxStatus.held`).
     Column("held", Boolean, nullable=False, server_default=false()),
+    # Signing in with OAuth in place of the password, which is empty then (`domain.mail_oauth`):
+    # the client, its secret and the access given, null until someone signed in.
+    Column("oauth_client", json_type(), nullable=True),
+    Column("oauth_secret", LargeBinary, nullable=True),
+    Column("oauth_refresh_token", LargeBinary, nullable=True),
+    Column("oauth_access_token", LargeBinary, nullable=True),
+    Column("oauth_expires_at", UtcDateTime, nullable=True),
+    Column("oauth_granted_at", UtcDateTime, nullable=True),
     Column("created_at", UtcDateTime, nullable=False),
     Column("updated_at", UtcDateTime, nullable=False),
     Column("version", Integer, nullable=False),
