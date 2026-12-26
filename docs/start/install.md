@@ -44,7 +44,7 @@ Without a proxy the example publishes its port on `127.0.0.1` only and runs over
 ## The secret key
 
 `LEKTO_SECRET_KEY` is required by every container. It encrypts, among other things, the second
-factors, the secrets and headers of webhooks and the passwords of mailboxes
+factors, the secrets and headers of webhooks and the passwords and accesses of mailboxes
 ([what it protects](../reference/configuration.md#sign-in-and-sessions)). Losing it means losing
 them all, so keep it in your password manager, not only in a backup. Never copy a key from an
 example or from the devcontainer: the devcontainer's is public, and Lekto refuses it with secure

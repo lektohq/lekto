@@ -45,6 +45,10 @@ certificate against the system's store, or against
 [your own authority's](#certificates-of-your-own-authority). The encryption `none` is for a server
 in your own network only. `LEKTO_MAIL_TIMEOUT` (30 seconds) bounds connecting and every answer.
 
+A mailbox that [signs in through its provider](../use/adding.md#sign-in-through-the-provider) needs
+the provider's address for tokens as well, from the API and the worker: `oauth2.googleapis.com` for
+Google, `login.microsoftonline.com` for Microsoft, or the one entered for a provider of your own.
+
 ## Webhooks
 
 The worker delivers webhooks, so it needs network access to their targets, also in your own
@@ -73,6 +77,7 @@ the address Lekto checked, so what they reach must be reachable without a proxy.
 | Vision model | through the proxy | the time a page may take (300 seconds, or `LEKTO_VISION_TIMEOUT` if that is less) |
 | Search index (Meilisearch) | through the proxy | `LEKTO_MEILISEARCH_TIMEOUT` |
 | Identity provider (OpenID Connect) | through the proxy | 10 seconds |
+| Provider a mailbox signs in at (OAuth 2.0) | through the proxy | 10 seconds |
 | Notifications (push services) | through the proxy | 5 seconds |
 | GitHub (updates and presets) | through the proxy | 5 seconds |
 | Webhooks | directly | 5 seconds |
