@@ -4,7 +4,6 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Query
-from pydantic import SecretStr
 
 from lekto.adapters.inbound.rest.auth import PROTECTED, SYSTEM_AREA, CurrentUser
 from lekto.adapters.inbound.rest.context import Context
@@ -18,6 +17,7 @@ from lekto.adapters.inbound.rest.schemas.mailboxes import (
     MailboxPatch,
     MailPageOut,
     MailSummaryOut,
+    plain,
 )
 from lekto.adapters.inbound.schemas import maybe
 from lekto.core.domain.ids import MailboxId, MailRuleId
@@ -52,7 +52,11 @@ async def list_mailboxes(user: CurrentUser, context: Context) -> list[MailboxOut
     "",
     status_code=201,
     summary="Create a mailbox",
-    description=f"The password is stored encrypted and never shown again. {CHECKS} {WHO}",
+    description=(
+        "Signs in with `password` or with `oauth`, one of them (422); both are stored encrypted "
+        "and never shown again. A mailbox with `oauth` is fetched once someone signed in for it "
+        f"(`POST /mailboxes/{{id}}/oauth/sign-in`). {CHECKS} {WHO}"
+    ),
     response_model=MailboxOut,
     responses=problem_responses(401, 403, 409, 422),
 )
@@ -64,7 +68,8 @@ async def create_mailbox(body: MailboxCreate, user: CurrentUser, context: Contex
         port=body.port,
         security=body.security,
         username=body.username,
-        password=body.password.get_secret_value(),
+        password=plain(body.password),
+        oauth=None if body.oauth is None else body.oauth.setting(),
         changes=body.settings(),
     )
     return MailboxOut.of(mailbox)
@@ -76,8 +81,9 @@ async def create_mailbox(body: MailboxCreate, user: CurrentUser, context: Contex
     description=(
         "Signs in and lists the account's folders (`INBOX` first), for picking them. A failure "
         "is an answer too (`ok` false, `error` says why: unreachable, no secure connection, "
-        "user name or password refused, the server's error). Without `password`, the stored "
-        f"one of `mailbox_id` (422 if neither is given). {WHO}"
+        "user name or password refused, the server's error, or what the provider says with "
+        "`oauth`). Without `password`, with what is stored for `mailbox_id` (422 if neither is "
+        f"given). {WHO}"
     ),
     response_model=ConnectionTestOut,
     responses=problem_responses(401, 403, 404, 422),
@@ -91,7 +97,7 @@ async def test_connection(
         port=body.port,
         security=body.security,
         username=body.username,
-        password=_plain(body.password),
+        password=plain(body.password),
         mailbox_id=maybe(MailboxId, body.mailbox_id),
     )
     return ConnectionTestOut.of(test)
@@ -103,7 +109,8 @@ async def test_connection(
     summary="Fetch a mailbox now",
     description=(
         "Brings the mailbox's next fetch forward to now; a worker does it. A fetch running "
-        f"already plans the next itself. 422 if the mailbox is paused. {WHO}"
+        f"already plans the next itself. 422 if the mailbox is paused or nobody signed in for it "
+        f"yet (`oauth`). {WHO}"
     ),
     responses=problem_responses(401, 403, 404, 422),
 )
@@ -180,7 +187,11 @@ async def get_mailbox(id: UUID, user: CurrentUser, context: Context) -> MailboxO
 @router.patch(
     "/{id}",
     summary="Change a mailbox",
-    description=f"Checks as when creating; without `password` the stored one stays. {WHO}",
+    description=(
+        "Checks as when creating; without `password` and `oauth` the mailbox signs in as before. "
+        "With `oauth`, another server, user or client ends the access someone signed in for "
+        f"(`signed_in_at` null): someone signs in again. {WHO}"
+    ),
     response_model=MailboxOut,
     responses=problem_responses(401, 403, 404, 409, 422),
 )
@@ -188,7 +199,11 @@ async def update_mailbox(
     id: UUID, body: MailboxPatch, user: CurrentUser, context: Context
 ) -> MailboxOut:
     mailbox = await context.services.mailboxes.change(
-        user, MailboxId(id), body.changes(), password=_plain(body.password)
+        user,
+        MailboxId(id),
+        body.changes(),
+        password=plain(body.password),
+        oauth=None if body.oauth is None else body.oauth.setting(),
     )
     return MailboxOut.of(mailbox)
 
@@ -202,8 +217,3 @@ async def update_mailbox(
 )
 async def delete_mailbox(id: UUID, user: CurrentUser, context: Context) -> None:
     await context.services.mailboxes.delete(user, MailboxId(id))
-
-
-def _plain(password: SecretStr | None) -> str | None:
-    """The password as the service takes it; it stays a secret until here."""
-    return None if password is None else password.get_secret_value()

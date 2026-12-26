@@ -10,7 +10,7 @@ import sys
 
 import structlog
 
-from lekto.adapters.inbound.rest import HEALTH_PATH, OIDC_CALLBACK_PATH
+from lekto.adapters.inbound.rest import HEALTH_PATH, MAIL_CALLBACK_PATH, OIDC_CALLBACK_PATH
 from lekto.adapters.inbound.rest.paths import PREFIX
 from lekto.composition.settings import Settings
 from lekto.core.domain.links import TASKS
@@ -77,9 +77,9 @@ class DropHealthChecks(logging.Filter):
         return _request_path(record) != HEALTH_PATH
 
 
-SECRET_QUERIES = (OIDC_CALLBACK_PATH, PREFIX + TASKS)
-"""Paths whose query holds a secret: the OIDC callback's the authorization code and state, the
-link to a file of a model call its signature."""
+SECRET_QUERIES = (OIDC_CALLBACK_PATH, MAIL_CALLBACK_PATH, PREFIX + TASKS)
+"""Paths whose query holds a secret: the callbacks' the authorization code and state, the link to a
+file of a model call its signature."""
 
 
 class HideSecretQueries(logging.Filter):

@@ -107,8 +107,17 @@ async def test_a_mailbox_is_created_tested_changed_and_deleted(api: Api) -> None
 
 
 def test_a_password_is_not_shown_by_the_bodies() -> None:
-    """A body in a log line or an error shows no password."""
+    """A body in a log line or an error shows no password and no secret."""
     bodies = [
+        MailboxPatch.model_validate(
+            {
+                "oauth": {
+                    "provider": "google",
+                    "client_id": "lekto",
+                    "client_secret": BODY["password"],
+                }
+            }
+        ),
         MailboxCreate.model_validate(BODY),
         MailboxPatch.model_validate({"password": BODY["password"]}),
         ConnectionTestBody.model_validate(

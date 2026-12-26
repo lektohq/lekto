@@ -2,10 +2,16 @@
 
 from lekto.adapters.inbound.rest.app import PREFIX, close_event_streams, create_app
 from lekto.adapters.inbound.rest.context import ApiContext, HealthCheck
-from lekto.adapters.inbound.rest.paths import HEALTH_PATH, MCP_PATH, OIDC_CALLBACK_PATH
+from lekto.adapters.inbound.rest.paths import (
+    HEALTH_PATH,
+    MAIL_CALLBACK_PATH,
+    MCP_PATH,
+    OIDC_CALLBACK_PATH,
+)
 
 __all__ = [
     "HEALTH_PATH",
+    "MAIL_CALLBACK_PATH",
     "MCP_PATH",
     "OIDC_CALLBACK_PATH",
     "PREFIX",

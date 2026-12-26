@@ -11,20 +11,18 @@ from fastapi.responses import RedirectResponse
 from lekto import __version__
 from lekto.adapters.inbound.rest.auth import (
     ANY,
+    OIDC_FLOW,
     PROTECTED,
     Authenticated,
     MarkedRoute,
     SessionPrincipal,
-    clear_flow_cookie,
     clear_session_cookie,
     client_address,
-    flow_cookie_name,
     known_devices,
     optional_session,
     right,
     session_cookie_name,
     set_device_cookie,
-    set_flow_cookie,
     set_session_cookie,
 )
 from lekto.adapters.inbound.rest.context import ApiContext, Context, Oidc
@@ -456,7 +454,7 @@ async def oidc_info(context: Context) -> OidcInfo:
 async def oidc_login(context: Context, oidc: Oidc, next: Next = None) -> RedirectResponse:
     start = await oidc.begin(next)
     response = RedirectResponse(start.url, status_code=302)
-    set_flow_cookie(response, context, start.flow)
+    OIDC_FLOW.set(response, context, start.flow)
     return response
 
 
@@ -497,7 +495,7 @@ async def oidc_callback(
         return _oidc_failure(failed, OidcFailure.DENIED, context)
     try:
         outcome = await oidc.complete(
-            request.cookies.get(flow_cookie_name(context)),
+            OIDC_FLOW.read(request, context),
             state=state,
             code=code,
             caller=None if caller is None else caller.id,
@@ -514,7 +512,7 @@ async def oidc_callback(
         # it creates: the browser goes back as well, not to a problem document.
         return _oidc_failure(failed, OidcFailure.FAILED, context)
     response = RedirectResponse(outcome.redirect_to, status_code=303)
-    clear_flow_cookie(response, context)
+    OIDC_FLOW.clear(response, context)
     if outcome.signed_in is not None:
         set_session_cookie(response, context, outcome.signed_in)
     return response
@@ -523,7 +521,7 @@ async def oidc_callback(
 def _oidc_failure(path: str, code: OidcFailure, context: ApiContext) -> RedirectResponse:
     """Back to the web UI with the reason, and the flow's cookie gone."""
     response = RedirectResponse(f"{path}?{urlencode({'error': code})}", status_code=303)
-    clear_flow_cookie(response, context)
+    OIDC_FLOW.clear(response, context)
     return response
 
 
@@ -549,7 +547,7 @@ async def oidc_link(
     next: Next = None,
 ) -> AuthorizationUrl:
     start = await oidc.begin_link(principal.actor, body.password.get_secret_value(), next)
-    set_flow_cookie(response, context, start.flow)
+    OIDC_FLOW.set(response, context, start.flow)
     return AuthorizationUrl(authorization_url=start.url)
 
 

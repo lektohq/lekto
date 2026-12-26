@@ -30878,6 +30878,306 @@
         ]
       }
     },
+    "/api/v1/mailboxes/oauth/callback": {
+      "get": {
+        "tags": [
+          "mailboxes"
+        ],
+        "summary": "Return from the provider of a mailbox",
+        "description": "The provider sends the browser here. Keeps the access at the mailbox, then redirects to the web UI: `/ui/system?tab=intake&signed_in=<id of the mailbox>`, or if that fails `/ui/system?tab=intake&error=<code>` with `denied` (the provider did not sign in), `failed` (the sign-in expired or does not match the one started, or the mailbox changed), `client` (the provider refused the client ID or its secret), `not_lasting` (it gave no refresh token) or `provider` (it cannot be reached or answered with an error); the codes stand in the document's `x-mail-sign-in-errors`.",
+        "operationId": "mail_sign_in_callback_api_v1_mailboxes_oauth_callback_get",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 8000
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Code"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Error"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "To the web UI."
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/v1/mailboxes/oauth": {
+      "get": {
+        "tags": [
+          "mailboxes"
+        ],
+        "summary": "What signing in to mailboxes with OAuth needs",
+        "description": "Where a provider sends the browser back after the sign-in: the redirect URI to enter there with the client. Null without `LEKTO_PUBLIC_URL`: nobody signs in then. Needs `manage:intake`, from a role or as an admin (403).",
+        "operationId": "mail_oauth_info_api_v1_mailboxes_oauth_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailOAuthInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "system:read",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/mailboxes/{id}/oauth/sign-in": {
+      "post": {
+        "tags": [
+          "mailboxes"
+        ],
+        "summary": "Sign in for a mailbox at its provider",
+        "description": "Returns where to send the browser and sets a short-lived cookie; the callback keeps the access the provider gives at the mailbox and fetches it at once. 422 for a mailbox with a password, and without `LEKTO_PUBLIC_URL` (`mail_oauth_no_public_url`). Needs `manage:intake`, from a role or as an admin (403). Needs a session; API tokens are refused (403).",
+        "operationId": "begin_mail_sign_in_api_v1_mailboxes__id__oauth_sign_in_post",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationUrl"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "session",
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/v1/mailboxes": {
       "get": {
         "tags": [
@@ -30965,7 +31265,7 @@
           "mailboxes"
         ],
         "summary": "Create a mailbox",
-        "description": "The password is stored encrypted and never shown again. The person of the fallback must be an active user, the type of the mail text a document type; a day with `since_date`, a person with `everything` (422). 409: a mailbox has that name (regardless of case). Needs `manage:intake`, from a role or as an admin (403).",
+        "description": "Signs in with `password` or with `oauth`, one of them (422); both are stored encrypted and never shown again. A mailbox with `oauth` is fetched once someone signed in for it (`POST /mailboxes/{id}/oauth/sign-in`). The person of the fallback must be an active user, the type of the mail text a document type; a day with `since_date`, a person with `everything` (422). 409: a mailbox has that name (regardless of case). Needs `manage:intake`, from a role or as an admin (403).",
         "operationId": "create_mailbox_api_v1_mailboxes_post",
         "requestBody": {
           "content": {
@@ -31102,7 +31402,7 @@
           "mailboxes"
         ],
         "summary": "Test a connection",
-        "description": "Signs in and lists the account's folders (`INBOX` first), for picking them. A failure is an answer too (`ok` false, `error` says why: unreachable, no secure connection, user name or password refused, the server's error). Without `password`, the stored one of `mailbox_id` (422 if neither is given). Needs `manage:intake`, from a role or as an admin (403).",
+        "description": "Signs in and lists the account's folders (`INBOX` first), for picking them. A failure is an answer too (`ok` false, `error` says why: unreachable, no secure connection, user name or password refused, the server's error, or what the provider says with `oauth`). Without `password`, with what is stored for `mailbox_id` (422 if neither is given). Needs `manage:intake`, from a role or as an admin (403).",
         "operationId": "test_connection_api_v1_mailboxes_test_post",
         "requestBody": {
           "content": {
@@ -31239,7 +31539,7 @@
           "mailboxes"
         ],
         "summary": "Fetch a mailbox now",
-        "description": "Brings the mailbox's next fetch forward to now; a worker does it. A fetch running already plans the next itself. 422 if the mailbox is paused. Needs `manage:intake`, from a role or as an admin (403).",
+        "description": "Brings the mailbox's next fetch forward to now; a worker does it. A fetch running already plans the next itself. 422 if the mailbox is paused or nobody signed in for it yet (`oauth`). Needs `manage:intake`, from a role or as an admin (403).",
         "operationId": "fetch_mailbox_api_v1_mailboxes__id__fetch_post",
         "parameters": [
           {
@@ -31810,7 +32110,7 @@
           "mailboxes"
         ],
         "summary": "Change a mailbox",
-        "description": "Checks as when creating; without `password` the stored one stays. Needs `manage:intake`, from a role or as an admin (403).",
+        "description": "Checks as when creating; without `password` and `oauth` the mailbox signs in as before. With `oauth`, another server, user or client ends the access someone signed in for (`signed_in_at` null): someone signs in again. Needs `manage:intake`, from a role or as an admin (403).",
         "operationId": "update_mailbox_api_v1_mailboxes__id__patch",
         "parameters": [
           {
@@ -40027,7 +40327,7 @@
               }
             ],
             "title": "Mailbox Id",
-            "description": "The mailbox being changed, for its stored password."
+            "description": "The mailbox being changed, for what is stored for it."
           }
         },
         "additionalProperties": false,
@@ -40039,7 +40339,7 @@
           "username"
         ],
         "title": "ConnectionTestBody",
-        "description": "Where and as whom to sign in. Without `password`, the stored one of `mailbox_id`.",
+        "description": "Where and as whom to sign in. Without `password`, with what is stored for `mailbox_id`: its\npassword, or the access someone signed in for (OAuth).",
         "examples": [
           {
             "host": "imap.example.org",
@@ -50314,6 +50614,197 @@
         ],
         "title": "MailField"
       },
+      "MailOAuthIn": {
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/OAuthProvider",
+            "description": "Who signs in: `google` or `microsoft`, whose addresses, permissions and mail server Lekto knows, or `custom` with those of your own."
+          },
+          "client_id": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Client Id"
+          },
+          "client_secret": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000,
+                "minLength": 1,
+                "format": "password",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Secret",
+            "description": "Stored encrypted, never shown again; left out, the stored one stays (422 `mail_oauth_secret_again` for another client or provider)."
+          },
+          "tenant": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tenant",
+            "description": "With `microsoft`: the id or domain of the directory, or `common` (the default) for accounts of any one and personal ones."
+          },
+          "authorize_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Authorize Url",
+            "description": "With `custom`: the https address of the sign-in page (authorization endpoint)."
+          },
+          "token_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token Url",
+            "description": "With `custom`: the https address Lekto gets its tokens from (token endpoint)."
+          },
+          "scopes": {
+            "items": {
+              "type": "string",
+              "maxLength": 200,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Scopes",
+            "description": "With `custom`: the permissions Lekto asks for (scopes), also the one for a refresh token where the provider wants it."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "provider",
+          "client_id"
+        ],
+        "title": "MailOAuthIn",
+        "description": "Signing in with OAuth 2.0 (XOAUTH2) in place of the password: the client registered at the\nprovider. Who manages the intake then signs in once with the browser\n(`POST /mailboxes/{id}/oauth/sign-in`)."
+      },
+      "MailOAuthInfo": {
+        "properties": {
+          "redirect_uri": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Redirect Uri",
+            "description": "Where a provider sends the browser back; null without `LEKTO_PUBLIC_URL`."
+          }
+        },
+        "type": "object",
+        "required": [
+          "redirect_uri"
+        ],
+        "title": "MailOAuthInfo",
+        "description": "What signing in to mailboxes with OAuth needs."
+      },
+      "MailOAuthOut": {
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/OAuthProvider",
+            "description": "Who signs in: `google` or `microsoft`, whose addresses, permissions and mail server Lekto knows, or `custom` with those of your own."
+          },
+          "client_id": {
+            "type": "string",
+            "title": "Client Id"
+          },
+          "tenant": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tenant",
+            "description": "With `microsoft`: the id or domain of the directory, or `common` (the default) for accounts of any one and personal ones."
+          },
+          "authorize_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Authorize Url",
+            "description": "With `custom`: the https address of the sign-in page (authorization endpoint)."
+          },
+          "token_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token Url",
+            "description": "With `custom`: the https address Lekto gets its tokens from (token endpoint)."
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Scopes",
+            "description": "With `custom`: the permissions Lekto asks for (scopes), also the one for a refresh token where the provider wants it."
+          },
+          "signed_in_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signed In At",
+            "description": "When someone last signed in for it; null: nobody yet, or the server, the user or the client changed since. Lekto fetches the mailbox only once someone did."
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "client_id",
+          "tenant",
+          "authorize_url",
+          "token_url",
+          "scopes",
+          "signed_in_at"
+        ],
+        "title": "MailOAuthOut",
+        "description": "How the mailbox signs in with OAuth, without its secret and its tokens."
+      },
       "MailOperator": {
         "type": "string",
         "enum": [
@@ -51565,20 +52056,43 @@
             "title": "Name"
           },
           "host": {
-            "type": "string",
-            "maxLength": 255,
-            "minLength": 1,
-            "title": "Host"
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host",
+            "description": "Left out only with `oauth` of a provider whose server Lekto knows: `imap.gmail.com` with `google` and `outlook.office365.com` with `microsoft`."
           },
           "port": {
-            "type": "integer",
-            "maximum": 65535.0,
-            "minimum": 1.0,
-            "title": "Port"
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 65535.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Port",
+            "description": "Left out as `host`."
           },
           "security": {
-            "$ref": "#/components/schemas/MailSecurity",
-            "description": "`tls`: TLS from the start (IMAPS, usually port 993); `starttls`: TLS after the greeting (usually 143); `none`: no encryption, for a server in one's own network."
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MailSecurity"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`tls`: TLS from the start (IMAPS, usually port 993); `starttls`: TLS after the greeting (usually 143); `none`: no encryption, for a server in one's own network. Never `none` with `oauth`. Left out as `host`."
           },
           "username": {
             "type": "string",
@@ -51587,24 +52101,38 @@
             "title": "Username"
           },
           "password": {
-            "type": "string",
-            "maxLength": 1000,
-            "minLength": 1,
-            "format": "password",
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000,
+                "minLength": 1,
+                "format": "password",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Password",
-            "description": "Stored encrypted, never shown again.",
-            "writeOnly": true
+            "description": "Stored encrypted, never shown again. This or `oauth`."
+          },
+          "oauth": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MailOAuthIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Signing in with OAuth, with its secret. This or `password`."
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "name",
-          "host",
-          "port",
-          "security",
-          "username",
-          "password"
+          "username"
         ],
         "title": "MailboxCreate",
         "description": "A new mailbox; what is left out gets the default (folder `INBOX`,\nevery 5 minutes, since it was set up, nothing without a rule, no type for the mail\ntext, enabled).",
@@ -51648,6 +52176,17 @@
           "username": {
             "type": "string",
             "title": "Username"
+          },
+          "oauth": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MailOAuthOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How it signs in with OAuth; null: with a password."
           },
           "folders": {
             "items": {
@@ -51739,6 +52278,7 @@
           "port",
           "security",
           "username",
+          "oauth",
           "folders",
           "interval_minutes",
           "start",
@@ -51938,7 +52478,18 @@
               }
             ],
             "title": "Password",
-            "description": "A new password; left out, the stored one stays."
+            "description": "A new password, also in place of `oauth`; left out, the stored one stays."
+          },
+          "oauth": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MailOAuthIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Signing in with OAuth, whole, also in place of the password; or left out."
           }
         },
         "additionalProperties": false,
@@ -53036,6 +53587,16 @@
           "title"
         ],
         "title": "NotifyAction"
+      },
+      "OAuthProvider": {
+        "type": "string",
+        "enum": [
+          "google",
+          "microsoft",
+          "custom"
+        ],
+        "title": "OAuthProvider",
+        "description": "Who signs the account in: Google, Microsoft, or a provider with addresses of one's own."
       },
       "OccurrenceOut": {
         "properties": {
@@ -56149,6 +56710,17 @@
           "mail_fetch_failed",
           "mail_password_again",
           "mailbox_paused",
+          "mail_sign_in_first",
+          "mail_oauth_ended",
+          "mail_oauth_client_refused",
+          "mail_oauth_unreachable",
+          "mail_oauth_failed",
+          "mail_oauth_not_lasting",
+          "mail_oauth_login_failed",
+          "mail_oauth_unsupported",
+          "mail_oauth_unreadable",
+          "mail_oauth_secret_again",
+          "mail_oauth_no_public_url",
           "mail_too_large",
           "mail_attachments_left",
           "mail_step_failed",
@@ -64709,6 +65281,28 @@
     "mail_fetch_failed": {},
     "mail_password_again": {},
     "mailbox_paused": {},
+    "mail_sign_in_first": {},
+    "mail_oauth_ended": {
+      "provider": "text"
+    },
+    "mail_oauth_client_refused": {
+      "provider": "text"
+    },
+    "mail_oauth_unreachable": {
+      "provider": "text"
+    },
+    "mail_oauth_failed": {
+      "provider": "text",
+      "detail": "text"
+    },
+    "mail_oauth_not_lasting": {
+      "provider": "text"
+    },
+    "mail_oauth_login_failed": {},
+    "mail_oauth_unsupported": {},
+    "mail_oauth_unreadable": {},
+    "mail_oauth_secret_again": {},
+    "mail_oauth_no_public_url": {},
     "mail_too_large": {
       "subject": "text",
       "size": "number",
@@ -64920,6 +65514,13 @@
     "conflict",
     "denied",
     "failed",
+    "provider"
+  ],
+  "x-mail-sign-in-errors": [
+    "client",
+    "denied",
+    "failed",
+    "not_lasting",
     "provider"
   ],
   "x-check-fields": [
