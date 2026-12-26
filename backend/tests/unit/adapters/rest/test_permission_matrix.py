@@ -834,6 +834,11 @@ MASTER_DATA = {
     "tags": {"name": "X"},
     "fields": {"name": "X", "data_type": "text"},
 }
+MAILBOX = {
+    "name": "X",
+    "username": "office@example.test",
+    "oauth": {"provider": "google", "client_id": "lekto", "client_secret": "secret"},
+}
 PERIOD = {"retention": {"base": "document_date", "shift": {"count": 1, "unit": "years"}}}
 TEMPLATE_FIELD = {
     "name": "X",
@@ -991,8 +996,13 @@ BEYOND: dict[str, tuple[At, Mapping[str, int]]] = {
     "role_create": (At("POST", "/roles", {"name": "Role"}), admins_signed_in(201)),
     "role_change": (At("PATCH", "/roles/{id}", {"name": "Role"}, a_role), admins_signed_in(200)),
     "role_delete": (At("DELETE", "/roles/{id}", target=a_role), admins_signed_in(204)),
+    "mailbox_sign_in": (
+        At("POST", "/mailboxes/{id}/oauth/sign-in", target=made("mailboxes", MAILBOX)),
+        admins_signed_in(200),
+    ),
 }
-"""For the spaces, the master data, the users and the roles, each with what every actor gets."""
+"""For the spaces, the master data, the users, the roles and signing in for a mailbox, each with
+what every actor gets."""
 
 SIGNED_IN_BY_THE_BODY = {
     "user_role": "the service refuses a token by what the body asks (a role), so the "
@@ -1010,17 +1020,18 @@ are tested."""
 
 
 @pytest.mark.parametrize("operation", BEYOND)
-async def test_beyond_documents(api: Api, operation: str) -> None:
-    scene = await build_scene(api)
+async def test_beyond_documents(public_api: Api, operation: str) -> None:
+    scene = await build_scene(public_api)
+    client = public_api.client
     at, expected = BEYOND[operation]
     answered = {}
     for actor in ACTORS:
-        answered[actor] = (await at(scene, api.client, scene.headers[actor])).status_code
+        answered[actor] = (await at(scene, client, scene.headers[actor])).status_code
     if expected.keys() - set(ACTORS):
         # After the tokens, the admin last: what an admin does signed in changes the target.
         for person in PEOPLE:
             headers = await scene.session(person)
-            answered[signed_in(person)] = (await at(scene, api.client, headers)).status_code
+            answered[signed_in(person)] = (await at(scene, client, headers)).status_code
     assert answered == expected
 
 

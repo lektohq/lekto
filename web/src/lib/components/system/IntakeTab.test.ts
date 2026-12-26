@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { calls, fakeApi, holdReads, noContent, held } from '#lib/testing/api.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -8,6 +9,10 @@ import { signIn } from '#lib/testing/session.ts';
 import IntakeTab from './IntakeTab.svelte';
 import { folderOf, mailboxOf } from '#lib/testing/system.ts';
 import { settled } from '#lib/testing/time.ts';
+import { goTo, testPage } from '#lib/testing/page-state.svelte.ts';
+
+vi.mock('$app/navigation', () => import('#lib/testing/app-navigation.ts'));
+vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
 const MAILBOX = mailboxOf({
 	status: {
@@ -35,6 +40,7 @@ const FOLDER = folderOf({
 
 describe('IntakeTab', () => {
 	beforeEach(() => {
+		goTo('/ui/system?tab=intake');
 		signIn('admin');
 		vi.stubGlobal(
 			'fetch',
@@ -64,6 +70,44 @@ describe('IntakeTab', () => {
 		expect(await screen.findByText('Scanner')).toBeTruthy();
 		expect(screen.getByRole('button', { name: m.mailbox_new() })).toBeTruthy();
 		expect(screen.queryByRole('button', { name: m.folder_new() })).toBeNull();
+	});
+
+	it('says once that signing in for a mailbox went well', async () => {
+		const said = vi.spyOn(toast, 'success');
+		goTo('/ui/system?tab=intake&signed_in=m1');
+		render(IntakeTab);
+		await waitFor(() => expect(said).toHaveBeenCalledExactlyOnceWith(m.mail_sign_in_done()));
+		await waitFor(() => expect(testPage.url.search).toBe('?tab=intake'));
+	});
+
+	it('says why signing in for a mailbox failed', async () => {
+		goTo('/ui/system?tab=intake&error=not_lasting');
+		render(IntakeTab);
+		expect(await screen.findByText(m.mail_sign_in_error_not_lasting())).toBeTruthy();
+	});
+
+	it('shows a mailbox nobody signed in for yet', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/mailboxes': () => [
+					mailboxOf({
+						oauth: {
+							provider: 'google',
+							client_id: 'lekto',
+							tenant: null,
+							authorize_url: null,
+							token_url: null,
+							scopes: [],
+							signed_in_at: null
+						}
+					})
+				],
+				'GET /api/v1/intake-folders': () => []
+			})
+		);
+		render(IntakeTab);
+		expect(await screen.findByText(m.mail_not_signed_in())).toBeTruthy();
 	});
 
 	it('shows a mail left out because it was too large', async () => {

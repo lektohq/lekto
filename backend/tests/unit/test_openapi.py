@@ -19,6 +19,8 @@ SECRET_NAMED = re.compile(r"token|secret|password|otpauth")
 NO_SECRETS = {
     ("InboxDoneOut", "via_token"),
     ("LogEntry", "via_token"),
+    ("MailOAuthIn", "token_url"),
+    ("MailOAuthOut", "token_url"),
     ("Me", "csrf_token"),
     ("SessionOut", "csrf_token"),
     ("SettingValueOut", "secret_file"),

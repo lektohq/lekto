@@ -553,6 +553,18 @@ class ReasonCode(StrEnum):
     MAIL_FETCH_FAILED = "mail_fetch_failed"
     MAIL_PASSWORD_AGAIN = "mail_password_again"
     MAILBOX_PAUSED = "mailbox_paused"
+    # signing in to a mailbox with OAuth
+    MAIL_SIGN_IN_FIRST = "mail_sign_in_first"
+    MAIL_OAUTH_ENDED = "mail_oauth_ended"
+    MAIL_OAUTH_CLIENT_REFUSED = "mail_oauth_client_refused"
+    MAIL_OAUTH_UNREACHABLE = "mail_oauth_unreachable"
+    MAIL_OAUTH_FAILED = "mail_oauth_failed"
+    MAIL_OAUTH_NOT_LASTING = "mail_oauth_not_lasting"
+    MAIL_OAUTH_LOGIN_FAILED = "mail_oauth_login_failed"
+    MAIL_OAUTH_UNSUPPORTED = "mail_oauth_unsupported"
+    MAIL_OAUTH_UNREADABLE = "mail_oauth_unreadable"
+    MAIL_OAUTH_SECRET_AGAIN = "mail_oauth_secret_again"
+    MAIL_OAUTH_NO_PUBLIC_URL = "mail_oauth_no_public_url"
     MAIL_TOO_LARGE = "mail_too_large"
     MAIL_ATTACHMENTS_LEFT = "mail_attachments_left"
     MAIL_STEP_FAILED = "mail_step_failed"
@@ -1392,6 +1404,32 @@ TEMPLATES: Mapping[ReasonCode, str] = {
         "for another server, port, encryption or user, enter the password again"
     ),
     ReasonCode.MAILBOX_PAUSED: "the mailbox is paused; activate it to fetch",
+    ReasonCode.MAIL_SIGN_IN_FIRST: "nobody signed in for the mailbox yet; sign in at its provider",
+    ReasonCode.MAIL_OAUTH_ENDED: "{provider} ended the access to the mailbox; sign in again",
+    ReasonCode.MAIL_OAUTH_CLIENT_REFUSED: (
+        "{provider} refused the client ID or the client secret (did the secret expire?)"
+    ),
+    ReasonCode.MAIL_OAUTH_UNREACHABLE: "{provider} cannot be reached for the sign-in",
+    ReasonCode.MAIL_OAUTH_FAILED: "{provider} answered the sign-in with an error: {detail}",
+    ReasonCode.MAIL_OAUTH_NOT_LASTING: (
+        "{provider} gave no lasting access (no refresh token); does a permission for it lack?"
+    ),
+    ReasonCode.MAIL_OAUTH_LOGIN_FAILED: (
+        "the mail server refused the access: does the account signed in with reach the mailbox of "
+        "the user, and is IMAP on there?"
+    ),
+    ReasonCode.MAIL_OAUTH_UNSUPPORTED: "the mail server takes no sign-in with OAuth (XOAUTH2)",
+    ReasonCode.MAIL_OAUTH_UNREADABLE: (
+        "the stored sign-in cannot be read (was the secret key changed?); enter the client secret "
+        "again and sign in"
+    ),
+    ReasonCode.MAIL_OAUTH_SECRET_AGAIN: (
+        "for another client ID or provider, enter the client secret again"
+    ),
+    ReasonCode.MAIL_OAUTH_NO_PUBLIC_URL: (
+        "nobody can sign in: without Lekto's public URL the provider would not know where to send "
+        "the browser back"
+    ),
     ReasonCode.MAIL_TOO_LARGE: (
         "the mail '{subject}' has {size:number} MB; Lekto fetches mails of up to {max:number} MB"
     ),

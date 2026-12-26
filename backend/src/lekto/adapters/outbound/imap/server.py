@@ -91,7 +91,9 @@ class ImapMailServer(MailServer):
     @staticmethod
     def _sign_in(imap: imaplib.IMAP4, login: MailLogin) -> None:
         try:
-            if login.username.isascii() and login.password.isascii():
+            if login.access_token is not None:
+                _sign_in_with_token(imap, login.username, login.access_token)
+            elif login.username.isascii() and login.password.isascii():
                 imap.login(login.username, login.password)
             elif "AUTH=PLAIN" in imap.capabilities:
                 secret = f"\0{login.username}\0{login.password}".encode()
@@ -105,6 +107,21 @@ class ImapMailServer(MailServer):
         except OSError as error:
             raise MailServerError(because(ReasonCode.MAIL_UNREACHABLE, host=login.host)) from error
         _learn_capabilities(imap)
+
+
+def _sign_in_with_token(imap: imaplib.IMAP4, username: str, access_token: str) -> None:
+    """SASL XOAUTH2. A server that refuses the token says why in a challenge of its own, which
+    wants an empty answer before the refusal. MailServerError for a refusal, which names a
+    server that never offered XOAUTH2."""
+    offered = "AUTH=XOAUTH2" in imap.capabilities
+    answers = iter([f"user={username}\1auth=Bearer {access_token}\1\1".encode()])
+    try:
+        imap.authenticate("XOAUTH2", lambda _: next(answers, b""))
+    except imaplib.IMAP4.abort:
+        raise
+    except imaplib.IMAP4.error as error:
+        code = ReasonCode.MAIL_OAUTH_LOGIN_FAILED if offered else ReasonCode.MAIL_OAUTH_UNSUPPORTED
+        raise MailServerError(because(code)) from error
 
 
 def _learn_capabilities(imap: imaplib.IMAP4) -> None:

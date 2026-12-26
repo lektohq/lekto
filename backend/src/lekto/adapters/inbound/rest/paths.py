@@ -9,6 +9,9 @@ LOGIN_PATH = f"{PREFIX}/auth/login"
 OIDC_CALLBACK_PATH = f"{PREFIX}/auth/oidc/callback"
 """Where the identity provider sends the browser back (the redirect URI); the access log leaves
 out its query."""
+MAIL_CALLBACK_PATH = f"{PREFIX}/mailboxes/oauth/callback"
+"""Where the provider of a mailbox sends the browser back (OAuth); the access log leaves out its
+query."""
 MCP_PATH = f"{PREFIX}/mcp"
 """The MCP endpoint, mounted beside the API's routes."""
 

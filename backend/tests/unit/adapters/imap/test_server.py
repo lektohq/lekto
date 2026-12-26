@@ -4,8 +4,9 @@ server's after the login, not those of its greeting.
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import imaplib
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
+from dataclasses import replace
 from types import MethodType
 
 import pytest
@@ -67,6 +68,62 @@ def test_without_an_answer_the_greetings_capabilities_stay(
     imap = SigningIn(answer)
     _sign_in(imap)
     assert imap.capabilities == ("IMAP4REV1", "AUTH=PLAIN")
+
+
+class TokenSignIn(SigningIn):
+    """A server that takes one access token, as Google and Microsoft do: a refusal says why in a
+    challenge, which the client answers with nothing before the server says NO."""
+
+    def __init__(self, *, offered: bool = True, lost: bool = False) -> None:
+        super().__init__(("OK", [b"IMAP4rev1 MOVE"]))
+        self.capabilities = ("IMAP4REV1", *(("AUTH=XOAUTH2",) if offered else ()))
+        self.answers: list[bytes] = []
+        self._lost = lost
+
+    def authenticate(self, mechanism: str, answer: Callable[[bytes], bytes]) -> None:
+        assert mechanism == "XOAUTH2"
+        if self._lost:
+            raise imaplib.IMAP4.abort("socket error: EOF")
+        self.answers.append(answer(b""))
+        if self.answers[0] != b"user=someone\1auth=Bearer good\1\1":
+            self.answers.append(answer(b'{"status":"400"}'))
+            raise imaplib.IMAP4.error("[AUTHENTICATIONFAILED] Invalid credentials")
+        self.state = "AUTH"
+
+
+TOKEN_LOGIN = MailLogin(
+    host="mail.example.org",
+    port=993,
+    security=MailSecurity.TLS,
+    username="someone",
+    access_token="good",
+)
+
+
+def test_an_access_token_signs_in_with_xoauth2() -> None:
+    imap = TokenSignIn()
+    ImapMailServer._sign_in(imap, TOKEN_LOGIN)  # type: ignore[arg-type]
+    assert (imap.state, len(imap.answers)) == ("AUTH", 1)
+    assert "MOVE" in imap.capabilities  # those after the sign-in
+
+
+@pytest.mark.parametrize(
+    ("offered", "code"),
+    [(True, ReasonCode.MAIL_OAUTH_LOGIN_FAILED), (False, ReasonCode.MAIL_OAUTH_UNSUPPORTED)],
+)
+def test_a_refused_access_token_says_so(offered: bool, code: ReasonCode) -> None:
+    imap = TokenSignIn(offered=offered)
+    with pytest.raises(MailServerError) as refused:
+        ImapMailServer._sign_in(imap, replace(TOKEN_LOGIN, access_token="old"))  # type: ignore[arg-type]
+    assert refused.value.reason == because(code)
+    assert imap.answers[1:] == [b""]
+
+
+def test_a_connection_lost_while_signing_in_is_no_refusal() -> None:
+    """Else Lekto would ask the provider for a new token."""
+    with pytest.raises(MailServerError) as lost:
+        ImapMailServer._sign_in(TokenSignIn(lost=True), TOKEN_LOGIN)  # type: ignore[arg-type]
+    assert lost.value.reason.code is ReasonCode.MAIL_SERVER_ERROR
 
 
 class Listing:

@@ -90,6 +90,14 @@ def test_the_access_log_hides_the_queries_that_hold_a_secret(
         "1.1",
         303,
     )
+    access.info(
+        '%s - "%s %s HTTP/%s" %d',
+        "192.0.2.1:5000",
+        "GET",
+        "/api/v1/mailboxes/oauth/callback?code=secret-code&state=secret-state",
+        "1.1",
+        303,
+    )
     file = "/api/v1/external/tasks/0190/files/pages/1.webp"
     access.info(
         '%s - "%s %s HTTP/%s" %d',
@@ -105,6 +113,7 @@ def test_the_access_log_hides_the_queries_that_hold_a_secret(
     output = capsys.readouterr().err
     assert "secret" not in output
     assert "/api/v1/auth/oidc/callback" in output and file in output
+    assert "/api/v1/mailboxes/oauth/callback" in output
     assert "/api/v1/documents?x=1" in output
 
 

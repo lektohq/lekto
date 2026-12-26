@@ -1666,7 +1666,8 @@ with words of their own: the row, the head of the page (`ChannelHead`), the stat
 - **The row of a mailbox:** its name opens its page (the whole row is the
   link, the switch and the pencil above it), beside it the
   state of its fetches as a `Badge`: "Abruf in Ordnung" (`green`, `CircleCheck`), "Abruf gestört"
-  (`red`, `OctagonX`) or "Noch nicht abgerufen" (`muted`, no icon). Below: server · folders ·
+  (`red`, `OctagonX`), "Noch nicht abgerufen" (`muted`, no icon) or, where nobody signed in at the
+  provider yet, "Noch nicht angemeldet" (`yellow`). Below: server · folders ·
   interval · the last fetch · counts, and the reason of a failure as a line in `destructive`; a
   mail left out because it was too large (beyond `api.max_upload_size` with its Base64) as a
   line in `lane-yellow-foreground`: "Ausgelassen am …: Die Mail „…“ hat … MB …". When Lekto set
@@ -1679,7 +1680,7 @@ with words of their own: the row, the head of the page (`ChannelHead`), the stat
 - **The page of a mailbox** (`/system/mailboxes/<id>`), built as the page of a webhook: `PageHeader`
   with the name, back to "Eingangskanäle", the state of its fetches (`StatusBadge`, "Pausiert"
   `muted` when paused) and `ChannelLines` below; actions "Bearbeiten" (`outline`, `Pencil`: the
-  dialog), "Jetzt abrufen" (`outline`, `RefreshCw`, not while paused) and delete (`IconButton`,
+  dialog), "Jetzt abrufen" (`outline`, `RefreshCw`, not while paused or not signed in) and delete (`IconButton`,
   `ConfirmDialog`). When mails without a rule now match an active rule, an `Alert` (`note`) says how
   many and which rules take them at the next fetch, with "Jetzt abrufen" (`sm`). Above the log a
   `Segmented` with counts (Alle, Übernommen, Ohne Regel, Ausgelassen, Fehlgeschlagen, Schon bekannt)
@@ -1697,12 +1698,27 @@ with words of their own: the row, the head of the page (`ChannelHead`), the stat
   does the page of a webhook.
 - **The dialog** (`EditorShell`, `lg`, one height) has two parts under its title, a `Segmented`
   "Verbindung · Abruf"; one save stores both.
-  - **Verbindung:** name; server, port and encryption in one row; user and password (empty keeps
-    the stored one; it is never shown); "Verbindung testen" (`outline`) with what it found in a
+  - **Verbindung:** two columns throughout. Name and "Anmeldung" (`Select`: Passwort, Google,
+    Microsoft, Eigener Anbieter (OAuth)); server beside port and encryption, which Google and
+    Microsoft bring themselves; user and password. With a provider: user beside the tenant
+    (Microsoft) or the permissions (own provider, above them its two addresses; Google has the user
+    alone), client ID and client secret, and "Rücksprungadresse" over the full width to copy
+    (`SecretField`). A stored password or secret is never shown; empty keeps it (placeholder
+    "Gespeichert", said by the `HintLabel`).
+    On top, for a mailbox stored with the provider the form shows: "Angemeldet" (`green`) with its
+    day and "Neu anmelden" (`outline`, `sm`, `LogIn`) at the end, "Noch nicht angemeldet"
+    (`yellow`), or "Neu anmelden" (`red`) with the reason in `destructive`. The submit says where
+    it leads: "Anlegen und bei Microsoft anmelden", "Speichern und anmelden", "Speichern und neu
+    anmelden" where the access no longer counts, else "Anlegen" or "Speichern"; on the phone
+    "Anmelden". The provider sends the browser back to "Eingangskanäle", with a toast or an `Alert`
+    (`caution`) with the reason. Without `LEKTO_PUBLIC_URL` an `Alert` stands in place of the
+    address, and the submit only saves.
+    "Verbindung testen" (`outline`) with what it found in a
     line beside it (`role="status"`; a change of server, port, encryption, user or password
     empties it, and a late answer for the old connection is dropped), and in `muted-foreground` when the server stores no
     keywords of Lekto's own ("Eigene Schlagwörter speichert dieser Server nicht."). A stored mailbox that is not paused has "Jetzt abrufen"
-    (`outline`, `RefreshCw`) beside the test; a toast says the fetch is asked for.
+    (`outline`, `RefreshCw`) beside the test; a toast says the fetch is asked for. Both are missing
+    until someone signed in.
   - **Abruf:** the folders as a `MultiPicker` of what the test found and what is chosen, at
     most 20 as the API takes them: with 20 chosen, the other boxes are off and a line under the
     chips says "Höchstens 20 Ordner." (`muted-foreground`, `text-xs`); then

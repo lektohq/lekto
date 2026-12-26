@@ -34,6 +34,7 @@ PUBLIC = {
     ("GET", f"{PREFIX}/auth/oidc"),
     ("GET", f"{PREFIX}/auth/oidc/login"),
     ("GET", f"{PREFIX}/auth/oidc/callback"),
+    ("GET", f"{PREFIX}/mailboxes/oauth/callback"),
     ("GET", f"{PREFIX}/health"),
 }
 BESIDE = {DOCS_PATH, f"{PREFIX}/openapi.json"}

@@ -24,6 +24,7 @@ from lekto.adapters.outbound.github.presets import GitHubPresetSource
 from lekto.adapters.outbound.github.releases import GitHubReleaseFeed
 from lekto.adapters.outbound.http_client import CONNECT_TIMEOUT, client_options, failure_text
 from lekto.adapters.outbound.logos import HttpLogoFetcher
+from lekto.adapters.outbound.mail_oauth import AuthlibMailOAuth
 from lekto.adapters.outbound.meilisearch import MeilisearchIndex
 from lekto.adapters.outbound.ocrmypdf import vision
 from lekto.adapters.outbound.ocrmypdf.vision import VisionSettings, read_page
@@ -32,6 +33,7 @@ from lekto.adapters.outbound.openai_compat import OpenAiCompatEmbeddings, OpenAi
 from lekto.adapters.outbound.webhooks import HttpWebhookSender
 from lekto.adapters.outbound.webpush.sender import WebPushSender, new_private_key
 from lekto.core.domain.ids import UserId, new_id
+from lekto.core.domain.mail_oauth import OAuthClient, OAuthProvider
 from lekto.core.domain.push import PushKind, PushMessage
 from lekto.core.ports.webhook_sender import REFUSED, WebhookRequest
 from tests.certificates import authority
@@ -116,6 +118,16 @@ async def identity_provider_token(transport: Transport) -> None:
     provider = _provider(transport)
     provider._metadata = {"token_endpoint": "https://idp.example/token"}
     await provider.authenticate(code=SECRET, code_verifier="v" * 64, nonce="n")
+
+
+async def mail_provider(transport: Transport) -> None:
+    client = OAuthClient(
+        provider=OAuthProvider.CUSTOM,
+        client_id="lekto",
+        authorize_url="https://login.example/authorize",
+        token_url="https://login.example/token",
+    )
+    await AuthlibMailOAuth(transport=transport).refresh(client, secret=SECRET, refresh_token=SECRET)
 
 
 async def vision_model(transport: Transport) -> None:
@@ -211,6 +223,7 @@ CLIENTS = [
     Client(search_index, "meilisearch/index.py", "search.example", True, 30, 30),
     Client(identity_provider, "oidc/provider.py", "idp.example", True, 10, 10),
     Client(identity_provider_token, "oidc/provider.py", "idp.example", True, 10, 10),
+    Client(mail_provider, "mail_oauth/provider.py", "login.example", True, 10, 10),
     Client(vision_model, "ocrmypdf/vision.py", "vlm.example", True, 300, 300),
     Client(webhook, "webhooks/sender.py", "hook.example", False, 10, CONNECT_TIMEOUT),
     Client(webhook_to_public_targets, "webhooks/sender.py", PUBLIC, False, 10, CONNECT_TIMEOUT),
@@ -219,6 +232,8 @@ CLIENTS = [
     Client(releases, "github/releases.py", "api.github.com", True, 15, CONNECT_TIMEOUT),
     Client(logos, "logos/fetcher.py", PUBLIC, False, 10, CONNECT_TIMEOUT),
 ]
+LOGGED_ALONE = {"oidc/provider.py", "mail_oauth/provider.py"}
+"""The clients whose reason stands in the log alone: who signs in hears that it failed."""
 every_client = pytest.mark.parametrize("client", CLIENTS, ids=lambda client: client.ask.__name__)
 
 
@@ -256,7 +271,7 @@ async def error_of(
     client: Client, transport: Transport, caplog: pytest.LogCaptureFixture
 ) -> tuple[str, str]:
     """What the client says of a request that failed: its error's text, and everything it
-    logged. The identity provider's reason stands in the log alone."""
+    logged."""
     caplog.clear()
     with caplog.at_level("DEBUG", logger="lekto"):
         try:
@@ -452,7 +467,7 @@ async def test_a_failure_reads_alike_in_every_client_and_names_no_secret(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     text, logged = await error_of(client, httpx2.MockTransport(failure), caplog)
-    assert kind in (logged if client.module == "oidc/provider.py" else text)
+    assert kind in (logged if client.module in LOGGED_ALONE else text)
     assert SECRET not in text + logged
 
 
@@ -504,5 +519,5 @@ def test_only_the_factory_makes_a_client() -> None:
         ("http_client/__init__.py", "Client"),
     ]
     assert imported == []
-    assert authlib == [True]
+    assert authlib == [True, True]
     assert asked == {client.module for client in CLIENTS}

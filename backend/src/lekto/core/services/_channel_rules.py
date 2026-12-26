@@ -174,9 +174,9 @@ class ChannelRuleService[I: UUID, K: UUID, C: Channel, R: Rule, X, Rec: Record, 
 
     async def _run_soon(self, uow: UnitOfWork, rule: R) -> None:
         """A rule switched on takes what waits for a rule at the next run: it comes at once (the
-        channel's, if it is not paused)."""
+        channel's, if it is ready)."""
         channel = await self._channels(uow).get(self._channel_of(rule))
-        if channel.enabled:
+        if channel.ready:
             await self.job.schedule(uow, channel.id, self._clock.now())
 
     async def _dry_run(

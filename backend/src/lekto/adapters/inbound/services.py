@@ -20,6 +20,7 @@ from lekto.core.services.lenses import LensService
 from lekto.core.services.logos import LogoService
 from lekto.core.services.mail_intake import MailIntakeService
 from lekto.core.services.mail_rules import MailRuleService
+from lekto.core.services.mail_sign_in import MailSignInService
 from lekto.core.services.mailboxes import MailboxService
 from lekto.core.services.maintenance import MaintenanceService
 from lekto.core.services.master_data import MasterDataService
@@ -73,6 +74,7 @@ class Services:
     tasks: TaskService
     lenses: LensService
     mailboxes: MailboxService
+    mail_sign_in: MailSignInService
     mail_intake: MailIntakeService
     mail_rules: MailRuleService
     intake_folders: IntakeFolderService
