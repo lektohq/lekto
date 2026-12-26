@@ -5,6 +5,7 @@ import { toast } from 'svelte-sonner';
 import { goto } from '$app/navigation';
 import type { components } from '#lib/api/schema.ts';
 import { POLL } from '#lib/bulk.svelte.ts';
+import { events } from '#lib/events.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
@@ -439,6 +440,9 @@ describe('the trash', () => {
 		await user.click(box('Werbung'));
 		await user.click(box('Prospekt'));
 		await user.click(screen.getByRole('button', { name: m.trash_restore() }));
+		// The bar shows how far it has come in place of its actions.
+		await screen.findByRole('progressbar');
+		expect(screen.queryByRole('button', { name: m.trash_restore() })).toBeNull();
 		await user.click(box('Katalog'));
 		await vi.advanceTimersByTimeAsync(POLL);
 		await vi.waitFor(() => expect(warned).toHaveBeenCalledOnce());
@@ -453,5 +457,19 @@ describe('the trash', () => {
 		expect(dialog.textContent).toContain(reasonText(reason));
 		await user.keyboard('{Escape}');
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+		// The bar keeps the way there, also where nothing is left that may be restored.
+		items.splice(1, 1);
+		events.generation += 1;
+		await waitFor(() => expect(screen.queryByText('Katalog')).toBeNull());
+		const bar = screen.getByRole('region', { name: m.selection_selected({ count: '0' }) });
+		expect(bar.textContent).toContain(m.bulk_skipped({ count: '1' }));
+		await user.click(within(bar).getByRole('button', { name: m.bulk_details() }));
+		await screen.findByRole('dialog', { name: m.bulk_details_title() });
+		await user.keyboard('{Escape}');
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await user.click(within(bar).getByRole('button', { name: m.bulk_mode_end() }));
+		expect(screen.queryByRole('region', { name: /ausgewählt|selected/ })).toBeNull();
+		expect(screen.queryByRole('button', { name: m.bulk_mode() })).toBeNull();
 	});
 });
