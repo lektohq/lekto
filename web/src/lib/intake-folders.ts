@@ -36,7 +36,7 @@ export function targetLabel(to: string): string {
 	return to.startsWith('/') ? to : `${to}/`;
 }
 
-const STATUS_LABELS: Record<StatusTone, () => string> = {
+const STATUS_LABELS = {
 	red: m.folder_status_failing,
 	green: m.folder_status_ok,
 	muted: m.folder_status_never

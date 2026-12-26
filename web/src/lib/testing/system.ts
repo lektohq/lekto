@@ -24,6 +24,7 @@ export function mailboxOf(
 		port: 993,
 		security: 'tls',
 		username: 'haushalt@example.test',
+		oauth: null,
 		folders: ['INBOX'],
 		interval_minutes: 5,
 		start: 'since_setup',

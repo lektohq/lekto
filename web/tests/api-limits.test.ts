@@ -173,6 +173,18 @@ const PAIRS: [label: string, ours: number, path: string, key: Key][] = [
 	['MAILBOX_LIMITS.host', MAILBOX_LIMITS.host, 'MailboxCreate.host', 'maxLength'],
 	['MAILBOX_LIMITS.username', MAILBOX_LIMITS.username, 'MailboxCreate.username', 'maxLength'],
 	['MAILBOX_LIMITS.password', MAILBOX_LIMITS.password, 'MailboxCreate.password', 'maxLength'],
+	['MAILBOX_LIMITS.clientId', MAILBOX_LIMITS.clientId, 'MailOAuthIn.client_id', 'maxLength'],
+	[
+		'MAILBOX_LIMITS.clientSecret',
+		MAILBOX_LIMITS.clientSecret,
+		'MailOAuthIn.client_secret',
+		'maxLength'
+	],
+	['MAILBOX_LIMITS.tenant', MAILBOX_LIMITS.tenant, 'MailOAuthIn.tenant', 'maxLength'],
+	['MAILBOX_LIMITS.url', MAILBOX_LIMITS.url, 'MailOAuthIn.authorize_url', 'maxLength'],
+	['MAILBOX_LIMITS.url', MAILBOX_LIMITS.url, 'MailOAuthIn.token_url', 'maxLength'],
+	['MAILBOX_LIMITS.scope', MAILBOX_LIMITS.scope, 'MailOAuthIn.scopes[]', 'maxLength'],
+	['MAILBOX_LIMITS.scopes', MAILBOX_LIMITS.scopes, 'MailOAuthIn.scopes', 'maxItems'],
 	['MAILBOX_LIMITS.folder', MAILBOX_LIMITS.folder, 'MailboxCreate.folders[]', 'maxLength'],
 	['MAILBOX_LIMITS.folders', MAILBOX_LIMITS.folders, 'MailboxCreate.folders', 'maxItems'],
 	['MAILBOX_LIMITS.folders', MAILBOX_LIMITS.folders, 'MailboxPatch.folders', 'maxItems'],

@@ -16,7 +16,7 @@ import {
 	type StatusTone
 } from '#lib/intake-channels.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { reasonText } from '#lib/reasons.ts';
+import { reasonText, type Reason } from '#lib/reasons.ts';
 
 export type Mailbox = components['schemas']['MailboxOut'];
 export type MailboxCreate = components['schemas']['MailboxCreate'];
@@ -24,6 +24,8 @@ export type MailboxPatch = components['schemas']['MailboxPatch'];
 export type MailSecurity = components['schemas']['MailSecurity'];
 export type FetchStart = components['schemas']['FetchStart'];
 export type ConnectionTest = components['schemas']['ConnectionTestOut'];
+type OAuthProvider = components['schemas']['OAuthProvider'];
+type MailOAuthIn = components['schemas']['MailOAuthIn'];
 
 export const INBOX = 'INBOX';
 /** Characters at most, as the API takes them. */
@@ -32,6 +34,13 @@ export const LIMITS = {
 	host: 255,
 	username: 320,
 	password: 1000,
+	clientId: 500,
+	clientSecret: 1000,
+	tenant: 100,
+	url: 2000,
+	/** One scope of a provider of one's own, and how many of them stand in the field. */
+	scope: 200,
+	scopes: 20,
 	folder: 1000,
 	/** The folders one mailbox looks in. */
 	folders: 20
@@ -75,14 +84,16 @@ export function folderLabel(name: string): string {
 	return name.toUpperCase() === INBOX ? m.mail_folder_inbox() : name;
 }
 
-const STATUS_LABELS: Record<StatusTone, () => string> = {
+const STATUS_LABELS = {
 	red: m.mail_status_failing,
 	green: m.mail_status_ok,
 	muted: m.mail_status_never
 };
 
-/** The state of a mailbox's fetches as its badge shows it. */
+/** The state of a mailbox's fetches as its badge shows it; before them someone signs in where it
+ * signs in with OAuth. */
 export function statusOf(mailbox: Mailbox): { tone: StatusTone; label: string } {
+	if (unsigned(mailbox)) return { tone: 'yellow', label: m.mail_not_signed_in() };
 	return channelStatusOf(mailbox.status, STATUS_LABELS);
 }
 
@@ -101,6 +112,24 @@ export function summaryOf(mailbox: Mailbox): string {
 	return parts.join(' · ');
 }
 
+/** Whether Lekto fetches it: not paused, and signed in for where it signs in with OAuth. */
+export function ready(mailbox: Mailbox): boolean {
+	return mailbox.enabled && !unsigned(mailbox);
+}
+
+/** Whether nobody signed in for it at its provider yet. */
+function unsigned(mailbox: Mailbox): boolean {
+	return !!mailbox.oauth && !mailbox.oauth.signed_in_at;
+}
+
+/** How a mailbox signs in: with a password, or through a provider. */
+export type Way = 'password' | OAuthProvider;
+
+/** The names of the providers Lekto knows. */
+export const PROVIDER_NAMES = { google: 'Google', microsoft: 'Microsoft' } as const;
+/** Microsoft's address for accounts of any organisation and personal ones. */
+const ANY_TENANT = 'common';
+
 /** What the dialog of a mailbox holds. */
 export interface MailboxForm {
 	name: string;
@@ -108,8 +137,19 @@ export interface MailboxForm {
 	port: string;
 	security: MailSecurity;
 	username: string;
+	way: Way;
 	/** Empty: the stored one stays (a mailbox being changed). */
 	password: string;
+	clientId: string;
+	/** Empty: the stored one stays, as the password. */
+	clientSecret: string;
+	/** Microsoft's. */
+	tenant: string;
+	/** Of a provider of one's own. */
+	authorizeUrl: string;
+	tokenUrl: string;
+	/** Separated by spaces. */
+	scopes: string;
 	folders: string[];
 	interval: string;
 	start: FetchStart;
@@ -127,7 +167,9 @@ export function formOf(mailbox: Mailbox | null): MailboxForm {
 			port: String(DEFAULT_PORTS.tls),
 			security: 'tls',
 			username: '',
+			way: 'password',
 			password: '',
+			...clientOf(null),
 			folders: [INBOX],
 			interval: '5',
 			start: 'since_setup',
@@ -142,7 +184,9 @@ export function formOf(mailbox: Mailbox | null): MailboxForm {
 		port: String(mailbox.port),
 		security: mailbox.security,
 		username: mailbox.username,
+		way: mailbox.oauth?.provider ?? 'password',
 		password: '',
+		...clientOf(mailbox.oauth),
 		folders: [...mailbox.folders],
 		interval: String(mailbox.interval_minutes),
 		start: mailbox.start,
@@ -152,21 +196,96 @@ export function formOf(mailbox: Mailbox | null): MailboxForm {
 	};
 }
 
-/** Whether the form can be saved: everything it needs is there. */
-export function complete(form: MailboxForm, creating: boolean): boolean {
-	const port = Number(form.port);
+function clientOf(oauth: Mailbox['oauth']) {
+	return {
+		clientId: oauth?.client_id ?? '',
+		clientSecret: '',
+		tenant: oauth?.tenant ?? ANY_TENANT,
+		authorizeUrl: oauth?.authorize_url ?? '',
+		tokenUrl: oauth?.token_url ?? '',
+		scopes: oauth?.scopes.join(' ') ?? ''
+	};
+}
+
+/** Whether the provider's mail server is known: nobody enters one. */
+export const serverKnown = (way: Way): boolean => way in PROVIDER_NAMES;
+
+/** Whether the password the mailbox stores still counts for the form: one typed replaces it. */
+export const passwordStored = (form: MailboxForm, stored: Mailbox | null): boolean =>
+	form.way === 'password' && stored !== null && !stored.oauth;
+
+/** Whether the client secret the mailbox stores still counts for the form: it goes only to the
+ * client and the address it was given for. */
+export function secretStored(form: MailboxForm, stored: Mailbox | null): boolean {
+	const oauth = stored?.oauth;
+	return (
+		!!oauth &&
+		stored.status.error?.code !== 'mail_oauth_unreadable' &&
+		oauth.provider === form.way &&
+		oauth.client_id === form.clientId.trim() &&
+		(form.way !== 'custom' || oauth.token_url === form.tokenUrl.trim())
+	);
+}
+
+/** Why the access someone signed in for no longer counts, where Lekto found that out. */
+export function accessLost(mailbox: Mailbox | null): Reason | null {
+	const error = mailbox?.oauth?.signed_in_at ? mailbox.status.error : null;
+	return error?.code === 'mail_oauth_ended' || error?.code === 'mail_oauth_unreadable'
+		? error
+		: null;
+}
+
+/** Whether someone signs in at the provider before Lekto fetches with what the form holds: for a
+ * new mailbox, and where the access is missing, has ended, or was given for another server, user
+ * or client. */
+export function needsSignIn(form: MailboxForm, stored: Mailbox | null): boolean {
+	if (form.way === 'password') return false;
+	if (!stored?.oauth?.signed_in_at || accessLost(stored)) return true;
+	const same = (body: ReturnType<typeof oauthBody>) => JSON.stringify(body);
+	const before = formOf(stored);
+	return (
+		same(oauthBody({ ...form, clientSecret: '' })) !== same(oauthBody(before)) ||
+		form.username.trim() !== before.username ||
+		(!serverKnown(form.way) &&
+			(form.host.trim().toLowerCase() !== before.host.toLowerCase() ||
+				Number(form.port) !== stored.port ||
+				form.security !== before.security))
+	);
+}
+
+/** Whether the form can be saved: everything it needs is there, with what the mailbox stores. */
+export function complete(form: MailboxForm, stored: Mailbox | null): boolean {
 	return (
 		form.name.trim() !== '' &&
-		form.host.trim() !== '' &&
-		Number.isInteger(port) &&
-		port >= 1 &&
-		port <= 65535 &&
 		form.username.trim() !== '' &&
-		(!creating || form.password !== '') &&
+		(serverKnown(form.way) || serverGiven(form)) &&
+		signInGiven(form, stored) &&
 		form.folders.length > 0 &&
 		(form.start !== 'since_date' || form.since !== '')
 	);
 }
+
+function serverGiven(form: MailboxForm): boolean {
+	const port = Number(form.port);
+	return form.host.trim() !== '' && Number.isInteger(port) && port >= 1 && port <= 65535;
+}
+
+function signInGiven(form: MailboxForm, stored: Mailbox | null): boolean {
+	if (form.way === 'password') return form.password !== '' || passwordStored(form, stored);
+	return (
+		form.clientId.trim() !== '' &&
+		(form.clientSecret.trim() !== '' || secretStored(form, stored)) &&
+		(form.way !== 'custom' ||
+			(form.authorizeUrl.trim() !== '' && form.tokenUrl.trim() !== '' && scopesFit(form)))
+	);
+}
+
+const scopesOf = (form: MailboxForm): string[] => form.scopes.split(/\s+/).filter(Boolean);
+
+const scopesFit = (form: MailboxForm): boolean => {
+	const scopes = scopesOf(form);
+	return scopes.length <= LIMITS.scopes && scopes.every((scope) => scope.length <= LIMITS.scope);
+};
 
 function settings(form: MailboxForm) {
 	return {
@@ -179,41 +298,60 @@ function settings(form: MailboxForm) {
 	};
 }
 
-export function createBody(form: MailboxForm): MailboxCreate {
+/** The client as the API takes it; the secret only when one was typed. */
+function oauthBody(form: MailboxForm): MailOAuthIn {
+	const secret = form.clientSecret.trim();
 	return {
-		name: form.name.trim(),
-		host: form.host.trim(),
-		port: Number(form.port),
-		security: form.security,
-		username: form.username.trim(),
-		password: form.password,
-		...settings(form)
+		provider: form.way as OAuthProvider,
+		client_id: form.clientId.trim(),
+		...(secret ? { client_secret: secret } : {}),
+		...(form.way === 'microsoft' ? { tenant: form.tenant.trim() || ANY_TENANT } : {}),
+		...(form.way === 'custom'
+			? {
+					authorize_url: form.authorizeUrl.trim(),
+					token_url: form.tokenUrl.trim(),
+					scopes: scopesOf(form)
+				}
+			: {})
 	};
 }
 
-/** Everything the form holds; the password only when one was typed. */
-export function patchBody(form: MailboxForm): MailboxPatch {
+/** Where and as whom the mailbox signs in: the server only where the provider brings none, the
+ * password only when one was typed. */
+function connection(form: MailboxForm) {
 	return {
-		name: form.name.trim(),
-		host: form.host.trim(),
-		port: Number(form.port),
-		security: form.security,
+		...(serverKnown(form.way)
+			? {}
+			: { host: form.host.trim(), port: Number(form.port), security: form.security }),
 		username: form.username.trim(),
-		...(form.password ? { password: form.password } : {}),
-		...settings(form)
+		...(form.way !== 'password'
+			? { oauth: oauthBody(form) }
+			: form.password
+				? { password: form.password }
+				: {})
 	};
+}
+
+export function createBody(form: MailboxForm): MailboxCreate {
+	return { name: form.name.trim(), ...connection(form), ...settings(form) };
+}
+
+/** Everything the form holds; the password or the client secret only when one was typed. */
+export function patchBody(form: MailboxForm): MailboxPatch {
+	return { name: form.name.trim(), ...connection(form), ...settings(form) };
 }
 
 /** The connection of the form as the test takes it (`POST /mailboxes/test`): a stored mailbox
- * without a typed password is tested with the password it stores. */
+ * without a typed password is tested with what it stores, its password or its access. */
 export function testBody(form: MailboxForm, mailboxId: string | null) {
+	const password = form.way === 'password' ? form.password : '';
 	return {
 		host: form.host.trim(),
 		port: Number(form.port),
 		security: form.security,
 		username: form.username.trim(),
-		...(form.password ? { password: form.password } : {}),
-		...(mailboxId && !form.password ? { mailbox_id: mailboxId } : {})
+		...(password ? { password } : {}),
+		...(mailboxId && !password ? { mailbox_id: mailboxId } : {})
 	};
 }
 

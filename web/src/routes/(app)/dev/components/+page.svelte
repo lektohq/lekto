@@ -27,6 +27,7 @@
 	import Lenses from '#lib/components/Lenses.svelte';
 	import OrderList from '#lib/components/OrderList.svelte';
 	import Logo from '#lib/components/Logo.svelte';
+	import SecretField from '#lib/components/SecretField.svelte';
 	import SidewaysRow from '#lib/components/SidewaysRow.svelte';
 	import StatusBadge from '#lib/components/StatusBadge.svelte';
 	import SwitchRow from '#lib/components/SwitchRow.svelte';
@@ -1152,6 +1153,7 @@
 		<div class="flex max-w-xl flex-col gap-3">
 			<CodeBlock label={m.dev_section_cards()} class="max-h-24">{SAMPLE_CODE}</CodeBlock>
 			<CodeBlock secret>{SAMPLE_SECRET}</CodeBlock>
+			<SecretField label={m.dev_sample_input()} value={SAMPLE_SECRET} />
 		</div>
 		<Card.Root size="sm" class="flex max-w-xl flex-col gap-1">
 			<p class="px-1 text-sm">{m.dev_sample_text()}</p>

@@ -14,7 +14,7 @@
 	import type { Reason } from '#lib/reasons.ts';
 
 	// The head of an intake channel's page, a mailbox's and a folder's alike: the way back to
-	// the intake channels, its name, "Bearbeiten", the next run at once while it is not paused
+	// the intake channels, its name, "Bearbeiten", the next run at once while it runs
 	// ("Jetzt abrufen", "Jetzt einlesen") and delete; under it the state of its runs, "Pausiert"
 	// and its lines (`ChannelLines`). Before the channel is there only its kind's name.
 	let {
@@ -28,9 +28,11 @@
 		ondelete
 	}: {
 		title: string;
-		/** The channel once loaded: whether it runs, the state of its runs, its lines. */
+		/** The channel once loaded: whether it is paused and whether it runs, the state of its
+		 * runs, its lines. */
 		channel: {
 			enabled: boolean;
+			ready: boolean;
 			status: { tone: StatusTone; label: string };
 			summary: string;
 			error: Reason | null | undefined;
@@ -52,7 +54,7 @@
 				<Pencil aria-hidden="true" />
 				{m.edit_do()}
 			</Button>
-			{#if channel.enabled}
+			{#if channel.ready}
 				<Button variant="outline" disabled={running} onclick={onrun}>
 					<RefreshCw aria-hidden="true" />
 					{runLabel}

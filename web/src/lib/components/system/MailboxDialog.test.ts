@@ -8,12 +8,38 @@ import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { choose } from '#lib/testing/select.ts';
 import MailboxDialog from './MailboxDialog.svelte';
-import { fakeApi, json, noContent, recording, type Routes, type Sent } from '#lib/testing/api.ts';
+import {
+	fakeApi,
+	json,
+	noContent,
+	problem,
+	recording,
+	type Routes,
+	type Sent
+} from '#lib/testing/api.ts';
 import { mailboxOf } from '#lib/testing/system.ts';
 
 const sent: Sent[] = [];
 
 const STORED = mailboxOf();
+
+const REDIRECT_URI = 'https://lekto.example.org/api/v1/mailboxes/oauth/callback';
+const SIGN_IN = `POST /api/v1/mailboxes/${STORED.id}/oauth/sign-in`;
+const AT_PROVIDER = 'https://login.example.test/authorize?state=x';
+
+/** A mailbox at Microsoft someone signed in for. */
+const MICROSOFT = mailboxOf({
+	host: 'outlook.office365.com',
+	oauth: {
+		provider: 'microsoft',
+		client_id: 'lekto-mail',
+		tenant: 'common',
+		authorize_url: null,
+		token_url: null,
+		scopes: [],
+		signed_in_at: '2026-11-05T10:00:00Z'
+	}
+});
 
 const FOUND: ConnectionTest = {
 	ok: true,
@@ -32,6 +58,8 @@ beforeEach(() => {
 			{ id: 'erika', username: 'erika', display_name: 'Erika', active: true }
 		],
 		'GET /api/v1/document-types': () => [],
+		'GET /api/v1/mailboxes/oauth': () => ({ redirect_uri: REDIRECT_URI }),
+		[SIGN_IN]: () => ({ authorization_url: AT_PROVIDER }),
 		'POST /api/v1/mailboxes/test': () => FOUND,
 		'POST /api/v1/mailboxes': () => json(STORED, 201),
 		[`PATCH /api/v1/mailboxes/${STORED.id}`]: () => STORED,
@@ -224,5 +252,177 @@ describe('MailboxDialog', () => {
 		await test();
 		await user.type(screen.getByLabelText(m.field_name()), 'x');
 		expect(found()).toBeTruthy();
+	});
+
+	describe('with a provider', () => {
+		const assign = vi.fn();
+
+		beforeEach(() => {
+			assign.mockClear();
+			vi.stubGlobal('location', { ...window.location, assign });
+		});
+
+		const open = (mailbox: typeof STORED | null, onsaved = vi.fn()) => {
+			render(MailboxDialog, { open: true, mailbox, onsaved, ondeleted: vi.fn() });
+			return onsaved;
+		};
+		const button = (name: string) => screen.queryByRole('button', { name });
+		const submit = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
+
+		it('creates the mailbox and leads to the provider', async () => {
+			const user = userEvent.setup();
+			const onsaved = open(null);
+			await user.type(await screen.findByLabelText(m.field_name()), 'Büro');
+			await choose(user, screen.getByLabelText(m.mail_way()), 'Microsoft');
+			expect(screen.queryByLabelText(m.mail_host())).toBeNull();
+			expect(screen.queryByLabelText(m.mail_password())).toBeNull();
+			expect(await screen.findByText(REDIRECT_URI)).toBeTruthy();
+			const create = submit(m.mail_create_and_sign_in({ provider: 'Microsoft' }));
+			await user.type(screen.getByLabelText(m.mail_username()), 'office@example.test');
+			await user.type(screen.getByLabelText(m.mail_client_id()), 'lekto-mail');
+			expect(create.disabled).toBe(true); // the secret is still missing
+			await user.type(screen.getByLabelText(m.mail_client_secret()), 'secret');
+			await user.click(create);
+			await vi.waitFor(() => expect(assign).toHaveBeenCalledWith(AT_PROVIDER));
+			expect(onsaved).toHaveBeenCalled();
+			const body = sent.find((call) => call.path === '/api/v1/mailboxes')?.body;
+			expect(body).toMatchObject({
+				name: 'Büro',
+				username: 'office@example.test',
+				oauth: {
+					provider: 'microsoft',
+					client_id: 'lekto-mail',
+					client_secret: 'secret',
+					tenant: 'common'
+				}
+			});
+			expect(body).not.toHaveProperty('host');
+		});
+
+		it('takes the addresses of a provider of ones own, never without encryption', async () => {
+			const user = userEvent.setup();
+			open(mailboxOf({ security: 'none', port: 143 }));
+			await choose(user, await screen.findByLabelText(m.mail_way()), m.mail_way_custom());
+			expect(submit(m.mail_save_and_sign_in()).disabled).toBe(true);
+			await user.type(screen.getByLabelText(m.mail_authorize_url()), 'https://login.test/a');
+			await user.type(screen.getByLabelText(m.mail_token_url()), 'https://login.test/t');
+			await user.type(screen.getByLabelText(m.mail_scopes()), 'imap  offline_access');
+			await user.type(screen.getByLabelText(m.mail_client_id()), 'lekto-mail');
+			await user.type(screen.getByLabelText(m.mail_client_secret()), 'secret');
+			await user.click(submit(m.mail_save_and_sign_in()));
+			await vi.waitFor(() => expect(assign).toHaveBeenCalled());
+			expect(sent.find((call) => call.method === 'PATCH')?.body).toMatchObject({
+				security: 'tls',
+				oauth: {
+					provider: 'custom',
+					authorize_url: 'https://login.test/a',
+					token_url: 'https://login.test/t',
+					scopes: ['imap', 'offline_access']
+				}
+			});
+		});
+
+		it('saves a mailbox signed in for without leaving, and tests it with its access', async () => {
+			const user = userEvent.setup();
+			const onsaved = open(MICROSOFT);
+			expect(await screen.findByText(m.mail_signed_in())).toBeTruthy();
+			await user.click(testButton());
+			expect(await screen.findByText(m.mail_test_ok({ count: 2 }))).toBeTruthy();
+			expect(sent.find((call) => call.path === '/api/v1/mailboxes/test')?.body).toMatchObject({
+				host: 'outlook.office365.com',
+				mailbox_id: 'm1'
+			});
+			await user.click(submit(m.save()));
+			await vi.waitFor(() => expect(onsaved).toHaveBeenCalled());
+			expect(assign).not.toHaveBeenCalled();
+			expect(sent.find((call) => call.method === 'PATCH')?.body).not.toHaveProperty(
+				'oauth.client_secret'
+			);
+		});
+
+		it('signs in again on demand, with what was typed stored first', async () => {
+			const user = userEvent.setup();
+			open(MICROSOFT);
+			await user.type(await screen.findByLabelText(m.field_name()), ' 2');
+			await user.click(await screen.findByRole('button', { name: m.mail_sign_in_again() }));
+			await vi.waitFor(() => expect(assign).toHaveBeenCalledWith(AT_PROVIDER));
+			expect(sent.map((call) => call.method)).toEqual(expect.arrayContaining(['PATCH', 'POST']));
+			expect(sent.find((call) => call.method === 'PATCH')?.body).toMatchObject({
+				name: 'Haushalt 2'
+			});
+		});
+
+		it('wants a new sign-in for another user, and no test before it', async () => {
+			const user = userEvent.setup();
+			open(MICROSOFT);
+			await user.type(await screen.findByLabelText(m.mail_username()), 'x');
+			expect(submit(m.mail_save_and_sign_in_again()).disabled).toBe(false);
+			expect(button(m.mail_sign_in_again())).toBeNull();
+			expect(button(m.mail_test())).toBeNull();
+			expect(button(m.mailbox_fetch())).toBeNull();
+		});
+
+		it('says that the provider ended the access', async () => {
+			open(
+				mailboxOf({
+					...MICROSOFT,
+					status: { error: { code: 'mail_oauth_ended', params: { provider: 'Microsoft' } } }
+				})
+			);
+			expect(await screen.findByText(m.mail_access_ended({ provider: 'Microsoft' }))).toBeTruthy();
+			expect(submit(m.mail_save_and_sign_in_again()).disabled).toBe(false);
+			expect(button(m.mail_test())).toBeNull();
+		});
+
+		it('only saves where Lekto does not know its own address', async () => {
+			vi.stubGlobal(
+				'fetch',
+				fakeApi(
+					recording(
+						{
+							'GET /api/v1/users': () => [],
+							'GET /api/v1/document-types': () => [],
+							'GET /api/v1/mailboxes/oauth': () => ({ redirect_uri: null }),
+							[`PATCH /api/v1/mailboxes/${STORED.id}`]: () => MICROSOFT
+						},
+						sent
+					)
+				)
+			);
+			const user = userEvent.setup();
+			const onsaved = open(
+				mailboxOf({ ...MICROSOFT, oauth: { ...MICROSOFT.oauth!, signed_in_at: null } })
+			);
+			expect(await screen.findByText(m.reason_mail_oauth_no_public_url())).toBeTruthy();
+			expect(screen.getByText(m.mail_not_signed_in())).toBeTruthy();
+			await user.click(submit(m.save()));
+			await vi.waitFor(() => expect(onsaved).toHaveBeenCalled());
+			expect(assign).not.toHaveBeenCalled();
+		});
+
+		it('keeps the mailbox where the way to the provider fails', async () => {
+			vi.stubGlobal(
+				'fetch',
+				fakeApi(
+					recording(
+						{
+							'GET /api/v1/users': () => [],
+							'GET /api/v1/document-types': () => [],
+							'GET /api/v1/mailboxes/oauth': () => ({ redirect_uri: REDIRECT_URI }),
+							[`PATCH /api/v1/mailboxes/${STORED.id}`]: () => MICROSOFT,
+							[SIGN_IN]: () => problem(422)
+						},
+						sent
+					)
+				)
+			);
+			const user = userEvent.setup();
+			const onsaved = open(
+				mailboxOf({ ...MICROSOFT, oauth: { ...MICROSOFT.oauth!, signed_in_at: null } })
+			);
+			await user.click(await screen.findByRole('button', { name: m.mail_save_and_sign_in() }));
+			await vi.waitFor(() => expect(onsaved).toHaveBeenCalledWith(MICROSOFT));
+			expect(assign).not.toHaveBeenCalled();
+		});
 	});
 });

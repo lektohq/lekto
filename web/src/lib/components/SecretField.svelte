@@ -1,13 +1,16 @@
 <script lang="ts">
 	import Check from '@lucide/svelte/icons/check';
 	import Copy from '@lucide/svelte/icons/copy';
+	import HintLabel from '#lib/components/HintLabel.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import { writeClipboard } from '#lib/clipboard.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { onChange } from '#lib/watch.svelte.ts';
 
-	// A value to take over by hand, under its name, with a button that copies it.
-	let { label, value, hint }: { label: string; value: string; hint?: string } = $props();
+	// A value to take over by hand, under its name, with a button that copies it; what it is for
+	// under it (`hint`) or behind the info button of its name (`tip`).
+	let { label, value, hint, tip }: { label: string; value: string; hint?: string; tip?: string } =
+		$props();
 
 	let copied = $state(false);
 	onChange(
@@ -17,7 +20,11 @@
 </script>
 
 <div class="flex flex-col gap-1.5">
-	<p class="text-sm font-medium">{label}</p>
+	{#if tip}
+		<HintLabel {label} hint={tip} />
+	{:else}
+		<p class="text-sm font-medium">{label}</p>
+	{/if}
 	<div class="flex items-center gap-1 rounded-xl border bg-secondary py-1 pr-1 pl-3">
 		<span class="min-w-0 flex-1 font-mono text-sm break-all select-all">{value}</span>
 		<IconButton
