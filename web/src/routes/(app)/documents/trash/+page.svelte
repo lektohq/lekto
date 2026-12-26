@@ -13,6 +13,7 @@
 	import { BulkRun } from '#lib/bulk.svelte.ts';
 	import { openBeam } from '#lib/beam.svelte.ts';
 	import { Chosen } from '#lib/chosen.svelte.ts';
+	import BulkHint from '#lib/components/BulkHint.svelte';
 	import BulkSkipped from '#lib/components/BulkSkipped.svelte';
 	import DocumentLink from '#lib/components/DocumentLink.svelte';
 	import { coalesced, LIST_PAUSE_MS } from '#lib/coalesce.ts';
@@ -89,13 +90,14 @@
 	// Something to do with a selection: admins delete for good, editors restore.
 	const restorableAny = $derived(list.items.some(restorable));
 	const selectable = $derived(admin || restorableAny);
-	// The mode ends by itself where nothing is left to do (the list changed).
-	const selecting = $derived(selectionMode && selectable);
+	const busy = $derived(run.busy);
+	// The mode ends by itself where nothing is left to do (the list changed), but not while an
+	// action runs or the bar names what the last one skipped.
+	const selecting = $derived(selectionMode && (selectable || busy || run.last !== null));
 	// A restore of the chosen ones does something where at least one of them may be restored.
 	const restorableChosen = $derived(
 		list.items.some((item) => chosen.has(item.id) && restorable(item))
 	);
-	const busy = $derived(run.busy);
 	// How long the trash keeps a document, as one of them shows it (`LEKTO_TRASH_DAYS`).
 	const kept = $derived(list.items[0]?.trash ? keptFor(list.items[0].trash) : null);
 	const subtitle = $derived(
@@ -237,43 +239,51 @@ Before the count on a desktop, after it on a phone. -->
 	</SelectionChooser>
 {/snippet}
 
+<!-- Before the count: the X that ends the mode and, on a desktop, the chooser. -->
+{#snippet lead()}
+	<IconButton size="sm" label={m.bulk_mode_end()} onclick={endSelecting}>
+		<X aria-hidden="true" />
+	</IconButton>
+	{#if !phone.current}{@render chooser()}{/if}
+{/snippet}
+
+<!-- How far an action has come, what the last one skipped, and how to choose. -->
+{#snippet hint()}
+	<BulkHint {run}>
+		{#if selection.length === 0 && !run.last}{m.bulk_tap_hint()}{/if}
+	</BulkHint>
+{/snippet}
+
+{#snippet actions()}
+	{#if admin}
+		<Button
+			variant="outline"
+			size="sm"
+			class="text-destructive"
+			disabled={selection.length === 0}
+			onclick={() => (asking = true)}
+		>
+			<Trash2 aria-hidden="true" />
+			{m.trash_purge()}
+		</Button>
+	{/if}
+	{#if restorableAny}
+		<Button size="sm" disabled={!restorableChosen} onclick={restoreChosen}>
+			<RotateCcw aria-hidden="true" />
+			{m.trash_restore()}
+		</Button>
+	{/if}
+{/snippet}
+
 {#snippet bar()}
 	<SelectionBar
 		count={m.selection_selected({ count: formatNumber(selection.length) })}
 		{busy}
-		trail={phone.current ? chooser : undefined}
-	>
-		{#snippet lead()}
-			<IconButton size="sm" label={m.bulk_mode_end()} onclick={endSelecting}>
-				<X aria-hidden="true" />
-			</IconButton>
-			{#if !phone.current}{@render chooser()}{/if}
-		{/snippet}
-		{#snippet hint()}
-			{#if selection.length === 0}{m.bulk_tap_hint()}{/if}
-		{/snippet}
-		{#snippet actions()}
-			{#if admin}
-				<Button
-					variant="outline"
-					size="sm"
-					class="text-destructive"
-					disabled={selection.length === 0}
-					{busy}
-					onclick={() => (asking = true)}
-				>
-					<Trash2 aria-hidden="true" />
-					{m.trash_purge()}
-				</Button>
-			{/if}
-			{#if restorableAny}
-				<Button size="sm" disabled={!restorableChosen} {busy} onclick={restoreChosen}>
-					<RotateCcw aria-hidden="true" />
-					{m.trash_restore()}
-				</Button>
-			{/if}
-		{/snippet}
-	</SelectionBar>
+		{lead}
+		trail={phone.current && !busy ? chooser : undefined}
+		hint={busy || run.last || selection.length === 0 ? hint : undefined}
+		actions={busy || !selectable ? undefined : actions}
+	/>
 {/snippet}
 
 <!-- A list of documents (web/DESIGN.md, "Beam"): the title with the lines below it is the link,
@@ -373,7 +383,7 @@ it: a tap chooses it. -->
 		{subtitle}
 	>
 		{#snippet actions()}
-			{#if list.items.length > 0 && selectable}
+			{#if list.items.length > 0 && (selectable || selecting)}
 				<SelectionMode
 					on={selecting}
 					onchange={(on) => (on ? (selectionMode = true) : endSelecting())}
