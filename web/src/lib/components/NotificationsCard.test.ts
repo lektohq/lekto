@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'svelte-sonner';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
@@ -115,7 +116,7 @@ describe('NotificationsCard', () => {
 		const PUSH = 'https://push.example/own';
 		const phone = pushDeviceOf('d2', 'https://push.example/phone', { name: 'Handy' });
 		/** The card of a signed-in person whose devices the API keeps, the phone among them. */
-		function show(endpoint: string | null) {
+		function show(endpoint: string | null, more: Routes = {}) {
 			fakeCaches();
 			signIn('user', { id: 'u1' });
 			const browser = pushBrowser(endpoint, { next: PUSH });
@@ -134,7 +135,8 @@ describe('NotificationsCard', () => {
 					return own;
 				},
 				'DELETE /api/v1/push/devices/d1': remove('d1'),
-				'DELETE /api/v1/push/devices/d2': remove('d2')
+				'DELETE /api/v1/push/devices/d2': remove('d2'),
+				...more
 			});
 			vi.stubGlobal('fetch', served);
 			render(NotificationsCard);
@@ -156,6 +158,24 @@ describe('NotificationsCard', () => {
 			expect(await ownDevice()).toMatchObject({ user: 'u1', endpoint: PUSH });
 			// In the language it shows, which the server writes to it in.
 			expect(await sentTo(api, 'POST /api/v1/push/devices')).toMatchObject({ locale: 'en' });
+		});
+
+		it('says of a test whether the push service took it', async () => {
+			let outcome = 'delivered';
+			const { user } = show(PUSH, { 'POST /api/v1/push/devices/d1/test': () => ({ outcome }) });
+			const [taken, refused] = [vi.spyOn(toast, 'success'), vi.spyOn(toast, 'error')];
+			const test = await screen.findByRole('button', { name: m.notifications_test() });
+			await user.click(test);
+			await waitFor(() =>
+				expect(taken).toHaveBeenCalledExactlyOnceWith(m.notifications_test_sent())
+			);
+			expect(refused).not.toHaveBeenCalled();
+			outcome = 'failed';
+			await user.click(test);
+			await waitFor(() =>
+				expect(refused).toHaveBeenCalledExactlyOnceWith(m.notifications_test_failed())
+			);
+			expect(taken).toHaveBeenCalledOnce();
 		});
 
 		it('gives its subscription up as it is switched off', async () => {

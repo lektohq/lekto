@@ -825,7 +825,7 @@ describe('uploading in the inbox', () => {
 
 	it('uploads with the dialog into the personal space, without asking for a space or owner', async () => {
 		signedIn('admin');
-		const user = userEvent.setup();
+		const user = userEvent.setup({ applyAccept: false });
 		const append = vi.spyOn(FormData.prototype, 'append');
 		try {
 			const api = start([]);
@@ -836,8 +836,13 @@ describe('uploading in the inbox', () => {
 			// The field itself is hidden: its button stands for it.
 			const field = dialog.querySelector<HTMLInputElement>('input[type="file"]')!;
 			expect(within(dialog).queryAllByLabelText(m.upload_choose())).toEqual([]);
-			await user.upload(field, [pdf('a.pdf')]);
+			await user.upload(field, [pdf('a.pdf'), new File(['x'], 'notes.txt')]);
 			await waitFor(() => expect(calls(api)).toContain('POST /api/v1/documents'));
+			// What Lekto does not take is told, not left out in silence.
+			expect(uploads.items.map((item) => [item.name, item.reason])).toEqual([
+				['notes.txt', 'type'],
+				['a.pdf', null]
+			]);
 			await left('dialog');
 			await waitFor(() => expect(document.body.style.pointerEvents).not.toBe('none'));
 			expect(
