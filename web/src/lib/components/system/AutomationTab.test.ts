@@ -85,7 +85,24 @@ describe('the automation tab', () => {
 		const line = screen.getByText(new RegExp(m.automation_hits_decided({ count: '40' })));
 		expect(line.textContent).toContain(m.automation_hits_untouched({ count: '52' }));
 		expect(screen.getByRole('img', { name: m.automation_months_label() })).toBeTruthy();
-		expect(screen.getByText(m.automation_steps_signals())).toBeTruthy();
+		// The heading stands above the signals, after the steps before them.
+		const heading = screen.getByText(m.automation_steps_signals());
+		const follows = (first: Node, then: Node) =>
+			Boolean(first.compareDocumentPosition(then) & Node.DOCUMENT_POSITION_FOLLOWING);
+		expect(follows(screen.getByText(m.node_ocr()), heading)).toBe(true);
+		expect(follows(heading, screen.getByText(m.node_signal_llm()))).toBe(true);
+		// Nine of ten runs, of a step, took at most this long.
+		for (const said of [
+			m.automation_work_p90({ duration: formatDuration(112) }),
+			m.automation_step_p90({ duration: formatDuration(48) })
+		])
+			expect(document.body.textContent).toContain(said);
+		const bar = m.automation_first_bar({
+			green: formatPercent(0.7),
+			yellow: formatPercent(0.24),
+			red: formatPercent(0.06)
+		});
+		expect(screen.getByRole('img', { name: bar.replace(/\s+/g, ' ') })).toBeTruthy();
 	});
 
 	it('tells the numbers of each month as text, in a table below the chart, the latest first', async () => {

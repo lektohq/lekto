@@ -94,6 +94,10 @@ describe('the classifier tab', () => {
 		).toBeTruthy();
 		expect(screen.getByText(m.classifier_class_identifiers())).toBeTruthy();
 		expect(screen.getByText('42')).toBeTruthy();
+		const accuracy = [m.field_contact(), m.field_document_type()].map((name) =>
+			screen.getByRole('meter', { name }).getAttribute('aria-valuenow')
+		);
+		expect(accuracy).toEqual(['91', '87']);
 		expect(screen.getByText(m.classifier_next_of({ needed: '25' }))).toBeTruthy();
 		expect(screen.getByText(m.classifier_next_text({ number: 2 }))).toBeTruthy();
 		expect(screen.getByText(m.classifier_thresholds())).toBeTruthy();
@@ -250,6 +254,34 @@ describe('the classifier tab', () => {
 		expect(labels).toEqual(
 			expect.arrayContaining([0.7, 0.8, 0.9, 1].map((of) => formatPercent(of)))
 		);
+	});
+
+	it('names the hit rates of the newest model beside the lines', async () => {
+		render(Page);
+		await screen.findByRole('img', { name: m.classifier_history_label() });
+		const legend = (name: string) =>
+			screen
+				.getAllByText(name, { exact: false })
+				.map((element) => element.textContent?.replace(/\s+/g, ' ').trim());
+		expect(legend(m.field_contact())).toContain(`${m.field_contact()} ${formatPercent(0.91)}`);
+		expect(legend(m.field_document_type())).toContain(
+			`${m.field_document_type()} ${formatPercent(0.87)}`
+		);
+	});
+
+	it('draws no accuracy over time from one model', async () => {
+		serve(undefined, { 'GET /api/v1/classifier/models': () => [trained.model] });
+		render(Page);
+		expect(await screen.findByText(m.classifier_history_none())).toBeTruthy();
+		expect(screen.queryByRole('img', { name: m.classifier_history_label() })).toBeNull();
+	});
+
+	it('fills the way to the next model no further than to its end', async () => {
+		serve(() => ({ ...trained, since: 30 }));
+		render(Page);
+		const bar = await screen.findByRole('progressbar', { name: m.classifier_next_label() });
+		expect(bar.getAttribute('aria-valuenow')).toBe('25');
+		expect(screen.getByText('30')).toBeTruthy();
 	});
 
 	it('tells the hit rate of each signal and marks the best', async () => {
