@@ -334,5 +334,16 @@ describe('errors of saving', () => {
 		expect(message).toContain('contct');
 		expect(message).not.toContain('unknown value');
 		expect(message).toContain('field.<key>');
+		// At a place this rule has nothing at, it is said all the same.
+		const elsewhere = saveErrors(
+			refusal(422, {
+				detail,
+				code: 'template_unknown_value_at',
+				params: { ...params, at: 'actions[7]' }
+			}),
+			model
+		);
+		expect(elsewhere.byKey).toEqual({});
+		expect(elsewhere.general).toBe(message);
 	});
 });
