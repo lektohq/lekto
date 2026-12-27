@@ -5,6 +5,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import {
 	actionTemplate,
+	dateBaseLabel,
 	describeAction,
 	describeCondition,
 	describeDate,
@@ -329,5 +330,32 @@ describe('what is wrong with a part of a rule', () => {
 		[{ code: 'shift', params: { max: 3650 } }, m.rule_error_shift({ max: formatNumber(3650) })]
 	])('names the limit: %o', (problem, text) => {
 		expect(problemText(problem)).toBe(text);
+	});
+});
+
+describe('what a date counts from and is compared with', () => {
+	it.each([
+		['resubmission', m.rule_date_base_resubmission],
+		['retention', m.rule_date_base_retention]
+	] as const)('names the %s by its own words, its operators those of a day', (field, words) => {
+		expect(dateBaseLabel({ base: field, fieldId: null, bound: null }, null)).toBe(words());
+		expect(operatorLabel(field, 'lt')).toBe(operatorLabel('field', 'lt', 'date'));
+		expect(operatorLabel(field, 'lt')).not.toBe(operatorLabel('field', 'lt'));
+	});
+});
+
+describe('a condition on what is chosen by name', () => {
+	const named = lookupOf({
+		...lookup,
+		mailboxes: [{ id: 'm1', name: 'Büro', keywords: [] }],
+		documentTypes: [{ id: 'dt1', name: 'Rechnung' }]
+	});
+
+	it.each([
+		['mail_mailbox', 'm1', 'Büro'],
+		['relation', 'dt1', 'Rechnung']
+	] as const)('names the %s', (field, id, name) => {
+		const node = { ...newCondition(field), op: 'is' as const, value: id };
+		expect(describeCondition(node, named).endsWith(name)).toBe(true);
 	});
 });
