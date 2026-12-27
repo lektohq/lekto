@@ -4138,7 +4138,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Preview an import
-		 * @description What importing the preset with `decisions` would do, storing nothing: each thing with its target (by default the one here of the same name, else a new one), how it compares with the one here (`same`, `different` and the settings that differ), the settings not taken and why it is not taken (`refused`); what the things name that the preset does not hold (`references`, assigned to the one here of the same name by default). A preset holds the sections `tags`, `document_types`, `fields`, `webhooks`, `rules`, `lenses`, each a list of things with the keys of this API and names instead of ids. What stands by name as a placeholder (`contact`, `folder`, `mailbox`, `space`, `user`; a folder is an intake folder) is assigned to one here, never created; a field a template writes (`field.<key>`) is named too. Every thing may carry a `description`; of tags, rules, lenses and webhooks, which keep none, the catalog shows it and an import leaves it. An unknown section or setting and a value that does not fit are left out with why (`preset_*` codes), the rest is read. At most 1048576 bytes and 500 things (422). Rights as for making each thing by hand: master data and global rules admins, a space rule the space's editors, lenses and webhooks their owner; an API token needs the write right of each kind it makes or changes. What the caller may not make is refused with why, not the whole preset.
+		 * @description What importing the preset with `decisions` would do, tried out and undone: each thing with its target (by default the one here of the same name, else a new one), how it compares with the one here (`same`, `different` and the settings that differ), the settings not taken and why it is not taken (`refused`); what the things name that the preset does not hold (`references`, assigned to the one here of the same name by default). A preset holds the sections `tags`, `document_types`, `fields`, `webhooks`, `rules`, `lenses`, each a list of things with the keys of this API and names instead of ids. What stands by name as a placeholder (`contact`, `folder`, `mailbox`, `space`, `user`; a folder is an intake folder) is assigned to one here, never created; a field a template writes (`field.<key>`) is named too. Every thing may carry a `description`; of tags, rules, lenses and webhooks, which keep none, the catalog shows it and an import leaves it. An unknown section or setting and a value that does not fit are left out with why (`preset_*` codes), the rest is read. At most 1048576 bytes and 500 things (422). Rights as for making each thing by hand: master data and global rules admins, a space rule the space's editors, lenses and webhooks their owner; an API token needs the write right of each kind it makes or changes. What the caller may not make is refused with why, not the whole preset.
 		 */
 		post: operations['preview_api_v1_presets_preview_post'];
 		delete?: never;
@@ -4158,7 +4158,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Import a preset
-		 * @description Carries out the preview with the same `decisions` in one transaction, all or nothing: the things refused are left out, the others made or, asked to, overwritten as by hand (an overwritten period counts the dates anew). Nothing is overwritten without `overwrite`. Rules come switched on unless `enabled` is false. A webhook is made of its template with the `url` and header values given; its secret is in the answer, this once. Rights as for making each thing by hand: master data and global rules admins, a space rule the space's editors, lenses and webhooks their owner; an API token needs the write right of each kind it makes or changes. What the caller may not make is refused with why, not the whole preset.
+		 * @description Carries out the preview with the same `decisions` in one transaction: the things refused are left out, the others made or, asked to, overwritten as by hand (an overwritten period counts the dates anew). Nothing is overwritten without `overwrite`. Rules come switched on unless `enabled` is false. A webhook is made of its template with the `url` and header values given; its secret is in the answer, this once. Rights as for making each thing by hand: master data and global rules admins, a space rule the space's editors, lenses and webhooks their owner; an API token needs the write right of each kind it makes or changes. What the caller may not make is refused with why, not the whole preset.
 		 */
 		post: operations['import_preset_api_v1_presets_import_post'];
 		delete?: never;
@@ -12934,7 +12934,7 @@ export interface components {
 			 * @description What it names.
 			 */
 			needs: components['schemas']['PresetNeedOut'][];
-			/** @description Why it is not taken: unreadable, not allowed, or it needs what is not assigned (`preset_unassigned`); null: it is. */
+			/** @description Why it is not taken: unreadable, not allowed, not to be saved as it is (`preset_refused`), or it needs what is not assigned (`preset_unassigned`); null: it is. */
 			refused: components['schemas']['ReasonOut'] | null;
 			/** Overwrite */
 			overwrite: boolean;
@@ -13898,6 +13898,7 @@ export interface components {
 			| 'preset_unreadable'
 			| 'preset_unassigned'
 			| 'preset_webhook_url_missing'
+			| 'preset_refused'
 			| 'preset_source_off'
 			| 'preset_source_unreachable'
 			| 'preset_not_found'

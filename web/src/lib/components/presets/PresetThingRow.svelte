@@ -333,7 +333,8 @@
 					{/if}
 				{/if}
 
-				{#if onedit && target === 'create' && !thing.refused}
+				<!-- One not taken as the preset has it says why; one made or edited here stays editable. -->
+				{#if onedit && target === 'create' && (!thing.refused || !thing.in_preset || decision?.settings)}
 					<div class="flex flex-wrap items-center gap-2">
 						<Button type="button" variant="outline" size="sm" onclick={onedit}>
 							<Pencil aria-hidden="true" />

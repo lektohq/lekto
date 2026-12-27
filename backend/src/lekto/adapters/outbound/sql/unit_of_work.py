@@ -171,6 +171,10 @@ class SqlUnitOfWork(UnitOfWork):
         self.external_identities = SqlExternalIdentityRepository(self._tx)
         self.login_failures = SqlLoginFailureRepository(self._tx)
 
+    @property
+    def failed(self) -> bool:
+        return self._tx.failed
+
     async def __aenter__(self) -> Self:
         await self._tx.open()
         return self

@@ -483,6 +483,11 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	preset_unreadable: entry(m.reason_preset_unreadable, { line: 'number', kind: 'thing' }),
 	preset_unassigned: entry(m.reason_preset_unassigned, { kind: 'thing' }),
 	preset_webhook_url_missing: entry(m.reason_preset_webhook_url_missing),
+	preset_refused: entry(m.reason_preset_refused, {
+		line: 'number',
+		kind: 'thing',
+		problem: 'reason'
+	}),
 	preset_source_off: entry(m.reason_preset_source_off),
 	preset_source_unreachable: entry(m.reason_preset_source_unreachable),
 	preset_not_found: entry(m.reason_preset_not_found),

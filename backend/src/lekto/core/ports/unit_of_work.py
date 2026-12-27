@@ -115,6 +115,11 @@ class UnitOfWork(Protocol):
     instance: InstanceRepository
     login_failures: LoginFailureRepository
 
+    @property
+    def failed(self) -> bool:
+        """Whether a write broke a constraint: then only rollback remains."""
+        ...
+
     async def __aenter__(self) -> Self: ...
 
     async def __aexit__(

@@ -5,16 +5,19 @@ A preview plans an import: each thing of the preset gets a target (`PresetTarget
 of the same name, a new one, another one here, or none), each thing it needs that the preset
 does not hold too; placeholders (contacts, spaces, users, mailboxes, intake folders) are only
 ever assigned. A thing that cannot be taken says why (`PlannedThing.refused`): unreadable, not
-allowed, or it needs what is not assigned. One the same name has here is the same or different
-(`PresetStatus`), with the settings that differ; it stays as it is unless overwritten.
+allowed, not to be saved, or it needs what is not assigned. One the same name has here is the
+same or different (`PresetStatus`), with the settings that differ; it stays as it is unless
+overwritten.
 
 An import carries out the plan in one transaction, through the services as a person would (their
-rights, checks and jobs; `PresetServices`): all or nothing. Rights as for making the thing by
-hand: master data and global rules admins, space rules the space's editors, lenses and webhooks
-their owner. Why it is built so: `.knowledge/plans/presets.md`.
+rights, checks and jobs; `PresetServices`). A thing they do not take is refused with their
+reason, and the others are carried out without it. A preview does the same and keeps nothing:
+it shows what an import would do. Rights as for making the thing by hand: master data and global
+rules admins, space rules the space's editors, lenses and webhooks their owner. Why it is built
+so: `.knowledge/plans/presets.md`.
 """
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import StrEnum
@@ -23,6 +26,8 @@ from uuid import UUID, uuid4
 
 from lekto.core.domain import preset_settings as settings_
 from lekto.core.domain.errors import (
+    ConcurrencyError,
+    ConflictError,
     NotFoundError,
     PermissionDeniedError,
     PresetsUnavailableError,
@@ -374,31 +379,41 @@ class PresetService:
         self, actor: Actor, source: Source, decisions: Sequence[Decision] = ()
     ) -> PresetPlan:
         """The plan of importing `source` with `decisions` (the others as `PresetTarget` says by
-        default). ValidationError for a preset that cannot be read or a decision that does not
-        fit, PresetsUnavailableError for a catalog that cannot be read."""
-        preset = await self._preset(source)
-        async with self._uow() as uow:
-            user = await load_actor(uow, actor)
-            planner = _Planner(uow, user, preset, decisions, self._templates)
-            return (await planner.plan()).result
+        default), carried out and undone: what an import would refuse is refused. ValidationError
+        for a preset that cannot be read or a decision that does not fit, PresetsUnavailableError
+        for a catalog that cannot be read."""
+        plan, _ = await self._carry_out(actor, source, decisions, keep=False)
+        return plan
 
     async def import_(
         self, actor: Actor, source: Source, decisions: Sequence[Decision] = ()
     ) -> ImportResult:
         """Import `source` as `preview` plans it, in one transaction: the things refused are
-        left out, the others are made or overwritten through the services (their errors
-        undo it all)."""
-        preset = await self._preset(source)
-        async with self._uow() as uow:
-            await uow.lock(MASTER_DATA_LOCK)
-            user = await load_actor(uow, actor)
-            planner = _Planner(uow, user, preset, decisions, self._templates)
-            plan = await planner.plan()
-            result = await _Import(
-                actor, plan, shared(uow, locked=(MASTER_DATA_LOCK,)), self._services
-            ).run()
-            await uow.commit()
+        left out, the others are made or overwritten through the services."""
+        _, result = await self._carry_out(actor, source, decisions, keep=True)
         return result
+
+    async def _carry_out(
+        self, actor: Actor, source: Source, decisions: Sequence[Decision], *, keep: bool
+    ) -> tuple[PresetPlan, ImportResult]:
+        """Plan the import and carry it out in one transaction, committed only to `keep` it. If
+        the services do not take some of the things, it is undone and done anew without them,
+        until they take all of the others."""
+        preset = await self._preset(source)
+        refused: dict[Key, Reason] = {}
+        while True:
+            async with self._uow() as uow:
+                await uow.lock(MASTER_DATA_LOCK)
+                user = await load_actor(uow, actor)
+                planner = _Planner(uow, user, preset, decisions, self._templates, refused)
+                plan = await planner.plan()
+                run = _Import(actor, plan, uow, self._services)
+                result = await run.run()
+                if not run.refused:
+                    if keep:
+                        await uow.commit()
+                    return plan.result, result
+            refused.update(run.refused)
 
     async def _preset(self, source: Source) -> Preset:
         if source.yaml is not None:
@@ -690,6 +705,7 @@ class _Planned:
     read: settings_.Read
     needs: dict[Key, Need]
     found: _Found | None
+    names_itself: bool = False  # and so not among `needs`
     refused: Reason | None = None
     status: PresetStatus = PresetStatus.NEW
     differences: tuple[str, ...] = ()
@@ -716,10 +732,13 @@ class _Planner:
         preset: Preset,
         decisions: Sequence[Decision],
         templates: TemplateRenderer,
+        refused: Mapping[Key, Reason],
     ) -> None:
+        """`refused`: the things the services did not take, with why."""
         self._uow = uow
         self._user = user
         self._preset = preset
+        self._refused = refused
         self._templates = templates
         self._field_keys: dict[str, str] = {}
         self._decisions = {decision.key: decision for decision in decisions}
@@ -785,6 +804,8 @@ class _Planner:
         rule_places = await self._rule_places(planned, ids)
         for item in planned:
             await self._compare(item, ids, rule_places)
+            if item.refused is None:
+                item.refused = self._refused.get(item.thing.key)
         for item in await self._title_patterns(planned, ids):
             await self._compare(item, ids, rule_places)
         await self._refuse(planned, ids, rule_places)
@@ -807,7 +828,7 @@ class _Planner:
             thing.kind, thing.name, thing.settings, needs, thing.line, thing.lines
         )
         read = await self._read_templates(thing, read, needs)
-        needs.found.pop(thing.key, None)
+        names_itself = needs.found.pop(thing.key, None) is not None
         found = (
             None if thing.kind is PresetKind.RULE else await self._here.find(thing.kind, thing.name)
         )
@@ -822,7 +843,16 @@ class _Planner:
                 raise ValidationError(f"{thing.kind} '{thing.name}': none of the name here")
             if target is PresetTarget.MAP:
                 await self._check_map(decision)
-        return _Planned(thing, target, decision, read, needs.found, found, refused=read.refused)
+        return _Planned(
+            thing,
+            target,
+            decision,
+            read,
+            needs.found,
+            found,
+            names_itself=names_itself,
+            refused=read.refused,
+        )
 
     async def _read_templates(
         self, thing: PresetThing, read: settings_.Read, needs: Needs
@@ -1054,7 +1084,8 @@ class _Planner:
         rule_places: dict[Key, tuple[RuleScope, SpaceId | None]],
     ) -> None:
         """Why each thing that cannot be taken cannot: not allowed, a webhook without its URL,
-        or it needs what is not assigned or not taken; until nothing changes."""
+        or it needs what is not assigned or not made (one here that is not overwritten stays
+        and serves); until nothing changes."""
         for item in planned:
             if item.refused is not None:
                 continue
@@ -1082,7 +1113,10 @@ class _Planner:
                     other = by_key.get(need_key)
                     missing = need_key not in ids or (
                         other is not None
-                        and (other.refused is not None or other.target is PresetTarget.SKIP)
+                        and (
+                            other.target is PresetTarget.SKIP
+                            or (other.target is PresetTarget.CREATE and other.refused is not None)
+                        )
                     )
                     if missing:
                         item.refused = because(
@@ -1172,21 +1206,27 @@ def _result(item: _Planned) -> PlannedThing:
 
 
 class _Import:
-    """Carry out a plan through the services on one unit of work: first what is new (each
-    without what may name another new thing), then what new things name, what is
-    overwritten, then webhooks, rules and lenses."""
+    """Carry out a plan through the services on one unit of work (which holds
+    `MASTER_DATA_LOCK`): first what is new (each without what may name another new thing), then
+    what new things name, what is overwritten, then webhooks, rules and lenses. `refused`: the
+    things the services did not take, with why; if there is one, the unit holds less than the
+    plan, or halves, and is only good to undo."""
 
     def __init__(
-        self, actor: Actor, plan: _Plan, uow: UnitOfWorkFactory, services: PresetServices
+        self, actor: Actor, plan: _Plan, uow: UnitOfWork, services: PresetServices
     ) -> None:
+        self.refused: dict[Key, Reason] = {}
         self._actor = actor
         self._plan = plan
+        self._uow = uow
         self._ids = dict(plan.ids)
         self._made: set[Key] = set()
-        self._master_data = services.master_data(uow)
-        self._rules = services.rules(uow)
-        self._webhooks = services.webhooks(uow)
-        self._lenses = services.lenses(uow)
+        self._left_out: set[Key] = set()  # new things that will not be there
+        on = shared(uow, locked=(MASTER_DATA_LOCK,))
+        self._master_data = services.master_data(on)
+        self._rules = services.rules(on)
+        self._webhooks = services.webhooks(on)
+        self._lenses = services.lenses(on)
         self._done: list[Imported] = []
         self._secrets: dict[str, str] = {}
 
@@ -1205,27 +1245,83 @@ class _Import:
         of = {
             section: [i for i in planned if i.thing.kind.section is section] for section in Section
         }
-        for item in _parents_first(of[Section.TAGS]):
-            if item.target is PresetTarget.CREATE:
-                await self._create_tag(item)
+        new_tags = [i for i in of[Section.TAGS] if i.target is PresetTarget.CREATE]
+        for item in self._in_order(new_tags):
+            await self._take(item, self._create_tag)
         for item in of[Section.DOCUMENT_TYPES]:
             if item.target is PresetTarget.CREATE:
-                await self._create_type(item)
+                await self._take(item, self._create_type)
         for item in of[Section.FIELDS]:
             if item.target is PresetTarget.CREATE:
-                await self._create_field(item)
+                await self._take(item, self._create_field)
         # Fields before types: a title pattern names the fields of its type.
         for section in (Section.TAGS, Section.FIELDS, Section.DOCUMENT_TYPES):
             for item in of[section]:
-                await self._complete(item)
+                await self._take(item, self._complete)
         for item in of[Section.WEBHOOKS]:
-            await self._webhook(item)
+            await self._take(item, self._webhook)
         for item in of[Section.RULES]:
-            await self._rule(item)
-        for item in _lenses_first(of[Section.LENSES]):
-            await self._lens(item)
+            await self._take(item, self._rule)
+        for item in self._in_order([i for i in of[Section.LENSES] if _acts(i)]):
+            await self._take(item, self._lens)
         refused = tuple(_result(item) for item in self._plan.planned if item.refused is not None)
         return ImportResult(tuple(self._done), refused, self._secrets)
+
+    async def _take(self, item: _Planned, step: Callable[[_Planned], Awaitable[None]]) -> None:
+        """One step for `item`; what the services do not take is refused with their reason.
+        Nothing for what is refused already or names a new thing that will not be there."""
+        if self._uow.failed or item.thing.key in self.refused:
+            return
+        if any(need in self._left_out for need in item.needs):
+            if item.target is PresetTarget.CREATE:
+                self._left_out.add(item.thing.key)
+            return
+        try:
+            await step(item)
+        except ConcurrencyError:
+            raise
+        except (ValidationError, NotFoundError, PermissionDeniedError, ConflictError) as error:
+            self._refuse(item, error.reason)
+
+    def _refuse(self, item: _Planned, problem: Reason) -> None:
+        thing = item.thing
+        self.refused[thing.key] = (
+            because(
+                ReasonCode.PRESET_REFUSED,
+                line=thing.line,
+                kind=thing.kind.thing,
+                name=thing.name,
+                problem=problem.to_json(),
+            )
+            if thing.line > 0
+            else problem  # made by a decision: in no line of the preset
+        )
+        if item.target is PresetTarget.CREATE:
+            self._left_out.add(thing.key)
+
+    def _in_order(self, items: list[_Planned]) -> list[_Planned]:
+        """Tags or lenses, each after those among them it names (the tag above it, the lenses in
+        its conditions); one that names itself, also through others, is refused."""
+        by_key = {item.thing.key: item for item in items}
+        ordered: dict[Key, _Planned] = {}
+
+        def visit(item: _Planned, path: tuple[Key, ...]) -> None:
+            if item.thing.key in ordered:
+                return
+            path = (*path, item.thing.key)
+            if item.names_itself:
+                self._refuse(item, _loop(item))
+            for need_key in item.needs:
+                if need_key in path:
+                    for looped in path[path.index(need_key) :]:
+                        self._refuse(by_key[looped], _loop(by_key[looped]))
+                elif need_key in by_key:
+                    visit(by_key[need_key], path)
+            ordered[item.thing.key] = item
+
+        for item in items:
+            visit(item, ())
+        return list(ordered.values())
 
     def _translate(self, kind: PresetKind, name: str) -> str:
         return str(self._ids[key(kind, name)])
@@ -1270,7 +1366,7 @@ class _Import:
         values = self._values(item, self._first(item))
         data_type = values.pop(settings_.DATA_TYPE, None)
         if data_type is None:
-            raise ValidationError(f"field '{item.thing.name}': data_type is missing")
+            raise ValidationError(because(ReasonCode.INPUT_MISSING).about(settings_.DATA_TYPE))
         definition = await self._master_data.create_field(
             self._actor, item.thing.name, data_type, **values
         )
@@ -1284,14 +1380,12 @@ class _Import:
         if item.thing.key in self._made:
             later = _CREATED_LATER.get(kind, ())
             settings = {k: v for k, v in item.read.settings.items() if k in later}
-            if kind is PresetKind.FIELD and settings_.TEMPLATE in settings:
-                settings[settings_.ASSIGNMENT] = item.read.settings.get(
-                    settings_.ASSIGNMENT, Assignment.TEMPLATE.value
-                )
         elif _acts(item):
             settings = self._overwritten(item)
         else:
             return
+        if kind is PresetKind.FIELD:
+            settings |= self._assignment(item, settings)
         if not settings:
             return
         values = self._values(item, settings)
@@ -1308,6 +1402,20 @@ class _Import:
                 await self._master_data.change_tag(self._actor, TagId(id), **values)
         if item.thing.key not in self._made:
             self._done.append(Imported(kind, item.thing.name, id, ImportAction.CHANGED))
+
+    def _assignment(self, item: _Planned, settings: JsonObject) -> JsonObject:
+        """The assignment that goes with what a field gets now: Lekto computes one with a
+        template unless the preset says otherwise, which is a ValidationError."""
+        assignment = item.read.settings.get(settings_.ASSIGNMENT, Assignment.TEMPLATE.value)
+        computed = assignment == Assignment.TEMPLATE.value
+        if settings.get(settings_.TEMPLATE):
+            if not computed:
+                raise ValidationError(because(ReasonCode.TEMPLATE_ONLY_FOR_TEMPLATE_FIELDS))
+            return {settings_.ASSIGNMENT: assignment}
+        made = item.thing.key in self._made  # without the assignment (`_first`)
+        if made and computed and settings_.ASSIGNMENT in item.read.settings:
+            return {settings_.ASSIGNMENT: assignment}
+        return {}
 
     def _overwritten(self, item: _Planned) -> JsonObject:
         """The settings that differ, as taken; a set of names joined with the one here's."""
@@ -1335,6 +1443,7 @@ class _Import:
                 self._actor,
                 name=item.thing.name,
                 url=decision.url,
+                event_types=values.pop(settings_.EVENT_TYPES, ()),  # none: for rules only
                 headers=[
                     (name, decision.headers[name]) for name in names if name in decision.headers
                 ],
@@ -1396,42 +1505,11 @@ def _here_names(item: _Planned, setting: str) -> list[str]:
     return [str(name) for name in held] if isinstance(held, list) else []
 
 
-def _parents_first(items: list[_Planned]) -> list[_Planned]:
-    """Tags, each after the tag above it among them."""
-    return _ordered(
-        items, lambda item: [str(item.read.settings.get(settings_.PARENT) or "")], "tag"
-    )
-
-
-def _lenses_first(items: list[_Planned]) -> list[_Planned]:
-    """Lenses, each after those its conditions name among them."""
-    return _ordered(
-        items,
-        lambda item: [need.name for need in item.needs.values() if need.kind is PresetKind.LENS],
-        "lens",
-    )
-
-
-def _ordered(
-    items: list[_Planned], before: Callable[[_Planned], list[str]], what: str
-) -> list[_Planned]:
-    by_name = {name_key(item.thing.name): item for item in items}
-    ordered: list[_Planned] = []
-    seen: set[str] = set()
-
-    def visit(item: _Planned, path: tuple[str, ...]) -> None:
-        name = name_key(item.thing.name)
-        if name in seen:
-            return
-        if name in path:
-            raise ValidationError(f"{what} '{item.thing.name}' names itself through others")
-        for other in before(item):
-            found = by_name.get(name_key(other))
-            if found is not None:
-                visit(found, (*path, name))
-        seen.add(name)
-        ordered.append(item)
-
-    for item in items:
-        visit(item, ())
-    return ordered
+def _loop(item: _Planned) -> Reason:
+    """Why a tag or lens that names itself, also through others, cannot be made."""
+    if item.thing.kind is PresetKind.LENS:
+        return because(ReasonCode.LENS_CONDITION_CYCLE)
+    parent = str(item.read.settings.get(settings_.PARENT))
+    if name_key(parent) == name_key(item.thing.name):
+        return because(ReasonCode.TAG_OWN_PARENT)
+    return because(ReasonCode.TAG_UNDER_OWN_CHILD, tag=item.thing.name, parent=parent)

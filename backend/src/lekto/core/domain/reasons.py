@@ -419,6 +419,7 @@ class ReasonCode(StrEnum):
     PRESET_UNREADABLE = "preset_unreadable"
     PRESET_UNASSIGNED = "preset_unassigned"
     PRESET_WEBHOOK_URL_MISSING = "preset_webhook_url_missing"
+    PRESET_REFUSED = "preset_refused"
     PRESET_SOURCE_OFF = "preset_source_off"
     PRESET_SOURCE_UNREACHABLE = "preset_source_unreachable"
     PRESET_NOT_FOUND = "preset_not_found"
@@ -1199,10 +1200,13 @@ TEMPLATES: Mapping[ReasonCode, str] = {
         "line {line:number}: the {kind:thing} '{name}' cannot be taken: {detail}"
     ),
     ReasonCode.PRESET_UNASSIGNED: (
-        "it needs the {kind:thing} '{name}', which is neither in the preset nor assigned"
+        "it needs the {kind:thing} '{name}', which is neither taken from the preset nor assigned"
     ),
     ReasonCode.PRESET_WEBHOOK_URL_MISSING: (
         "the webhook '{name}' is created from the preset and needs a URL"
+    ),
+    ReasonCode.PRESET_REFUSED: (
+        "line {line:number}: the {kind:thing} '{name}' cannot be taken: {problem:reason}"
     ),
     ReasonCode.PRESET_SOURCE_OFF: "reading lekto-presets is switched off",
     ReasonCode.PRESET_SOURCE_UNREACHABLE: "lekto-presets could not be read: {detail}",

@@ -199,8 +199,8 @@ class PresetThingOut(BaseModel):
     skipped: list[PresetSkippedOut] = Field(description="Settings not taken, each with why.")
     needs: list[PresetNeedOut] = Field(description="What it names.")
     refused: ReasonOut | None = Field(
-        description="Why it is not taken: unreadable, not allowed, or it needs what is not "
-        "assigned (`preset_unassigned`); null: it is."
+        description="Why it is not taken: unreadable, not allowed, not to be saved as it is "
+        "(`preset_refused`), or it needs what is not assigned (`preset_unassigned`); null: it is."
     )
     overwrite: bool
     in_preset: bool = Field(description="In the preset, or made by a decision `create`.")
