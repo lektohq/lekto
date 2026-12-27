@@ -649,7 +649,9 @@ describe('Beam', () => {
 		render(Beam);
 		const sheet = await screen.findByRole('dialog', { name: 'Stromrechnung März' });
 		await waitFor(() => expect(sheet.querySelectorAll('[data-mark="found"]')).toHaveLength(3));
-		expect(sheet.textContent?.split('Stadtwerke Musterstadt …')).toHaveLength(2);
+		expect(sheet.textContent).toContain('Stadtwerke Musterstadt …');
+		// The second condition hits on two places, its words above the first.
+		expect(sheet.textContent?.split('Nr\\. \\d{4}')).toHaveLength(2);
 		expect(sheet.querySelectorAll('[data-pinned]')).toHaveLength(1);
 	});
 });
