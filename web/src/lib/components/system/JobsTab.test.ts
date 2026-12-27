@@ -347,6 +347,22 @@ describe('the jobs tab', () => {
 		]);
 	});
 
+	it('says why a job cannot be tried again', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/jobs/summary': () => summary,
+				'GET /api/v1/jobs/durations': noDurations,
+				'GET /api/v1/jobs': () => ({ items: [failedLogo], total: 1, next_offset: null }),
+				'POST /api/v1/jobs/f2/retry': () => problem(409, { detail: 'boom' })
+			})
+		);
+		const failed = vi.spyOn(toast, 'error');
+		render(JobsTab);
+		await userEvent.click(await screen.findByRole('button', { name: m.jobs_retry() }));
+		await waitFor(() => expect(failed).toHaveBeenCalledExactlyOnceWith('boom'));
+	});
+
 	it('asks again and again while it is open, and no more once it is left', async () => {
 		fakeTime();
 		const api = routes();
