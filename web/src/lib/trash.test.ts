@@ -1,9 +1,12 @@
+import { waitFor } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { toast } from 'svelte-sonner';
 import { goto } from '$app/navigation';
 import { PAGES } from '#lib/addresses.ts';
+import { ApiError } from '#lib/api/problem.ts';
 import { formatList, quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { problemOf } from '#lib/testing/api.ts';
 import { OWNER, trashOf } from '#lib/testing/documents.ts';
 import { heldForTrash, keptFor, leftUntil, trashedToast, trashReason, trashTwin } from './trash.ts';
 
@@ -105,5 +108,17 @@ describe('the word that something went to the trash', () => {
 		expect(cancel.label).toBe(m.trash_title());
 		cancel.onClick();
 		expect(goto).toHaveBeenCalledExactlyOnceWith(PAGES.trash);
+	});
+
+	it('says why the way back out of it fails', async () => {
+		const said = vi.spyOn(toast, 'success').mockReturnValue('');
+		const failed = vi.spyOn(toast, 'error').mockReturnValue('');
+		const undo = () =>
+			Promise.reject(new ApiError(409, problemOf(409, { detail: 'already gone' }), null));
+		trashedToast({ title: 'Mietvertrag', undo });
+		const { action } = said.mock.lastCall![1] as { action: { onClick(event?: MouseEvent): void } };
+		action.onClick();
+		await waitFor(() => expect(failed).toHaveBeenCalledOnce());
+		expect(failed.mock.calls[0][0]).toContain('already gone');
 	});
 });
