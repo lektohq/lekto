@@ -83,7 +83,7 @@ describe('the page of the keyboard shortcuts', () => {
 			return !words.some((word) => said.toLowerCase().includes(word));
 		});
 		// `Enter` in a list; "opens" is what Shift Enter does there.
-		expect(otherwise).toEqual([['Open', 'shows the document, as a click does']]);
+		expect(otherwise).toEqual([['View', 'shows the document, as a click does']]);
 	});
 
 	it('names who may press a key that is not for everyone', () => {
