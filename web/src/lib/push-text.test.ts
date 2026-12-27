@@ -56,6 +56,18 @@ describe('the words of a notification', () => {
 		);
 	});
 
+	it('speaks English to a language it does not have', () => {
+		expect(pushText(payload('waiting', { count: 2 }, 'fr')).title).toBe(
+			m.push_waiting_many({ count: 2 }, { locale: 'en' })
+		);
+	});
+
+	it('takes a title that is no text as none, and a waiting without a count as one', () => {
+		const rule = { count: 1, rule: 'Fristen', title: 7 };
+		expect(pushText(payload('rule', rule)).title).not.toBe('7');
+		expect(pushText(payload('waiting', {})).title).toBe('Ein Dokument wartet auf Dich');
+	});
+
 	it('speaks the language the device subscribed in', () => {
 		const notice = payload('mailbox_failed', { name: 'Rechnungen' });
 		expect(pushText(notice).title).toBe('Postfach „Rechnungen“ meldet einen Fehler');

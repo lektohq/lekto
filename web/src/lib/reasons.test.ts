@@ -16,6 +16,7 @@ import {
 	reasonsText,
 	type Reason
 } from './reasons.ts';
+import { fieldTypeLabel } from '#lib/fields.ts';
 
 const catalog = (openapi as unknown as { 'x-reasons': Record<string, Record<string, string>> })[
 	'x-reasons'
@@ -292,5 +293,14 @@ describe('a reason in the user language', () => {
 		expect(reasonText({ code: 'date_none_from_model', params: { why } } as unknown as Reason)).toBe(
 			'kein Datum erkannt: Grund „from_the_future“ (im Klartext nach dem Neuladen)'
 		);
+	});
+});
+
+describe('what a reason was given', () => {
+	it('is said as it came for an error, a field type by its name', () => {
+		expect(reasonText({ code: 'error', params: { detail: 'disk full' } })).toBe('disk full');
+		expect(
+			reasonText({ code: 'template_unreadable', params: { type: 'date', value: 'x' } })
+		).toContain(fieldTypeLabel('date'));
 	});
 });

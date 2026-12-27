@@ -137,7 +137,7 @@ describe('a subscription of an earlier server key', () => {
 	}
 
 	it('ends it and has the server forget its device before subscribing anew', async () => {
-		const { held, made } = browserSubscribed(OLD);
+		const { held, made, subscribing } = browserSubscribed(OLD);
 		const api = fakeApi({
 			'GET /api/v1/push/devices': () => [pushDeviceOf('d-own', ENDPOINT)],
 			'DELETE /api/v1/push/devices/d-own': () => noContent()
@@ -145,6 +145,11 @@ describe('a subscription of an earlier server key', () => {
 		vi.stubGlobal('fetch', api);
 		expect(await subscribe(NEW)).toBe(made);
 		expect(held.unsubscribe).toHaveBeenCalledOnce();
+		// Every push is shown to the person: browsers take no other subscription.
+		expect(subscribing).toHaveBeenLastCalledWith({
+			userVisibleOnly: true,
+			applicationServerKey: keyBytes(NEW)
+		});
 		expect(calls(api)).toContain('DELETE /api/v1/push/devices/d-own');
 	});
 

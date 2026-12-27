@@ -34,3 +34,12 @@ describe('a node running externally', () => {
 		expect(stepLook(delegated(null))).toMatchObject({ tone: 'running', spin: false });
 	});
 });
+
+describe('a node that failed', () => {
+	it('is red', () => {
+		const failed = { status: 'done', outcome: 'failed' } as unknown as Parameters<
+			typeof stepLook
+		>[0];
+		expect(stepLook(failed)).toMatchObject({ tone: 'red', label: m.outcome_failed() });
+	});
+});
