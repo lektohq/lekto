@@ -365,6 +365,20 @@ describe('while the lists load again', () => {
 		await closed();
 	});
 
+	it('the dialog of the next new user is empty, without the password of the one before', async () => {
+		const { user } = await standing('users', { 'POST /api/v1/users': () => USERS[1] });
+		const open = async () => {
+			await user.click(screen.getByRole('button', { name: m.user_new() }));
+			const dialog = within(await screen.findByRole('dialog'));
+			const names = [m.login_username(), m.profile_display_name(), m.user_start_password()];
+			return names.map((name) => dialog.getByLabelText<HTMLInputElement>(name));
+		};
+		for (const field of await open()) await user.type(field, 'correct horse');
+		await user.click(screen.getByRole('button', { name: m.create() }));
+		await closed();
+		expect((await open()).map((field) => field.value)).toEqual(['', '', '']);
+	});
+
 	it('the list stays under the problem when it cannot be read anew', async () => {
 		const users = vi.fn<Route>(() => USERS);
 		const { user } = await standing('users', {
