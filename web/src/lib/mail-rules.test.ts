@@ -309,5 +309,8 @@ describe('the length of a condition text', () => {
 		expect(validate(form)[condition.key]).toBe(
 			m.rule_error_text_long({ max: formatNumber(MAIL_TEXT_MAX) })
 		);
+		// A folder is one chosen among those of the mailbox, however long its path.
+		condition.field = 'folder';
+		expect(validate(form)[condition.key]).toBeUndefined();
 	});
 });

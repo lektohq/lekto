@@ -422,6 +422,27 @@ describe.each(PAGES)('the page of $name', (page) => {
 		);
 	});
 
+	it('tells a log that is empty from one in which nothing fits the choice', async () => {
+		const said = {
+			mails: [m.mailbox_mails_none(), m.mailbox_mails_none_chosen()],
+			files: [m.folder_files_none(), m.folder_files_none_chosen()],
+			deliveries: [m.delivery_none(), m.delivery_none_chosen()]
+		} as Record<string, string[]>;
+		const [none, noneChosen] = said[page.items];
+		serve(page, {
+			[`GET ${page.api}/c1/${page.items}`]: () => ({ items: [], total: 0, next_offset: null })
+		});
+		render(Page);
+		expect(await screen.findByText(none)).toBeTruthy();
+		await choose(
+			userEvent.setup(),
+			screen.getByRole('combobox', { name: page.filter.label() }),
+			page.filter.value
+		);
+		expect(await screen.findByText(noneChosen)).toBeTruthy();
+		expect(screen.queryByText(none)).toBeNull();
+	});
+
 	it('reads the channel and its log again after a break of the stream', async () => {
 		const api = serve(page);
 		render(Page);

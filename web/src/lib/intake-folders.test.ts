@@ -94,6 +94,8 @@ describe('an intake folder in words', () => {
 		expect(checkText(check({ exists: false }))).toBe(m.folder_check_missing());
 		expect(checkText(check({ role: 'move_to', exists: false }))).toBe(m.folder_check_made_later());
 		expect(checkText(check({ readable: false }))).toBe(m.folder_check_unreadable());
+		// What Lekto may only read, the intake folder too, is said so.
+		expect(checkText(check({ writable: false }))).toContain(m.folder_check_read_only());
 		expect(checkFine(check({ writable: false }))).toBe(false);
 		expect(checkFine(check({ role: 'failed_to', exists: false }))).toBe(true);
 		expect(checkFine(check({ exists: false }))).toBe(false);
