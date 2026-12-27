@@ -364,9 +364,10 @@ async def apply_hits(
     description=(
         "Applies the given version to the selected documents in the background; follow it at "
         "`GET /rule-applications/{id}`. Rights are checked again for every document. Conflicts "
-        "are applied only for documents in `accept_conflicts`; forced reviews do not act. A "
-        "version that lost every condition of its head or of a condition step with an update is "
-        "422 (`rule_conditions_dropped`). " + WHO_APPLIES
+        "are applied only for documents in `accept_conflicts`. An action that asks for a review "
+        "asks it of the document, which stays green. A version that lost every condition of its "
+        "head or of a condition step with an update is 422 (`rule_conditions_dropped`). "
+        + WHO_APPLIES
     ),
     response_model=RuleApplicationOut,
     responses=problem_responses(401, 403, 404, 422),
