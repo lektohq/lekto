@@ -250,6 +250,20 @@ describe('TagPicker wider than a phone', () => {
 		await left('dialog');
 	});
 
+	it('opens with an empty search after its popover closed', async () => {
+		const user = userEvent.setup();
+		picker([]);
+		const add = screen.getByRole('button', { name: m.picker_add_group_label() });
+		await user.click(add);
+		const popover = await popoverNamed(m.master_contact_groups());
+		await user.type(within(popover).getByRole('searchbox', hidden), 'Bank');
+		await user.keyboard('{Escape}');
+		await left('dialog');
+		await user.click(add);
+		const again = await popoverNamed(m.master_contact_groups());
+		expect(within(again).getByRole<HTMLInputElement>('searchbox', hidden).value).toBe('');
+	});
+
 	it('gives the focus back to its button when it closes', async () => {
 		const user = userEvent.setup();
 		picker();

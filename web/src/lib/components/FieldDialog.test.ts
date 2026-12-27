@@ -198,7 +198,10 @@ describe('the editor of a field', () => {
 		const ontake = vi.fn();
 		const field = { ...NUMBER, id: '', data_type: 'choice' as const, choices: ['monatlich'] };
 		render(FieldDialog, { open: true, types: [], draft: { field, ontake }, onsaved: vi.fn() });
-		await userEvent.type(screen.getByLabelText(m.field_def_choices()), '{Enter}im Jahr');
+		await userEvent.type(
+			screen.getByLabelText(m.field_def_choices()),
+			'{Enter}{Enter}  im Jahr  {Enter}'
+		);
 		await userEvent.click(screen.getByRole('button', { name: m.preset_draft_take() }));
 		await waitFor(() =>
 			expect(ontake).toHaveBeenCalledWith(
@@ -233,6 +236,7 @@ describe('the editor of a field', () => {
 		expect(tab.closest('button')?.textContent).toContain('9');
 		await userEvent.click(tab);
 		expect(within(dialog).getByText(m.field_values_title())).toBeTruthy();
+		expect(within(dialog).getByText(m.field_values_since({ days: '90' }))).toBeTruthy();
 		expect(within(dialog).getByText('Zwischensumme 227,90')).toBeTruthy();
 		expect(within(dialog).getByText(m.field_values_to())).toBeTruthy();
 		// What was read comes first, what a person kept after the arrow.
@@ -528,6 +532,14 @@ describe('a field computed from a template', () => {
 		expect(await within(dialog).findByText(m.field_left_template({ count: 312 }))).toBeTruthy();
 		const ask = await askToDelete(dialog);
 		expect(within(ask).getByText(m.field_delete_computed({ count: 312 }))).toBeTruthy();
+	});
+
+	it('speaks of one value in the singular when one would go with the field', async () => {
+		serveTemplates(undefined, { 'GET /api/v1/fields/f4/documents/count': () => ({ total: 1 }) });
+		const dialog = await edit();
+		await settled();
+		const ask = await askToDelete(dialog);
+		expect(within(ask).getByText(m.field_delete_computed_one())).toBeTruthy();
 	});
 
 	it('names no smaller loss before the number is there', async () => {

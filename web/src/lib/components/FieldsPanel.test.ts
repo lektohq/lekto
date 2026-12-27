@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/sve
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
-import { fieldRoutes } from '#lib/testing/fields.ts';
+import { AMOUNT, fieldRoutes, NUMBER } from '#lib/testing/fields.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
@@ -115,6 +115,7 @@ describe('FieldsPanel', () => {
 	});
 
 	it('lists the fields as the API orders them and shows a position other than 0', async () => {
+		serve({ 'GET /api/v1/fields': () => [NUMBER, { ...AMOUNT, document_count: 4 }] });
 		render(FieldsPanel);
 		const list = await screen.findByRole('list', { name: m.master_fields() });
 		const rows = within(list).getAllByRole('listitem');
@@ -123,6 +124,8 @@ describe('FieldsPanel', () => {
 			expect.stringContaining('Betrag')
 		]);
 		expect(within(rows[0]).queryByText(/Position/)).toBeNull();
+		// Each leads to the documents that hold a value of it.
+		expect(within(rows[1]).getByRole('link').getAttribute('href')).toBe('/ui/documents?field=f2');
 		expect(within(rows[1]).getByText(m.field_def_position_short({ position: '5' }))).toBeTruthy();
 	});
 
