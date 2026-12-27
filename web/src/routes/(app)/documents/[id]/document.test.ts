@@ -529,6 +529,17 @@ describe('the inbox a document was opened from', () => {
 		expect(await screen.findByText(position(1, 2))).toBeTruthy();
 	});
 
+	it('steps past a document put in the trash elsewhere', async () => {
+		goTo('/ui/documents/doc-1?from=inbox', { id: 'doc-1' });
+		serve(() => documentOf({ lane: 'green' }), {
+			'GET /api/v1/inbox/order': () => standing('review', 'doc-1', 'doc-2', 'doc-3')
+		});
+		render(Page);
+		expect(await screen.findByText(position(1, 3))).toBeTruthy();
+		emit?.('document.trashed', { document_id: 'doc-2' });
+		expect(await screen.findByText(position(1, 2))).toBeTruthy();
+	});
+
 	it('drops another document once it left, and takes in one that came, read anew', async () => {
 		fakeTime(); // the page gathers events for a while (`coalesced`): it passes at once
 		goTo('/ui/documents/doc-1?from=inbox', { id: 'doc-1' });

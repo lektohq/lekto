@@ -6,10 +6,11 @@ import userEvent from '@testing-library/user-event';
 import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
+import { savedRuleHref } from '#lib/addresses.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { fakeApi, held, masterData, problem } from '#lib/testing/api.ts';
-import { spaceOf } from '#lib/testing/master-data.ts';
+import { spaceOf, tagOf } from '#lib/testing/master-data.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { cond, ruleOf } from '#lib/testing/rules.ts';
 import { choose, selectedValue } from '#lib/testing/select.ts';
@@ -40,6 +41,26 @@ describe('the page that edits a rule', () => {
 		render(Page);
 		expect(await screen.findByDisplayValue('Muster Versicherung')).toBeTruthy();
 		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
+	it('goes back to the rule after saving, which says that it was saved switched off', async () => {
+		signIn('admin');
+		const found = rule({
+			conditions: { all: [cond('contact', 'present')], not: false },
+			actions: [{ type: 'add_tags', tag_ids: ['t1'] }]
+		});
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				...masterData({ tags: [tagOf({ id: 't1', name: 'Steuer' })] }),
+				'GET /api/v1/rules/r1': () => found,
+				'PUT /api/v1/rules/r1': () => ({ ...found, enabled: false })
+			})
+		);
+		render(Page);
+		await userEvent.type(await screen.findByDisplayValue('Muster Versicherung'), ' neu');
+		await userEvent.click(screen.getByRole('button', { name: m.rule_save() }));
+		await waitFor(() => expect(goto).toHaveBeenCalledExactlyOnceWith(savedRuleHref(found.id)));
 	});
 
 	it('says why instead of the editor to who may not change a global rule', async () => {

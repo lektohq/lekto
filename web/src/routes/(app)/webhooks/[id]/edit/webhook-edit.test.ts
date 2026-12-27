@@ -11,7 +11,9 @@ import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { webhookOf } from '#lib/testing/system.ts';
 import { settled } from '#lib/testing/time.ts';
+import NewPage from '../../new/+page.svelte';
 import Page from './+page.svelte';
+import { goto } from '$app/navigation';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
@@ -22,6 +24,7 @@ const name = () => screen.findByRole<HTMLInputElement>('textbox', { name: m.fiel
 
 describe('the page that changes a webhook', () => {
 	beforeEach(() => {
+		vi.mocked(goto).mockClear();
 		signIn();
 		move('hook');
 	});
@@ -29,6 +32,32 @@ describe('the page that changes a webhook', () => {
 	afterEach(() => {
 		events.generation = 0;
 		session.clear();
+	});
+
+	it('leads to the webhook once its change is saved', async () => {
+		const hook = webhookOf({ name: 'Archiv' });
+		vi.stubGlobal('fetch', fakeApi({ [`GET ${HOOK}`]: () => hook, [`PATCH ${HOOK}`]: () => hook }));
+		render(Page);
+		await userEvent.type(await name(), ' neu');
+		await userEvent.click(screen.getByRole('button', { name: m.save() }));
+		await waitFor(() => expect(goto).toHaveBeenCalledExactlyOnceWith('/ui/webhooks/hook'));
+	});
+
+	it('leads to a new webhook once it is made', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'POST /api/v1/webhooks': () =>
+					Response.json({ ...webhookOf({ id: 'new' }), secret: null }, { status: 201 })
+			})
+		);
+		render(NewPage);
+		const user = userEvent.setup();
+		await user.type(await name(), 'Archiv');
+		await user.type(screen.getByRole('textbox', { name: m.webhook_url() }), 'http://ha.lan/hook');
+		await user.click(screen.getByLabelText(m.webhook_signed()));
+		await user.click(screen.getByRole('button', { name: m.create() }));
+		await waitFor(() => expect(goto).toHaveBeenCalledWith('/ui/webhooks/new'));
 	});
 
 	it('loads the webhook when trying again after a problem', async () => {

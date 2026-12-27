@@ -43,6 +43,7 @@ import { choose as chooseIn } from '#lib/testing/select.ts';
 import { uploads } from '#lib/upload.svelte.ts';
 import { keepShare } from '#lib/shared-files.ts';
 import { fakeCaches } from '#lib/testing/caches.ts';
+import { load } from './[id]/+page.ts';
 import Page from './+page.svelte';
 import { fakeBack, fakeGoto, goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import { uploadDialog } from '#lib/upload-dialog.svelte.ts';
@@ -1088,5 +1089,13 @@ describe('choosing documents of the inbox to process them again', () => {
 		expect(screen.queryByRole('checkbox')).toBeNull();
 		await userEvent.click(await mode());
 		expect(bar(0)).toBeTruthy();
+	});
+});
+
+describe('the old address of a document in the inbox', () => {
+	it('leads to the document, as come from the inbox', () => {
+		expect(() => load({ params: { id: 'n1' } } as never)).toThrow(
+			expect.objectContaining({ status: 307, location: '/ui/documents/n1?from=inbox' })
+		);
 	});
 });
