@@ -75,3 +75,25 @@ describe('ReferencePicker', () => {
 		expect(screen.getByText('strom.pdf')).toBeTruthy();
 	});
 });
+
+describe('ReferencePicker, what it offers', () => {
+	it('offers the newest of any type where its type has none, but not the document excluded', async () => {
+		const documents = [
+			listedOf({ id: 'd1', title: 'Strom', original_filename: 'strom.pdf' }),
+			listedOf({ id: 'd2', title: 'Gas', original_filename: 'gas.pdf' })
+		];
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/documents': (_, url) => ({
+					items: url.searchParams.has('document_type_id') ? [] : documents,
+					next_cursor: null
+				})
+			})
+		);
+		render(ReferencePicker, { props: { documentType: 't1', exclude: 'd1', preselect: false } });
+		await userEvent.click(screen.getByRole('button', { name: m.template_reference_choose() }));
+		expect(await screen.findByText('gas.pdf')).toBeTruthy();
+		expect(screen.queryByText('strom.pdf')).toBeNull();
+	});
+});

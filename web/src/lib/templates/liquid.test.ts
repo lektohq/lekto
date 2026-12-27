@@ -132,6 +132,8 @@ describe('inserting', () => {
 		expect(value('', 0, 0, 'tags', true)).toBe("{{ tags | join: ', ' }}|");
 		expect(value('{{ added }}', 11, 11, 'contact')).toBe('{{ added }} {{ contact }}|');
 		expect(value('{% if  %}', 6, 6, 'field.x')).toBe('{% if field.x| %}');
+		// Inside an expression a space parts it from the word before.
+		expect(value('{% if', 5, 5, 'field.x')).toBe('{% if field.x|');
 	});
 
 	it('puts a filter into the expression it follows', () => {
@@ -139,6 +141,7 @@ describe('inserting', () => {
 			edited(text, insertFilter(text, at, at, name));
 		expect(filter('{{ contact }} Lohn', 13, 'upcase')).toBe('{{ contact | upcase }}| Lohn');
 		expect(filter('{{ contact', 10, 'upcase')).toBe('{{ contact | upcase|');
+		expect(filter('{{ contact ', 11, 'upcase')).toBe('{{ contact | upcase|');
 		expect(filter('{{ contact | upcase }}', 22, 'truncate: 30')).toBe(
 			'{{ contact | upcase | truncate: 30 }}|'
 		);
