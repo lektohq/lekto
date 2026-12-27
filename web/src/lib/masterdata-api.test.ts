@@ -45,18 +45,18 @@ describe('the tags made from a proposal', () => {
 	});
 });
 
-describe('what is made from a proposal', () => {
+describe('what is made from a document or a proposal', () => {
 	it.each([
 		['contacts', 'contacts'],
 		['document-types', 'document-types']
-	] as const)('names it for one of the %s', async (kind, path) => {
+	] as const)('names both for one of the %s', async (kind, path) => {
 		const sent: Sent[] = [];
 		const made =
 			kind === 'contacts'
 				? contactOf({ id: 'c1', name: 'x' })
 				: documentTypeOf({ id: 't1', key: 'x', name: 'x' });
 		vi.stubGlobal('fetch', fakeApi(recording({ [`POST /api/v1/${path}`]: () => made }, sent)));
-		await KINDS[kind].create(VALUES, { fromProposal: 'p1' });
-		expect(sent[0].body).toMatchObject({ from_proposal_id: 'p1' });
+		await KINDS[kind].create(VALUES, { fromDocument: 'd1', fromProposal: 'p1' });
+		expect(sent[0].body).toMatchObject({ from_document_id: 'd1', from_proposal_id: 'p1' });
 	});
 });
