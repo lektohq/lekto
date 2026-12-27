@@ -49,6 +49,19 @@ describe('Segmented', () => {
 		expect(onchange).not.toHaveBeenCalled();
 	});
 
+	it('says on hover what more there is to say of an option', async () => {
+		render(Segmented, {
+			label: 'Grouping',
+			value: 'none',
+			options: [
+				{ value: 'none', label: 'None' },
+				{ value: 'due', label: 'Deadline', hint: 'By the day something is due' }
+			]
+		});
+		const due = screen.getByRole('button', { name: 'Deadline' });
+		expect(await tooltipOf(userEvent.setup(), due)).toBe('By the day something is due');
+	});
+
 	it('names icons only by their label, read out and on hover', async () => {
 		render(Segmented, { label: 'Layout', value: 'list', options: OPTIONS, names: 'hidden' });
 		const list = screen.getByRole('button', { name: 'List' });

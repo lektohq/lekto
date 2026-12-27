@@ -90,6 +90,7 @@ describe('UploadSummary', () => {
 		const summary = await screen.findByRole('region', { name: m.upload_summary_label() });
 		await waitFor(() => expect(uploads.active).toBe(false));
 		const shared = within(summary).getByText('shared.pdf').closest('li')!;
+		expect(within(shared).getByText('later')).toBeTruthy();
 		expect(within(shared).getByRole('link', { name: m.retry() }).getAttribute('href')).toBe(
 			'/ui/share?id=12345'
 		);

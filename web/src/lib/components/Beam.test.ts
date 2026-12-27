@@ -649,7 +649,7 @@ describe('Beam', () => {
 		render(Beam);
 		const sheet = await screen.findByRole('dialog', { name: 'Stromrechnung März' });
 		await waitFor(() => expect(sheet.querySelectorAll('[data-mark="found"]')).toHaveLength(3));
-		expect(sheet.textContent).toContain('Stadtwerke Musterstadt …');
+		expect(sheet.textContent?.split('Stadtwerke Musterstadt …')).toHaveLength(2);
 		expect(sheet.querySelectorAll('[data-pinned]')).toHaveLength(1);
 	});
 });

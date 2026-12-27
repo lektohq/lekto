@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { openBeam } from '#lib/beam.svelte.ts';
 import { formatList } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { reasonText, type Reason } from '#lib/reasons.ts';
@@ -9,6 +10,8 @@ import { fieldOf, lookupOf } from '#lib/testing/master-data.ts';
 import { calls, fakeApi, held, problem } from '#lib/testing/api.ts';
 import { signIn } from '#lib/testing/session.ts';
 import BulkSkipped from './BulkSkipped.svelte';
+
+vi.mock('#lib/beam.svelte.ts', async (load) => ({ ...(await load<object>()), openBeam: vi.fn() }));
 
 const reason = (code: Reason['code'], params: Reason['params'] = {}): Reason => ({ code, params });
 
@@ -156,6 +159,25 @@ describe('the skipped documents of an action on many', () => {
 		titles.answer(strom);
 		await within(dialog).findByRole('button', { name: m.beam_open_named({ title: 'Strom 2026' }) });
 		expect(within(dialog).getAllByText(m.bulk_unknown_document())).toHaveLength(1);
+	});
+
+	it('shows in the Beam the document whose title was pressed', async () => {
+		render(BulkSkipped, {
+			lookup: null,
+			operation: {
+				skipped: [
+					{ document_id: 'd1', reason: reason('no_write_access_to_document', { id: 'd1' }) },
+					{ document_id: 'd2', reason: reason('no_write_access_to_document', { id: 'd2' }) }
+				]
+			},
+			titles: { d1: 'Werbung', d2: 'Prospekt' },
+			onclose: vi.fn()
+		});
+		const dialog = await screen.findByRole('dialog', { name: m.bulk_details_title() });
+		await userEvent.click(
+			within(dialog).getByRole('button', { name: m.beam_open_named({ title: 'Prospekt' }) })
+		);
+		expect(openBeam).toHaveBeenCalledWith(['d1', 'd2'], 'd2', m.bulk_details_title());
 	});
 
 	it('says that the titles did not load, with a way to try again', async () => {

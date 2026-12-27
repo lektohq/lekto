@@ -1,5 +1,5 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
-import { render, screen, waitFor, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
@@ -74,13 +74,16 @@ describe('the dialog "Tastenkürzel"', () => {
 		expect(screen.queryByText(m.shortcuts_this_page())).toBeNull();
 		expect(screen.getByText(m.nav_users())).toBeTruthy();
 		expect(screen.getByText(m.shortcuts_character_keys_off(), { exact: false })).toBeTruthy();
-		expect(screen.getByRole('link', { name: m.shortcuts_change() }).getAttribute('href')).toBe(
-			'/ui/settings?tab=profile#shortcuts'
-		);
+		const change = screen.getByRole('link', { name: m.shortcuts_change() });
+		expect(change.getAttribute('href')).toBe('/ui/settings?tab=profile#shortcuts');
 		// Those of one key stand muted; ⌘↵ acts.
 		const row = (label: string) => screen.getByText(label).closest('div');
 		expect(row(m.keys_list_next())?.className).toContain('opacity-50');
 		expect(row(m.keys_dialog_submit())?.className).not.toContain('opacity-50');
+		// Followed, the dialog gets out of the way.
+		change.addEventListener('click', (event) => event.preventDefault());
+		await fireEvent.click(change);
+		expect(shortcutsDialog.open).toBe(false);
 	});
 
 	it('names the keys of every shortcut to a screen reader', () => {

@@ -88,6 +88,22 @@ describe('the archive', () => {
 		expect(text).not.toContain('nothing at');
 	});
 
+	it('shows three tags and counts the rest, whose names a tooltip gives', async () => {
+		const names = ['Auto', 'Bank', 'Haus', 'Kind', 'Verein'];
+		const lookup = lookupOf({
+			tags: names.map((name) => ({
+				id: name,
+				name,
+				path: [name],
+				scope: 'document',
+				shown: true
+			}))
+		});
+		render(DocumentCard, { document: listed({ tag_ids: names }), lookup });
+		expect(names.filter((name) => screen.queryByText(name))).toEqual(['Auto', 'Bank', 'Haus']);
+		expect(await tooltipOf(userEvent.setup(), screen.getByText('+2'))).toBe('Kind, Verein');
+	});
+
 	it('shows no progress of a document in processing', () => {
 		render(DocumentCard, { document: listed({ lane: null }), lookup: null });
 		expect(screen.queryByRole('progressbar')).toBeNull();
@@ -147,6 +163,15 @@ describe('the archive', () => {
 		render(DocumentCard, { document: listed({ contact_id: null }), lookup: null });
 		const link = screen.getByRole('link', { name: /Stromrechnung/ });
 		expect(link.children[0].textContent?.trim()).toBe(m.doc_no_contact());
+	});
+
+	it.each([
+		['its own date', '2026-02-03', '2026-02-03'],
+		['the day it came where it has none', null, '2026-03-04']
+	])('dates a row by %s', (_, document_date, shown) => {
+		const document = listed({ document_date, created_at: '2026-03-04T10:00:00Z' });
+		const { container } = render(DocumentRow, { document, lookup: null });
+		expect(container.textContent).toContain(formatDate(shown));
 	});
 
 	it('shows no lane in a row, and what stands beside its link', () => {

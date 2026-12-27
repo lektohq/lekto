@@ -54,6 +54,15 @@ describe('a part loaded when it is wanted', () => {
 		expect(load).toHaveBeenCalledOnce();
 	});
 
+	it('is loaded ahead in an idle moment where the browser tells of one', () => {
+		const idle = vi.fn((run: () => void) => (run(), 1));
+		vi.stubGlobal('requestIdleCallback', idle);
+		vi.stubGlobal('cancelIdleCallback', vi.fn());
+		const load = vi.fn(part);
+		render(OnDemand, { load, wanted: false });
+		expect(load).toHaveBeenCalledOnce();
+	});
+
 	it('says in its place that its file did not arrive, and loads it again when asked', async () => {
 		const load = gone();
 		render(OnDemand, { load, wanted: true });
