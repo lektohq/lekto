@@ -65,12 +65,12 @@ but not that browser.
 ## Second factor
 
 **Second factor (TOTP)** in **Settings › Sign-in** adds a code from an authenticator app:
-**Set up**, scan the QR code, **Confirm with a code**. Lekto then shows ten recovery codes,
-once; each signs in one time in place of a code. **Generate new codes** replaces them. Turning
-the second factor off needs a current code or a recovery code, or an admin
-(**Remove second factor**). After a change of `LEKTO_SECRET_KEY` Lekto can check no code any more and
-says so: sign in with a recovery code, turn the second factor off with another one, and set it up
-again.
+**Set up**, scan the QR code, **Confirm with a code**. Lekto then shows ten recovery codes, once;
+closed before you copied them, it asks first. Each signs in one time in place of a code.
+**Generate new codes** replaces them. Turning the second factor off needs a current code or a
+recovery code, or an admin (**Remove second factor**). After a change of `LEKTO_SECRET_KEY` Lekto
+can check no code any more and says so: sign in with a recovery code, turn the second factor off
+with another one, and set it up again.
 
 ## Sessions
 

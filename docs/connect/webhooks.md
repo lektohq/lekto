@@ -136,9 +136,10 @@ A webhook without **Sign requests**, or whose secret was removed, sends `webhook
 ## Secrets
 
 Lekto makes the secret and shows it once: when the webhook is created and when its secret is
-renewed. After renewing, the old secret signs beside the new one for `LEKTO_WEBHOOK_SECRET_GRACE`
-(24 hours), so the receiver can switch without a gap; the webhook's page says until when. Renewing
-again ends that at once. Removing the secret ends signing at once.
+renewed; closed before you copied it, Lekto asks first. After renewing, the old secret signs beside
+the new one for `LEKTO_WEBHOOK_SECRET_GRACE` (24 hours), so the receiver can switch without a gap;
+the webhook's page says until when. Renewing again ends that at once. Removing the secret ends
+signing at once.
 
 Secrets and header values are encrypted with `LEKTO_SECRET_KEY`. If the key changes, they cannot
 be read any more and deliveries give up: renew the secret and enter the header values anew.

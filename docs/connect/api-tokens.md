@@ -5,7 +5,8 @@ its MCP server without signing in. It belongs to one user and carries rights: wh
 area by area. It never may more than its user.
 
 Create and revoke tokens in **Settings › API tokens**. A token is shown only once, when it is
-created. Every request sends it as `Authorization: Bearer lekto_…`.
+created; closed before you copied it, Lekto asks first. Every request sends it as
+`Authorization: Bearer lekto_…`.
 
 ## Scopes
 
