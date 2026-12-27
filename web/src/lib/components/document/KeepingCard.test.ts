@@ -287,9 +287,24 @@ describe('KeepingCard', () => {
 	});
 
 	it('keeps a document for good by hand', async () => {
+		// As the API answers from then on.
+		const byHand = {
+			...retention,
+			retention: { ...retention.retention, until: null, kept_for_good: true, origin: 'manual' }
+		};
+		let kept = false;
+		const now = () => (kept ? byHand : retention);
+		serve({
+			'GET /api/v1/documents/doc-1/retention': now,
+			'PUT /api/v1/documents/doc-1/retention': () => {
+				kept = true;
+				return now();
+			}
+		});
 		const onchanged = vi.fn();
 		render(KeepingCard, { document, lookup, editable: true, onchanged });
 		await screen.findByText(m.retention_sources());
+		expect(screen.queryByRole('button', { name: m.retention_reset() })).toBeNull();
 		await userEvent.click(screen.getByRole('button', { name: m.keeping_change_retention() }));
 		await userEvent.click(screen.getByRole('button', { name: m.retention_for_good_label() }));
 		await userEvent.click(screen.getByRole('button', { name: m.keeping_apply() }));
@@ -297,7 +312,8 @@ describe('KeepingCard', () => {
 			expect(sent.find((call) => call.method === 'PUT')?.body).toEqual({ never: true })
 		);
 		await waitFor(() => expect(onchanged).toHaveBeenCalled());
-		expect(screen.queryByRole('button', { name: m.retention_reset() })).toBeNull();
+		// Set by hand now.
+		expect(await screen.findByRole('button', { name: m.retention_reset() })).toBeTruthy();
 	});
 
 	it('closes its dialogs and shows what they set at once, before it is read anew', async () => {
