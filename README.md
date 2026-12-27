@@ -37,8 +37,8 @@ the other.
 - **Facts and relations.** Customer, contract and personnel numbers tie a document to its
   contact; documents relate to each other, and recurring ones form series with the next one
   expected. [Master data](https://docs.lekto.dev/use/master-data/), [relations](https://docs.lekto.dev/use/relations/).
-- **Mail.** IMAP mailboxes with rules per mailbox: attachments become documents, the mail's text
-  a PDF of its own beside them. [Adding documents](https://docs.lekto.dev/use/adding/).
+- **Mail.** IMAP mailboxes with rules per mailbox, by password or OAuth 2.0 (Gmail, Outlook):
+  attachments become documents, the mail's text a PDF of its own beside them. [Adding documents](https://docs.lekto.dev/use/adding/).
 - **Rules.** Global and per space, built in the web UI from conditions and actions, versioned,
   with a dry run and retroactive application; titles from Liquid templates.
   [Rules](https://docs.lekto.dev/use/rules/).

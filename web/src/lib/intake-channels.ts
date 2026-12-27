@@ -34,13 +34,16 @@ export function intervalOptions(current: number): { value: string; label: string
 		.map((value) => ({ value: String(value), label: intervalLabel(value) }));
 }
 
-export type StatusTone = 'green' | 'red' | 'muted';
+/** The tones of a channel's runs. */
+type RunTone = 'green' | 'red' | 'muted';
+/** The tones of a channel's badge: `yellow` waits for someone before the first run. */
+export type StatusTone = RunTone | 'yellow';
 
 /** The state of a channel's runs: failing, working, or not run yet. */
 export function toneOf(status: {
 	error?: Reason | null;
 	last_success_at?: string | null;
-}): StatusTone {
+}): RunTone {
 	if (status.error) return 'red';
 	return status.last_success_at ? 'green' : 'muted';
 }
@@ -48,7 +51,7 @@ export function toneOf(status: {
 /** The state of a channel's runs as its badge shows it, in the channel's words. */
 export function statusOf(
 	status: { error?: Reason | null; last_success_at?: string | null },
-	labels: Record<StatusTone, () => string>
+	labels: Record<RunTone, () => string>
 ): { tone: StatusTone; label: string } {
 	const tone = toneOf(status);
 	return { tone, label: labels[tone]() };
@@ -81,10 +84,13 @@ export function headOf<C extends { enabled: boolean; status: { error?: Reason | 
 		statusOf: (channel: C) => { tone: StatusTone; label: string };
 		summaryOf: (channel: C) => string;
 		cautions: (channel: C) => { key: string; text: string }[];
+		/** Whether it runs; without it, whenever it is not paused. */
+		ready?: (channel: C) => boolean;
 	}
 ) {
 	return {
 		enabled: channel.enabled,
+		ready: words.ready ? words.ready(channel) : channel.enabled,
 		status: words.statusOf(channel),
 		summary: words.summaryOf(channel),
 		error: channel.status.error,

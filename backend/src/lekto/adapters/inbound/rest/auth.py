@@ -16,6 +16,8 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-rest.md`.
 """
 
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from datetime import timedelta
 from typing import Annotated, Any, Literal, TypedDict
 
 from fastapi import Depends, Request, Response
@@ -37,12 +39,11 @@ from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import READ_RIGHTS, Actor, TokenRight
 from lekto.core.domain.tasks import TASK_TOKEN_HEADER, TOKEN_PREFIX
 from lekto.core.services.auth import Principal, SignedIn
+from lekto.core.services.mail_sign_in import SIGN_IN_LIFETIME
 from lekto.core.services.oidc import FLOW_LIFETIME
 
 SECURE_SESSION_COOKIE = "__Host-lekto_session"
 SESSION_COOKIE = "lekto_session"  # without `Secure`, for development over plain HTTP
-SECURE_FLOW_COOKIE = "__Host-lekto_oidc"
-FLOW_COOKIE = "lekto_oidc"
 # The known device's tokens, sent only to the sign-in.
 SECURE_DEVICE_COOKIE = "__Secure-lekto_device"
 DEVICE_COOKIE = "lekto_device"
@@ -118,10 +119,6 @@ SESSION_ONLY: list[dict[str, list[str]]] = [{"session": []}]
 
 def session_cookie_name(context: ApiContext) -> str:
     return SECURE_SESSION_COOKIE if context.cookie_secure else SESSION_COOKIE
-
-
-def flow_cookie_name(context: ApiContext) -> str:
-    return SECURE_FLOW_COOKIE if context.cookie_secure else FLOW_COOKIE
 
 
 def device_cookie_name(context: ApiContext) -> str:
@@ -249,7 +246,7 @@ PROTECTED = [Depends(authenticate)]
 
 
 async def optional_session(request: Request, context: Context) -> Principal | None:
-    """The user signed in with a session cookie, if any (for the OIDC callback)."""
+    """The user signed in with a session cookie, if any (for the callbacks of the providers)."""
     token = request.cookies.get(session_cookie_name(context))
     if not token:
         return None
@@ -267,9 +264,9 @@ class _CookieAttributes(TypedDict):
 
 
 def _cookie_attributes(context: ApiContext) -> _CookieAttributes:
-    """Of the session's and the OIDC flow's cookie: for the whole site, `Secure` unless the
-    server runs without, out of reach of scripts, and sent along when a link from elsewhere is
-    followed."""
+    """Of the session's cookie and those of a sign-in at a provider: for the whole site,
+    `Secure` unless the server runs without, out of reach of scripts, and sent along when a link
+    from elsewhere is followed."""
     return {"path": "/", "secure": context.cookie_secure, "httponly": True, "samesite": "lax"}
 
 
@@ -286,17 +283,34 @@ def clear_session_cookie(response: Response, context: ApiContext) -> None:
     response.delete_cookie(session_cookie_name(context), **_cookie_attributes(context))
 
 
-def set_flow_cookie(response: Response, context: ApiContext, value: str) -> None:
-    response.set_cookie(
-        flow_cookie_name(context),
-        value,
-        max_age=int(FLOW_LIFETIME.total_seconds()),
-        **_cookie_attributes(context),
-    )
+@dataclass(frozen=True)
+class FlowCookie:
+    """The short-lived cookie that holds a sealed sign-in at a provider until the browser comes
+    back; each kind of sign-in has its own, so two may run at once."""
+
+    plain_name: str
+    lifetime: timedelta
+
+    def _name(self, context: ApiContext) -> str:
+        return f"__Host-{self.plain_name}" if context.cookie_secure else self.plain_name
+
+    def read(self, request: Request, context: ApiContext) -> str | None:
+        return request.cookies.get(self._name(context))
+
+    def set(self, response: Response, context: ApiContext, value: str) -> None:
+        response.set_cookie(
+            self._name(context),
+            value,
+            max_age=int(self.lifetime.total_seconds()),
+            **_cookie_attributes(context),
+        )
+
+    def clear(self, response: Response, context: ApiContext) -> None:
+        response.delete_cookie(self._name(context), **_cookie_attributes(context))
 
 
-def clear_flow_cookie(response: Response, context: ApiContext) -> None:
-    response.delete_cookie(flow_cookie_name(context), **_cookie_attributes(context))
+OIDC_FLOW = FlowCookie("lekto_oidc", FLOW_LIFETIME)
+MAIL_FLOW = FlowCookie("lekto_mail_sign_in", SIGN_IN_LIFETIME)
 
 
 def known_devices(request: Request, context: ApiContext) -> list[str]:

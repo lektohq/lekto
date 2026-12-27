@@ -40,6 +40,7 @@ from lekto.core.domain.errors import (
 from lekto.core.domain.fields import field_from_input, field_from_json, field_to_json
 from lekto.core.domain.identity import ViaToken
 from lekto.core.domain.ids import BulkOperationId, DocumentId
+from lekto.core.domain.inbox import InboxWanted
 from lekto.core.domain.jobs import JobKind
 from lekto.core.domain.pipeline import Lane
 from lekto.core.domain.reasons import Action, Reason, ReasonCode, because
@@ -74,7 +75,7 @@ class Selection:
     filter: DocumentFilter = field(default_factory=DocumentFilter)
     text: str | None = None
     all_users: bool = False
-    in_inbox: bool | None = None
+    in_inbox: InboxWanted = None
 
     def __post_init__(self) -> None:
         """Ids or a filter and words, not both; whether the filter takes the hidden documents

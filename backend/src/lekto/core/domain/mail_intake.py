@@ -11,6 +11,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-mail.md`.
 """
 
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
@@ -173,6 +174,14 @@ KEPT_RECORDS = 500
 mail rule looks at the latest fifty, a rule switched on later takes the mails without a rule
 among them (only these); the rest let go of it (`MailRecord.forget`) and stay, so no mail is
 fetched twice."""
+
+
+def room_left(latest: Sequence[MailRecord]) -> int:
+    """How many more mails a mailbox may read that takes none (no rule switched on, no fallback)
+    before the oldest waiting one of its `latest` records (`KEPT_RECORDS` at most, the latest
+    first) would let go of its head: a rule switched on later would not take it then."""
+    waiting = [place for place, record in enumerate(latest, 1) if record.waiting]
+    return KEPT_RECORDS - max(waiting, default=0)
 
 
 # The namespace of the records' ids (UUID v5); it never changes.

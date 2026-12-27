@@ -24,9 +24,10 @@ const NOT_MEASURED = new Map([
 		'shows what another app shared with the installed one, which the browser of the spec cannot'
 	],
 	['/ui/rules/[x]/versions/[x]', 'needs a rule with an earlier version; the spec makes none'],
-	...INBOX_TABS.map((tab) => [
+	...INBOX_TABS.filter((tab) => tab !== 'review').map((tab) => [
 		`/ui/inbox?tab=${tab}`,
-		'the list of the inbox narrowed to one lane: the page and rows of `/ui/inbox`'
+		'the list of the inbox narrowed to one lane: the page and rows of `/ui/inbox`, and under ' +
+			'`intervene` the button of `review`'
 	])
 ] as [string, string][]);
 

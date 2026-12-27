@@ -7,8 +7,8 @@
 	import Tag from '@lucide/svelte/icons/tag';
 	import Users from '@lucide/svelte/icons/users';
 	import X from '@lucide/svelte/icons/x';
+	import BulkHint from '#lib/components/BulkHint.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
-	import BulkLast from '#lib/components/BulkLast.svelte';
 	import BulkReprocessDialog from '#lib/components/BulkReprocessDialog.svelte';
 	import BulkTagsDialog from '#lib/components/BulkTagsDialog.svelte';
 	import BulkValueDialog from '#lib/components/BulkValueDialog.svelte';
@@ -21,7 +21,6 @@
 	import TagPicker from '#lib/components/TagPicker.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import { Progress } from '#lib/components/ui/progress/index.ts';
 	import { reportError } from '#lib/errors.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { spaceOptions, type Lookup } from '#lib/masterdata.svelte.ts';
@@ -29,12 +28,7 @@
 	import { phone } from '#lib/phone.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { MAX_CHOSEN, bulkDocuments } from '#lib/bulk.ts';
-	import {
-		type BulkAction,
-		type BulkOperation,
-		type BulkRun,
-		type BulkSelection
-	} from '#lib/bulk.svelte.ts';
+	import { type BulkAction, type BulkRun, type BulkSelection } from '#lib/bulk.svelte.ts';
 
 	// The bar of the selection mode of the documents list (web/DESIGN.md, "Choosing many"): an
 	// X that ends the mode, "Auswählen" (a menu: this page, all N hits, none, end the mode), how
@@ -101,7 +95,6 @@
 		sums?: string | null;
 	} = $props();
 
-	const running = $derived(run.operation);
 	// More documents chosen one by one than an action takes by id: the bar says so and holds
 	// its actions, instead of a refusal after the click.
 	const tooMany = $derived(!all && count > MAX_CHOSEN);
@@ -173,23 +166,6 @@
 	{#if !phone.current}{@render chooser()}{/if}
 {/snippet}
 
-<!-- How far the action has come, in place of the hint and the actions. -->
-{#snippet progress(operation: BulkOperation)}
-	{@const running = m.bulk_running({
-		done: formatNumber(operation.done),
-		total: formatNumber(operation.total)
-	})}
-	<span class="flex min-w-0 items-center gap-3">
-		<Progress
-			value={operation.done}
-			max={Math.max(operation.total, 1)}
-			class="max-w-48"
-			aria-label={running}
-		/>
-		<span aria-live="polite">{running}</span>
-	</span>
-{/snippet}
-
 <!-- How far the choice reaches, in words. -->
 {#snippet reach()}
 	{#if all && capped !== null}
@@ -207,14 +183,14 @@
 	{/if}
 {/snippet}
 
-<!-- What the last action skipped stays within reach until the next one (web/DESIGN.md,
-"Choosing many"). -->
-{#snippet idle()}
-	<BulkLast {run} />
-	{#if !run.last || count > 0}{@render reach()}{/if}
-	{#if sums && count > 0 && !tooMany}
-		<span class="text-foreground tabular-nums">{sums}</span>
-	{/if}
+<!-- How far an action has come, what the last one skipped, and what is chosen. -->
+{#snippet words()}
+	<BulkHint {run}>
+		{#if !run.last || count > 0}{@render reach()}{/if}
+		{#if sums && count > 0 && !tooMany}
+			<span class="text-foreground tabular-nums">{sums}</span>
+		{/if}
+	</BulkHint>
 {/snippet}
 
 {#snippet actions()}
@@ -273,21 +249,22 @@
 	</DropdownMenu.Root>
 {/snippet}
 
-{#snippet progressHint()}
-	{#if running}{@render progress(running)}{/if}
-{/snippet}
-
 <SelectionBar
 	count={m.selection_selected({ count: formatNumber(count) })}
 	busy={run.busy}
 	{lead}
-	trail={phone.current && !running ? chooser : undefined}
-	hint={running
-		? progressHint
-		: run.last || all || count === 0 || tooMany || limit !== null || unknown || sums
-			? idle
-			: undefined}
-	actions={running ? undefined : actions}
+	trail={phone.current && !run.operation ? chooser : undefined}
+	hint={run.operation ||
+	run.last ||
+	all ||
+	count === 0 ||
+	tooMany ||
+	limit !== null ||
+	unknown ||
+	sums
+		? words
+		: undefined}
+	actions={run.operation ? undefined : actions}
 	bind:height
 />
 

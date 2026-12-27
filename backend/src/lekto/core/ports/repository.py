@@ -257,18 +257,19 @@ class InboxCriterion:
     """Whether a document stands open in an inbox (`open`) or not: in `viewer`'s inbox, as
     `GET /inbox` lists it (`domain.inbox.open_tab`: in processing, review, intervene, or new and
     not seen by `viewer` since), in the spaces `viewer` edits; with `everyone`, in every user's
-    inbox, new by `viewer`'s own seen marks (as `services.inbox.in_inbox` marks the lists). The
-    service sets it from the caller (.knowledge/plans/inbox-filter.md)."""
+    inbox, new by `viewer`'s own seen marks (as `services.inbox.in_inbox` marks the lists). With
+    `tab`, one of `OPEN_TABS`, open means open under that tab. The service sets it from the
+    caller (.knowledge/plans/inbox-filter.md)."""
 
     viewer: UserId
     everyone: bool
     open: bool
+    tab: InboxTab | None = None
 
     @property
-    def inbox(self) -> tuple[UserId, bool]:
-        """Which inbox it asks, whether a document stands open there aside: `viewer`'s, with
-        `everyone` every user's."""
-        return (self.viewer, self.everyone)
+    def inbox(self) -> InboxCriterion:
+        """Which inbox (and tab) it asks, whether a document stands open there aside."""
+        return replace(self, open=True)
 
 
 @dataclass(frozen=True)
@@ -670,7 +671,7 @@ class FilterView:
     id: DocumentId | None = None  # not in the search index
     # The inboxes it stands open in, of those the filter and its lenses ask
     # (`InboxCriterion.inbox`); None: unknown, as to the search index, which matches neither way.
-    open_in: frozenset[tuple[UserId, bool]] | None = None
+    open_in: frozenset[InboxCriterion] | None = None
     # What a filter's conditions look at (`Check`); the in-memory adapter's, not the index's.
     conditions: Facts | None = None
     hidden: bool = False
@@ -687,7 +688,7 @@ class FilterView:
         contact_groups: frozenset[TagId] = frozenset(),
         document_type_groups: frozenset[TagId] = frozenset(),
         facts: frozenset[str] = frozenset(),
-        open_in: frozenset[tuple[UserId, bool]] | None = None,
+        open_in: frozenset[InboxCriterion] | None = None,
         conditions: Facts | None = None,
     ) -> FilterView:
         return cls(

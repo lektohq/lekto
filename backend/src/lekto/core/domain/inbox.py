@@ -43,6 +43,10 @@ class InboxTab(StrEnum):
 OPEN_TABS = (InboxTab.NEW, InboxTab.REVIEW, InboxTab.INTERVENE, InboxTab.PROCESSING)
 """The tabs of what is open: every tab but done."""
 
+type InboxWanted = bool | InboxTab | None
+"""What a list keeps by the caller's inbox: what stands open there (true) or does not (false), or
+what stands open under one tab; None: everything."""
+
 DONE_PERIOD = timedelta(days=14)
 """How long a document that left the inbox is done; what only that needs goes afterwards."""
 

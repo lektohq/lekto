@@ -765,7 +765,8 @@ action runs in the background, owned by the page (`BulkRun`), not by the bar: th
 actions from the click on (`busy`), then shows a
 `Progress` with "412 von 1.234 …" in their place; at the end a toast says what it did,
 and where documents were skipped, "Details" opens them with their reasons: in the toast, and in the
-bar (the result and "Details" as a text button in its hint) until the next action starts. The mode
+bar (the result and "Details" as a text button in its hint) until the next action starts. What the
+action took is let go of when it ends; what was chosen while it ran stays. The mode
 stays after an action and when the filters change (the choice is let go) until the person ends it.
 
 **A rule's dry run** (`/rules/{id}/apply`): what the rule's current version would
@@ -804,8 +805,8 @@ were skipped, and "Zur Regel", with a toast. The link carries the application (`
 coming back shows its progress, not a new dry run.
 
 **A run's progress has one place:** a `Progress` stands only in the selection bar of a run on many
-(`DocumentsBulkBar`, `RuleApplyBar`) and in the summary of an upload (and, no run, for how far
-the next training of the classifier is); a page does not draw a run's
+(`DocumentsBulkBar`, `InboxBulkBar`, `RuleApplyBar`) and in the summary of an upload (and, no run,
+for how far the next training of the classifier is); a page does not draw a run's
 progress of its own.
 
 **Pages**: the documents list pages as a table does, in its grid and its list,
@@ -1525,10 +1526,12 @@ A deleted document lies in the trash (`lib/trash.ts`) until Lekto deletes it for
   `SelectionBar` with an X, the `SelectionChooser` as in the documents list ("Diese Seite
   auswählen", "Keine auswählen", "Auswahl beenden"), the count, the hint while none is chosen, then
   "Endgültig löschen" (`outline`, destructive text, admins only) and "Wiederherstellen" (`default`,
-  last; it works once a chosen document may be restored, the API skips the others, and "Details"
-  names them as for every action on many, by the titles of the list). "Endgültig löschen" asks. In
-  the mode a tap anywhere in a row chooses it, as in the documents list; the box stays the way of
-  the keyboard. A reader, who may neither, is offered no "Auswählen".
+  last; it works once a chosen document may be restored, the API skips the others). While an action
+  runs and after it the bar says what the one of the documents list does: the `Progress` in place
+  of the actions, then what was skipped with "Details" (by the titles of the list), also where no
+  action is left. "Endgültig löschen" asks. In the mode a tap anywhere in a row chooses it, as in
+  the documents list; the box stays the way of the keyboard. A reader, who may neither, is offered
+  no "Auswählen".
 - **A document in the trash** is read only: no pen, no menu, no move, no form, the badge "Im
   Papierkorb" (`muted`, `Trash2`) in place of the lane. `document/TrashBanner` below the head
   says since when and why it lies there and when it goes, with "Endgültig löschen"
@@ -1628,6 +1631,13 @@ each document once.
   each with the rule, its version and since when, and "Bestätigen" there confirms it as it is.
 - **Nothing is decided in the list:** no candidates to pick, no confirming many at once; the
   row opens the document. "Als gesehen markieren" stays.
+- **Processing many again:** "Prüfen" and "Eingreifen" have the selection mode of the documents
+  list ("Choosing many"): "Auswählen" (on a phone its icon) at the end of the row of tabs, and
+  `InboxBulkBar` with "Neu verarbeiten …" as its one action. A document in several groups is
+  marked in each and counts once. The chooser offers "Geladene auswählen", "Keine auswählen", and
+  "Alle 137 unter „Prüfen“ auswählen" while more stand under the tab than are loaded, or more are
+  loaded than one action takes by id. A document that leaves the tab is let go of; what is chosen
+  while an action runs stays when it ends. Another tab ends the mode.
 
 ### Computed fields
 
@@ -1787,18 +1797,21 @@ with words of their own: the row, the head of the page (`ChannelHead`), the stat
 - **The row of a mailbox:** its name opens its page (the whole row is the
   link, the switch and the pencil above it), beside it the
   state of its fetches as a `Badge`: "Abruf in Ordnung" (`green`, `CircleCheck`), "Abruf gestört"
-  (`red`, `OctagonX`) or "Noch nicht abgerufen" (`muted`, no icon). Below: server · folders ·
+  (`red`, `OctagonX`), "Noch nicht abgerufen" (`muted`, no icon) or, where nobody signed in at the
+  provider yet, "Noch nicht angemeldet" (`yellow`). Below: server · folders ·
   interval · the last fetch · counts, and the reason of a failure as a line in `destructive`; a
   mail left out because it was too large (beyond `api.max_upload_size` with its Base64) as a
   line in `lane-yellow-foreground`: "Ausgelassen am …: Die Mail „…“ hat … MB …". When Lekto set
   the fallback to nothing because its person was deleted or deactivated, the reason stands
-  first in the same yellow, until the fallback is chosen anew.
+  first in the same yellow, until the fallback is chosen anew. A mailbox without an active rule
+  or a fallback that keeps as many waiting mails as it can says so in the same yellow
+  ("Angehalten: …") until a rule is active.
   Trailing: the `Switch` (Aktiv / Pausiert, no badge for it) and the `EditButton`, which opens
   the dialog. The lines under the name are `ChannelLines`, the same in the head of its page.
 - **The page of a mailbox** (`/system/mailboxes/<id>`), built as the page of a webhook: `PageHeader`
   with the name, back to "Eingangskanäle", the state of its fetches (`StatusBadge`, "Pausiert"
   `muted` when paused) and `ChannelLines` below; actions "Bearbeiten" (`outline`, `Pencil`: the
-  dialog), "Jetzt abrufen" (`outline`, `RefreshCw`, not while paused) and delete (`IconButton`,
+  dialog), "Jetzt abrufen" (`outline`, `RefreshCw`, not while paused or not signed in) and delete (`IconButton`,
   `ConfirmDialog`). When mails without a rule now match an active rule, an `Alert` (`note`) says how
   many and which rules take them at the next fetch, with "Jetzt abrufen" (`sm`). Above the log a
   `Segmented` with counts (Alle, Übernommen, Ohne Regel, Ausgelassen, Fehlgeschlagen, Schon bekannt)
@@ -1816,12 +1829,27 @@ with words of their own: the row, the head of the page (`ChannelHead`), the stat
   does the page of a webhook.
 - **The dialog** (`EditorShell`, `lg`, one height) has two parts under its title, a `Segmented`
   "Verbindung · Abruf"; one save stores both.
-  - **Verbindung:** name; server, port and encryption in one row; user and password (empty keeps
-    the stored one; it is never shown); "Verbindung testen" (`outline`) with what it found in a
+  - **Verbindung:** two columns throughout. Name and "Anmeldung" (`Select`: Passwort, Google,
+    Microsoft, Eigener Anbieter (OAuth)); server beside port and encryption, which Google and
+    Microsoft bring themselves; user and password. With a provider: user beside the tenant
+    (Microsoft) or the permissions (own provider, above them its two addresses; Google has the user
+    alone), client ID and client secret, and "Rücksprungadresse" over the full width to copy
+    (`SecretField`). A stored password or secret is never shown; empty keeps it (placeholder
+    "Gespeichert", said by the `HintLabel`).
+    On top, for a mailbox stored with the provider the form shows: "Angemeldet" (`green`) with its
+    day and "Neu anmelden" (`outline`, `sm`, `LogIn`) at the end, "Noch nicht angemeldet"
+    (`yellow`), or "Neu anmelden" (`red`) with the reason in `destructive`. The submit says where
+    it leads: "Anlegen und bei Microsoft anmelden", "Speichern und anmelden", "Speichern und neu
+    anmelden" where the access no longer counts, else "Anlegen" or "Speichern"; on the phone
+    "Anmelden". The provider sends the browser back to "Eingangskanäle", with a toast or an `Alert`
+    (`caution`) with the reason. Without `LEKTO_PUBLIC_URL` an `Alert` stands in place of the
+    address, and the submit only saves.
+    "Verbindung testen" (`outline`) with what it found in a
     line beside it (`role="status"`; a change of server, port, encryption, user or password
     empties it, and a late answer for the old connection is dropped), and in `muted-foreground` when the server stores no
     keywords of Lekto's own ("Eigene Schlagwörter speichert dieser Server nicht."). A stored mailbox that is not paused has "Jetzt abrufen"
-    (`outline`, `RefreshCw`) beside the test; a toast says the fetch is asked for.
+    (`outline`, `RefreshCw`) beside the test; a toast says the fetch is asked for. Both are missing
+    until someone signed in.
   - **Abruf:** the folders as a `MultiPicker` of what the test found and what is chosen, at
     most 20 as the API takes them: with 20 chosen, the other boxes are off and a line under the
     chips says "Höchstens 20 Ordner." (`muted-foreground`, `text-xs`); then
@@ -1829,7 +1857,8 @@ with words of their own: the row, the head of the page (`ChannelHead`), the stat
     (`Select`: "Nichts übernehmen" or "Alles für" a person); which mails and the type of the mail
     text (`SearchSelect`). Which mails is one `Select`: "Ab Einrichtung
     (<day>)" ("Ab heute" for a new mailbox), "Ab einem Datum …" with a `DateInput` under it, "Alle
-    ungelesenen, egal wie alt"; what each means is in its `HintLabel`, no line under it.
+    ungelesenen, egal wie alt" or "Alle, egal wie alt und ob gelesen"; what each means is in its
+    `HintLabel`, no line under it.
   - A new mailbox opens at "Verbindung" and goes on to "Abruf" once a test found the folders.
     Deleting is in the footer.
 - **The row of a folder** is the row of a mailbox: "Einlesen in Ordnung", "Einlesen gestört",

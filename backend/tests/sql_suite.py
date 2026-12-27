@@ -5654,6 +5654,62 @@ class MigrationSuite:
         await start.back()
         assert await kinds() == {user: ["rule", "waiting"], silent: []}
 
+    async def test_revision_0109_leaves_no_start_the_version_before_does_not_know(
+        self, empty_database: Database
+    ) -> None:
+        """Revision 0109: no mailbox is held yet. The downgrade turns a mailbox that takes all
+        mails into one that takes them from a day on before any mail; the others stay."""
+        start = await _at(empty_database, "0108")
+        await migrate(empty_database, "0109")
+        boxes = t.mailboxes
+        rows = {
+            new_id(): ("all", None),
+            new_id(): ("unread", None),
+            new_id(): ("since_date", date(2026, 1, 1)),
+        }
+        await _insert(
+            empty_database,
+            [
+                (boxes, _MAILBOX | {"id": id, "name_key": begin, "start": begin, "since": since})
+                for id, (begin, since) in rows.items()
+            ],
+        )
+        async with empty_database.reading() as connection:
+            assert await _read_all(connection, select(boxes.c.held).distinct()) == [(False,)]
+        await start.back()
+        async with empty_database.reading() as connection:
+            left = await _read_all(connection, select(boxes.c.id, boxes.c.start, boxes.c.since))
+        known = {"all": ("since_date", date(1970, 1, 1))}
+        assert {id: (begin, since) for id, begin, since in left} == {
+            id: known.get(row[0], row) for id, row in rows.items()
+        }
+
+    async def test_revision_0110_pauses_the_mailboxes_the_version_before_cannot_sign_in_to(
+        self, empty_database: Database
+    ) -> None:
+        """Revision 0110: every mailbox signs in with its password. The downgrade pauses those
+        that sign in with OAuth and leaves the others."""
+        start = await _at(empty_database, "0109")
+        await migrate(empty_database, "0110")
+        boxes = t.mailboxes
+        password, oauth = new_id(), new_id()
+        client = {"provider": "google", "client_id": "lekto"}
+        rows: dict[UUID, dict[str, Any]] = {
+            password: {"oauth_client": None, "oauth_secret": None},
+            oauth: {"oauth_client": client, "oauth_secret": b"x", "password": b""},
+        }
+        await _insert(
+            empty_database,
+            [
+                (boxes, _MAILBOX | {"id": id, "name_key": str(id), "enabled": True} | row)
+                for id, row in rows.items()
+            ],
+        )
+        await start.back()
+        async with empty_database.reading() as connection:
+            left = await _read_all(connection, select(boxes.c.id, boxes.c.enabled))
+        assert dict(left) == {password: True, oauth: False}
+
     async def test_mail_rules_get_the_tree_with_revision_0062_and_back(
         self, empty_database: Database
     ) -> None:
@@ -6913,6 +6969,17 @@ _ADDED: dict[str, dict[str, set[str]]] = {
             "hidden_rule_version",
         },
         "tags": {"retention"},
+    },
+    "0109": {"mailboxes": {"held"}},
+    "0110": {
+        "mailboxes": {
+            "oauth_client",
+            "oauth_secret",
+            "oauth_refresh_token",
+            "oauth_access_token",
+            "oauth_expires_at",
+            "oauth_granted_at",
+        }
     },
 }
 """The columns each revision added to a table there was, or gave another type; a renamed column

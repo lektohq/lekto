@@ -93,6 +93,7 @@ CASES = (
     Case("POST", "/mailboxes", "channel", _another({**MAILBOX, "name": "Second"}), 201),
     Case("POST", "/mailboxes/test", "channel", _connection),
     Case("POST", "/mailboxes/{id}/fetch", "channel", _none, 202),
+    Case("GET", "/mailboxes/oauth", "channel", _none),
     Case("GET", "/mailboxes/{id}/mails", "channel", _none),
     Case("GET", "/mailboxes/{id}/mails/summary", "channel", _none),
     Case("GET", "/mailboxes/{id}", "channel", _none),
@@ -121,6 +122,9 @@ CASES = (
     Case("DELETE", "/folder-rules/{id}", "rule", _none, 204),
     Case("GET", "/intake-spaces", "rule", _none),
 )
+
+WITH_A_BROWSER = {("POST", "/mailboxes/{id}/oauth/sign-in"), ("GET", "/mailboxes/oauth/callback")}
+"""Asked in a session or by a provider's page, not with a token: `test_mail_sign_in.py`."""
 
 
 async def _scene(api: Api, case: Case) -> Scene:
@@ -206,4 +210,4 @@ def test_every_route_of_the_channels_has_a_case() -> None:
         if method in METHODS and path.removeprefix(PREFIX).startswith(PREFIXES)
     }
     assert len(routes) > 20
-    assert routes == {(case.method, case.path) for case in CASES}
+    assert routes == {(case.method, case.path) for case in CASES} | WITH_A_BROWSER

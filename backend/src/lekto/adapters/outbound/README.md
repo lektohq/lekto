@@ -50,6 +50,7 @@ listed: they are the bases of the repository ports below.
 | [`LanguageModel`](../../core/ports/llm.py) | [`AnthropicLanguageModel`](anthropic/client.py), [`FakeLanguageModel`](memory/language_model.py), [`OpenAiCompatLanguageModel`](openai_compat/client.py) |
 | [`TextLocator`](../../core/ports/locator.py) | [`FakeTextLocator`](memory/processing.py), [`PdfiumTextLocator`](pdfium/locator.py) |
 | [`LogoFetcher`](../../core/ports/logos.py) | [`HttpLogoFetcher`](logos/fetcher.py), [`FakeLogoFetcher`](memory/logos.py) |
+| [`MailOAuthProvider`](../../core/ports/mail_oauth.py) | [`AuthlibMailOAuth`](mail_oauth/provider.py), [`FakeMailOAuth`](memory/mail_oauth.py) |
 | [`MailRenderer`](../../core/ports/mail_renderer.py) | [`FakeMailRenderer`](memory/processing.py), [`WeasyPrintMailRenderer`](weasyprint/renderer.py) |
 | [`MailSession`](../../core/ports/mail_server.py) | [`ImapMailSession`](imap/session.py), [`MemoryMailSession`](memory/mail_server.py) |
 | [`MailServer`](../../core/ports/mail_server.py) | [`ImapMailServer`](imap/server.py), [`MemoryMailServer`](memory/mail_server.py) |

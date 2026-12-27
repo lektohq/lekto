@@ -22,6 +22,7 @@ from lekto.adapters.inbound.mcp.tools.documents import ChangesIn
 from lekto.adapters.inbound.problems import PROBLEM_JSON
 from lekto.adapters.inbound.rest import (
     HEALTH_PATH,
+    MAIL_CALLBACK_PATH,
     OIDC_CALLBACK_PATH,
     PREFIX,
     schemas,
@@ -83,8 +84,9 @@ def test_the_description_names_the_scopes_and_the_tools_of_today(api: Api) -> No
 
 
 def test_the_paths_known_outside_the_routes_are_routes(api: Api) -> None:
-    """The access log filters and the OIDC redirect URI name these paths."""
-    assert {HEALTH_PATH, OIDC_CALLBACK_PATH} <= set(api.app.openapi()["paths"])
+    """The access log filters and the redirect URIs of the providers name these paths."""
+    known = {HEALTH_PATH, OIDC_CALLBACK_PATH, MAIL_CALLBACK_PATH}
+    assert known <= set(api.app.openapi()["paths"])
 
 
 async def test_a_failing_check_makes_the_api_unavailable() -> None:

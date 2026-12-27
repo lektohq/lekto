@@ -53,8 +53,10 @@ export class PagedList<T> {
 	}
 
 	/** Reload the pages shown so far without emptying the list (after an event), and with them
-	 * the page asked for that is not there yet: an answer on its way to it is obsolete now. */
-	async refresh(): Promise<void> {
+	 * the page asked for that is not there yet: an answer on its way to it is obsolete now.
+	 * Whether the list is what the API said now (not where it failed, or something else loaded
+	 * meanwhile). */
+	async refresh(): Promise<boolean> {
 		const count = this.items.length + (this.#growing ? 1 : 0);
 		const generation = ++this.#generation;
 		this.loading = !this.loaded || this.#growing;
@@ -68,16 +70,18 @@ export class PagedList<T> {
 				next = page.next;
 				total = page.total ?? total;
 			} while (next !== null && items.length < count);
-			if (generation !== this.#generation) return;
+			if (generation !== this.#generation) return false;
 			this.items = items;
 			this.next = next;
 			if (total !== undefined) this.total = total;
 			this.error = null;
 			this.loaded = true;
 			this.#growing = false;
+			return true;
 		} catch (error) {
 			// A list already on screen stays; the next event or reload tries again.
 			if (generation === this.#generation && this.loading) this.error = error;
+			return false;
 		} finally {
 			if (generation === this.#generation) this.loading = false;
 		}

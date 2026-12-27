@@ -56,6 +56,7 @@ from lekto.core.domain.errors import (
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.users import UserDeletionBlockedError
 from lekto.core.ports.folder_files import FolderFilesError
+from lekto.core.ports.mail_oauth import MailOAuthError
 from lekto.core.ports.mail_server import MailServerError
 
 __all__ = [
@@ -145,6 +146,7 @@ NOT_FROM_REQUESTS: frozenset[type[DomainError]] = frozenset(
         PatternTimeoutError,  # the rules skip the pattern and note it
         MissingValueError,  # a template's: the rules skip the action and note it
         MailServerError,  # the mailbox test and the intake report it with its reason
+        MailOAuthError,  # likewise; the callback of the sign-in takes the browser back with a code
         FolderFilesError,  # reading a folder in the worker: the folder and its log note it
     }
 )

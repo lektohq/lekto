@@ -68,6 +68,7 @@ async def test_a_mailbox_is_created_tested_changed_and_deleted(api: Api) -> None
         "step_failed": None,
         "keywords": [],
         "own_keywords": None,
+        "held": False,
     }
     url = f"{PREFIX}/mailboxes/{created['id']}"
 
@@ -96,6 +97,8 @@ async def test_a_mailbox_is_created_tested_changed_and_deleted(api: Api) -> None
     assert (changed.json()["since"], changed.json()["interval_minutes"]) == ("2026-01-01", 15)
     missing_day = await api.client.patch(url, json={"since": None}, headers=auth(admin))
     assert missing_day.status_code == 422
+    every = await api.client.patch(url, json={"start": "all"}, headers=auth(admin))
+    assert (every.json()["start"], every.json()["since"]) == ("all", None)
 
     listed = (await api.client.get(f"{PREFIX}/mailboxes", headers=auth(admin))).json()
     assert [item["name"] for item in listed] == ["Household"]
@@ -104,8 +107,17 @@ async def test_a_mailbox_is_created_tested_changed_and_deleted(api: Api) -> None
 
 
 def test_a_password_is_not_shown_by_the_bodies() -> None:
-    """A body in a log line or an error shows no password."""
+    """A body in a log line or an error shows no password and no secret."""
     bodies = [
+        MailboxPatch.model_validate(
+            {
+                "oauth": {
+                    "provider": "google",
+                    "client_id": "lekto",
+                    "client_secret": BODY["password"],
+                }
+            }
+        ),
         MailboxCreate.model_validate(BODY),
         MailboxPatch.model_validate({"password": BODY["password"]}),
         ConnectionTestBody.model_validate(

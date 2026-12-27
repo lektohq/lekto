@@ -57,8 +57,8 @@ Rules for the code:
   `EventBus` delivers committed events at least once. The identity repositories (credentials,
   sessions, API tokens, external identities, failed sign-ins) are part of the unit of work too.
   Further ports: `ObjectStore`, `Clock`, `Ocr`, `DocumentParser`, `PageRenderer`,
-  `PasswordHasher`, `SecretCipher`, `Totp`, `OidcProvider`, `LanguageModel`, `Embeddings`,
-  `SearchIndex`, `PatternMatcher`, `WebhookSender`.
+  `PasswordHasher`, `SecretCipher`, `Totp`, `OidcProvider`, `MailOAuthProvider`, `LanguageModel`,
+  `Embeddings`, `SearchIndex`, `PatternMatcher`, `WebhookSender`.
   Each is imported from its module (`lekto.core.ports.repository`, ...); the package
   re-exports nothing.
 - `core/services`: use cases (users, spaces, master data, documents, pipeline, inbox,
@@ -540,7 +540,7 @@ and the space, the fields node reads the fields of the decided type and the titl
 
 - **`signal_llm`**: one request to an OpenAI-compatible chat completions endpoint
   (`adapters/outbound/openai_compat`) or to Anthropic's Messages API (`adapters/outbound/anthropic`,
-  `LEKTO_LLM_TYPE=anthropic`; `LEKTO_LLM_*`, prompt `propose-6`) for sender and recipient,
+  `LEKTO_LLM_TYPE=anthropic`; `LEKTO_LLM_*`, prompt `propose-9`) for sender and recipient,
   the topic (one of the automatic topics the listed contacts enable, or none; the prompt lists
   them at each of the at most 20 preselected contacts), type, tags (the automatic document
   tags), date, a title, the language, and the values of the fields of the type it chooses
@@ -839,7 +839,7 @@ Each field is required or optional per type it is assigned to, a global one by i
 | Set by hand (`assignment: manual`) | never asked of the model; its value stays as the document has it; required, it needs a value a person or a rule set (checked by `apply_rules`, after the rules; confirming without a value is no decision) | yellow until a person enters it |
 | Amounts, numbers | read as written (`2.111,68 €`, `1,234.56`, `-12,50`; an ambiguous one as the text shows it, else in the document's language) and found in the text; the currency shown as code, sign or word, or, where the text shows none at all (a pay slip's bare numbers), `LEKTO_LOCALE_CURRENCY` | |
 | Dates | as the document date; a date field must differ from the document date | the date is suggested |
-| Periods | read as written (`September 2026`, `09/2026`, `KW 38/2026`, `Q3 2026`, `2025`, `01.09.–30.09.2026`, `1. bis 30. September 2026`, a date as that day) or as `{start, end}`; plausible as a date; the quoted passage shows it as written or by its first and last day; of a value, the reading no other one holds counts (two are none) | without a year (it takes the document date's), or a single day equal to the document date: suggested |
+| Periods | the model gives the first and last day (`{start, end}`, in the proposal `2026-09-01/2026-09-30`); plausible as a date; the quoted passage shows it by these days or as written (`September 2026`, `09/2026`, `KW 38/2026`, `Q3 2026`, `2025`, `01.09.–30.09.2026`, `28. August bis 27. September 2026`, `Q1 bis Q3 2026`, a date as that day) | without a year (it takes the document date's), a single day equal to the document date, or an answer only in words (of its readings, the one no other holds counts; two are none): suggested |
 | Text, link, choice, yes/no | the value, or the quoted passage, appears in the text (`ja`/`nein` read as yes or no) | |
 
 The quoted passage must appear in the text as well, and for an amount, number, date, text,
@@ -1385,7 +1385,7 @@ OpenAPI document, which is the reference. `lekto api` (with `LEKTO_ROLE` `all` o
 `/api/v1`; the OpenAPI document is `/api/v1/openapi.json`, the interactive docs `/api/v1/docs`.
 
 - Every route depends on authentication except the public ones (sign-in, OIDC start, info and
-  callback, health); a test calls every registered route without credentials and expects `401`.
+  callback, the callback of a mailbox's sign-in, health); a test calls every registered route without credentials and expects `401`.
   A Bearer header wins over a cookie. Each operation names the right it needs (`x-right`); a
   POST that only reads (`x-reads`: a search with its words in the body, a dry run, a preview or
   a check that stores nothing) needs only a right to read, and with a session the CSRF header all
@@ -1448,8 +1448,8 @@ OpenAPI document, which is the reference. `lekto api` (with `LEKTO_ROLE` `all` o
 - Downloads go through a temporary file and carry `Content-Security-Policy: sandbox`, besides
   the `Cache-Control: no-store` and `X-Content-Type-Options: nosniff` of every answer.
 - `401` (with `WWW-Authenticate: Bearer`), `429` (with `Retry-After`) and `502` (identity
-  provider) are problems like all errors. The access log shows the OIDC callback without its
-  query (code and state).
+  provider) are problems like all errors. The access log shows the callbacks of OIDC and of a
+  mailbox's sign-in without their query (code and state).
 - Event streams: the API subscribes to the event bus as `api.sse` and polls the outbox every
   `LEKTO_EVENT_POLL_INTERVAL`. Each event goes to the streams of the users who may read the
   document at that moment (other users once it is green). No replay: after reconnecting,
@@ -1539,7 +1539,7 @@ document under `webhooks` (`adapters/inbound/rest/outgoing.py`, `schemas/outgoin
 - Tasks (`core/domain/tasks.py`, `core/services/tasks/`): a node that needs an answer from
   outside is `delegated` and waits without a worker; the task's token is kept as a hash once its
   request was delivered. A model call's request is the context (`propose-ext-1`,
-  `extract-ext-1`, apart from the prompts `propose-6` and `extract-6`), with links to the
+  `extract-ext-1`, apart from the prompts `propose-9` and `extract-6`), with links to the
   document's files (`GET /external/tasks/{id}/files/{name}`) signed with `LEKTO_SECRET_KEY` and
   bound to the task, its document, its run and the file. `signal_llm` waits for the page images
   (`pages`). The context (without the task and its links)
@@ -1586,6 +1586,17 @@ decide what a mail brings in and for whom. What users see and set:
   network or the file system (pictures only from the mail itself, `cid:`). The OCR node takes
   that PDF as the archive instead of reading, the pages node draws its pages from it, and the
   file information shows the mail's header lines.
+- **Signing in with OAuth 2.0** (`core/services/mail_sign_in.py`, `_mail_access.py`; port
+  `MailOAuthProvider`, adapter `adapters/outbound/mail_oauth` on Authlib over httpx2): a mailbox names a
+  client at Google, at Microsoft or at a provider with addresses of its own. Someone with
+  `manage:intake` signs in there in the browser: Authorization Code Flow with PKCE, sealed into a
+  cookie of its own like OIDC, back to `/mailboxes/oauth/callback`, which leads on to the web UI
+  with `signed_in` or `error`. The run and the connection test sign in to the mail server with
+  the access token (`XOAUTH2`) and renew it shortly before its end or once the server refuses it; a
+  new refresh token replaces the old one. The access counts for the server, port, encryption,
+  user and client it was given for, the client secret for the client and its token address: any
+  other needs a new sign-in or the secret again. Never without TLS or STARTTLS. A mailbox nobody
+  signed in for is not fetched.
 - **Secrets and limits:** the password is encrypted with `SecretCipher` bound to the mailbox's
   id and never returned; a lost `LEKTO_SECRET_KEY` means `mail_password_unreadable` until it is
   entered again. The connection checks the server's certificate against the system's store

@@ -50,6 +50,7 @@ class MemoryMailAccount:
     )
     own_keywords: bool = True  # whether it stores keywords of Lekto's own
     known: set[str] = field(default_factory=set)  # every keyword its mails had, as FLAGS keeps
+    tokens: set[str] = field(default_factory=set)  # the access tokens it takes (OAuth)
 
     def add_folders(self, *names: str) -> None:
         for name in names:
@@ -113,6 +114,10 @@ class MemoryMailServer(MailServer):
         if self.securities[where] != login.security:
             raise MailServerError(because(ReasonCode.MAIL_TLS_FAILED, host=login.host))
         account = self.servers[where].get(login.username)
+        if login.access_token is not None:
+            if account is None or login.access_token not in account.tokens:
+                raise MailServerError(because(ReasonCode.MAIL_OAUTH_LOGIN_FAILED))
+            return account
         if account is None or account.password != login.password:
             raise MailServerError(because(ReasonCode.MAIL_LOGIN_FAILED))
         return account

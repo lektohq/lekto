@@ -1812,7 +1812,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Change many documents at once
-		 * @description Does one action to the selected documents in the background; follow it at `GET /documents/bulk/{id}`. The selection: `document_ids` (at most 500), or every document the query parameters find, as `GET /documents` (at most 10000, more: 422) or with `q` in the body as `POST /documents/search` (the hits it reaches, at most 1000; 422 `bulk_search_too_wide` where its total is a lower bound, `total_at_least`); it is fixed now. Each document goes through the same change as one by hand, rights included: one the caller may not edit, one being processed (except to delete, restore or purge it) or one that changed meanwhile is skipped with the reason, one that is as the action wants it already stays as it is. `delete` puts documents in the trash; `restore` takes them out, `purge` (admins, others: 403) deletes them for good: both act on documents in the trash, named by `document_ids`, and skip others with `not_in_trash`. A tag, contact, type, topic, space or field the action names that does not exist: 404; a value that does not fit its field: 422. Admins act on every user's documents with `all_users` (others: 403).
+		 * @description Does one action to the selected documents in the background; follow it at `GET /documents/bulk/{id}`. The selection: `document_ids` (at most 500), or every document the query parameters find, as `GET /documents` (at most 10000, more: 422; `inbox_tab` keeps what stands under one tab of the inbox) or with `q` in the body as `POST /documents/search` (the hits it reaches, at most 1000; 422 `bulk_search_too_wide` where its total is a lower bound, `total_at_least`); it is fixed now. Each document goes through the same change as one by hand, rights included: one the caller may not edit, one being processed (except to delete, restore or purge it) or one that changed meanwhile is skipped with the reason, one that is as the action wants it already stays as it is. `delete` puts documents in the trash; `restore` takes them out, `purge` (admins, others: 403) deletes them for good: both act on documents in the trash, named by `document_ids`, and skip others with `not_in_trash`. A tag, contact, type, topic, space or field the action names that does not exist: 404; a value that does not fit its field: 422. Admins act on every user's documents with `all_users` (others: 403).
 		 */
 		post: operations['start_bulk_api_v1_documents_bulk_post'];
 		delete?: never;
@@ -3415,6 +3415,66 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/mailboxes/oauth/callback': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Return from the provider of a mailbox
+		 * @description The provider sends the browser here. Keeps the access at the mailbox, then redirects to the web UI: `/ui/system?tab=intake&signed_in=<id of the mailbox>`, or if that fails `/ui/system?tab=intake&error=<code>` with `denied` (the provider did not sign in), `failed` (the sign-in expired or does not match the one started, or the mailbox changed), `client` (the provider refused the client ID or its secret), `not_lasting` (it gave no refresh token) or `provider` (it cannot be reached or answered with an error); the codes stand in the document's `x-mail-sign-in-errors`.
+		 */
+		get: operations['mail_sign_in_callback_api_v1_mailboxes_oauth_callback_get'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/mailboxes/oauth': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * What signing in to mailboxes with OAuth needs
+		 * @description Where a provider sends the browser back after the sign-in: the redirect URI to enter there with the client. Null without `LEKTO_PUBLIC_URL`: nobody signs in then. Needs `manage:intake`, from a role or as an admin (403).
+		 */
+		get: operations['mail_oauth_info_api_v1_mailboxes_oauth_get'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/mailboxes/{id}/oauth/sign-in': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Sign in for a mailbox at its provider
+		 * @description Returns where to send the browser and sets a short-lived cookie; the callback keeps the access the provider gives at the mailbox and fetches it at once. 422 for a mailbox with a password, and without `LEKTO_PUBLIC_URL` (`mail_oauth_no_public_url`). Needs `manage:intake`, from a role or as an admin (403). Needs a session; API tokens are refused (403).
+		 */
+		post: operations['begin_mail_sign_in_api_v1_mailboxes__id__oauth_sign_in_post'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/mailboxes': {
 		parameters: {
 			query?: never;
@@ -3430,7 +3490,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Create a mailbox
-		 * @description The password is stored encrypted and never shown again. The person of the fallback must be an active user, the type of the mail text a document type; a day with `since_date`, a person with `everything` (422). 409: a mailbox has that name (regardless of case). Needs `manage:intake`, from a role or as an admin (403).
+		 * @description Signs in with `password` or with `oauth`, one of them (422); both are stored encrypted and never shown again. A mailbox with `oauth` is fetched once someone signed in for it (`POST /mailboxes/{id}/oauth/sign-in`). The person of the fallback must be an active user, the type of the mail text a document type; a day with `since_date`, a person with `everything` (422). 409: a mailbox has that name (regardless of case). Needs `manage:intake`, from a role or as an admin (403).
 		 */
 		post: operations['create_mailbox_api_v1_mailboxes_post'];
 		delete?: never;
@@ -3450,7 +3510,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Test a connection
-		 * @description Signs in and lists the account's folders (`INBOX` first), for picking them. A failure is an answer too (`ok` false, `error` says why: unreachable, no secure connection, user name or password refused, the server's error). Without `password`, the stored one of `mailbox_id` (422 if neither is given). Needs `manage:intake`, from a role or as an admin (403).
+		 * @description Signs in and lists the account's folders (`INBOX` first), for picking them. A failure is an answer too (`ok` false, `error` says why: unreachable, no secure connection, user name or password refused, the server's error, or what the provider says with `oauth`). Without `password`, with what is stored for `mailbox_id` (422 if neither is given). Needs `manage:intake`, from a role or as an admin (403).
 		 */
 		post: operations['test_connection_api_v1_mailboxes_test_post'];
 		delete?: never;
@@ -3470,7 +3530,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Fetch a mailbox now
-		 * @description Brings the mailbox's next fetch forward to now; a worker does it. A fetch running already plans the next itself. 422 if the mailbox is paused. Needs `manage:intake`, from a role or as an admin (403).
+		 * @description Brings the mailbox's next fetch forward to now; a worker does it. A fetch running already plans the next itself. 422 if the mailbox is paused or nobody signed in for it yet (`oauth`). Needs `manage:intake`, from a role or as an admin (403).
 		 */
 		post: operations['fetch_mailbox_api_v1_mailboxes__id__fetch_post'];
 		delete?: never;
@@ -3542,7 +3602,7 @@ export interface paths {
 		head?: never;
 		/**
 		 * Change a mailbox
-		 * @description Checks as when creating; without `password` the stored one stays. Needs `manage:intake`, from a role or as an admin (403).
+		 * @description Checks as when creating; without `password` and `oauth` the mailbox signs in as before. With `oauth`, another server, user or client ends the access someone signed in for (`signed_in_at` null): someone signs in again. Needs `manage:intake`, from a role or as an admin (403).
 		 */
 		patch: operations['update_mailbox_api_v1_mailboxes__id__patch'];
 		trace?: never;
@@ -5706,7 +5766,8 @@ export interface components {
 		};
 		/**
 		 * ConnectionTestBody
-		 * @description Where and as whom to sign in. Without `password`, the stored one of `mailbox_id`.
+		 * @description Where and as whom to sign in. Without `password`, with what is stored for `mailbox_id`: its
+		 *     password, or the access someone signed in for (OAuth).
 		 * @example {
 		 *       "host": "imap.example.org",
 		 *       "password": "app-password",
@@ -5728,7 +5789,7 @@ export interface components {
 			password?: string | null;
 			/**
 			 * Mailbox Id
-			 * @description The mailbox being changed, for its stored password.
+			 * @description The mailbox being changed, for what is stored for it.
 			 */
 			mailbox_id?: string | null;
 		};
@@ -7506,10 +7567,10 @@ export interface components {
 		/**
 		 * FetchStart
 		 * @description Which mails a mailbox takes: those that came after it was set up, those from a day on,
-		 *     or the unread ones (whenever they came).
+		 *     the unread ones (whenever they came), or all, whenever they came, read or not.
 		 * @enum {string}
 		 */
-		FetchStart: 'since_setup' | 'since_date' | 'unread';
+		FetchStart: 'since_setup' | 'since_date' | 'unread' | 'all';
 		/**
 		 * FieldAssignmentIn
 		 * @description A field of a document type, from the type.
@@ -10659,6 +10720,89 @@ export interface components {
 			| 'keyword'
 			| 'flag';
 		/**
+		 * MailOAuthIn
+		 * @description Signing in with OAuth 2.0 (XOAUTH2) in place of the password: the client registered at the
+		 *     provider. Who manages the intake then signs in once with the browser
+		 *     (`POST /mailboxes/{id}/oauth/sign-in`).
+		 */
+		MailOAuthIn: {
+			/** @description Who signs in: `google` or `microsoft`, whose addresses, permissions and mail server Lekto knows, or `custom` with those of your own. */
+			provider: components['schemas']['OAuthProvider'];
+			/** Client Id */
+			client_id: string;
+			/**
+			 * Client Secret
+			 * @description Stored encrypted, never shown again; left out, the stored one stays (422 `mail_oauth_secret_again` for another client or provider).
+			 */
+			client_secret?: string | null;
+			/**
+			 * Tenant
+			 * @description With `microsoft`: the id or domain of the directory, or `common` (the default) for accounts of any one and personal ones.
+			 */
+			tenant?: string | null;
+			/**
+			 * Authorize Url
+			 * @description With `custom`: the https address of the sign-in page (authorization endpoint).
+			 */
+			authorize_url?: string | null;
+			/**
+			 * Token Url
+			 * @description With `custom`: the https address Lekto gets its tokens from (token endpoint).
+			 */
+			token_url?: string | null;
+			/**
+			 * Scopes
+			 * @description With `custom`: the permissions Lekto asks for (scopes), also the one for a refresh token where the provider wants it.
+			 */
+			scopes?: string[];
+		};
+		/**
+		 * MailOAuthInfo
+		 * @description What signing in to mailboxes with OAuth needs.
+		 */
+		MailOAuthInfo: {
+			/**
+			 * Redirect Uri
+			 * @description Where a provider sends the browser back; null without `LEKTO_PUBLIC_URL`.
+			 */
+			redirect_uri: string | null;
+		};
+		/**
+		 * MailOAuthOut
+		 * @description How the mailbox signs in with OAuth, without its secret and its tokens.
+		 */
+		MailOAuthOut: {
+			/** @description Who signs in: `google` or `microsoft`, whose addresses, permissions and mail server Lekto knows, or `custom` with those of your own. */
+			provider: components['schemas']['OAuthProvider'];
+			/** Client Id */
+			client_id: string;
+			/**
+			 * Tenant
+			 * @description With `microsoft`: the id or domain of the directory, or `common` (the default) for accounts of any one and personal ones.
+			 */
+			tenant: string | null;
+			/**
+			 * Authorize Url
+			 * @description With `custom`: the https address of the sign-in page (authorization endpoint).
+			 */
+			authorize_url: string | null;
+			/**
+			 * Token Url
+			 * @description With `custom`: the https address Lekto gets its tokens from (token endpoint).
+			 */
+			token_url: string | null;
+			/**
+			 * Scopes
+			 * @description With `custom`: the permissions Lekto asks for (scopes), also the one for a refresh token where the provider wants it.
+			 */
+			scopes: string[];
+			/**
+			 * Signed In At
+			 * @description When someone last signed in for it; null: nobody yet, or the server, the user or the client changed since. Lekto fetches the mailbox only once someone did.
+			 */
+			signed_in_at: string | null;
+		};
+		/**
 		 * MailOperator
 		 * @enum {string}
 		 */
@@ -11201,7 +11345,7 @@ export interface components {
 			 * @description The folders to look in, by their full names as `/mailboxes/test` lists them.
 			 */
 			folders?: components['schemas']['FolderName'][] | null;
-			/** @description Which mails the mailbox takes: `since_setup`, those that came after it was set up; `since_date`, those from the day `since` on, which begins in the zone of `TZ`; `unread`, the unread ones. */
+			/** @description Which mails the mailbox takes: `since_setup`, those that came after it was set up; `since_date`, those from the day `since` on, which begins in the zone of `TZ`; `unread`, the unread ones; `all`, every one, however old, read or unread. */
 			start?: components['schemas']['FetchStart'] | null;
 			/**
 			 * Since
@@ -11215,20 +11359,27 @@ export interface components {
 			body_type_id?: string | null;
 			/** Name */
 			name: string;
-			/** Host */
-			host: string;
-			/** Port */
-			port: number;
-			/** @description `tls`: TLS from the start (IMAPS, usually port 993); `starttls`: TLS after the greeting (usually 143); `none`: no encryption, for a server in one's own network. */
-			security: components['schemas']['MailSecurity'];
+			/**
+			 * Host
+			 * @description Left out only with `oauth` of a provider whose server Lekto knows: `imap.gmail.com` with `google` and `outlook.office365.com` with `microsoft`.
+			 */
+			host?: string | null;
+			/**
+			 * Port
+			 * @description Left out as `host`.
+			 */
+			port?: number | null;
+			/** @description `tls`: TLS from the start (IMAPS, usually port 993); `starttls`: TLS after the greeting (usually 143); `none`: no encryption, for a server in one's own network. Never `none` with `oauth`. Left out as `host`. */
+			security?: components['schemas']['MailSecurity'] | null;
 			/** Username */
 			username: string;
 			/**
 			 * Password
-			 * Format: password
-			 * @description Stored encrypted, never shown again.
+			 * @description Stored encrypted, never shown again. This or `oauth`.
 			 */
-			password: string;
+			password?: string | null;
+			/** @description Signing in with OAuth, with its secret. This or `password`. */
+			oauth?: components['schemas']['MailOAuthIn'] | null;
 		};
 		/**
 		 * MailboxOut
@@ -11249,6 +11400,8 @@ export interface components {
 			security: components['schemas']['MailSecurity'];
 			/** Username */
 			username: string;
+			/** @description How it signs in with OAuth; null: with a password. */
+			oauth: components['schemas']['MailOAuthOut'] | null;
 			/** Folders */
 			folders: string[];
 			/** Interval Minutes */
@@ -11308,7 +11461,7 @@ export interface components {
 			 * @description The folders to look in, by their full names as `/mailboxes/test` lists them.
 			 */
 			folders?: components['schemas']['FolderName'][] | null;
-			/** @description Which mails the mailbox takes: `since_setup`, those that came after it was set up; `since_date`, those from the day `since` on, which begins in the zone of `TZ`; `unread`, the unread ones. */
+			/** @description Which mails the mailbox takes: `since_setup`, those that came after it was set up; `since_date`, those from the day `since` on, which begins in the zone of `TZ`; `unread`, the unread ones; `all`, every one, however old, read or unread. */
 			start?: components['schemas']['FetchStart'] | null;
 			/**
 			 * Since
@@ -11332,9 +11485,11 @@ export interface components {
 			username?: string | null;
 			/**
 			 * Password
-			 * @description A new password; left out, the stored one stays.
+			 * @description A new password, also in place of `oauth`; left out, the stored one stays.
 			 */
 			password?: string | null;
+			/** @description Signing in with OAuth, whole, also in place of the password; or left out. */
+			oauth?: components['schemas']['MailOAuthIn'] | null;
 		};
 		/**
 		 * MailboxStatusOut
@@ -11381,6 +11536,11 @@ export interface components {
 			 * @description Whether the server stores keywords of Lekto's own; null before a fetch.
 			 */
 			own_keywords: boolean | null;
+			/**
+			 * Held
+			 * @description Whether it reads no further until a mail rule is switched on: 500 mails are read that no rule and no fallback takes, and a rule could not take the oldest of them any more.
+			 */
+			held: boolean;
 		};
 		/**
 		 * Me
@@ -11900,6 +12060,12 @@ export interface components {
 			text: string;
 		};
 		/**
+		 * OAuthProvider
+		 * @description Who signs the account in: Google, Microsoft, or a provider with addresses of one's own.
+		 * @enum {string}
+		 */
+		OAuthProvider: 'google' | 'microsoft' | 'custom';
+		/**
 		 * OccurrenceOut
 		 * @description One place the pages show the value.
 		 */
@@ -12037,6 +12203,12 @@ export interface components {
 			/** @description What its documents recommend; none where they do not tell. */
 			recommendation?: components['schemas']['RecommendationOut'] | null;
 		};
+		/**
+		 * OpenInboxTab
+		 * @description The tabs of an inbox but `done`.
+		 * @enum {string}
+		 */
+		OpenInboxTab: 'new' | 'review' | 'intervene' | 'processing';
 		/**
 		 * OpenNodeOut
 		 * @description A node that was uncertain or failed, with the fields left to decide.
@@ -13384,6 +13556,7 @@ export interface components {
 			| 'not_a_period'
 			| 'period_implausible'
 			| 'period_no_year'
+			| 'period_in_words'
 			| 'same_day_as_document_date'
 			| 'field_set_by_hand'
 			| 'field_by_hand_missing'
@@ -13857,6 +14030,17 @@ export interface components {
 			| 'mail_fetch_failed'
 			| 'mail_password_again'
 			| 'mailbox_paused'
+			| 'mail_sign_in_first'
+			| 'mail_oauth_ended'
+			| 'mail_oauth_client_refused'
+			| 'mail_oauth_unreachable'
+			| 'mail_oauth_failed'
+			| 'mail_oauth_not_lasting'
+			| 'mail_oauth_login_failed'
+			| 'mail_oauth_unsupported'
+			| 'mail_oauth_unreadable'
+			| 'mail_oauth_secret_again'
+			| 'mail_oauth_no_public_url'
 			| 'mail_too_large'
 			| 'mail_attachments_left'
 			| 'mail_step_failed'
@@ -30593,8 +30777,6 @@ export interface operations {
 			query?: {
 				/** @description Every user's documents instead of the caller's reach (admins). */
 				all_users?: boolean;
-				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its order, its count, its sums, its facets, the search, the stream and an action on many take it. */
-				in_inbox?: boolean | null;
 				/** @description Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its order, its count, its facets and an action on many take it; the search does not. */
 				ids?: string[] | null;
 				contact_id?: string[] | null;
@@ -30631,6 +30813,10 @@ export interface operations {
 				expired?: boolean | null;
 				/** @description Only the documents with a resubmission set (true) or without one (false), as their editors see it: in a space the caller only reads, a document counts as without one. */
 				resubmission?: boolean | null;
+				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its order, its count, its sums, its facets, the search, the stream and an action on many take it. */
+				in_inbox?: boolean | null;
+				/** @description Only the documents that stand under this tab of the caller's inbox, as `GET /inbox` lists them; with `all_users` of every user's inbox. The inbox lists the hidden ones too: take them with `hidden=any`. Not beside `in_inbox`. */
+				inbox_tab?: components['schemas']['OpenInboxTab'] | null;
 			};
 			header?: never;
 			path?: never;
@@ -41170,6 +41356,240 @@ export interface operations {
 					 *       "title": "Content Too Large",
 					 *       "status": 413,
 					 *       "detail": "the request body is larger than 1048576 bytes"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	mail_sign_in_callback_api_v1_mailboxes_oauth_callback_get: {
+		parameters: {
+			query?: {
+				code?: string | null;
+				state?: string | null;
+				error?: string | null;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description To the web UI. */
+			303: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	mail_oauth_info_api_v1_mailboxes_oauth_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['MailOAuthInfo'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	begin_mail_sign_in_api_v1_mailboxes__id__oauth_sign_in_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['AuthorizationUrl'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
 					 *     }
 					 */
 					'application/problem+json': components['schemas']['Problem'];

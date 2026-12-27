@@ -222,10 +222,11 @@ def propose_schema(
     topics: Sequence[str] = (),
     spaces: Sequence[str] = (),
 ) -> JsonObject:
-    """Every field value is text, as written in the document; the fields come as a list of
-    the keys the document shows (the model leaves the others out). `topics`: those of the
-    listed contacts, one of them or null. `spaces`: the keys of the listed spaces; only with
-    spaces listed does the answer have a `space`, one of them or null."""
+    """Every field value is text, as written in the document (a period by its first and last
+    day); the fields come as a list of the keys the document shows (the model leaves the others
+    out). `topics`: those of the listed contacts, one of them or null. `spaces`: the keys of the
+    listed spaces; only with spaces listed does the answer have a `space`, one of them or
+    null."""
     # Without tags or fields to list, anything given is left out or proposed as new.
     tag_items: JsonObject = {"type": "string"}
     if tags:

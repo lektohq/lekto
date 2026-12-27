@@ -83,7 +83,8 @@ export function listKeys(actions: ListKeyActions) {
 				return;
 			}
 		}
-		const id = itemOf(list, event.target)?.dataset.listItem;
+		const item = itemOf(list, event.target);
+		const id = item?.dataset.listItem;
 		if (!id) return;
 		if (isNamedShortcut(event, SHORTCUTS.listOpenPage)) {
 			event.preventDefault();
@@ -92,8 +93,9 @@ export function listKeys(actions: ListKeyActions) {
 			event.preventDefault();
 			actions.choose(id);
 			// Choosing may draw the item anew (its link turns into a box): the focus stays on it.
+			// A document may stand in the list several times (the groups of the inbox).
 			await tick();
-			focusItem(list, id);
+			focusItem(list, item?.isConnected ? item : id);
 		} else if (actions.seen && isShortcut(event, SHORTCUTS.inboxSeen)) {
 			event.preventDefault();
 			actions.seen(id);

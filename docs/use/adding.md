@@ -50,11 +50,14 @@ with **New mailbox**, and decides what a mail brings in with mail rules under **
 Whoever has **Intake** decides where all mail goes, also to themselves, and a mailbox they test
 or add reaches any server Lekto's network reaches: give the role only to people you trust.
 
+- **Sign-in** is a **Password** or goes through the provider ([OAuth 2.0](#sign-in-through-the-provider)).
+  Many providers want an app password instead of the account's own, among them Gmail and iCloud.
 - **Test connection** signs in and lists the folders; change the server, port, encryption, user
   or password and the result goes, so test again.
 - Lekto fetches every few minutes, as the mailbox says, and **Fetch now** at once. It takes the
   mails since the mailbox was set up, from a day on (it begins in Lekto's time zone, `TZ`, not in
-  the mail server's), or the unread ones, and never a mail twice.
+  the mail server's), all unread ones, or all of them, however old and also read ones; never a
+  mail twice.
 - The first mail rule of the mailbox that matches decides: what to **Take**
   (**Attachments and text**, attachments only, text only, or nothing), **For** whom and into
   which space, the type of the mail's text, and what happens to the mail on the server
@@ -62,6 +65,11 @@ or add reaches any server Lekto's network reaches: give the role only to people 
   to the trash). A mail no rule takes goes by the mailbox's fallback: nothing, or everything for
   one person. If that person is deactivated or deleted, the fallback becomes nothing and the
   mailbox says why. A rule stays with its mailbox: for another one, add a new rule.
+- A mail no rule took waits for one: a rule activated later takes it at the next fetch. This
+  holds for the latest 500 mails of a mailbox. While no rule is active and the fallback is
+  nothing, Lekto therefore stops reading at 500 mails, says so at the mailbox, and reads on once
+  a rule is active. So a new mailbox loses nothing while you write its first rule. One exception:
+  a mailbox that takes the unread mails leaves out what you read elsewhere while it is stopped.
 - A rule's conditions look at the **Sender**, the **Recipient (To/Cc)**, the **Subject**, the
   **Folder**, the **Attachments**, the **Keywords**, the **Flag** and the **Importance**. Before
   you switch a rule on, Lekto shows what it would do with the mails it fetched last.
@@ -75,6 +83,67 @@ or add reaches any server Lekto's network reaches: give the role only to people 
 
 The mail server's certificate, a server of your own and the time limits:
 [Network](../run/network.md#mailboxes).
+
+### Sign-in through the provider
+
+Microsoft takes no password for mailboxes any more: Outlook.com and Microsoft 365 need this way.
+Gmail works both ways; an [app password](https://support.google.com/accounts/answer/185833) is less
+work. You register an app for Lekto at the provider once, enter its client ID and its secret at the
+mailbox, and sign in at the provider in the browser. Lekto then renews the access itself.
+
+Lekto needs `LEKTO_PUBLIC_URL` for it, with `https://`, so that the provider can send your browser
+back; only the browser has to reach that address, not the provider.
+
+1. Under **New mailbox**, choose Google, Microsoft or **Own provider (OAuth)** as
+   **Sign-in**, and copy the **Redirect address**.
+2. Register the app at the provider with that address (below).
+3. Enter the mailbox's address as **User**, the **Client ID** and the **Client secret**, and save:
+   the button leads on to the provider. Sign in there with an account that may read the mailbox.
+
+The mailbox is fetched from then on and shows since when it is signed in. Until someone signed in,
+it says **Not signed in yet** and fetches nothing.
+
+#### Microsoft
+
+For Outlook.com and Microsoft 365, in the
+[Microsoft Entra admin center](https://entra.microsoft.com) under *App registrations*:
+
+- *New registration*, with the account types your mailbox needs: personal accounts, those of your
+  organisation, or both. Redirect URI: platform *Web*, with the address from Lekto.
+- The *Application (client) ID* is the client ID. Under *Certificates & secrets* create a client
+  secret and copy its value, not its ID.
+- **Tenant** in Lekto: `common` for an app for any account, `consumers` for one for personal accounts
+  only, the tenant's ID for one of your organisation only. An organisation may want an administrator
+  to approve the app.
+- Outlook.com has IMAP switched off at first: in its settings under *Mail › Forwarding and IMAP*.
+- A shared mailbox: its address is the **User**, and you sign in with your own account.
+
+#### Google
+
+For Gmail and Google Workspace, in the
+[Google Cloud console](https://console.cloud.google.com) under *Google Auth Platform*:
+
+- Create a project and an OAuth client of the type *Web application*, with the address from Lekto
+  as authorised redirect URI. Google takes only `https://` with a public domain ending there, no IP
+  address and no name such as `lekto.lan`.
+- The audience decides how long the access lasts: *Personal* is for the one account that creates
+  the app, *Internal* for a Google Workspace. *External* in the status *Testing* ends every
+  access after seven days.
+
+#### Another provider
+
+It needs its addresses for the sign-in and for tokens (`https://` only), the permissions Lekto
+asks for (scopes), and the mail server, which must take `XOAUTH2`.
+
+#### When the access ends
+
+The provider withdraws it, for example after a new password or when it was not used for months. The
+mailbox then says so, and whoever has **Intake** is notified as for every failing mailbox:
+**Save and sign in again** leads to the provider. A client secret expires as well, at Microsoft after
+24 months at the latest; entering the new one at the mailbox is enough.
+
+Another server, user or client needs a new sign-in too: Lekto sends an access only where it was
+given for.
 
 ## Folder
 

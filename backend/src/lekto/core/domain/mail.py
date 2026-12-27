@@ -8,12 +8,16 @@ one person. When that person is deleted or deactivated, Lekto sets the fallback 
 keeps why (`fallback_reason`) until an admin chooses the fallback anew. The mail text becomes
 a document of the type `body_type_id` where a rule does not say otherwise.
 
+Instead of a password a mailbox may sign in with OAuth 2.0 (`oauth`, `domain.mail_oauth`): Lekto
+fetches only once someone signed in for it at the provider. The access given is good for the
+server, the user and the client it was given for; with another one someone signs in again.
+
 `status` is what the last fetches found: when Lekto last tried and last succeeded, why the last
 attempt failed (a reason), and how many mails and documents it has taken.
 """
 
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from enum import StrEnum
 
@@ -23,6 +27,7 @@ from lekto.core.domain.ids import DocumentTypeId, MailboxId, UserId, new_id
 from lekto.core.domain.intake import MAX_NAME as MAX_NAME
 from lekto.core.domain.intake import ChannelStatus, Fallback, IntakeChannel, IntakeChannelChanges
 from lekto.core.domain.json_value import JsonObject
+from lekto.core.domain.mail_oauth import MailOAuth, OAuthGrant
 from lekto.core.domain.mail_traits import (
     COLOR_BITS,
     FLAGGED,
@@ -59,11 +64,12 @@ class MailSecurity(StrEnum):
 
 class FetchStart(StrEnum):
     """Which mails a mailbox takes: those that came after it was set up, those from a day on,
-    or the unread ones (whenever they came)."""
+    the unread ones (whenever they came), or all, whenever they came, read or not."""
 
     SINCE_SETUP = "since_setup"
     SINCE_DATE = "since_date"
     UNREAD = "unread"
+    ALL = "all"
 
 
 class MailAction(StrEnum):
@@ -165,13 +171,21 @@ def check_steps(steps: tuple[MailStep, ...]) -> None:
 
 @dataclass(frozen=True)
 class MailLogin:
-    """Where and as whom to sign in to a mail server (IMAP)."""
+    """Where and as whom to sign in to a mail server (IMAP): with the password, or with
+    `access_token` where there is one (OAuth 2.0)."""
 
     host: str
     port: int
     security: MailSecurity
     username: str
-    password: str = field(repr=False)
+    password: str = field(default="", repr=False)
+    access_token: str | None = field(default=None, repr=False)
+
+
+def login_target(host: str, port: int, security: MailSecurity, username: str) -> tuple[object, ...]:
+    """Where a stored password or access may go: only to the server, port, encryption and user
+    it was given for."""
+    return (host.strip().lower(), port, security, username.strip())
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -185,6 +199,7 @@ class MailboxStatus(ChannelStatus):
     step_failed: Reason | None = None  # which, on which mail, and the server's answer
     keywords: tuple[str, ...] = ()  # the keywords its folders knew at the last fetch
     own_keywords: bool | None = None  # whether the server stores Lekto's own; none: not known
+    held: bool = False  # it reads no further until a rule takes mails (`mail_intake.room_left`)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -200,6 +215,7 @@ class MailboxChanges(IntakeChannelChanges):
     start: FetchStart | Unset = UNSET
     since: date | Unset | None = UNSET
     body_type_id: DocumentTypeId | Unset | None = UNSET
+    oauth: MailOAuth | Unset | None = UNSET
 
 
 @dataclass(kw_only=True)
@@ -209,11 +225,12 @@ class Mailbox(IntakeChannel[MailboxChanges, MailboxStatus]):
     port: int
     security: MailSecurity
     username: str
-    encrypted_password: bytes = field(repr=False)
+    encrypted_password: bytes = field(repr=False)  # empty with `oauth`
     folders: tuple[str, ...]
     start: FetchStart
     since: date | None  # with `SINCE_DATE`
     body_type_id: DocumentTypeId | None
+    oauth: MailOAuth | None = None  # how it signs in without a password
 
     @classmethod
     def create(
@@ -224,7 +241,8 @@ class Mailbox(IntakeChannel[MailboxChanges, MailboxStatus]):
         port: int,
         security: MailSecurity,
         username: str,
-        encrypted_password: bytes,
+        encrypted_password: bytes = b"",
+        oauth: MailOAuth | None = None,
         folders: tuple[str, ...] = (DEFAULT_FOLDER,),
         interval: timedelta = DEFAULT_INTERVAL,
         start: FetchStart = FetchStart.SINCE_SETUP,
@@ -245,6 +263,7 @@ class Mailbox(IntakeChannel[MailboxChanges, MailboxStatus]):
             security=security,
             username=username,
             encrypted_password=encrypted_password,
+            oauth=oauth,
             folders=folders,
             interval=interval,
             start=start,
@@ -260,13 +279,52 @@ class Mailbox(IntakeChannel[MailboxChanges, MailboxStatus]):
         mailbox._normalise()
         return mailbox
 
+    @property
+    def target(self) -> tuple[object, ...]:
+        """Where its stored password or access may go (`login_target`)."""
+        return login_target(self.host, self.port, self.security, self.username)
+
+    @property
+    def signed_in(self) -> bool:
+        """Whether Lekto has what it signs in with: the password, or the access someone signed
+        in for."""
+        return self.oauth is None or self.oauth.grant is not None
+
+    @property
+    def ready(self) -> bool:
+        return self.enabled and self.signed_in
+
+    def change(self, changes: MailboxChanges, *, now: datetime) -> None:
+        """As every channel's; the access goes when the server, the user or the client it was
+        given for changes, the password once the mailbox signs in with OAuth."""
+        before = (self.target, None if self.oauth is None else self.oauth.client)
+        super().change(changes, now=now)
+        if self.oauth is None:
+            return
+        self.encrypted_password = b""
+        if (self.target, self.oauth.client) != before:
+            self.oauth = self.oauth.without_grant()
+
     def set_password(self, encrypted: bytes, *, now: datetime) -> None:
         require_utc(now, "now")
         self.encrypted_password = encrypted
         self.updated_at = now
 
+    def sign_in(self, grant: OAuthGrant) -> None:
+        """Someone signed in at the provider: the access counts from now on, and why the last
+        fetch failed no longer does. ValidationError without `oauth`."""
+        self.renew(grant)
+        self.status = replace(self.status, error=None)
+
+    def renew(self, grant: OAuthGrant) -> None:
+        """The access with new tokens (no change of the settings: `updated_at` stays)."""
+        if self.oauth is None:
+            raise ValidationError("oauth: the mailbox signs in with a password")
+        self.oauth = replace(self.oauth, grant=grant)
+
     def _normalise(self) -> None:
         self._normalise_name()
+        self._normalise_oauth()
         self.host = self.host.strip()
         if not self.host or any(character.isspace() for character in self.host):
             raise ValidationError("host: a server name or address")
@@ -289,6 +347,17 @@ class Mailbox(IntakeChannel[MailboxChanges, MailboxStatus]):
         elif self.since is None:
             raise ValidationError("since: a day when the mailbox starts from a day")
         self._normalise_fallback()
+
+    def _normalise_oauth(self) -> None:
+        """With OAuth never without encryption, and at a known provider its own mail server,
+        whatever was given."""
+        if self.oauth is None:
+            return
+        if (known := self.oauth.client.known) is not None:
+            self.host, self.port = known.mail_host, known.mail_port
+            self.security = MailSecurity.TLS
+        if self.security is MailSecurity.NONE:
+            raise ValidationError("security: `tls` or `starttls` with OAuth")
 
 
 def password_context(id: MailboxId) -> bytes:

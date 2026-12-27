@@ -22,18 +22,22 @@ import { trashedToast } from '#lib/trash.ts';
 export type BulkOperation = components['schemas']['BulkOperationOut'];
 export type BulkAction = components['schemas']['BulkActionIn'];
 
-/** The documents an action is for: `ids` one by one, else every hit of `query` (the filters)
- * and, with them, `words` (the search; they go in the body, never in an address). */
+/** The documents an action is for: `ids` one by one, else every hit of `query` (the filters, or
+ * a tab of the inbox) and, with them, `words` (the search; they go in the body, never in an
+ * address). */
 export interface BulkSelection {
 	ids: string[] | null;
-	query: Partial<ReturnType<typeof apiQuery>>;
+	query: Partial<ReturnType<typeof apiQuery>> & {
+		inbox_tab?: components['schemas']['OpenInboxTab'];
+	};
 	words?: string;
 }
 
 /** What a page does for the actions it runs. */
 export interface BulkPage {
-	/** Its action ended: the choice it was for is let go. */
-	onended: () => void;
+	/** Its action ended: what it took is let go of, `taken` by id, null: every hit of a filter.
+	 * What was chosen meanwhile stays. */
+	onended: (taken: readonly string[] | null) => void;
 	/** Documents changed, by its action or by taking deleted ones back: the list loads again. */
 	onchanged: () => void;
 	/** "Details" of an action that skipped documents: the page shows them (`BulkSkipped`). */
@@ -47,7 +51,7 @@ export class BulkRun {
 	/** The operation while it runs; null between actions. */
 	operation = $state<BulkOperation | null>(null);
 	/** The last action that skipped documents, until the next one starts: the bar keeps its
-	 * "Details" (`BulkLast`). */
+	 * "Details" (`BulkHint`). */
 	last = $state<BulkOperation | null>(null);
 	/** An action is asked for, and not answered yet. */
 	#starting = $state(false);
@@ -100,7 +104,7 @@ export class BulkRun {
 		if (this.#left) return;
 		this.operation = null;
 		if (ended) this.#say(ended, ids);
-		this.#page.onended();
+		this.#page.onended(ids);
 		this.#page.onchanged();
 	}
 

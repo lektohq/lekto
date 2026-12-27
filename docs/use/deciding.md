@@ -46,7 +46,8 @@ nothing of a profile goes to the language model.
 
 The step **Fields** reads the fields of the decided document type and the global ones. Each value
 needs a quote: the passage of the text it stands in, which must show the value itself. Without
-such a quote, a value is only suggested.
+such a quote, a value is only suggested, and so is a period the language model gave only in words
+(`1. Halbjahr 2026`) instead of by its first and last day.
 
 | Field | Passes when |
 | --- | --- |
@@ -55,7 +56,7 @@ such a quote, a value is only suggested.
 | set by hand | never read from the document; a person or a rule sets it |
 | amount, number | it stands in the text as written; the currency as shown, or `LEKTO_LOCALE_CURRENCY` |
 | date | as the document date, and not the document date itself |
-| period | as written (`September 2026`, `Q3 2026`, `01.09.–30.09.2026` …), with a year |
+| period | as written (`September 2026`, `Q3 2026`, `28. August bis 27. September 2026` …) or its first and last day, with a year |
 | text, link, choice, yes/no | the value or its quote stands in the text |
 
 A value on a poorly read part of a page, or one the text recognition was unsure of, is only

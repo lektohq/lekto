@@ -87,7 +87,7 @@ describe('an action on many documents, as the page follows it', () => {
 		await vi.advanceTimersByTimeAsync(POLL);
 		expect(polls).toHaveLength(2);
 		expect(run.busy).toBe(false);
-		expect(page.onended).toHaveBeenCalledOnce();
+		expect(page.onended).toHaveBeenCalledExactlyOnceWith(['d1', 'd2']);
 		expect(page.onchanged).toHaveBeenCalledOnce();
 		run.stop();
 	});

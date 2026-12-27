@@ -17,6 +17,7 @@ import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, held, masterData, problem } from '#lib/testing/api.ts';
 import { documentOf, operationOf, OWNER, trashOf } from '#lib/testing/documents.ts';
 import { FakeEventSource, streamEvents } from '#lib/testing/events.ts';
+import { isOff } from '#lib/testing/greyed.ts';
 import { left, takeFromMenu } from '#lib/testing/layers.ts';
 import { userOf } from '#lib/testing/master-data.ts';
 import { followsReach } from '#lib/testing/reach.ts';
@@ -676,5 +677,62 @@ describe('the trash', () => {
 		expect(bar.textContent).toContain(m.bulk_restored({ changed: '1' }));
 		await userEvent.click(within(bar).getByRole('button', { name: m.bulk_details() }));
 		await named();
+	});
+
+	it('keeps what is chosen while an action runs, and its bar where nothing is left to restore', async () => {
+		signIn('user', { id: OWNER });
+		vi.spyOn(toast, 'warning').mockImplementation(() => '');
+		const only = reasonOf('no_write_access_to_document', { id: 'd1' });
+		const started = held();
+		// One of them may be restored no longer.
+		let items = [
+			trashed('d1', 'Werbung', { access: 'read' }),
+			trashed('d2', 'Prospekt'),
+			trashed('d3', 'Katalog')
+		];
+		start(items, {
+			'GET /api/v1/documents/trash': () => ({ items, next_cursor: null }),
+			'POST /api/v1/documents/bulk': started.route,
+			'GET /api/v1/documents/bulk/op-1': () => {
+				items = items.filter((item) => item.id !== 'd2');
+				const skipped = [{ document_id: 'd1', reason: only }];
+				return operationOf({ kind: 'restore', status: 'done', total: 2, skipped });
+			}
+		});
+		const mode = await screen.findByRole('button', { name: m.bulk_mode() });
+		fakeTime();
+		const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+		const box = (title: string) =>
+			screen.getByRole<HTMLInputElement>('checkbox', { name: m.bulk_select_document({ title }) });
+		const bar = (count: string) =>
+			screen.getByRole('region', { name: m.selection_selected({ count }) });
+		await user.click(mode);
+		await user.click(box('Werbung'));
+		await user.click(box('Prospekt'));
+		// Held from the click on; the bar shows how far it has come in place of its actions once
+		// the API took it.
+		await user.click(screen.getByRole('button', { name: m.trash_restore() }));
+		await elapse(0);
+		expect(isOff(screen.getByRole('button', { name: m.trash_restore() }))).toBe(true);
+		started.answer(operationOf({ kind: 'restore', total: 2 }));
+		await elapse(0);
+		within(bar('2')).getByRole('progressbar');
+		expect(screen.queryByRole('button', { name: m.trash_restore() })).toBeNull();
+		await user.click(box('Katalog'));
+		await elapse(POLL + LIST_PAUSE_MS); // the action ends, then the list is read anew
+		expect(screen.queryByText('Prospekt')).toBeNull();
+		expect(within(bar('1')).queryByRole('progressbar')).toBeNull();
+		expect([box('Werbung').checked, box('Katalog').checked]).toEqual([false, true]);
+
+		// Another person restored the last one: the bar keeps the way to what was skipped.
+		items = items.filter((item) => item.id !== 'd3');
+		events.generation += 1;
+		await elapse(LIST_PAUSE_MS);
+		expect(screen.queryByText('Katalog')).toBeNull();
+		expect(bar('0').textContent).toContain(m.bulk_skipped({ count: '1' }));
+		within(bar('0')).getByRole('button', { name: m.bulk_details() });
+		await user.click(within(bar('0')).getByRole('button', { name: m.bulk_mode_end() }));
+		expect(screen.queryByRole('region', { name: /ausgewählt|selected/ })).toBeNull();
+		expect(screen.queryByRole('button', { name: m.bulk_mode() })).toBeNull();
 	});
 });

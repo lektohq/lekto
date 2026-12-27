@@ -2,7 +2,8 @@
 
 from dataclasses import replace
 from datetime import date, datetime
-from typing import Annotated
+from enum import StrEnum
+from typing import Annotated, Self
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
@@ -41,12 +42,26 @@ from lekto.core.domain.mail import (
     StepOutcome,
 )
 from lekto.core.domain.mail_intake import KEPT_RECORDS, MailOutcome
+from lekto.core.domain.mail_oauth import (
+    DEFAULT_TENANT,
+    KNOWN_PROVIDERS,
+    MAX_CLIENT_ID,
+    MAX_SCOPE,
+    MAX_SCOPES,
+    MAX_TENANT,
+    MailOAuth,
+    OAuthClient,
+    OAuthProvider,
+)
+from lekto.core.domain.validation import MAX_URL_LENGTH
 from lekto.core.services.mailboxes import (
+    MAX_CLIENT_SECRET,
     MAX_PASSWORD,
     ConnectionTest,
     MailsPage,
     MailSummary,
     MailView,
+    OAuthSetting,
 )
 
 SECURITY_HELP = (
@@ -56,7 +71,7 @@ SECURITY_HELP = (
 START_HELP = (
     "Which mails the mailbox takes: `since_setup`, those that came after it was set up; "
     "`since_date`, those from the day `since` on, which begins in the zone of `TZ`; `unread`, the "
-    "unread ones."
+    "unread ones; `all`, every one, however old, read or unread."
 )
 FALLBACK_HELP = (
     "What a mail no mail rule takes brings in: `nothing`, or `everything` for the person "
@@ -73,6 +88,119 @@ Host = Annotated[str, Field(min_length=1, max_length=MAX_HOST)]
 Port = Annotated[int, Field(ge=MIN_PORT, le=MAX_PORT)]
 Username = Annotated[str, Field(min_length=1, max_length=MAX_USERNAME)]
 MailPassword = Annotated[SecretStr, Field(min_length=1, max_length=MAX_PASSWORD)]
+
+
+PROVIDER_HELP = (
+    "Who signs in: `google` or `microsoft`, whose addresses, permissions and mail server Lekto "
+    "knows, or `custom` with those of your own."
+)
+TENANT_HELP = (
+    f"With `microsoft`: the id or domain of the directory, or `{DEFAULT_TENANT}` (the default) for "
+    "accounts of any one and personal ones."
+)
+AUTHORIZE_HELP = "With `custom`: the https address of the sign-in page (authorization endpoint)."
+TOKEN_HELP = "With `custom`: the https address Lekto gets its tokens from (token endpoint)."
+SCOPES_HELP = (
+    "With `custom`: the permissions Lekto asks for (scopes), also the one for a refresh token "
+    "where the provider wants it."
+)
+KNOWN_SERVERS = " and ".join(
+    f"`{known.mail_host}` with `{provider}`" for provider, known in KNOWN_PROVIDERS.items()
+)
+SERVER_HELP = f"Left out only with `oauth` of a provider whose server Lekto knows: {KNOWN_SERVERS}."
+
+
+class MailOAuthIn(RequestBody):
+    """Signing in with OAuth 2.0 (XOAUTH2) in place of the password: the client registered at the
+    provider. Who manages the intake then signs in once with the browser
+    (`POST /mailboxes/{id}/oauth/sign-in`)."""
+
+    provider: OAuthProvider = Field(description=PROVIDER_HELP)
+    client_id: str = Field(min_length=1, max_length=MAX_CLIENT_ID)
+    client_secret: (
+        Annotated[SecretStr, Field(min_length=1, max_length=MAX_CLIENT_SECRET)] | None
+    ) = Field(
+        default=None,
+        description=(
+            "Stored encrypted, never shown again; left out, the stored one stays (422 "
+            "`mail_oauth_secret_again` for another client or provider)."
+        ),
+    )
+    tenant: str | None = Field(default=None, max_length=MAX_TENANT, description=TENANT_HELP)
+    authorize_url: str | None = Field(
+        default=None, max_length=MAX_URL_LENGTH, description=AUTHORIZE_HELP
+    )
+    token_url: str | None = Field(default=None, max_length=MAX_URL_LENGTH, description=TOKEN_HELP)
+    scopes: list[Annotated[str, Field(min_length=1, max_length=MAX_SCOPE)]] = Field(
+        default_factory=list, max_length=MAX_SCOPES, description=SCOPES_HELP
+    )
+
+    def setting(self) -> OAuthSetting:
+        return OAuthSetting(
+            client=OAuthClient(
+                provider=self.provider,
+                client_id=self.client_id,
+                tenant=self.tenant,
+                authorize_url=self.authorize_url,
+                token_url=self.token_url,
+                scopes=tuple(self.scopes),
+            ),
+            secret=plain(self.client_secret),
+        )
+
+
+class MailOAuthOut(BaseModel):
+    """How the mailbox signs in with OAuth, without its secret and its tokens."""
+
+    provider: OAuthProvider = Field(description=PROVIDER_HELP)
+    client_id: str
+    tenant: str | None = Field(description=TENANT_HELP)
+    authorize_url: str | None = Field(description=AUTHORIZE_HELP)
+    token_url: str | None = Field(description=TOKEN_HELP)
+    scopes: list[str] = Field(description=SCOPES_HELP)
+    signed_in_at: datetime | None = Field(
+        description=(
+            "When someone last signed in for it; null: nobody yet, or the server, the user or the "
+            "client changed since. Lekto fetches the mailbox only once someone did."
+        )
+    )
+
+    @classmethod
+    def of(cls, oauth: MailOAuth) -> Self:
+        client = oauth.client
+        return cls(
+            provider=client.provider,
+            client_id=client.client_id,
+            tenant=client.tenant,
+            authorize_url=client.authorize_url,
+            token_url=client.token_url,
+            scopes=list(client.scopes),
+            signed_in_at=None if oauth.grant is None else oauth.grant.granted_at,
+        )
+
+
+class MailOAuthInfo(BaseModel):
+    """What signing in to mailboxes with OAuth needs."""
+
+    redirect_uri: str | None = Field(
+        description="Where a provider sends the browser back; null without `LEKTO_PUBLIC_URL`."
+    )
+
+
+class MailSignInFailure(StrEnum):
+    """Why signing in for a mailbox failed: the `error` in the address the browser comes back
+    to."""
+
+    DENIED = "denied"
+    FAILED = "failed"
+    CLIENT = "client"
+    NOT_LASTING = "not_lasting"
+    PROVIDER = "provider"
+
+
+def plain(secret: SecretStr | None) -> str | None:
+    """The secret as the service takes it; it stays one until here."""
+    return None if secret is None else secret.get_secret_value()
 
 
 class _Settings(ChannelSettings):
@@ -122,11 +250,18 @@ class MailboxCreate(_Settings):
     )
 
     name: str = Field(min_length=1, max_length=MAX_NAME)
-    host: Host
-    port: Port
-    security: MailSecurity = Field(description=SECURITY_HELP)
+    host: Host | None = Field(default=None, description=SERVER_HELP)
+    port: Port | None = Field(default=None, description="Left out as `host`.")
+    security: MailSecurity | None = Field(
+        default=None, description=f"{SECURITY_HELP} Never `none` with `oauth`. Left out as `host`."
+    )
     username: Username
-    password: MailPassword = Field(description="Stored encrypted, never shown again.")
+    password: MailPassword | None = Field(
+        default=None, description="Stored encrypted, never shown again. This or `oauth`."
+    )
+    oauth: MailOAuthIn | None = Field(
+        default=None, description="Signing in with OAuth, with its secret. This or `password`."
+    )
 
 
 class MailboxPatch(_Settings):
@@ -141,7 +276,12 @@ class MailboxPatch(_Settings):
     security: MailSecurity | None = Field(default=None, description=SECURITY_HELP)
     username: Username | None = None
     password: MailPassword | None = Field(
-        default=None, description="A new password; left out, the stored one stays."
+        default=None,
+        description="A new password, also in place of `oauth`; left out, the stored one stays.",
+    )
+    oauth: MailOAuthIn | None = Field(
+        default=None,
+        description="Signing in with OAuth, whole, also in place of the password; or left out.",
     )
 
     def changes(self) -> MailboxChanges:
@@ -176,6 +316,13 @@ class MailboxStatusOut(ChannelStatusOut):
     own_keywords: bool | None = Field(
         description="Whether the server stores keywords of Lekto's own; null before a fetch."
     )
+    held: bool = Field(
+        description=(
+            f"Whether it reads no further until a mail rule is switched on: {KEPT_RECORDS} mails "
+            "are read that no rule and no fallback takes, and a rule could not take the oldest "
+            "of them any more."
+        )
+    )
 
 
 class MailboxOut(BaseModel):
@@ -187,6 +334,9 @@ class MailboxOut(BaseModel):
     port: int
     security: MailSecurity
     username: str
+    oauth: MailOAuthOut | None = Field(
+        description="How it signs in with OAuth; null: with a password."
+    )
     folders: list[str]
     interval_minutes: int
     start: FetchStart
@@ -210,6 +360,7 @@ class MailboxOut(BaseModel):
             port=mailbox.port,
             security=mailbox.security,
             username=mailbox.username,
+            oauth=maybe(MailOAuthOut.of, mailbox.oauth),
             folders=list(mailbox.folders),
             interval_minutes=minutes(mailbox.interval),
             start=mailbox.start,
@@ -229,6 +380,7 @@ class MailboxOut(BaseModel):
                 step_failed=(maybe(ReasonOut.of, status.step_failed)),
                 keywords=list(status.keywords),
                 own_keywords=status.own_keywords,
+                held=status.held,
             ),
             created_at=mailbox.created_at,
             updated_at=mailbox.updated_at,
@@ -236,7 +388,8 @@ class MailboxOut(BaseModel):
 
 
 class ConnectionTestBody(RequestBody):
-    """Where and as whom to sign in. Without `password`, the stored one of `mailbox_id`."""
+    """Where and as whom to sign in. Without `password`, with what is stored for `mailbox_id`: its
+    password, or the access someone signed in for (OAuth)."""
 
     model_config = ConfigDict(
         json_schema_extra={
@@ -258,7 +411,7 @@ class ConnectionTestBody(RequestBody):
     username: Username
     password: MailPassword | None = None
     mailbox_id: UUID | None = Field(
-        default=None, description="The mailbox being changed, for its stored password."
+        default=None, description="The mailbox being changed, for what is stored for it."
     )
 
 

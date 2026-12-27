@@ -43,7 +43,7 @@ describe('PagedList', () => {
 		const items = list();
 		await items.reload();
 		await items.more();
-		await items.refresh();
+		expect(await items.refresh()).toBe(true);
 		expect(items.items).toEqual([1, 2, 3]);
 	});
 
@@ -127,7 +127,7 @@ describe('PagedList', () => {
 		});
 		await items.reload();
 		fail = true;
-		await items.refresh();
+		expect(await items.refresh()).toBe(false);
 		expect(items.error).toBeNull();
 		expect(items.items).toEqual([1, 2]);
 	});

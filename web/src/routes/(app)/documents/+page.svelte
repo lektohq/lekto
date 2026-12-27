@@ -584,7 +584,11 @@
 		void listKey(event);
 	}
 
+	// What the action started last takes every hit of (as `asking` was); null: documents by id.
+	let takenFrom: string | null = null;
+
 	function selection(): BulkSelection {
+		takenFrom = allHits ? asking : null;
 		if (!allHits) return { ids: [...chosen], query: {} };
 		return { ids: null, query: listQuery(), words: searching ? query : undefined };
 	}
@@ -638,8 +642,13 @@
 	}
 
 	// The action on the choice, followed by the page until it ends, whichever bar shows it.
+	// Then what it took is let go of: the documents by id, or with every hit all that is chosen
+	// in that list. What was chosen beside them while it ran stays.
 	const bulk = new BulkRun({
-		onended: letGo,
+		onended: (taken) => {
+			if (taken) chosen.drop(taken);
+			else if (takenFrom === asking) letGo();
+		},
 		onchanged: refreshAll,
 		ondetails: (operation) => (skipped = operation)
 	});

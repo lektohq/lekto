@@ -68,6 +68,8 @@ const NO_LABELS = new Set([
 	'holders_cases_unclear',
 	'holders_info',
 	'identifier_kind_letter_date',
+	'mail_scopes_hint',
+	'mail_tenant_hint',
 	'notifications_step_home',
 	'notifications_unblock_dock_app',
 	'notifications_unblock_ios_app',

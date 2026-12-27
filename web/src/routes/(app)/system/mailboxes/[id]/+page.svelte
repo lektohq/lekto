@@ -31,7 +31,7 @@
 		waitingText,
 		type MailItem
 	} from '#lib/mail-log.ts';
-	import { cautions, folderLabel, statusOf, summaryOf } from '#lib/mailboxes.ts';
+	import { cautions, folderLabel, ready, statusOf, summaryOf } from '#lib/mailboxes.ts';
 	import { rememberedPageSize } from '#lib/page-size.ts';
 	import LogCard from '#lib/components/LogCard.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -81,7 +81,7 @@
 	const mails = mailbox.log.pager;
 	const summary = $derived(mailbox.summary);
 	const head = $derived(
-		mailbox.channel && headOf(mailbox.channel, { statusOf, summaryOf, cautions })
+		mailbox.channel && headOf(mailbox.channel, { statusOf, summaryOf, cautions, ready })
 	);
 	const waiting = $derived(summary ? waitingText(summary) : '');
 	const NUMBER = 'text-right tabular-nums';
@@ -118,7 +118,7 @@
 
 	<ChannelLogBar
 		{waiting}
-		enabled={mailbox.channel?.enabled ?? false}
+		enabled={head?.ready ?? false}
 		runLabel={m.mailbox_fetch()}
 		running={mailbox.running}
 		onrun={() => void mailbox.runNow()}

@@ -186,10 +186,12 @@ field's type has it, the way Lekto reads a value a document shows:
    `false`, an amount as a number with a currency code (ISO 4217) before or after it, or without
    one.
 2. Otherwise as a person writes it: `2.111,68 €`, `3.650,00 EUR`, `14. März 2026`, `14.03.26`,
-   `KW 38/2026`, `September 2026`, `ja`, `nein`. A number that reads two ways (`1.234`)
-   counts as the language of `LEKTO_LOCALE_CODE` means it; an amount without a currency
-   is in `LEKTO_LOCALE_CURRENCY`; a two-digit year is the reading nearest to the day the
-   document came in, in the time zone of `TZ`.
+   `KW 38/2026`, `September 2026`, `28. August bis 27. September 2026`, `Q1 bis Q3 2026`,
+   `ja`, `nein`. A number that reads two ways (`1.234`) counts as the language of
+   `LEKTO_LOCALE_CODE` means it; an amount without a currency is in `LEKTO_LOCALE_CURRENCY`;
+   a two-digit year is the reading nearest to the day the document came in, in the time zone
+   of `TZ`. A span whose start has no year takes the year of its end, or the year before
+   where it would start after it ends: `01.12.-31.01.2027` starts in 2026.
 
 | Type | Template | The field gets |
 | --- | --- | --- |

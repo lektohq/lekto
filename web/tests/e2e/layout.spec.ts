@@ -29,6 +29,7 @@ const LONG = `${NAME} ${'Muster'.repeat(10)}`;
 const PATHS = [
 	'/ui/',
 	'/ui/inbox',
+	'/ui/inbox?tab=review',
 	'/ui/documents',
 	'/ui/documents/trash',
 	'/ui/spaces',

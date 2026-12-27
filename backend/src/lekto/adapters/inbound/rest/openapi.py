@@ -27,6 +27,7 @@ from lekto.adapters.inbound.rest.schemas.account import OidcFailure
 from lekto.adapters.inbound.rest.schemas.documents import ImportedMetadataIn
 from lekto.adapters.inbound.rest.schemas.events import EventMessage
 from lekto.adapters.inbound.rest.schemas.external import TaskAnswer
+from lekto.adapters.inbound.rest.schemas.mailboxes import MailSignInFailure
 from lekto.core.domain.bulk import MAX_DOCUMENTS
 from lekto.core.domain.classification import CheckField
 from lekto.core.domain.condition_tree import MAX_DEPTH
@@ -130,6 +131,8 @@ EXTENSIONS: dict[str, Callable[[], object]] = {
     "x-things": lambda: sorted(thing.value for thing in Thing),
     # The `error` a failed sign-in at the identity provider puts in the address of the web UI.
     "x-oidc-errors": lambda: sorted(OidcFailure),
+    # Likewise for a sign-in at the provider of a mailbox.
+    "x-mail-sign-in-errors": lambda: sorted(MailSignInFailure),
     # The names of a document's fields in checks and rule reports; `field:<id>` besides.
     "x-check-fields": lambda: sorted(CheckField),
     # The kinds of identifiers and whose they are (clients offer them by these).

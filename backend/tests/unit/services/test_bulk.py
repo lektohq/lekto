@@ -29,6 +29,7 @@ from lekto.core.domain.ids import (
     UserId,
     new_id,
 )
+from lekto.core.domain.inbox import InboxTab
 from lekto.core.domain.jobs import JobStatus
 from lekto.core.domain.pipeline import Lane, Node
 from lekto.core.domain.progress import ProgressStatus
@@ -326,6 +327,29 @@ async def test_a_selection_by_filter_takes_the_inbox_as_the_list_does(world: Wor
         )
         assert set(operation.documents) == {item.document.id for item in listed}
         assert len(operation.documents) == 1
+
+
+async def test_a_selection_takes_one_tab_of_the_inbox(world: World) -> None:
+    """Each document that stands under it, in however many groups; none of another tab."""
+    r = await rule_world(world)
+    owner = await world.user()
+    green, *others = [await r.arrive(owner) for _ in range(3)]
+    async with world.uow() as uow:
+        for arrived in others:
+            document = await uow.documents.get(arrived.id)
+            document.lane = Lane.YELLOW
+            await uow.documents.update(document)
+        await uow.commit()
+    bulk_service = service(r)
+    for tab, expected in ((InboxTab.REVIEW, others), (InboxTab.NEW, [green])):
+        operation = await bulk_service.start(
+            Actor(owner.id), Selection(in_inbox=tab), BulkAction(BulkKind.CONFIRM)
+        )
+        assert set(operation.documents) == {document.id for document in expected}
+    with pytest.raises(ValidationError):  # nothing stands there
+        await bulk_service.start(
+            Actor(owner.id), Selection(in_inbox=InboxTab.INTERVENE), BulkAction(BulkKind.CONFIRM)
+        )
 
 
 def test_a_selection_takes_ids_or_a_filter_and_words_not_both() -> None:

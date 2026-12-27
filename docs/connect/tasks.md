@@ -90,6 +90,9 @@ page images), the master data the model would see, and `answer_schema`, the JSON
 model as descriptions. The links are signed and hold until the deadline. The OpenAPI document
 describes both contracts under `webhooks`.
 
+A field's `form` says how its value is written. In a proposal every value is text, a period by its
+first and last day (`2026-08-28/2026-09-27`); one given in words is only suggested.
+
 Lekto checks the answer as it checks the model's: an answer that does not fit the schema is
 `422` and the document turns red; quotes must stand in the text, and a contact is green only with
 a second signal or hard evidence. An `error`, an unfit answer or none by the deadline make the

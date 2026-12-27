@@ -34,6 +34,7 @@ from lekto.adapters.inbound.rest import (
     jobs,
     lenses,
     mail_rules,
+    mail_sign_in,
     mailboxes,
     master_data,
     openapi,
@@ -168,6 +169,8 @@ def create_app(context: ApiContext, mounts: Sequence[Mount] = ()) -> FastAPI:
         external.router,
         lenses.router,
         push.router,
+        mail_sign_in.public,  # `/mailboxes/oauth` before mailboxes' `/mailboxes/{id}`
+        mail_sign_in.router,
         mailboxes.router,
         mail_rules.router,
         intake_folders.router,

@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 
 from lekto.core.domain.documents import Document
 from lekto.core.domain.ids import UserId
+from lekto.core.domain.inbox import InboxWanted
 from lekto.core.domain.reasons import Action
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.users import User
@@ -64,7 +65,7 @@ async def listing(
     action: Action,
     right: TokenRight = TokenRight.ADMIN_DOCUMENTS_ALL,
     all_users: bool = False,
-    in_inbox: bool | None = None,
+    in_inbox: InboxWanted = None,
 ) -> Listing:
     """The caller of a list by `filter`, who may ask for it (`load_lister`, `check_filter`, with
     their errors); `in_inbox` keeps what stands open in their inbox or does not (`inbox_filter`)."""
