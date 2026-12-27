@@ -38,6 +38,7 @@ describe('the state of the Beam', () => {
 		beamTo(1);
 		expect(vi.mocked(goto).mock.lastCall?.[1]).toMatchObject({ replace: true });
 		beamTo(2); // beyond the last: nothing
+		beamTo(-1); // before the first: nothing
 		expect(goto).toHaveBeenCalledTimes(2);
 		closeBeam();
 		expect(back).toHaveBeenCalledOnce();
@@ -60,9 +61,10 @@ describe('the state of the Beam', () => {
 		expect(partsOf(state.beam.parts)).toBe(parts);
 		const beam = { ids: [], parts: state.beam.parts, index: 1, from: 'PDF bearbeiten' };
 		expect(beamCount(beam)).toBe(2);
-		testPage.state = { beam };
+		testPage.state = { beam: { ...beam, page: 1 } };
 		beamTo(0);
-		expect(vi.mocked(goto).mock.lastCall?.[1]?.state).toMatchObject({ beam: { index: 0 } });
+		// Another part is shown from its start, not from the page the one before was opened at.
+		expect(vi.mocked(goto).mock.lastCall?.[1]?.state).toEqual({ beam: { ...beam, index: 0 } });
 		// Another edit's parts take the place of these: the older key names nothing.
 		showPages(parts.slice(0, 1), 0, 'PDF bearbeiten');
 		expect(partsOf(state.beam.parts)).toBeNull();
@@ -81,6 +83,13 @@ describe('the state of the Beam', () => {
 		expect(partsOf(state.beam.parts)).toHaveLength(1);
 		vi.unstubAllGlobals();
 		leaveBeam();
+	});
+
+	it('lets a jump take no entry that the back button has left already', () => {
+		goTo('/ui/documents');
+		openBeam(['a'], 'a', 'Dokumente');
+		testPage.state = {};
+		expect(leaveBeam()).toBe(false);
 	});
 
 	it('lets a jump take the entry it opened in, not one a reload restored', () => {

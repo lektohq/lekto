@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fakeApi, problem, sentTo, calls } from '#lib/testing/api.ts';
+import { fakeApi, held, problem, sentTo, calls } from '#lib/testing/api.ts';
 import { listedOf, searchPageOf } from '#lib/testing/documents.ts';
 import { elapseUntil } from '#lib/testing/time.ts';
 import { TYPING_PAUSE_MS } from './coalesce.ts';
@@ -57,6 +57,20 @@ describe('the documents a picker finds for what was typed', () => {
 		searchTyped('miet', { ...to, recent: () => null });
 		await vi.advanceTimersByTimeAsync(TYPING_PAUSE_MS);
 		await elapseUntil(() => expect(shown).toEqual([null]));
+	});
+
+	it('shows nothing of a search that fails after the text was changed', async () => {
+		const late = held();
+		const fetchMock = fakeApi({ 'POST /api/v1/documents/search': late.route });
+		vi.stubGlobal('fetch', fetchMock);
+		const { shown, to } = picker();
+		const stop = searchTyped('miet', to);
+		await vi.advanceTimersByTimeAsync(TYPING_PAUSE_MS);
+		await elapseUntil(() => expect(late.asked).toBe(1));
+		stop?.();
+		late.answer(problem(503));
+		await vi.advanceTimersByTimeAsync(TYPING_PAUSE_MS);
+		expect(shown).toEqual([]);
 	});
 
 	it('keeps what was found until the answer, and shows nothing found without a text', async () => {

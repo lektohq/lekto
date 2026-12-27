@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { goto } from '$app/navigation';
 import { goTo, testPage } from '#lib/testing/page-state.svelte.ts';
-import { entryOf } from './history-state.ts';
+import { dropEntry, entryOf, pushEntry } from './history-state.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
@@ -19,9 +20,34 @@ describe('a key of the history entry', () => {
 			beam: { ids: ['a'], index: 0, from: 'Kennungen' }
 		};
 		expect(identifier()).toBe(first);
-		testPage.state = { identifier: { kind: 'iban', ref: 'r2' } };
+		testPage.state = { identifier: { kind: 'iban' as const, ref: 'r2' } };
 		expect(identifier()).toEqual({ kind: 'iban', ref: 'r2' });
 		testPage.state = {};
 		expect(identifier()).toBeUndefined();
+	});
+});
+
+describe('closing what stands in the history entry', () => {
+	const open = { identifier: { kind: 'iban' as const, ref: 'r1' } };
+
+	it('goes back over an entry this page made, and only once', () => {
+		const back = vi.spyOn(history, 'back').mockImplementation(() => {});
+		pushEntry('identifier', open.identifier);
+		goTo('/ui/admin/master-data', {}, open);
+		dropEntry('identifier');
+		expect(back).toHaveBeenCalledOnce();
+		// The forward button brought it back: the entry before is no longer known to be this one's.
+		vi.mocked(goto).mockClear();
+		dropEntry('identifier');
+		expect(back).toHaveBeenCalledOnce();
+		expect(vi.mocked(goto).mock.lastCall?.[1]).toMatchObject({ replace: true, state: {} });
+	});
+
+	it('does nothing where nothing is open', () => {
+		const back = vi.spyOn(history, 'back').mockImplementation(() => {});
+		vi.mocked(goto).mockClear();
+		dropEntry('identifier');
+		expect(goto).not.toHaveBeenCalled();
+		expect(back).not.toHaveBeenCalled();
 	});
 });
