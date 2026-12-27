@@ -10,10 +10,15 @@ import pytest
 from lekto.adapters.outbound.memory.presets import FakePresetSource
 from lekto.core.domain.date_trigger import DateBase, DateTrigger
 from lekto.core.domain.dates import End, Shift, Unit
-from lekto.core.domain.errors import ConflictError, PresetsUnavailableError, ValidationError
+from lekto.core.domain.errors import (
+    ConcurrencyError,
+    ConflictError,
+    PresetsUnavailableError,
+    ValidationError,
+)
 from lekto.core.domain.fields import FieldType
 from lekto.core.domain.filters import conditions_from_json
-from lekto.core.domain.lenses import Grouping, LensChanges, LensFilter
+from lekto.core.domain.lenses import Grouping, Lens, LensChanges, LensFilter
 from lekto.core.domain.master_data import Assignment, TagScope
 from lekto.core.domain.presets import MAX_PRESET_BYTES, MAX_THINGS, PresetFile, PresetKind
 from lekto.core.domain.proposals import ProposalKind
@@ -24,6 +29,7 @@ from lekto.core.domain.rules import RuleScope
 from lekto.core.domain.rules_json import definition_from_json
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role
+from lekto.core.services.lenses import LensService
 from lekto.core.services.master_data import MASTER_DATA_LOCK
 from lekto.core.services.presets import (
     CATALOG_FOR,
@@ -365,22 +371,235 @@ lenses:
     assert lens.grouping is Grouping.NONE and lens.due_field_id is not None
 
 
-async def test_an_import_that_fails_on_the_way_leaves_nothing(world: World) -> None:
-    admin = Actor((await world.user(role=Role.ADMIN)).id)
-    text = """
+FITTING = """
 document_types:
   - name: Invoice
+  - name: Letter
 fields:
-  - name: Note
-    data_type: text
-lenses:
-  - name: Notes
-    due_field: Note
+  - {name: Note, data_type: text}
 """
-    with pytest.raises(ValidationError):
+"""Things an import takes, beside one it does not."""
+
+
+@pytest.mark.parametrize(
+    ("yaml", "problem"),
+    [
+        ("fields:\n  - {name: Wrong, data_type: choice}", ReasonCode.CHOICE_NEEDS_CHOICES),
+        (
+            "fields:\n  - {name: Wrong, data_type: text, choices: [a]}",
+            ReasonCode.ONLY_CHOICE_FIELDS_CHOICES,
+        ),
+        ("fields:\n  - {name: Wrong}", ReasonCode.INPUT_MISSING),
+        ("fields:\n  - {name: Wrong, data_type: txet}", ReasonCode.INPUT_MISSING),
+        (
+            "fields:\n  - {name: Wrong, data_type: text, assignment: template}",
+            ReasonCode.TEMPLATE_FIELD_NEEDS_TEMPLATE,
+        ),
+        (
+            "fields:\n"
+            "  - {name: Wrong, data_type: text, assignment: manual, template: '{{ title }}'}",
+            ReasonCode.TEMPLATE_ONLY_FOR_TEMPLATE_FIELDS,
+        ),
+        (
+            "fields:\n"
+            "  - {name: Wrong, data_type: text, document_types: [Invoice], required: true}",
+            ReasonCode.FIELD_TYPED_REQUIRED,
+        ),
+        (
+            "fields:\n  - {name: Wrong, data_type: text, required_document_types: [Invoice]}",
+            ReasonCode.FIELD_GLOBAL_REQUIRED,
+        ),
+        ("fields:\n  - {name: note!, data_type: text}", ReasonCode.FIELD_KEY_TAKEN),
+        ("tags:\n  - {name: Wrong, parent: Wrong}", ReasonCode.TAG_OWN_PARENT),
+        ("lenses:\n  - {name: Wrong, sort: relevance}", ReasonCode.ERROR),
+        (
+            "lenses:\n  - {name: Wrong, grouping: due, due_field: Note}",
+            ReasonCode.DUE_FIELD_NOT_DATE,
+        ),
+        (
+            "rules:\n  - name: Wrong\n"
+            "    conditions: {all: [{field: text, op: matches, value: Rechnung}]}\n"
+            "    actions: [{type: set_title, template: '{{ nonsense }}'}]",
+            ReasonCode.TEMPLATE_UNKNOWN_VALUE_AT,
+        ),
+        ("webhooks:\n  - {name: Wrong, body: template}", ReasonCode.ERROR),
+    ],
+)
+async def test_a_thing_that_cannot_be_saved_is_refused_and_the_rest_taken(
+    world: World, yaml: str, problem: ReasonCode
+) -> None:
+    admin = Actor((await world.user(role=Role.ADMIN)).id)
+    section, entry = yaml.split("\n", 1)
+    text = FITTING + entry if section == "fields:" else f"{FITTING}{section}\n{entry}"
+    decisions = [
+        Decision(PresetKind.WEBHOOK, "Wrong", PresetTarget.CREATE, url="https://example.org/in")
+    ]
+    if section != "webhooks:":
+        decisions = []
+    plan = await world.presets.preview(admin, Source(yaml=text), decisions)
+    (refused,) = [thing for thing in plan.things if thing.refused is not None]
+    assert refused.refused is not None
+    assert refused.refused.code is ReasonCode.PRESET_REFUSED
+    params = refused.refused.params
+    assert (params["name"], params["line"]) == (refused.name, refused.line)
+    told = params["problem"]
+    assert isinstance(told, dict)
+    assert told["code"] == problem.value, told
+    assert await world.master_data.list_fields(admin) == []  # a preview keeps nothing
+
+    result = await world.presets.import_(admin, Source(yaml=text), decisions)
+    assert [(thing.name, thing.refused) for thing in result.refused] == [
+        (refused.name, refused.refused)
+    ]
+    assert {thing.name for thing in result.things} == {"Invoice", "Letter", "Note"}
+    assert [item.name for item in await world.master_data.list_fields(admin)] == ["Note"]
+
+
+async def test_what_needs_a_refused_thing_is_refused_with_it(world: World) -> None:
+    admin = Actor((await world.user(role=Role.ADMIN)).id)
+    text = """
+tags:
+  - {name: Above, parent: Below}
+  - {name: Below, parent: Above}
+  - {name: Under, parent: Below}
+  - {name: Free}
+fields:
+  - {name: State, data_type: choice}
+lenses:
+  - {name: By state, card_fields: [State]}
+"""
+    plan = await world.presets.preview(admin, Source(yaml=text))
+    refused = {thing.name: thing.refused for thing in plan.things}
+    assert {name: reason and reason.code for name, reason in refused.items()} == {
+        "Above": ReasonCode.PRESET_REFUSED,
+        "Below": ReasonCode.PRESET_REFUSED,
+        "Under": ReasonCode.PRESET_UNASSIGNED,
+        "Free": None,
+        "State": ReasonCode.PRESET_REFUSED,
+        "By state": ReasonCode.PRESET_UNASSIGNED,
+    }
+    assert refused["Above"] is not None and refused["Above"].text == (
+        "line 3: the document tag 'Above' cannot be taken: 'Above' cannot go under 'Below', "
+        "which is below it"
+    )
+    result = await world.presets.import_(admin, Source(yaml=text))
+    assert [thing.name for thing in result.things] == ["Free"]
+
+
+async def test_tags_of_one_name_in_two_kinds_are_no_loop(world: World) -> None:
+    admin = Actor((await world.user(role=Role.ADMIN)).id)
+    text = """
+tags:
+  - {name: House, parent: Money}
+  - {name: Money}
+  - {name: Money, scope: topic, parent: House}
+  - {name: House, scope: topic}
+"""
+    result = await world.presets.import_(admin, Source(yaml=text))
+    assert (len(result.things), result.refused) == (4, ())
+
+
+async def test_one_here_stays_as_it_is_if_the_overwrite_cannot_be_saved(world: World) -> None:
+    admin = Actor((await world.user(role=Role.ADMIN)).id)
+    invoice = await world.master_data.create_document_type(admin, "Invoice")
+    await world.master_data.create_field(
+        admin, "State", FieldType.CHOICE, choices=["open"], document_type_ids=[invoice.id]
+    )
+    text = """
+fields:
+  - name: State
+    description: Where it stands
+    choices: [paid]
+    required: true
+lenses:
+  - {name: By state, card_fields: [State]}
+"""
+    overwrite = Decision(PresetKind.FIELD, "State", PresetTarget.EXISTING, overwrite=True)
+    plan = await world.presets.preview(admin, Source(yaml=text), [overwrite])
+    state, lens = plan.things
+    assert state.refused is not None and state.refused.code is ReasonCode.PRESET_REFUSED
+    assert lens.refused is None  # the field here serves it
+    result = await world.presets.import_(admin, Source(yaml=text), [overwrite])
+    assert [thing.name for thing in result.things] == ["By state"]
+    (field,) = await world.master_data.list_fields(admin)
+    assert (field.description, list(field.choices), field.required) == (None, ["open"], False)
+
+
+async def test_an_overwrite_with_a_template_makes_the_field_a_computed_one(world: World) -> None:
+    admin = Actor((await world.user(role=Role.ADMIN)).id)
+    await world.master_data.create_field(admin, "Line", FieldType.TEXT)
+    text = "fields:\n  - {name: Line, template: '{{ title }}'}\n"
+    overwrite = Decision(PresetKind.FIELD, "Line", PresetTarget.EXISTING, overwrite=True)
+    await world.presets.import_(admin, Source(yaml=text), [overwrite])
+    (field,) = await world.master_data.list_fields(admin)
+    assert (field.assignment, field.template) == (Assignment.TEMPLATE, "{{ title }}")
+
+
+async def test_a_field_created_for_a_reference_says_what_it_misses(world: World) -> None:
+    admin = Actor((await world.user(role=Role.ADMIN)).id)
+    text = "lenses:\n  - {name: By state, card_fields: [State]}\n"
+    create = Decision(PresetKind.FIELD, "State", PresetTarget.CREATE)
+    plan = await world.presets.preview(admin, Source(yaml=text), [create])
+    (state,) = [thing for thing in plan.things if thing.kind is PresetKind.FIELD]
+    assert state.refused == because(ReasonCode.INPUT_MISSING).about("data_type")  # in no line
+    create = Decision(
+        PresetKind.FIELD, "State", PresetTarget.CREATE, settings={"data_type": "text"}
+    )
+    plan = await world.presets.preview(admin, Source(yaml=text), [create])
+    assert [thing.refused for thing in plan.things] == [None, None]
+
+
+async def test_a_webhook_without_events_is_for_rules_and_one_without_a_target_refused(
+    world: World,
+) -> None:
+    admin = Actor((await world.user(role=Role.ADMIN)).id)
+    source = Source(yaml="webhooks:\n  - {name: Notify}\n")
+
+    def to(url: str) -> list[Decision]:
+        return [Decision(PresetKind.WEBHOOK, "Notify", PresetTarget.CREATE, url=url)]
+
+    (webhook,) = (await world.presets.preview(admin, source, to("ntfy"))).things
+    assert webhook.refused is not None
+    assert webhook.refused.code is ReasonCode.PRESET_REFUSED
+    await world.presets.import_(admin, source, to("https://ntfy.example.org/lekto"))
+    (made,) = await world.webhooks.list_webhooks(admin)
+    assert made.event_types == frozenset()
+
+
+async def test_an_import_goes_on_after_a_write_that_breaks_a_constraint(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Such a write ends the transaction: the import is done anew without the thing."""
+    admin = Actor((await world.user(role=Role.ADMIN)).id)
+    create = LensService.create
+
+    async def twice(self: LensService, actor: Actor, name: str, changes: LensChanges) -> Lens:
+        lens = await create(self, actor, name, changes)
+        if name == "Twice":
+            async with self._uow() as uow:
+                await uow.lenses.add(lens)
+        return lens
+
+    monkeypatch.setattr(LensService, "create", twice)
+    text = "lenses:\n  - {name: One}\n  - {name: Twice}\n  - {name: Other}\n"
+    result = await world.presets.import_(admin, Source(yaml=text))
+    assert [thing.name for thing in result.refused] == ["Twice"]
+    assert [lens.name for lens in await world.lenses.list_lenses(admin)] == ["One", "Other"]
+
+
+async def test_an_import_another_change_interferes_with_leaves_nothing(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    admin = Actor((await world.user(role=Role.ADMIN)).id)
+
+    async def interfered(*_: object) -> Lens:
+        raise ConcurrencyError("a concurrent change interfered; try again")
+
+    monkeypatch.setattr(LensService, "create", interfered)
+    text = "document_types:\n  - name: Invoice\nlenses:\n  - name: Invoices\n"
+    with pytest.raises(ConcurrencyError):
         await world.presets.import_(admin, Source(yaml=text))
     assert await world.master_data.list_document_types(admin) == []
-    assert await world.master_data.list_fields(admin) == []
 
 
 async def test_an_import_and_a_proposal_of_a_name_wait_for_the_same_lock(world: World) -> None:

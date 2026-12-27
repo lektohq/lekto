@@ -191,6 +191,10 @@ class MemoryUnitOfWork(UnitOfWork):
 
     # --- transaction ----------------------------------------------------------------------------
 
+    @property
+    def failed(self) -> bool:
+        return self._failed
+
     async def __aenter__(self) -> Self:
         self._check_open()
         return self

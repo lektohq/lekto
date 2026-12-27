@@ -296,8 +296,8 @@ needs the right to maintain it. **New lens**, **New webhook** and **New rule** o
    kind, each with what it brings along and what it needs assigned; **already here** marks one
    whose things exist. **Paste YAML** takes a preset pasted or a file dragged in, at most 1 MiB
    and 500 things.
-2. **On to the preview** shows what the import would do and saves nothing. The footer counts what
-   it creates, overwrites, assigns and does not take.
+2. **On to the preview** shows what the import would do: Lekto tries it out and saves nothing. The
+   footer counts what it creates, overwrites, assigns and does not take.
     - What the things name that the preset does not hold comes first, under **Assign first**.
       Contacts, spaces, users, mailboxes and intake folders are placeholders by name: an import
       never creates them, and a thing whose placeholder is not assigned **waits for an
@@ -314,10 +314,13 @@ needs the right to maintain it. **New lens**, **New webhook** and **New rule** o
       long, a colour outside the palette, a title pattern that writes a field the type does not
       have after the import) is **not taken**, with its line and why; the rest of the thing is
       taken.
+    - A thing Lekto could not save as a whole (a choice field without choices, a rule that sets
+      an amount to a word, a webhook whose URL is none) is **not taken** either, with its line
+      and why, and nothing that needs it. One here that it would overwrite stays as it is.
     - Two presets that hold the same thing bring it once. Its types, groups, choices and
       headers are joined, so a field that several type presets bring is one of all their
       types; where the two differ in another setting, the first is taken and a note says so.
-3. **Apply** imports all of it in one step, or nothing.
+3. **Apply** imports what the preview takes, in one step.
 
 An overwrite works as a change by hand: a new retention period works out the expiry of the
 documents again ([Retention](#retention)), a title pattern becomes the type's rule for new

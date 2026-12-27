@@ -124,6 +124,7 @@ RETENTION = "retention"
 TEMPLATE = "template"
 ASSIGNMENT = "assignment"
 DATA_TYPE = "data_type"
+EVENT_TYPES = "event_types"
 SIGNED = "signed"
 PARENT = "parent"
 SCOPE = "scope"
@@ -746,7 +747,7 @@ def _field(item: FieldDefinition) -> Values:
 
 def _webhook(item: Webhook) -> Values:
     return {
-        "event_types": tuple(sorted(item.event_types)),
+        EVENT_TYPES: tuple(sorted(item.event_types)),
         SIGNED: item.encrypted_secret is not None,
         HEADERS: item.header_names,
         "body": item.body,
@@ -826,7 +827,7 @@ _SPECS: Mapping[PresetKind, _Spec] = {
     PresetKind.WEBHOOK: _Simple(
         "webhook",
         {
-            "event_types": _Key(_checked(require_texts, validate_event_types), list),
+            EVENT_TYPES: _Key(_checked(require_texts, validate_event_types), list),
             SIGNED: _Key(require_bool),
             HEADERS: _Key(_checked(require_texts, validate_header_names), list),
             "body": _Key(_enum(BodyFormat), _write_enum),
@@ -840,7 +841,7 @@ _SPECS: Mapping[PresetKind, _Spec] = {
             "body_template": None,
             "max_open_tasks": DEFAULT_OPEN_TASKS,
         },
-        always=frozenset({"event_types"}),
+        always=frozenset({EVENT_TYPES}),
         get=_webhook,
     ),
     PresetKind.RULE: _Rules(),

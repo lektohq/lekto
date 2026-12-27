@@ -31,6 +31,20 @@ rules:
         tags: [Taxes]
     colour: red
 """
+PLACEHOLDERS = """\
+rules:
+  - name: Tax notice
+    scope: space
+    space: Office
+    conditions:
+      all:
+        - {field: contact, op: is, value: Tax office}
+        - {field: mail_mailbox, op: is, value: Household}
+        - {field: folder, op: is, value: Scans}
+    actions:
+      - {type: notify, recipients: users, users: [dora], title: Look}
+      - {type: set_title, template: "{{ contact }}"}
+"""
 
 
 def _write(directory: Path, files: dict[str, str | bytes]) -> Path:
@@ -93,6 +107,55 @@ def test_each_problem_names_its_file_and_line(tmp_path: Path) -> None:
         "tags/en/rose.yaml:3: 'color': 'rose' is no colour: one of the palette or #rrggbb; not "
         "taken",
     ], problems
+
+
+def test_a_thing_an_import_would_not_take_is_a_problem(tmp_path: Path) -> None:
+    """Each preset is imported on trial into an empty Lekto that has its placeholders."""
+    _write(
+        tmp_path,
+        {
+            "fields/en/state.yaml": (
+                "fields:\n  - name: State\n    data_type: choice\n"
+                "  - name: Typo\n    data_type: chioce\n"
+            ),
+            "document-types/en/invoice.yaml": (
+                "document_types:\n  - name: Invoice\n    title_pattern: '{{ nonsense }}'\n"
+            ),
+            "lenses/en/due.yaml": (
+                "fields:\n  - name: Due\n    data_type: text\n"
+                "lenses:\n  - name: Due soon\n    due_field: Due\n"
+            ),
+            "rules/en/tax.yaml": PLACEHOLDERS.replace("{{ contact }}", "{{ nonsense }}"),
+            "webhooks/en/chat.yaml": "webhooks:\n  - name: Chat\n    body: template\n",
+        },
+    )
+    problems = check_presets(tmp_path, PyYamlText(), TEMPLATES)
+    assert [problem.split("; ")[0] for problem in problems] == [
+        "document-types/en/invoice.yaml:3: 'title_pattern': the title pattern uses nonsense, "
+        "which a template of 'Invoice' does not know (fields: field.<key> of those that apply to "
+        "the type)",
+        "fields/en/state.yaml:2: the field 'State' cannot be taken: a choice field needs at least "
+        "one choice",
+        "fields/en/state.yaml:5: 'data_type': data_type: one of text, number, amount, date, "
+        "boolean, choice, link, period, not 'chioce'",
+        "lenses/en/due.yaml:5: the lens 'Due soon' cannot be taken: due_field_id: not a date field",
+        "rules/en/tax.yaml:2: the rule 'Tax notice' cannot be taken: actions[1]: unknown value "
+        "nonsense",
+        "webhooks/en/chat.yaml:2: the webhook 'Chat' cannot be taken: the body 'template' needs a "
+        "template",
+    ], problems
+
+
+def test_what_names_every_kind_of_placeholder_is_tried_and_fine(tmp_path: Path) -> None:
+    _write(
+        tmp_path,
+        {
+            "rules/en/tax.yaml": PLACEHOLDERS,
+            # A name no contact can have: what names it is not tried.
+            "rules/de/tax.yaml": PLACEHOLDERS.replace("Tax office", "x" * 1000),
+        },
+    )
+    assert check_presets(tmp_path, PyYamlText(), TEMPLATES) == []
 
 
 def test_the_command_prints_the_problems_and_ends_with_1(

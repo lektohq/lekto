@@ -533,8 +533,10 @@ class UnitOfWorkContract:
         user = builders.user()
         await seed(uow_factory, user)
         async with uow_factory() as uow:
+            assert not uow.failed
             with pytest.raises(ConflictError):
                 await uow.users.add(user)
+            assert uow.failed
             with pytest.raises(RuntimeError):
                 await uow.users.find(user.id)
             with pytest.raises(RuntimeError):
