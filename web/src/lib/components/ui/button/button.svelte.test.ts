@@ -50,6 +50,19 @@ describe('a button while its action runs', () => {
 		form.remove();
 	});
 
+	it.each(['busy', 'disabled'] as const)(
+		'leads nowhere as a link that is %s, by a middle click or its menu either',
+		async (held) => {
+			const props = $state({ children, href: '/ui/rules', busy: false, disabled: false });
+			render(Button, props);
+			const link = screen.getByRole('link', { name: 'Speichern' });
+			expect(link.getAttribute('href')).toBe('/ui/rules');
+			props[held] = true;
+			await waitFor(() => expect(link.hasAttribute('href')).toBe(false));
+			expect(link.getAttribute('aria-disabled')).toBe('true');
+		}
+	);
+
 	it('is what every button of the app takes for it, never `disabled`', () => {
 		// `busy`, `busy !== null`, `run.busy`, or the name the code has for it, alone or as one of
 		// several reasons (`empty || busy`).
