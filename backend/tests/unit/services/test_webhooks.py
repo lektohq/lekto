@@ -270,7 +270,11 @@ async def test_the_header_values_go_to_another_address_only_when_given_anew(
     assert kept.value.reason.code is ReasonCode.WEBHOOK_HEADERS_AGAIN
     with pytest.raises(ValidationError):
         await service.update(Actor(admin.id), hook.id, url=other, headers=[("Authorization", None)])
-    await service.update(Actor(admin.id), hook.id, name="renamed")  # the address stays: fine
+    # Where the address stays, that is fine, and the values stay as well.
+    renamed = await service.update(Actor(admin.id), hook.id, name="renamed")
+    assert stored_headers(world, hook.id, renamed.encrypted_headers) == {
+        "Authorization": "Bearer x"
+    }
     moved = await service.update(
         Actor(admin.id), hook.id, url=other, headers=[("Authorization", "Bearer y")]
     )
