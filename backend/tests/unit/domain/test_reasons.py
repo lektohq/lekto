@@ -40,8 +40,9 @@ def test_every_code_has_a_template_and_the_catalog_lists_it() -> None:
 
 AS_IT_IS = {
     # Names of things, people, models and files.
-    *("contact", "document", "field", "label", "model", "name", "other", "parent", "rule"),
-    *("sender", "space", "subject", "tag", "title", "topic", "type", "user", "username", "webhook"),
+    *("contact", "document", "field", "label", "model", "name", "other", "parent", "provider"),
+    *("rule", "sender", "space", "subject", "tag", "title", "topic", "type", "user", "username"),
+    "webhook",
     # What somebody, a file or a model wrote.
     *("alias", "at", "colour", "currency", "holder", "icon", "pattern", "section", "setting"),
     *("text", "value"),
