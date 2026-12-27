@@ -171,6 +171,15 @@ describe('KeepingCard', () => {
 		expect(screen.queryByText(m.resubmission_no_rule_short(), { exact: false })).toBeNull();
 	});
 
+	it('says nothing of a missing rule where no resubmission is set', async () => {
+		serve({
+			'GET /api/v1/documents/doc-1/resubmission': () => ({ resubmission: null, rules: [] })
+		});
+		render(KeepingCard, { document, lookup, editable: true, onchanged: vi.fn() });
+		expect(await screen.findByRole('button', { name: m.document_resubmit() })).toBeTruthy();
+		expect(screen.queryByText(m.resubmission_no_rule_short(), { exact: false })).toBeNull();
+	});
+
 	it('marks a retention date of today or before as expired', async () => {
 		serve({
 			'GET /api/v1/documents/doc-1/retention': () => ({
@@ -298,12 +307,14 @@ describe('KeepingCard', () => {
 				retention: { ...retention.retention, until: null, kept_for_good: true, origin: 'manual' }
 			})
 		});
-		render(KeepingCard, { document, lookup, editable: true, onchanged: vi.fn() });
+		const resubmitted = { ...document, resubmission: resubmission.resubmission };
+		render(KeepingCard, { document: resubmitted, lookup, editable: true, onchanged: vi.fn() });
 		await userEvent.click(
 			await screen.findByRole('button', { name: m.keeping_change_resubmission() })
 		);
 		const later = await screen.findByRole('dialog');
-		const note = within(later).getByLabelText(m.resubmit_note());
+		const note = within(later).getByLabelText<HTMLInputElement>(m.resubmit_note());
+		expect(note.value).toBe('Zahlung prüfen');
 		holdReads(api);
 		await userEvent.clear(note);
 		await userEvent.type(note, 'Mahnung prüfen');

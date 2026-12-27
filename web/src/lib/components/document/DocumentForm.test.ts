@@ -1875,6 +1875,9 @@ describe('the topic', () => {
 		await userEvent.click(screen.getByRole('button', { name: m.edit_review() }));
 		await userEvent.click(await screen.findByRole('button', { name: m.edit_save() }));
 		await waitFor(() => expect(onenabled).toHaveBeenCalledOnce());
+		// One save, one change sent.
+		await settled(fetchMock);
+		expect(calls(fetchMock).filter((call) => call.startsWith('PATCH '))).toHaveLength(1);
 	});
 
 	it('leaves the way the page says when the rules file the document out of reach, else to the list', async () => {

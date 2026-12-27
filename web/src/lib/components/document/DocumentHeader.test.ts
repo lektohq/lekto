@@ -8,6 +8,7 @@ import {
 	listedOf,
 	OWNER,
 	processingOf,
+	resubmissionOf,
 	trashOf
 } from '#lib/testing/documents.ts';
 import { left, openMenu, takeFromMenu } from '#lib/testing/layers.ts';
@@ -193,7 +194,8 @@ describe('DocumentHeader', () => {
 		});
 
 		it('reads with Tesseract when the person says no, and warns', async () => {
-			const { user, dialog } = await openReprocess();
+			const onchanged = vi.fn();
+			const { user, dialog } = await openReprocess({ onchanged });
 			await user.click(within(dialog).getByRole('checkbox', { name: m.reprocess_vision_again() }));
 			expect(within(dialog).getByText(m.reprocess_vision_lost())).toBeTruthy();
 			await user.click(within(dialog).getByRole('button', { name: m.reprocess_title() }));
@@ -201,6 +203,19 @@ describe('DocumentHeader', () => {
 			expect(await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/reprocess')).toEqual({
 				from_node: 'ocr'
 			});
+			await waitFor(() => expect(onchanged).toHaveBeenCalledOnce());
+		});
+
+		it('proposes the model again as the dialog is opened anew', async () => {
+			const { user, dialog } = await openReprocess();
+			const again = () =>
+				screen.getByRole<HTMLInputElement>('checkbox', { name: m.reprocess_vision_again() });
+			await user.click(again());
+			await user.click(within(dialog).getByRole('button', { name: m.cancel() }));
+			await left('dialog');
+			await takeFromMenu(more(), m.reprocess_title());
+			await screen.findByRole('dialog');
+			expect(again().checked).toBe(true);
 		});
 
 		it('only warns without a model', async () => {
@@ -559,6 +574,29 @@ describe('resubmission and hidden', () => {
 			await screen.findByText(m.resubmit_rules({ rules: quoted('Wiedervorlage') }))
 		).toBeTruthy();
 		expect(screen.queryByText(m.resubmit_no_rule(), { exact: false })).toBeNull();
+	});
+
+	it('asks anew with the note it has, and reads the document anew once it is set', async () => {
+		const set = resubmissionOf({ day: '2099-01-15', note: 'Zahlung prüfen' });
+		fetchMock = fakeApi({
+			'GET /api/v1/documents/doc-1/resubmission': () => ({ resubmission: set, rules: [] }),
+			...ruleDates(),
+			'PUT /api/v1/documents/doc-1/resubmission': () => ({ resubmission: set, rules: [] })
+		});
+		vi.stubGlobal('fetch', fetchMock);
+		const onchanged = vi.fn();
+		const shown = { ...document('ok'), resubmission: set };
+		render(DocumentHeader, props({ document: shown, onchanged }));
+		await userEvent.click(screen.getByRole('button', { name: m.document_resubmit() }));
+		const dialog = await screen.findByRole('dialog');
+		const note = within(dialog).getByLabelText<HTMLInputElement>(m.resubmit_note());
+		expect(note.value).toBe('Zahlung prüfen');
+		await userEvent.click(within(dialog).getByRole('button', { name: m.document_resubmit() }));
+		await waitFor(() => expect(onchanged).toHaveBeenCalledOnce());
+		expect(await sentTo(fetchMock, 'PUT /api/v1/documents/doc-1/resubmission')).toEqual({
+			day: '2099-01-15',
+			note: 'Zahlung prüfen'
+		});
 	});
 
 	it('hides a shown document from its menu', async () => {

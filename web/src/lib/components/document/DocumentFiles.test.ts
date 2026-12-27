@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { events } from '#lib/events.svelte.ts';
-import { fakeApi, held, inTurn, problem, sentTo } from '#lib/testing/api.ts';
+import { calls, fakeApi, held, inTurn, problem, sentTo } from '#lib/testing/api.ts';
 import {
 	documentOf,
 	filesOf,
@@ -97,6 +97,9 @@ describe('DocumentFiles', () => {
 		expect(within(passport).getByRole('button', { name: m.files_copy_hash() })).toBeTruthy();
 		const archive = screen.getByRole('region', { name: m.files_archive() });
 		expect(within(archive).getByText(m.files_no_archive())).toBeTruthy();
+		// Read once, not again for the same document.
+		await settled(fetchMock);
+		expect(calls(fetchMock)).toEqual(['GET /api/v1/documents/doc-1/files']);
 	});
 
 	it('lists every entry of the file chosen, to search, in columns that keep their width', async () => {
