@@ -72,6 +72,7 @@ interface ChannelPageCase {
 interface IntakePageCase extends ChannelPageCase {
 	tipText: (kept: string) => string;
 	runLabel: () => string;
+	runQueued: () => string;
 	/** A run on demand is `POST <api>/c1/<run>`. */
 	run: string;
 	/** The event that tells a run of the channel `id` ended. */
@@ -160,6 +161,7 @@ const INTAKE: IntakePageCase[] = [
 		deleted: m.mailbox_deleted,
 		tipText: (kept) => m.mailbox_log_info({ kept }),
 		runLabel: m.mailbox_fetch,
+		runQueued: m.mailbox_fetch_queued,
 		run: 'fetch',
 		ended: (id) => ['mailbox.fetched', { mailbox_id: id }],
 		waiting: { rule: RULE, mails: 1 },
@@ -188,6 +190,7 @@ const INTAKE: IntakePageCase[] = [
 		deleted: m.folder_deleted,
 		tipText: (kept) => m.folder_log_info({ kept }),
 		runLabel: m.folder_scan,
+		runQueued: m.folder_scan_queued,
 		run: 'scan',
 		ended: (id) => ['intake_folder.scanned', { folder_id: id }],
 		waiting: { rule: RULE, files: 1 },
@@ -653,6 +656,25 @@ describe.each(INTAKE)('the page of $name, which runs', (page) => {
 		expect(calls(api).filter((call) => call === run)).toHaveLength(1);
 		resolve(null);
 		await waitFor(() => expect(isOff(start)).toBe(false));
+	});
+
+	it('says that a run on demand waits, and why none could be started', async () => {
+		const [waits, failed] = [vi.spyOn(toast, 'success'), vi.spyOn(toast, 'error')];
+		let down = false;
+		serve(page, {
+			[`POST ${page.api}/c1/${page.run}`]: () => (down ? problem(500, { detail: 'boom' }) : null)
+		});
+		render(Page);
+		await screen.findByRole('table');
+		const user = userEvent.setup();
+		const start = screen.getAllByRole('button', { name: page.runLabel() })[0];
+		await user.click(start);
+		await waitFor(() => expect(waits).toHaveBeenCalledExactlyOnceWith(page.runQueued()));
+		expect(failed).not.toHaveBeenCalled();
+		down = true;
+		await user.click(start);
+		await waitFor(() => expect(failed).toHaveBeenCalledExactlyOnceWith('boom'));
+		expect(waits).toHaveBeenCalledOnce();
 	});
 
 	it('closes its dialog and shows what it saved at once, before the channel is read anew', async () => {
