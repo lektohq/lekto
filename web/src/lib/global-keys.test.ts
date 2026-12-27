@@ -51,6 +51,17 @@ describe('the shortcuts of every page', () => {
 		expect(actions.go).toHaveBeenCalledTimes(2);
 	});
 
+	it.each([
+		['d', 'documents'],
+		['s', 'spaces'],
+		['r', 'rules'],
+		['w', 'webhooks']
+	])('lead by G and %s to the %s', (letter, area) => {
+		press('g');
+		press(letter);
+		expect(actions.go).toHaveBeenCalledExactlyOnceWith(`/ui/${area}`);
+	});
+
 	it('take the key after G, also where it leads nowhere for the user', () => {
 		press('g');
 		expect(press('u').defaultPrevented).toBe(true);

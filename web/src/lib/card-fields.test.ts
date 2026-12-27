@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
-import { cardLines, dueOf, dueText } from './card-fields.ts';
+import { cardLines, dueDay, dueOf, dueText } from './card-fields.ts';
 import { fieldOf } from '#lib/testing/master-data.ts';
 
 const TODAY = '2026-10-20';
@@ -35,6 +35,10 @@ describe('a deadline', () => {
 		expect(dueText(dueOf('2026-10-21', TODAY))).toBe(m.due_tomorrow());
 		expect(dueText(dueOf('2026-10-25', TODAY))).toBe(m.due_in({ count: '5' }));
 		expect(dueText(dueOf('2026-11-15', TODAY))).toContain('15');
+		// The seventh day is still soon: in words, with its day beside them; the eighth is not.
+		expect(dueText(dueOf('2026-10-27', TODAY))).toBe(m.due_in({ count: '7' }));
+		expect(dueDay(dueOf('2026-10-27', TODAY))).not.toBeNull();
+		expect(dueDay(dueOf('2026-10-28', TODAY))).toBeNull();
 	});
 });
 

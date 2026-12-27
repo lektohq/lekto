@@ -47,6 +47,7 @@ describe('formatDate', () => {
 
 	it('returns text that is no date as it is', () => {
 		expect(formatDate('yesterday')).toBe('yesterday');
+		expect(formatDate(new Date(Number.NaN))).toBe('');
 	});
 
 	it('follows the device into another time zone', () => {

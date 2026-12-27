@@ -60,7 +60,7 @@ describe('filing', () => {
 					candidateOf(JOHNS, '', [sourceOf('signal_neighbours', { votes: 5, found: 5 })], {
 						contradicted: true
 					}),
-					candidateOf(ERIKAS, '', [sourceOf('signal_llm', { recipient: true })], {
+					candidateOf(ERIKAS, '', [sourceOf('signal_llm', { recipient: true, names: false })], {
 						contradicted: true
 					})
 				]
@@ -75,8 +75,8 @@ describe('filing', () => {
 			[JOHNS, 'stay']
 		]);
 		expect(filing.lead).toBe(m.filing_lead_hand_over({ name: 'Jane Doe' }));
-		expect(filing.options[0].chips.map((chip) => chip.text)).toEqual([
-			m.filing_chip_recipient({ name: 'Jane Doe' })
+		expect(filing.options[0].chips.map((chip) => [chip.text, chip.strong])).toEqual([
+			[m.filing_chip_recipient({ name: 'Jane Doe' }), true]
 		]);
 		expect(filing.options[1].title).toBe(m.filing_stay({ space: m.space_personal() }));
 		expect(initialChoice(filing)).toBe(ERIKAS);
