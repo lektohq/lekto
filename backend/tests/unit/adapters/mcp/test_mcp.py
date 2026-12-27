@@ -36,6 +36,7 @@ from lekto.core.domain.reasons import written
 from lekto.core.domain.retention import Retention, RetentionOrigin
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.spaces import SpaceRole
+from lekto.core.services._filling import FILL_JOB
 from lekto.core.services.objects import page_key, text_key
 from lekto.core.services.pipeline import MetadataResult
 from tests import builders
@@ -119,6 +120,24 @@ async def test_a_read_token_tries_a_change_without_storing_it(api: Api, scene: S
     assert tried["dry_run"] is True and tried["set"] == {"title": "Probe"}
     stored = data(await call(api, headers, "documents_get", id=scene.green))
     assert stored["title"] != "Probe"
+
+
+async def test_another_type_of_a_finished_document_has_its_fields_read(
+    api: Api, scene: Scene
+) -> None:
+    admin = Actor((await api.admin()).id)
+    kind = await api.services.master_data.create_document_type(admin, "Rechnung")
+    await api.services.master_data.create_field(
+        admin, "Rechnungsnummer", FieldType.TEXT, document_type_ids=[kind.id]
+    )
+    change = {"id": scene.green, "document_type": "Rechnung"}
+    for dry_run, queued in ((True, 0), (False, 1)):
+        changed = await call(
+            api, scene.headers["owner"], "documents_update", **change, dry_run=dry_run
+        )
+        assert data(changed)["set"]["document_type"] == "Rechnung"
+        jobs = await builders.queued_jobs(api.container.unit_of_work, FILL_JOB, now=api.clock.now())
+        assert len(jobs) == queued
 
 
 def test_the_instructions_name_the_link_to_a_selection() -> None:

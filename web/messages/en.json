@@ -562,6 +562,7 @@
 	"job_kind_pipeline_rejudge": "Judging waiting documents again",
 	"job_kind_proposals_settle": "Setting created proposals in their documents",
 	"job_kind_fields_compute": "Computing template fields",
+	"job_kind_fields_fill": "Reading fields after a change of type",
 	"job_kind_fields_follow": "Following a change to template fields",
 	"job_kind_fields_recompute": "Computing a template field anew",
 	"job_kind_search_index": "Search index",

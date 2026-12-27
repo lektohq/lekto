@@ -562,6 +562,7 @@
 	"job_kind_pipeline_rejudge": "Wartende Dokumente neu bewerten",
 	"job_kind_proposals_settle": "Angelegte Vorschläge in ihre Dokumente setzen",
 	"job_kind_fields_compute": "Template-Felder rechnen",
+	"job_kind_fields_fill": "Felder nach einem Typwechsel lesen",
 	"job_kind_fields_follow": "Änderung zu Template-Feldern nachziehen",
 	"job_kind_fields_recompute": "Template-Feld neu berechnen",
 	"job_kind_search_index": "Suchindex",

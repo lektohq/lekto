@@ -11,7 +11,7 @@ only with such values does not file into a space that others see (`rule_planner`
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-rules.md`.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
@@ -24,7 +24,7 @@ from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.evidence import DocumentText, contains, normalise, without_markup
 from lekto.core.domain.fields import FieldDefinition, FieldType, FieldValue, Money, Url
 from lekto.core.domain.folder_intake import FolderOrigin, PathFacts
-from lekto.core.domain.ids import ContactId, DocumentTypeId, FieldId, TagId, UserId
+from lekto.core.domain.ids import ContactId, DocumentTypeId, FieldId, RuleId, TagId, UserId
 from lekto.core.domain.json_value import JsonValue, as_decimal, require_date
 from lekto.core.domain.mail_intake import MailOrigin
 from lekto.core.domain.mail_message import head_texts
@@ -600,12 +600,13 @@ def matches(
     definitions: Mapping[FieldId, FieldDefinition],
     *,
     before: Facts | None = None,
+    anew: Collection[RuleId] = (),
     referred: Mapping[UserId | None, tuple[DocumentTypeId | None, ...]] | None = None,
 ) -> list[Match]:
     """The rules whose conditions hold, in rule order. With `before` (a change): only those
-    that did not hold before the change (they become true with it). `referred`: the types of
-    the documents it refers to, by reader (`Facts.referred_types` of each rule, as its author
-    may read them)."""
+    that did not hold before the change (they become true with it), and those of `anew`, which
+    act again. `referred`: the types of the documents it refers to, by reader
+    (`Facts.referred_types` of each rule, as its author may read them)."""
     found: list[Match] = []
     for rule in sorted(rules, key=lambda item: item.order):
         if referred is not None:
@@ -617,7 +618,7 @@ def matches(
             continue  # an update dropped all of the head or of a step: it holds for no document
         if not evaluate(conditions, facts, definitions):
             continue
-        if before is not None and evaluate(conditions, before, definitions):
+        if before is not None and rule.id not in anew and evaluate(conditions, before, definitions):
             continue
         trusted = evaluate(conditions, facts, definitions, distrust=True) is True
         distrusted = () if trusted else distrusted_fields(conditions, facts, definitions)

@@ -150,6 +150,7 @@ from lekto.core.services.configuration import ConfigurationService
 from lekto.core.services.documents import DocumentService
 from lekto.core.services.editing import EditingService
 from lekto.core.services.expected import ExpectedService
+from lekto.core.services.filling import FillingService
 from lekto.core.services.folder_intake import FolderIntakeService
 from lekto.core.services.folder_rules import FolderRuleService
 from lekto.core.services.imports import ImportedFieldsNode, ImportedJudgeNode, ImportedSignal
@@ -827,6 +828,28 @@ def search_policy_of(settings: Settings) -> SearchPolicy:
     )
 
 
+def fields_node(
+    container: Container,
+    settings: Settings,
+    *,
+    model: LanguageModel | None,
+    locator: TextLocator | None,
+    desk: TaskDesk | None = None,
+) -> FieldsNode:
+    """What reads the fields: in processing, and those of another type beside it."""
+    return FieldsNode(
+        container.unit_of_work,
+        container.object_store,
+        model,
+        container.clock,
+        policy_of(settings),
+        zone=settings.zone,
+        locator=locator,
+        desk=desk,
+        pages=container.pages,
+    )
+
+
 def classification_nodes(
     container: Container,
     settings: Settings,
@@ -875,18 +898,7 @@ def classification_nodes(
             ),
         ),
         Node.FIELDS: ImportedFieldsNode(
-            uow,
-            FieldsNode(
-                uow,
-                store,
-                model,
-                clock,
-                policy,
-                zone=settings.zone,
-                locator=locator,
-                desk=desk,
-                pages=container.pages,
-            ),
+            uow, fields_node(container, settings, model=model, locator=locator, desk=desk)
         ),
     }
 
@@ -1177,6 +1189,23 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
         documents=documents,
         inbox=inbox,
         pipeline=pipeline,
+        filling=FillingService(
+            uow,
+            clock,
+            fields_node(
+                container,
+                settings,
+                model=container.language_model,
+                locator=container.locator,
+                desk=desk,
+            ),
+            change_rules,
+            container.templates,
+            pipeline_version=__version__,
+            zone=settings.zone,
+            retry=retry_policy_of(settings),
+            lease=node_lease(settings),
+        ),
         template_fields=TemplateFieldsService(
             uow, clock, container.templates, pipeline_version=__version__, zone=settings.zone
         ),
