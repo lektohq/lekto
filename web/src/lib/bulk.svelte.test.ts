@@ -160,6 +160,36 @@ describe('an action on many documents, as the page follows it', () => {
 		run.stop();
 	});
 
+	it.each(['confirm', 'delete'] as const)(
+		'warns where every document of a %s was skipped, with the way to the details',
+		async (kind) => {
+			vi.useFakeTimers();
+			const warning = vi.spyOn(toast, 'warning').mockImplementation(() => '');
+			const success = vi.spyOn(toast, 'success').mockImplementation(() => '');
+			const skipped = operation('done', 1, {
+				kind,
+				changed: 0,
+				skipped: [{ document_id: 'd1', reason: reasonOf('text', { text: 'in processing' }) }]
+			});
+			vi.stubGlobal(
+				'fetch',
+				fakeApi({
+					'POST /api/v1/documents/bulk': () => operation('queued'),
+					'GET /api/v1/documents/bulk/op-1': () => skipped
+				})
+			);
+			const page = pageOf();
+			const run = new BulkRun(page);
+			await run.start({ ids: ['d1'], query: {} }, { kind });
+			await vi.advanceTimersByTimeAsync(POLL);
+			expect(success).not.toHaveBeenCalled();
+			expect(warning).toHaveBeenCalledOnce();
+			(warning.mock.calls[0][1] as unknown as Buttons).action?.onClick();
+			expect(page.ondetails).toHaveBeenCalledExactlyOnceWith(skipped);
+			run.stop();
+		}
+	);
+
 	it('says where deleted documents lie, and takes those chosen by id back', async () => {
 		vi.useFakeTimers();
 		const success = vi.spyOn(toast, 'success').mockImplementation(() => '');
