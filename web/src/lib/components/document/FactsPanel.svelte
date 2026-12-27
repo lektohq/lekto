@@ -228,6 +228,7 @@
 	function startAttach(item: FoundIdentifier) {
 		const id = entryId(item);
 		attaching = attaching === id ? null : id;
+		deciding = null;
 		target = facts.contact_id ? 'document' : 'other';
 		other = '';
 		attachTopic = ownTopic();

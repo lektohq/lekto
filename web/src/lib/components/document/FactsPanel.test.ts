@@ -342,6 +342,34 @@ describe('FactsPanel', () => {
 		});
 	});
 
+	it('shows one form at a time, to attach an identifier or to decide about a fact', async () => {
+		const number = {
+			kind: 'invoice_number' as const,
+			value: '4711',
+			written: '4711',
+			origins: ['pattern' as const],
+			state: 'found' as const,
+			spans: []
+		};
+		render(FactsPanel, props({ facts: { ...FACTS, editable: true, numbers: [number] } }));
+		const user = userEvent.setup();
+		const decide = screen.getByRole('button', {
+			name: m.facts_decide_value_label({ value: '4711' })
+		});
+		const value = () => screen.queryByRole('textbox', { name: m.facts_decide_value() });
+		const targets = () =>
+			screen.queryByRole('radiogroup', {
+				name: m.facts_attach_title({ kind: m.identifier_kind_customer_number() })
+			});
+
+		await user.click(decide);
+		expect([value() !== null, targets() !== null]).toEqual([true, false]);
+		await user.click(screen.getAllByRole('button', { name: pinAny })[0]);
+		expect([value() !== null, targets() !== null]).toEqual([false, true]);
+		await user.click(decide);
+		expect([value() !== null, targets() !== null]).toEqual([true, false]);
+	});
+
 	it('attaches an identifier to another contact, found by searching', async () => {
 		render(FactsPanel, props());
 		const user = userEvent.setup();
