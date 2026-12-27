@@ -19,6 +19,7 @@ const SPACE = spaceOf({
 		{ ...jane, role: 'read' }
 	]
 });
+const editing = (member: (typeof SPACE.members)[number]) => ({ ...member, role: 'edit' as const });
 const USERS = [userOf({ id: 'john' }), userOf({ id: 'jane' }), userOf({ id: 'max' })];
 
 const ROLES: Record<'read' | 'edit', () => string> = {
@@ -27,6 +28,7 @@ const ROLES: Record<'read' | 'edit', () => string> = {
 };
 
 let sent: Sent[];
+let view: ReturnType<typeof render<typeof SpaceMembers>>;
 
 beforeEach(() => {
 	signIn('user', { id: 'john', username: 'john' });
@@ -43,7 +45,7 @@ beforeEach(() => {
 			)
 		)
 	);
-	render(SpaceMembers, { open: true, space: SPACE, users: USERS, onchanged: vi.fn() });
+	view = render(SpaceMembers, { open: true, space: SPACE, users: USERS, onchanged: vi.fn() });
 });
 
 afterEach(() => session.clear());
@@ -76,5 +78,15 @@ describe('the members of a space', () => {
 				{ method: 'PUT', path: '/api/v1/spaces/s1/members/jane', body: { role: 'edit' } }
 			])
 		);
+	});
+
+	it('leave the user of a personal space as they are, beside another who edits too', async () => {
+		await view.rerender({
+			space: { ...SPACE, personal_of: 'john', members: SPACE.members.map(editing) }
+		});
+		expect(screen.queryByLabelText(m.members_role_of({ name: 'john' }))).toBeNull();
+		expect(screen.queryByRole('button', { name: m.members_remove({ name: 'john' }) })).toBeNull();
+		expect(screen.getByLabelText(m.members_role_of({ name: 'jane' }))).toBeTruthy();
+		expect(screen.getByRole('button', { name: m.members_remove({ name: 'jane' }) })).toBeTruthy();
 	});
 });

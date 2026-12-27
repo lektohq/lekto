@@ -103,6 +103,9 @@ describe('deleting a user who leaves spaces behind', () => {
 		];
 		const targets = moveTargets(spaces, users, ERIKA, [personal, household], 'admin-id');
 		expect(targets.map((target) => target.value)).toEqual(['archive', 'johns']);
+		// Their personal space goes too where it is empty and no decision is due for it.
+		const others = moveTargets(spaces, users, ERIKA, [household], 'admin-id');
+		expect(others.map((target) => target.value)).toEqual(['archive', 'johns']);
 		expect(editorOptions(users, ERIKA)).toEqual([{ value: JOHN, label: 'John Doe (john)' }]);
 	});
 });
