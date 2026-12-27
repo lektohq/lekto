@@ -74,6 +74,8 @@ describe('filing', () => {
 			[ERIKAS, 'hand_over'],
 			[JOHNS, 'stay']
 		]);
+		// Staying is no space among `choices`, and may be chosen all the same.
+		expect(filing.options.map((option) => option.choosable)).toEqual([true, true]);
 		expect(filing.lead).toBe(m.filing_lead_hand_over({ name: 'Jane Doe' }));
 		expect(filing.options[0].chips.map((chip) => [chip.text, chip.strong])).toEqual([
 			[m.filing_chip_recipient({ name: 'Jane Doe' }), true]
