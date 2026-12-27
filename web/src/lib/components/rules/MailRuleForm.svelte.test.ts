@@ -53,6 +53,11 @@ describe('the editor of a mail rule', () => {
 		expect(form.conditions.items).toHaveLength(1);
 	});
 
+	it('says what is wrong with the mailbox of the rule', () => {
+		show({ mailbox: 'gone meanwhile' });
+		expect(screen.getByText('gone meanwhile')).toBeTruthy();
+	});
+
 	it.each([
 		['once', false, 1],
 		['not again while it is being saved', true, 0]

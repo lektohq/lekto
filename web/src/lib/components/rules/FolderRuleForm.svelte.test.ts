@@ -56,6 +56,11 @@ describe('the editor of a folder rule', () => {
 		expect(screen.getByText('not a valid pattern')).toBeTruthy();
 	});
 
+	it('says what is wrong with the folder of the rule', () => {
+		show({ folder: 'gone meanwhile' });
+		expect(screen.getByText('gone meanwhile')).toBeTruthy();
+	});
+
 	it.each([
 		['once', false, 1],
 		['not again while it is being saved', true, 0]

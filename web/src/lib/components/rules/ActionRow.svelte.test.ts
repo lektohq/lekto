@@ -740,6 +740,17 @@ describe('a template of a rule by date', () => {
 });
 
 describe('the resubmission, hiding and the trash', () => {
+	it('leaves the date of a resubmission unmarked where the refusal is not about it', () => {
+		previews();
+		row(newAction('set_resubmission'), { error: 'note too long' });
+		expect(screen.getByText('note too long')).toBeTruthy();
+		const count = screen.getByRole('spinbutton', { name: m.rule_date_count() });
+		expect(count.getAttribute('aria-invalid')).not.toBe('true');
+		expect(
+			screen.getByRole('combobox', { name: m.rule_date_base() }).getAttribute('aria-invalid')
+		).not.toBe('true');
+	});
+
 	it('sets the resubmission fourteen days after the run, with a note, the day changed in place', async () => {
 		previews();
 		const held = row(newAction('set_resubmission'));

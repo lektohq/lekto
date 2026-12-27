@@ -27,6 +27,10 @@ import {
 	newModel,
 	plainNumber,
 	referencedIds,
+	CHANNELS,
+	MISSING,
+	TRIGGERS,
+	UNITS,
 	toApi,
 	validate,
 	type ApiCondition,
@@ -1083,5 +1087,20 @@ describe('a group in a condition step', () => {
 		model.actions = [newAction('condition', { conditions: chain[0] })];
 		expect(canAddGroup(model, chain[0])).toBe(true);
 		expect(canAddGroup(model, chain[chain.length - 1])).toBe(false);
+	});
+});
+
+describe('what the builder offers', () => {
+	it('is every choice the API has, in this order', () => {
+		expect(CHANNELS).toEqual(['web', 'api', 'migration', 'mail', 'folder']);
+		expect(TRIGGERS).toEqual(['ingest', 'change', 'date']);
+		expect(UNITS).toEqual(['days', 'weeks', 'months', 'years']);
+		expect(MISSING).toEqual(['red', 'yellow', 'continue']);
+	});
+
+	it('knows the ids a condition on a relation or on any group of tags names', () => {
+		for (const field of ['relation', 'contact_group', 'document_type_group'] as const) {
+			expect(referencedIds({ ...newCondition(field), value: ID(7) }), field).toEqual([ID(7)]);
+		}
 	});
 });

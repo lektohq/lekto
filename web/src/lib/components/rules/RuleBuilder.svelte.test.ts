@@ -61,6 +61,19 @@ function builder() {
 	return model;
 }
 
+describe('what the check refuses in a rule', () => {
+	it('is said at its condition, and at the actions where one is missing', () => {
+		const model = $state(newModel());
+		model.conditions.items = [newCondition('contact')];
+		model.actions = [];
+		build(model, {
+			errors: { [model.conditions.items[0].key]: 'no contact', actions: 'no action' }
+		});
+		expect(screen.getByText('no contact')).toBeTruthy();
+		expect(screen.getByText('no action')).toBeTruthy();
+	});
+});
+
 describe('the rows of a rule by keyboard', () => {
 	it('names each button by its row', () => {
 		builder();
