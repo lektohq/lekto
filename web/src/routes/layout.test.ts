@@ -1,9 +1,11 @@
-// What the app does once its session is gone.
+// What the app does as it starts, and once its session is gone.
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
-import { render, screen } from '@testing-library/svelte';
+import { render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createRawSnippet } from 'svelte';
 import { goto } from '$app/navigation';
+import { startAppUpdates } from '#lib/app-update.ts';
 import UnsavedGuard from '#lib/components/UnsavedGuard.svelte';
 import { refValue } from '#lib/fact-refs.svelte.ts';
 import { home, loginHref } from '#lib/navigation.ts';
@@ -12,9 +14,11 @@ import { fakeApi, problem, noAnswer } from '#lib/testing/api.ts';
 import { leave } from '#lib/testing/leaving.ts';
 import { knowRef } from '#lib/testing/refs.ts';
 import { meOf, signIn } from '#lib/testing/session.ts';
+import Root from './+layout.svelte';
 import './+layout.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
+vi.mock('#lib/app-update.ts', () => ({ startAppUpdates: vi.fn() }));
 
 const IBAN = 'DE89 3704 0044 0532 0130 00';
 const replace = vi.fn();
@@ -62,4 +66,19 @@ it('asks nobody about what is unsaved: without the session it cannot be saved', 
 	await recheckSession();
 	expect(held).toEqual([false, false]);
 	expect(screen.queryByRole('alertdialog')).toBeNull();
+});
+
+it('watches for new versions and goes where a tapped notification leads', async () => {
+	session.clear();
+	vi.stubGlobal('location', { origin: 'http://lekto', pathname: '/ui/' });
+	const container = new EventTarget();
+	vi.stubGlobal('navigator', { ...navigator, serviceWorker: container });
+	render(Root, { children: createRawSnippet(() => ({ render: () => '<p>Seite</p>' })) });
+	expect(startAppUpdates).toHaveBeenCalledOnce();
+	const port = { postMessage: vi.fn() };
+	const tap = new MessageEvent('message', { data: { type: 'open', url: '/ui/documents/d1' } });
+	Object.defineProperty(tap, 'ports', { value: [port] });
+	container.dispatchEvent(tap);
+	await waitFor(() => expect(goto).toHaveBeenCalledWith('/ui/documents/d1'));
+	expect(port.postMessage).toHaveBeenCalledWith({ taken: true });
 });

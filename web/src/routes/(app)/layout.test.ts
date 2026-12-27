@@ -59,7 +59,7 @@ describe('the app frame', () => {
 		await waitFor(() => expect(subscription!.unsubscribe).toHaveBeenCalledOnce());
 	});
 
-	it('asks who is signed in as the browser brings its page back as it was left', async () => {
+	it('asks who is signed in as its page comes back to the front, or back as it was left', async () => {
 		streamEvents();
 		signIn('user', { id: 'u1', username: 'jane' });
 		goTo('/ui/inbox');
@@ -79,6 +79,14 @@ describe('the app frame', () => {
 		expect(asked()).toBe(0);
 		await fireEvent(window, new PageTransitionEvent('pageshow', { persisted: true }));
 		await waitFor(() => expect(asked()).toBe(1));
+
+		const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+		await fireEvent(document, new Event('visibilitychange'));
+		await settled(api);
+		expect(asked()).toBe(1);
+		state.mockReturnValue('visible');
+		await fireEvent(document, new Event('visibilitychange'));
+		await waitFor(() => expect(asked()).toBe(2));
 	});
 });
 

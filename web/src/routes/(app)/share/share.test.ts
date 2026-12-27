@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SHARED_MAX_BYTES, SHARED_MAX_FILES, unkeptAddress } from '#lib/app-cache.ts';
 import { BASE } from '#lib/base.ts';
@@ -158,6 +159,24 @@ describe('the page of what was shared', () => {
 		expect(add).toHaveBeenCalledTimes(1);
 	});
 
+	it('counts no button while the page is out of sight', async () => {
+		const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+		render(Page);
+		await pass(1000);
+		document.dispatchEvent(new Event('visibilitychange'));
+		await pass(5000);
+		await fireEvent.click(button(m.upload_title()));
+		await pass();
+		expect(add).not.toHaveBeenCalled();
+
+		state.mockReturnValue('visible');
+		document.dispatchEvent(new Event('visibilitychange'));
+		await pass(1000);
+		await fireEvent.click(button(m.upload_title()));
+		await pass();
+		expect(add).toHaveBeenCalledOnce();
+	});
+
 	it('uploads once, however often "Hochladen" is pressed, and discards nothing after it', async () => {
 		render(Page);
 		await pass(1000);
@@ -300,6 +319,26 @@ describe('the page of what was shared', () => {
 			})
 		);
 		expect(screen.getAllByText('Rechnung.pdf')).toHaveLength(2);
+	});
+
+	it('speaks of one file left out in the singular', async () => {
+		goTo(`/ui/share?id=${ID}&left=1`);
+		render(Page);
+		await pass();
+
+		const size = formatNumber(SHARED_MAX_BYTES / 1024 / 1024);
+		expect(screen.getByRole('alert').textContent?.trim()).toBe(
+			m.share_left_out_one({ most: formatNumber(SHARED_MAX_FILES), size })
+		);
+	});
+
+	it('says why the shares of the device could not be read', async () => {
+		const told = vi.spyOn(toast, 'error').mockImplementation(() => '');
+		shared.readShares.mockRejectedValue(new Error('broken'));
+		render(Page);
+		await pass();
+
+		expect(told).toHaveBeenCalledOnce();
 	});
 
 	it('says no file fitted where none did, rather than asking to share them again', async () => {
