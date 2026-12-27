@@ -106,10 +106,16 @@ describe('the shortcuts of every page', () => {
 		expect(actions.go).not.toHaveBeenCalled();
 		session.characterKeys = true;
 		document.body.innerHTML = '<input />';
-		document
-			.querySelector('input')!
-			.dispatchEvent(new KeyboardEvent('keydown', { key: 'u', bubbles: true, cancelable: true }));
+		const type = (key: string) =>
+			document
+				.querySelector('input')!
+				.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+		type('u');
 		expect(actions.upload).not.toHaveBeenCalled();
+		// The field took the focus after the G.
+		press('g');
+		type('i');
+		expect(actions.go).not.toHaveBeenCalled();
 		document.body.innerHTML = '';
 	});
 });
