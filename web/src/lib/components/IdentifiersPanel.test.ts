@@ -1,5 +1,6 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { usageLabel } from '#lib/components/UsageCount.svelte';
 import { refValue } from '#lib/fact-refs.svelte.ts';
@@ -8,6 +9,7 @@ import type { OpenIdentifier } from '#lib/open-identifiers.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import { forgetPipeline } from '#lib/pipeline.ts';
+import { reasonText } from '#lib/reasons.ts';
 import { session } from '#lib/session.svelte.ts';
 import { fakeBack, goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import IdentifiersPanel from './IdentifiersPanel.svelte';
@@ -331,6 +333,35 @@ describe('IdentifiersPanel', () => {
 		await waitFor(() =>
 			expect(decisions).toEqual([{ kind: 'customer_number', value: '12345678', action: 'reject' }])
 		);
+	});
+
+	it('says of decisions what was done, and of the others why not', async () => {
+		const reason = reasonOf('text', { text: 'Not open' });
+		const outcome = (item: { kind: string; value: string }, done: boolean) => ({
+			kind: item.kind,
+			value: item.value,
+			done,
+			reason: done ? null : reason
+		});
+		let answer: () => unknown = () => [outcome(DOMAIN, true), outcome(CUSTOMER, false)];
+		serve({ 'POST /api/v1/identifiers/open/decisions': () => answer() });
+		const [done, failed] = [vi.spyOn(toast, 'success'), vi.spyOn(toast, 'error')];
+		const user = userEvent.setup();
+		render(IdentifiersPanel);
+		await rows();
+		const confirm = async () => {
+			await user.click(screen.getByRole('checkbox', { name: m.open_select_all() }));
+			await user.click(screen.getByRole('button', { name: m.open_confirm() }));
+		};
+		await confirm();
+		await waitFor(() => expect(done).toHaveBeenCalledWith(m.open_confirmed({ count: '1' })));
+		const why = m.open_failed({ count: '1', reason: reasonText(reason) });
+		expect(failed).toHaveBeenCalledExactlyOnceWith(why);
+		answer = () => problem(500, { detail: 'boom' });
+		await waitFor(() => expect(chosenBar('2')).toBeNull());
+		await confirm();
+		await waitFor(() => expect(failed).toHaveBeenLastCalledWith('boom'));
+		expect(done).toHaveBeenCalledOnce();
 	});
 
 	/** The selection bar while `count` are chosen, or null. */

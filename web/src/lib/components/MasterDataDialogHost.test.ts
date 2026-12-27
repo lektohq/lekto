@@ -188,6 +188,21 @@ describe('MasterDataDialogHost', () => {
 		expect(link.getAttribute('href')).toContain(`/rules/${RULE}`);
 	});
 
+	it('keeps what is typed when the one opened before it answers late', async () => {
+		const late = held();
+		serve({ 'GET /api/v1/contacts/c1': late.route });
+		render(WithDialogs);
+		masterDataDialogs.open('contacts', 'c1');
+		await waitFor(() => expect(late.asked).toBe(1));
+		masterDataDialogs.open('document-types', PAYSLIP);
+		const name = await screen.findByDisplayValue<HTMLInputElement>('Lohnabrechnung');
+		await userEvent.type(name, ' neu');
+		late.answer(CONTACT);
+		await settled();
+		expect(screen.getByDisplayValue('Lohnabrechnung neu')).toBe(name);
+		expect(screen.queryByDisplayValue(CONTACT.name)).toBeNull();
+	});
+
 	it('stays over what is typed as one goes to that rule: leaving the page asks and closes it', async () => {
 		render(WithDialogs);
 		masterDataDialogs.open('document-types', PAYSLIP);
