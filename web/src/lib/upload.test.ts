@@ -118,6 +118,29 @@ describe('uploads', () => {
 		expect(uploads.counts).toMatchObject({ uploaded: 2, duplicates: 1, failed: 0 });
 	});
 
+	it('sends what still waits once all sent before it failed', async () => {
+		serve(() => problem(500));
+		const uploads = new Uploads();
+		uploads.add(intakeOf(Array.from({ length: PARALLEL + 1 }, (_, index) => pdf(`${index}.pdf`))));
+		await waitFor(() => expect(uploads.active).toBe(false));
+		expect(uploads.counts).toMatchObject({ failed: PARALLEL + 1 });
+	});
+
+	it('keeps what failed of one share while another is handed over again', async () => {
+		serve(() => problem(500));
+		const uploads = new Uploads();
+		uploads.add(intakeOf([pdf('one.pdf')]), { again: '/ui/share?id=1' });
+		uploads.add(intakeOf([pdf('two.pdf')]), { again: '/ui/share?id=2' });
+		await waitFor(() => expect(uploads.active).toBe(false));
+		serve(() => acceptedOf('doc-one'));
+		uploads.add(intakeOf([pdf('one.pdf')]), { again: '/ui/share?id=1' });
+		await waitFor(() => expect(uploads.active).toBe(false));
+		expect(uploads.items.map((item) => [item.name, item.state])).toEqual([
+			['two.pdf', 'failed'],
+			['one.pdf', 'uploaded']
+		]);
+	});
+
 	it('knows from its start to its result that a share is on its way', async () => {
 		const uploading = held();
 		serve(uploading.route);

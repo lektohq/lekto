@@ -95,4 +95,17 @@ describe('a test request', () => {
 		expect(said).toHaveBeenCalledWith(m.webhook_test_failed({ reason: reasonText(reason) }));
 		said.mockRestore();
 	});
+
+	it('succeeds only where the receiver took it', async () => {
+		const [done, failed] = [vi.spyOn(toast, 'success'), vi.spyOn(toast, 'error')];
+		let answer = deliveryOf({ outcome: 'delivered', status_code: 204, error: null, reason: null });
+		vi.stubGlobal('fetch', fakeApi({ 'POST /api/v1/webhooks/hook/test': () => answer }));
+		await sendTest('hook');
+		expect(done).toHaveBeenCalledExactlyOnceWith(m.webhook_test_ok({ status: 204 }));
+		expect(failed).not.toHaveBeenCalled();
+		answer = deliveryOf({ outcome: 'gave_up', status_code: 500, error: null, reason: null });
+		await sendTest('hook');
+		expect(failed).toHaveBeenCalledExactlyOnceWith(m.webhook_test_failed({ reason: '500' }));
+		expect(done).toHaveBeenCalledOnce();
+	});
 });
