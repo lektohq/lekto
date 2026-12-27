@@ -107,6 +107,7 @@ describe('sign-in page', () => {
 		expect(goto).toHaveBeenCalledWith('/ui/inbox', { replace: true });
 		expect(session.user?.username).toBe('john');
 		expect(session.csrfToken).toBe('token');
+		expect((screen.getByLabelText(m.login_password()) as HTMLInputElement).value).toBe('');
 	});
 
 	it('starts the app afresh when another user signs in than this tab knew before', async () => {
