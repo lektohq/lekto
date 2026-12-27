@@ -120,6 +120,10 @@ class Transaction:
     def closed(self) -> bool:
         return self._closed
 
+    @property
+    def failed(self) -> bool:
+        return self._failed
+
     def _usable(self) -> AsyncConnection:
         self._check_usable()
         if self._connection is None:

@@ -68,8 +68,8 @@ async def catalog(user: CurrentUser, context: Context) -> list[PresetCatalogEntr
     "/preview",
     summary="Preview an import",
     description=(
-        "What importing the preset with `decisions` would do, storing nothing: each thing with "
-        "its target (by default the one here of the same name, else a new one), how it "
+        "What importing the preset with `decisions` would do, tried out and undone: each thing "
+        "with its target (by default the one here of the same name, else a new one), how it "
         "compares with the one here (`same`, `different` and the settings that differ), the "
         "settings not taken and why it is not taken (`refused`); what the things name that the "
         "preset does not hold (`references`, assigned to the one here of the same name by "
@@ -88,8 +88,8 @@ async def preview(body: PresetIn, user: CurrentUser, context: Context) -> Preset
     "/import",
     summary="Import a preset",
     description=(
-        "Carries out the preview with the same `decisions` in one transaction, all or nothing: "
-        "the things refused are left out, the others made or, asked to, overwritten as by "
+        "Carries out the preview with the same `decisions` in one transaction: the things "
+        "refused are left out, the others made or, asked to, overwritten as by "
         "hand (an overwritten period counts the dates anew). Nothing is overwritten without "
         "`overwrite`. Rules come switched on unless `enabled` is false. A webhook is made of "
         "its template with the `url` and header values given; its secret is in the answer, "
