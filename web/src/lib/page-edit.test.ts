@@ -36,6 +36,8 @@ describe('page-edit', () => {
 		expect(unchanged(turn(stack, keys(2), 90), 6)).toBe(false);
 		expect(unchanged(toggleCut(stack, 2), 6)).toBe(false);
 		expect(unchanged(remove(stack, keys(6)), 6)).toBe(false);
+		// The first page starts a part anyway, cut or not.
+		expect(unchanged(moveTo(stack, keys(1), 0, true), 6)).toBe(true);
 	});
 
 	it('cuts the stack into parts and names their places', () => {
@@ -68,6 +70,8 @@ describe('page-edit', () => {
 
 	it('moves pages and puts chosen ones off as a part of their own', () => {
 		expect(order(moveTo(six(), keys(5), 1))).toEqual([1, 5, 2, 3, 4, 6]);
+		// The part a moved page started stays where it was, without it.
+		expect(cuts(moveTo(toggleCut(six(), 4), keys(5), 1))).toEqual([5]);
 		const off = splitOff(six(), keys(2, 4));
 		expect(order(off)).toEqual([1, 3, 5, 6, 2, 4]);
 		expect(cuts(off)).toEqual([4]);
