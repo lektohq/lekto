@@ -1,3 +1,5 @@
+import Folder from '@lucide/svelte/icons/folder';
+import Mail from '@lucide/svelte/icons/mail';
 import { describe, expect, it } from 'vitest';
 import type { FilterConditions } from '#lib/filter-conditions.svelte.ts';
 import { lookupOf } from '#lib/testing/master-data.ts';
@@ -5,6 +7,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { newGroup } from '#lib/rules/tree.ts';
 import {
 	completeTree,
+	conditionIcon,
 	conditionParts,
 	conditionsOfTree,
 	FILTER_CONDITION_FIELDS,
@@ -100,5 +103,31 @@ describe('the conditions of the filters', () => {
 		expect(withoutCondition(conditions, iban)).toBe(conditions);
 		expect(withCondition(conditions, fieldPresent('f1'))).toBe(conditions);
 		expect(withoutCondition(null, iban)).toBeNull();
+	});
+
+	it('turn a root around into one chip, and keep it whole beside a condition taken', () => {
+		const turned: FilterConditions = { all: [inLens, iban], not: true };
+		const parts = conditionParts(turned, lookup, lensName);
+		expect(parts).toHaveLength(1);
+		expect(parts[0].item).toBeUndefined();
+		// What it holds is no item of its own: it is neither held nor to be let go.
+		expect(holdsCondition(turned, iban)).toBe(false);
+		expect(withoutCondition(turned, iban)).toBe(turned);
+		const present = fieldPresent('f1');
+		expect(withCondition(turned, present)).toEqual({ all: [turned, present], not: false });
+	});
+
+	it('take the value of one field for another than that of the next', () => {
+		const one = withCondition(null, fieldPresent('f1'));
+		expect(holdsCondition(one, fieldPresent('f2'))).toBe(false);
+		expect(withoutCondition(one, fieldPresent('f2'))).toBe(one);
+	});
+
+	it.each([
+		['mail_sender', Mail],
+		['folder_filename', Folder]
+	] as const)('mark a condition on %s with the icon of its source', (field, icon) => {
+		const node = { ...newFilterCondition(), field } as FilterNode;
+		expect(conditionIcon(node, lookup)).toBe(icon);
 	});
 });

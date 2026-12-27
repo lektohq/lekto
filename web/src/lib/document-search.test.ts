@@ -36,6 +36,8 @@ describe('the documents a picker finds for what was typed', () => {
 		await elapseUntil(() => expect(shown).toEqual([[doc('c', 'Stromrechnung April')]]));
 		expect(await sentTo(fetchMock, 'POST /api/v1/documents/search')).toEqual({ q: 'Strom' });
 		expect(calls(fetchMock)[0]).toContain('semantic_ratio=0');
+		// Enough to choose from.
+		expect(calls(fetchMock)[0]).toContain('limit=20');
 	});
 
 	it('falls back on the newest ones by their title where the search does not answer', async () => {
