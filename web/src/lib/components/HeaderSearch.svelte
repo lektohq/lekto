@@ -36,6 +36,7 @@
 		const params = new URLSearchParams(inDocuments ? page.url.search : '');
 		params.delete('sort'); // a search sorts as the last search did
 		params.delete('page'); // and shows its first page
+		if (text.trim()) params.delete('ids'); // words search every document: a selection ends
 		const query = params.toString();
 		// The words go into the history entry, never into the address.
 		void gotoSearching(query ? `${DOCUMENTS}?${query}` : DOCUMENTS, text.trim());

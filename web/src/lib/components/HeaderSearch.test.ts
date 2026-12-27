@@ -59,6 +59,16 @@ describe('HeaderSearch', () => {
 		expect(goto).toHaveBeenCalledWith('/ui/documents?tag=7', searching('neu'));
 	});
 
+	it('ends a selection by link with words, which search every document', async () => {
+		testPage.url = new URL('http://lekto/ui/documents?tag=7&ids=abc&ids=def');
+		render(HeaderSearch);
+		const field = screen.getByRole('searchbox', { name: m.header_search_label() });
+		await userEvent.type(field, '{Enter}');
+		expect(goto).toHaveBeenLastCalledWith('/ui/documents?tag=7&ids=abc&ids=def', searching(''));
+		await userEvent.type(field, 'Strom{Enter}');
+		expect(goto).toHaveBeenLastCalledWith('/ui/documents?tag=7', searching('Strom'));
+	});
+
 	it.each([
 		['another user', { words: 'alt', by: 'u2' }],
 		['no one', { words: 'alt' }]
