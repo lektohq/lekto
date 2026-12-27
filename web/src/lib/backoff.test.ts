@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	forgetRetries,
 	nextRetry,
@@ -50,7 +50,29 @@ describe('nextRetry', () => {
 		// The page loaded again: the same count.
 		expect(JSON.parse(sessionStorage.getItem('lekto.retry') ?? '{}').failures).toBe(1);
 		expect(nextRetry(1_005_000, middle)).toBe(10_000);
+		// Not yet: nothing asked for a minute and a half only.
+		const still = 1_005_000 + 1.5 * RETRY_MAX_MS;
+		expect(nextRetry(still, middle)).toBe(20_000);
 		// The server was back for a while.
-		expect(nextRetry(1_005_000 + 2 * RETRY_MAX_MS + 1, middle)).toBe(5_000);
+		expect(nextRetry(still + 2 * RETRY_MAX_MS + 1, middle)).toBe(5_000);
+	});
+
+	it('goes on with the count the page before a reload left, not with half a one', () => {
+		const left = { failures: 2, at: 1_000_000, until: 1_010_000 };
+		sessionStorage.setItem('lekto.retry', JSON.stringify(left));
+		expect(nextRetry(1_010_000, middle)).toBe(20_000);
+		forgetRetries();
+		sessionStorage.setItem('lekto.retry', JSON.stringify({ failures: 2 }));
+		expect(nextRetry(1_010_000, middle)).toBe(5_000);
+	});
+
+	it('counts in the page where the browser keeps nothing', () => {
+		const blocked = () => {
+			throw new DOMException('denied', 'SecurityError');
+		};
+		vi.spyOn(Storage.prototype, 'getItem').mockImplementation(blocked);
+		vi.spyOn(Storage.prototype, 'setItem').mockImplementation(blocked);
+		expect(nextRetry(1_000_000, middle)).toBe(5_000);
+		expect(nextRetry(1_005_000, middle)).toBe(10_000);
 	});
 });

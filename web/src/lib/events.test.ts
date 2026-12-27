@@ -69,6 +69,19 @@ describe('event stream', () => {
 		stopDocuments();
 	});
 
+	it('is connected while its stream is open, which a break leaves to the browser', () => {
+		const closed = vi.fn();
+		events.start(closed);
+		const source = FakeEventSource.last;
+		source.onopen?.();
+		expect(events.connected).toBe(true);
+		source.readyState = 0; // the browser connects anew by itself
+		source.onerror?.();
+		expect(events.connected).toBe(false);
+		expect(closed).not.toHaveBeenCalled();
+		expect(source.closed).toBe(false);
+	});
+
 	it('reports a stream the browser gave up on', () => {
 		const closed = vi.fn();
 		events.start(closed);

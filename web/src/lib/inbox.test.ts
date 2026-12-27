@@ -201,6 +201,24 @@ describe('inbox summary', () => {
 		expect(calls(api)).toHaveLength(before + 3);
 	});
 
+	it('is not fetched for a window that is out of view, nor after signing out', async () => {
+		fakeTime();
+		const send = streamEvents();
+		onTestFinished(() => events.stop());
+		inbox.start();
+		await elapse(0);
+		const before = calls(api).length;
+		const view = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+		document.dispatchEvent(new Event('visibilitychange'));
+		await elapse(10_000);
+		expect(calls(api)).toHaveLength(before);
+		view.mockRestore();
+		send('document.filed', { document_id: 'd1' }); // waits for its pause
+		inbox.stop();
+		await elapse(10_000);
+		expect(calls(api)).toHaveLength(before);
+	});
+
 	it('is fetched at once, and once, when the window comes back into view', async () => {
 		fakeTime();
 		const send = streamEvents();
