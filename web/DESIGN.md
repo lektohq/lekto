@@ -2511,7 +2511,7 @@ worker, and Lekto works as a website.
   than 24 × 24 px.
 - The components implement this (`Button`, `IconButton`, `Chip`, `Segmented`, `TabBar`, `Select`,
   `Switch`, `ChoiceBox`, `InfoTip`, `BackLink`, `InboxMark`, the rows of `ui/dropdown-menu` and
-  `ui/command`, the ✕ of `ui/dialog`, `ui/sheet` and a toast). Every small size of `Button`
+  `ui/command`, the ✕ of `ui/dialog`, `ui/sheet` and a toast, a toast's button). Every small size of `Button`
   (`sm`, `sm-phone-icon`, `icon-sm`) brings its hit area. Pages do not add sizes
   by hand.
 - **Exceptions**, each marked `data-small-target` in the markup, which the

@@ -12,6 +12,10 @@ export const TOAST_CLASS = 'pointer-events-auto';
  * a mouse and a finger's 44 px on a phone ("Touch targets"). */
 export const TOAST_CLOSE_CLASS = 'after:absolute after:-inset-0.5 max-sm:hit-area';
 
+/** The button of a toast ("Rückgängig", "Details"), 24 px as svelte-sonner draws it: a finger's 44 px
+ * on a phone ("Touch targets"). */
+export const TOAST_ACTION_CLASS = 'relative max-sm:hit-area';
+
 /** Whether `target` lies in a toast. */
 export function inToast(target: EventTarget | null): boolean {
 	return target instanceof Element && target.closest('[data-sonner-toaster]') !== null;

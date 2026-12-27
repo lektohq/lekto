@@ -1,7 +1,8 @@
-import { render, waitFor } from '@testing-library/svelte';
+import { render, screen, waitFor } from '@testing-library/svelte';
 import { toast } from 'svelte-sonner';
 import { afterEach, describe, expect, it } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
+import { TOAST_ACTION_CLASS } from '#lib/toasts.ts';
 import Toaster from './sonner.svelte';
 
 afterEach(() => toast.dismiss());
@@ -16,5 +17,13 @@ describe('the toaster', () => {
 		expect(
 			document.querySelector('[data-sonner-toast] [data-close-button]')?.getAttribute('aria-label')
 		).toBe(m.toast_close());
+	});
+
+	it('gives the button of a toast a hit area, a finger wide on a phone', async () => {
+		render(Toaster);
+		toast.info('Gespeichert.', { action: { label: 'Rückgängig', onClick: () => undefined } });
+		const action = await screen.findByRole('button', { name: 'Rückgängig' });
+		expect(TOAST_ACTION_CLASS.split(' ')).toContain('max-sm:hit-area');
+		expect(action.className).toContain(TOAST_ACTION_CLASS);
 	});
 });
