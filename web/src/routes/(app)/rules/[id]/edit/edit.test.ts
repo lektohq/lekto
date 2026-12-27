@@ -6,10 +6,10 @@ import userEvent from '@testing-library/user-event';
 import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
-import { savedRuleHref } from '#lib/addresses.ts';
+import { ruleHref, savedRuleHref } from '#lib/addresses.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi, held, masterData, problem } from '#lib/testing/api.ts';
+import { calls, fakeApi, held, masterData, problem, sentTo } from '#lib/testing/api.ts';
 import { spaceOf, tagOf } from '#lib/testing/master-data.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { cond, ruleOf } from '#lib/testing/rules.ts';
@@ -61,6 +61,32 @@ describe('the page that edits a rule', () => {
 		await userEvent.type(await screen.findByDisplayValue('Muster Versicherung'), ' neu');
 		await userEvent.click(screen.getByRole('button', { name: m.rule_save() }));
 		await waitFor(() => expect(goto).toHaveBeenCalledExactlyOnceWith(savedRuleHref(found.id)));
+	});
+
+	it('moves the rule where it was put, and changes nothing where nothing changed', async () => {
+		signIn('admin');
+		const found = rule({
+			conditions: { all: [cond('contact', 'present')], not: false },
+			actions: [{ type: 'force_review' as const, reason: 'Vertrag' }]
+		});
+		const api = fakeApi({
+			...masterData({ spaces: [spaceOf({ id: 's1', name: 'Haushalt' })] }),
+			'GET /api/v1/rules/r1': () => found,
+			'PUT /api/v1/rules/r1': () => found
+		});
+		vi.stubGlobal('fetch', api);
+		render(Page);
+		await screen.findByDisplayValue('Muster Versicherung');
+		const save = () => userEvent.click(screen.getByRole('button', { name: m.rule_save() }));
+		await save();
+		await waitFor(() => expect(goto).toHaveBeenCalledExactlyOnceWith(ruleHref(found.id)));
+		expect(calls(api)).not.toContain('PUT /api/v1/rules/r1');
+		await choose(userEvent, screen.getByLabelText(m.rule_scope()), 's1');
+		await save();
+		expect(await sentTo(api, 'PUT /api/v1/rules/r1')).toMatchObject({
+			scope: 'space',
+			space_id: 's1'
+		});
 	});
 
 	it('says why instead of the editor to who may not change a global rule', async () => {

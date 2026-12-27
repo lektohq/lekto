@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { m } from '#lib/paraglide/messages.js';
 import { fakeApi, notFound, problem, sentTo } from '#lib/testing/api.ts';
-import { follow } from '#lib/testing/leaving.ts';
+import { follow, HERE, leave } from '#lib/testing/leaving.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { selectedValue } from '#lib/testing/select.ts';
 import { folderOf, mailboxOf } from '#lib/testing/system.ts';
@@ -153,10 +153,12 @@ describe.each(CHANNELS)('the editor of a $name rule, as a page', (channel) => {
 		const api = serve(channel, () => channel.rule);
 		render(ChannelRulePage, { channel: channel.rules as never, id: 'r1' });
 		await channel.loaded();
+		await userEvent.type(screen.getByDisplayValue(channel.rule.name as string), '!');
 		await userEvent.click(screen.getByRole('button', { name: m.rule_save() }));
-		await waitFor(() =>
-			expect(goto).toHaveBeenCalledWith(`/ui/rules/${channel.path}/r1/apply?saved=1`)
-		);
+		const dryRun = `/ui/rules/${channel.path}/r1/apply?saved=1`;
+		await waitFor(() => expect(goto).toHaveBeenCalledWith(dryRun));
+		// Saved: nobody is asked about changes on the way there.
+		expect(leave(new URL(dryRun, HERE), { type: 'goto' })).toBe(false);
 		expect((await sentTo(api, `PATCH /api/v1/${channel.api}/r1`)).enabled).toBe(false);
 	});
 
