@@ -11,11 +11,13 @@ import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, held, inTurn, masterData, problem, sentTo } from '#lib/testing/api.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
+import { applicationResult } from '#lib/rules/apply.ts';
+import { reasonOf } from '#lib/testing/reasons.ts';
 import Page from './+page.svelte';
 import { ruleOf } from '#lib/testing/rules.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { jobsSummaryOf } from '#lib/testing/system.ts';
-import { settled } from '#lib/testing/time.ts';
+import { elapseUntil, fakeTime, settled } from '#lib/testing/time.ts';
 
 type Preview = components['schemas']['ApplyPreviewOut'];
 type Application = components['schemas']['RuleApplicationOut'];
@@ -444,5 +446,66 @@ describe("a rule's dry run", () => {
 		expect(await screen.findByText(m.rule_apply_done())).toBeTruthy();
 		expect(screen.getByRole('link', { name: m.rule_apply_back() })).toBeTruthy();
 		expect(previews()).toBe(0);
+	});
+
+	it('says why an application failed', async () => {
+		const said = vi.spyOn(toast, 'error').mockImplementation(() => '');
+		heldPages([], {
+			'GET /api/v1/rule-applications/a1': inTurn(
+				() => application('running'),
+				() => ({ ...application('failed'), error: 'boom' })
+			)
+		});
+		goTo('/ui/rules/r1/apply?application=a1', { id: 'r1' });
+		fakeTime();
+		render(Page);
+		await elapseUntil(() => expect(said).toHaveBeenCalled());
+		expect(said).toHaveBeenCalledExactlyOnceWith(m.rule_apply_failed(), { description: 'boom' });
+		said.mockRestore();
+	});
+
+	it('offers the details where an application passed documents by', async () => {
+		const warned = vi.spyOn(toast, 'warning').mockImplementation(() => '');
+		const done = {
+			...application('done'),
+			done: 1,
+			skipped: [{ document_id: 'd1', reason: reasonOf('rule_disabled_choice') }],
+			finished_at: '2026-11-02T12:00:05Z'
+		};
+		heldPages([], {
+			'GET /api/v1/rule-applications/a1': inTurn(
+				() => application('running'),
+				() => done
+			)
+		});
+		goTo('/ui/rules/r1/apply?application=a1', { id: 'r1' });
+		fakeTime();
+		render(Page);
+		await elapseUntil(() => expect(warned).toHaveBeenCalled());
+		expect(warned).toHaveBeenCalledExactlyOnceWith(m.rule_apply_done(), {
+			description: applicationResult(done),
+			action: { label: m.bulk_details(), onClick: expect.any(Function) }
+		});
+		warned.mockRestore();
+	});
+
+	it('runs dry anew where the address names an application of another rule', async () => {
+		const { previews, release } = heldPages([preview(['a'], null)], {
+			'GET /api/v1/rule-applications/a1': () => ({ ...application('done'), rule_id: 'r2' })
+		});
+		goTo('/ui/rules/r1/apply?application=a1', { id: 'r1' });
+		render(Page);
+		await release();
+		expect(await chosen('a')).toBeTruthy();
+		expect(previews()).toBe(1);
+		expect(screen.queryByText(m.rule_apply_done())).toBeNull();
+	});
+
+	it('says right after saving that the rule was saved switched off', async () => {
+		heldPages([]);
+		goTo('/ui/rules/r1/apply?saved=1', { id: 'r1' });
+		render(Page);
+		expect(await screen.findByText(m.rule_saved_hint(), { exact: false })).toBeTruthy();
+		expect(screen.queryByText(m.rule_apply_hint(), { exact: false })).toBeNull();
 	});
 });

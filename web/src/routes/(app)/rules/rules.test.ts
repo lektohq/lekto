@@ -7,6 +7,7 @@ import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { dateFromApi } from '#lib/rules/model.ts';
 import { describeDate } from '#lib/rules/describe.ts';
+import { reasonText } from '#lib/reasons.ts';
 import { session } from '#lib/session.svelte.ts';
 import {
 	calls,
@@ -19,6 +20,7 @@ import {
 } from '#lib/testing/api.ts';
 import { fieldOf, lookupOf, spaceOf } from '#lib/testing/master-data.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
+import { reasonOf } from '#lib/testing/reasons.ts';
 import { followsReach } from '#lib/testing/reach.ts';
 import { mailRuleOf, ruleOf } from '#lib/testing/rules.ts';
 import { signIn } from '#lib/testing/session.ts';
@@ -26,6 +28,7 @@ import { folderOf, mailboxOf } from '#lib/testing/system.ts';
 import { settled } from '#lib/testing/time.ts';
 import type { Right } from '#lib/token-rights.ts';
 import Page from './+page.svelte';
+import { goto } from '$app/navigation';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
@@ -106,6 +109,32 @@ describe('the rules', () => {
 		}
 	});
 
+	it('show those switched off too, with the reason of one Lekto switched off', async () => {
+		const reason = reasonOf('rule_disabled_choice', { field: 'Betrag' });
+		const off = ruleOf({ id: 'r1', name: 'Alt', enabled: false, disabled_reason: reason });
+		start([off], {
+			'GET /api/v1/rules': (_, url) =>
+				url.searchParams.get('include_disabled') === 'true' ? [off] : []
+		});
+		const why = m.rule_disabled_reason({ reason: reasonText(reason) });
+		expect(await screen.findByText(why)).toBeTruthy();
+	});
+
+	it('show a switch as the server has it once it was flipped', async () => {
+		signIn('admin', { id: 'u1' });
+		const rule = ruleOf({ id: 'r1', name: 'Eingang' });
+		start([rule], {
+			...masterData(),
+			'GET /api/v1/rules': () => [rule],
+			'GET /api/v1/mail-rules': () => [],
+			'GET /api/v1/folder-rules': () => [],
+			'PATCH /api/v1/rules/r1': () => ({ ...rule, enabled: false })
+		});
+		await userEvent.click(await screen.findByRole('switch'));
+		await settled();
+		expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('false');
+	});
+
 	it('are asked for those of all users while an admin includes them, and only then', async () => {
 		signIn('admin', { id: 'admin-1' });
 		const api = fakeApi({
@@ -164,6 +193,20 @@ describe('the rules of the intake channels', () => {
 		await waitFor(() => expect(calls(api)).toContain('GET /api/v1/mail-rules'));
 		// The Mails are chosen: the rules of the documents stand aside.
 		expect(screen.queryByText('Eingang')).toBeNull();
+	});
+
+	it('lead to the list of another kind, and to a new rule of the kind shown', async () => {
+		goTo('/ui/rules?kind=mail');
+		signIn('user', { roles: ['manage:intake'] });
+		serve();
+		render(Page);
+		const choice = await screen.findByRole('group', { name: m.rules_kind() });
+		const [add] = await screen.findAllByRole('link', { name: m.rules_new() });
+		expect(add.getAttribute('href')).toBe('/ui/rules/mail/new');
+		await userEvent.click(
+			within(choice).getByRole('button', { name: new RegExp(m.rules_kind_folder()) })
+		);
+		expect(goto).toHaveBeenLastCalledWith('/ui/rules?kind=folder', { reset: false });
 	});
 
 	it.each([
