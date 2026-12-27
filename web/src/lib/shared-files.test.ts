@@ -56,6 +56,28 @@ describe('the files shared with the app', () => {
 		expect(await read()).toEqual([[FIRST, ['eins.pdf']]]);
 	});
 
+	it('come without one that is gone meanwhile, a name the device lost said as "file"', async () => {
+		await share(FIRST, ['eins.pdf', 'zwei.pdf', 'drei.pdf']);
+		const cache = await caches.open(SHARED_CACHE);
+		const match = cache.match.bind(cache);
+		const looks = new Map<string, number>();
+		vi.spyOn(cache, 'match').mockImplementation(async (request) => {
+			const response = await match(request);
+			const path = request instanceof Request ? request.url : String(request);
+			const look = (looks.get(path) ?? 0) + 1;
+			looks.set(path, look);
+			// What is listed is looked at first; then the files are read.
+			if (!response || look === 1) return response;
+			if (path.endsWith('/0')) return undefined;
+			if (!path.endsWith('/1')) return response;
+			const headers = new Headers(response.headers);
+			headers.delete(SHARE_HEADERS.name);
+			return new Response(await response.blob(), { headers });
+		});
+
+		expect(await read()).toEqual([[FIRST, ['file', 'drei.pdf']]]);
+	});
+
 	it('leave the device one by one, each when its upload has a result', async () => {
 		await share(FIRST, ['eins.pdf', 'zwei.pdf']);
 		const [{ files }] = await readShares('u1');

@@ -47,6 +47,30 @@ describe('PagedList', () => {
 		expect(items.items).toEqual([1, 2, 3]);
 	});
 
+	it('takes the number of items from the page that says it, not from one that does not', async () => {
+		let total = 3;
+		const items = new PagedList<number>(async (after) =>
+			after ? { items: [3], next: null } : { items: [1, 2], next: 'two', total }
+		);
+		await items.reload();
+		await items.more();
+		total = 4;
+		await items.refresh();
+		expect(items.total).toBe(4);
+	});
+
+	it('forgets the failure once a read of the pages shown came', async () => {
+		let fail = true;
+		const items = new PagedList<number>(async () => {
+			if (fail) throw new Error('boom');
+			return pages.start;
+		});
+		await items.reload();
+		fail = false;
+		await items.refresh();
+		expect([items.items, items.error]).toEqual([[1, 2], null]);
+	});
+
 	it('starts over on reload', async () => {
 		const items = list();
 		await items.reload();
@@ -220,6 +244,31 @@ describe('Pager', () => {
 			expect(paged.error).toBeNull();
 		}
 	);
+
+	it('counts the items it was told of, stays at page one and keeps what a quiet read cannot get', async () => {
+		let fail = false;
+		const answers: (() => void)[] = [];
+		let held = false;
+		const paged = new Pager<number>(async (offset, limit) => {
+			if (held) await new Promise<void>((resolve) => answers.push(resolve));
+			if (fail) throw new Error('boom');
+			return { items: [0, 1, 2].slice(offset, offset + limit), total: 3 };
+		}, 2);
+		await paged.go(0);
+		expect([paged.page, paged.items, paged.total]).toEqual([1, [0, 1], 3]);
+		held = true;
+		const next = paged.go(2);
+		expect(paged.loading).toBe(true);
+		answers.shift()!();
+		await next;
+		// A read after an event leaves the page as it is, shows nothing on the way and no failure.
+		fail = true;
+		const quiet = paged.refresh();
+		expect(paged.loading).toBe(false);
+		answers.shift()!();
+		await quiet;
+		expect([paged.items, paged.error]).toEqual([[2], null]);
+	});
 
 	it('says that the last page did not come when there are fewer now', async () => {
 		let there = [0, 1, 2, 3, 4, 5];

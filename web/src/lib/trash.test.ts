@@ -1,8 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { toast } from 'svelte-sonner';
+import { goto } from '$app/navigation';
+import { PAGES } from '#lib/addresses.ts';
 import { formatList, quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { OWNER, trashOf } from '#lib/testing/documents.ts';
-import { heldForTrash, keptFor, leftUntil, trashReason, trashTwin } from './trash.ts';
+import { heldForTrash, keptFor, leftUntil, trashedToast, trashReason, trashTwin } from './trash.ts';
+
+vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 
 const users = [
 	{ id: OWNER, username: 'erika', display_name: 'Erika Mustermann', active: true }
@@ -62,6 +67,8 @@ describe('how long the trash keeps it', () => {
 		const now = Date.parse('2026-12-09T10:00:00Z');
 		expect(leftUntil('2027-01-08T10:00:00Z', now)).toBe(m.trash_left_days({ count: '30' }));
 		expect(leftUntil('2026-12-10T12:00:00Z', now)).toBe(m.trash_left_days_one());
+		// A whole day left is a day, not 24 hours.
+		expect(leftUntil('2026-12-10T10:00:00Z', now)).toBe(m.trash_left_days_one());
 		expect(leftUntil('2026-12-09T15:30:00Z', now)).toBe(m.trash_left_hours({ count: '5' }));
 		expect(leftUntil('2026-12-09T11:10:00Z', now)).toBe(m.trash_left_hours_one());
 		expect(leftUntil('2026-12-09T10:20:00Z', now)).toBe(m.trash_left_soon());
@@ -87,5 +94,16 @@ describe('a file that lies in the trash and came in again', () => {
 		});
 		expect(heldForTrash({ nodes: [node('failed')] })).toBe(true);
 		expect(heldForTrash({ nodes: [node('ok')] })).toBe(false);
+	});
+});
+
+describe('the word that something went to the trash', () => {
+	it('leads there', () => {
+		const said = vi.spyOn(toast, 'success').mockReturnValue('');
+		trashedToast({ title: 'Mietvertrag' });
+		const { cancel } = said.mock.calls[0][1] as { cancel: { label: string; onClick(): void } };
+		expect(cancel.label).toBe(m.trash_title());
+		cancel.onClick();
+		expect(goto).toHaveBeenCalledExactlyOnceWith(PAGES.trash);
 	});
 });

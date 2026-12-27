@@ -103,6 +103,7 @@ describe('periods', () => {
 		'2026-Q5',
 		'2027-W53', // 2027 has 52 weeks (2026 has 53)
 		'31.02.2026',
+		'2026-W00',
 		'Ma 2026',
 		'Montag 2026',
 		'2026-03-14/2026-03-01',
@@ -117,6 +118,10 @@ describe('periods', () => {
 		'irgendwann'
 	])('does not read %j', (text) => {
 		expect(readPeriod(text)).toBeNull();
+	});
+
+	it('reads the same day at both ends as that day', () => {
+		expect(readPeriod('2026-03-14/2026-03-14')).toEqual({ start: '2026-03-14', end: '2026-03-14' });
 	});
 
 	it('reads what it writes', () => {
