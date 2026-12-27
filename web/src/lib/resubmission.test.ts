@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { formatDate } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { validate } from '#lib/rules/model.ts';
 import { resubmissionOf, retentionOf } from '#lib/testing/documents.ts';
 import { lookupOf } from '#lib/testing/master-data.ts';
 import {
@@ -205,5 +206,13 @@ describe('resubmissionRuleModel', () => {
 		expect(review.type === 'force_review' && review.reason).toBe(
 			`{{ resubmission_note | default: '${m.rule_field_resubmission()}' }}`
 		);
+	});
+
+	it('can be saved as it is: it holds for every document with a resubmission', () => {
+		const model = resubmissionRuleModel();
+		expect(validate(model, [])).toEqual({});
+		expect(model.conditions.items).toMatchObject([
+			{ field: 'resubmission', op: 'present', value: null }
+		]);
 	});
 });
