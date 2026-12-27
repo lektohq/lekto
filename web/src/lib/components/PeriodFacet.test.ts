@@ -132,7 +132,7 @@ describe('the months of a chosen year', () => {
 		});
 
 	it('stand as high as their counts, the fullest the highest', () => {
-		render(PeriodFacet, chosen({ ...yearPeriod(YEAR), period: null }));
+		render(PeriodFacet, chosen({ period: null, ...yearPeriod(YEAR) }));
 		const height = (month: number, count: number) =>
 			screen
 				.getByRole('button', { name: named(month, count) })
@@ -141,7 +141,7 @@ describe('the months of a chosen year', () => {
 	});
 
 	it('can let go of the chosen one that has no documents', () => {
-		render(PeriodFacet, chosen(monthPeriod(`${YEAR}-04`)));
+		render(PeriodFacet, chosen({ period: null, ...monthPeriod(`${YEAR}-04`) }));
 		expect(isOff(screen.getByRole('button', { name: named(3, 0) }))).toBe(false);
 		expect(isOff(screen.getByRole('button', { name: named(5, 0) }))).toBe(true);
 	});
