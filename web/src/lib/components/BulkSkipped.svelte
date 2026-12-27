@@ -10,8 +10,9 @@
 	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { loader } from '#lib/loader.svelte.ts';
+	import type { Lookup } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { reasonText } from '#lib/reasons.ts';
+	import { labelled, reasonText } from '#lib/reasons.ts';
 	import { session } from '#lib/session.svelte.ts';
 
 	type Skipped = components['schemas']['SkippedOut'];
@@ -21,10 +22,13 @@
 	// reason alone), the rest counted. The reasons stand at once, the titles follow.
 	let {
 		operation,
+		lookup,
 		titles: known = null,
 		onclose
 	}: {
 		operation: { skipped: Skipped[] } | null;
+		/** Names the fields a reason speaks of. */
+		lookup: Lookup | null;
 		/** The titles by id, where the page knows them (`GET /documents` names none in the
 		 * trash); without them the dialog asks. */
 		titles?: Readonly<Record<string, string>> | null;
@@ -107,7 +111,7 @@
 						</span>
 					{/if}
 					<span class="text-sm text-muted-foreground">
-						{reasonText(row.reason)}
+						{reasonText(row.reason, labelled(lookup))}
 					</span>
 				</li>
 			{/each}

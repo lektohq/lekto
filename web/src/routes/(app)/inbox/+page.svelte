@@ -463,7 +463,7 @@
 	{#if selecting && phone.current}{@render bulkBar()}{/if}
 </div>
 
-<BulkSkipped operation={skipped} onclose={() => (skipped = null)} />
+<BulkSkipped operation={skipped} lookup={lookup.value} onclose={() => (skipped = null)} />
 
 <ConfirmDialog
 	bind:open={askAll}

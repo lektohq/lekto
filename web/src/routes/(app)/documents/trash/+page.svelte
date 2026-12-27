@@ -510,4 +510,4 @@ box instead, which starts it: a tap chooses it. -->
 	onconfirm={() => start('purge')}
 />
 
-<BulkSkipped operation={skipped} {titles} onclose={() => (skipped = null)} />
+<BulkSkipped operation={skipped} lookup={lookup.value} {titles} onclose={() => (skipped = null)} />

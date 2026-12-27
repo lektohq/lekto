@@ -1568,7 +1568,7 @@ is its own. -->
 	</div>
 </div>
 
-<BulkSkipped operation={skipped} onclose={() => (skipped = null)} />
+<BulkSkipped operation={skipped} {lookup} onclose={() => (skipped = null)} />
 
 <OnDemand
 	load={() => import('#lib/components/LensEditor.svelte')}

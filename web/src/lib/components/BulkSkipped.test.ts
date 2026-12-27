@@ -1,9 +1,11 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { formatList } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { reasonText, type Reason } from '#lib/reasons.ts';
 import { listedOf } from '#lib/testing/documents.ts';
+import { fieldOf, lookupOf } from '#lib/testing/master-data.ts';
 import { calls, fakeApi, held, problem } from '#lib/testing/api.ts';
 import { signIn } from '#lib/testing/session.ts';
 import BulkSkipped from './BulkSkipped.svelte';
@@ -22,6 +24,7 @@ describe('the skipped documents of an action on many', () => {
 		const busy = reason('being_processed', { id: 'd1' });
 		const gone = reason('skip_not_available');
 		render(BulkSkipped, {
+			lookup: null,
 			operation: {
 				skipped: [
 					{ document_id: 'd1', reason: busy },
@@ -37,6 +40,27 @@ describe('the skipped documents of an action on many', () => {
 		expect(dialog.textContent).toContain(reasonText(gone));
 	});
 
+	it('names the fields a reason speaks of as the page does', async () => {
+		vi.stubGlobal('fetch', fakeApi());
+		render(BulkSkipped, {
+			lookup: lookupOf({ fields: [fieldOf({ id: 'f1', name: 'Rechnungsbetrag' })] }),
+			operation: {
+				skipped: [
+					{
+						document_id: 'd1',
+						reason: reason('open_fields', { fields: ['contact', 'field:f1'] })
+					}
+				]
+			},
+			titles: { d1: 'Strom 2026' },
+			onclose: vi.fn()
+		});
+		const dialog = await screen.findByRole('dialog', { name: m.bulk_details_title() });
+		expect(dialog.textContent).toContain(
+			m.reason_open_fields({ fields: formatList([m.field_contact(), 'Rechnungsbetrag']) })
+		);
+	});
+
 	it('asks for all titles in one request', async () => {
 		const ids = ['d1', 'd2', 'd3', 'd4'];
 		const api = fakeApi({
@@ -49,6 +73,7 @@ describe('the skipped documents of an action on many', () => {
 		});
 		vi.stubGlobal('fetch', api);
 		render(BulkSkipped, {
+			lookup: null,
 			operation: {
 				skipped: ids.map((id) => ({ document_id: id, reason: reason('being_processed', { id }) }))
 			},
@@ -74,7 +99,7 @@ describe('the skipped documents of an action on many', () => {
 			document_id: `d${at}`,
 			reason: reason('skip_not_available')
 		}));
-		render(BulkSkipped, { operation: { skipped }, onclose: vi.fn() });
+		render(BulkSkipped, { operation: { skipped }, lookup: null, onclose: vi.fn() });
 		const dialog = await screen.findByRole('dialog', { name: m.bulk_details_title() });
 		expect(within(dialog).getAllByRole('listitem')).toHaveLength(50);
 		expect(dialog.textContent).toContain(m.bulk_details_more({ count: '2' }));
@@ -96,7 +121,7 @@ describe('the skipped documents of an action on many', () => {
 			})
 		);
 		const skipped = [{ document_id: 'd1', reason: reason('skip_not_available') }];
-		render(BulkSkipped, { operation: { skipped }, onclose: vi.fn() });
+		render(BulkSkipped, { operation: { skipped }, lookup: null, onclose: vi.fn() });
 		await waitFor(() => expect(asked).toBeTruthy());
 		expect(asked?.searchParams.get('all_users')).toBe(allUsers);
 	});
@@ -107,6 +132,7 @@ describe('the skipped documents of an action on many', () => {
 		const busy = reason('being_processed', { id: 'd1' });
 		const gone = reason('skip_not_available');
 		render(BulkSkipped, {
+			lookup: null,
 			operation: {
 				skipped: [
 					{ document_id: 'd1', reason: busy },
@@ -149,6 +175,7 @@ describe('the skipped documents of an action on many', () => {
 		const api = fakeApi();
 		vi.stubGlobal('fetch', api);
 		render(BulkSkipped, {
+			lookup: null,
 			operation: {
 				skipped: [
 					{ document_id: 'd1', reason: reason('no_write_access_to_document', { id: 'd1' }) },

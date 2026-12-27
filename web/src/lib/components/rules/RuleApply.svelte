@@ -545,4 +545,4 @@
 	{/if}
 </div>
 
-<BulkSkipped operation={details} onclose={() => (details = null)} />
+<BulkSkipped operation={details} {lookup} onclose={() => (details = null)} />
