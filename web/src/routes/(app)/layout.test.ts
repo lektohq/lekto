@@ -2,17 +2,22 @@
 import { fireEvent, render, waitFor } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { isNetworkError } from '#lib/errors.ts';
 import { events } from '#lib/events.svelte.ts';
 import { inbox } from '#lib/inbox.svelte.ts';
+import { intakeOf } from '#lib/intake.ts';
+import { loginHref } from '#lib/navigation.ts';
 import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi, held, masterData, noAnswer } from '#lib/testing/api.ts';
+import { calls, fakeApi, held, masterData, noAnswer, offline, problem } from '#lib/testing/api.ts';
 import { pushBrowser } from '#lib/testing/browser.ts';
 import { fakeCaches } from '#lib/testing/caches.ts';
-import { streamEvents } from '#lib/testing/events.ts';
+import { FakeEventSource, streamEvents } from '#lib/testing/events.ts';
 import { summaryOf } from '#lib/testing/documents.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { meOf, signIn } from '#lib/testing/session.ts';
+import { uploads } from '#lib/upload.svelte.ts';
 import Layout from './+layout.svelte';
+import { load as loadPages } from './+layout.ts';
 import { elapse, fakeTime, settled } from '#lib/testing/time.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
@@ -38,6 +43,29 @@ describe('the app frame', () => {
 		render(Layout, { children: createRawSnippet(() => ({ render: () => '<p>Seite</p>' })) });
 		await elapse(5000);
 		expect(calls(api).filter((call) => call === 'GET /api/v1/inbox/summary')).toHaveLength(1);
+	});
+
+	it('keeps nothing of who signed out: no stream, no number, no upload', async () => {
+		streamEvents();
+		signIn('user', { id: 'u1', username: 'jane' });
+		goTo('/ui/inbox');
+		vi.stubGlobal(
+			'fetch',
+			fakeApi(
+				{ ...masterData(), 'GET /api/v1/inbox/summary': () => summaryOf({ open: 3 }) },
+				noAnswer
+			)
+		);
+		render(Layout, { children: createRawSnippet(() => ({ render: () => '<p>Seite</p>' })) });
+		await waitFor(() => expect(inbox.open).toBe(3));
+		uploads.add(intakeOf([new File(['x'], 'vertrag.pdf')]));
+		const stream = FakeEventSource.last;
+		expect(uploads.items).toHaveLength(1);
+		expect(stream.closed).toBe(false);
+		session.clear();
+		await waitFor(() => expect(stream.closed).toBe(true));
+		expect(inbox.summary).toBeNull();
+		expect(uploads.items).toEqual([]);
 	});
 
 	it('ends the notifications of someone else who never signed out here', async () => {
@@ -90,9 +118,27 @@ describe('the app frame', () => {
 	});
 });
 
-// Every other test has the server's time zone set (`tests/setup.ts`), so only this one notices
-// when the load of the signed-in pages stops loading it, or stops waiting for it.
 describe('the load of the signed-in pages', () => {
+	const load = (address: string) =>
+		(loadPages as (event: { url: URL }) => Promise<void>)({ url: new URL(address) });
+
+	it('leads who is not signed in to the sign-in, and from there back to the same address', async () => {
+		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/auth/me': () => problem(401) }));
+		await expect(load('http://localhost/ui/documents?tag=t1')).rejects.toMatchObject({
+			status: 307,
+			location: loginHref('/ui/documents?tag=t1')
+		});
+	});
+
+	it('shows the pages without a connection only to a user it knows', async () => {
+		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/auth/me': offline }));
+		await expect(load('http://localhost/ui/documents')).rejects.toSatisfy(isNetworkError);
+		signIn('user');
+		await expect(load('http://localhost/ui/documents')).resolves.toBeUndefined();
+	});
+
+	// Every other test has the server's time zone set (`tests/setup.ts`), so only this one notices
+	// when the load stops loading it, or stops waiting for it.
 	it('loads the server’s time zone with the user, before the page shows', async () => {
 		vi.resetModules();
 		let answer: (value: unknown) => void = () => {};
