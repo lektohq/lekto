@@ -11,6 +11,7 @@ import {
 	holdReads,
 	noContent,
 	problem,
+	sentTo,
 	type Routes
 } from '#lib/testing/api.ts';
 import { pushBrowser } from '#lib/testing/browser.ts';
@@ -153,6 +154,8 @@ describe('NotificationsCard', () => {
 			await switchOff();
 			expect(calls(api)).toContain('POST /api/v1/push/devices');
 			expect(await ownDevice()).toMatchObject({ user: 'u1', endpoint: PUSH });
+			// In the language it shows, which the server writes to it in.
+			expect(await sentTo(api, 'POST /api/v1/push/devices')).toMatchObject({ locale: 'en' });
 		});
 
 		it('gives its subscription up as it is switched off', async () => {
@@ -259,6 +262,29 @@ describe('NotificationsCard', () => {
 				expect(waiting.getAttribute('aria-checked')).toBe('true');
 			}
 		);
+	});
+
+	it('switches off only the kind whose switch was turned', async () => {
+		const offered = ['waiting', 'rule'];
+		const sent: unknown[] = [];
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/push': () => ({ enabled: true, public_key: 'key' }),
+				'GET /api/v1/push/devices': () => [],
+				'GET /api/v1/push/preferences': () => ({ kinds: offered, titles: true, offered }),
+				'PUT /api/v1/push/preferences': async (request) => {
+					const body = (await request.json()) as object;
+					sent.push(body);
+					return { ...body, offered };
+				}
+			})
+		);
+		render(NotificationsCard);
+		await userEvent.click(
+			await screen.findByRole('switch', { name: m.notifications_kind_waiting() })
+		);
+		await waitFor(() => expect(sent).toEqual([{ kinds: ['rule'], titles: true }]));
 	});
 
 	it('has a switch for the kinds the API offers the person', async () => {
