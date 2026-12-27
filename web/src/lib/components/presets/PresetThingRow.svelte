@@ -63,12 +63,9 @@
 	let open = $state(untrack(() => thing.refused?.code === 'preset_webhook_url_missing'));
 	const decision = $derived(decisions.of(thing.kind, thing.name));
 	const target = $derived<PresetTarget>(decision?.target ?? thing.target);
-	// Refused for a reason that a choice here does not change (rights, an unreadable thing).
-	const fixed = $derived(
-		thing.refused !== null &&
-			thing.refused.code !== 'preset_unassigned' &&
-			thing.refused.code !== 'preset_webhook_url_missing'
-	);
+	// Refused for good: no choice here makes it readable. What the person may not make can still be
+	// assigned or left out, what they may not overwrite be kept.
+	const fixed = $derived(thing.refused?.code === 'preset_unreadable');
 	const here = $derived(thing.existing_id !== null);
 	const targets = $derived([
 		here
@@ -107,6 +104,8 @@
 	// What differs from the one here, as first seen; an overwrite takes the ticked ones.
 	const differences = $derived(origin.differences);
 	const differs = $derived(target === 'existing' && origin.status === 'different');
+	// The settings of the one here come only to who may change it.
+	const overwritable = $derived(origin.here !== null);
 	const ticked = (setting: string) =>
 		decision?.settings === null || decision?.settings === undefined || setting in decision.settings;
 
@@ -248,7 +247,9 @@
 					</div>
 				{/if}
 
-				{#if differs}
+				{#if differs && !overwritable}
+					<p class="text-meta text-muted-foreground">{m.preset_keep_only()}</p>
+				{:else if differs}
 					<div class="flex flex-wrap items-center gap-2">
 						<Segmented
 							size="sm"

@@ -268,7 +268,12 @@ describe('the import of a preset', () => {
 
 	it('waits for the target of what is to be assigned, and says of what', async () => {
 		// One of its name is here, with another description.
-		const here = { ...THING, existing_id: 'type-1', status: 'different' } as const;
+		const here = {
+			...THING,
+			existing_id: 'type-1',
+			status: 'different',
+			here: { description: 'Alt' }
+		} as const;
 		const sent = served(
 			async (request) => {
 				const [decision] = ((await request.json()) as { decisions: PresetDecision[] }).decisions;

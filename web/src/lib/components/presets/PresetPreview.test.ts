@@ -10,10 +10,12 @@ import {
 	namedThing,
 	type PresetDecision,
 	type PresetKind,
-	type PresetPreview
+	type PresetPreview,
+	type PresetThing
 } from '#lib/presets.ts';
 import { lookupOf, memberOf, spaceOf } from '#lib/testing/master-data.ts';
 import { presetPreviewOf, presetThingOf, presetReferenceOf } from '#lib/testing/presets.ts';
+import { reasonOf } from '#lib/testing/reasons.ts';
 import { choose, optionsOf, selectedValue } from '#lib/testing/select.ts';
 import { signIn } from '#lib/testing/session.ts';
 import PresetPreviewView from './PresetPreview.svelte';
@@ -50,6 +52,10 @@ const taken = (
 			...decision
 		}
 	]);
+
+/** Refused as the file is read: no choice changes it. */
+const unreadable = (name: string) =>
+	reasonOf('preset_unreadable', { line: 1, kind: 'document_type', name, detail: 'unknown' });
 
 const open = (name: RegExp) => userEvent.click(screen.getByRole('button', { name }));
 const lastDecision = (ondecide: ReturnType<typeof shown>) => ondecide.mock.lastCall?.[0];
@@ -264,15 +270,49 @@ describe('the things of an import, decided one by one', () => {
 		expect(lastDecision(ondecide)?.url).toBe('https://example.com/hook');
 	});
 
+	it('lets what one may not make be assigned to one here or left out', async () => {
+		const type = presetThingOf({
+			name: 'Kontoauszug',
+			refused: reasonOf('token_lacks_right', { right: 'write:master-data' })
+		});
+		const ondecide = shown(presetPreviewOf([type]));
+		await open(/Kontoauszug/);
+		await userEvent.click(screen.getByRole('button', { name: m.preset_target_map() }));
+		expect(lastDecision(ondecide)).toMatchObject({ name: 'Kontoauszug', target: 'map' });
+		expect(screen.getByRole('button', { name: m.preset_target_skip() })).toBeTruthy();
+	});
+
+	it('offers to overwrite only what the person may change, and says so of the rest', async () => {
+		const different: Partial<PresetThing> = {
+			target: 'existing',
+			status: 'different',
+			existing_id: 't1',
+			differences: ['description'],
+			settings: { description: 'Neu' }
+		};
+		shown(
+			presetPreviewOf([
+				presetThingOf({ ...different, name: 'Beleg', here: { description: 'Alt' } }),
+				presetThingOf({ ...different, name: 'Police', here: null })
+			])
+		);
+		await open(/Police/);
+		expect(screen.getByText(m.preset_keep_only())).toBeTruthy();
+		expect(screen.queryByRole('button', { name: m.preset_overwrite() })).toBeNull();
+		await open(/Beleg/);
+		expect(screen.getAllByRole('button', { name: m.preset_overwrite() })).toHaveLength(1);
+		expect(screen.getAllByText(m.preset_keep_only())).toHaveLength(1);
+	});
+
 	it('offers no other target for what is refused for good, and says what is left out', async () => {
 		shown(
 			presetPreviewOf([
 				presetThingOf({
 					name: 'Kontoauszug',
-					refused: { code: 'error', params: {} },
+					refused: unreadable('Kontoauszug'),
 					skipped: [{ setting: 'unknown', reason: { code: 'error', params: {} } }]
 				}),
-				presetThingOf({ name: 'Police', refused: { code: 'error', params: {} } })
+				presetThingOf({ name: 'Police', refused: unreadable('Police') })
 			])
 		);
 		await open(/Kontoauszug/);

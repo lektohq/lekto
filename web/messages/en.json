@@ -4415,6 +4415,7 @@
 	"preset_overwrite_label": "The existing one",
 	"preset_keep": "Keep",
 	"preset_overwrite": "Overwrite",
+	"preset_keep_only": "You may not change the one here, so it stays as it is.",
 	"preset_keep_hint": "The existing one stays as it is; what in the preset refers to it takes it.",
 	"preset_overwrite_hint": "Only the ticked settings replace the ones here.",
 	"preset_differences": "Differences",

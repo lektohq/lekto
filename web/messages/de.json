@@ -4415,6 +4415,7 @@
 	"preset_overwrite_label": "Das Vorhandene",
 	"preset_keep": "Behalten",
 	"preset_overwrite": "Überschreiben",
+	"preset_keep_only": "Du darfst das Vorhandene nicht ändern, darum bleibt es, wie es ist.",
 	"preset_keep_hint": "Das Vorhandene bleibt, wie es ist; was im Preset darauf verweist, nimmt es.",
 	"preset_overwrite_hint": "Nur die angehakten Einstellungen ersetzen die von hier.",
 	"preset_differences": "Unterschiede",

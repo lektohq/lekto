@@ -307,10 +307,12 @@ needs the right to maintain it. **New lens**, **New webhook** and **New rule** o
     - Then each thing is a row with its state and a line of what happens to it. Open a row to
       change its target: **Existing** (one of its name is here), **Create**, **Assign** (to
       another of the same kind, which is only referred to, never changed) or **Leave out**.
-      **Apply** waits while an **Assign** has no target yet.
+      **Apply** waits while an **Assign** has no target yet. What you may not create can still be
+      assigned or left out.
     - One here with other settings keeps them (**Keep**) unless you choose **Overwrite**. The
       differences stand **Here** beside **From the file**, each value in the words of its dialog;
-      an overwrite takes each setting that stays ticked. Nothing is overwritten silently.
+      an overwrite takes each setting that stays ticked. Nothing is overwritten silently. One you
+      may not change stays as it is: Lekto says so and offers no **Overwrite**.
     - **Edit** opens the full dialog of a type, tag or field the import creates, filled in from
       the preset; **To the preview** takes what you changed. Its name stays the preset's.
     - A setting Lekto does not know, cannot read or would not save (a description that is too
