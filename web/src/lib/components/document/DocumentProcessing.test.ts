@@ -10,7 +10,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import DocumentProcessing from './DocumentProcessing.svelte';
 import { events } from '#lib/events.svelte.ts';
-import { fakeApi, held, inTurn, problem, type Route } from '#lib/testing/api.ts';
+import { fakeApi, held, inTurn, noAnswer, problem, type Route } from '#lib/testing/api.ts';
 import { documentOf, filesOf, processingOf, trashOf } from '#lib/testing/documents.ts';
 import { streamEvents } from '#lib/testing/events.ts';
 import { graphOf, logEntry, confirmedEntry } from '#lib/testing/pipeline.ts';
@@ -337,6 +337,8 @@ describe('DocumentProcessing', () => {
 			await within(panel).findByRole('button', { name: m.tokens_details() })
 		);
 		expect(tooltip.textContent).toContain('2,318');
+		// The run as a whole names its tokens too.
+		expect(screen.getByText(m.log_tokens())).toBeTruthy();
 		expect(panel.textContent).toMatch(/\d · qwen3:8b/);
 		await userEvent.click(within(panel).getByRole('button', { name: m.prompt_open() }));
 		expect(await screen.findByText('You read one document.')).toBeTruthy();
@@ -410,6 +412,29 @@ describe('DocumentProcessing', () => {
 		await userEvent.click(await within(panel).findByRole('button', { name: m.prompt_open() }));
 		expect(await screen.findByText('You read run one.')).toBeTruthy();
 		await userEvent.keyboard('{Escape}');
+	});
+
+	it.each([
+		['offers', 'uncertain'],
+		['offers no', 'ok']
+	])('%s way to the filing question where the space is judged %s', async (_, outcome) => {
+		const space = { field: 'space', outcome, confidence: 0.5, candidates: [] };
+		serve([{ ...judged, output: { fields: [...judged.output.fields, space] } }]);
+		const { container } = show();
+		// The verdict is in doubt, so its step stands open.
+		const panel = await details(container);
+		await settled();
+		const link = within(panel).queryByRole('link', { name: m.processing_filing_link() });
+		expect(link !== null).toBe(outcome === 'uncertain');
+	});
+
+	it('shows nothing of the document before while the next one is read', async () => {
+		serve([proposed]);
+		const view = show();
+		await screen.findAllByText(/Lohnabrechnung/);
+		vi.stubGlobal('fetch', fakeApi({}, noAnswer));
+		await view.rerender({ document: { ...document, id: 'doc-2' } });
+		expect(screen.queryByText(/Lohnabrechnung/)).toBeNull();
 	});
 
 	it('offers to process a document again, but none in the trash', async () => {

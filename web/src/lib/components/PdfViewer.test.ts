@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { BASE } from '#lib/base.ts';
+import { formatPercent } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { pdfjsAssets } from '../../../vite-pdfjs.js';
 import PdfViewer from './PdfViewer.svelte';
@@ -267,6 +268,15 @@ describe('the pages of a file', () => {
 		expect(second).toEqual(first);
 		expect(second).not.toEqual(third);
 		expect(screen.queryByText(m.pdf_unreadable())).toBeNull();
+	});
+
+	it('count their zoom against the size the paper has, which pdf.js says in points', async () => {
+		show(paper(600, 800));
+		// Two pages beside each other; 600 pt are 800 px.
+		const percent = formatPercent((800 - 1) / 2 / 800);
+		expect(
+			await screen.findByRole('button', { name: m.pdf_zoom_reset_at({ percent }) })
+		).toBeTruthy();
 	});
 
 	it('take the size of the first one read where those before it cannot be read', async () => {
