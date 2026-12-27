@@ -138,6 +138,7 @@ from lekto.core.services._access import (
     readable_log,
     user_labels,
 )
+from lekto.core.services._filling import queue_filling
 from lekto.core.services._filters import check_conditions
 from lekto.core.services._first_runs import keep_verdicts
 from lekto.core.services._identifiers import all_seen, knows
@@ -1299,6 +1300,7 @@ class DocumentService:
         via: ViaToken | None = None,
         based_on: int | None = None,
         keep_unconfirmed: bool = False,
+        read_fields: bool = False,
     ) -> MetadataChange:
         """Needs write access. Referenced contact, type, topic, tags and fields must exist; the
         topic is one the contact enables, or an admin's choice enables it there
@@ -1314,7 +1316,8 @@ class DocumentService:
         out from; ConcurrencyError if it changed since. `keep_unconfirmed` (the job that sets a
         created proposal, `services.proposals`): a document not confirmed yet stays so, its
         review open, and the change counts as no person's decision there; a confirmed one is
-        changed as by hand."""
+        changed as by hand. `read_fields`: where the change gives a done document another type,
+        a job reads the fields that came with it and are empty (`services.filling`)."""
         if not isinstance(changes.tag_ids, Unset) and len(changes.tag_ids) > MAX_TAGS:
             raise ValidationError(because(ReasonCode.INPUT_TOO_MANY, max=MAX_TAGS))
         # When the document came in is no metadata the rules decide on: changed alone, they
@@ -1407,6 +1410,8 @@ class DocumentService:
                         changed=by_person,
                     )
                 await _save(uow, document)
+                if read_fields:
+                    await queue_filling(uow, before, document, given, definitions, now)
                 # What its relations rest on changed, by the person or by the rules.
                 if relates_between(before, document):
                     await queue_relate(uow, document.id, now)

@@ -2268,7 +2268,7 @@ export interface paths {
 		head?: never;
 		/**
 		 * Change a document's metadata
-		 * @description Editors of the document's space and admins. Referenced contact, type, tags and fields must exist; field values must fit their type and apply to the document type. On a filed document, the change sets off the rules of its space and the global ones with trigger `change` that hold after it and did not before; fields set in the change stay as they are. `rules` says what the rules did. If the rules filed the document where the caller can no longer read it, the answer has only its `id` and `access: null`.
+		 * @description Editors of the document's space and admins. Referenced contact, type, tags and fields must exist; field values must fit their type and apply to the document type. On a filed document, the change sets off the rules of its space and the global ones with trigger `change` that hold after it and did not before; fields set in the change stay as they are. `rules` says what the rules did. Another document type of a finished document has the empty fields that come with it read in the background; where a value is unsure, the document goes back to the inbox. If the rules filed the document where the caller can no longer read it, the answer has only its `id` and `access: null`.
 		 */
 		patch: operations['update_document_api_v1_documents__id__patch'];
 		trace?: never;
@@ -9475,6 +9475,7 @@ export interface components {
 			| 'pipeline.reparse'
 			| 'proposals.settle'
 			| 'fields.compute'
+			| 'fields.fill'
 			| 'fields.follow'
 			| 'fields.recompute'
 			| 'search.index'
@@ -11616,10 +11617,10 @@ export interface components {
 			retry: string | null;
 			/**
 			 * Request
-			 * @description A further request about the document (`facts`: the facts with their role); empty for the node's first request and its attempts.
+			 * @description A further request about the document (`facts`: the facts with their role; `type`: the fields of the type it was given once it was done); empty for the node's first request and its attempts.
 			 * @enum {string}
 			 */
-			request: '' | 'facts';
+			request: '' | 'facts' | 'type';
 			/**
 			 * Images
 			 * @description The page images that went in the document's message after its text (`LEKTO_LLM_PAGE_IMAGES`); empty without, and for a webhook, which fetches them itself (see `user`).

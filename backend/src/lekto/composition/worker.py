@@ -85,6 +85,7 @@ def jobs_of(services: Services) -> tuple[RunsJobs, ...]:
         services.folder_intake,
         services.push,
         services.pipeline,
+        services.filling,
         services.template_fields,
         services.retention,
         services.dates,

@@ -97,9 +97,9 @@ class ModelCall:
     (since `propose-6`, `extract-6`) sent the system prompt, the `document`, the `task` and,
     once more after an unfit answer, the note to answer again (`retry`); a call of one message
     has it as `user`: a page the VLM read, the context a webhook got for a model call, a call
-    before `propose-6`. `request`: a node's further request about the document (`facts`);
-    empty for the first. `images`: the page images that went in the document's message after
-    its text."""
+    before `propose-6`. `request`: a node's further request about the document (`facts`, and
+    `type` for the fields of another type); empty for the first. `images`: the page images that
+    went in the document's message after its text."""
 
     system: str
     answer: str

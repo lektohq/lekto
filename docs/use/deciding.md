@@ -63,6 +63,28 @@ A value on a poorly read part of a page, or one the text recognition was unsure 
 suggested too: on a broken scan a number may be anything. In the review, hover a field to see the
 places on the page it was read from.
 
+### Another type for a finished document
+
+Give a finished document another type, and Lekto reads the fields that come with it in the
+background. The type stands at once, the values follow. An example: a contract turns out to be an
+invoice. You change the type, and a little later the amount, the due date and the invoice number
+are filled in.
+
+- Only empty fields of the new type are read, those the old type had not. What you enter or empty
+  meanwhile stays yours.
+- Each value passes the checks above. If one does not, or a required field is not found, the
+  document goes back to the inbox with that field open; the sure values stay. The rules then run
+  once you confirm it, as after any review.
+- Otherwise the document stays finished. The [change rules](rules.md) act on the values read, and a
+  title made from the title pattern of the type is made anew; one set by hand or by a rule of
+  yours stays.
+- If the language model cannot be reached, Lekto tries again later. If it gives up, the fields
+  stay empty, and the [processing log](processing.md#the-processing-log) says why.
+
+The same happens when a type is created from a [proposal](master-data.md#proposals). Lekto reads
+nothing without a language model, where a webhook answers for it, in a document taken over from
+another system, and after the bulk action **Type**.
+
 ## The title
 
 The title is the language model's, unless the document type has a title pattern: a template

@@ -55,6 +55,9 @@ rules. Deleting a space deletes its rules.
   complete. Such a rule acts only if it holds after the change and did not before, and it never
   changes what the person just set. Before saving, **What this change does** names the
   **Rules that run**.
+  After another document type, these rules look at the document once more when Lekto has read
+  the fields of the type
+  ([Another type for a finished document](deciding.md#another-type-for-a-finished-document)).
 - **When a date is reached**: once a day at `LEKTO_RULE_DATE_TIME` (07:00) in the time zone of
   `TZ` ([Configuration](../reference/configuration.md)), on the documents whose date reaches the
   rule's day. The date is the document date, the day the document was added (in the same time

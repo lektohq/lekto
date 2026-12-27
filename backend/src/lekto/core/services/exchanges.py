@@ -39,6 +39,12 @@ async def keep_calls(
         )
 
 
+async def kept_calls(store: ObjectStore, document: Document, node: Node) -> list[ModelCall]:
+    """The calls of `node` in the document's current run that are kept (`keep_calls`)."""
+    runs = await _runs(store, document, node)
+    return [call for run in runs if run.run == document.processing.run for call in run.calls]
+
+
 async def keep_request(store: ObjectStore, document: Document, node: Node, request: str) -> None:
     """What the node sends a webhook in the document's current run (a model call's context),
     before its answer is there; as `keep_calls`."""

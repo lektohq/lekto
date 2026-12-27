@@ -429,6 +429,7 @@ async def run_rules(
         seen(document, patterns, evidence.kept_facts),
         definitions,
         before=None if before is None else seen(*before, earlier),
+        anew=run.anew,
         referred=evidence.referred_types,
     )
     context = await situation(

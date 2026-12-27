@@ -64,6 +64,7 @@ from lekto.core.services.configuration import ConfigurationService
 from lekto.core.services.documents import DocumentService
 from lekto.core.services.editing import EditingService
 from lekto.core.services.expected import ExpectedService
+from lekto.core.services.filling import FillingService
 from lekto.core.services.folder_intake import FolderIntakeService
 from lekto.core.services.folder_rules import FolderRuleService
 from lekto.core.services.inbox import InboxService
@@ -413,6 +414,10 @@ class World:
     @property
     def inbox(self) -> InboxService:
         return self.services.inbox
+
+    @property
+    def filling(self) -> FillingService:
+        return self.services.filling
 
     @property
     def template_fields(self) -> TemplateFieldsService:

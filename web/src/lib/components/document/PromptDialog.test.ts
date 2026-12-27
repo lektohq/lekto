@@ -78,6 +78,15 @@ describe('PromptDialog', () => {
 		expect(screen.getByText('list the facts')).toBeTruthy();
 	});
 
+	it('names the requests for the fields of another type apart from the first', async () => {
+		const later = { ...call('the system'), request: 'type' } as Call;
+		const props = { open: true, title: 'Prompt · Fields', meta: 'm' };
+		const { rerender } = render(PromptDialog, { ...props, calls: [call('the system'), later] });
+		expect(await screen.findByRole('button', { name: m.prompt_type() })).toBeTruthy();
+		await rerender({ ...props, calls: [call('the system'), later, { ...later }] });
+		expect(screen.getByRole('button', { name: m.prompt_type_attempt({ number: 2 }) })).toBeTruthy();
+	});
+
 	it('shows what went to a webhook without a system message', async () => {
 		render(PromptDialog, {
 			open: true,

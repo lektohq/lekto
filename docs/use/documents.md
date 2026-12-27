@@ -107,7 +107,7 @@ The bar above the list names how many are selected, with **Select this page**,
 | --- | --- |
 | **Tags** | adds and removes tags |
 | **Contact** | sets the contact |
-| **Type** | sets the document type |
+| **Type** | sets the document type; its fields are not read ([Another type for a finished document](deciding.md#another-type-for-a-finished-document)) |
 | **More** › **Set topic …** | sets the topic |
 | **More** › **Set field …** | sets the value of a field, or removes it when left empty; documents whose type lacks the field are skipped, and the dialog says beforehand for how many it fits (not with all hits of a word search); not a field computed from a template |
 | **More** › **Move to a space …** | moves the documents, or hands them over to a user |
@@ -152,6 +152,8 @@ The details hold the contact, document type, topic, tags, date, title and fields
 computed from a template ([Template fields](../reference/templates.md#template-fields)) is
 marked **computed** and cannot be changed; Lekto keeps it current. A click on it shows its
 template, the values it read, and when and why Lekto last computed it.
+With another document type Lekto reads its fields in the background
+([Another type for a finished document](deciding.md#another-type-for-a-finished-document)).
 **Review changes** shows **What this change does** before you **Save**: the rules that run and
 who will see the document. Below the fields, **Filing** shows where the document lies and who
 sees it, who uploaded it, and whether a person decided the space; it is yellow at the top when

@@ -5,9 +5,10 @@ the documents it was proposed for (`SETTLE_JOB`, queued by `_proposals.settle_pr
 
 The job sets it where the document holds none of its kind (a tag: where it lacks it), also in a
 confirmed document, as a change of who proposed it there (its history, events and change rules,
-as by hand); one not confirmed yet stays so, its review open. A created document type in a
-document that waits for a person has its fields read then, as a type corrected in the review
-does. A document in the trash, or one they may no longer change, keeps what it has.
+as by hand); one not confirmed yet stays so, its review open. The fields of a created document
+type are read then: in a document that waits for a person as a type corrected in the review
+does, in a done one beside processing (`services.filling`). A document in the trash, or one they
+may no longer change, keeps what it has.
 
 Why it is built so: `.knowledge/plans/roles-and-proposals.md`.
 """
@@ -274,6 +275,7 @@ class ProposalService:
                     changes,
                     based_on=document.version,
                     keep_unconfirmed=True,
+                    read_fields=True,
                 )
             except ConcurrencyError:
                 if attempt + 1 == _ATTEMPTS:
@@ -300,8 +302,8 @@ class ProposalService:
     async def _read_fields(self, id: DocumentId) -> None:
         """The type just set in a document that waits for a person (`_waits`): Lekto reads its
         fields, as a type corrected in the review does. Processing runs again from `fields`,
-        and the document waits again with what was read. Any other document is left as it
-        is."""
+        and the document waits again with what was read. A done document has them read beside
+        processing (`services.filling`); any other is left as it is."""
 
         async def attempt() -> None:
             async with self._uow() as uow:

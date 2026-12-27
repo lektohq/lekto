@@ -10,6 +10,7 @@ from lekto.core.services.configuration import ConfigurationService
 from lekto.core.services.documents import DocumentService
 from lekto.core.services.editing import EditingService
 from lekto.core.services.expected import ExpectedService
+from lekto.core.services.filling import FillingService
 from lekto.core.services.folder_intake import FolderIntakeService
 from lekto.core.services.folder_rules import FolderRuleService
 from lekto.core.services.inbox import InboxService
@@ -86,6 +87,7 @@ class Services:
     documents: DocumentService
     inbox: InboxService
     pipeline: PipelineService
+    filling: FillingService
     template_fields: TemplateFieldsService
     template_previews: TemplatePreviewService
     retention: RetentionService
