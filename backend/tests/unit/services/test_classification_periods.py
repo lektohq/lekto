@@ -1,5 +1,5 @@
-"""Reading a period field: as `{start, end}` or as written, shown by its quote, plausible; one
-without a year and a single day equal to the document date only suggested."""
+"""Reading a period field: by its first and last day, shown by its quote, plausible; one in
+words, one without a year and a single day equal to the document date only suggested."""
 
 from datetime import date
 from typing import Any
@@ -118,20 +118,48 @@ async def test_a_month_without_its_year_takes_that_of_the_document_date(world: W
     assert period.id not in result.changes.fields
 
 
+async def test_a_period_as_text_by_its_first_and_last_day(world: World) -> None:
+    """As the signal's proposal gives it, whose values are text."""
+    check, result, period = await read(
+        world, "2026-09-01/2026-09-30", "Abrechnungsmonat: September 2026"
+    )
+    assert (check.outcome, check.value) == (Outcome.OK, SEPTEMBER)
+    assert result.changes.fields == {period.id: Period.month(2026, 9)}
+
+
+async def test_a_first_day_after_the_last_is_no_period(world: World) -> None:
+    check, _, _ = await read(world, "2026-09-30/2026-09-01", "Abrechnungsmonat: September 2026")
+    assert [reason.code for reason in check.reasons] == [ReasonCode.NOT_A_PERIOD]
+    assert check.suggestion is None
+
+
 @pytest.mark.parametrize(
     ("written", "expected"),
     [
         ("September 2026", SEPTEMBER),
-        ("09/2026", SEPTEMBER),
         ("01.09.\u201330.09.2026", SEPTEMBER),
         ("KW 38/2026", {"start": "2026-09-14", "end": "2026-09-20"}),
+        ("2026-09", SEPTEMBER),
+        # Read as the whole year: what Lekto reads of words may be less or more than they say.
+        ("1. Halbjahr 2026", {"start": "2026-01-01", "end": "2026-12-31"}),
     ],
 )
-async def test_a_period_as_written(world: World, written: str, expected: Any) -> None:
-    """As the signal's proposal gives it (propose-2: values as written)."""
+async def test_a_period_only_in_words_is_suggested(
+    world: World, written: str, expected: Any
+) -> None:
     text = TIMESHEET + f"Zeitraum: {written}\n"
-    check, _, _ = await read(world, written, f"Zeitraum: {written}", text)
-    assert (check.outcome, check.value) == (Outcome.OK, expected)
+    check, result, period = await read(world, written, f"Zeitraum: {written}", text)
+    assert (check.outcome, check.suggestion) == (Outcome.UNCERTAIN, expected)
+    assert check.reasons == (because(ReasonCode.PERIOD_IN_WORDS).about("Bezugszeitraum"),)
+    assert period.id not in result.changes.fields
+
+
+async def test_a_period_whose_words_lekto_does_not_know_is_suggested(world: World) -> None:
+    half = "2026-01-01/2026-06-30"
+    text = TIMESHEET + "Zeitraum: 1. Halbjahr 2026\n"
+    check, _, _ = await read(world, half, "Zeitraum: 1. Halbjahr 2026", text)
+    assert check.suggestion == {"start": "2026-01-01", "end": "2026-06-30"}
+    assert check.reasons == (because(ReasonCode.QUOTE_WITHOUT_VALUE).about("Bezugszeitraum"),)
 
 
 def test_the_prompts_ask_for_a_period_in_its_form() -> None:
@@ -144,4 +172,5 @@ def test_the_prompts_ask_for_a_period_in_its_form() -> None:
     asked = extract_task("Zeitnachweis", keys)
     assert "start and end (YYYY-MM-DD, both days included)" in asked
     proposed = propose_task([], [], [("a1", period)], [], language="German")
-    assert "period: a day, week, month, quarter, year or span" in proposed
+    assert "period: its first and last day as YYYY-MM-DD/YYYY-MM-DD, both included" in proposed
+    assert "a period in the form listed with it" in proposed

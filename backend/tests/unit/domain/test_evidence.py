@@ -318,6 +318,113 @@ def test_periods_as_written(raw: str, expected: Period) -> None:
     assert read_period(raw, DOCUMENT_DATE) == (expected, False)
 
 
+def _span(start: str, end: str) -> Period:
+    return Period(date.fromisoformat(start), date.fromisoformat(end))
+
+
+LATE_SUMMER = _span("2026-08-28", "2026-09-27")
+AUGUST_TO_OCTOBER = _span("2026-08-01", "2026-10-31")
+WEEKS_38_TO_40 = _span("2026-09-14", "2026-10-04")
+OVER_NEW_YEAR = _span("2026-12-01", "2027-01-31")
+SPANS = [
+    # days
+    ("28. August bis 27. September 2026", LATE_SUMMER),
+    ("28. Aug. - 27. Sept. 2026", LATE_SUMMER),
+    ("28 August \u2013 27 September 2026", LATE_SUMMER),
+    ("28th August to 27th September 2026", LATE_SUMMER),
+    ("August 28 to September 27, 2026", LATE_SUMMER),
+    ("Aug 28 - Sep 27, 2026", LATE_SUMMER),
+    ("August 28, 2026 - September 27, 2026", LATE_SUMMER),
+    ("28.08. bis 27. September 2026", LATE_SUMMER),
+    ("28. August bis 27.09.2026", LATE_SUMMER),
+    ("September 1-30, 2026", SEPTEMBER),
+    ("September 1st to 30th, 2026", SEPTEMBER),
+    ("1. Januar bis 31. Dezember 2026", Period.year(2026)),
+    # months
+    ("August bis Oktober 2026", AUGUST_TO_OCTOBER),
+    ("Aug. - Okt. 2026", AUGUST_TO_OCTOBER),
+    ("August through October 2026", AUGUST_TO_OCTOBER),
+    ("August 2026 bis Oktober 2026", AUGUST_TO_OCTOBER),
+    ("08/2026 - 10/2026", AUGUST_TO_OCTOBER),
+    ("08/2026-10/2026", AUGUST_TO_OCTOBER),
+    ("8.2026 bis 10.2026", AUGUST_TO_OCTOBER),
+    ("08 bis 10/2026", AUGUST_TO_OCTOBER),
+    ("Januar-März 2026", Period.quarter(2026, 1)),
+    ("Januar \u2013 Dezember 2026", Period.year(2026)),
+    # quarters
+    ("Q1 bis Q3 2026", _span("2026-01-01", "2026-09-30")),
+    ("Q1-Q2/2026", _span("2026-01-01", "2026-06-30")),
+    ("Q1-3 2026", _span("2026-01-01", "2026-09-30")),
+    ("1. bis 3. Quartal 2026", _span("2026-01-01", "2026-09-30")),
+    ("1. Quartal bis 3. Quartal 2026", _span("2026-01-01", "2026-09-30")),
+    ("Quartal 1 bis 3 2026", _span("2026-01-01", "2026-09-30")),
+    ("Q4 2025 - Q1 2026", _span("2025-10-01", "2026-03-31")),
+    # calendar weeks
+    ("KW 38 bis 40/2026", WEEKS_38_TO_40),
+    ("KW 38-40 2026", WEEKS_38_TO_40),
+    ("KW 38 - KW 40 2026", WEEKS_38_TO_40),
+    ("KW 38/2026 bis KW 40/2026", WEEKS_38_TO_40),
+    ("38. bis 40. KW 2026", WEEKS_38_TO_40),
+    ("week 38 to week 40, 2026", WEEKS_38_TO_40),
+]
+"""Spans whose start leaves out what the end gives, or that name no days."""
+
+
+@pytest.mark.parametrize(("raw", "expected"), SPANS)
+def test_a_span_is_read_whole_and_never_as_its_end(raw: str, expected: Period) -> None:
+    assert read_period(raw) == (expected, False)
+    assert read_period(raw, DOCUMENT_DATE, received=DOCUMENT_DATE) == (expected, False)
+    assert DocumentText(f"Abrechnungszeitraum {raw}, Kunde 4711").has_period(expected)
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("01.12.-31.01.2027", OVER_NEW_YEAR),
+        ("1. Dezember bis 31. Januar 2027", OVER_NEW_YEAR),
+        ("December 1 to January 31, 2027", OVER_NEW_YEAR),
+        ("Dezember bis Januar 2027", OVER_NEW_YEAR),
+        ("Dezember 2026 bis Januar 2027", OVER_NEW_YEAR),
+        ("Q4 bis Q1 2027", _span("2026-10-01", "2027-03-31")),
+        ("KW 52 bis KW 2 2027", _span("2026-12-21", "2027-01-17")),
+        ("01.10. - 30.09.2026", _span("2025-10-01", "2026-09-30")),
+    ],
+)
+def test_a_start_that_would_lie_after_the_end_is_in_the_year_before(
+    raw: str, expected: Period
+) -> None:
+    assert read_period(raw, DOCUMENT_DATE) == (expected, False)
+
+
+def test_a_span_over_new_year_with_a_two_digit_year_takes_the_nearest_reading() -> None:
+    assert read_period("15.12.-14.01.27", received=date(2027, 1, 20)) == (
+        _span("2026-12-15", "2027-01-14"),
+        False,
+    )
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "31.09.-30.10.2026",
+        "30.09.-01.09.2026",
+        "30. bis 1. September 2026",
+        "31. September bis 30. Oktober 2026",
+        "Oktober 2026 bis August 2026",
+        "KW 38 bis 54/2026",
+    ],
+)
+def test_a_span_the_calendar_does_not_have_is_no_reading(raw: str) -> None:
+    assert read_period(raw, DOCUMENT_DATE, received=DOCUMENT_DATE) is None
+
+
+def test_two_months_beside_each_other_are_no_span() -> None:
+    assert read_period("August und Oktober 2026", DOCUMENT_DATE) is None
+    text = DocumentText("Bestellt am 28. August, geliefert am 27. September 2026")
+    assert not text.has_period(LATE_SUMMER)
+    assert text.has_period(Period.day(date(2026, 9, 27)))
+
+
 def test_a_span_with_a_two_digit_year_takes_the_reading_nearest_to_when_it_came_in() -> None:
     assert read_period("01.09.-30.09.26", DOCUMENT_DATE, received=DOCUMENT_DATE) == (
         SEPTEMBER,

@@ -15,6 +15,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-classification.m
 import asyncio
 import json
 import logging
+import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
@@ -1473,6 +1474,10 @@ _LITERAL = frozenset(
 )
 
 
+_TWO_DAYS = re.compile(r"\s*\d{4}-\d{2}-\d{2}\s*/\s*\d{4}-\d{2}-\d{2}\s*")
+"""A period as text, by its first and last day."""
+
+
 def _check_period(
     definition: FieldDefinition,
     proposal: Proposal,
@@ -1481,10 +1486,9 @@ def _check_period(
     document_date: date | None,
     received: date | None = None,
 ) -> FieldCheck:
-    """A period as the model gives it: `{start, end}` (extract-5) or as written (propose-4:
-    `September 2026`, `KW 38/2026`, `01.09.-30.09.2026`). Its quoted passage must show it. One
-    without a year takes that of the document date and is only suggested, as is a single day
-    equal to the document date."""
+    """A period as the model gives it, by its first and last day (`_read_period`). Its quoted
+    passage must show it. Only suggested are one in words, one without a year (it takes that of
+    the document date) and a single day equal to the document date."""
     common = _common(field_key(definition.id), proposal)
     read = _read_period(proposal.value, document_date, received)
     if read is None:
@@ -1495,7 +1499,7 @@ def _check_period(
             reasons=(not_a_period.about(definition.name),),
             **common,
         )
-    period, yearless = read
+    period, yearless, in_words = read
     evidence = (proposal.evidence or "").strip()
     shows: bool | None = None
     if evidence:
@@ -1526,6 +1530,8 @@ def _check_period(
         reasons: tuple[Reason, ...] = (because(ReasonCode.PERIOD_NO_YEAR),)
     elif check.ok and period.kind is PeriodKind.DAY and period.start == document_date:
         reasons = (because(ReasonCode.SAME_DAY_AS_DOCUMENT_DATE),)
+    elif check.ok and in_words:
+        reasons = (because(ReasonCode.PERIOD_IN_WORDS),)
     elif check.ok:
         return check
     else:
@@ -1535,8 +1541,12 @@ def _check_period(
 
 def _read_period(
     raw: JsonValue, document_date: date | None, received: date | None = None
-) -> tuple[Period, bool] | None:
-    """The period of a proposed value, and whether its year was assumed."""
+) -> tuple[Period, bool, bool] | None:
+    """The period of a proposed value, whether its year was assumed, and whether it was given in
+    words (`September 2026`) instead of by its first and last day: as `{start, end}`, or in the
+    proposal, whose values are text, as `2026-09-01/2026-09-30`."""
+    if isinstance(raw, str) and _TWO_DAYS.fullmatch(raw):
+        raw = dict(zip(("start", "end"), raw.split("/"), strict=True))
     if isinstance(raw, dict) and set(raw) == {"start", "end"}:
         start, end = (
             read_date(day, received=received) if isinstance(day, str) else None
@@ -1544,8 +1554,9 @@ def _read_period(
         )
         if start is None or end is None or end < start:
             return None
-        return Period(start, end), False
-    return read_period(raw, document_date, received=received) if isinstance(raw, str) else None
+        return Period(start, end), False, False
+    found = read_period(raw, document_date, received=received) if isinstance(raw, str) else None
+    return None if found is None else (*found, True)
 
 
 def _shown(

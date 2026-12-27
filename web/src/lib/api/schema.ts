@@ -13406,6 +13406,7 @@ export interface components {
 			| 'not_a_period'
 			| 'period_implausible'
 			| 'period_no_year'
+			| 'period_in_words'
 			| 'same_day_as_document_date'
 			| 'field_set_by_hand'
 			| 'field_by_hand_missing'

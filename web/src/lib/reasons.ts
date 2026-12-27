@@ -99,6 +99,7 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	not_a_period: entry(m.reason_not_a_period),
 	period_implausible: entry(m.reason_period_implausible),
 	period_no_year: entry(m.reason_period_no_year),
+	period_in_words: entry(m.reason_period_in_words),
 	same_day_as_document_date: entry(m.reason_same_day_as_document_date),
 	field_set_by_hand: entry(m.reason_field_set_by_hand),
 	field_by_hand_missing: entry(m.reason_field_by_hand_missing),

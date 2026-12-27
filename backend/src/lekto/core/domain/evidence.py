@@ -152,8 +152,10 @@ _MONTHS = {
         for spelling in spellings
     },
 }
-_MONTH = "(" + "|".join(sorted(_MONTHS, key=len, reverse=True)) + r")\.?"
-_DAY = r"(\d{1,2})(?:st|nd|rd|th|\.)?"
+_MONTH_NAMES = "|".join(sorted(_MONTHS, key=len, reverse=True))
+_MONTH = rf"({_MONTH_NAMES})\.?"
+_ORDINAL = r"(?:st|nd|rd|th|\.)?"
+_DAY = rf"(\d{{1,2}}){_ORDINAL}"
 _DATE_PATTERNS: tuple[tuple[re.Pattern[str], tuple[str, str, str]], ...] = (
     # 31.03.2026, 31.3.26, 31/03/2026, 31-03-2026
     (re.compile(r"(?<![\d.])(\d{1,2})[./-](\d{1,2})[./-](\d{4}|\d{2})(?![\d])"), ("d", "m", "y")),
@@ -227,6 +229,7 @@ _WHOLE_MONTH = rf"(?<![^\W\d_]){_MONTH}(?![^\W\d_])"
 """A month's name as a whole word: "Weimar 2025" is no March, "Mainz" no May."""
 _WEEK_WORD = rf"(?:{_words(WEEK_WORDS)})\.?"
 _QUARTER_WORD = rf"(?:{_words(QUARTER_WORDS)})"
+_QUARTER_SIGN = QUARTER_ABBREVIATION.lower()
 # A month, week or quarter with its year, or without one (`für September`, `KW 38`).
 _PERIOD_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     # September 2026, Sept. 2026, september, 2026
@@ -244,7 +247,7 @@ _PERIOD_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(rf"(?<![\d.])(\d{{1,2}})\.\s*{_WEEK_WORD}(?:\s*[/,]?\s*{_YEAR})?(?![\d])"), "week"),
     # Q3 2026, Q3/2026, 3. Quartal 2026, quarter 3 2026
     (
-        re.compile(rf"\b{QUARTER_ABBREVIATION.lower()}([1-4])(?:\s*[/ ]?\s*{_YEAR})?(?![\d])"),
+        re.compile(rf"\b{_QUARTER_SIGN}([1-4])(?:\s*[/ ]?\s*{_YEAR})?(?![\d])"),
         "quarter",
     ),
     (re.compile(rf"(?<![\d.])([1-4])\.\s*{_QUARTER_WORD}(?:\s*{_YEAR})?(?![\d])"), "quarter"),
@@ -252,25 +255,107 @@ _PERIOD_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     # a year on its own: Lohnsteuerbescheinigung 2025 (not inside a date or a number)
     (re.compile(rf"(?<![\d.,/-]){_YEAR}(?![\d]|[.,/-]\d)"), "year"),
 )
-# Spans whose start leaves out what the end gives: `01.09.-30.09.2026`, `1.-30.09.2026`,
-# `1. bis 30. September 2026`.
-_SPAN_PATTERNS: tuple[re.Pattern[str], ...] = (
-    re.compile(
-        rf"(?<![\d.])(\d{{1,2}})\.(\d{{1,2}})\.?{_TO}(\d{{1,2}})\.(\d{{1,2}})\.(\d{{4}}|\d{{2}})(?!\d)"
+
+
+def _month_name(group: str) -> str:
+    """A month's name as a whole word (`_WHOLE_MONTH`), in the group `group`."""
+    return rf"(?<![^\W\d_])(?P<{group}>{_MONTH_NAMES})\.?(?![^\W\d_])"
+
+
+def _given_year(group: str) -> str:
+    return rf"(?P<{group}>(?:19|20)\d{{2}})"
+
+
+_FIRST_DAY = (
+    # 28.08.
+    r"(?<![\d.])(?P<first>\d{1,2})\.(?P<first_month>\d{1,2})\.?",
+    # 28., 28. August
+    rf"(?<![\d.])(?P<first>\d{{1,2}}){_ORDINAL}(?:\s*{_month_name('first_month')})?",
+)
+_LAST_DAY = (
+    # 27.09.2026
+    r"(?P<last>\d{1,2})\.(?P<last_month>\d{1,2})\.(?P<year>\d{4}|\d{2})(?!\d)",
+    # 27. September 2026
+    rf"(?P<last>\d{{1,2}}){_ORDINAL}\s*{_month_name('last_month')}\s*(?P<year>\d{{4}})(?!\d)",
+)
+# Spans whose start leaves out what the end gives, or that name no days.
+_SPAN_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    # 01.09.-30.09.2026, 1. bis 30. September 2026, 28. August bis 27. September 2026
+    *((re.compile(f"{first}{_TO}{last}"), "day") for first in _FIRST_DAY for last in _LAST_DAY),
+    # September 1-30, 2026; August 28 to September 27, 2026
+    (
+        re.compile(
+            rf"{_month_name('first_month')}\s*(?P<first>\d{{1,2}}){_ORDINAL}{_TO}"
+            rf"(?:{_month_name('last_month')}\s*)?(?P<last>\d{{1,2}})(?:st|nd|rd|th)?,?"
+            r"\s+(?P<year>\d{4})(?!\d)"
+        ),
+        "day",
     ),
-    re.compile(rf"(?<![\d.])(\d{{1,2}})\.?{_TO}(\d{{1,2}})\.(\d{{1,2}})\.(\d{{4}}|\d{{2}})(?!\d)"),
-    re.compile(rf"(?<![\d.])(\d{{1,2}})\.?{_TO}(\d{{1,2}})\.?\s*{_WHOLE_MONTH}\s*(\d{{4}})(?!\d)"),
+    # August bis Oktober 2026, Dezember 2025 bis Januar 2026
+    (
+        re.compile(
+            rf"(?<![\d.]\s)(?<![\d.]){_month_name('first')}(?:,?\s*{_given_year('first_year')})?"
+            rf"{_TO}{_month_name('last')},?\s*{_given_year('year')}(?!\d)"
+        ),
+        "month",
+    ),
+    # 08/2026 - 10/2026, 08 bis 10/2026 (`08-10/2026` is a date)
+    (
+        re.compile(
+            rf"(?<![\d./-])(?P<first>\d{{1,2}})(?:[./]{_given_year('first_year')}|(?!-)){_TO}"
+            rf"(?P<last>\d{{1,2}})[./]{_given_year('year')}(?![\d./])"
+        ),
+        "month",
+    ),
+    # Q1 bis Q3 2026, Q1-3/2026, Quartal 1 bis 3 2026
+    (
+        re.compile(
+            rf"\b(?:{_QUARTER_SIGN}|{_QUARTER_WORD}\s*)(?P<first>[1-4])"
+            rf"(?:\s*[/ ]?\s*{_given_year('first_year')})?{_TO}"
+            rf"(?:{_QUARTER_SIGN}|{_QUARTER_WORD}\s*)?(?P<last>[1-4])"
+            rf"\s*[/, ]?\s*{_given_year('year')}(?!\d)"
+        ),
+        "quarter",
+    ),
+    # 1. bis 3. Quartal 2026
+    (
+        re.compile(
+            rf"(?<![\d.])(?P<first>[1-4])\.(?:\s*{_QUARTER_WORD}"
+            rf"(?:\s*{_given_year('first_year')})?)?{_TO}"
+            rf"(?P<last>[1-4])\.\s*{_QUARTER_WORD}\s*{_given_year('year')}(?!\d)"
+        ),
+        "quarter",
+    ),
+    # KW 38 bis 40/2026, KW 38 - KW 40 2026
+    (
+        re.compile(
+            rf"\b{_WEEK_WORD}\s*(?P<first>\d{{1,2}})"
+            rf"(?:\s*[/,]?\s*{_given_year('first_year')})?{_TO}(?:{_WEEK_WORD}\s*)?"
+            rf"(?P<last>\d{{1,2}})\s*[/,]?\s*{_given_year('year')}(?!\d)"
+        ),
+        "week",
+    ),
+    # 38. bis 40. KW 2026
+    (
+        re.compile(
+            rf"(?<![\d.])(?P<first>\d{{1,2}})\.(?:\s*{_WEEK_WORD}"
+            rf"(?:\s*[/,]?\s*{_given_year('first_year')})?)?{_TO}"
+            rf"(?P<last>\d{{1,2}})\.\s*{_WEEK_WORD}\s*[/,]?\s*{_given_year('year')}(?!\d)"
+        ),
+        "week",
+    ),
 )
 _GAP = re.compile(_TO)
 
 
 @dataclass(frozen=True)
 class _Found:
-    """A period written in a text, where it stands, and whether its year was assumed."""
+    """A period written in a text, where it stands, and whether its year was assumed; without
+    `period`, a span the calendar does not have (`31.09.-30.10.2026`)."""
 
     start: int
     end: int
-    period: Period
+    period: Period | None
     yearless: bool = False
 
     @property
@@ -298,11 +383,12 @@ def _periods(text: str, reference: date | None = None) -> list[_Found]:
             for end_day in second[2]
             if start_day <= end_day and not (ambiguous and end_day.year - start_day.year >= 100)
         )
-    for pattern in _SPAN_PATTERNS:
+    for pattern, kind in _SPAN_PATTERNS:
         for match in pattern.finditer(text):
-            found.extend(
-                _Found(match.start(), match.end(), span) for span in _spans(match.groups())
-            )
+            spans = _spans(kind, match.groupdict())
+            found.extend(_Found(match.start(), match.end(), span) for span in spans)
+            if not spans:
+                found.append(_Found(match.start(), match.end(), None))
     for pattern, kind in _PERIOD_PATTERNS:
         for match in pattern.finditer(text):
             item = _period(kind, match.groups(), reference)
@@ -311,32 +397,43 @@ def _periods(text: str, reference: date | None = None) -> list[_Found]:
     return found
 
 
-def _spans(groups: tuple[str | None, ...]) -> list[Period]:
-    """A span from `_SPAN_PATTERNS`, in each reading of its year: the start takes the month and
-    year of the end it leaves out."""
-    parts = [part for part in groups if part is not None]
-    if len(parts) == 5:  # d.m. - d.m.y
-        day, month, end_day, end_month, year = parts
-    elif parts[-2].isdigit():  # d. - d.m.y
-        day, end_day, end_month, year = parts
-        month = end_month
-    elif parts[-2] in _MONTHS:  # d. - d. month y
-        day, end_day, name, year = parts
-        month = end_month = str(_MONTHS[name])
-    else:
-        return []
+def _spans(kind: str, parts: dict[str, str | None]) -> list[Period]:
+    """A span from `_SPAN_PATTERNS`, in each reading of its year; none if the calendar does not
+    have it. The start takes the month and year of the end it leaves out, the year before where
+    it would lie after the end (`01.12.-31.01.2027`)."""
+    first_month = _number_of(parts.get("first_month") or parts.get("last_month"))
+    last_month = _number_of(parts.get("last_month") or parts.get("first_month"))
+    first, last = _number_of(parts["first"]), _number_of(parts["last"])
+    earlier = first_month > last_month if kind == "day" else first > last
+    given = parts.get("first_year")
     spans = []
-    for reading in _years(year):
+    for year in _years(str(parts["year"])):
         try:
-            spans.append(
-                Period(
-                    date(reading, int(month), int(day)),
-                    date(reading, int(end_month), int(end_day)),
-                )
-            )
+            start = _unit(kind, int(given) if given else year - earlier, first_month, first)
+            spans.append(Period(start.start, _unit(kind, year, last_month, last).end))
         except ValueError, ValidationError:
             continue
     return spans
+
+
+def _number_of(text: str | None) -> int:
+    """A number, or that of a month's name; 0 for None."""
+    if text is None:
+        return 0
+    return int(text) if text.isdigit() else _MONTHS[text]
+
+
+def _unit(kind: str, year: int, month: int, number: int) -> Period:
+    """Day `number` of `month`, or month, quarter or week `number` of `year`."""
+    match kind:
+        case "day":
+            return Period.day(date(year, month, number))
+        case "month":
+            return Period.month(year, number)
+        case "quarter":
+            return Period.quarter(year, number)
+        case _:
+            return Period.week(year, number)
 
 
 def _period(
@@ -384,17 +481,18 @@ def _dated_by(
 
 def periods_in(text: str) -> set[Period]:
     """All periods written in the normalised `text`, each with its year."""
-    return {item.period for item in _periods(text) if not item.yearless}
+    return {item.period for item in _periods(text) if item.period is not None and not item.yearless}
 
 
 def read_period(
     raw: str, reference: date | None = None, *, received: date | None = None
 ) -> tuple[Period, bool] | None:
     """The period `raw` writes (`September 2026`, `KW 38/2026`, `Q3 2026`, `2025`,
-    `01.09.-30.09.2026`, `1. bis 30. September 2026`, one date as that day), and whether its
-    year was assumed: a month, week or quarter without one takes the year of `reference` (the
-    document date). Readings inside another one do not count (the days of a span, the year of
-    a month); None if there is none, or more than one is left. A two-digit year
+    `01.09.-30.09.2026`, `28. August bis 27. September 2026`, `Q1 bis Q3 2026`, one date as that
+    day), and whether its year was assumed: a month, week or quarter without one takes the year
+    of `reference` (the document date). Readings inside another one do not count (the days of a
+    span, the year of a month); None if there is none, more than one is left, or the calendar
+    does not have the span. A two-digit year
     (`01.09.-30.09.26`) leaves its two readings at one place: of those, the one nearest to
     `received` (the day the document came in) counts; without `received`, none."""
     found = _periods(normalise(raw), reference)
@@ -409,7 +507,9 @@ def read_period(
             for other in found
         )
     ]
-    readings = {(item.period, item.yearless) for item in outer}
+    if any(item.period is None for item in outer):
+        return None
+    readings = {(item.period, item.yearless) for item in outer if item.period is not None}
     if len(readings) == 1:
         return next(iter(readings))
     if readings and received is not None and len({(item.start, item.end) for item in outer}) == 1:

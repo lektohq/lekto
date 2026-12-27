@@ -3238,6 +3238,7 @@
 	"reason_not_a_period": "„{value}“ ist kein Zeitraum",
 	"reason_period_implausible": "{period} ist nicht plausibel",
 	"reason_period_no_year": "kein Jahr angegeben; angenommen ist das Jahr des Dokumentdatums",
+	"reason_period_in_words": "nur in Worten angegeben, nicht als Datum",
 	"reason_same_day_as_document_date": "derselbe Tag wie das Dokumentdatum",
 	"reason_field_set_by_hand": "„{field}“ wird von Hand gesetzt",
 	"reason_field_by_hand_missing": "„{field}“ wird von Hand gesetzt und hat noch keinen Wert",
