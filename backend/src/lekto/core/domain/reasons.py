@@ -71,6 +71,7 @@ class ReasonCode(StrEnum):
     NOT_A_PERIOD = "not_a_period"
     PERIOD_IMPLAUSIBLE = "period_implausible"
     PERIOD_NO_YEAR = "period_no_year"
+    PERIOD_IN_WORDS = "period_in_words"
     SAME_DAY_AS_DOCUMENT_DATE = "same_day_as_document_date"
     FIELD_SET_BY_HAND = "field_set_by_hand"
     FIELD_BY_HAND_MISSING = "field_by_hand_missing"
@@ -650,6 +651,7 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.NOT_A_PERIOD: "'{value}' is not a period",
     ReasonCode.PERIOD_IMPLAUSIBLE: "{period} is not plausible",
     ReasonCode.PERIOD_NO_YEAR: "no year given; the year of the document date is assumed",
+    ReasonCode.PERIOD_IN_WORDS: "given only in words, not as dates",
     ReasonCode.SAME_DAY_AS_DOCUMENT_DATE: "the same day as the document date",
     ReasonCode.FIELD_SET_BY_HAND: "'{field}' is set by hand",
     ReasonCode.FIELD_BY_HAND_MISSING: "'{field}' is set by hand and has no value yet",

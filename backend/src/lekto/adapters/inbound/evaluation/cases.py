@@ -345,12 +345,12 @@ def _keys(line: str) -> list[str]:
 
 
 def _written(value: JsonValue) -> JsonValue:
-    """A value in the JSON form of the API as the document writes it."""
+    """A value in the JSON form of the API as the text of the proposal (`WRITTEN_FORMS`)."""
     match value:
         case {"amount": amount, "currency": currency}:
             return f"{amount} {currency}"
         case {"start": start, "end": end}:
-            return f"{start} bis {end}"
+            return f"{start}/{end}"
         case bool():
             return "ja" if value else "nein"
         case int() | float():

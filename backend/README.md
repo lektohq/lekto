@@ -536,7 +536,7 @@ and the space, the fields node reads the fields of the decided type and the titl
 
 - **`signal_llm`**: one request to an OpenAI-compatible chat completions endpoint
   (`adapters/outbound/openai_compat`) or to Anthropic's Messages API (`adapters/outbound/anthropic`,
-  `LEKTO_LLM_TYPE=anthropic`; `LEKTO_LLM_*`, prompt `propose-6`) for sender and recipient,
+  `LEKTO_LLM_TYPE=anthropic`; `LEKTO_LLM_*`, prompt `propose-9`) for sender and recipient,
   the topic (one of the automatic topics the listed contacts enable, or none; the prompt lists
   them at each of the at most 20 preselected contacts), type, tags (the automatic document
   tags), date, a title, the language, and the values of the fields of the type it chooses
@@ -835,7 +835,7 @@ Each field is required or optional per type it is assigned to, a global one by i
 | Set by hand (`assignment: manual`) | never asked of the model; its value stays as the document has it; required, it needs a value a person or a rule set (checked by `apply_rules`, after the rules; confirming without a value is no decision) | yellow until a person enters it |
 | Amounts, numbers | read as written (`2.111,68 €`, `1,234.56`, `-12,50`; an ambiguous one as the text shows it, else in the document's language) and found in the text; the currency shown as code, sign or word, or, where the text shows none at all (a pay slip's bare numbers), `LEKTO_LOCALE_CURRENCY` | |
 | Dates | as the document date; a date field must differ from the document date | the date is suggested |
-| Periods | read as written (`September 2026`, `09/2026`, `KW 38/2026`, `Q3 2026`, `2025`, `01.09.–30.09.2026`, `1. bis 30. September 2026`, a date as that day) or as `{start, end}`; plausible as a date; the quoted passage shows it as written or by its first and last day; of a value, the reading no other one holds counts (two are none) | without a year (it takes the document date's), or a single day equal to the document date: suggested |
+| Periods | the model gives the first and last day (`{start, end}`, in the proposal `2026-09-01/2026-09-30`); plausible as a date; the quoted passage shows it by these days or as written (`September 2026`, `09/2026`, `KW 38/2026`, `Q3 2026`, `2025`, `01.09.–30.09.2026`, `28. August bis 27. September 2026`, `Q1 bis Q3 2026`, a date as that day) | without a year (it takes the document date's), a single day equal to the document date, or an answer only in words (of its readings, the one no other holds counts; two are none): suggested |
 | Text, link, choice, yes/no | the value, or the quoted passage, appears in the text (`ja`/`nein` read as yes or no) | |
 
 The quoted passage must appear in the text as well, and for an amount, number, date, text,
@@ -1534,7 +1534,7 @@ document under `webhooks` (`adapters/inbound/rest/outgoing.py`, `schemas/outgoin
 - Tasks (`core/domain/tasks.py`, `core/services/tasks/`): a node that needs an answer from
   outside is `delegated` and waits without a worker; the task's token is kept as a hash once its
   request was delivered. A model call's request is the context (`propose-ext-1`,
-  `extract-ext-1`, apart from the prompts `propose-6` and `extract-6`), with links to the
+  `extract-ext-1`, apart from the prompts `propose-9` and `extract-6`), with links to the
   document's files (`GET /external/tasks/{id}/files/{name}`) signed with `LEKTO_SECRET_KEY` and
   bound to the task, its document, its run and the file. `signal_llm` waits for the page images
   (`pages`). The context (without the task and its links)
