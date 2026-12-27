@@ -108,7 +108,7 @@ export function stepSummary(
 		case 'judge':
 			return judged(output, status === 'review', lookup);
 		case 'fields':
-			return read(output);
+			return read(entry);
 		case 'relate':
 			return related(output);
 		case 'apply_rules':
@@ -271,8 +271,15 @@ function judged(output: Json, open: boolean, lookup: Lookup | null): string {
 }
 
 /** "6 Felder gelesen": the fields of the type the document shows a value for, of all of them
- * (the title the step checks too is none of them). */
-function read(output: Json): string {
+ * (the title the step checks too is none of them); of those another type brought, that it did. */
+function read(entry: LogEntry): string {
+	const found = readFields(object(entry.output));
+	return object(entry.input).trigger === 'type'
+		? [m.summary_type_changed(), found].join(SEPARATOR)
+		: found;
+}
+
+function readFields(output: Json): string {
 	const checks = list(output.fields)
 		.map(object)
 		.filter((check) => fieldId(String(check.field)) !== null);
@@ -297,8 +304,8 @@ function related(output: Json): string {
 	});
 }
 
-/** The spaces the document went through, the one whose rules ran when it arrived or that a
- * date was reached, and how many of the rules looked at took effect; what stopped them instead,
+/** The spaces the document went through, the one whose rules ran when it arrived, that a date
+ * was reached or its type changed, and how many of the rules looked at took effect; what stopped them instead,
  * if anything did. */
 function ruled(entry: LogEntry, lookup: Lookup | null): string {
 	const output = object(entry.output);
@@ -313,7 +320,9 @@ function ruled(entry: LogEntry, lookup: Lookup | null): string {
 				? m.summary_rules_arrived({ space: named(input.space_id, lookup) })
 				: input.trigger === 'date'
 					? m.summary_rules_date()
-					: null;
+					: input.trigger === 'type'
+						? m.summary_type_changed()
+						: null;
 	const looked = list(input.rules).length;
 	const matched = list(output.rules).length;
 	const took =

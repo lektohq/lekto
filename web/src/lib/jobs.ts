@@ -27,6 +27,7 @@ const KINDS: Record<JobKind, () => string> = {
 	'pipeline.rejudge': m.job_kind_pipeline_rejudge,
 	'proposals.settle': m.job_kind_proposals_settle,
 	'fields.compute': m.job_kind_fields_compute,
+	'fields.fill': m.job_kind_fields_fill,
 	'fields.follow': m.job_kind_fields_follow,
 	'fields.recompute': m.job_kind_fields_recompute,
 	'search.index': m.job_kind_search_index,

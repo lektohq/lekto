@@ -4,6 +4,7 @@
  * again; the nodes before keep what they did in an earlier run, and a run works with that.
  */
 import type { components } from '#lib/api/schema.ts';
+import { object } from '#lib/json.ts';
 import {
 	descendants,
 	isAtWork,
@@ -55,6 +56,19 @@ export function beside(entry: LogEntry): boolean {
 	return BESIDE.has(entry.model_version ?? '');
 }
 
+/** What sets off an entry once its run was done (`trigger` in its input): another type, whose
+ * fields were read then, a change, a move, a rule applied to chosen documents, a date. */
+const LATER: ReadonlySet<unknown> = new Set(['type', 'change', 'move', 'apply', 'date']);
+
+/** Whether `entry` was written once its run was done (`LATER`). It tells how the step stands, but
+ * no run began or lasted with it. */
+function afterwards(entry: LogEntry): boolean {
+	return LATER.has(object(entry.input).trigger);
+}
+
+/** Whether `entry` was written while its run went on. */
+const during = (entry: LogEntry) => !beside(entry) && !afterwards(entry);
+
 /** A node's last entry that tells how it ended: none written beside it (`beside`). */
 export function lastOf(entries: readonly LogEntry[]): LogEntry | undefined {
 	return entries.findLast((entry) => !beside(entry));
@@ -68,7 +82,7 @@ export function runNumbers(entries: readonly LogEntry[], current: number): numbe
 /**
  * The nodes a past run started again: those that ran in it, and every node after one of them
  * (they were reset, whether or not they got to run). An entry written beside a node's run
- * (`beside`) does not run it.
+ * (`beside`) does not run it, nor one written after it (`afterwards`).
  */
 export function startedAgain(
 	entries: readonly LogEntry[],
@@ -76,7 +90,7 @@ export function startedAgain(
 	run: number
 ): Set<Node> {
 	const again = new Set<Node>();
-	const ran = entries.filter((entry) => entry.run === run && !beside(entry));
+	const ran = entries.filter((entry) => entry.run === run && during(entry));
 	for (const node of new Set(ran.map((entry) => entry.node))) {
 		again.add(node);
 		for (const after of descendants(graph, node)) again.add(after);
@@ -94,7 +108,7 @@ export interface NodeRun {
 /**
  * What `node` did in `run`: its entries of that run, or, if the run did not start it again
  * (`again` false), those of the latest earlier run that ran it, with the entries written beside
- * it in `run` after them.
+ * it or later (`afterwards`) in `run` after them.
  */
 export function nodeRun(
 	entries: readonly LogEntry[],
@@ -103,10 +117,8 @@ export function nodeRun(
 	again: boolean
 ): NodeRun {
 	const own = entries.filter((entry) => entry.node === node && entry.run === run);
-	if (own.some((entry) => !beside(entry)) || again) return { entries: own, from: null };
-	const before = entries.filter(
-		(entry) => entry.node === node && entry.run < run && !beside(entry)
-	);
+	if (own.some(during) || again) return { entries: own, from: null };
+	const before = entries.filter((entry) => entry.node === node && entry.run < run && during(entry));
 	if (before.length === 0) return { entries: own, from: null };
 	const from = Math.max(...before.map((entry) => entry.run));
 	return { entries: [...before.filter((entry) => entry.run === from), ...own], from };
@@ -153,9 +165,10 @@ export interface RunSpan {
 }
 
 /** When a run began and when its last entry ended, by its entries; null without any. An entry
- * written beside it later (`beside`: Lekto computed template fields days after) does not count. */
+ * written later (`beside`: Lekto computed template fields days after; `afterwards`) does not
+ * count. */
 export function runSpan(entries: readonly LogEntry[], run: number): RunSpan | null {
-	const own = entries.filter((entry) => entry.run === run && !beside(entry));
+	const own = entries.filter((entry) => entry.run === run && during(entry));
 	if (own.length === 0) return null;
 	const starts = own.map((entry) => new Date(entry.started_at).getTime());
 	const ends = own.map((entry) => new Date(entry.started_at).getTime() + entry.duration_ms);

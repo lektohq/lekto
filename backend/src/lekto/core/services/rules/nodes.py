@@ -38,7 +38,7 @@ from lekto.core.ports.templates import TemplateRenderer
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import field_definitions
 from lekto.core.services._template_fields import compute_document, log_computed
-from lekto.core.services.inbox import MODEL_NODES, latest_entries
+from lekto.core.services.inbox import latest_entries, model_run
 from lekto.core.services.rules.running import (
     BACK_AND_FORTH,
     CHAIN,
@@ -411,14 +411,13 @@ def chain_before(log: Sequence[NodeRun]) -> list[SpaceId]:
     click let them go on: the chains of the latest `apply_rules` runs that waited for a person,
     one after the other, since the model's latest run. A chain goes on across a click, so the
     loop guard remembers them; a run that ended without waiting starts afresh."""
-    latest = latest_entries(log, by_model=True)
-    model_run = max((latest[node].run for node in MODEL_NODES if node in latest), default=0)
+    since = model_run(log)
     runs = [
         entry
         for entry in log
         if entry.node is Node.APPLY_RULES
         and entry.result.model_version == RULES
-        and entry.run >= model_run
+        and entry.run >= since
     ]
     spaces: list[SpaceId] = []
     for entry in reversed(runs):

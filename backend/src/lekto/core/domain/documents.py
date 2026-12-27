@@ -924,6 +924,37 @@ class Document:
         )
         self._touch(now)
 
+    def fields_filled(self, result: NodeResult, now: datetime) -> None:
+        """Fields that came with another type of a done document were read beside processing
+        (`services.filling`, which applies the values). What is unsure (`result` uncertain) is a
+        person's to decide: the document turns yellow, filing waits for them, and its values
+        stay confirmed. Otherwise its nodes, status and lane stay as they are. The times of the
+        node stay those of its run."""
+        self.require_in_use()
+        if not self.done:
+            raise InvalidTransitionError(f"document {self.id} is not done")
+        processing = self.processing
+        self._record(
+            NodeCompleted(
+                document_id=self.id,
+                occurred_at=now,
+                node=Node.FIELDS,
+                run=processing.run,
+                outcome=result.outcome,
+            )
+        )
+        if result.outcome is Outcome.UNCERTAIN:
+            processing.nodes[Node.FIELDS] = replace(
+                processing.nodes[Node.FIELDS],
+                status=NodeStatus.DONE,
+                outcome=result.outcome,
+                open_fields=open_fields(result),
+            )
+            processing.nodes[Node.FILE] = NodeState()
+            processing.status = ProcessingStatus.REVIEW
+            self._set_lane(Lane.YELLOW, now)
+        self._touch(now)
+
     def text_read_again(self, run: int, outcome: Outcome, now: datetime) -> None:
         """Its text was read again beside processing (the command `reparse`, after an update of
         the parser): an event for those who follow the document, so the search index takes up

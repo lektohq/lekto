@@ -7,7 +7,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from enum import StrEnum
-from typing import Self
+from typing import Final, Self
 from uuid import UUID
 
 from lekto.core.domain.errors import ValidationError
@@ -254,6 +254,12 @@ class NodeRun:
         (`OUTSIDE_PIPELINE`)."""
         return self.result.model_version not in OUTSIDE_PIPELINE
 
+    @property
+    def fills(self) -> bool:
+        """Whether Lekto read only the fields that came with another type of a done document
+        (`services.filling`): what the step read before still counts for the others."""
+        return self.node is Node.FIELDS and self.result.input.get(TRIGGER) == TRIGGER_TYPE
+
 
 # Entries that people and rules write carry these as `model_version`, in place of a model.
 PERSON = "person"
@@ -288,6 +294,10 @@ TRIGGER_UPLOAD = "upload"
 TRIGGER_EDIT = "edit"
 """What a person set off: applying a rule to documents they chose, moving a document, uploading
 it into a space they chose, splitting pages off a document into its space (`domain.editing`)."""
+TRIGGER_TYPE: Final = "type"  # a literal for the API's `ModelCallOut.request`
+"""A done document got another type: the `fields` entry in which Lekto read the fields that came
+with it (`NodeRun.fills`), and the `apply_rules` entry of the rules after it
+(`services.filling`)."""
 ACTOR = "actor"
 """Key of the person who set off an entry (a change, a rule applied on request, a space they
 chose), in its input."""
@@ -366,6 +376,18 @@ class ProcessingHistory:
             ):
                 return entry
         return None
+
+    def readings(self, node: Node) -> tuple[NodeRun, ...]:
+        """What `node` itself last found, oldest first: its latest entry of all its fields,
+        and those after it that read the fields of another type (`NodeRun.fills`); without
+        confirmations."""
+        found: list[NodeRun] = []
+        for entry in self.newest_first():
+            if entry.node is node and entry.of_processing and entry.result.model_version != PERSON:
+                found.append(entry)
+                if not entry.fills:
+                    break
+        return tuple(reversed(found))
 
     def signals(self) -> dict[Node, NodeRun]:
         """The latest entry of each signal that did not fail (a signal goes through or fails):

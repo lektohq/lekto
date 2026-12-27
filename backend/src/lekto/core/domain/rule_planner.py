@@ -456,6 +456,19 @@ def applied_values(output: JsonValue) -> list[tuple[str, JsonValue]]:
     return [(str(effect.get("field")), effect.get("new")) for effect in applied]
 
 
+def title_giver(output: JsonValue, title: str) -> RuleId | None:
+    """The rule that set `title`, in what `RulePlan.to_json` wrote, if one did."""
+    for value in as_list((as_object(output) or {}).get(REPORTS)):
+        report = as_object(value) or {}
+        effects = (as_object(item) or {} for item in as_list(report.get("applied")))
+        rule = as_uuid(report.get("rule_id"))
+        if rule is not None and any(
+            effect.get("field") == TITLE and effect.get("new") == title for effect in effects
+        ):
+            return RuleId(rule)
+    return None
+
+
 def reviewing_rules(output: JsonValue) -> set[RuleId]:
     """The rules that forced a review, in what `RulePlan.to_json` wrote."""
     found: set[RuleId] = set()

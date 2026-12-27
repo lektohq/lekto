@@ -275,7 +275,8 @@ class Cause(StrEnum):
     INTAKE = "intake"
     """Processing computed them, before its rules and after them."""
     CHANGE = "change"
-    """A person changed the document (`CHANGED`: what)."""
+    """A person changed the document, or Lekto read the fields of its new type (`CHANGED`:
+    what)."""
     UPDATE = "update"
     """The document changed otherwise: moved, restored, by a rule applied on request or an
     action on many documents."""

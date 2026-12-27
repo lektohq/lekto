@@ -16,7 +16,7 @@ import asyncio
 import json
 import logging
 import re
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -34,6 +34,7 @@ from lekto.core.domain.classification import (
     PERSONS,
     TITLE,
     FieldCheck,
+    checks_of,
     checks_to_json,
     field_key,
     node_reasons,
@@ -83,6 +84,8 @@ from lekto.core.domain.pipeline import (
     ENDPOINT,
     MODEL,
     MODEL_RUN,
+    TRIGGER,
+    TRIGGER_TYPE,
     Node,
     NodeResult,
     NodeRun,
@@ -191,7 +194,7 @@ from lekto.core.services.classification.signals import (
     signals_of,
     with_read_identifiers,
 )
-from lekto.core.services.exchanges import keep_calls
+from lekto.core.services.exchanges import keep_calls, kept_calls
 from lekto.core.services.nodes import ARCHIVE_FILE, work_directory
 from lekto.core.services.objects import (
     archive_key,
@@ -1044,6 +1047,33 @@ def _persons_json(
     ]
 
 
+@dataclass(frozen=True)
+class FilledFields:
+    """The fields read beside processing (`FieldsNode.fill`): the result with their checks, and
+    the values that are sure."""
+
+    result: NodeResult
+    values: Mapping[FieldId, Any]
+
+    def only(self, fields: Collection[FieldId]) -> FilledFields | None:
+        """What was read of `fields`; None if nothing was."""
+        names = {field_key(id) for id in fields}
+        checks = [check for check in checks_of(self.result) if check.field in names]
+        if not checks:
+            return None
+        uncertain = [check for check in checks if not check.ok]
+        result = replace(
+            self.result,
+            outcome=Outcome.UNCERTAIN if uncertain else Outcome.OK,
+            reasons=node_reasons(uncertain),
+            confidence=min(check.confidence for check in checks),
+            output=self.result.output | {CHECKS: checks_to_json(checks)},
+        )
+        return FilledFields(
+            result, {id: value for id, value in self.values.items() if id in fields}
+        )
+
+
 class FieldsNode(_ModelStep):
     """The fields that apply to the document (those of its type and the global ones) and its
     title.
@@ -1089,6 +1119,27 @@ class FieldsNode(_ModelStep):
         self._desk = desk
 
     async def run(self, document: Document) -> NodeResult | MetadataResult | ExternalCall:
+        read = await self._read(document)
+        assert read is not None, "only a reading beside processing may read nothing"
+        return read
+
+    async def fill(
+        self, document: Document, fields: Collection[FieldId]
+    ) -> NodeResult | FilledFields | None:
+        """Read only `fields` of a document whose processing is done: they came with another
+        type (`services.filling`). None where nothing reads them: there is no language model, or
+        a webhook serves as the model call, whose answers only a running node waits for. The
+        title is left as it is."""
+        read = await self._read(document, only=frozenset(fields))
+        assert not isinstance(read, ExternalCall), "it asks no webhook"
+        if isinstance(read, MetadataResult):
+            return FilledFields(read.result, read.changes.fields)
+        return read
+
+    async def _read(
+        self, document: Document, *, only: frozenset[FieldId] | None = None
+    ) -> NodeResult | MetadataResult | ExternalCall | None:
+        """What the node reads of `document`; `only`: these fields, and nothing else (`fill`)."""
         async with self._uow() as uow:
             log = await uow.processing_log.list_for(document.id)
             definitions = sorted(
@@ -1096,6 +1147,7 @@ class FieldsNode(_ModelStep):
                     item
                     for item in await uow.fields.list_all()
                     if item.applies_to(document.document_type_id)
+                    and (only is None or item.id in only)
                 ),
                 key=lambda item: item.name,
             )
@@ -1110,7 +1162,7 @@ class FieldsNode(_ModelStep):
         missing = [item for item in definitions if item.is_read and item.id not in given]
         # Judging again calls no model (`services._rejudge`): what the model's answer did not
         # give stays unread.
-        again = rejudged(log, document.processing.run)
+        again = only is None and rejudged(log, document.processing.run)
         answers: list[StructuredAnswer] = []
         text = (
             await _document_text(self._store, document.id)
@@ -1119,12 +1171,19 @@ class FieldsNode(_ModelStep):
         )
         taken_over = len(given)
         input: JsonObject = {"taken_over": taken_over}
+        if only is not None:
+            input[TRIGGER] = TRIGGER_TYPE
         unread: set[FieldId] = set()
         outside = (
             await model_call_state(self._uow, self._desk, document, TaskKind.EXTRACT)
             if missing and not again
             else None
         )
+        if only is not None and missing and (outside is not None or self._model is None):
+            definitions = [item for item in definitions if item.id in given]
+            missing, outside = [], None
+        if only is not None and not definitions:
+            return None
         external: str | None = None  # what answered, if a webhook did
         images = _Images()
         if outside is not None:
@@ -1174,6 +1233,11 @@ class FieldsNode(_ModelStep):
                     EXTRACT_SCHEMA,
                     lambda content: parse_extract(content, list(keys)),
                     images=images,
+                    # Read beside processing: the calls of the run stay with these.
+                    calls=None
+                    if only is None
+                    else await kept_calls(self._store, document, Node.FIELDS),
+                    request="" if only is None else TRIGGER_TYPE,
                 )
             except _UnfitAnswerError as error:
                 return images.told(self._unfit(error, input))
@@ -1182,7 +1246,9 @@ class FieldsNode(_ModelStep):
         # What a person entered on the confirmation before is decided (`_entered`), and a new
         # version of the original keeps what they confirmed (`_kept`); a field set by hand is
         # never read, its value stays anyway.
-        entered = given_before_reading(log, document.processing.run)
+        entered = (
+            given_before_reading(log, document.processing.run) if only is None else frozenset[str]()
+        )
         held = {id: field_to_json(value) for id, value in document.fields.items()}
         checks = [
             check
@@ -1196,7 +1262,7 @@ class FieldsNode(_ModelStep):
         for check, definition in zip(checks, definitions, strict=True):
             if check.ok and check.value is not None:
                 values[definition.id] = field_from_json(definition, check.value)
-        title = _title(document, proposal, log)
+        title = None if only is not None else _title(document, proposal, log)
         changes = DocumentChanges(fields=values)
         if title is not None and title.value is not None:
             changes = replace(changes, title=str(title.value))

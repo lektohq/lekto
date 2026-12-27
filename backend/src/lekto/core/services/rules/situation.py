@@ -52,7 +52,7 @@ class RunInput:
     - `origin`: where the document's values came from; `locked`: the fields the rules leave alone.
     - `before`: for a change, the state before it and its field pattern results (`kept_before`:
       the facts before it, where a person decided one; else the facts are as now); only rules
-      that become true with the change act.
+      that become true with the change act, and those of `anew`, which held before.
     - `accept_conflicts`, `applier`: for rules applied to existing documents, whether they
       replace what stands there, and who applies them.
     - `book`: what the tasks of the node's run brought, on arrival; without it, no step asks
@@ -70,6 +70,7 @@ class RunInput:
     definitions: Mapping[FieldId, FieldDefinition]
     before: tuple[Document, Mapping[PatternKey, bool]] | None = None
     kept_before: Sequence[DocumentFact] | None = None
+    anew: Collection[RuleId] = ()
     locked: Collection[str] = ()
     accept_conflicts: bool = False
     applier: UserId | None = None

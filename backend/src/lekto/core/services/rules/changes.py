@@ -8,6 +8,8 @@
   only reported.
 - The change, the rules' change, the events and the log entry are stored together. The log
   entry also records what the person changed; later rule runs read it.
+- Fields Lekto read after such a change, for the document's new type, set off the rules the
+  same way (`after_filling`); no person decided them.
 
 A completed document that enters a space outside processing (a person moves or hands it over,
 change rules or a rule applied to existing documents file it) runs that space's own rules with
@@ -29,19 +31,20 @@ from lekto.core.domain.document_facts import DocumentFact
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.fields import FieldDefinition
 from lekto.core.domain.identity import ViaToken
-from lekto.core.domain.ids import FieldId
+from lekto.core.domain.ids import FieldId, RuleId
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.pipeline import (
     ACTOR,
     RULES_CHANGE,
     TRIGGER,
     TRIGGER_MOVE,
+    TRIGGER_TYPE,
     Node,
     NodeRun,
     ProcessingStatus,
     via_entry,
 )
-from lekto.core.domain.rule_planner import Mode, given_fields
+from lekto.core.domain.rule_planner import Mode, given_fields, title_giver
 from lekto.core.domain.rules import Rule, Trigger
 from lekto.core.domain.spaces import Space
 from lekto.core.domain.users import User
@@ -110,6 +113,59 @@ class ChangeRules:
     async def prepare(self, rules: Sequence[Rule], document: Document) -> Prepared:
         """Outside a transaction: the text and its patterns, if a rule needs them."""
         return await prepare(self._store, self._matcher, rules, document, max_text=self._max_text)
+
+    async def after_filling(
+        self,
+        uow: UnitOfWork,
+        *,
+        before: Document,
+        document: Document,
+        prepared: Prepared,
+        definitions: Mapping[FieldId, FieldDefinition],
+        now: datetime,
+    ) -> None:
+        """After Lekto read the fields that came with another type of `document` (it was
+        `before`; `services.filling`): run the rules as after a person's change, but as nobody's
+        decision. The type's title pattern acts again, as the title could not name those fields
+        before, unless a person or a rule of its own gave the title."""
+        rules = await self.rules(uow, document)
+        if not rules:
+            return
+        log = await uow.processing_log.list_for(document.id)
+        origin = provenance(log, document)
+        kept = await uow.document_facts.of_document(document.id)
+        before_patterns, _ = await field_patterns(self._matcher, rules, before, kept)
+        run = await run_rules(
+            uow,
+            self._matcher,
+            self._templates,
+            RunInput(
+                mode=Mode.CHANGE,
+                document=document,
+                rules=rules,
+                prepared=prepared,
+                origin=origin,
+                definitions=definitions,
+                before=(before, before_patterns),
+                anew=await _title_patterns(uow, rules, log, document),
+                locked=origin.person,
+                now=now,
+                zone=self._zone,
+            ),
+        )
+        if not run.plan.reports:
+            return
+        await settle(
+            uow,
+            document,
+            run,
+            definitions=definitions,
+            now=now,
+            version=self._version,
+            input={TRIGGER: TRIGGER_TYPE, CHECKED: checked_rules(rules)},
+            arrival=self,
+            prepared=prepared,
+        )
 
     async def arrival_rules(
         self, uow: UnitOfWork, document: Document, space: Space | None
@@ -323,3 +379,22 @@ class ChangeRules:
             via=via,
         )
         return run
+
+
+async def _title_patterns(
+    uow: UnitOfWork, rules: Sequence[Rule], log: Sequence[NodeRun], document: Document
+) -> frozenset[RuleId]:
+    """The title pattern among `rules` that belongs to the document's type (`Rule.managed_by`);
+    none where a rule of its own, no title pattern, gave the title the document has."""
+    for entry in reversed(log):
+        giver = title_giver(entry.result.output, document.title)
+        if giver is not None:
+            rule = await uow.rules.find(giver)
+            if rule is None or rule.managed_by is None:
+                return frozenset()
+            break
+    return frozenset(
+        rule.id
+        for rule in rules
+        if rule.managed_by is not None and rule.managed_by == document.document_type_id
+    )

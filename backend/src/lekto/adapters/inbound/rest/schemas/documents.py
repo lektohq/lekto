@@ -45,6 +45,7 @@ from lekto.core.domain.fields import decimal_text
 from lekto.core.domain.ids import DocumentId, RuleId
 from lekto.core.domain.imports import MAX_REVIEW_REASON, MAX_REVIEWS
 from lekto.core.domain.pipeline import (
+    TRIGGER_TYPE,
     Lane,
     Node,
     NodeRun,
@@ -857,9 +858,10 @@ class ModelCallOut(BaseModel):
     retry: str | None = Field(
         description="After an answer that did not fit: what was wrong, sent last."
     )
-    request: Literal["", "facts"] = Field(
+    request: Literal["", "facts", "type"] = Field(
         description="A further request about the document (`facts`: the facts with their "
-        "role); empty for the node's first request and its attempts."
+        "role; `type`: the fields of the type it was given once it was done); empty for the "
+        "node's first request and its attempts."
     )
     images: list[SentImageOut] = Field(
         description="The page images that went in the document's message after its text "
@@ -899,7 +901,7 @@ class ModelCallOut(BaseModel):
             document=call.document,
             task=call.task,
             retry=call.retry,
-            request=FACTS_SCHEMA if call.request == FACTS_SCHEMA else "",
+            request=_further_request(call.request),
             images=[
                 SentImageOut(page=image.page, width=image.width, height=image.height)
                 for image in call.images
@@ -913,6 +915,12 @@ class ModelCallOut(BaseModel):
             output_tokens=completion_tokens(call.usage),
             usage=dict(call.usage),
         )
+
+
+def _further_request(request: str) -> Literal["", "facts", "type"]:
+    if request == FACTS_SCHEMA:
+        return FACTS_SCHEMA
+    return TRIGGER_TYPE if request == TRIGGER_TYPE else ""
 
 
 class RunExchangeOut(BaseModel):

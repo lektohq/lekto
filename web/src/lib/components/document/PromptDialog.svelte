@@ -55,13 +55,16 @@
 	const attempt = $derived(chosen?.among === calls ? chosen.index : 0);
 
 	const call = $derived(calls[Math.min(attempt, calls.length - 1)] ?? null);
-	// Each call by its request: the attempts of the first, then a further one (the facts).
+	// Each call by its request: the attempts of the first, then a further one (the facts, the fields of another type).
 	function callLabel(index: number): string {
 		const of = calls[index];
 		const same = calls.filter((other) => other.request === of.request);
 		const number = same.indexOf(of) + 1;
 		if (of.request === 'facts') {
 			return same.length > 1 ? m.prompt_facts_attempt({ number }) : m.prompt_facts();
+		}
+		if (of.request === 'type') {
+			return same.length > 1 ? m.prompt_type_attempt({ number }) : m.prompt_type();
 		}
 		if (same.length > 1) return m.prompt_attempt({ number, total: formatNumber(same.length) });
 		return m.prompt_proposal();

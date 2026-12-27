@@ -106,7 +106,7 @@ from lekto.core.services._push_queue import RULE_PARAM, queue_push
 from lekto.core.services._tags import tag_tree
 from lekto.core.services._templates import rule_named
 from lekto.core.services._trash import put_in_trash
-from lekto.core.services.inbox import MODEL_NODES, arrived, field_checks, latest_entries
+from lekto.core.services.inbox import arrived, field_checks, model_run
 from lekto.core.services.objects import load_codes, load_text
 from lekto.core.services.tasks.desk import Ask
 from lekto.core.services.titles import machine_title
@@ -363,13 +363,14 @@ class Provenance:
 
 
 def provenance(log: Sequence[NodeRun], document: Document) -> Provenance:
-    latest = latest_entries(log, by_model=True)
-    model_run = max((latest[node].run for node in MODEL_NODES if node in latest), default=0)
+    since = model_run(log)
     person: set[str] = set()
     added: set[TagId] = set()
     removed: set[TagId] = set()
     for entry in log:
-        if entry.run < model_run or entry.result.model_version not in _PERSON_ENTRIES:
+        if entry.fills:  # read since, for another type: what a person had there went with theirs
+            person -= {check.field for check in checks_of(entry.result)}
+        if entry.run < since or entry.result.model_version not in _PERSON_ENTRIES:
             continue
         person |= _decided(entry)
         record = {**entry.result.input, **entry.result.output}
@@ -420,7 +421,8 @@ def values_of_person(log: Sequence[NodeRun], document: Document) -> frozenset[st
     person: set[str] = set()
     for entry in log:
         result = entry.result
-        given = given_before_reading(log, entry.run) if entry.node is Node.FIELDS else frozenset()
+        reading = entry.node is Node.FIELDS and not entry.fills
+        given = given_before_reading(log, entry.run) if reading else frozenset()
         checked = [(check.field, check.value) for check in checks_of(result)]
         for name, value in (*checked, *applied_values(result.output)):
             if name not in given and value is not None and same_json(current.get(name), value):
@@ -428,6 +430,16 @@ def values_of_person(log: Sequence[NodeRun], document: Document) -> frozenset[st
         if result.model_version in _PERSON_ENTRIES:
             person |= _decided(entry)
     return frozenset(person)
+
+
+def decided_after(log: Sequence[NodeRun], moment: datetime) -> frozenset[str]:
+    """The fields a person decided after `moment`, also to leave them empty."""
+    return frozenset(
+        name
+        for entry in log
+        if entry.result.model_version in _PERSON_ENTRIES and entry.started_at > moment
+        for name in _decided(entry)
+    )
 
 
 def _decided(entry: NodeRun) -> set[str]:
@@ -451,6 +463,7 @@ def given_before_reading(log: Sequence[NodeRun], run: int) -> frozenset[str]:
             entry.run == run - 1
             and entry.node is Node.FIELDS
             and entry.result.outcome is Outcome.FAILED
+            and not entry.fills
             for entry in log
         )
         if not failed:

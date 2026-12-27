@@ -247,6 +247,17 @@ describe('stepSummary', () => {
 		).toBe([m.summary_rules_date(), m.summary_rules_matched_one({ count: '2' })].join(' · '));
 	});
 
+	it('names the change of type after which fields were read and rules ran', () => {
+		const input = { trigger: 'type' };
+		const read = { field: 'field:a', outcome: 'ok', value: '12345' };
+		expect(summary('fields', { fields: [read] }, { input })).toBe(
+			[m.summary_type_changed(), m.summary_fields_read_one()].join(' · ')
+		);
+		expect(
+			summary('apply_rules', { rules: [{ name: 'Due' }] }, { input: { ...input, rules: [{}, {}] } })
+		).toBe([m.summary_type_changed(), m.summary_rules_matched_one({ count: '2' })].join(' · '));
+	});
+
 	it('says nothing while a step has nothing to tell, but a waiting filing why', () => {
 		const waiting: NodeState = { ...nodeState('file'), status: 'waiting', outcome: null };
 		expect(stepSummary('file', waiting, undefined, 'review', lookup)).toBe(m.summary_file_waits());

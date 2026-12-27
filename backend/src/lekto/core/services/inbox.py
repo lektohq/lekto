@@ -214,14 +214,24 @@ def latest_entries(log: Sequence[NodeRun], *, by_model: bool = False) -> dict[No
     return {node: entry for node, entry in latest.items() if entry is not None}
 
 
+def model_run(log: Sequence[NodeRun]) -> int:
+    """The latest run in which the judge or the fields node decided all of its fields; 0 if none
+    did. Reading the fields of another type afterwards (`NodeRun.fills`) is no such run."""
+    history = ProcessingHistory(log)
+    readings = [history.readings(node) for node in MODEL_NODES]
+    return max((found[0].run for found in readings if found), default=0)
+
+
 def field_checks(log: Sequence[NodeRun]) -> dict[str, FieldCheck]:
-    """The field checks of the latest judge and fields node, by field."""
-    latest = latest_entries(log, by_model=True)
-    checks: dict[str, FieldCheck] = {}
-    for node in MODEL_NODES:
-        if node in latest:
-            checks.update((check.field, check) for check in checks_of(latest[node].result))
-    return checks
+    """The field checks of the latest judge and fields node, by field; the fields read since for
+    another type (`NodeRun.fills`) as they were read then."""
+    history = ProcessingHistory(log)
+    return {
+        check.field: check
+        for node in MODEL_NODES
+        for entry in history.readings(node)
+        for check in checks_of(entry.result)
+    }
 
 
 def open_nodes(document: Document, log: Sequence[NodeRun]) -> tuple[OpenNode, ...]:
@@ -244,12 +254,14 @@ def open_nodes(document: Document, log: Sequence[NodeRun]) -> tuple[OpenNode, ..
 
 
 def node_reviews(log: Sequence[NodeRun]) -> tuple[NodeReview, ...]:
-    latest = latest_entries(log, by_model=True)
+    history = ProcessingHistory(log)
     reviews = []
     for node in MODEL_NODES:
-        entry = latest.get(node)
-        if entry is None:
+        readings = history.readings(node)
+        if not readings:
             continue
+        entry = readings[-1]
+        checks = {check.field: check for item in readings for check in checks_of(item.result)}
         truncated = entry.result.input.get(TRUNCATED)
         reviews.append(
             NodeReview(
@@ -259,7 +271,7 @@ def node_reviews(log: Sequence[NodeRun]) -> tuple[NodeReview, ...]:
                 reasons=entry.result.reasons,
                 model_version=entry.result.model_version,
                 truncated=truncated if isinstance(truncated, bool) else None,
-                fields=tuple(checks_of(entry.result)),
+                fields=tuple(checks.values()),
             )
         )
     return tuple(reviews)

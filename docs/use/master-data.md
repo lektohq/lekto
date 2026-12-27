@@ -226,9 +226,8 @@ refused.
 
 The document then shows the name as **proposed**, with who proposed it and when. **Confirm**
 need not wait: once the name is created, Lekto sets it in the document where the field is still
-empty, confirmed documents too; a tag it adds. For a document type the field advises to wait:
-only in a document not confirmed yet does Lekto read the fields of the created type, a
-confirmed one gets the type alone.
+empty, confirmed documents too; a tag it adds. With a document type it also reads the fields of
+the type.
 
 Who may create the kind finds the open proposals under **Master data › Proposals**, by kind,
 with who proposed them, the first of their documents they may read and how many more. A tile on
@@ -242,7 +241,9 @@ the **Overview** counts them, and a notification tells of a new one
   choice at a document or by a [preset import](#import), does the same. A document nobody
   confirmed yet stays unconfirmed, its review open. Where such a document waits for a review
   and gets a created document type, Lekto reads the fields of the type in it, and the review
-  shows them as suggestions ([Fields](deciding.md#fields)).
+  shows them as suggestions ([Fields](deciding.md#fields)). In a finished document it reads them
+  in the background
+  ([Another type for a finished document](deciding.md#another-type-for-a-finished-document)).
 - **Reject** takes a note of up to 500 characters, or none. Who proposed it sees **rejected** at
   their documents, with who rejected it, when, and the note. Proposing the name again opens it
   anew, with its documents.

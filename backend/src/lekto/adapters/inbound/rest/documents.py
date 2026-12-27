@@ -753,7 +753,9 @@ Confirm = Annotated[
         "fields must exist; field values must fit their type and apply to the document type. "
         "On a filed document, the change sets off the rules of its space and the global ones "
         "with trigger `change` that hold after it and did not before; fields set in the "
-        "change stay as they are. `rules` says what the rules did. If the rules filed the "
+        "change stay as they are. `rules` says what the rules did. Another document type of a "
+        "finished document has the empty fields that come with it read in the background; "
+        "where a value is unsure, the document goes back to the inbox. If the rules filed the "
         "document where the caller can no longer read it, the answer has only its `id` and "
         "`access: null`."
     ),
@@ -770,7 +772,7 @@ async def update_document(
 ) -> DocumentChanged | DocumentOutOfReach:
     changes = await _changes(body, user, context)
     change = await context.services.documents.change_metadata(
-        user, DocumentId(id), changes, confirm=confirm, via=via
+        user, DocumentId(id), changes, confirm=confirm, via=via, read_fields=confirm
     )
     return await _changed(context, change)
 

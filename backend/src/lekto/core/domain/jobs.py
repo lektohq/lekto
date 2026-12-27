@@ -20,6 +20,7 @@ class JobKind(StrEnum):
     PIPELINE_REPARSE = "pipeline.reparse"
     PROPOSALS_SETTLE = "proposals.settle"
     FIELDS_COMPUTE = "fields.compute"
+    FIELDS_FILL = "fields.fill"
     FIELDS_FOLLOW = "fields.follow"
     FIELDS_RECOMPUTE = "fields.recompute"
     SEARCH_INDEX = "search.index"
