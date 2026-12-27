@@ -1,5 +1,5 @@
-// The layout rules of web/DESIGN.md in a browser, for every area at the narrowest width a page
-// must reflow to, a phone's, a laptop's and a desktop's: nothing scrolls sideways, no text sticks
+// The layout rules of web/DESIGN.md in a browser, for every area from the narrowest width a page
+// must reflow to up to a desktop's (`WIDTHS`): nothing scrolls sideways, no text sticks
 // out of the box that holds it, no step of a run breaks its name letter by letter, every control
 // is a finger's size on the phone (44 pixels, a larger invisible hit area counts) and at least 24
 // pixels wider, no page logs an error, and none falls to the error page. Every area, with
@@ -128,6 +128,7 @@ function madePaths(): string[] {
 const WIDTHS = [
 	{ name: 'narrow', width: 320, height: 640, target: 44, phone: true },
 	{ name: 'phone', width: 390, height: 844, target: 44, phone: true },
+	{ name: 'tablet', width: 768, height: 1024, target: 24, phone: false },
 	{ name: 'laptop', width: 1024, height: 768, target: 24, phone: false },
 	{ name: 'desktop', width: 1440, height: 900, target: 24, phone: false }
 ];
