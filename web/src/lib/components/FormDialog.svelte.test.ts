@@ -95,6 +95,25 @@ describe('FormDialog', () => {
 			expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Haushalt');
 		});
 
+		it('asks for a text of several lines, too', async () => {
+			const user = userEvent.setup();
+			const note = createRawSnippet(() => ({
+				render: () => `<textarea aria-label="Note"></textarea>`
+			}));
+			const props = $state({
+				open: true,
+				title: 'Space',
+				submitLabel: 'Save',
+				action: vi.fn(),
+				children: note
+			});
+			render(FormDialog, props);
+			await user.type(await screen.findByLabelText('Note'), 'Haushalt');
+			await user.keyboard('{Escape}');
+			expect(await screen.findByRole('alertdialog', { name: m.unsaved_title() })).toBeTruthy();
+			expect(props.open).toBe(true);
+		});
+
 		it('closes once the person discards', async () => {
 			const user = userEvent.setup();
 			const props = dialog(vi.fn());
