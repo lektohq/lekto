@@ -8,6 +8,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { QUICK_PICKS } from '#lib/period-label.ts';
 import { phone } from '#lib/phone.svelte.ts';
 import { monthName, panel, section } from '#lib/testing/filter-bar.ts';
+import { isOff } from '#lib/testing/greyed.ts';
 import { fixedDate } from '#lib/testing/time.ts';
 import { tooltipOf } from '#lib/testing/tooltip.ts';
 import PeriodFacet from './PeriodFacet.svelte';
@@ -104,6 +105,45 @@ describe('PeriodFacet while words search', () => {
 		expect(height(march)).toBe('13px');
 		// Nor does the line of the undated one name its count.
 		expect(screen.queryByText(m.facet_undated({ count: formatNumber(4) }))).toBeNull();
+	});
+});
+
+describe('the months of a chosen year', () => {
+	const chosen = (period: Period) => ({
+		years: [
+			{
+				year: YEAR,
+				count: 5,
+				months: [
+					{ month: `${YEAR}-03`, count: 4 },
+					{ month: `${YEAR}-05`, count: 1 }
+				]
+			}
+		],
+		undated: 0,
+		period,
+		showCounts: true,
+		onchange: vi.fn()
+	});
+	const named = (month: number, count: number) =>
+		m.facet_month_count({
+			month: formatDate(new Date(YEAR, month, 1), { month: 'long', year: 'numeric' }),
+			count: formatNumber(count)
+		});
+
+	it('stand as high as their counts, the fullest the highest', () => {
+		render(PeriodFacet, chosen({ ...yearPeriod(YEAR), period: null }));
+		const height = (month: number, count: number) =>
+			screen
+				.getByRole('button', { name: named(month, count) })
+				.querySelector<HTMLElement>('span[aria-hidden="true"]')!.style.height;
+		expect([height(2, 4), height(4, 1)]).toEqual(['32px', '8px']);
+	});
+
+	it('can let go of the chosen one that has no documents', () => {
+		render(PeriodFacet, chosen(monthPeriod(`${YEAR}-04`)));
+		expect(isOff(screen.getByRole('button', { name: named(3, 0) }))).toBe(false);
+		expect(isOff(screen.getByRole('button', { name: named(5, 0) }))).toBe(true);
 	});
 });
 
@@ -545,6 +585,17 @@ describe('the handles of a phone', () => {
 		).toBeFalsy();
 	});
 
+	it('mean every year, the undated too, once a handle brings them to both ends', async () => {
+		const { onchange, from } = handles({
+			dateFrom: yearPeriod(YEAR - 3).dateFrom,
+			dateTo: yearPeriod(YEAR).dateTo,
+			period: null
+		});
+		from.focus();
+		await userEvent.setup().keyboard('{ArrowLeft}');
+		expect(onchange).toHaveBeenLastCalledWith(NO_PERIOD);
+	});
+
 	it('keeps a quick pick or a month on a tap without a move', async () => {
 		const quick = handles({ ...yearPeriod(YEAR - 1), period: 'last_year' });
 		await drag(quick.to, []);
@@ -600,6 +651,14 @@ describe('PeriodFacet in the filter bar', () => {
 		for (const year of ['2025', '2026']) {
 			expect(within(period).queryByRole('group', { name: m.facet_months({ year }) })).toBeNull();
 		}
+	});
+
+	it('lets a quick period go with a second press', async () => {
+		const user = userEvent.setup();
+		const { onchange } = panel({ ...NO_FILTERS, ...yearPeriod(YEAR), period: 'this_year' });
+		const period = section(m.facet_period());
+		await user.click(within(period).getByRole('button', { name: m.facet_this_year() }));
+		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, period: null });
 	});
 
 	it('chooses the years from one to another with a tap on a second year', async () => {

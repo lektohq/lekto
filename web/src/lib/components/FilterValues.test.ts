@@ -16,12 +16,12 @@ const contact = (id: string, name: string, count: number | null): FilterValue =>
 	avatar: { contact: { name } }
 });
 
-function values(items: FilterValue[], selected: string[] = []) {
+function values(items: FilterValue[], selected: string[] = [], excluded: string[] = []) {
 	const onstep = vi.fn<(id: string) => void>();
 	const { unmount } = render(FilterValues, {
 		items,
 		selected,
-		excluded: [],
+		excluded,
 		onstep,
 		label: m.facet_contacts(),
 		searchLabel: m.facet_search_contacts(),
@@ -90,6 +90,15 @@ describe('FilterValues', () => {
 			'MB Muster Bank 10',
 			'MV Muster Versicherung 5'
 		]);
+	});
+
+	it('puts a value left out among the first', () => {
+		const { list } = values(
+			[contact('c1', 'Muster Bank', 10), contact('c2', 'Jane Doe', 3)],
+			[],
+			['c2']
+		);
+		expect(rows(list).map((row) => row?.includes('Jane Doe'))).toEqual([true, false]);
 	});
 
 	it('moves no row while it stands, whatever is chosen or let go', async () => {

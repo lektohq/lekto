@@ -34,6 +34,14 @@ describe('HeaderSearch', () => {
 		expect(goto).toHaveBeenCalledWith('/ui/documents', searching('Stromrechnung März'));
 	});
 
+	it('takes nothing of the address of another page into the search', async () => {
+		testPage.url = new URL('http://lekto/ui/inbox?tab=review');
+		render(HeaderSearch);
+		const field = screen.getByRole('searchbox', { name: m.header_search_label() });
+		await userEvent.type(field, 'Strom{Enter}');
+		expect(goto).toHaveBeenCalledWith('/ui/documents', searching('Strom'));
+	});
+
 	it('names the lens the document view has open, and keeps it', async () => {
 		testPage.url = new URL('http://lekto/ui/documents?lens=l1&tag=7');
 		openLens.name = 'Zu bezahlen';

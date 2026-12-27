@@ -763,6 +763,31 @@ describe('FilterPanel', () => {
 		});
 	});
 
+	it('takes the problem under the tree back once a condition is sealed', async () => {
+		const user = userEvent.setup();
+		let refuse = true;
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'POST /api/v1/documents/conditions': async (request) => {
+					if (refuse) return problem(422, { code: 'conditions_too_long', detail: 'too long' });
+					const { conditions } = (await request.json()) as {
+						conditions: Parameters<typeof sealedAs>[0];
+					};
+					return { ref: 'r1', conditions: sealedAs(conditions) };
+				}
+			})
+		);
+		const { onchange } = panel(NO_FILTERS, true, { lookup: withCounter });
+		const conditions = await dialog(user, m.facet_conditions());
+		await completeCondition(user, conditions);
+		await within(conditions).findByText(m.reason_conditions_too_long());
+		refuse = false;
+		await choose(user, within(conditions).getByLabelText(m.rule_condition_operator()), 'missing');
+		await waitFor(() => expect(onchange).toHaveBeenCalled());
+		expect(within(conditions).queryByText(m.reason_conditions_too_long())).toBeNull();
+	});
+
 	describe('closing the dialog of the conditions before a seal is done', () => {
 		async function closedAfterCompleting(answer: Route) {
 			const user = userEvent.setup();

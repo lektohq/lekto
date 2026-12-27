@@ -1,9 +1,10 @@
 import { screen, waitFor, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { toast } from 'svelte-sonner';
+import { describe, expect, it, vi } from 'vitest';
 import { NO_FILTERS, yearPeriod } from '#lib/filters.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { held, problem } from '#lib/testing/api.ts';
+import { fakeApi, held, problem } from '#lib/testing/api.ts';
 import { fieldOf, lookupOf } from '#lib/testing/master-data.ts';
 import { asTold, sealedAs } from '#lib/testing/refs.ts';
 import { settled } from '#lib/testing/time.ts';
@@ -80,6 +81,29 @@ describe('FilterSearch', () => {
 		expect(nord.querySelector('svg[aria-label]')).toBeNull();
 		await user.keyboard('{Enter}');
 		expect(onchange).toHaveBeenLastCalledWith(NO_FILTERS);
+	});
+
+	it('lets a chosen year go', async () => {
+		const user = userEvent.setup();
+		const { onchange } = panel({ ...NO_FILTERS, ...yearPeriod(2025), period: null });
+		await user.type(field(), '2025{Enter}');
+		expect(onchange.mock.calls).toEqual([[{ ...NO_FILTERS, period: null }]]);
+	});
+
+	it('says why a field was not taken, and keeps the words', async () => {
+		const user = userEvent.setup();
+		const told = vi.spyOn(toast, 'error').mockImplementation(() => '');
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'POST /api/v1/documents/conditions': () => problem(500, { detail: 'boom' })
+			})
+		);
+		const { onchange } = panel(NO_FILTERS, true, { lookup: withFields });
+		await user.type(field(), 'betrag{Enter}');
+		await waitFor(() => expect(told).toHaveBeenCalledExactlyOnceWith('boom'));
+		expect(onchange).not.toHaveBeenCalled();
+		expect((field() as HTMLInputElement).value).toBe('betrag');
 	});
 
 	it('takes a field as a condition, and lets the field of an older address go', async () => {
