@@ -60,7 +60,17 @@ describe('runNumbers', () => {
 	});
 });
 
+// Days after run 3 the document got another type, whose fields were read then.
+const FILLED = entry('fields', 3, 'uncertain', '2026-10-18T08:00:00Z', {
+	model_version: 'fake-llm 1',
+	input: { trigger: 'type' }
+});
+
 describe('startedAgain', () => {
+	it('starts nothing again for the fields of another type read later', () => {
+		expect(startedAgain([...LOG, FILLED], GRAPH, 3).size).toBe(0);
+	});
+
 	it('takes the nodes that ran and every node after them', () => {
 		expect([...startedAgain(LOG, GRAPH, 2)].sort()).toEqual(
 			['apply_rules', 'fields', 'file', 'judge'].sort()
@@ -105,6 +115,13 @@ describe('nodeRun', () => {
 		expect(lastOf([computed])).toBeUndefined();
 	});
 
+	it('keeps the earlier run of a node that read the fields of another type later', () => {
+		const fields = nodeRun([...LOG, FILLED], 'fields', 3, false);
+		expect(fields).toEqual({ entries: [LOG[5], FILLED], from: 2 });
+		// Unlike template fields it tells how the step stands.
+		expect(lastOf(fields.entries)).toBe(FILLED);
+	});
+
 	it('gives nothing for a node started again that did not run', () => {
 		expect(nodeRun(LOG, 'file', 1, true)).toEqual({ entries: [], from: null });
 		expect(nodeRun(LOG, 'pages', 2, false)).toEqual({ entries: [], from: null });
@@ -147,6 +164,23 @@ describe('runSpan', () => {
 		});
 		expect(runSpan(LOG, 3)).toBeNull();
 	});
+
+	it('leaves out the fields of another type read later, and the rules after them', () => {
+		const log = [
+			...LOG,
+			{ ...FILLED, run: 1 },
+			{ ...FILLED, node: 'apply_rules' as const, run: 1 }
+		];
+		expect(runSpan(log, 1)?.finished).toBe('2026-10-14T08:50:13.000Z');
+	});
+
+	it.each(['change', 'move', 'apply', 'date'])(
+		'leaves out the rules set off by “%s” later',
+		(trigger) => {
+			const rules = { ...FILLED, node: 'apply_rules' as const, run: 1, input: { trigger } };
+			expect(runSpan([...LOG, rules], 1)?.finished).toBe('2026-10-14T08:50:13.000Z');
+		}
+	);
 
 	it('leaves out template fields computed beside the steps', () => {
 		const computed = entry('fields', 1, 'ok', '2026-10-15T08:00:00Z', {

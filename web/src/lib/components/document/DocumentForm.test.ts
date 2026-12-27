@@ -556,7 +556,7 @@ describe('DocumentForm', () => {
 			const untyped = { ...documentOf('review'), document_type_id: null };
 			render(DocumentForm, props({ review: type, document: untyped }));
 			const card = screen.getByRole('group', { name: m.field_document_type() });
-			expect(await within(card).findByText(m.proposal_wait_document_type())).toBeTruthy();
+			expect(await within(card).findByText(m.proposal_confirm_now_document_type())).toBeTruthy();
 			expect(within(card).queryByText(m.proposal_confirm_now_contact())).toBeNull();
 		});
 
