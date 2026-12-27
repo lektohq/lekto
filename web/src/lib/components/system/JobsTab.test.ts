@@ -7,9 +7,11 @@ import type { Job } from '#lib/jobs.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
+import { formatDuration } from '#lib/duration.ts';
 import { calls, fakeApi, held, inTurn, problem } from '#lib/testing/api.ts';
 import { documentOf } from '#lib/testing/documents.ts';
 import { isOff } from '#lib/testing/greyed.ts';
+import { takeFromMenu } from '#lib/testing/layers.ts';
 import { choose } from '#lib/testing/select.ts';
 import JobsTab from './JobsTab.svelte';
 import { jobsSummaryOf } from '#lib/testing/system.ts';
@@ -135,6 +137,26 @@ describe('the jobs tab', () => {
 		);
 	});
 
+	it('shows as many jobs as are chosen under the list', async () => {
+		const api = fakeApi({
+			'GET /api/v1/jobs/summary': () => summary,
+			'GET /api/v1/jobs/durations': noDurations,
+			'GET /api/v1/jobs': () => ({ items: [job({})], total: 120, next_offset: null })
+		});
+		vi.stubGlobal('fetch', api);
+		render(JobsTab);
+		await takeFromMenu(
+			await screen.findByRole('button', { name: m.pagination_size({ size: '25' }) }),
+			m.pagination_size({ size: '50' }),
+			'menuitemradio'
+		);
+		await waitFor(() =>
+			expect(calls(api)).toContain(
+				'GET /api/v1/jobs?state=running&state=due&state=planned&offset=0&limit=50'
+			)
+		);
+	});
+
 	it('filters by kind and turns the pages', async () => {
 		const api = fakeApi({
 			'GET /api/v1/jobs/summary': () => summary,
@@ -191,6 +213,8 @@ describe('the jobs tab', () => {
 		await choose(user, screen.getByRole('combobox', { name: m.jobs_kind() }), '');
 		expect(await screen.findByText(m.jobs_none_done({ date: KEPT_SINCE }))).toBeTruthy();
 		expect(screen.queryByText(m.jobs_none_done_kind({ date: KEPT_SINCE }))).toBeNull();
+		await user.click(screen.getByRole('button', { name: new RegExp(m.jobs_view_failed()) }));
+		expect(await screen.findByText(m.jobs_none_failed({ date: KEPT_SINCE }))).toBeTruthy();
 	});
 
 	it('says that the durations could not be read, not that no job was done', async () => {
@@ -400,7 +424,16 @@ describe('the jobs tab', () => {
 		expect(done?.querySelector('svg')).not.toBeNull();
 		expect(cells).toContain('3s'); // waited
 		expect(cells).toContain('2s'); // ran
-		expect(within(kinds).getByText('900')).toBeTruthy();
+		const times = within(within(kinds).getAllByRole('row')[1])
+			.getAllByRole('cell')
+			.map((cell) => cell.textContent?.trim());
+		// How long they waited, ran, and nine of ten of them ran at most.
+		expect(times.slice(1)).toEqual([
+			'900',
+			formatDuration(360),
+			formatDuration(9),
+			formatDuration(41)
+		]);
 		expect(calls(api)).toContain('GET /api/v1/jobs?state=done&offset=0&limit=25');
 	});
 
@@ -464,5 +497,39 @@ describe('the jobs tab', () => {
 		);
 		render(JobsTab);
 		expect(await screen.findByText(m.jobs_worker_stale())).toBeTruthy();
+	});
+
+	it.each([
+		[
+			'when one was last started',
+			'2026-10-24T11:57:00Z',
+			m.jobs_worker_last({ ago: formatDuration(180) })
+		],
+		['that none ever was', null, m.jobs_worker_never()]
+	])('says %s', async (_, last_started_at, said) => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/jobs/summary': () => ({ ...summary, last_started_at }),
+				'GET /api/v1/jobs/durations': noDurations,
+				'GET /api/v1/jobs': () => ({ items: [], total: 0, next_offset: null })
+			})
+		);
+		render(JobsTab);
+		expect((await screen.findByText(/·/)).textContent).toContain(said);
+	});
+
+	it('asks nothing while the tab is hidden', async () => {
+		fakeTime();
+		const api = routes();
+		vi.stubGlobal('fetch', api);
+		render(JobsTab);
+		await elapseUntil(() => expect(screen.getByRole('table')).toBeTruthy());
+		vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+		document.dispatchEvent(new Event('visibilitychange'));
+		await elapse(100);
+		api.mockClear();
+		await elapse(120_000);
+		expect(calls(api)).toEqual([]);
 	});
 });
