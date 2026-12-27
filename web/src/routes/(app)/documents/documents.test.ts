@@ -18,7 +18,9 @@ import {
 	rememberFilters,
 	rememberFiltersCollapsed,
 	rememberLayout,
-	rememberedFilters
+	rememberedFilters,
+	sortLabel,
+	sortOf
 } from '#lib/listing.ts';
 import { desktop } from '#lib/desktop.svelte.ts';
 import { NO_FILTERS } from '#lib/filters.ts';
@@ -2427,5 +2429,104 @@ describe('a selection by link', () => {
 		render(Page);
 		await screen.findByText(m.selection_chip({ count: 1 }));
 		expect(goto).not.toHaveBeenCalled();
+	});
+});
+
+describe('the archive as its search, its sort and its links change', () => {
+	/** The page at `address` (words in `testPage.state` stay), going where it navigates to. */
+	function at(address: string, routes: Routes = {}) {
+		vi.mocked(goto).mockImplementation(fakeGoto);
+		onTestFinished(() => void vi.mocked(goto).mockReset());
+		const state = testPage.state;
+		goTo(address);
+		testPage.state = state;
+		const row = () => listedOf({ id: 'd1', title: 'Strom' });
+		const api = archiveApi({
+			'GET /api/v1/documents': () => ({ items: [row()], next_cursor: null }),
+			'GET /api/v1/documents/count': () => ({ total: 200 }),
+			'POST /api/v1/documents/search': () => searchPageOf([row()], { estimated_total: 200 }),
+			...routes
+		});
+		vi.stubGlobal('fetch', api);
+		render(Page);
+		return userEvent.setup();
+	}
+	const sortTo = async (from: string, to: string) =>
+		takeFromMenu(
+			(await screen.findAllByRole('button', { name: m.sort_current({ label: from }) }))[0],
+			to,
+			'menuitemradio'
+		);
+
+	it.each([
+		['another sort by a field', '?sort=title&tag=t1'],
+		['the documents a link names', '?ids=a1&tag=t1']
+	])('searches every document by the sort of a search, not by %s', async (_, search) => {
+		const user = at(`/ui/documents${search}`);
+		const [field] = screen.getAllByRole('searchbox', { name: m.documents_search_label() });
+		await user.type(field, 'Strom{Enter}');
+		await waitFor(() => expect(testPage.url.search).toBe('?tag=t1'));
+	});
+
+	it('leaves the field of a sort behind once another sort is chosen', async () => {
+		at('/ui/documents?sort=field&sort_field=f1', {
+			'GET /api/v1/fields': () => [fieldOf({ id: 'f1', name: 'Betrag', data_type: 'amount' })]
+		});
+		await sortTo(sortLabel('field', { name: 'Betrag', data_type: 'amount' }), m.sort_title_asc());
+		await waitFor(() => expect(testPage.url.search).toBe('?sort=title'));
+	});
+
+	it('remembers a sort chosen for a search for the next search', async () => {
+		testPage.state = { words: 'Strom', by: OWNER };
+		at('/ui/documents');
+		await sortTo(m.sort_relevance(), m.sort_title_asc());
+		await waitFor(() => expect(sortOf(new URLSearchParams(), true)).toBe('title'));
+		expect(sortOf(new URLSearchParams(), false)).toBe('-document_date');
+	});
+
+	it('names the page it now stands on in the link after another page size', async () => {
+		rememberPageSize('documents', 25);
+		at('/ui/documents?page=3');
+		const size = await screen.findByRole('button', { name: m.pagination_size({ size: '25' }) });
+		await takeFromMenu(size, m.pagination_size({ size: '100' }), 'menuitemradio');
+		await waitFor(() => expect(testPage.url.search).not.toContain('page=3'));
+	});
+
+	it('takes the search field at once when opened by the magnifier of another page', async () => {
+		onTestFinished(() => void (location.hash = ''));
+		location.hash = '#search';
+		// jsdom lays nothing out: every field counts as shown.
+		vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockReturnValue(document.body);
+		at('/ui/documents');
+		await waitFor(() =>
+			expect(screen.getAllByRole('searchbox', { name: m.documents_search_label() })).toContain(
+				document.activeElement
+			)
+		);
+	});
+
+	it('takes over the layout its lens was saved with', async () => {
+		const lens = lensOf();
+		const user = at('/ui/documents?lens=l1', {
+			'GET /api/v1/lenses': () => [lens],
+			'GET /api/v1/documents/stream': () => ({ lanes: [], truncated: false }),
+			'PATCH /api/v1/lenses/l1': () => ({ ...lens, layout: 'stream' })
+		});
+		await screen.findByText('Strom');
+		await user.click((await screen.findAllByRole('button', { name: m.lens_edit() }))[0]);
+		const editor = await screen.findByRole('dialog', { name: m.lens_edit() });
+		await user.click(within(editor).getByRole('button', { name: m.save() }));
+		expect(await screen.findByText(m.stream_none())).toBeTruthy();
+	});
+
+	it('says nothing of the meaning of a search where the installation searches by words', async () => {
+		testPage.state = { words: 'Strom', by: OWNER };
+		at('/ui/documents', {
+			'POST /api/v1/documents/search': () =>
+				searchPageOf([listedOf({ id: 'd1', title: 'Strom' })], { reason: TOO_LATE })
+		});
+		await screen.findByText('Strom');
+		await answered();
+		expect(screen.queryByText(tooLate(), { exact: false })).toBeNull();
 	});
 });

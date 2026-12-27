@@ -281,7 +281,9 @@ describe('inbox tabs', () => {
 	])('says per tab that it is empty: "%s"', async (tab, text) => {
 		goTo(`/ui/inbox${tab}`);
 		start([]);
-		expect(await screen.findByText(text())).toBeTruthy();
+		// The owl only where nothing at all waits, which is a moment of its own.
+		const note = (await screen.findByText(text())).closest('div')!;
+		expect(note.querySelector('svg') !== null).toBe(tab === '');
 	});
 
 	it('goes to the tabs with 1 to 6', async () => {
@@ -446,6 +448,15 @@ describe('inbox rows', () => {
 		await userEvent.keyboard('j');
 		await userEvent.keyboard('m');
 		await waitFor(() => expect(calls(api)).toContain('PUT /api/v1/documents/n1/seen'));
+	});
+
+	it('leaves a document that is not new alone with M', async () => {
+		const api = start([inboxItem('review', { id: 'n1', title: 'Zu prüfen' })]);
+		await screen.findByText('Zu prüfen');
+		await userEvent.keyboard('j');
+		await userEvent.keyboard('m');
+		await settled(api);
+		expect(calls(api).filter((call) => call.includes('/seen'))).toEqual([]);
 	});
 
 	it('holds "seen" of each document until its own answer', async () => {
