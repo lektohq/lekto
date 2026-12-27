@@ -4,7 +4,9 @@ import { formatList, formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import {
+	ACTION_LABELS,
 	actionTemplate,
+	CHANNEL_LABELS,
 	dateBaseLabel,
 	describeAction,
 	describeCondition,
@@ -12,7 +14,8 @@ import {
 	describeTriggers,
 	operatorLabel,
 	pathOperatorLabel,
-	problemText
+	problemText,
+	TRIGGER_LABELS
 } from './describe.ts';
 import {
 	LIMITS,
@@ -100,6 +103,29 @@ describe('a fixed value of a field', () => {
 		expect(describeAction({ type: 'set_field', field_id: 'f3', value: '12345.5' }, lookup)).toBe(
 			`${m.rule_action_set_field()}: Menge = ${formatNumber(12345.5)}`
 		);
+	});
+});
+
+describe('the words of a rule', () => {
+	it('name every action, occasion and channel by its own text', () => {
+		for (const [prefix, labels] of Object.entries({
+			rule_action: ACTION_LABELS,
+			rule_trigger: TRIGGER_LABELS,
+			rule_channel: CHANNEL_LABELS
+		})) {
+			const texts = Object.keys(labels).map((key) => [
+				key,
+				m[`${prefix}_${key}` as keyof typeof m]
+			]);
+			expect(labels).toStrictEqual(Object.fromEntries(texts));
+		}
+	});
+
+	it('tell more from less, and there from missing', () => {
+		expect(operatorLabel('field', 'gt', 'number')).toBe(m.rule_op_number_gt());
+		expect(operatorLabel('field', 'lt', 'number')).toBe(m.rule_op_number_lt());
+		expect(operatorLabel('contact', 'present')).toBe(m.rule_op_present());
+		expect(operatorLabel('contact', 'missing')).toBe(m.rule_op_missing());
 	});
 });
 
