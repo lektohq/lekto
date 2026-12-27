@@ -138,6 +138,28 @@ describe('the settings', () => {
 		).toBeTruthy();
 	});
 
+	it('ends the other sessions after a question, and says how many', async () => {
+		const said = vi.spyOn(toast, 'success');
+		const end = 'DELETE /api/v1/auth/sessions';
+		const api = fakeApi({
+			...masterData(),
+			'GET /api/v1/auth/me': () => ME,
+			'GET /api/v1/auth/me/profile': () => PROFILE,
+			'GET /api/v1/auth/oidc': () => ({ enabled: false, display_name: null }),
+			[end]: () => ({ ended: 2 })
+		});
+		vi.stubGlobal('fetch', api);
+		goTo('/ui/settings?tab=sign-in');
+		render(Page);
+		const user = userEvent.setup();
+		await user.click(await screen.findByRole('button', { name: m.sessions_end_others() }));
+		const ask = await screen.findByRole('alertdialog');
+		expect(calls(api)).not.toContain(end);
+		await user.click(within(ask).getByRole('button', { name: m.sessions_end_others() }));
+		await waitFor(() => expect(said).toHaveBeenCalledWith(m.sessions_ended({ count: '2' })));
+		expect(calls(api)).toContain(end);
+	});
+
 	it('shows at once that the link to the provider is removed, before the account is read anew', async () => {
 		const api = fakeApi({
 			...masterData(),
