@@ -9,6 +9,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { fakeApi, held, masterData, noContent, problem, type Routes } from '#lib/testing/api.ts';
 import { left } from '#lib/testing/layers.ts';
+import { spaceOf } from '#lib/testing/master-data.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { ruleOf, ruleVersionOf } from '#lib/testing/rules.ts';
 import { signIn } from '#lib/testing/session.ts';
@@ -62,6 +63,25 @@ describe('the page of a rule', () => {
 		await remove();
 		await waitFor(() => expect(goto).toHaveBeenCalledExactlyOnceWith('/ui/rules'));
 	});
+
+	it.each([
+		{ role: 'edit', offered: true },
+		{ role: 'read', offered: false }
+	] as const)(
+		'offers a test run to who may $role its space: $offered',
+		async ({ role, offered }) => {
+			signIn('user');
+			serve({
+				'GET /api/v1/spaces': () => [spaceOf({ id: 's1', role })],
+				'GET /api/v1/rules/r1': () => rule('r1', 'Strom', { scope: 'space', space_id: 's1' })
+			});
+			render(Page);
+			expect(await screen.findByRole('heading', { level: 1, name: 'Strom' })).toBeTruthy();
+			await settled();
+			const links = screen.queryAllByRole('link', { name: m.rule_dry_run() });
+			expect(links).toHaveLength(offered ? 1 : 0);
+		}
+	);
 
 	it('keeps the rule under the problem where reading it again fails, and drops one that is gone', async () => {
 		let answer = () => problem(500, { detail: 'boom' });
