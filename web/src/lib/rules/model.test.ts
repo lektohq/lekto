@@ -254,6 +254,7 @@ describe('editing conditions', () => {
 		const condition: ConditionNode = { ...newCondition('contact'), value: ID(1) };
 		changeOperator(condition, 'in', FIELDS);
 		expect(condition.value).toEqual([ID(1)]);
+		condition.value = [ID(1), ID(2)];
 		changeOperator(condition, 'is', FIELDS);
 		expect(condition.value).toBe(ID(1));
 		changeOperator(condition, 'present', FIELDS);
