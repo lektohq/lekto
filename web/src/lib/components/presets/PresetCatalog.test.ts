@@ -44,3 +44,37 @@ describe('the catalog of presets', () => {
 		expect(choice).toHaveProperty('checked', true);
 	});
 });
+
+describe('the search and the kinds of the catalog', () => {
+	const entry = (name: string, kind: PresetEntry['kind'], description: string): PresetEntry => ({
+		...ENTRY,
+		path: `de/${name}.yaml`,
+		name,
+		kind,
+		description,
+		things: [{ kind, name }],
+		placeholders: []
+	});
+	const ENTRIES = [
+		entry('Vertrag', 'document_type', 'Miete und Strom.'),
+		entry('Stromzähler', 'field', 'Stand am Jahresende.')
+	];
+	/** The names of the presets offered. */
+	const offered = () =>
+		ENTRIES.map((each) => each.name).filter((name) => screen.queryByText(name) !== null);
+
+	it('offers what has every word, in its name or its description', async () => {
+		render(PresetCatalog, { entries: ENTRIES });
+		const search = screen.getByRole('searchbox', { name: m.preset_search_label() });
+		await userEvent.type(search, 'strom');
+		expect(offered()).toEqual(['Vertrag', 'Stromzähler']);
+		await userEvent.type(search, ' miete');
+		expect(offered()).toEqual(['Vertrag']);
+	});
+
+	it('narrows to the kind chosen', async () => {
+		render(PresetCatalog, { entries: ENTRIES });
+		await userEvent.click(screen.getByRole('button', { name: new RegExp(m.master_fields()) }));
+		expect(offered()).toEqual(['Stromzähler']);
+	});
+});

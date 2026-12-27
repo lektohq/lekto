@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { fileSize } from '#lib/file-passport.ts';
 import { quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { calls, fakeApi, held, inTurn, problem, type Route } from '#lib/testing/api.ts';
@@ -41,6 +42,8 @@ describe('the export of a thing as a preset', () => {
 		// What comes along, not the thing itself; a placeholder by its name.
 		expect(screen.getByText(`${m.thing_field()} Betrag`)).toBeTruthy();
 		expect(screen.queryByText(/Frist/)).toBeNull();
+		const size = fileSize(new TextEncoder().encode(YAML).length);
+		expect(document.body.textContent).toContain(`faellige-rechnung.yaml · ${size}`);
 		expect(screen.queryByText(/fällige rechnung/)).toBeNull();
 		expect(
 			screen.getByText(
