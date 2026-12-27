@@ -24,6 +24,7 @@
 		classes: {
 			toast: TOAST_CLASS,
 			actionButton: TOAST_ACTION_CLASS,
+			cancelButton: TOAST_ACTION_CLASS,
 			closeButton: TOAST_CLOSE_CLASS
 		}
 	}}

@@ -50,11 +50,14 @@ describe('the toaster', () => {
 		}
 	);
 
-	it('gives the button of a toast a hit area, a finger wide on a phone', async () => {
+	it('gives both buttons of a toast a hit area, a finger wide on a phone', async () => {
 		render(Toaster);
-		toast.info('Gespeichert.', { action: { label: 'Rückgängig', onClick: () => undefined } });
-		const action = await screen.findByRole('button', { name: 'Rückgängig' });
+		const button = (label: string) => ({ label, onClick: () => undefined });
+		toast.info('Gelöscht.', { action: button('Rückgängig'), cancel: button('Papierkorb') });
 		expect(TOAST_ACTION_CLASS.split(' ')).toContain('max-sm:hit-area');
-		expect(action.className).toContain(TOAST_ACTION_CLASS);
+		for (const name of ['Rückgängig', 'Papierkorb']) {
+			const shown = await screen.findByRole('button', { name });
+			expect(shown.className).toContain(TOAST_ACTION_CLASS);
+		}
 	});
 });
