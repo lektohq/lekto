@@ -369,6 +369,35 @@ describe('a field computed from a template', () => {
 		await left('dialog');
 	});
 
+	it.each([
+		[1, true],
+		[0, false]
+	])(
+		'with the values of %i documents to replace, asks before it does: %s',
+		async (documents, asks) => {
+			serveTemplates(FIELDS, {
+				'POST /api/v1/fields/f1/switch-preview': () => ({
+					documents,
+					checked: documents,
+					changed: documents,
+					emptied: 0,
+					by_person: 0
+				})
+			});
+			const dialog = await edit(NUMBER);
+			await userEvent.click(
+				within(dialog).getByRole('radio', { name: new RegExp(m.field_def_template()) })
+			);
+			await userEvent.click(await within(dialog).findByLabelText(m.field_def_template_label()));
+			await userEvent.paste('RE-1');
+			await userEvent.click(within(dialog).getByRole('button', { name: m.save() }));
+			const asked = () => screen.queryByRole('alertdialog', { name: m.field_switch_title() });
+			const stored = () => calls(fetchMock).includes('PATCH /api/v1/fields/f1');
+			await waitFor(() => expect(asked() !== null || stored()).toBe(true));
+			expect([asked() !== null, stored()]).toEqual([asks, !asks]);
+		}
+	);
+
 	it('lets an admin compute it anew on every document of its types, and leads to the jobs', async () => {
 		const success = vi.spyOn(toast, 'success').mockImplementation(() => '');
 		serveTemplates(undefined, {
