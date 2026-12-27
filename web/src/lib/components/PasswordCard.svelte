@@ -93,7 +93,14 @@
 						{errors.new_password}
 					</Field.Error>{/if}
 			</Field.Field>
-			<Choice bind:checked={revoke} class="font-medium">{m.password_revoke_tokens()}</Choice>
+			<div class="flex flex-col gap-1.5">
+				<Choice bind:checked={revoke} class="font-medium" aria-describedby="pw-revoke-hint">
+					{m.password_revoke_tokens()}
+				</Choice>
+				<p id="pw-revoke-hint" class="pl-6 text-sm text-muted-foreground">
+					{m.password_revoke_tokens_hint()}
+				</p>
+			</div>
 			{#if problem}<p role="alert" class="text-sm text-destructive">{problem}</p>{/if}
 			<div>
 				<Button type="submit" {busy} disabled={current === '' || next === ''}>

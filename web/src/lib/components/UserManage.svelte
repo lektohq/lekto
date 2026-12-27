@@ -371,7 +371,14 @@
 							<Field.Description>{m.password_rules()}</Field.Description>
 						{/if}
 					</Field.Field>
-					<Choice bind:checked={revoke}>{m.password_revoke_tokens()}</Choice>
+					<div class="flex flex-col gap-1.5">
+						<Choice bind:checked={revoke} aria-describedby="user-revoke-hint">
+							{m.password_revoke_tokens()}
+						</Choice>
+						<p id="user-revoke-hint" class="pl-6 text-sm text-muted-foreground">
+							{m.password_revoke_tokens_hint()}
+						</p>
+					</div>
 					<div>
 						<Button type="submit" {busy} disabled={password === ''}>
 							{m.user_password_reset()}

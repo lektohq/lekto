@@ -23,7 +23,8 @@ Admins manage the accounts under **Users**:
   For your own account Lekto asks first, as when you give up your role **Admin**: only another
   admin can undo either.
 - **Reset password** sets a new one and ends the user's sessions; with
-  **Also revoke all API tokens** their tokens end too.
+  **Also revoke all API tokens** their tokens end too, with the webhooks created through them
+  ([Revoking](../connect/api-tokens.md#revoking)).
 - **Remove second factor** and **Remove link** (to the identity provider) help someone who lost
   their authenticator or their provider account. For your own account both are under
   **Settings › Sign-in**.
@@ -53,7 +54,8 @@ factor, the link to the identity provider and their sessions.
 
 A password has 12 to 256 characters and is not the username; there are no rules about character
 classes. **Change password** asks for the current one; **Also revoke all API tokens** ends the
-person's tokens with it.
+person's tokens with it, and the webhooks created through them
+([Revoking](../connect/api-tokens.md#revoking)).
 
 Failed sign-ins slow down: from the sixth failure on, an account waits a second before the next
 attempt, doubling up to 15 minutes; it is never locked for good. An address with 30 failures

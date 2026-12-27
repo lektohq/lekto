@@ -99,7 +99,12 @@ describe('PasswordCard', () => {
 	it('leaves no token in the lists when it revokes them all', async () => {
 		const { api, user, change } = await typed();
 		expect(tokens.list).toHaveLength(1);
-		await user.click(screen.getByLabelText(m.password_revoke_tokens()));
+		await user.click(
+			screen.getByRole('checkbox', {
+				name: m.password_revoke_tokens(),
+				description: m.password_revoke_tokens_hint()
+			})
+		);
 		await change();
 		await waitFor(() => expect(tokens.list).toEqual([]));
 		expect(await sentTo(api, CHANGE)).toEqual({

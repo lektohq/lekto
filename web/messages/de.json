@@ -1806,6 +1806,7 @@
 	"password_current": "Aktuelles Passwort",
 	"password_new": "Neues Passwort",
 	"password_revoke_tokens": "Auch alle API-Tokens widerrufen",
+	"password_revoke_tokens_hint": "Löscht über sie angelegte Webhooks, pausiert deren Regeln.",
 	"password_change": "Passwort ändern",
 	"password_changed": "Passwort geändert.",
 	"totp_title": "Zweiter Faktor (TOTP)",
