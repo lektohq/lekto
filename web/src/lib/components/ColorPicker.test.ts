@@ -23,6 +23,16 @@ describe('ColorPicker', () => {
 		);
 	});
 
+	it('hands the focus of "More colours" to the colour picker which takes its place', async () => {
+		const user = userEvent.setup();
+		render(ColorPicker, { id: 'color', value: 'red' });
+		screen.getByRole('button', { name: m.color_more() }).focus();
+		await user.keyboard('{Enter}');
+		await waitFor(() =>
+			expect(document.activeElement).toBe(screen.getByLabelText(m.color_own_pick()))
+		);
+	});
+
 	it('moves the choice with the arrow keys', async () => {
 		const user = userEvent.setup();
 		render(ColorPicker, { id: 'color', value: 'pink' });

@@ -26,7 +26,7 @@ const GROUP = '[role="group"], fieldset[aria-labelledby]';
 const HEADING = 'h1, h2, h3, h4, h5, h6, [role="heading"]';
 /** What is pressed, not what is typed into. */
 const CONTROL =
-	'a[href], button, select, summary, input[type="checkbox"], input[type="radio"], [role="button"]';
+	'a[href], button, select, summary, input[type="checkbox"], input[type="radio"], input[type="color"], [role="button"]';
 /** The help beside a name: the name itself is the better place. */
 const HELP = '[data-help]';
 /** An entry of a list, whatever its state makes of its look. */
