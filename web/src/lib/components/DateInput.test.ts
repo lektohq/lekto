@@ -2,6 +2,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale, setLocale } from '#lib/paraglide/runtime.js';
+import { isOff } from '#lib/testing/greyed.ts';
+import { settled } from '#lib/testing/time.ts';
 
 // The real picker, not the stand-in of the other component tests (`tests/setup.ts`).
 vi.unmock('#lib/components/DateInput.svelte');
@@ -199,14 +201,12 @@ describe('DateInput', () => {
 		expect(day.getAttribute('aria-disabled')).toBe('true');
 		await fireEvent.keyDown(day, { key: 'ArrowUp' });
 		expect(day.textContent?.trim()).toBe('26');
-		// Its calendar offers no day either.
-		await fireEvent.click(screen.getByRole('button', { name: m.date_pick() }));
-		const days = await waitFor(() => {
-			const found = [...document.querySelectorAll<HTMLElement>('[data-bits-day]')];
-			expect(found.length).toBeGreaterThan(0);
-			return found;
-		});
-		expect(days.filter((each) => each.getAttribute('aria-disabled') !== 'true')).toEqual([]);
+		// Its calendar does not open either.
+		const calendar = screen.getByRole('button', { name: m.date_pick() });
+		expect(isOff(calendar)).toBe(true);
+		await fireEvent.click(calendar);
+		await settled();
+		expect(document.querySelector('[data-bits-day]')).toBeNull();
 	});
 
 	it('stays empty without a day', () => {

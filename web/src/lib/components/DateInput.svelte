@@ -8,6 +8,7 @@
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { FIELD, FIELD_HEIGHT } from '#lib/components/ui/field-look.ts';
 	import { readIsoDay } from '#lib/dates.ts';
+	import { disabledWhen } from '#lib/disabled-when.ts';
 	import { getLocale, regionalLocale } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.ts';
@@ -202,7 +203,8 @@
 					</DatePicker.Segment>
 				{/each}
 				<DatePicker.Trigger
-					class="relative ml-auto grid size-8 place-items-center rounded-lg text-muted-foreground after:absolute after:-inset-1.5 hover:bg-secondary hover:text-foreground"
+					{@attach disabledWhen(disabled)}
+					class="relative ml-auto grid size-8 place-items-center rounded-lg text-muted-foreground after:absolute after:-inset-1.5 enabled:hover:bg-secondary enabled:hover:text-foreground"
 					aria-label={m.date_pick()}
 				>
 					<CalendarIcon class="size-4" aria-hidden="true" />
