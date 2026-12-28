@@ -18,6 +18,7 @@ from lekto.core.domain.errors import (
 )
 from lekto.core.domain.fields import FieldType
 from lekto.core.domain.filters import conditions_from_json
+from lekto.core.domain.jobs import JobStatus
 from lekto.core.domain.lenses import Grouping, Lens, LensChanges, LensFilter
 from lekto.core.domain.master_data import Assignment, TagScope
 from lekto.core.domain.presets import MAX_PRESET_BYTES, MAX_THINGS, PresetFile, PresetKind
@@ -29,6 +30,7 @@ from lekto.core.domain.rules import RuleScope
 from lekto.core.domain.rules_json import definition_from_json
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role
+from lekto.core.services._template_fields import RECOMPUTE_JOB
 from lekto.core.services.lenses import LensService
 from lekto.core.services.master_data import MASTER_DATA_LOCK
 from lekto.core.services.presets import (
@@ -38,6 +40,7 @@ from lekto.core.services.presets import (
     PresetTarget,
     Source,
 )
+from lekto.core.services.retention import SOURCE_JOB
 from tests import builders
 from tests.unit.services.support import World
 
@@ -533,6 +536,56 @@ async def test_an_overwrite_with_a_template_makes_the_field_a_computed_one(world
     await world.presets.import_(admin, Source(yaml=text), [overwrite])
     (field,) = await world.master_data.list_fields(admin)
     assert (field.assignment, field.template) == (Assignment.TEMPLATE, "{{ title }}")
+
+
+async def test_a_template_field_comes_out_the_same_and_an_overwrite_computes_it_anew(
+    world: World,
+) -> None:
+    admin = Actor((await world.user(role=Role.ADMIN)).id)
+    line = await world.master_data.create_field(
+        admin, "Line", FieldType.TEXT, assignment=Assignment.TEMPLATE, template="{{ title }}"
+    )
+    text = await world.presets.export(admin, PresetKind.FIELD, line.id)
+
+    other = World()
+    other_admin = Actor((await other.user(role=Role.ADMIN)).id)
+    await other.presets.import_(other_admin, Source(yaml=text))
+    (copied,) = await other.master_data.list_fields(other_admin)
+    assert await other.presets.export(other_admin, PresetKind.FIELD, copied.id) == text
+
+    await builders.drain(world.template_fields)
+    changed = Source(yaml=text.replace("{{ title }}", "No. {{ title }}"))
+    overwrite = Decision(PresetKind.FIELD, "Line", PresetTarget.EXISTING, overwrite=True)
+    await world.presets.preview(admin, changed, [overwrite])
+    await world.presets.import_(admin, changed)
+    assert world.jobs_of(RECOMPUTE_JOB, status=JobStatus.QUEUED) == []
+    await world.presets.import_(admin, changed, [overwrite])
+    (field,) = await world.master_data.list_fields(admin)
+    assert field.template == "No. {{ title }}"
+    assert len(world.jobs_of(RECOMPUTE_JOB, status=JobStatus.QUEUED)) == 1
+
+
+async def test_an_overwritten_period_computes_the_dates_of_its_documents_anew(
+    world: World,
+) -> None:
+    def kept(years: int) -> RetentionPeriod:
+        return RetentionPeriod(
+            DateTrigger(base=DateBase.DOCUMENT_DATE, shift=Shift(years, Unit.YEARS))
+        )
+
+    admin = Actor((await world.user(role=Role.ADMIN)).id)
+    invoice = await world.master_data.create_document_type(admin, "Invoice", retention=kept(2))
+    source = Source(yaml=await world.presets.export(admin, PresetKind.DOCUMENT_TYPE, invoice.id))
+    await world.master_data.change_document_type(admin, invoice.id, retention=kept(10))
+    await builders.drain(world.retention)
+    overwrite = Decision(PresetKind.DOCUMENT_TYPE, "Invoice", PresetTarget.EXISTING, overwrite=True)
+    await world.presets.preview(admin, source, [overwrite])
+    await world.presets.import_(admin, source)
+    assert world.jobs_of(SOURCE_JOB, status=JobStatus.QUEUED) == []
+    await world.presets.import_(admin, source, [overwrite])
+    (changed,) = await world.master_data.list_document_types(admin)
+    assert changed.retention == kept(2)
+    assert len(world.jobs_of(SOURCE_JOB, status=JobStatus.QUEUED)) == 1
 
 
 async def test_a_field_created_for_a_reference_says_what_it_misses(world: World) -> None:
