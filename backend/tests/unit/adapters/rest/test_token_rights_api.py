@@ -163,13 +163,14 @@ async def test_every_count_of_all_users_takes_the_counting_right(api: Api) -> No
 
 
 async def test_the_documents_of_a_field_take_the_right_to_maintain_the_fields(api: Api) -> None:
-    """Beside the right to count: a token that maintains the fields hears the number without
+    """Beside the right to count: a token that maintains the fields hears the numbers without
     `admin:count_all`, one that only counts does not."""
     admin = await api.admin()
     field = await post(api, "/fields", {"name": "Note", "data_type": "text"}, auth(admin))
     path = f"{PREFIX}/fields/{field['id']}/documents/count"
     maintaining = await api.token(admin, "documents:count", "manage:fields")
-    assert (await api.client.get(path, headers=maintaining)).json() == {"total": 0}
+    counted = await api.client.get(path, headers=maintaining)
+    assert counted.json() == {"total": 0, "trashed": 0}
     for rights, lacking in (
         (("documents:count", "admin:count_all"), "manage:fields"),
         (("master_data:read", "manage:fields"), "documents:count"),
