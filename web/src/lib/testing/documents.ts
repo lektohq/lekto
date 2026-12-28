@@ -7,8 +7,8 @@ import type { components } from '#lib/api/schema.ts';
 import { nodeState } from '#lib/testing/pipeline.ts';
 import { reasonOf } from '#lib/testing/reasons.ts';
 
-type Document = Required<components['schemas']['DocumentDetails']>;
-type Listed = Required<components['schemas']['ListedDocument']>;
+type Document = components['schemas']['DocumentDetails'];
+type Listed = components['schemas']['ListedDocument'];
 type InboxItem = components['schemas']['InboxItemOut'];
 type InboxTab = components['schemas']['InboxTab'];
 type Summary = components['schemas']['InboxSummaryOut'];
@@ -227,7 +227,7 @@ export function operationOf(changes: Partial<Operation> = {}): Operation {
 
 type Resubmission = components['schemas']['ResubmissionOut'];
 type Retention = components['schemas']['RetentionOut'];
-type Trash = Required<components['schemas']['TrashOut']>;
+type Trash = components['schemas']['TrashOut'];
 type RuleReview = components['schemas']['RuleReviewOut'];
 
 /** To be kept for so many years from the end of the year of the document's date. */
@@ -403,11 +403,11 @@ export function lensOf(
 	};
 }
 
-type OpenNode = Required<InboxItem['open'][number]>;
-type FieldCheck = Required<OpenNode['fields'][number]>;
+type OpenNode = InboxItem['open'][number];
+type FieldCheck = OpenNode['fields'][number];
 
 type Candidate = components['schemas']['CandidateOut'];
-type CandidateSource = Required<Candidate['sources'][number]>;
+type CandidateSource = Candidate['sources'][number];
 
 /** What `signal` says about a value: it names it, without a score or a quote. */
 export function sourceOf(
@@ -492,7 +492,7 @@ export function openNode(
 }
 
 type Review = components['schemas']['ReviewOut'];
-type NodeReview = Required<Review['nodes'][number]>;
+type NodeReview = Review['nodes'][number];
 
 /** What `node` checked in its latest run, all of it sure. */
 export function nodeReviewOf(

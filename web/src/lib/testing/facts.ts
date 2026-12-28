@@ -7,7 +7,7 @@ type FoundIdentifier = Schemas['FoundIdentifierOut'];
 type DocumentNumber = Schemas['DocumentNumberOut'];
 
 /** The facts of a document that names none, its codes read. */
-export function factsOf(changes: Partial<Facts> = {}): Required<Facts> {
+export function factsOf(changes: Partial<Facts> = {}): Facts {
 	return {
 		contact_id: null,
 		editable: false,
@@ -26,7 +26,7 @@ export function foundOf(
 	kind: FoundIdentifier['kind'],
 	value: string,
 	changes: Partial<FoundIdentifier> = {}
-): Required<FoundIdentifier> {
+): FoundIdentifier {
 	return {
 		kind,
 		value,
@@ -51,7 +51,7 @@ export function numberOf(
 	kind: DocumentNumber['kind'],
 	value: string,
 	changes: Partial<DocumentNumber> = {}
-): Required<DocumentNumber> {
+): DocumentNumber {
 	return {
 		kind,
 		value,
