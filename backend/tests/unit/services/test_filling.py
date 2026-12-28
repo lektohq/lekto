@@ -304,12 +304,11 @@ async def test_what_the_model_read_before_is_taken_over_without_asking_it(world:
     """It proposed the invoice on arrival, a person made it a contract, and now corrects that."""
     f = await Filling.of(world)
     written = {"Fällig am": "15.04.2026", "Rechnungsbetrag": "84,20 €"}
-    answered = proposal() | {
-        "fields": {
-            str(f.id(name)): answer | {"value": written.get(name, answer["value"])}
-            for name, answer in ANSWERS.items()
-        }
+    fields: JsonObject = {
+        str(f.id(name)): answer | {"value": written.get(name, answer["value"])}
+        for name, answer in ANSWERS.items()
     }
+    answered = proposal() | {"fields": fields}
     signal = NodeResult(outcome=Outcome.OK, model_version="fake-llm 0", output={PROPOSAL: answered})
     async with world.uow() as uow:
         await uow.processing_log.append(builders.node_run(f.document, Node.SIGNAL_LLM, signal))

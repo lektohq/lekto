@@ -247,7 +247,7 @@ async def test_the_model_a_person_asked_reads_where_tesseract_fails(
     assert "tesseract" not in read.result.output
     (warning,) = (record for record in caplog.records if record.name == "lekto.core.services.nodes")
     assert warning.getMessage().startswith("Tesseract's run failed")
-    assert warning.exc_info is not None and warning.exc_info[1] is ocr.error
+    assert isinstance(warning.exc_info, tuple) and warning.exc_info[1] is ocr.error
 
 
 async def test_a_file_tesseract_cannot_read_is_not_sent_to_the_model(world: World) -> None:

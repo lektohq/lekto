@@ -14,7 +14,6 @@ from lekto.core.domain.tasks import (
     MAX_REASON,
     MAX_TIMEOUT,
     MIN_TIMEOUT,
-    Task,
     TaskStatus,
     TaskStep,
     parse_answer,
@@ -79,11 +78,11 @@ def test_a_queued_task_may_fail_or_be_cancelled_but_not_answered() -> None:
 def test_its_states_are_consistent() -> None:
     task = builders.task()
     with pytest.raises(ValidationError, match="reason"):
-        Task(**{**vars(task), "status": TaskStatus.FAILED, "settled_at": NOW})
+        replace(task, status=TaskStatus.FAILED, settled_at=NOW)
     with pytest.raises(ValidationError, match="sent"):
-        Task(**{**vars(task), "status": TaskStatus.OPEN})
+        replace(task, status=TaskStatus.OPEN)
     with pytest.raises(ValidationError, match="step"):
-        Task(**{**vars(task), "step": None})
+        replace(task, step=None)
 
 
 @pytest.mark.parametrize(

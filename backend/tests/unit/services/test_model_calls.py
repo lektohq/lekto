@@ -337,7 +337,7 @@ async def test_a_webhook_reads_the_facts_as_the_model_does(world: World) -> None
     assert {"facts", "holders"} <= set(schema["required"])  # strict, as structured output
     assert "fact_kinds" in schema["properties"]["facts"]["description"]
 
-    answer = proposal(document_type="Rechnung") | {
+    read: JsonObject = {
         "facts": [
             {
                 "kind": "invoice_number",
@@ -357,6 +357,7 @@ async def test_a_webhook_reads_the_facts_as_the_model_does(world: World) -> None
             }
         ],
     }
+    answer = proposal(document_type="Rechnung") | read
     assert await f.answer(request, ok(answer)) is None
     output: Any = (await f.node(document, Node.SIGNAL_LLM)).output
     assert [fact["value"] for fact in output["facts"]] == ["R-2026-0815"]
@@ -402,8 +403,8 @@ async def test_facts_that_do_not_fit_refuse_the_answer(world: World) -> None:
     f = await calls(world, ModelCallKind.PROPOSE)
     await f.arrive()
     (request,) = f.sent()
-    answer = proposal(document_type="Rechnung") | {"facts": [{"kind": "invoice_number"}]}
-    problem = await f.answer(request, ok(answer))
+    unfit: JsonObject = {"facts": [{"kind": "invoice_number"}]}
+    problem = await f.answer(request, ok(proposal(document_type="Rechnung") | unfit))
     assert problem is not None and "facts[0]" in problem
 
 

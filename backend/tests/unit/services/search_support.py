@@ -111,7 +111,7 @@ class Setup:
     ) -> SearchService:
         """The search on this index with these embeddings; `adapters` and `settings` in place of
         them (`World.wired`)."""
-        own = {"search_index": self.index, "embeddings": self.embeddings}
+        own: dict[str, Any] = {"search_index": self.index, "embeddings": self.embeddings}
         search = self.world.wired(settings=settings, **own | adapters).search
         assert search is not None
         return search
