@@ -20,7 +20,7 @@
 	import PresetPreview from '#lib/components/presets/PresetPreview.svelte';
 	import SecretDialog from '#lib/components/SecretDialog.svelte';
 	import { describeError } from '#lib/errors.ts';
-	import { formatList, formatNumber } from '#lib/i18n.ts';
+	import { formatList, formatNumber, quoted } from '#lib/i18n.ts';
 	import { latest } from '#lib/latest.ts';
 	import { KINDS, kindOfScope, type SimpleKind } from '#lib/masterdata-api.ts';
 	import { loadRuleLookup } from '#lib/masterdata.svelte.ts';
@@ -47,6 +47,7 @@
 		TAG_SCOPES,
 		targetMissing
 	} from '#lib/presets.ts';
+	import { stillHere } from '#lib/still-here.ts';
 	import {
 		DRAFT_KINDS,
 		DraftNames,
@@ -167,18 +168,33 @@
 			return;
 		}
 		if (!source) return;
+		const still = here();
 		const result = await importPreset(source, decisions.list);
 		const made = result.things.filter((thing) => thing.action === 'created').length;
 		const changed = result.things.filter((thing) => thing.action === 'changed').length;
-		toast.success(
+		const imported =
 			made + changed === 0
 				? m.preset_imported_nothing()
 				: m.preset_imported({
 						parts: formatList(countsText({ created: made, changed, mapped: 0, refused: 0 }))
-					})
-		);
+					});
+		// The secrets stand in this dialog alone.
+		if (result.secrets.length > 0 && !still())
+			toast.warning(imported, { description: unseen(result.secrets) });
+		else toast.success(imported);
 		secrets = result.secrets;
 		onimported?.(result);
+	}
+
+	const here = stillHere();
+	const unseen = (of: { name: string }[]) =>
+		m.webhook_secret_unseen({ names: formatList(of.map(({ name }) => quoted(name))) });
+
+	/** The secret in view is put away: on to the next. Who leaves the page sees no other. */
+	function secretClosed(leaving = false) {
+		const next = secrets.slice(1);
+		secrets = leaving ? [] : next;
+		if (leaving && next.length > 0) toast.warning(unseen(next));
 	}
 
 	// A choice in the preview: asked again a moment after the last one (a URL typed letter by
@@ -348,5 +364,5 @@
 	secret={secrets[0]?.secret ?? null}
 	title={m.webhook_secret_title({ name: secrets[0]?.name ?? '' })}
 	description={m.webhook_secret_hint()}
-	onclose={() => (secrets = secrets.slice(1))}
+	onclose={secretClosed}
 />

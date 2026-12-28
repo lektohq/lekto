@@ -26,6 +26,7 @@ import {
 	type Sent
 } from '#lib/testing/api.ts';
 import { left } from '#lib/testing/layers.ts';
+import { leave } from '#lib/testing/leaving.ts';
 import { lensOf } from '#lib/testing/documents.ts';
 import { documentTypeOf } from '#lib/testing/master-data.ts';
 import { presetThingOf, presetPreviewOf } from '#lib/testing/presets.ts';
@@ -34,6 +35,8 @@ import { choose, optionsOf } from '#lib/testing/select.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { elapse, fakeTime, settled } from '#lib/testing/time.ts';
 import PresetImportDialog from './PresetImportDialog.svelte';
+
+vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 
 function entryOf(given: Partial<PresetEntry> & Pick<PresetEntry, 'path' | 'name'>): PresetEntry {
 	return {
@@ -712,6 +715,50 @@ describe('the import of a preset', () => {
 		await userEvent.click(button(m.secret_done()));
 		expect(await screen.findByText(m.webhook_secret_title({ name: 'Office' }))).toBeTruthy();
 		expect(screen.getByText('placeholder-other')).toBeTruthy();
+	});
+
+	const SECRETS = ['Home', 'Office', 'Archiv'].map((name) => ({
+		name,
+		secret: `secret of ${name}`
+	}));
+	const unseen = (...names: string[]) =>
+		m.webhook_secret_unseen({ names: formatList(names.map(quoted)) });
+
+	it('names every secret to who left before the answer, and that it is imported', async () => {
+		const late = held();
+		served(() => presetPreviewOf([THING]), {}, { 'POST /api/v1/presets/import': late.route });
+		const said = vi.spyOn(toast, 'warning').mockImplementation(() => '');
+		const view = render(PresetImportDialog, { open: true, title: title() });
+		await chosen(/Rechnung/);
+		await userEvent.click(apply());
+		await waitFor(() => expect(late.asked).toBe(1));
+		view.unmount();
+		late.answer({ ...IMPORTED, secrets: SECRETS });
+		await settled();
+		expect(said).toHaveBeenCalledExactlyOnceWith(
+			m.preset_imported({ parts: m.preset_count_created({ count: '1' }) }),
+			{ description: unseen('Home', 'Office', 'Archiv') }
+		);
+	});
+
+	it('names the secrets still waiting to who leaves the page at the first', async () => {
+		served(
+			() => presetPreviewOf([THING]),
+			{},
+			{ 'POST /api/v1/presets/import': () => ({ ...IMPORTED, secrets: SECRETS }) }
+		);
+		const said = vi.spyOn(toast, 'warning').mockImplementation(() => '');
+		render(PresetImportDialog, { open: true, title: title() });
+		await chosen(/Rechnung/);
+		await userEvent.click(apply());
+		await screen.findByText(m.webhook_secret_title({ name: 'Home' }));
+		// Copied: nothing holds back who leaves.
+		await userEvent.click(button(m.secret_copy()));
+		await screen.findByRole('button', { name: m.secret_copied() });
+		expect(leave(new URL('http://lekto/ui/documents'))).toBe(false);
+		expect(said).toHaveBeenCalledExactlyOnceWith(unseen('Office', 'Archiv'));
+		await left('dialog', m.webhook_secret_title({ name: 'Home' }));
+		expect(screen.queryByText(m.webhook_secret_title({ name: 'Office' }))).toBeNull();
 	});
 
 	it('opens the editor of the kind of what it edits', async () => {

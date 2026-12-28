@@ -30,8 +30,9 @@
 		secret: string | null;
 		title: string;
 		description: string;
-		/** The dialog closes: drop the secret. */
-		onclose: () => void;
+		/** The dialog closes: drop the secret. `leaving`: with the page, so that nothing more is
+		 * shown there. */
+		onclose: (leaving?: boolean) => void;
 		/** After it closed over the page (it was not left meanwhile): what comes next. */
 		ondone?: () => void;
 		/** Where the focus goes when the dialog closes. */
@@ -112,5 +113,5 @@
 		hint: m.secret_unsaved_hint(),
 		confirm: m.secret_done()
 	}}
-	onclose={(leaving) => (leaving ? onclose() : close())}
+	onclose={(leaving) => (leaving ? onclose(true) : close())}
 />

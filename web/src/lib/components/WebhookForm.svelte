@@ -6,7 +6,7 @@
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
-	import { formatNumber } from '#lib/i18n.ts';
+	import { formatNumber, quoted } from '#lib/i18n.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
@@ -215,7 +215,10 @@
 			const saved = await send();
 			// Its new secret stands in this form alone.
 			const unseen = saved.secret !== null && !still();
-			if (unseen) toast.warning(m.webhook_saved(), { description: m.webhook_secret_unseen() });
+			if (unseen)
+				toast.warning(m.webhook_saved(), {
+					description: m.webhook_secret_unseen({ names: quoted(name.trim()) })
+				});
 			else toast.success(m.webhook_saved());
 			if (still()) done(saved);
 		} catch (error) {

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { signIn } from '#lib/testing/session.ts';
+import { quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { choose, selectedValue } from '#lib/testing/select.ts';
 import { session } from '#lib/session.svelte.ts';
@@ -135,7 +136,7 @@ describe('WebhookForm', () => {
 			'saved, with a secret nobody saw',
 			() => json({ ...stored, secret: 'whsec_once' }, 201),
 			'warning',
-			() => [m.webhook_saved(), { description: m.webhook_secret_unseen() }]
+			() => [m.webhook_saved(), { description: m.webhook_secret_unseen({ names: quoted('HA') }) }]
 		],
 		['refused', () => problem(409, { detail: 'taken' }), 'error', () => ['taken']]
 	] as const)(

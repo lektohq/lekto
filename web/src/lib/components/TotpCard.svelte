@@ -14,6 +14,7 @@
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { stillHere } from '#lib/still-here.ts';
 
 	type Setup = components['schemas']['TotpSetupOut'];
 
@@ -43,10 +44,21 @@
 		focusHeading(title);
 	}
 
+	const here = stillHere();
+	/** Show the recovery codes that `answer` brings; who left meanwhile reads that nobody saw them. */
+	async function showCodes(answer: Promise<{ recovery_codes: string[] }>, done: () => string) {
+		const still = here();
+		const { recovery_codes } = await answer;
+		if (still()) codes = recovery_codes.join('\n');
+		else toast.warning(done(), { description: m.totp_codes_unseen() });
+	}
+
 	async function confirm(code: string) {
-		const done = await unwrap(api.POST('/api/v1/auth/totp/confirm', { body: { code } }));
+		await showCodes(
+			unwrap(api.POST('/api/v1/auth/totp/confirm', { body: { code } })),
+			m.totp_enabled
+		);
 		setup = null;
-		codes = done.recovery_codes.join('\n');
 		onchanged();
 	}
 
@@ -57,8 +69,10 @@
 	}
 
 	async function renew(code: string) {
-		const done = await unwrap(api.POST('/api/v1/auth/totp/recovery-codes', { body: { code } }));
-		codes = done.recovery_codes.join('\n');
+		await showCodes(
+			unwrap(api.POST('/api/v1/auth/totp/recovery-codes', { body: { code } })),
+			m.totp_codes_renewed
+		);
 	}
 </script>
 

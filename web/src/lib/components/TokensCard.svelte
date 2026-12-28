@@ -24,13 +24,14 @@
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { describeError, FormIncomplete } from '#lib/errors.ts';
 	import { isoDayLocal } from '#lib/dates.ts';
-	import { formatDate, formatNumber, formatMoment } from '#lib/i18n.ts';
+	import { formatDate, formatNumber, formatMoment, quoted } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import DateInput from '#lib/components/DateInput.svelte';
 	import { Choice } from '#lib/components/ui/choice/index.ts';
 	import { AREA_LABELS, VERB_LABELS, rightLabel } from '#lib/right-labels.ts';
 	import { operationText } from '#lib/roles.ts';
 	import { session } from '#lib/session.svelte.ts';
+	import { stillHere } from '#lib/still-here.ts';
 	import {
 		ADMIN_RIGHTS,
 		AREAS,
@@ -80,11 +81,13 @@
 	const nameMissing = $derived(name.trim() === '');
 	const rightsMissing = $derived(scope === 'own' && rights.length === 0);
 
+	const here = stillHere();
 	async function create() {
 		if (nameMissing || rightsMissing || partialExpires) {
 			tried = true;
 			throw new FormIncomplete();
 		}
+		const still = here();
 		const token = await unwrap(
 			api.POST('/api/v1/auth/tokens', {
 				body: {
@@ -95,7 +98,11 @@
 				}
 			})
 		);
-		created = token.token;
+		if (still()) created = token.token;
+		else
+			toast.warning(m.token_created(), {
+				description: m.token_unseen({ name: quoted(token.name) })
+			});
 		tokensChanged();
 	}
 

@@ -5,6 +5,7 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
 import { signIn } from '#lib/testing/session.ts';
@@ -15,8 +16,8 @@ import { calls, fakeApi, held } from '#lib/testing/api.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { reasonOf } from '#lib/testing/reasons.ts';
 import { choose } from '#lib/testing/select.ts';
-import { elapse, elapseUntil, fakeTime, fixedDate } from '#lib/testing/time.ts';
-import { formatMoment } from '#lib/i18n.ts';
+import { elapse, elapseUntil, fakeTime, fixedDate, settled } from '#lib/testing/time.ts';
+import { formatMoment, quoted } from '#lib/i18n.ts';
 import Page from './+page.svelte';
 import { webhookOf, deliveryOf } from '#lib/testing/system.ts';
 import { left } from '#lib/testing/layers.ts';
@@ -244,6 +245,35 @@ describe('the page of a webhook', () => {
 			name: m.webhook_secret_title({ name: 'Test' })
 		});
 		expect(within(shown).getByTestId('secret').textContent).toBe('whsec_beispiel');
+	});
+
+	it('names a new secret nobody saw to who left the page meanwhile', async () => {
+		const secret = held();
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/webhooks/hook': () => webhook,
+				'GET /api/v1/webhooks/hook/deliveries/summary': () => summary,
+				'GET /api/v1/webhooks/hook/deliveries': () => page([], 0),
+				'POST /api/v1/webhooks/hook/secret': secret.route
+			})
+		);
+		const said = vi.spyOn(toast, 'warning').mockImplementation(() => '');
+		const user = userEvent.setup();
+		const view = render(Page);
+		await user.click(
+			await screen.findByRole('button', { name: m.webhook_renew({ name: webhook.name }) })
+		);
+		const ask = await screen.findByRole('alertdialog');
+		await user.click(within(ask).getByRole('button', { name: m.webhook_renew_do() }));
+		await waitFor(() => expect(secret.asked).toBe(1));
+		view.unmount();
+		expect(said).not.toHaveBeenCalled();
+		secret.answer({ ...webhook, secret: 'whsec_beispiel' });
+		await settled();
+		expect(said).toHaveBeenCalledExactlyOnceWith(m.webhook_renewed(), {
+			description: m.webhook_secret_unseen({ names: quoted(webhook.name) })
+		});
 	});
 
 	it('says until when the old secret holds, beside the new one and on the page', async () => {

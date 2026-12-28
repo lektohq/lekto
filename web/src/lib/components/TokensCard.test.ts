@@ -1,17 +1,19 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
 import { isoDayLocal } from '#lib/dates.ts';
-import { formatDate, formatMoment } from '#lib/i18n.ts';
+import { formatDate, formatMoment, quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { operationText } from '#lib/roles.ts';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi, holdReads, noContent } from '#lib/testing/api.ts';
+import { fakeApi, held, holdReads, noContent } from '#lib/testing/api.ts';
 import { typePartially } from '#lib/testing/date.ts';
 import { left } from '#lib/testing/layers.ts';
 import { choose, selectedValue } from '#lib/testing/select.ts';
 import { signIn } from '#lib/testing/session.ts';
+import { settled } from '#lib/testing/time.ts';
 import { tokenOf } from '#lib/testing/users.ts';
 import type { AdminRight } from '#lib/token-rights.ts';
 import { tokensChanged } from '#lib/tokens.svelte.ts';
@@ -294,6 +296,28 @@ describe('TokensCard', () => {
 		expect(await screen.findByText('lekto_secret')).toBeTruthy();
 		// Hidden from roles by the dialog above it.
 		expect(await screen.findByRole('button', { name: 'Skript', hidden: true })).toBeTruthy();
+	});
+
+	it('names a new token nobody saw to who left meanwhile', async () => {
+		const late = held();
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({ 'GET /api/v1/auth/tokens': () => [], 'POST /api/v1/auth/tokens': late.route })
+		);
+		const said = vi.spyOn(toast, 'warning').mockImplementation(() => '');
+		const user = userEvent.setup();
+		const view = render(TokensCard);
+		await user.click(await screen.findByRole('button', { name: m.token_new() }));
+		const dialog = await screen.findByRole('dialog');
+		await user.type(within(dialog).getByLabelText(m.field_name()), 'Skript');
+		await user.click(within(dialog).getByRole('button', { name: m.create() }));
+		await waitFor(() => expect(late.asked).toBe(1));
+		view.unmount();
+		late.answer({ ...tokenOf('read', { name: 'Skript' }), token: 'lekto_secret' });
+		await settled();
+		expect(said).toHaveBeenCalledExactlyOnceWith(m.token_created(), {
+			description: m.token_unseen({ name: quoted('Skript') })
+		});
 	});
 
 	describe('offers the rights of roles the user holds', () => {

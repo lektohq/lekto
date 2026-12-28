@@ -2913,6 +2913,18 @@ describe('the design system (web/DESIGN.md)', () => {
 		]);
 	});
 
+	it('names a secret nobody saw: who has a `SecretDialog` asks whether one is still there', () => {
+		// "Saving and leaving": it is shown once, and lost where the answer comes after one left.
+		const silent = (source: string) =>
+			tags(source, 'SecretDialog').length > 0 && !/\bstillHere\(/.test(source)
+				? '<SecretDialog>'
+				: null;
+		expect(
+			offenders(silent, { except: ['/src/routes/(app)/dev/components/+page.svelte'] })
+		).toEqual([]);
+		expect(silent('<SecretDialog secret={token} />')).toBe('<SecretDialog>');
+	});
+
 	it('tells the values of every chart as text, in a table below it', () => {
 		// "Charts": a chart is one image, its tooltip is for a mouse; `ChartTable` has its values.
 		const drawn = (source: string) => tags(source, 'Chart.Container').length;

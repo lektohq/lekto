@@ -4,6 +4,7 @@
 	import KeyRound from '@lucide/svelte/icons/key-round';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import Send from '@lucide/svelte/icons/send';
+	import { toast } from 'svelte-sonner';
 	import { page } from '$app/state';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
@@ -21,8 +22,9 @@
 	import BeamTitle from '#lib/components/BeamTitle.svelte';
 	import Segmented from '#lib/components/Segmented.svelte';
 	import Select from '#lib/components/Select.svelte';
-	import { formatDate, formatNumber, formatMoment } from '#lib/i18n.ts';
+	import { formatDate, formatNumber, formatMoment, quoted } from '#lib/i18n.ts';
 	import { rememberedPageSize } from '#lib/page-size.ts';
+	import { stillHere } from '#lib/still-here.ts';
 	import LogCard from '#lib/components/LogCard.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.ts';
@@ -145,12 +147,21 @@
 		}
 	}
 
+	const here = stillHere();
 	async function renew() {
 		if (!webhook) return;
 		const { id: asked, name } = webhook;
+		const still = here();
 		const renewed = await unwrap(
 			api.POST('/api/v1/webhooks/{id}/secret', { params: { path: { id: asked } } })
 		);
+		// The new secret stands on this page alone.
+		if (!still()) {
+			toast.warning(m.webhook_renewed(), {
+				description: m.webhook_secret_unseen({ names: quoted(name) })
+			});
+			return;
+		}
 		secret = {
 			webhook: name,
 			value: renewed.secret,

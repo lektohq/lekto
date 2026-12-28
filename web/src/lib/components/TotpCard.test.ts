@@ -1,10 +1,12 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'svelte-sonner';
 import { renderSVG } from 'uqr';
 import { describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
-import { calls, fakeApi, json, noContent, problem, sentTo } from '#lib/testing/api.ts';
+import { calls, fakeApi, held, json, noContent, problem, sentTo } from '#lib/testing/api.ts';
 import { left } from '#lib/testing/layers.ts';
+import { settled } from '#lib/testing/time.ts';
 import TotpCard from './TotpCard.svelte';
 
 const SETUP = {
@@ -132,6 +134,56 @@ describe('TotpCard', () => {
 		await left(shown);
 		expect(screen.queryByText(/code-one/)).toBeNull();
 	});
+
+	it.each([
+		['turned on', false, 'confirm', m.totp_confirm, m.totp_turn_on, m.totp_enabled],
+		[
+			'given new codes',
+			true,
+			'recovery-codes',
+			m.totp_new_codes,
+			m.totp_renew_codes,
+			m.totp_codes_renewed
+		]
+	] as const)(
+		'names the recovery codes nobody saw to who left before it was %s',
+		async (_, enabled, path, title, submit, done) => {
+			const late = held();
+			vi.stubGlobal(
+				'fetch',
+				fakeApi({
+					'POST /api/v1/auth/totp': () => json(SETUP, 201),
+					[`POST /api/v1/auth/totp/${path}`]: late.route
+				})
+			);
+			const said = vi.spyOn(toast, 'warning').mockImplementation(() => '');
+			const user = userEvent.setup();
+			const onchanged = vi.fn();
+			const view = render(TotpCard, { props: { enabled, hasPassword: true, onchanged } });
+			if (!enabled) {
+				await user.click(screen.getByRole('button', { name: m.totp_setup() }));
+				const asked = await screen.findByRole('dialog', { name: m.totp_title() });
+				await user.type(within(asked).getByLabelText(m.password_current()), 'correct horse');
+				await user.click(within(asked).getByRole('button', { name: m.totp_setup() }));
+				await left(asked);
+			}
+			await user.click(
+				screen.getByRole('button', { name: enabled ? m.totp_renew_codes() : m.totp_confirm() })
+			);
+			const dialog = await screen.findByRole('dialog', { name: title() });
+			await user.type(within(dialog).getByRole('textbox'), '123456');
+			await user.click(within(dialog).getByRole('button', { name: submit() }));
+			await waitFor(() => expect(late.asked).toBe(1));
+			view.unmount();
+			late.answer(CODES);
+			await settled();
+			expect(said).toHaveBeenCalledExactlyOnceWith(done(), {
+				description: m.totp_codes_unseen()
+			});
+			// The page behind it learns that the second factor is on.
+			expect(onchanged).toHaveBeenCalledTimes(enabled ? 0 : 1);
+		}
+	);
 
 	it('draws the QR code of the address an authenticator app reads', async () => {
 		vi.stubGlobal('fetch', fakeApi({ 'POST /api/v1/auth/totp': () => json(SETUP, 201) }));
