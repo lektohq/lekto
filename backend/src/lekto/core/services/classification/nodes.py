@@ -587,20 +587,17 @@ class LlmSignal(_ModelStep):
         offer = await self._offer(document, text)
         sent = shorten(text, self._policy.input_budget)
         images = await self._page_images(document)
-        input = (
-            self._input(document, text, sent, PROPOSE_PROMPT)
-            | images.logged()
-            | {
-                "contacts": offer.contacts,
-                "contacts_listed": offer.candidates,
-                "document_types": offer.types,
-                "tags": offer.tags,
-                "tags_listed": offer.listed_tags,
-                "topics_listed": len(offer.topic_names),
-                FIELDS: ids_by_key(offer.keys),
-                SPACES: ids_by_key(offer.spaces),
-            }
-        )
+        offered: JsonObject = {
+            "contacts": offer.contacts,
+            "contacts_listed": offer.candidates,
+            "document_types": offer.types,
+            "tags": offer.tags,
+            "tags_listed": offer.listed_tags,
+            "topics_listed": len(offer.topic_names),
+            FIELDS: ids_by_key(offer.keys),
+            SPACES: ids_by_key(offer.spaces),
+        }
+        input = self._input(document, text, sent, PROPOSE_PROMPT) | images.logged() | offered
         try:
             calls: list[ModelCall] = []
             answer, answers = await self._ask(

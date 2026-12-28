@@ -33,7 +33,8 @@ def titled(setup: Setup, title: str) -> dict[str, Any]:
 
 
 def row(setup: Setup, command: str, id: int) -> dict[str, Any]:
-    return next(d for d in setup.report(command)["documents"] if d["id"] == id)
+    documents: list[dict[str, Any]] = setup.report(command)["documents"]
+    return next(d for d in documents if d["id"] == id)
 
 
 async def test_documents_of_an_inactive_user_are_taken_over_and_the_user_deactivated(
