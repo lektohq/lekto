@@ -73,6 +73,50 @@ describe('DateInput', () => {
 		await waitFor(() => expect(day.textContent?.trim()).toBe('20'));
 	});
 
+	describe('given another value from outside', () => {
+		const part = (name: string) =>
+			document.querySelector<HTMLElement>(`[data-segment="${name}"]`) as HTMLElement;
+		const shown = () =>
+			['year', 'month', 'day'].map((name) => part(name).textContent?.trim()).join('-');
+
+		it('shows it whole after its parts had the focus', async () => {
+			const onchange = vi.fn();
+			const { rerender } = render(DateInput, {
+				value: '2026-03-22',
+				label: 'Document date',
+				onchange
+			});
+			for (const name of ['day', 'month', 'year', 'day']) part(name).focus();
+			part('day').blur();
+			await rerender({ value: '2027-09-30' });
+			expect(shown()).toBe('2027-09-30');
+			// Nor does the old day come back once the part has the focus again.
+			part('day').focus();
+			part('day').blur();
+			await settled();
+			expect(shown()).toBe('2027-09-30');
+			expect(new Set(onchange.mock.calls.flat())).toEqual(new Set(['2026-03-22', '2027-09-30']));
+		});
+
+		it('shows it whole while one of its parts has the focus', async () => {
+			const { rerender } = render(DateInput, { value: '2026-03-22', label: 'Document date' });
+			part('day').focus();
+			part('month').focus();
+			await rerender({ value: '2026-09-30' });
+			expect(shown()).toBe('2026-09-30');
+		});
+
+		it('leaves a part alone that is being typed', async () => {
+			render(DateInput, { value: '2026-10-22', label: 'Document date' });
+			part('day').focus();
+			await fireEvent.keyDown(part('day'), { key: '3' });
+			await settled();
+			expect(shown()).toBe('2026-10-3');
+			await fireEvent.keyDown(part('day'), { key: '1' });
+			expect(shown()).toBe('2026-10-31');
+		});
+	});
+
 	it('offers no day before the earliest one in the calendar', async () => {
 		render(DateInput, { value: '2026-10-26', min: '2026-10-10', label: 'Due' });
 		await fireEvent.click(screen.getByRole('button'));

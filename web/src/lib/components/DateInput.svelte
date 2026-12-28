@@ -12,6 +12,7 @@
 	import { getLocale, regionalLocale } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.ts';
+	import { onChange } from '#lib/watch.svelte.ts';
 
 	// A date in the language of the UI (web/DESIGN.md, "Fields"), not of the browser as the
 	// native date input has it: day, month and year to type, and a calendar beside them. The
@@ -84,9 +85,17 @@
 	/** The library's word for a part nobody has typed yet. */
 	const EMPTY = 'Empty';
 
-	// Once the calendar has closed, the value is read again, which clears a segment's mark of
-	// being typed; not while a date is half typed.
+	// The library keeps the text of a part somebody was in, shows it with the next value too and
+	// only then forgets it. A value chosen in the calendar or given from outside is read twice
+	// therefore, one typed here (`own`) is not.
 	let fresh = $state(0);
+	let own: string | null = null;
+	onChange(
+		() => value,
+		() => {
+			if (value !== own) fresh++;
+		}
+	);
 
 	// Some parts are typed, others not; once the field was left like that it says so (`told`), until
 	// the date is whole or none.
@@ -145,13 +154,11 @@
 		},
 		(next) => {
 			value = next ? written(next) : '';
+			own = calendar ? null : value;
 			onchange?.(value);
 		}
 	}
 	bind:open={calendar}
-	onOpenChangeComplete={(open) => {
-		if (!open && value) fresh++;
-	}}
 	{granularity}
 	{locale}
 	minValue={toDate(min)}
