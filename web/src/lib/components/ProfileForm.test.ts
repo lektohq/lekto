@@ -215,6 +215,15 @@ describe('ProfileForm', () => {
 		expect(screen.queryByRole('alert')).toBeNull();
 	});
 
+	it('counts a date of birth typed in part as unsaved where none is stored', async () => {
+		const ondirty = vi.fn();
+		const profile = { ...stored, birth_date: null };
+		render(ProfileForm, { data: { ...data, profile }, part: 'person', ondirty });
+		await typePartially(screen.getByLabelText(m.profile_birth_date()));
+		expect(ondirty).toHaveBeenLastCalledWith(true);
+		expect(leave(new URL('http://lekto/ui/documents'))).toBe(true);
+	});
+
 	it('edits another user’s profile for an admin', async () => {
 		render(ProfileForm, { data, userId: 'john' });
 		await screen.findByLabelText(m.profile_display_name());

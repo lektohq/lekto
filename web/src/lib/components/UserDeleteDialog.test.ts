@@ -1,10 +1,12 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi, inTurn, noContent, problem, sentTo, type Route } from '#lib/testing/api.ts';
+import { fakeApi, held, inTurn, noContent, problem, sentTo, type Route } from '#lib/testing/api.ts';
 import { isOff } from '#lib/testing/greyed.ts';
+import { left } from '#lib/testing/layers.ts';
 import { spaceOf, userOf } from '#lib/testing/master-data.ts';
 import { choose, optionsOf, selectedValue } from '#lib/testing/select.ts';
 import { signIn } from '#lib/testing/session.ts';
@@ -132,6 +134,19 @@ describe('deleting a user whose spaces are decided', () => {
 				{ space_id: 'attic', remove: true }
 			]
 		});
+	});
+
+	it('closes by nothing while the user is deleted', async () => {
+		const deletion = held();
+		const removal = () => ({ blocking_spaces: [personal, shared] });
+		const { user, dialog, confirm } = await decided(removal, deletion.route);
+		await user.click(confirm);
+		await waitFor(() => expect(deletion.asked).toBe(1));
+		await user.keyboard('{Escape}');
+		await tick();
+		expect(dialog.dataset.state).toBe('open');
+		deletion.answer(noContent());
+		await left(dialog);
 	});
 
 	it('keeps every decision when the server cannot delete right now, and sends them again', async () => {

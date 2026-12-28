@@ -291,7 +291,12 @@ describe('who may create but not maintain', () => {
 	it('explains the fields of a contact it only sees, whose chips stand without + and ✕', async () => {
 		signIn('user', { roles: ['manage:contacts_create'] });
 		render(WithDialogs);
-		const contact = { ...CONTACT, aliases: ['Nord Muster'], group_ids: ['g1'] };
+		const contact = {
+			...CONTACT,
+			aliases: ['Nord Muster'],
+			group_ids: ['g1'],
+			topic_ids: ['p1']
+		};
 		openContact(contact);
 		const dialog = await screen.findByRole('dialog', { name: CONTACT.name });
 		const about = m.hint_about({ name: m.master_aliases() });
@@ -300,11 +305,22 @@ describe('who may create but not maintain', () => {
 		const chips = (name: string) => within(dialog).getByRole('group', { name });
 		for (const [name, chip] of [
 			[m.master_groups(), 'Insurer'],
+			[m.master_topics(), 'Arbeit'],
 			[m.master_aliases(), 'Nord Muster']
 		]) {
 			expect(chips(name).textContent).toContain(chip);
 			expect(within(chips(name)).queryByRole('button')).toBeNull();
 		}
+	});
+
+	it('shows the parent of a tag it only sees without + and ✕', async () => {
+		signIn('user', { roles: ['manage:tags_create'] });
+		render(WithDialogs);
+		masterDataDialogs.open('tags', TAGS[1] as Item);
+		const dialog = await screen.findByRole('dialog', { name: TAGS[1].name });
+		const parent = within(dialog).getByRole('group', { name: m.tag_parent() });
+		expect(parent.textContent).toContain('Insurance');
+		expect(within(parent).queryByRole('button')).toBeNull();
 	});
 
 	it('creates a contact without what maintaining covers: its topics and identifiers', async () => {
