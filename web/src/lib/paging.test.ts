@@ -125,6 +125,24 @@ describe('PagedList', () => {
 		expect(api.asked).toEqual([14]);
 	});
 
+	it.each([
+		['alone', false],
+		['with the next one', true]
+	])('reads the pages shown with the next one where they could not be read %s', async (_, more) => {
+		const { api, items } = endless();
+		await items.reload();
+		api.start = 10;
+		api.down = true;
+		await Promise.all([items.refresh(), more && items.more()]);
+		expect(items.items).toEqual([0, 1]);
+		expect(items.error !== null).toBe(more);
+		api.down = false;
+		const again = items.more();
+		expect([items.error, items.loading]).toEqual([null, true]);
+		await again;
+		expect(items.items).toEqual([10, 11, 12, 13]);
+	});
+
 	it('starts over with the first page alone where it read the pages shown again', async () => {
 		const { api, items } = endless();
 		await items.reload();

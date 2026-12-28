@@ -23,7 +23,7 @@ export class PagedList<T> {
 	#generation = 0;
 	// The next page was asked for and is not there yet: on its way, or it failed.
 	#growing = false;
-	// The pages shown are being read again (`refresh`).
+	// The pages shown are being read again (`refresh`), or could not be.
 	#refreshing = false;
 
 	constructor(load: (after: string | number | null) => Promise<Page<T>>) {
@@ -48,10 +48,11 @@ export class PagedList<T> {
 	}
 
 	/** Load the next page, or once more the one that failed. While the pages shown are read
-	 * again, with them: alone it would leave them as they were. */
+	 * again, or where they could not be, with them: alone it would leave them as they were. */
 	async more(): Promise<void> {
 		if (this.next === null || this.loading) return;
 		this.#growing = true;
+		this.error = null;
 		if (this.#refreshing) await this.refresh();
 		else await this.#fetch(this.next, false);
 	}
@@ -81,14 +82,14 @@ export class PagedList<T> {
 			if (total !== undefined) this.total = total;
 			this.error = null;
 			this.loaded = true;
-			this.#growing = false;
+			this.#growing = this.#refreshing = false;
 			return true;
 		} catch (error) {
 			// A list already on screen stays; the next event or reload tries again.
 			if (generation === this.#generation && this.loading) this.error = error;
 			return false;
 		} finally {
-			if (generation === this.#generation) this.loading = this.#refreshing = false;
+			if (generation === this.#generation) this.loading = false;
 		}
 	}
 
