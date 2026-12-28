@@ -133,8 +133,11 @@
 		}
 	}
 
+	const beginRefresh = latest();
 	async function refresh() {
+		const current = beginRefresh();
 		const [read] = await Promise.all([list.refresh(), count()]);
+		if (!current()) return; // the newer read tells what has left
 		const listed = list.items.map((item) => item.id);
 		chosen.keep(listed);
 		for (const id of [...restoring]) if (!read || !listed.includes(id)) restoring.delete(id);
