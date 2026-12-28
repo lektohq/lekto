@@ -66,11 +66,11 @@ export class PagedList<T> {
 		try {
 			do {
 				const page = await this.#load(next);
+				if (generation !== this.#generation) return false;
 				items = items.concat(page.items);
 				next = page.next;
 				total = page.total ?? total;
 			} while (next !== null && items.length < count);
-			if (generation !== this.#generation) return false;
 			this.items = items;
 			this.next = next;
 			if (total !== undefined) this.total = total;

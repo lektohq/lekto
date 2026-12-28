@@ -107,6 +107,19 @@ describe('PagedList', () => {
 		expect(items.items).toEqual([0, 1, 2, 3, 4, 5]);
 	});
 
+	it('reads no further page for a refresh another one overtakes', async () => {
+		const { api, items } = endless();
+		await items.reload();
+		await items.more();
+		await items.more();
+		api.asked.length = 0;
+		const overtaken = items.refresh();
+		expect(await items.refresh()).toBe(true);
+		expect(await overtaken).toBe(false);
+		expect(api.asked).toEqual([null, null, 2, 4]);
+		expect(items.items).toEqual([0, 1, 2, 3, 4, 5]);
+	});
+
 	it('says that a page on its way did not come when a refresh overtakes it and fails', async () => {
 		const { api, items } = endless();
 		await items.reload();
