@@ -10,6 +10,7 @@
 	import { inbox } from '#lib/inbox.svelte.ts';
 	import { closeWaiting, settleSubscription } from '#lib/push-device.ts';
 	import { recheckSession, session } from '#lib/session.svelte.ts';
+	import { unsaved } from '#lib/unsaved.svelte.ts';
 	import { uploads } from '#lib/upload.svelte.ts';
 	import { whileVisible } from '#lib/visible.ts';
 
@@ -47,11 +48,16 @@
 	// as it was left (its back button, from a page elsewhere).
 	$effect(() => {
 		if (!userId) return;
+		// Who sees the page again has not left it: what is unsaved asks as before.
+		const again = () => {
+			unsaved.arrived();
+			void recheckSession();
+		};
 		const seen = () => {
-			if (document.visibilityState === 'visible') void recheckSession();
+			if (document.visibilityState === 'visible') again();
 		};
 		const back = (event: PageTransitionEvent) => {
-			if (event.persisted) void recheckSession();
+			if (event.persisted) again();
 		};
 		document.addEventListener('visibilitychange', seen);
 		window.addEventListener('pageshow', back);

@@ -15,6 +15,7 @@ import { FakeEventSource, streamEvents } from '#lib/testing/events.ts';
 import { summaryOf } from '#lib/testing/documents.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { meOf, signIn } from '#lib/testing/session.ts';
+import { unsaved } from '#lib/unsaved.svelte.ts';
 import { uploads } from '#lib/upload.svelte.ts';
 import Layout from './+layout.svelte';
 import { load as loadPages } from './+layout.ts';
@@ -115,6 +116,31 @@ describe('the app frame', () => {
 		state.mockReturnValue('visible');
 		await fireEvent(document, new Event('visibilitychange'));
 		await waitFor(() => expect(asked()).toBe(2));
+	});
+});
+
+describe('the app frame after someone left for a page elsewhere, asked nothing', () => {
+	const event = (persisted: boolean) => new PageTransitionEvent('pageshow', { persisted });
+
+	it.each([
+		['the browser shows it as it was left', () => fireEvent(window, event(true))],
+		['it is in sight again', () => fireEvent(document, new Event('visibilitychange'))]
+	])('asks about what is unsaved again once %s', async (_, shown) => {
+		streamEvents();
+		signIn('user', { id: 'u1', username: 'jane' });
+		goTo('/ui/inbox');
+		const routes = {
+			...masterData(),
+			'GET /api/v1/inbox/summary': () => summaryOf(),
+			'GET /api/v1/auth/me': () => meOf()
+		};
+		vi.stubGlobal('fetch', fakeApi(routes, noAnswer));
+		render(Layout, { children: createRawSnippet(() => ({ render: () => '<p>Seite</p>' })) });
+		onTestFinished(() => unsaved.arrived());
+		await unsaved.pass(() => {});
+		expect(unsaved.leaving).toBe(true);
+		await shown();
+		expect(unsaved.leaving).toBe(false);
 	});
 });
 
