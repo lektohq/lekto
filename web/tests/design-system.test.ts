@@ -1528,7 +1528,7 @@ describe('the design system (web/DESIGN.md)', () => {
 		expect(asList('<title>{rule?.name ?? m.nav_rules()} · {m.app_name()}</title>')).not.toBeNull();
 		expect(asList('<title\n>{rule ? rule.name : m.nav_rules()}</title>')).not.toBeNull();
 		expect(asList('<title>{rule?.name ?? m.rule_generic()} · {m.app_name()}</title>')).toBeNull();
-		expect(asList('<title>{title} · {m.nav_rules()} · {m.app_name()}</title>')).toBeNull();
+		expect(asList('<title>{LABELS[tab]()} · {m.nav_system()} · {m.app_name()}</title>')).toBeNull();
 		expect(offenders(asList, { files: components })).toEqual([]);
 	});
 

@@ -72,7 +72,7 @@
 	);
 </script>
 
-<svelte:head><title>{title} · {m.nav_rules()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{title} · {m.app_name()}</title></svelte:head>
 
 <UnsavedGuard dirty={changed && !leaving} />
 

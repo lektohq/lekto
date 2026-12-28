@@ -24,6 +24,9 @@
 	const heading = $derived(
 		Number.isInteger(number) ? m.rule_version_n({ number }) : m.thing_rule_version()
 	);
+	const title = $derived(
+		version ? m.rule_version_title({ name: version.name, number: version.version }) : heading
+	);
 	const lookup = $derived(loader.lookup);
 	const problem = $derived(loader.problem);
 
@@ -47,16 +50,11 @@
 </script>
 
 <svelte:head>
-	<title>{heading} · {m.app_name()}</title>
+	<title>{title} · {m.app_name()}</title>
 </svelte:head>
 
 <div class="flex flex-col gap-6">
-	<PageHeader
-		title={version
-			? m.rule_version_title({ name: version.name, number: version.version })
-			: heading}
-		back={{ href: ruleHref(id), label: version?.name ?? m.nav_rules() }}
-	>
+	<PageHeader {title} back={{ href: ruleHref(id), label: version?.name ?? m.nav_rules() }}>
 		{#snippet below()}
 			{#if version}
 				<span class="text-sm text-muted-foreground">
