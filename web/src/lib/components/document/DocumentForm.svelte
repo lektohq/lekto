@@ -96,6 +96,7 @@
 		BASIC_FIELDS,
 		isBasicField
 	} from '#lib/review.ts';
+	import { weekdayDate } from '#lib/resubmission.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { openSpaceCheck, suggestedSpace, unseenBy, unseenHere } from '#lib/space-suggestion.ts';
 	import { stillHere } from '#lib/still-here.ts';
@@ -568,6 +569,19 @@
 		}
 	}
 
+	/** The same document put off to a later day; the dialog takes what the call throws. */
+	async function putOff(day: string, note: string) {
+		const still = here();
+		await unwrap(
+			api.POST('/api/v1/documents/{id}/resubmission/later', {
+				params: { path: { id: document.id } },
+				body: { day, note }
+			})
+		);
+		toast.success(m.resubmission_later_done({ day: weekdayDate(day) }));
+		if (still()) onconfirmed(openNext ? next : null);
+	}
+
 	async function confirm() {
 		const still = here();
 		busy = true;
@@ -767,7 +781,6 @@
 
 		{#if document.reviews.length > 0}
 			<RuleReviews
-				documentId={document.id}
 				reviews={document.reviews}
 				confirmable={editable && document.lane === 'green' && document.confirmable}
 				resubmission={document.resubmission}
@@ -775,7 +788,7 @@
 				held={dirty || blocked}
 				{busy}
 				onconfirm={() => void confirmReview()}
-				onlater={() => onconfirmed(openNext ? next : null)}
+				onlater={putOff}
 			/>
 		{/if}
 

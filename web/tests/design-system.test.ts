@@ -2037,7 +2037,6 @@ describe('the design system (web/DESIGN.md)', () => {
 		// is left; but for these.
 		const ELSEWHERE = [
 			// The page goes with its entry.
-			'/src/lib/components/document/TrashBanner.svelte',
 			'/src/routes/(app)/rules/[id]/+page.svelte',
 			'/src/routes/(app)/system/folders/[id]/+page.svelte',
 			'/src/routes/(app)/system/mailboxes/[id]/+page.svelte',

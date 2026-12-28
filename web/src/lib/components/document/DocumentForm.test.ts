@@ -43,6 +43,7 @@ import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 import type { Lookup } from '#lib/masterdata.svelte.ts';
 import { formatDate, formatMoment, quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { presetDay } from '#lib/resubmission.ts';
 import { serverDay } from '#lib/server-day.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 import { phone } from '#lib/phone.svelte.ts';
@@ -1008,7 +1009,10 @@ describe('DocumentForm', () => {
 		await userEvent.click(within(box).getByRole('button', { name: m.resubmission_later() }));
 		await userEvent.click(await screen.findByRole('button', { name: m.document_resubmit() }));
 		await waitFor(() => expect(onconfirmed).toHaveBeenCalledWith('doc-2'));
-		expect(calls(fetchMock)).toContain('POST /api/v1/documents/doc-1/resubmission/later');
+		expect(await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/resubmission/later')).toEqual({
+			day: presetDay('week', serverDay.today()),
+			note: due.note
+		});
 		expect(calls(fetchMock)).not.toContain('POST /api/v1/documents/doc-1/confirm');
 	});
 
@@ -2423,6 +2427,52 @@ describe('leaving the form', () => {
 			expect(onconfirmed).not.toHaveBeenCalled();
 			expect(success).toHaveBeenCalledExactlyOnceWith(m.review_confirmed());
 			expect(failure).toHaveBeenCalledExactlyOnceWith('is being processed');
+		});
+
+		const due = resubmissionOf({ day: serverDay.today() });
+		it.each([
+			{
+				what: 'a green one was confirmed',
+				call: CONFIRM,
+				answer: green,
+				act: () => press(m.review_confirm())
+			},
+			{
+				what: 'it was put off',
+				call: 'POST /api/v1/documents/doc-1/resubmission/later',
+				answer: { resubmission: due, rules: [] },
+				act: async () => {
+					await press(m.resubmission_later());
+					await userEvent.click(await screen.findByRole('button', { name: m.document_resubmit() }));
+				}
+			},
+			{
+				what: 'a change took it out of reach',
+				call: 'PATCH /api/v1/documents/doc-1',
+				answer: { id: 'doc-1', access: null },
+				act: async () => {
+					await type('Strom');
+					await press(m.edit_review());
+					await userEvent.click(await screen.findByRole('button', { name: m.edit_save() }));
+				}
+			}
+		])('leads nobody on who left while $what', async ({ call, answer, act }) => {
+			const slow = held();
+			serve({
+				...ruleDates(),
+				'POST /api/v1/documents/doc-1/dry-run': () => NOTHING,
+				[call]: slow.route
+			});
+			const led = { onconfirmed: vi.fn(), onleave: vi.fn(), onsaved: vi.fn() };
+			const reviews = [ruleReviewOf({ rule: 'Wiedervorlage', by_resubmission: true })];
+			const document = { ...green, reviews, resubmission: due, confirmable: true };
+			const view = render(DocumentForm, props({ document, review: null, ...led }));
+			await act();
+			await waitFor(() => expect(slow.asked).toBe(1));
+			view.unmount();
+			slow.answer(answer);
+			await settled(fetchMock);
+			for (const lead of Object.values(led)) expect(lead).not.toHaveBeenCalled();
 		});
 	});
 });

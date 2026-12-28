@@ -10,7 +10,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import DocumentProcessing from './DocumentProcessing.svelte';
 import { events } from '#lib/events.svelte.ts';
-import { fakeApi, held, inTurn, noAnswer, problem, type Route } from '#lib/testing/api.ts';
+import { calls, fakeApi, held, inTurn, noAnswer, problem, type Route } from '#lib/testing/api.ts';
 import { documentOf, filesOf, processingOf, trashOf } from '#lib/testing/documents.ts';
 import { streamEvents } from '#lib/testing/events.ts';
 import { graphOf, logEntry, confirmedEntry } from '#lib/testing/pipeline.ts';
@@ -376,6 +376,26 @@ describe('DocumentProcessing', () => {
 		await userEvent.click(await within(panel).findByRole('button', { name: m.prompt_open() }));
 		expect(await screen.findByText('You read it now.')).toBeTruthy();
 		await userEvent.keyboard('{Escape}');
+	});
+
+	it('keeps a prompt it read before when it cannot be read anew', async () => {
+		const exchanges = inTurn(
+			() => [exchange],
+			() => problem(500)
+		);
+		serve([proposed, judged], { signal_llm: exchanges });
+		const send = streamEvents();
+		onTestFinished(() => events.stop());
+		const { container } = show();
+		await settled(fetchMock);
+		send('document.node_completed', { document_id: 'doc-1', node: 'judge', run: 1 });
+		const read = () =>
+			calls(fetchMock).filter((call) => call.endsWith('/exchanges/signal_llm')).length;
+		await waitFor(() => expect(read()).toBe(2));
+		await settled(fetchMock);
+		await userEvent.click(card(container, 'signal_llm'));
+		const panel = await details(container);
+		expect(within(panel).getByRole('button', { name: m.prompt_open() })).toBeTruthy();
 	});
 
 	it('says that the log could not be read, and reads it again on request', async () => {

@@ -1,6 +1,7 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { tick } from 'svelte';
 import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
@@ -387,6 +388,94 @@ describe('the frame of the page', () => {
 				persistState: true
 			})
 		);
+	});
+});
+
+describe('the event of what one deletes for good oneself, come before the answer', () => {
+	const red = documentOf({
+		id: 'doc-2',
+		title: 'Scan Dezember',
+		lane: 'red',
+		processing: { ...documentOf().processing, status: 'failed' }
+	});
+	/** doc-2, held red for its file: that lies in the trash as doc-1. */
+	const heldForTrash = {
+		...documentRoutes('doc-2', () => red),
+		'GET /api/v1/documents/doc-2/review': () =>
+			reviewOf({
+				document: red,
+				open: [
+					openNode('receive', 'file in trash', [], {
+						outcome: 'failed',
+						reasons: [reasonOf('file_in_trash', { id: 'doc-1' })]
+					})
+				]
+			}),
+		'GET /api/v1/documents/doc-2/original': () => new Response('', { status: 404 })
+	};
+	const trashed = documentOf({ lane: 'green', trash: trashOf({ trashed_by: null }) });
+	const toDocuments = ['/ui/documents', { state: { words: '', by: OWNER }, persistState: true }];
+
+	it.each([
+		{
+			what: 'an admin deletes it before its time',
+			at: 'doc-1',
+			name: () => m.trash_purge(),
+			call: 'DELETE /api/v1/documents/trash/doc-1',
+			answer: () => noContent(),
+			leads: toDocuments
+		},
+		{
+			what: 'the upload held red is discarded',
+			at: 'doc-2',
+			name: () => m.trash_discard(),
+			call: 'POST /api/v1/documents/doc-2/discard',
+			answer: () => noContent(),
+			leads: toDocuments
+		},
+		{
+			what: 'the old one is restored in its place',
+			at: 'doc-2',
+			name: () => m.trash_restore_old(),
+			call: 'POST /api/v1/documents/doc-1/restore',
+			answer: () => ({ ...trashed, trash: null }),
+			leads: ['/ui/documents/doc-1', { replace: true }]
+		}
+	])('leads where the answer leads, once, and says nothing of its own: $what', async (given) => {
+		signIn('admin', { id: OWNER });
+		const news = vi.spyOn(toast, 'info');
+		const slow = held();
+		goTo(`/ui/documents/${given.at}`, { id: given.at });
+		const api = serve(() => trashed, { ...heldForTrash, [given.call]: slow.route });
+		render(Page);
+		// The banner of the trash or the card of the upload; it comes first.
+		const [button] = await screen.findAllByRole('button', { name: given.name() });
+		await userEvent.click(button);
+		const ask = screen.queryByRole('alertdialog');
+		if (ask) await userEvent.click(within(ask).getByRole('button', { name: given.name() }));
+		await waitFor(() => expect(slow.asked).toBe(1));
+		emit?.('document.deleted', { document_id: given.at });
+		await tick();
+		expect(goto).not.toHaveBeenCalled();
+		slow.answer(given.answer());
+		await settled(api);
+		expect(vi.mocked(goto).mock.calls).toEqual([given.leads]);
+		expect(news).not.toHaveBeenCalled();
+	});
+
+	it('is news again once deleting failed', async () => {
+		signIn('admin', { id: OWNER });
+		const failure = vi.spyOn(toast, 'error').mockImplementation(() => '');
+		serve(() => trashed, {
+			'DELETE /api/v1/documents/trash/doc-1': () => problem(409, { detail: 'is being processed' })
+		});
+		render(Page);
+		await userEvent.click(await screen.findByRole('button', { name: m.trash_purge() }));
+		const ask = within(await screen.findByRole('alertdialog'));
+		await userEvent.click(ask.getByRole('button', { name: m.trash_purge() }));
+		await waitFor(() => expect(failure).toHaveBeenCalled());
+		emit?.('document.deleted', { document_id: 'doc-1' });
+		await waitFor(() => expect(goto).toHaveBeenCalledOnce());
 	});
 });
 

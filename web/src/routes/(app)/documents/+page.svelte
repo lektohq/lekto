@@ -132,6 +132,7 @@
 	import { session } from '#lib/session.svelte.ts';
 	import { canChange } from '#lib/permissions.ts';
 	import DocumentRowMenu from '#lib/components/DocumentRowMenu.svelte';
+	import { stillHere } from '#lib/still-here.ts';
 	import { cn } from '#lib/utils.ts';
 	import { onChange } from '#lib/watch.svelte.ts';
 	import { openBeam } from '#lib/beam.svelte.ts';
@@ -252,11 +253,14 @@
 
 	// The page differs from the open lens: keep it there, as a new lens, or go back.
 	const changed = $derived(lens !== null && lensDiffers(lens, params, query, serverDay.today()));
+	// Who went on to another list before a lens was saved stays there.
+	const here = stillHere(() => keyOfList(params, query, sort));
 	let keeping = $state(false);
 
 	async function keep() {
 		// The conditions go into the lens as written: not before they are known.
 		if (!lens || !draft.ready) return;
+		const still = here();
 		keeping = true;
 		try {
 			const kept = await unwrap(
@@ -273,7 +277,7 @@
 			toast.success(m.lens_saved({ name: kept.name }));
 			await loadLenses();
 			// As the lens keeps it (a fact's value normalised): the page no longer differs.
-			void go(lensParams(kept, serverDay.today()), kept.query ?? '');
+			if (still()) void go(lensParams(kept, serverDay.today()), kept.query ?? '');
 		} catch (error) {
 			toast.error(describeError(error));
 		} finally {
@@ -281,8 +285,10 @@
 		}
 	}
 
+	let atEdited = here();
 	function edit(target: Lens | null) {
 		editing = target;
+		atEdited = here();
 		editorOpen = true;
 		// Its preview shows a card of the list, which waits while the stream stands.
 		if (streaming) void list.go(pageNumber);
@@ -290,6 +296,7 @@
 
 	async function saved(saved: Lens, created: boolean) {
 		await loadLenses();
+		if (!atEdited()) return;
 		if (created) {
 			void go(lensParams(saved, serverDay.today()), saved.query ?? '');
 			return;

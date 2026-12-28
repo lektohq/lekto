@@ -10,6 +10,7 @@ import { documentOf, OWNER, trashOf } from '#lib/testing/documents.ts';
 import { isOff } from '#lib/testing/greyed.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { left } from '#lib/testing/layers.ts';
+import { settled } from '#lib/testing/time.ts';
 import TrashTwin from './TrashTwin.svelte';
 
 const USERS = [{ id: OWNER, username: 'ben', role: 'user' }] as never[];
@@ -90,6 +91,28 @@ describe('a file that lies in the trash and came in again', () => {
 		await waitFor(() => expect(failure).toHaveBeenCalledExactlyOnceWith('Its space is gone.'));
 		await waitFor(() => expect(off()).toEqual([false, false, false]));
 		expect(onreplaced).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		['restored', 'POST /api/v1/documents/old/restore', () => m.trash_restore_old()],
+		['discarded', 'POST /api/v1/documents/new/discard', () => m.trash_discard()]
+	])('leads nobody on who left while one was %s, and says so', async (_what, call, name) => {
+		const said = vi.spyOn(toast, 'success').mockImplementation(() => '');
+		const slow = held();
+		api = fakeApi({ 'GET /api/v1/documents/old': () => OLD, [call]: slow.route });
+		vi.stubGlobal('fetch', api);
+		const [onreplaced, onleave] = [vi.fn(), vi.fn()];
+		const view = render(TrashTwin, props({ onreplaced, onleave }));
+		await userEvent.click(await screen.findByRole('button', { name: name() }));
+		const ask = screen.queryByRole('alertdialog');
+		if (ask) await userEvent.click(within(ask).getByRole('button', { name: name() }));
+		await waitFor(() => expect(slow.asked).toBe(1));
+		view.unmount();
+		slow.answer(ask ? noContent() : { ...OLD, trash: null });
+		await settled(api);
+		expect(said).toHaveBeenCalledOnce();
+		expect(onreplaced).not.toHaveBeenCalled();
+		expect(onleave).not.toHaveBeenCalled();
 	});
 
 	it('offers to restore the old one only to who may edit it', async () => {

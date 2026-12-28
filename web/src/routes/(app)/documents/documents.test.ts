@@ -1302,6 +1302,79 @@ describe('the archive page', () => {
 		expect(vi.mocked(goto)).toHaveBeenLastCalledWith('?lens=l1&tag=t1', listing());
 	});
 
+	describe('leads nobody away from the list they went on to', () => {
+		const bills = lensOf({ filter: { tag_ids: ['t1'] } });
+		const taxes = lensOf({ id: 'l2', name: 'Steuer', filter: { tag_ids: ['t2'] } });
+
+		/** The page at `search`, `call` answered by the test. */
+		async function standing(search: string, call: string) {
+			vi.mocked(goto).mockImplementation(fakeGoto);
+			onTestFinished(() => void vi.mocked(goto).mockReset());
+			const slow = held();
+			const api = archiveApi({ 'GET /api/v1/lenses': () => [bills, taxes], [call]: slow.route });
+			vi.stubGlobal('fetch', api);
+			goTo(`/ui/documents${search}`);
+			const view = render(Page);
+			await answered(api);
+			return { user: userEvent.setup(), slow, view, done: () => answered(api) };
+		}
+		/** Whom the toast tells what became of it. */
+		const told = () => vi.spyOn(toast, 'success').mockImplementation(() => '');
+
+		it('while the lens before was saved', async () => {
+			const success = told();
+			const { user, slow, done } = await standing('?lens=l1&tag=t3', 'PATCH /api/v1/lenses/l1');
+			await user.click(
+				screen.getByRole('button', { name: m.lens_save_into({ name: bills.name }) })
+			);
+			await fakeGoto('?lens=l2&tag=t2');
+			slow.answer(lensOf({ ...bills, filter: { tag_ids: ['t3'] } }));
+			await done();
+			expect(success).toHaveBeenCalledExactlyOnceWith(m.lens_saved({ name: bills.name }));
+			expect(testPage.url.search).toBe('?lens=l2&tag=t2');
+		});
+
+		it('by a filter in the lens while it was saved', async () => {
+			const { user, slow, done } = await standing('?lens=l1&tag=t3', 'PATCH /api/v1/lenses/l1');
+			await user.click(
+				screen.getByRole('button', { name: m.lens_save_into({ name: bills.name }) })
+			);
+			await fakeGoto('?lens=l1&tag=t3&tag=t4');
+			slow.answer(lensOf({ ...bills, filter: { tag_ids: ['t3'] } }));
+			await done();
+			expect(testPage.url.search).toBe('?lens=l1&tag=t3&tag=t4');
+		});
+
+		it('while the editor saved the lens before', async () => {
+			const { user, slow, done } = await standing('?lens=l1&tag=t1', 'PATCH /api/v1/lenses/l1');
+			await user.click(screen.getAllByRole('button', { name: m.lens_edit() })[0]);
+			const editor = await screen.findByRole('dialog', { name: m.lens_edit() });
+			await user.click(within(editor).getByRole('button', { name: m.save() }));
+			await waitFor(() => expect(slow.asked).toBe(1));
+			await fakeGoto('?lens=l2&tag=t2');
+			slow.answer({ ...bills, sort: 'title', layout: 'list' });
+			await done();
+			expect(testPage.url.search).toBe('?lens=l2&tag=t2');
+		});
+
+		it('to another page while a lens was deleted', async () => {
+			const { user, slow, view, done } = await standing(
+				'?lens=l1&tag=t1',
+				'DELETE /api/v1/lenses/l1'
+			);
+			await user.click(screen.getAllByRole('button', { name: m.lens_edit() })[0]);
+			await user.click(await screen.findByRole('button', { name: m.lens_delete(bills) }));
+			const ask = await screen.findByRole('alertdialog');
+			await user.click(within(ask).getByRole('button', { name: m.delete_title() }));
+			await waitFor(() => expect(slow.asked).toBe(1));
+			view.unmount();
+			vi.mocked(goto).mockClear();
+			slow.answer(noContent());
+			await done();
+			expect(goto).not.toHaveBeenCalled();
+		});
+	});
+
 	it('shows the words of a search in its field, no chip beside it, their count by the title', async () => {
 		testPage.url = new URL('http://lekto/ui/documents?tag=t1');
 		testPage.state = { words: 'Strom', by: OWNER };

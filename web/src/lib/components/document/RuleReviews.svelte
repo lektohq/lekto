@@ -1,9 +1,6 @@
 <script lang="ts">
 	import AlarmClock from '@lucide/svelte/icons/alarm-clock';
 	import Check from '@lucide/svelte/icons/check';
-	import { toast } from 'svelte-sonner';
-	import { api } from '#lib/api/client.ts';
-	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
 	import ResubmitDialog from '#lib/components/document/ResubmitDialog.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.ts';
@@ -11,7 +8,7 @@
 	import { formatDate, formatMoment } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { reasonText } from '#lib/reasons.ts';
-	import { isDue, weekdayDate, type Resubmission } from '#lib/resubmission.ts';
+	import { isDue, type Resubmission } from '#lib/resubmission.ts';
 	import { serverDay } from '#lib/server-day.svelte.ts';
 
 	type Review = components['schemas']['RuleReviewOut'];
@@ -27,7 +24,6 @@
 	// confirms nothing and moves on as confirming does. Without such a review there is no
 	// "Später". All of it stands from the first drawing: the status region does not change.
 	let {
-		documentId,
 		reviews,
 		confirmable,
 		resubmission = null,
@@ -37,7 +33,6 @@
 		onconfirm,
 		onlater
 	}: {
-		documentId: string;
 		reviews: readonly Review[];
 		/** Green: confirmed here. */
 		confirmable: boolean;
@@ -48,25 +43,14 @@
 		held?: boolean;
 		busy?: boolean;
 		onconfirm: () => void;
-		/** It was put off to a later day: the view reads it anew. */
-		onlater?: () => void;
+		/** Put off to a later day. */
+		onlater: (day: string, note: string) => Promise<void>;
 	} = $props();
 
 	const due = $derived(editable && isDue(resubmission, serverDay.today()));
 	// "Später" stands beside a review a rule on the resubmission asked, while it is due.
 	const puttable = $derived(due && reviews.some((review) => review.by_resubmission));
 	let later = $state(false);
-
-	async function putOff(day: string, note: string) {
-		await unwrap(
-			api.POST('/api/v1/documents/{id}/resubmission/later', {
-				params: { path: { id: documentId } },
-				body: { day, note }
-			})
-		);
-		toast.success(m.resubmission_later_done({ day: weekdayDate(day) }));
-		onlater?.();
-	}
 </script>
 
 <Alert.Root role="status" aria-labelledby="rule-reviews-title">
@@ -144,6 +128,6 @@
 		title={m.resubmission_later_title()}
 		submitLabel={m.document_resubmit()}
 		note={resubmission?.note ?? ''}
-		action={putOff}
+		action={onlater}
 	/>
 {/if}

@@ -17,7 +17,8 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { canRestore } from '#lib/permissions.ts';
 	import { session } from '#lib/session.svelte.ts';
-	import { restoreDocument } from '#lib/trash.ts';
+	import { stillHere } from '#lib/still-here.ts';
+	import { discardDocument, restoreDocument } from '#lib/trash.ts';
 
 	type Document = components['schemas']['DocumentDetails'];
 
@@ -105,31 +106,36 @@
 		}
 	}
 
-	const params = () => ({ params: { path: { id: documentId } } });
-
 	const takeIn = () =>
 		act('take', async () => {
-			await unwrap(api.POST('/api/v1/documents/{id}/accept', params()));
+			await unwrap(
+				api.POST('/api/v1/documents/{id}/accept', { params: { path: { id: documentId } } })
+			);
 			toast.success(m.trash_taken_in());
 		});
+
+	// Who left while an answer was on its way hears of it from a toast only.
+	const here = stillHere(() => documentId);
 
 	const restoreOld = () =>
 		act('restore', async () => {
 			if (!twin) return;
-			await restoreDocument(twin.id, documentId);
-			toast.success(m.trash_restored_one({ title: quoted(twin.title) }), {
+			const [old, still] = [twin, here()];
+			await restoreDocument(old.id, documentId);
+			toast.success(m.trash_restored_one({ title: quoted(old.title) }), {
 				description: m.trash_new_deleted()
 			});
-			onreplaced?.(twin.id);
+			if (still()) onreplaced?.(old.id);
 		});
 
 	// The dialog stays open and reports a failure: it takes what the call throws.
 	async function discard() {
+		const still = here();
 		busy = 'discard';
 		try {
-			await unwrap(api.POST('/api/v1/documents/{id}/discard', params()));
+			await discardDocument(documentId);
 			toast.success(m.trash_discarded());
-			onleave?.();
+			if (still()) onleave?.();
 		} finally {
 			busy = null;
 		}

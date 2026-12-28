@@ -69,6 +69,7 @@
 	import { phone } from '#lib/phone.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { nextDecision, StepPlaces, type InboxPlace } from '#lib/step-places.svelte.ts';
+	import { isDeletingForGood } from '#lib/trash.ts';
 	import {
 		factCounts,
 		spanMarks,
@@ -375,9 +376,9 @@
 			}
 			if (event.type === 'document.deleted') {
 				// Deleted for good elsewhere: back the way the person came, as after their own
-				// deletion; that one leaves by itself (`leaving`). Put in the trash, it stays,
-				// read only (read anew below).
-				if (leaving) return;
+				// deletion; that one leaves by itself, with its answer. Put in the trash, it
+				// stays, read only (read anew below).
+				if (leaving || isDeletingForGood(id)) return;
 				leaving = true;
 				toast.info(m.beam_gone());
 				void leaveDocument(origin === 'inbox');

@@ -1,7 +1,16 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { calls, fakeApi, json, noContent, problem, ruleDates, sentTo } from '#lib/testing/api.ts';
+import {
+	calls,
+	fakeApi,
+	held,
+	json,
+	noContent,
+	problem,
+	ruleDates,
+	sentTo
+} from '#lib/testing/api.ts';
 import {
 	documentOf,
 	filesOf,
@@ -342,6 +351,23 @@ describe('DocumentHeader', () => {
 			expect(onchanged).not.toHaveBeenCalled();
 		}
 
+		it('leads nobody back who left while it was handed over', async () => {
+			const slow = held();
+			fetchMock = fakeApi({ 'POST /api/v1/documents/doc-1/move': slow.route });
+			vi.stubGlobal('fetch', fetchMock);
+			const view = render(DocumentHeader, props({ lookup }));
+			const user = userEvent.setup();
+			await user.click(screen.getByRole('button', { name: m.move_title() }));
+			const dialog = await screen.findByRole('dialog');
+			await choose(user, within(dialog).getByLabelText(m.field_space()), ERIKAS);
+			await user.click(within(dialog).getByRole('button', { name: m.move_title() }));
+			await waitFor(() => expect(slow.asked).toBe(1));
+			view.unmount();
+			slow.answer(noContent());
+			await settled(fetchMock);
+			expect(goto).not.toHaveBeenCalled();
+		});
+
 		it('goes back to the documents after handing the document over', async () => {
 			await handOver(lookup);
 		});
@@ -430,6 +456,19 @@ describe('the keys of the document (`lib/shortcuts.ts`)', () => {
 		expect(screen.queryByRole('alertdialog')).toBeNull();
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 		expect(goto).toHaveBeenCalledWith('/ui/documents', expect.anything());
+	});
+
+	it('leads nobody back who left while it went into the trash', async () => {
+		const slow = held();
+		fetchMock = fakeApi({ 'DELETE /api/v1/documents/doc-1': slow.route });
+		vi.stubGlobal('fetch', fetchMock);
+		const view = render(DocumentHeader, props());
+		await userEvent.setup().keyboard('#');
+		await waitFor(() => expect(slow.asked).toBe(1));
+		view.unmount();
+		slow.answer(noContent());
+		await settled(fetchMock);
+		expect(goto).not.toHaveBeenCalled();
 	});
 
 	it('asks before the trash over what is typed in the form', async () => {

@@ -1,14 +1,15 @@
-import { render, screen, waitFor } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi, problem } from '#lib/testing/api.ts';
+import { fakeApi, held, noContent, problem } from '#lib/testing/api.ts';
 import { documentOf, OWNER, trashOf } from '#lib/testing/documents.ts';
 import { isOff } from '#lib/testing/greyed.ts';
 import { signIn } from '#lib/testing/session.ts';
+import { settled } from '#lib/testing/time.ts';
 import type { Trash } from '#lib/trash.ts';
 import TrashBanner from './TrashBanner.svelte';
 
@@ -54,6 +55,27 @@ describe('a document in the trash', () => {
 		await waitFor(() => expect(failure).toHaveBeenCalledExactlyOnceWith('Its space is gone.'));
 		await waitFor(() => expect(isOff(restore)).toBe(false));
 		expect(given.onrestored).not.toHaveBeenCalled();
+	});
+
+	it('leads nobody back who left while it was deleted for good, and says so', async () => {
+		signIn('admin', { id: 'admin-1' });
+		const success = vi.spyOn(toast, 'success').mockImplementation(() => '');
+		const slow = held();
+		const api = fakeApi({ 'DELETE /api/v1/documents/trash/doc-1': slow.route });
+		vi.stubGlobal('fetch', api);
+		const given = banner();
+		const view = render(TrashBanner, given);
+		await userEvent.click(screen.getByRole('button', { name: m.trash_purge() }));
+		const ask = await screen.findByRole('alertdialog');
+		await userEvent.click(within(ask).getByRole('button', { name: m.trash_purge() }));
+		await waitFor(() => expect(slow.asked).toBe(1));
+		view.unmount();
+		slow.answer(noContent());
+		await settled(api);
+		expect(success).toHaveBeenCalledExactlyOnceWith(
+			m.trash_purged_one({ title: quoted('Mietvertrag') })
+		);
+		expect(given.onpurged).not.toHaveBeenCalled();
 	});
 
 	it('offers a reader nothing', () => {
