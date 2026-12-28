@@ -4329,7 +4329,7 @@
 	"trash_discard": "Discard",
 	"trash_taken_in": "Lekto processes the new document.",
 	"trash_discard_title": "Discard {title}?",
-	"trash_discard_description": "The new document is deleted for good at once, with its origin and its details. The file stays in the trash. This cannot be undone.",
+	"trash_discard_description": "The new document is deleted for good at once, with its origin and its details. The older one with the same file stays where it is. This cannot be undone.",
 	"trash_discarded": "The new document is discarded.",
 	"trash_new_deleted": "The new document is deleted.",
 	"event_trashed": "Moved to the trash",

@@ -4329,7 +4329,7 @@
 	"trash_discard": "Verwerfen",
 	"trash_taken_in": "Lekto verarbeitet das neue Dokument.",
 	"trash_discard_title": "{title} verwerfen?",
-	"trash_discard_description": "Das neue Dokument wird sofort endgültig gelöscht, mit seiner Herkunft und seinen Angaben. Die Datei bleibt im Papierkorb. Das lässt sich nicht rückgängig machen.",
+	"trash_discard_description": "Das neue Dokument wird sofort endgültig gelöscht, mit seiner Herkunft und seinen Angaben. Das ältere mit derselben Datei bleibt, wo es ist. Das lässt sich nicht rückgängig machen.",
 	"trash_discarded": "Das neue Dokument ist verworfen.",
 	"trash_new_deleted": "Das neue Dokument ist gelöscht.",
 	"event_trashed": "In den Papierkorb gelegt",
