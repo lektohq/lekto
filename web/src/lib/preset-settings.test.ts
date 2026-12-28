@@ -154,6 +154,12 @@ describe('the settings of a preset in words', () => {
 			{ sort: '-field', sort_field: 'Fällig am' },
 			m.sort_field_desc_date({ field: 'Fällig am' })
 		],
+		[
+			'a sort by an amount',
+			'lens',
+			{ sort: '-field', sort_field: 'Betrag' },
+			m.sort_field_desc_number({ field: 'Betrag' })
+		],
 		['the sort of the list', 'lens', { sort: null }, m.lens_sort_default()],
 		['what is not known here', 'tag', { unknown: { a: 1 } }, '{"a":1}']
 	] as [string, PresetKind, Settings, string][])('says %s', (_, kind, settings, text) => {
