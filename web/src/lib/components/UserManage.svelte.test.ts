@@ -438,7 +438,7 @@ describe('UserManage', () => {
 		).toBeTruthy();
 	});
 
-	it('shows at once that a factor or a link is removed, before the account is read anew', async () => {
+	it('shows at once what a question took away, before the account is read anew', async () => {
 		const user = userEvent.setup();
 		serve({
 			'GET /api/v1/users/john': () => ({
@@ -458,7 +458,8 @@ describe('UserManage', () => {
 		});
 		const questions = [
 			[m.user_totp_remove(), m.user_totp_remove_do()],
-			[m.user_oidc_remove(), m.user_oidc_remove_do()]
+			[m.user_oidc_remove(), m.user_oidc_remove_do()],
+			[m.user_deactivate(), m.user_deactivate()]
 		];
 		await screen.findByRole('button', { name: m.user_totp_remove() });
 		holdReads(fetchMock);
@@ -471,6 +472,7 @@ describe('UserManage', () => {
 		}
 		expect(screen.getByText(new RegExp(m.user_totp_off()))).toBeTruthy();
 		expect(screen.getByText(new RegExp(m.user_oidc_off()))).toBeTruthy();
+		expect(screen.getByText(m.user_inactive())).toBeTruthy();
 	});
 
 	it('keeps the account of the newest read when an earlier answer comes last', async () => {
@@ -528,6 +530,8 @@ describe('UserManage', () => {
 		await user.type(name, ' Muster');
 		await user.click(screen.getByRole('button', { name: m.user_tab_account() }));
 		await user.click(screen.getByRole('button', { name: m.user_deactivate() }));
+		const ask = await screen.findByRole('alertdialog');
+		await user.click(within(ask).getByRole('button', { name: m.user_deactivate() }));
 		expect((await screen.findByRole('alert')).textContent).toContain('boom');
 		await user.click(screen.getByRole('button', { name: m.retry() }));
 		expect(await screen.findByRole('button', { name: m.user_activate() })).toBeTruthy();
@@ -629,14 +633,16 @@ describe('UserManage', () => {
 		return { user: userEvent.setup(), onchanged };
 	}
 
-	it('deactivates an active account and activates it again, saying which it is', async () => {
+	it('asks before it deactivates an account, and activates it again at once', async () => {
 		const sent: Sent[] = [];
 		let active = true;
+		let refused = true;
 		serve(
 			recording(
 				{
 					'GET /api/v1/users/john': () => ({ ...account, active }),
 					'PATCH /api/v1/users/john': async (request) => {
+						if (refused) return problem(409, { detail: 'changed meanwhile' });
 						active = (await request.json()).active;
 						return { ...john, active };
 					}
@@ -644,18 +650,33 @@ describe('UserManage', () => {
 				sent
 			)
 		);
+		const told = vi.spyOn(toast, 'error').mockImplementation(() => '');
 		const { user, onchanged } = manage();
-		const deactivate = await screen.findByRole('button', { name: m.user_deactivate() });
+		const changes = () => sent.filter(({ method }) => method === 'PATCH').map(({ body }) => body);
+		await user.click(await screen.findByRole('button', { name: m.user_deactivate() }));
+		const ask = await screen.findByRole('alertdialog', {
+			name: m.user_deactivate_named({ name: 'john' })
+		});
+		expect(within(ask).getByText(m.user_deactivate_confirm({ name: 'john' }))).toBeTruthy();
+		expect(within(ask).getByText(m.user_deactivate_rules({ name: 'john' }))).toBeTruthy();
+		expect(changes()).toEqual([]);
+		// Refused, the question stays, and nothing has changed.
+		const confirm = within(ask).getByRole('button', { name: m.user_deactivate() });
+		await user.click(confirm);
+		await waitFor(() => expect(told).toHaveBeenCalledWith('changed meanwhile'));
 		expect(screen.getByText(m.user_active())).toBeTruthy();
-		await user.click(deactivate);
-		const activate = await screen.findByRole('button', { name: m.user_activate() });
+		expect(onchanged).not.toHaveBeenCalled();
+
+		refused = false;
+		await user.click(confirm);
+		await left('alertdialog');
 		expect(screen.getByText(m.user_inactive())).toBeTruthy();
-		await user.click(activate);
+		expect(onchanged).toHaveBeenCalledTimes(1);
+		// It takes nothing away: no question.
+		await user.click(screen.getByRole('button', { name: m.user_activate() }));
 		expect(await screen.findByRole('button', { name: m.user_deactivate() })).toBeTruthy();
-		expect(sent.filter((request) => request.method === 'PATCH').map(({ body }) => body)).toEqual([
-			{ active: false },
-			{ active: true }
-		]);
+		expect(screen.queryByRole('alertdialog')).toBeNull();
+		expect(changes()).toEqual([{ active: false }, { active: false }, { active: true }]);
 		expect(onchanged).toHaveBeenCalledTimes(2);
 	});
 

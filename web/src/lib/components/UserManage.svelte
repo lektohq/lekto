@@ -34,12 +34,12 @@
 	type Role = components['schemas']['Role'];
 
 	// Everything an admin does with one account. Own account: no password reset, no removal of the
-	// second factor or of the link to the identity provider; the settings have them. Giving up
-	// Admin and deactivating it ask first. In parts as the
-	// settings have them: the account, the profile, the identifiers at
-	// contacts; each keeps what was typed while another shows. The frame is `EditorShell` without
-	// an action of its own (each part saves itself): the body scrolls, title and parts stay, and on
-	// a phone it takes the whole screen like every editor.
+	// second factor or of the link to the identity provider; the settings have them. Deactivating
+	// an account and giving up the own role Admin ask first. In parts as the settings have them:
+	// the account, the profile, the identifiers at contacts; each keeps what was typed while
+	// another shows. The frame is `EditorShell` without an action of its own (each part saves
+	// itself): the body scrolls, title and parts stay, and on a phone it takes the whole screen
+	// like every editor.
 	let {
 		open = $bindable(false),
 		userId,
@@ -169,9 +169,9 @@
 			await change({ roles: next(now.roles ?? []) });
 		}, m.user_saved());
 
-	const setActive = (active: boolean) => run(() => change({ active }), m.user_saved());
+	const activate = () => run(() => change({ active: true }), m.user_saved());
 
-	/** Ask before what cannot be taken back here. */
+	/** Ask before what no click here takes back whole. */
 	function ask(question: typeof asked) {
 		[asked, asking] = [question, true];
 	}
@@ -200,9 +200,17 @@
 				};
 			case 'active':
 				return {
-					title: m.user_own_deactivate(),
-					description: m.user_own_deactivate_confirm(),
-					detail: m.user_own_deactivate_back(),
+					...(own
+						? {
+								title: m.user_own_deactivate(),
+								description: m.user_own_deactivate_confirm(),
+								detail: m.user_own_deactivate_back()
+							}
+						: {
+								title: m.user_deactivate_named({ name }),
+								description: m.user_deactivate_confirm({ name }),
+								detail: m.user_deactivate_rules({ name })
+							}),
 					confirmLabel: m.user_deactivate()
 				};
 		}
@@ -230,8 +238,12 @@
 
 	async function confirmed() {
 		if (asked === 'admin') return leave({ role: 'user' });
-		if (asked === 'active') return leave({ active: false });
-		if (asked === 'totp') {
+		if (asked === 'active' && own) return leave({ active: false });
+		if (asked === 'active') {
+			const now = await change({ active: false });
+			toast.success(m.user_saved());
+			if (account) account = { ...account, ...now };
+		} else if (asked === 'totp') {
 			await unwrap(api.DELETE('/api/v1/users/{id}/totp', { params: { path: { id: userId } } }));
 			toast.success(m.user_totp_removed());
 			if (account) account.totp_enabled = false;
@@ -350,7 +362,7 @@
 				<Button
 					variant="outline"
 					{busy}
-					onclick={() => (own ? ask('active') : void setActive(!account!.active))}
+					onclick={() => (account!.active ? ask('active') : void activate())}
 				>
 					{account.active ? m.user_deactivate() : m.user_activate()}
 				</Button>

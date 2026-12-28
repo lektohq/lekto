@@ -20,8 +20,8 @@ Admins manage the accounts under **Users**:
   spaces, and with a [role](../use/spaces.md#roles) also keeps master data, the intake or the
   system. The last active admin cannot lose the role, be deactivated or deleted.
 - **Deactivate** keeps the account but lets it do nothing: no sign-in, no API token, no rights.
-  For your own account Lekto asks first, as when you give up your role **Admin**: only another
-  admin can undo either.
+  Lekto asks first, as when you give up your own role **Admin**; only another admin can give you
+  back your own role or account.
 - **Reset password** sets a new one and ends the user's sessions; with
   **Also revoke all API tokens** their tokens end too, with the webhooks created through them
   ([Revoking](../connect/api-tokens.md#revoking)).
@@ -36,7 +36,8 @@ Admins manage the accounts under **Users**:
   is offered for nothing, and wherever the history names them (**Uploaded by**, versions, the
   trash) the name stands as **Jane Doe (deleted)**. Their username and display name stay
   taken.
-- Deactivating or deleting a user pauses the mail and folder rules that take items for them. A
+- Deactivating or deleting a user pauses the mail and folder rules that take items for them. The
+  rules stay paused after **Activate**, until someone switches them on. A
   mailbox or folder whose fallback takes everything for them takes nothing without a rule from then
   on and says why, until someone who keeps the intake chooses its fallback again.
 - The rules of a space that goes with a deleted user go too; other rules that file into it, or use
