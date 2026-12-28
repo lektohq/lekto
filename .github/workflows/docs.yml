@@ -90,5 +90,5 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           # renovate: datasource=npm depName=wrangler
-          wranglerVersion: "4.173.1"
+          wranglerVersion: "4.176.0"
           command: deploy --config docs-site/wrangler.jsonc

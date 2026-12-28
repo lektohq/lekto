@@ -45,7 +45,7 @@ services:
     build:
       dockerfile_inline: |
         # renovate: datasource=docker depName=alpine
-        FROM alpine:3.25.0
+        FROM alpine:3.25.1
         RUN apk add --no-cache curl jq
     restart: "no"
     command: ["sh", "/garage-init"]
