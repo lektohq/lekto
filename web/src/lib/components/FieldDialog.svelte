@@ -246,10 +246,11 @@
 	const countedOn = $derived.by(() => {
 		if (switched === null || switched.checked >= replaced.total) return null;
 		const { checked, documents } = switched;
-		if (documents >= replaced.total) {
-			return m.field_switch_checked({
+		const all = documents >= replaced.total;
+		if (all || checked < documents) {
+			return (all ? m.field_switch_checked : m.field_switch_read_first)({
 				checked: formatNumber(checked),
-				count: formatNumber(replaced.total)
+				count: formatNumber(all ? replaced.total : documents)
 			});
 		}
 		if (checked === 0) return m.field_switch_unread();

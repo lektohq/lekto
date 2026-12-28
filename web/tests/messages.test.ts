@@ -122,6 +122,8 @@ const NO_SINGULAR: ReadonlySet<string> = new Set([
 	'facet_year_count',
 	'facts_more',
 	'field_switch_checked',
+	'field_switch_read_first',
+	'field_valued_trash',
 	'filter_dialog_count',
 	'filters_expand_active',
 	'filters_show',

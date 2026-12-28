@@ -409,6 +409,11 @@ describe('a field computed from a template', () => {
 		],
 		['the one the person may read', { documents: 1, checked: 1 }, () => m.field_switch_read_one()],
 		[
+			'the first of very many the person may read',
+			{ documents: 250, checked: 200 },
+			() => m.field_switch_read_first({ checked: 200, count: 250 })
+		],
+		[
 			'the first of very many',
 			{ documents: 312, checked: 200 },
 			() => m.field_switch_checked({ checked: 200, count: 312 })

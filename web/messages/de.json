@@ -1580,6 +1580,7 @@
 	"field_switch_by_person": "davon hat eine Person eingetragen oder korrigiert",
 	"field_switch_checked": "Gezählt an den ersten {checked} der {count} Dokumente.",
 	"field_switch_read": "Gezählt an den {count} Dokumenten, die Du lesen darfst.",
+	"field_switch_read_first": "Gezählt an den ersten {checked} der {count} Dokumente, die Du lesen darfst.",
 	"field_switch_read_one": "Gezählt an dem einen Dokument, das Du lesen darfst.",
 	"field_switch_unread": "Was sich ändert, zeigt Lekto nur für Dokumente, die Du lesen darfst.",
 	"field_switch_after": "Danach setzt kein Modell, keine Regel und keine Person das Feld mehr.",

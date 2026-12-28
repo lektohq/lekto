@@ -1580,6 +1580,7 @@
 	"field_switch_by_person": "of them a person entered or corrected",
 	"field_switch_checked": "Counted on the first {checked} of the {count} documents.",
 	"field_switch_read": "Counted on the {count} documents you may read.",
+	"field_switch_read_first": "Counted on the first {checked} of the {count} documents you may read.",
 	"field_switch_read_one": "Counted on the one document you may read.",
 	"field_switch_unread": "What changes is shown only for documents you may read.",
 	"field_switch_after": "After that, no model, rule or person sets the field.",
