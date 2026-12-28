@@ -1085,6 +1085,29 @@ describe('choosing documents of the inbox to process them again', () => {
 		expect([...boxes('Gas'), ...boxes('Abfall')]).toEqual([true, true, false]);
 	});
 
+	it('keeps a chosen one that moved behind the last shown with the next page asked for meanwhile', async () => {
+		const again = held();
+		const named = (id: string) =>
+			inboxItem('review', { id, title: id }, { group: 'document_type' });
+		const first = { items: ['Gas', 'Strom', 'Wasser'].map(named), next_cursor: 'c1' };
+		open('review', { routes: { 'GET /api/v1/inbox': inTurn(() => first, again.route) } });
+		await userEvent.click(await mode());
+		await pick(0, m.bulk_select_loaded());
+		expect(bar(3)).toBeTruthy();
+		events.generation += 1;
+		await waitFor(() => expect(again.asked).toBe(1));
+		await userEvent.click(screen.getByRole('button', { name: m.load_more() }));
+		again.answer(first, 0);
+		// Four new ones came before them: the last of the chosen ones stands on a page not loaded.
+		again.answer({ items: ['Neu 1', 'Neu 2', 'Neu 3'].map(named), next_cursor: 'c1' }, 1);
+		await waitFor(() => expect(again.asked).toBe(3));
+		again.answer({ items: ['Neu 4', 'Gas', 'Strom'].map(named), next_cursor: 'c2' }, 2);
+		await screen.findByText('Neu 4');
+		expect(screen.queryByText('Wasser')).toBeNull();
+		await settled();
+		expect(bar(3)).toBeTruthy();
+	});
+
 	it('keeps what is chosen while an action runs, and lets go of what it took', async () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true });
 		const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });

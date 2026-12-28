@@ -2680,6 +2680,8 @@ class UnitOfWorkContract:
             assert await matching(left_out, owner.id, both, with_trash=True) == {second}
             assert await matching(left_out, None, both, with_trash=True) == {second}
             assert await matching(left_out, stranger.id, both, with_trash=True) == set()
+            one_there = [second, unasked.id]
+            assert await matching(left_out, owner.id, one_there, with_trash=True) == set(one_there)
 
     async def test_query_asks_the_conditions_of_a_filter(
         self, uow_factory: UnitOfWorkFactory, subtests: pytest.Subtests
