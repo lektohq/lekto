@@ -301,6 +301,35 @@ describe('a field computed from a template', () => {
 		return screen.findByRole('dialog');
 	}
 
+	/** The API with `total` documents that have a value for the field read so far, and what a
+	 * template would do to those the person may read. */
+	function serveValued(total: number, preview: Record<string, number>, more: Routes = {}) {
+		serveTemplates(FIELDS, {
+			'GET /api/v1/fields/f1/documents/count': () => ({ total }),
+			'POST /api/v1/fields/f1/switch-preview': () => ({
+				documents: total,
+				checked: total,
+				changed: 0,
+				emptied: 0,
+				by_person: 0,
+				...preview
+			}),
+			...more
+		});
+	}
+
+	/** Computes the field read so far from `template`, and saves. */
+	async function switchTo(template: string) {
+		const dialog = await edit(NUMBER);
+		await userEvent.click(
+			within(dialog).getByRole('radio', { name: new RegExp(m.field_def_template()) })
+		);
+		await userEvent.click(await within(dialog).findByLabelText(m.field_def_template_label()));
+		await userEvent.paste(template);
+		await userEvent.click(within(dialog).getByRole('button', { name: m.save() }));
+		return dialog;
+	}
+
 	it('creates one with its template, shown with the newest document of its types', async () => {
 		serveTemplates(FIELDS, { 'POST /api/v1/fields': () => due });
 		const success = vi.spyOn(toast, 'success').mockImplementation(() => '');
@@ -340,26 +369,17 @@ describe('a field computed from a template', () => {
 	});
 
 	it('asks with the figures before a field with values is computed from a template', async () => {
-		serveTemplates(FIELDS, {
-			'POST /api/v1/fields/f1/switch-preview': () => ({
-				documents: 312,
-				checked: 312,
-				changed: 41,
-				emptied: 7,
-				by_person: 3
-			})
-		});
-		const dialog = await edit(NUMBER);
-		await userEvent.click(
-			within(dialog).getByRole('radio', { name: new RegExp(m.field_def_template()) })
-		);
-		await userEvent.click(await within(dialog).findByLabelText(m.field_def_template_label()));
-		await userEvent.paste('RE-{{ document_date | date: "%Y" }}');
-		await userEvent.click(within(dialog).getByRole('button', { name: m.save() }));
+		serveValued(312, { changed: 41, emptied: 7, by_person: 3 });
+		await switchTo('RE-{{ document_date | date: "%Y" }}');
 		const ask = await screen.findByRole('alertdialog', { name: m.field_switch_title() });
+		expect(
+			within(ask).getByText(m.field_switch_text({ name: NUMBER.name, count: 312 }))
+		).toBeTruthy();
 		expect(within(ask).getByText('41')).toBeTruthy();
 		expect(within(ask).getByText(m.field_switch_emptied())).toBeTruthy();
 		expect(within(ask).getByText('3')).toBeTruthy();
+		// Counted on all of them, so the question says no more about it.
+		expect(within(ask).getByText(m.field_switch_after())).toBeTruthy();
 		expect(calls(fetchMock)).not.toContain('PATCH /api/v1/fields/f1');
 		await userEvent.click(within(ask).getByRole('button', { name: m.field_switch_confirm() }));
 		expect(await sentTo(fetchMock, 'PATCH /api/v1/fields/f1')).toMatchObject({
@@ -372,31 +392,59 @@ describe('a field computed from a template', () => {
 	it.each([
 		[1, true],
 		[0, false]
-	])(
-		'with the values of %i documents to replace, asks before it does: %s',
-		async (documents, asks) => {
-			serveTemplates(FIELDS, {
-				'POST /api/v1/fields/f1/switch-preview': () => ({
-					documents,
-					checked: documents,
-					changed: documents,
-					emptied: 0,
-					by_person: 0
-				})
-			});
-			const dialog = await edit(NUMBER);
-			await userEvent.click(
-				within(dialog).getByRole('radio', { name: new RegExp(m.field_def_template()) })
-			);
-			await userEvent.click(await within(dialog).findByLabelText(m.field_def_template_label()));
-			await userEvent.paste('RE-1');
-			await userEvent.click(within(dialog).getByRole('button', { name: m.save() }));
-			const asked = () => screen.queryByRole('alertdialog', { name: m.field_switch_title() });
-			const stored = () => calls(fetchMock).includes('PATCH /api/v1/fields/f1');
-			await waitFor(() => expect(asked() !== null || stored()).toBe(true));
-			expect([asked() !== null, stored()]).toEqual([asks, !asks]);
-		}
-	);
+	])('with the values of %i documents to replace, asks before it does: %s', async (total, asks) => {
+		serveValued(total, { changed: total });
+		await switchTo('RE-1');
+		const asked = () => screen.queryByRole('alertdialog', { name: m.field_switch_title() });
+		const stored = () => calls(fetchMock).includes('PATCH /api/v1/fields/f1');
+		await waitFor(() => expect(asked() !== null || stored()).toBe(true));
+		expect([asked() !== null, stored()]).toEqual([asks, !asks]);
+	});
+
+	it.each([
+		[
+			'those the person may read',
+			{ documents: 9, checked: 9 },
+			() => m.field_switch_read({ count: 9 })
+		],
+		['the one the person may read', { documents: 1, checked: 1 }, () => m.field_switch_read_one()],
+		[
+			'the first of very many',
+			{ documents: 312, checked: 200 },
+			() => m.field_switch_checked({ checked: 200, count: 312 })
+		]
+	])('names every value it replaces, and says it counted on %s', async (_, preview, line) => {
+		serveValued(312, { ...preview, changed: 1 });
+		await switchTo('RE-1');
+		const ask = await screen.findByRole('alertdialog', { name: m.field_switch_title() });
+		expect(
+			within(ask).getByText(m.field_switch_text({ name: NUMBER.name, count: 312 }))
+		).toBeTruthy();
+		expect(within(ask).getByText(m.field_switch_changed())).toBeTruthy();
+		expect(within(ask).getByText(`${line()} ${m.field_switch_after()}`)).toBeTruthy();
+	});
+
+	it('asks who may read none of the documents too, with no figure of what changes', async () => {
+		serveValued(312, { documents: 0, checked: 0 });
+		await switchTo('RE-1');
+		const ask = await screen.findByRole('alertdialog', { name: m.field_switch_title() });
+		expect(
+			within(ask).getByText(m.field_switch_text({ name: NUMBER.name, count: 312 }))
+		).toBeTruthy();
+		expect(
+			within(ask).getByText(`${m.field_switch_unread()} ${m.field_switch_after()}`)
+		).toBeTruthy();
+		expect(within(ask).queryByText(m.field_switch_changed())).toBeNull();
+		expect(calls(fetchMock)).not.toContain('PATCH /api/v1/fields/f1');
+	});
+
+	it('replaces nothing where the values could not be counted', async () => {
+		serveValued(312, {}, { 'GET /api/v1/fields/f1/documents/count': () => problem(500) });
+		const dialog = await switchTo('RE-1');
+		expect(await within(dialog).findByRole('alert')).toBeTruthy();
+		expect(screen.queryByRole('alertdialog')).toBeNull();
+		expect(calls(fetchMock)).not.toContain('PATCH /api/v1/fields/f1');
+	});
 
 	it('lets an admin compute it anew on every document of its types, and leads to the jobs', async () => {
 		const success = vi.spyOn(toast, 'success').mockImplementation(() => '');

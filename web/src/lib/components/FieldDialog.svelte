@@ -104,7 +104,9 @@
 	// them, for who may delete the field; and those it applies to, of every user, for an admin.
 	let valued = $state<number | null>(null);
 	let applies = $state<number | null>(null);
-	// Saving a template asks first with what it would do to the values (`switched`).
+	// Saving a template asks first: how many documents have a value it replaces, whoever may read
+	// them (`replaced`), and what becomes of those the person may read (`switched`).
+	let replaced = $state(0);
 	let switched = $state<Switched | null>(null);
 	let asking = $state(false);
 	let recomputing = $state(false);
@@ -132,11 +134,16 @@
 				: [])
 	]);
 
+	async function countValued(id: string): Promise<number> {
+		const { total } = await unwrap(
+			api.GET('/api/v1/fields/{id}/documents/count', { params: { path: { id } } })
+		);
+		return total;
+	}
+
 	async function loadValued({ id }: FieldDefinition) {
 		try {
-			const { total } = await unwrap(
-				api.GET('/api/v1/fields/{id}/documents/count', { params: { path: { id } } })
-			);
+			const total = await countValued(id);
 			if (open && initial?.id === id) valued = total;
 		} catch {
 			// The questions say that the number is not known.
@@ -223,6 +230,22 @@
 			assignment === 'template' &&
 			(!wasTemplate || template.trim() !== (initial.template ?? '').trim())
 	);
+	// On how many of the documents with a value the question counts, where not on all: on those the
+	// person may read, and on the first ones of very many.
+	const countedOn = $derived.by(() => {
+		if (switched === null || switched.checked >= replaced) return null;
+		const { checked, documents } = switched;
+		if (documents >= replaced) {
+			return m.field_switch_checked({
+				checked: formatNumber(checked),
+				count: formatNumber(replaced)
+			});
+		}
+		if (checked === 0) return m.field_switch_unread();
+		return checked === 1
+			? m.field_switch_read_one()
+			: m.field_switch_read({ count: formatNumber(checked) });
+	});
 	// What the template computes and previews with: the field as it is typed (one not saved yet
 	// has no id).
 	const target = $derived<FieldDefinition>({
@@ -252,14 +275,19 @@
 
 	async function save() {
 		if (switching && initial) {
-			const found = await unwrap(
-				api.POST('/api/v1/fields/{id}/switch-preview', {
-					params: { path: { id: initial.id } },
-					body: { template: template.trim() }
-				})
-			);
-			if (found.documents > 0) {
+			const { id } = initial;
+			const [total, found] = await Promise.all([
+				countValued(id),
+				unwrap(
+					api.POST('/api/v1/fields/{id}/switch-preview', {
+						params: { path: { id } },
+						body: { template: template.trim() }
+					})
+				)
+			]);
+			if (total > 0) {
 				// The editor stays (`stay`); the question saves and closes it.
+				replaced = total;
 				switched = found;
 				asking = true;
 				return;
@@ -596,12 +624,9 @@
 <ConfirmDialog
 	bind:open={asking}
 	title={wasTemplate ? m.field_switch_changed_title() : m.field_switch_title()}
-	description={switched?.documents === 1
+	description={replaced === 1
 		? m.field_switch_text_one({ name: initial?.name ?? '' })
-		: m.field_switch_text({
-				name: initial?.name ?? '',
-				count: formatNumber(switched?.documents ?? 0)
-			})}
+		: m.field_switch_text({ name: initial?.name ?? '', count: formatNumber(replaced) })}
 	confirmLabel={wasTemplate ? m.field_switch_changed_confirm() : m.field_switch_confirm()}
 	destructive={false}
 	onconfirm={async () => {
@@ -610,24 +635,22 @@
 	}}
 >
 	{#if switched}
-		<!-- What the job does to the values, counted on those it computed. -->
-		<ul class="flex flex-col text-sm">
-			{#each [{ count: switched.changed, text: m.field_switch_changed() }, { count: switched.emptied, text: m.field_switch_emptied() }, { count: switched.by_person, text: m.field_switch_by_person() }] as row (row.text)}
-				<li class="flex items-baseline gap-3 border-t py-1.5">
-					<span class="min-w-9 text-right text-base font-semibold tabular-nums">
-						{formatNumber(row.count)}
-					</span>
-					<span>{row.text}</span>
-				</li>
-			{/each}
-		</ul>
+		<!-- What the job does to the values, counted on those computed for it: none where the person
+		     may read none of the documents. -->
+		{#if switched.checked > 0}
+			<ul class="flex flex-col text-sm">
+				{#each [{ count: switched.changed, text: m.field_switch_changed() }, { count: switched.emptied, text: m.field_switch_emptied() }, { count: switched.by_person, text: m.field_switch_by_person() }] as row (row.text)}
+					<li class="flex items-baseline gap-3 border-t py-1.5">
+						<span class="min-w-9 text-right text-base font-semibold tabular-nums">
+							{formatNumber(row.count)}
+						</span>
+						<span>{row.text}</span>
+					</li>
+				{/each}
+			</ul>
+		{/if}
 		<p class="text-meta text-muted-foreground">
-			{#if switched.checked < switched.documents}
-				{m.field_switch_checked({
-					checked: formatNumber(switched.checked),
-					count: formatNumber(switched.documents)
-				})}
-			{/if}
+			{countedOn}
 			{m.field_switch_after()}
 		</p>
 	{/if}

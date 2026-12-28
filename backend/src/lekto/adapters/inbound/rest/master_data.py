@@ -739,7 +739,7 @@ async def get_field(id: UUID, user: CurrentUser, context: Context) -> FieldOut:
         needs(TokenRight.MANAGE_FIELDS)
         + " Every document with a value for it, also those outside the caller's reach, and only "
         "their number: how many values go with a field computed from a template when it is "
-        "deleted. Documents in the trash are left out."
+        "deleted, and how many a template replaces. Documents in the trash are left out."
     ),
     response_model=DocumentCountOut,
     responses=problem_responses(401, 403, 404, 422),

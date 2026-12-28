@@ -1145,7 +1145,8 @@ class MasterDataService:
 
     async def documents_with_value(self, actor: Actor, id: FieldId) -> int:
         """How many documents have a value for the field, whoever may read them, those in the
-        trash left out: only the number, for who may delete the field with its values."""
+        trash left out: only the number, for who may delete the field with its values or have a
+        template replace them."""
         async with self._uow() as uow:
             await require_right(uow, actor, TokenRight.MANAGE_FIELDS)
             await uow.fields.get(id)

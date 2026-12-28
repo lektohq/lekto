@@ -1041,7 +1041,7 @@ export interface paths {
 		};
 		/**
 		 * How many documents have a value for a field
-		 * @description Needs `manage:fields`, from a role or as an admin (403). Every document with a value for it, also those outside the caller's reach, and only their number: how many values go with a field computed from a template when it is deleted. Documents in the trash are left out.
+		 * @description Needs `manage:fields`, from a role or as an admin (403). Every document with a value for it, also those outside the caller's reach, and only their number: how many values go with a field computed from a template when it is deleted, and how many a template replaces. Documents in the trash are left out.
 		 */
 		get: operations['count_documents_with_value_api_v1_fields__id__documents_count_get'];
 		put?: never;
