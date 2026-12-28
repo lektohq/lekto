@@ -105,7 +105,8 @@
 </script>
 
 <div class="grid grid-cols-2 gap-2">
-	<label class="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
+	<!-- No <label>: it would pass a click on a part of the date on to the calendar's button. -->
+	<div class="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
 		{m.field_period_from()}
 		<DateInput
 			{id}
@@ -118,8 +119,8 @@
 			onchange={(start) => set({ ...value, start })}
 			onunreadable={(is) => (partial.start = is)}
 		/>
-	</label>
-	<label class="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
+	</div>
+	<div class="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
 		{m.field_period_to()}
 		<DateInput
 			class="px-2.5"
@@ -131,7 +132,7 @@
 			onchange={(end) => set({ ...value, end })}
 			onunreadable={(is) => (partial.end = is)}
 		/>
-	</label>
+	</div>
 	<label class="col-span-2 flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
 		{m.field_period_notation()}
 		<Input

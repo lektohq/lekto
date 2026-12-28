@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale, setLocale } from '#lib/paraglide/runtime.js';
@@ -8,6 +8,7 @@ import { settled } from '#lib/testing/time.ts';
 // The real picker, not the stand-in of the other component tests (`tests/setup.ts`).
 vi.unmock('#lib/components/DateInput.svelte');
 const { default: DateInput } = await import('./DateInput.svelte');
+const { default: PeriodInput } = await import('./PeriodInput.svelte');
 
 describe('DateInput', () => {
 	it.each([
@@ -115,6 +116,16 @@ describe('DateInput', () => {
 			await fireEvent.keyDown(part('day'), { key: '1' });
 			expect(shown()).toBe('2026-10-31');
 		});
+	});
+
+	it('stands in no label in a period: a browser passes a click in it on to the calendar', async () => {
+		render(PeriodInput, { value: { start: '2026-03-02', end: '2026-03-22' } });
+		for (const name of [m.field_period_from(), m.field_period_to()]) {
+			const field = screen.getByRole('group', { name });
+			await fireEvent.click(screen.getByText(name));
+			await fireEvent.click(field.querySelector('[data-segment="day"]')!);
+			expect(within(field).getByRole('button').getAttribute('aria-expanded')).toBe('false');
+		}
 	});
 
 	it('offers no day before the earliest one in the calendar', async () => {
