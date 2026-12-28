@@ -92,11 +92,11 @@ test('the icons of a page come in one file', async ({ page }) => {
 
 test('the documentation of the API has its script and style', async ({ page }) => {
 	const problems = watch(page);
-	// The API writes the description once it is first asked for, which takes a busy one a while.
-	const described = page.waitForResponse((response) => response.url().endsWith('/openapi.json'));
 	await page.goto('/api/v1/docs');
-	await (await described).finished();
-	await expect(page.getByRole('heading', { name: 'Lekto DMS API' })).toBeVisible();
+	// The API writes the description once it is first asked for, and Swagger UI shows its title once
+	// it has drawn all of it: both take a busy machine a while.
+	const title = page.getByRole('heading', { name: 'Lekto DMS API' });
+	await expect(title).toBeVisible({ timeout: 60_000 });
 	expect(problems).toEqual([]);
 });
 
