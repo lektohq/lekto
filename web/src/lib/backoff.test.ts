@@ -57,6 +57,14 @@ describe('nextRetry', () => {
 		expect(nextRetry(still + 2 * RETRY_MAX_MS + 1, middle)).toBe(5_000);
 	});
 
+	it('waits no longer than the longest wait where the clock was set back meanwhile', () => {
+		const longest = RETRY_MAX_MS * 1.2;
+		const left = { failures: 9, at: 1_000_000, until: 1_000_000 + longest };
+		sessionStorage.setItem('lekto.retry', JSON.stringify(left));
+		expect(nextRetry(1_000_000, middle)).toBe(longest);
+		expect(nextRetry(1_000_000 - 3_600_000, middle)).toBe(RETRY_MAX_MS);
+	});
+
 	it('goes on with the count the page before a reload left, not with half a one', () => {
 		const left = { failures: 2, at: 1_000_000, until: 1_010_000 };
 		sessionStorage.setItem('lekto.retry', JSON.stringify(left));
