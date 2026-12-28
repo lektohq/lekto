@@ -86,7 +86,9 @@
 		}
 	]);
 
-	const own = $derived(account?.id === session.user?.id);
+	// Whether it is the own account, as it was read: while the session ends (`leave`) nobody is
+	// signed in any more, and what stands here goes on speaking to its owner.
+	let own = $state(false);
 	const here = stillHere(() => userId);
 
 	const begin = latest();
@@ -100,8 +102,10 @@
 				api.GET('/api/v1/users/{id}', { params: { path: { id: userId } } })
 			);
 			if (!current()) return;
-			if ('has_password' in data) [account, problem] = [data, null];
-			else problem = m.error_forbidden();
+			if ('has_password' in data) {
+				[account, problem] = [data, null];
+				own = data.id === session.user?.id;
+			} else problem = m.error_forbidden();
 		} catch (error) {
 			if (current()) problem = describeError(error);
 		}

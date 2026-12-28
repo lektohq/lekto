@@ -818,6 +818,12 @@ describe('UserManage', () => {
 			await waitFor(() => expect(over).toHaveBeenCalledOnce());
 			expect(changes().map((request) => request.body)).toEqual([{ active: false }]);
 			expect(goto).not.toHaveBeenCalled();
+			// Until the sign-in page is there: nobody is signed in, and what stands here still speaks
+			// to the owner of the account.
+			await settled();
+			expect(session.user).toBeNull();
+			const others = [m.user_deactivate_confirm({ name: 'erika' }), m.user_password_reset()];
+			for (const text of others) expect(screen.queryAllByText(text)).toEqual([]);
 		});
 
 		it('leaves how one signs in to the settings', async () => {
