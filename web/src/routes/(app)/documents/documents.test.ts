@@ -1,6 +1,7 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
+import { tick } from 'svelte';
 import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { goto } from '$app/navigation';
@@ -410,6 +411,36 @@ describe('the archive page', () => {
 			snapshot.restore({ y: 1200 });
 			answer();
 			await waitFor(() => expect(scrolled).toEqual([{ y: 1200, rows: 2 }]));
+		});
+
+		it('in the stream once the lanes of its own filters stand, not those of the ones one left', async () => {
+			rememberLayout('stream');
+			vi.mocked(goto).mockImplementation(fakeGoto);
+			onTestFinished(() => void vi.mocked(goto).mockReset());
+			const lanes = held();
+			const scrolled: [number, string | undefined][] = [];
+			const shown = () => screen.queryByText(/^Bahn/)?.textContent;
+			vi.stubGlobal('scrollTo', (_x: number, y: number) => scrolled.push([y, shown()]));
+			vi.stubGlobal('fetch', archiveApi({ 'GET /api/v1/documents/stream': lanes.route }));
+			const answer = async (title: string, at: number) => {
+				await waitFor(() => expect(lanes.asked).toBe(at + 1));
+				const document = streamDocumentOf('d1', '2026-10-01', { title });
+				lanes.answer({ lanes: [laneOf([document], { kind: 'single' })], truncated: false }, at);
+				await screen.findByText(title);
+			};
+			goTo('/ui/documents?tag=t1');
+			const { component } = render(Page);
+			const { snapshot } = component as unknown as {
+				snapshot: { restore: (kept: unknown) => void };
+			};
+			await answer('Bahn von t1', 0);
+			await fakeGoto('?tag=t2');
+			await answer('Bahn von t2', 1);
+			fakeBack();
+			await tick();
+			snapshot.restore({ y: 1500 });
+			await answer('Bahn von t1', 2);
+			await waitFor(() => expect(scrolled).toEqual([[1500, 'Bahn von t1']]));
 		});
 
 		it('stays at the top when opened otherwise', async () => {

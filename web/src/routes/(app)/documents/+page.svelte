@@ -744,15 +744,17 @@
 	onChange(() => events.generation, refreshAll);
 
 	// Back from a document one stands where one stood (`lib/list-place.svelte.ts`), once the list
-	// or the lanes of the stream stand: the back button brings the place in the snapshot, the
-	// document's way back in its history entry; the focus on that document.
+	// or the lanes of the stream stand, those of its own filters: the back button brings the place
+	// in the snapshot, the document's way back in its history entry; the focus on that document.
 	const place = new ListPlace();
 	export const snapshot = {
 		capture: (): Place => ({ y: window.scrollY }),
 		restore: (kept: Place) => place.want(kept)
 	};
 	beforeNavigate(() => returnTo.rememberPlace('documents', { y: window.scrollY }));
-	let lanesStand = $state(false);
+	const streamQuery = $derived(apiQuery(filters, scope.allUsers));
+	let lanesOf = $state.raw<typeof streamQuery | null>(null);
+	const lanesStand = $derived(JSON.stringify(lanesOf) === JSON.stringify(streamQuery));
 	$effect(() => {
 		const stands = streaming ? lanesStand : list.loaded && !list.loading;
 		if (place.wanted && stands) void place.reach(() => listElement);
@@ -1447,10 +1449,10 @@ is its own. -->
 			{#if showBar && !phone.current}{@render bulkBar()}{/if}
 			{#if streaming}
 				<StreamView
-					query={apiQuery(filters, scope.allUsers)}
+					query={streamQuery}
 					{lookup}
 					version={streamVersion}
-					onread={() => (lanesStand = true)}
+					onread={(query) => (lanesOf = query)}
 				/>
 			{:else if list.error}
 				<LoadProblem problem={describeError(list.error)} onretry={() => list.retry()}>

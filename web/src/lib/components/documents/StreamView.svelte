@@ -43,7 +43,7 @@
 	// runs down, newest first. Lanes beyond the limit come folded and open on demand. `version`
 	// changes when documents change: the stream loads again, and stays where the person looks
 	// (the month scrolled to, the lanes unfolded). Only the stream of other filters opens anew.
-	// `onread` hears each time its lanes have been read.
+	// `onread` hears each time its lanes have been read, and for which `query`.
 	let {
 		query,
 		lookup,
@@ -53,7 +53,7 @@
 		query: ReturnType<typeof apiQuery>;
 		lookup: Lookup | null;
 		version?: number;
-		onread?: () => void;
+		onread?: (query: ReturnType<typeof apiQuery>) => void;
 	} = $props();
 
 	let stream = $state<StreamOut | null>(null);
@@ -83,7 +83,7 @@
 					openedFor = asked;
 					opened++;
 				}
-				onread?.();
+				onread?.(params.query);
 			},
 			(error) => {
 				if (current) problem = describeError(error);
