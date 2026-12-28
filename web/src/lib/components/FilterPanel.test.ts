@@ -507,6 +507,21 @@ describe('FilterPanel', () => {
 		expect(sealed).toEqual([{ all: [fact], not: false }]);
 	});
 
+	it('lets a condition go though its sheet closes before the rest is sealed', async () => {
+		const user = userEvent.setup();
+		const seal = held();
+		sealing(seal.route);
+		await knowConditions('r0', { all: [BETRAG, FAELLIG], not: false });
+		const filters = { ...NO_FILTERS, conditions: 'r0' };
+		const { onchange, unmount } = panel(filters, true, { lookup: withFields });
+		await user.click(within(row(m.facet_conditions())).getByRole('button', { name: /Betrag/ }));
+		await waitFor(() => expect(seal.asked).toBe(1));
+		unmount();
+		seal.answer();
+		await settled();
+		expect(onchange.mock.calls).toEqual([[{ ...filters, conditions: 'r1' }]]);
+	});
+
 	it('shows the field of an older address among the conditions, to let it go', async () => {
 		const user = userEvent.setup();
 		const fielded = lookupOf({

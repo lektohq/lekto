@@ -265,17 +265,12 @@ function conditionChips(ref: string, lookup: Lookup, lenses: readonly LensName[]
 
 /** Lets `chip` go: `take` brings the filters without it to the page (done once they hold them).
  * One of several conditions goes once the rest of them is sealed, in its turn
- * (`changeConditions`, which `filters` tells by null that their page has gone); throws where the
- * API refuses the rest. */
+ * (`changeConditions`); throws where the API refuses the rest. */
 export async function dropChip(
 	{ condition, without }: FilterChip,
-	filters: () => Filters | null,
+	filters: () => Filters,
 	take: (filters: Filters) => unknown
 ): Promise<void> {
-	if (condition !== undefined) {
-		await changeConditions(filters, (held) => withoutCondition(held, condition), take);
-		return;
-	}
-	const now = filters();
-	if (now) await take({ ...now, ...without });
+	if (condition === undefined) await take({ ...filters(), ...without });
+	else await changeConditions(filters, (held) => withoutCondition(held, condition), take);
 }

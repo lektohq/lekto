@@ -73,6 +73,7 @@
 		type Filters
 	} from '#lib/filters.ts';
 	import { filterChips } from '#lib/filter-chips.ts';
+	import { dropChanges } from '#lib/filter-conditions.svelte.ts';
 	import { NO_LOOKUP } from '#lib/masterdata.svelte.ts';
 	import { searchPlaces } from '#lib/header-search.ts';
 	import { isShortcut } from '#lib/key-shortcut.ts';
@@ -817,7 +818,10 @@
 	// Filters that waited for the API (conditions being sealed) and the way back of an action may
 	// come once the page is left.
 	let gone = false;
-	onDestroy(() => (gone = true));
+	onDestroy(() => {
+		gone = true;
+		dropChanges();
+	});
 
 	/** Show the list of `next`, searching for `words` (the words searched for so far): another
 	 * list from its first page on. A new entry in the history, unless it is to `replace` this.

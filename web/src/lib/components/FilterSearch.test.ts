@@ -133,14 +133,25 @@ describe('FilterSearch', () => {
 			const user = userEvent.setup();
 			const seal = held();
 			const sealed = sealing(seal.route);
-			const { onchange, rerender } = panel({ ...NO_FILTERS, contacts: ['nord'] }, true, {
+			const { onchange, rerender, unmount } = panel({ ...NO_FILTERS, contacts: ['nord'] }, true, {
 				lookup: withFields
 			});
 			followed(onchange, rerender);
 			await user.type(field(), 'betrag{Enter}');
 			await waitFor(() => expect(seal.asked).toBe(1));
-			return { user, seal, sealed, onchange };
+			return { user, seal, sealed, onchange, unmount };
 		}
+
+		it('takes it though the sheet of the bar closes', async () => {
+			const { seal, onchange, unmount } = await taking();
+			onchange.mockReset();
+			unmount();
+			seal.answer();
+			await settled();
+			expect(onchange.mock.calls).toEqual([
+				[{ ...NO_FILTERS, contacts: ['nord'], conditions: 'r1' }]
+			]);
+		});
 
 		it('keeps what else changed, and the words typed since', async () => {
 			const { user, seal, onchange } = await taking();

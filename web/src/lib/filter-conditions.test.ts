@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	changeConditions,
 	conditionsOfRef,
+	dropChanges,
 	forgetConditions,
 	sealConditions,
 	type FilterConditions
@@ -108,6 +109,25 @@ describe('the changes of the conditions', () => {
 		await expect(refused.done).rejects.toThrow();
 		await next.done;
 		expect(refused.take).not.toHaveBeenCalled();
+		expect(next.take).toHaveBeenCalledWith({ ...NO_FILTERS, conditions: 'r1' });
+	});
+
+	it('are taken no more once the page of their filters is left', async () => {
+		const seal = held();
+		vi.stubGlobal('fetch', fakeApi({ 'POST /api/v1/documents/conditions': seal.route }));
+		const [sealing, waiting] = [add(), add()];
+		await waitFor(() => expect(seal.asked).toBe(1));
+		dropChanges();
+		seal.answer({ ref: 'r1', conditions: sealedAs(iban) });
+		await Promise.all([sealing.done, waiting.done]);
+		expect(sealing.take).not.toHaveBeenCalled();
+		expect(waiting.take).not.toHaveBeenCalled();
+		expect(seal.asked).toBe(1);
+		// Those of the next page are.
+		const next = add();
+		await waitFor(() => expect(seal.asked).toBe(2));
+		seal.answer({ ref: 'r1', conditions: sealedAs(iban) }, 1);
+		await next.done;
 		expect(next.take).toHaveBeenCalledWith({ ...NO_FILTERS, conditions: 'r1' });
 	});
 

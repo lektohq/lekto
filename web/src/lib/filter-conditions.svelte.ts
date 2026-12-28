@@ -31,6 +31,8 @@ const known = refCache<FilterConditions>(async (ref) => {
 
 // The changes of the conditions one after the other: through once the filters hold the last.
 let turn: Promise<unknown> = Promise.resolve();
+// Counts the pages left: a change asked on one of them is for filters that are no more.
+let left = 0;
 
 /** Forget what every reference names, and what was asked: on signing out, the conditions of one
  * person (their senders, subjects, field texts) are not shown to the next. */
@@ -67,28 +69,33 @@ export async function sealConditions(conditions: FilterConditions | null): Promi
  * Changes the conditions of `filters`, one change at a time: one made while another is being
  * sealed waits, and `change` gets what that one leaves. `take` brings the filters to the page,
  * done once they hold them; on the filters as they stand then, and not where something else set
- * their conditions meanwhile (a reset, a lens) or their page has gone (`filters` gives null).
- * Throws where the API refuses the conditions.
+ * their conditions meanwhile (a reset, a lens) or their page is left (`dropChanges`); what asked
+ * for it may close before (the bar in its sheet). Throws where the API refuses the conditions.
  */
 export function changeConditions(
-	filters: () => Filters | null,
+	filters: () => Filters,
 	change: (conditions: FilterConditions | null) => FilterConditions | null,
 	take: (filters: Filters) => unknown
 ): Promise<void> {
+	const page = left;
 	const mine = turn.then(async () => {
-		const first = filters();
-		if (!first) return;
-		const from = first.conditions;
+		if (page !== left) return;
+		const from = filters().conditions;
 		const before = from === null ? null : conditionsOfRef(from);
 		if (before === undefined) return; // not told yet: nothing replaces what is not known
 		const after = change(before);
 		if (after === before) return;
 		const ref = await sealConditions(after);
-		const now = filters();
-		if (now?.conditions === from) await take({ ...now, conditions: ref });
+		if (page === left && filters().conditions === from)
+			await take({ ...filters(), conditions: ref });
 	});
 	turn = mine.catch(() => {});
 	return mine;
+}
+
+/** The changes still under way are taken no more: for the page of the filters, as it is left. */
+export function dropChanges(): void {
+	left += 1;
 }
 
 /** Lets the changes made from now on wait for `change` too, which gives the filters their
