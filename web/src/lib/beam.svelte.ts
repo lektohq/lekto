@@ -115,8 +115,7 @@ export function closeBeam(): void {
 	dropEntry('beam');
 }
 
-/** Leave the Beam for a document: whether the jump takes the Beam's history entry (the way back
- * then leads to the place without it). */
-export function leaveBeam(): boolean {
+/** Leave the Beam before a jump to a document: the way back then leads to the place without it. */
+export function leaveBeam(): Promise<void> {
 	return leaveEntry('beam');
 }

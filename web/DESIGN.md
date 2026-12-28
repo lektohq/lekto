@@ -2009,10 +2009,11 @@ with words of their own: the row, the head of the page (`ChannelHead`), the stat
 - **After a jump** (the Beam's "Dokument öffnen", later a dialog's link): the new history entry
   names where it came from (`way-back.ts`, `page.state.from`). The document's `BackLink` then
   reads "Zurück zu {place}" and goes back in the history, one step, as the back button does: to
-  the place as it was, its dialog open. The Beam's jump takes the Beam's own history entry
+  the place as it was, its dialog open. The Beam leaves its own history entry before the jump
   (`leaveBeam`), so link and back button both return without the Beam; a
   Beam a reload restored is the place's own entry, and the jump goes on top of it. Leaving a
-  document (deleted, handed over) takes the same way.
+  document (deleted, handed over) takes the same way. No jump to another page replaces the entry
+  something opened in over the page: the way back would change the address and nothing else.
 
 ### Master data tabs
 

@@ -1,7 +1,8 @@
+import { tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { goTo, testPage } from '#lib/testing/page-state.svelte.ts';
-import { dropEntry, entryOf, pushEntry } from './history-state.ts';
+import { dropEntry, entryOf, leaveEntry, pushEntry } from './history-state.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
@@ -48,6 +49,36 @@ describe('closing what stands in the history entry', () => {
 		vi.mocked(goto).mockClear();
 		dropEntry('identifier');
 		expect(goto).not.toHaveBeenCalled();
+		expect(back).not.toHaveBeenCalled();
+	});
+});
+
+describe('leaving what stands in the history entry before a jump', () => {
+	const open = { identifier: { kind: 'iban' as const, ref: 'r1' } };
+
+	it('goes back over an entry this page made, once, and waits until the browser is there', async () => {
+		const back = vi.spyOn(history, 'back').mockImplementation(() => {});
+		pushEntry('identifier', open.identifier);
+		goTo('/ui/admin/master-data', {}, open);
+		const there = vi.fn();
+		const leaving = leaveEntry('identifier').then(there);
+		expect(back).toHaveBeenCalledOnce();
+		await tick();
+		expect(there).not.toHaveBeenCalled();
+		window.dispatchEvent(new PopStateEvent('popstate'));
+		await leaving;
+		await leaveEntry('identifier');
+		expect(back).toHaveBeenCalledOnce();
+	});
+
+	it('leaves an entry a reload restored, or none, as it is', async () => {
+		const back = vi.spyOn(history, 'back').mockImplementation(() => {});
+		goTo('/ui/admin/master-data', {}, open);
+		await leaveEntry('identifier');
+		// Left by the back button already.
+		pushEntry('identifier', open.identifier);
+		testPage.state = {};
+		await leaveEntry('identifier');
 		expect(back).not.toHaveBeenCalled();
 	});
 });

@@ -164,7 +164,7 @@ describe('Beam', () => {
 		expect(screen.getAllByRole('img', { name: /1|2/ }).length).toBeGreaterThan(0);
 		expect(screen.queryByRole('button', { name: m.beam_open_document() })).toBeNull();
 		expect(calls(vi.mocked(fetch))).toEqual([]);
-		leaveBeam(); // the entry it pushed; the next test starts without one
+		void leaveBeam(); // the entry it pushed; the next test starts without one
 	});
 
 	it('stays closed without a Beam in the history entry', () => {
@@ -227,23 +227,28 @@ describe('Beam', () => {
 		await userEvent.click(screen.getByRole('button', { name: m.beam_open_document() }));
 		expect(goto).toHaveBeenLastCalledWith('/ui/documents/a', {
 			state: { from: { label: 'Dokumente' } },
-			persistState: true,
-			replace: false
+			persistState: true
 		});
 	});
 
-	it('opens the document in place of the Beam it opened, so the way back leaves it closed', async () => {
+	it('leaves the entry it opened in before it opens the document, so the way back finds it closed', async () => {
+		const back = vi.spyOn(history, 'back').mockImplementation(() => {});
 		goTo(LIST);
 		openBeam(['a', 'b'], 'a', 'Dokumente');
 		goTo(LIST, {}, { beam: beam(0) });
 		render(Beam);
 		await screen.findByRole('dialog', { name: 'Stromrechnung März' });
+		vi.mocked(goto).mockClear();
 		await userEvent.click(screen.getByRole('button', { name: m.beam_open_document() }));
-		expect(goto).toHaveBeenLastCalledWith('/ui/documents/a', {
-			state: { from: { label: 'Dokumente' } },
-			persistState: true,
-			replace: true
-		});
+		expect(back).toHaveBeenCalledOnce();
+		expect(goto).not.toHaveBeenCalled();
+		// The browser arrives at the place, then the jump leads on, in an entry of its own.
+		testPage.state = {};
+		window.dispatchEvent(new PopStateEvent('popstate'));
+		await left('dialog', 'Stromrechnung März');
+		expect(vi.mocked(goto).mock.calls).toEqual([
+			['/ui/documents/a', { state: { from: { label: 'Dokumente' } }, persistState: true }]
+		]);
 	});
 
 	it("opens a document of the document list with the list's neighbours", async () => {
@@ -261,8 +266,7 @@ describe('Beam', () => {
 		await userEvent.click(screen.getByRole('button', { name: m.beam_open_document() }));
 		expect(goto).toHaveBeenLastCalledWith('/ui/documents/a?from=inbox', {
 			state: { from: { label: 'Eingang' } },
-			persistState: true,
-			replace: false
+			persistState: true
 		});
 	});
 

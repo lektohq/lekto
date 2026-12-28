@@ -387,10 +387,11 @@
 		event.preventDefault();
 	}
 
-	function open() {
+	async function open() {
 		if (!beam || !id) return;
-		const href = documentHref(id, beam.origin);
-		void jumpTo(href, beam.from, leaveBeam());
+		const [href, from] = [documentHref(id, beam.origin), beam.from];
+		await leaveBeam();
+		await jumpTo(href, from);
 	}
 </script>
 

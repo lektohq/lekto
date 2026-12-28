@@ -82,24 +82,6 @@ describe('the state of the Beam', () => {
 		const state = vi.mocked(goto).mock.lastCall?.[1]?.state as { beam: { parts: string } };
 		expect(partsOf(state.beam.parts)).toHaveLength(1);
 		vi.unstubAllGlobals();
-		leaveBeam();
-	});
-
-	it('lets a jump take no entry that the back button has left already', () => {
-		goTo('/ui/documents');
-		openBeam(['a'], 'a', 'Dokumente');
-		testPage.state = {};
-		expect(leaveBeam()).toBe(false);
-	});
-
-	it('lets a jump take the entry it opened in, not one a reload restored', () => {
-		goTo('/ui/documents');
-		openBeam(['a'], 'a', 'Dokumente');
-		testPage.state = { beam: { ids: ['a'], index: 0, from: 'Dokumente' } };
-		expect(leaveBeam()).toBe(true);
-		// Left once: the entry is gone, a second jump does not take another.
-		expect(leaveBeam()).toBe(false);
-		goTo('/ui/documents', {}, { beam: { ids: ['a'], index: 0, from: 'Dokumente' } });
-		expect(leaveBeam()).toBe(false);
+		void leaveBeam();
 	});
 });

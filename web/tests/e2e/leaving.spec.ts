@@ -1,5 +1,6 @@
-// What a dialog holds as the person leaves the page, in the browser's own history: typed text is
-// asked about before the back button or a reload drops it, and the dialog closes with the page.
+// Leaving a page and coming back, in the browser's own history: what a dialog holds is asked about
+// before the back button or a reload drops it, and the dialog closes with the page; a document the
+// Beam opened leads back to the place.
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-navigation.md`.
 import { expect } from '@playwright/test';
@@ -7,6 +8,46 @@ import { expectDeleted, signIn, test } from './fixtures.ts';
 import { watch } from './watch.ts';
 
 const NAME = `e2e-leaving-${Date.now()}`;
+
+let documents: string[] = [];
+
+test.beforeAll(async ({ admin }) => {
+	documents = await admin.uploadProcessed(NAME);
+});
+
+test.afterAll(async ({ admin }) => admin.discardDocuments(...documents));
+
+test('a document the Beam opened leads back to the place, without the Beam', async ({ page }) => {
+	const problems = watch(page);
+	await signIn(page);
+
+	const list = page.getByRole('heading', { name: 'Documents', level: 1 });
+	const title = page.locator('#doc-title');
+	const ways: [string, () => Promise<unknown>][] = [
+		['its link', () => page.getByRole('link', { name: 'Back to Documents' }).click()],
+		['Escape', () => page.keyboard.press('Escape')],
+		['the back button', () => page.evaluate(() => history.back())]
+	];
+	for (const [way, back] of ways) {
+		await page.getByRole('navigation').first().getByRole('link', { name: 'Documents' }).click();
+		await page.locator(`[data-list-item="${documents[0]}"] a`).first().click();
+		await page.getByRole('dialog').getByRole('button', { name: 'Open document' }).click();
+		await expect(title).toBeVisible();
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+
+		await back();
+		await expect(title, way).toHaveCount(0);
+		await expect(list, way).toBeVisible();
+		await expect(page.getByRole('dialog'), way).toHaveCount(0);
+
+		// Nothing of the Beam stands between: one more step leads to the page before.
+		await page.evaluate(() => history.back());
+		await expect(page).toHaveURL(/\/ui\/$/);
+		await expect(list).toHaveCount(0);
+	}
+
+	expect(problems).toEqual([]);
+});
 
 test('a dialog with typed text asks before the page is left', async ({ page, admin }) => {
 	const problems = watch(page);

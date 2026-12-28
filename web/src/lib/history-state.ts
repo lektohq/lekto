@@ -47,12 +47,19 @@ export function dropEntry(key: Key): void {
 	void goto(page.url.href, { shallow: true, replace: true, state, persistState: true });
 }
 
-/** Leave the entry of `key` for good (a jump replaces it): whether this page pushed it, so that
- * the jump may take its place; a restored one is the page's own entry and stays. */
-export function leaveEntry(key: Key): boolean {
+/** Leave the entry of `key` before a jump to another page: the browser stands on the entry before
+ * it when this resolves, so that the way back leads there; a restored one is the page's own entry
+ * and stays. A jump that replaced it would lead back to its address with the page unchanged:
+ * SvelteKit counts it as the page's below it. */
+export async function leaveEntry(key: Key): Promise<void> {
 	const own = pushed[key] === true && entryState()[key] !== undefined;
 	pushed[key] = false;
-	return own;
+	if (!own) return;
+	const arrived = new Promise((resolve) =>
+		window.addEventListener('popstate', resolve, { once: true })
+	);
+	history.back();
+	await arrived;
 }
 
 /**

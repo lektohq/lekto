@@ -52,7 +52,8 @@ deletes it; `rules.spec.ts` does the same with a rule; `keyboard.spec.ts` drives
 (the dialog, G and a letter, J, K, Shift+Enter and Esc through two documents of its own,
 Ctrl+Enter in a dialog, the switch); `focus.spec.ts` presses what lets go of the focus in a
 browser (a tab, a page of a list, what is disabled or goes by it, what closes); `leaving.spec.ts`
-goes back and reloads with typed text in a dialog; `layout.spec.ts` measures every area and
+goes back and reloads with typed text in a dialog, and goes back from a document the Beam opened;
+`layout.spec.ts` measures every area and
 every frame from the narrowest phone to a desktop, and the frames on a phone held sideways, against
 the layout rules of `DESIGN.md` ("Enforcement"), with data of its own; a worker beside the API takes
 its document out of processing; `texts.spec.ts` reads what the libraries say on a German page (a
