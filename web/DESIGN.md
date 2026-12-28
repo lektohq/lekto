@@ -2749,7 +2749,7 @@ LayerChart stand here without one.
     ("Fakt, Kennung, Nummer");
   - `tests/app.test.ts`, `src/lib/app-cache.test.ts`: the installed app and what its service worker
     keeps ("App");
-  - `src/lib/tips.test.ts`: one box of help at a time ("Help and tooltips");
+  - `src/lib/components/help-tips.test.ts`: one box of help at a time ("Help and tooltips");
   - `src/lib/via-token.test.ts`: a person's API token is named through `viaToken` ("Names of
     people").
 
