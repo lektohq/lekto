@@ -13,7 +13,7 @@
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import { Select as SelectPrimitive } from 'bits-ui';
 	import { tick } from 'svelte';
-	import { disabledWhen } from '#lib/disabled-when.ts';
+	import { disabledWhen, withoutDisabled } from '#lib/disabled-when.ts';
 	import { phone } from '#lib/phone.svelte.ts';
 	import { cn } from '#lib/utils.ts';
 	import { FIELD as FIELD_LOOK, FIELD_HEIGHT } from '#lib/components/ui/field-look.ts';
@@ -139,7 +139,7 @@
 		>
 			{#snippet child({ props })}
 				<!-- For the library it is disabled; its element keeps the focus it has. -->
-				<button {...props} disabled={undefined} {@attach disabledWhen(disabled)}>
+				<button {...withoutDisabled(props)} {@attach disabledWhen(disabled)}>
 					<span class="min-w-0 flex-1 truncate">{shown}</span>
 					<ChevronDown class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
 				</button>

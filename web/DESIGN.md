@@ -2283,7 +2283,8 @@ or a dialog reach nothing, and a screen reader stands nowhere.
   `disabled`. `Button` and `Chip` (with their `busy` for the time their action runs, for a chip also
   its ✕), `Switch`, `Select`, `SearchSelect`, `Segmented` and the trigger of a menu do so from
   `disabled`. A `<button>` or `<select>` of one's own says `{@attach disabledWhen(off)}`
-  (`lib/disabled-when.ts`) in the place of `disabled={off}`.
+  (`lib/disabled-when.ts`) in the place of `disabled={off}`, and nothing beside it names `disabled`:
+  the attributes of a library go through `withoutDisabled`.
 - **What leaves the page hands the focus on** (`lib/focus-keeper.ts`, for the whole app): to what
   comes in its place, else to the same control of the next row or chip, else of the one before, else
   to what follows in a named group (`role="group"`: the button that adds another), else to the

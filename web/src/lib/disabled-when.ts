@@ -34,6 +34,15 @@ export function readyForFocus(element: Element) {
 	holds.get(element)?.();
 }
 
+/** The attributes a library gives a control, without its `disabled`: beside `disabledWhen` nothing
+ * else names it. Svelte writes all of them anew when one changes, and an undefined `disabled` among
+ * them takes away the one set here. */
+export function withoutDisabled<T extends { disabled?: unknown }>(props: T): Omit<T, 'disabled'> {
+	const own: Partial<T> = { ...props };
+	delete own.disabled;
+	return own as Omit<T, 'disabled'>;
+}
+
 /** `{@attach disabledWhen(off)}` on a control, in the place of `disabled={off}`. While its action
  * runs (`busy`) it is held with the focus and without. */
 export function disabledWhen(

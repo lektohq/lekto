@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-ui.md`.
 	import { Switch as SwitchPrimitive } from 'bits-ui';
-	import { disabledWhen } from '#lib/disabled-when.ts';
+	import { disabledWhen, withoutDisabled } from '#lib/disabled-when.ts';
 	import { cn, type WithoutChildrenOrChild } from '#lib/utils.ts';
 
 	let {
@@ -30,7 +30,7 @@
 >
 	{#snippet child({ props })}
 		<!-- For the library it is disabled; its element keeps the focus it has. -->
-		<button {...props} disabled={undefined} {@attach disabledWhen(disabled)}>
+		<button {...withoutDisabled(props)} {@attach disabledWhen(disabled)}>
 			<SwitchPrimitive.Thumb
 				data-slot="switch-thumb"
 				class={cn(

@@ -1548,24 +1548,22 @@ describe('the design system (web/DESIGN.md)', () => {
 
 	it('holds a button that is disabled while it has the focus', () => {
 		// "Focus": `disabled` on the element itself takes the focus from it; `disabledWhen` holds it.
-		const drops = (source: string) => {
-			const kept = ({ value }: Node) =>
-				((value as Node).expression as Node | undefined)?.name === 'undefined';
-			const lost = elementsOf(source, 'button', 'select').some((node) =>
-				attributesOf(node).some((own) => own.name === 'disabled' && !kept(own))
-			);
-			return lost ? '`disabled` on a button or select without `disabledWhen`' : null;
-		};
+		// Nor does it stand beside that, not even as undefined (`withoutDisabled`).
+		const drops = (source: string) =>
+			elementsOf(source, 'button', 'select').some((node) => carries(node, 'disabled'))
+				? '`disabled` on a button or select instead of `disabledWhen`'
+				: null;
 		for (const sample of [
 			'<button disabled={busy}></button>',
 			'<button {disabled}></button>',
-			'<select disabled></select>'
+			'<select disabled></select>',
+			'<button {...props} disabled={undefined} {@attach disabledWhen(disabled)}></button>'
 		]) {
 			expect(drops(sample), sample).not.toBeNull();
 		}
 		for (const sample of [
 			'<button {@attach disabledWhen(busy)}></button>',
-			'<button {...props} disabled={undefined} {@attach disabledWhen(disabled)}></button>',
+			'<button {...withoutDisabled(props)} {@attach disabledWhen(disabled)}></button>',
 			'<Button disabled={busy} />',
 			'<fieldset disabled={busy}></fieldset>'
 		]) {

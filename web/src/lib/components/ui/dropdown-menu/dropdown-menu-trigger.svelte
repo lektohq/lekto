@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { DropdownMenu as DropdownMenuPrimitive } from 'bits-ui';
-	import { disabledWhen } from '#lib/disabled-when.ts';
+	import { disabledWhen, withoutDisabled } from '#lib/disabled-when.ts';
 
 	let {
 		ref = $bindable(null),
@@ -17,7 +17,7 @@
 			{@render own({ props })}
 		{:else}
 			<!-- For the library it is disabled; its element keeps the focus it has. -->
-			<button {...props} disabled={undefined} {@attach disabledWhen(disabled)}>
+			<button {...withoutDisabled(props)} {@attach disabledWhen(disabled)}>
 				{@render children?.()}
 			</button>
 		{/if}

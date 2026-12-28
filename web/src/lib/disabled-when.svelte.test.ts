@@ -9,6 +9,7 @@ import Select from '#lib/components/Select.svelte';
 import SelectionChooser from '#lib/components/SelectionChooser.svelte';
 import { Button } from '#lib/components/ui/button/index.ts';
 import { Switch } from '#lib/components/ui/switch/index.ts';
+import { readyForFocus } from '#lib/disabled-when.ts';
 import { phone } from '#lib/phone.svelte.ts';
 import { settled } from '#lib/testing/time.ts';
 
@@ -93,6 +94,31 @@ describe('a control that is disabled while the focus is on it', () => {
 		await user.click(control);
 		await settled();
 		expect(acted.mock.calls.length > 0 || !nothingOpen()).toBe(true);
+	});
+
+	it.each([
+		['a button', { 'aria-label': 'Other' }],
+		['a switch', { checked: true }],
+		['a select', { value: 'b' }],
+		['a select with a search', { value: 'b' }]
+	])('%s stays disabled while something else about it changes', async (name, other) => {
+		const [, component, rest, role] = CONTROLS.find(([control]) => control === name)!;
+		const props = $state<Record<string, unknown>>({ ...rest, disabled: true });
+		render(component, props);
+		const control = screen.getByRole(role) as HTMLButtonElement;
+		const before = control.outerHTML;
+		Object.assign(props, other);
+		await settled();
+		expect(control.outerHTML).not.toBe(before);
+		expect(control.disabled).toBe(true);
+
+		// Held with the focus, it stays held as well.
+		readyForFocus(control);
+		control.focus();
+		Object.assign(props, rest, { checked: false, 'aria-label': 'Pick' });
+		await settled();
+		expect(control.disabled).toBe(false);
+		expect(control.getAttribute('aria-disabled')).toBe('true');
 	});
 
 	it('is free again where the reason went before the focus did', async () => {
