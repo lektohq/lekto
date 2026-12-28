@@ -161,6 +161,23 @@ function readOne(text: string): Period | null {
 const BETWEEN =
 	/\s*[/–—-]\s*|\s+(?:bis(?: zum| einschl\.?| einschließlich)?|to|until|through)\s+/gi;
 
+// A start that counts weeks or quarters, its word before or behind the number.
+const COUNTED: [string, RegExp][] = [
+	[
+		'KW',
+		/^(?:(?:kw|wk?|(?:calendar )?week|(?:kalender)?woche)\.?\s*\d|\d+\.\s*(?:kw|(?:kalender)?woche)\b)/i
+	],
+	['Q', /^(?:(?:q|quartal|quarter)\s*\d|\d\.\s*quart(?:al|er)\b)/i]
+];
+
+/** The period `text` writes as the end of a span from `from`. A number and a year count what the
+ * start counts: `12/2026` is a week after `KW 10`, a quarter after `Q1`, else a month. */
+function endOf(text: string, from: string): Period | null {
+	const bare = /^\d+\s*[/,.\s]\s*\d{4}$/.test(text);
+	const unit = bare && COUNTED.find(([, counts]) => counts.test(from))?.[0];
+	return readOne(unit ? `${unit} ${text}` : text);
+}
+
 /** The period `text` writes as the start of a span to `end`, written `to`. The end says the year
  * for both where the start has none (`01.09.` before `30.09.2026`), a day also its month (`1.`
  * before `30. September 2026`); a year alone says nothing for the start: `5-2026` is no span. */
@@ -181,7 +198,7 @@ export function readPeriod(text: string): Period | null {
 	// A span: the first period's start to the second's end, at the first cut that reads.
 	for (const cut of plain.matchAll(BETWEEN)) {
 		const [from, to] = [plain.slice(0, cut.index), plain.slice(cut.index + cut[0].length)];
-		const last = readOne(to);
+		const last = endOf(to, from);
 		const first = last && startOf(from, to, last);
 		if (first && first.start <= last.end) return { start: first.start, end: last.end };
 	}

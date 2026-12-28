@@ -80,6 +80,12 @@ describe('periods', () => {
 		['September bis Oktober 2026', '2026-09-01', '2026-10-31'],
 		['KW 17 – KW 18/2026', '2026-04-20', '2026-05-03'],
 		['KW 50–KW 53/2026', '2026-12-07', '2027-01-03'],
+		['Woche 10–12.2026', '2026-03-02', '2026-03-22'],
+		['10. KW – 12/2026', '2026-03-02', '2026-03-22'],
+		['1. Quartal – 3/2026', '2026-01-01', '2026-09-30'],
+		// Months, and a day to the end of a month.
+		['März–5/2026', '2026-03-01', '2026-05-31'],
+		['15.03.–5/2026', '2026-03-15', '2026-05-31'],
 		['Q1–Q2 2026', '2026-01-01', '2026-06-30']
 	])('reads %s, the year said once', (text, start, end) => {
 		expect(readPeriod(text)).toEqual({ start, end });
@@ -114,6 +120,10 @@ describe('periods', () => {
 		'KW17-2026',
 		// Days or months: the end does not say.
 		'1.-9.2026',
+		// No quarter, and no month either.
+		'Q1–5/2026',
+		'Q1–12/2026',
+		'1. Quartal – 12/2026',
 		'3 - Oktober 2026',
 		'irgendwann'
 	])('does not read %j', (text) => {
