@@ -249,7 +249,8 @@ class ServicesOverPersistence:
                 await uow.documents.add(document)
                 documents.append(document)
             await uow.commit()
-        await services.documents.delete(Actor(owner.id), documents[-1].id)
+        for gone in documents[2:]:
+            await services.documents.delete(Actor(owner.id), gone.id)
         seen = await services.documents.count(Actor(admin.id), DocumentFilter(field=note.id))
         assert seen == 0
         assert await count(Actor(admin.id), note.id) == ValuedDocuments(total=3, trashed=1)
