@@ -1023,7 +1023,10 @@ describe('opened from the document list', () => {
 		expect(returnTo.takeDocument()).toEqual({ id: 'doc-1', order: [] });
 	});
 	it("shows its place among the list's documents, and keeps it once it left the filter", async () => {
-		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '?tag=t1&sort=title' }, '');
+		returnTo.rememberDocuments(
+			{ pathname: '/ui/documents', search: '?tag=t1&sort=title' },
+			{ words: '' }
+		);
 		goTo('/ui/documents/doc-1?from=list', { id: 'doc-1' });
 		let ids = ['doc-0', 'doc-1', 'doc-2'];
 		const api = serve(() => documentOf({ lane: 'green' }), {
@@ -1047,7 +1050,7 @@ describe('opened from the document list', () => {
 
 	it('keeps the way back and its place on one line on a phone, saying only where it stands', async () => {
 		phone.override(true);
-		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '?tag=t1' }, '');
+		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '?tag=t1' }, { words: '' });
 		goTo('/ui/documents/doc-1?from=list', { id: 'doc-1' });
 		serve(() => documentOf({ lane: 'green' }), {
 			'GET /api/v1/documents/order': () => listOf('doc-0', 'doc-1', 'doc-2')
@@ -1063,7 +1066,7 @@ describe('opened from the document list', () => {
 	});
 
 	it('reads the list once, and steps back to a document that left it meanwhile', async () => {
-		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '?tag=t1' }, '');
+		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '?tag=t1' }, { words: '' });
 		goTo('/ui/documents/doc-1?from=list', { id: 'doc-1' });
 		let ids = ['doc-1', 'doc-2', 'doc-3'];
 		const api = serve(() => documentOf({ lane: 'green' }), {
@@ -1100,7 +1103,7 @@ describe('opened from the document list', () => {
 		});
 		const searched = () =>
 			calls(api).filter((call) => call.startsWith('POST /api/v1/documents/search')).length;
-		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '' }, '');
+		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '' }, { words: '' });
 		const { unmount } = render(Page);
 		await elapseUntil(() => screen.getByText(m.doc_list_position({ position: 1, total: 2 })));
 		ids = ['doc-1', 'doc-2', 'doc-9'];
@@ -1109,7 +1112,7 @@ describe('opened from the document list', () => {
 		expect(screen.getByText(m.doc_list_position({ position: 1, total: 3 }))).toBeTruthy();
 		unmount();
 
-		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '' }, 'Strom');
+		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '' }, { words: 'Strom' });
 		render(Page);
 		await elapseUntil(() => screen.getByText(m.doc_list_position({ position: 1, total: 3 })));
 		emit?.('document.updated', { document_id: 'doc-2', fields: ['title'] });
@@ -1121,7 +1124,7 @@ describe('opened from the document list', () => {
 	});
 
 	it('leaves out a document deleted meanwhile, at once', async () => {
-		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '?tag=t2' }, '');
+		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '?tag=t2' }, { words: '' });
 		goTo('/ui/documents/doc-1?from=list', { id: 'doc-1' });
 		serve(() => documentOf({ lane: 'green' }), {
 			'GET /api/v1/documents/order': () => listOf('doc-1', 'doc-2', 'doc-3')
@@ -1137,7 +1140,7 @@ describe('opened from the document list', () => {
 	});
 
 	it('steps on from a document found gone', async () => {
-		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '?tag=t3' }, '');
+		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '?tag=t3' }, { words: '' });
 		goTo('/ui/documents/doc-1?from=list', { id: 'doc-1' });
 		serve(() => documentOf({ lane: 'green' }), {
 			...documentRoutes('doc-3', () => documentOf({ id: 'doc-3', lane: 'green' })),
@@ -1165,7 +1168,7 @@ describe('opened by an admin', () => {
 		['list', 'the list']
 	])('steps through %s of all users while they are included, and only then', async (from) => {
 		signIn('admin', { id: OWNER });
-		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '?tag=t1' }, '');
+		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '?tag=t1' }, { words: '' });
 		goTo(`/ui/documents/doc-1?from=${from}`, { id: 'doc-1' });
 		const api = serve(() => documentOf({ lane: 'green' }), {
 			'GET /api/v1/inbox/order': () => standing('new', 'doc-1'),

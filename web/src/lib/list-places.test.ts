@@ -14,16 +14,24 @@ describe('the documents of the list a document was opened from', () => {
 			'GET /api/v1/documents/order': () => ({ ids: ['a', 'b'], total: 1204 })
 		});
 		vi.stubGlobal('fetch', api);
-		expect(await listPlaces('/ui/documents?contact=k1&sort=title&page=3', '', true)).toEqual({
+		expect(
+			await listPlaces({ url: '/ui/documents?contact=k1&sort=title&page=3', words: '' }, true)
+		).toEqual({
 			places: [{ id: 'a' }, { id: 'b' }],
 			total: 1204
 		});
 		const field = '01a168c2-d0cc-73f9-b6a1-5c0e58e82940';
 		const selected = 'ids=9b653410&ids=54229b65';
-		await listPlaces(`/ui/documents?${selected}&sort=-field&sort_field=${field}`, '', false);
+		await listPlaces(
+			{ url: `/ui/documents?${selected}&sort=-field&sort_field=${field}`, words: '' },
+			false
+		);
+		// The address names no sort: the one the list showed.
+		await listPlaces({ url: '/ui/documents', words: '', sort: '-title' }, false);
 		expect(calls(api)).toEqual([
 			'GET /api/v1/documents/order?contact_id=k1&all_users=true&sort=title',
-			`GET /api/v1/documents/order?${selected}&sort=-field&sort_field_id=${field}`
+			`GET /api/v1/documents/order?${selected}&sort=-field&sort_field_id=${field}`,
+			'GET /api/v1/documents/order?sort=-title'
 		]);
 	});
 
@@ -35,7 +43,10 @@ describe('the documents of the list a document was opened from', () => {
 				searchPageOf(page(Number(url.searchParams.get('offset'))), { estimated_total: 5000 })
 		});
 		vi.stubGlobal('fetch', api);
-		const { places, total } = await listPlaces('/ui/documents?tag=t1', 'Strom', false);
+		const { places, total } = await listPlaces(
+			{ url: '/ui/documents?tag=t1', words: 'Strom' },
+			false
+		);
 		expect([places.length, total]).toEqual([200, 200]);
 		expect(places[150]).toEqual({ id: 'd150' });
 		// The filters and the sort of the list, page by page.
@@ -52,7 +63,7 @@ describe('the documents of the list a document was opened from', () => {
 			'POST /api/v1/documents/search': () => searchPageOf()
 		});
 		vi.stubGlobal('fetch', api);
-		await listPlaces('/ui/documents', 'Strom', false, true);
+		await listPlaces({ url: '/ui/documents', words: 'Strom', wordsOnly: true }, false);
 		expect(calls(api)).toEqual([
 			'POST /api/v1/documents/search?sort=relevance&offset=0&limit=100&semantic_ratio=0'
 		]);

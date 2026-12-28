@@ -1967,9 +1967,10 @@ with words of their own: the row, the head of the page (`ChannelHead`), the stat
 ### Navigation between list and detail
 
 - A list's state (lens, filters, sort, layout) lives in its URL, its words in the history entry
-  (see "No plain data in addresses"). A detail page reached from a list carries that URL and
-  entry back (`from`), and its `BackLink` returns there. The inbox's previous/next works the same
-  way.
+  (see "No plain data in addresses"). A URL without a sort shows the one chosen last; its entry
+  keeps the one it showed, so that "back" finds it as it was. A detail page reached from a list
+  carries that URL and entry back (`from`), and its `BackLink` returns there. The inbox's
+  previous/next works the same way.
 - **Previous/next from the document list**: a document opened from the list
   (a double click, or "Dokument öffnen" in the Beam; `?from=list`) shows the `Stepper` "Dokument 4 von 33 ‹ ›"
   with previous/next in its head, as one from the inbox shows its place there: the list's own

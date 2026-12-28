@@ -16,7 +16,7 @@
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { toast } from 'svelte-sonner';
-	import { beforeNavigate, goto } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { focusAfterDelete } from '#lib/after-delete.ts';
 	import { api } from '#lib/api/client.ts';
@@ -60,6 +60,7 @@
 	import { coalesced, LIST_PAUSE_MS } from '#lib/coalesce.ts';
 	import { without } from '#lib/entries.ts';
 	import { entryState } from '#lib/entry-state.ts';
+	import { replaceEntry } from '#lib/history-state.ts';
 	import { describeError } from '#lib/errors.ts';
 	import { events } from '#lib/events.svelte.ts';
 	import { listRefresh } from '#lib/list-events.ts';
@@ -170,7 +171,13 @@
 	const searching = $derived(query !== '');
 	// The documents a link selected (an assistant's, `?ids=`); words search everything.
 	const selected = $derived(searching ? [] : selectionOf(params));
-	const sort = $derived(sortOf(params, searching));
+	const sort = $derived(sortOf(params, searching, entryState().sort));
+	// An address without a sort shows the one chosen last. The history entry keeps the one it
+	// showed, as it keeps the words: "back" finds each list as it was, however one sorted since.
+	const unnamedSort = $derived(params.get('sort') === sort ? undefined : sort);
+	afterNavigate(() => {
+		if (unnamedSort && entryState().sort !== unnamedSort) replaceEntry('sort', unnamedSort);
+	});
 	const sortField = $derived(sortFieldOf(params, searching));
 	// The search field follows the URL (back button, links) until the user types.
 	let text = $derived(query);
@@ -178,7 +185,13 @@
 	// A link may ask for a layout (`layout=stream`: the stream of a contact).
 	const asked = $derived(LAYOUTS.find((value) => value === params.get('layout')) ?? null);
 	// "Back" from a document returns to the list as it is now (`returnTo`).
-	$effect(() => returnTo.rememberDocuments(page.url, query, searchNote.ratio(query) === 0));
+	$effect(() =>
+		returnTo.rememberDocuments(page.url, {
+			words: query,
+			wordsOnly: searchNote.ratio(query) === 0,
+			sort: unnamedSort
+		})
+	);
 
 	$effect(() => {
 		if (asked) layout = asked;
@@ -506,7 +519,8 @@
 	/** Show another page: a new entry in the history, from the top of the page (`replace`:
 	 * neither, the list changed). */
 	function goToPage(next: number, replace = false): Promise<void> {
-		return gotoSearching(pageHref(page.url, next), query, { replace, reset: !replace });
+		const entry = { sort: unnamedSort, replace, reset: !replace };
+		return gotoSearching(pageHref(page.url, next), query, entry);
 	}
 
 	/** Show `size` documents per page, on the page that holds the first one shown so far; that
@@ -674,9 +688,10 @@
 		return JSON.stringify([[...params].filter(([name]) => !beside.includes(name)), words]);
 	}
 
-	/** Which list they show: its documents in the sort that holds there. */
-	function keyOfList(params: URLSearchParams, words: string): string {
-		const order = [sortOf(params, words !== ''), sortFieldOf(params, words !== '')];
+	/** Which list they show: its documents in the sort that holds there, with the one the history
+	 * entry `kept`. */
+	function keyOfList(params: URLSearchParams, words: string, kept?: string): string {
+		const order = [sortOf(params, words !== '', kept), sortFieldOf(params, words !== '')];
 		return JSON.stringify([documentsOf(params, words), order]);
 	}
 
@@ -686,7 +701,8 @@
 	// While the stream stands instead of the list, the list waits, and loads once it is back.
 	let shown: { key: string; allUsers: boolean; listed: boolean } | null = null;
 	$effect(() => {
-		const now = { key: keyOfList(params, query), allUsers: scope.allUsers, listed: !streaming };
+		const key = keyOfList(params, query, sort);
+		const now = { key, allUsers: scope.allUsers, listed: !streaming };
 		const wanted = pageNumber;
 		const before = shown;
 		shown = now;
@@ -799,10 +815,12 @@
 	 * Done once the address holds it. */
 	async function go(next: URLSearchParams, words = query, entry: { replace?: true } = {}) {
 		if (gone) return;
-		if (keyOfList(next, words) !== keyOfList(params, query)) next.delete('page');
+		// Between a list and a search the remembered sort of the mode holds.
+		const kept = (words !== '') === searching ? unnamedSort : undefined;
+		if (keyOfList(next, words, kept) !== keyOfList(params, query, sort)) next.delete('page');
 		const search = next.toString();
 		const url = search ? `?${search}` : page.url.pathname;
-		await gotoSearching(url, words, { ...entry, reset: false });
+		await gotoSearching(url, words, { ...entry, sort: kept, reset: false });
 	}
 
 	// What the page shows outside a lens is remembered for the next opening, whether a chip or
@@ -821,7 +839,6 @@
 	function search(term: string) {
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity
 		const next = new URLSearchParams(page.url.search);
-		// Between a list and a search the remembered sort of the mode holds.
 		next.delete('sort');
 		next.delete('sort_field');
 		// Words search every document: a selection by link ends.
@@ -836,18 +853,10 @@
 		void go(next);
 	}
 
-	async function sortBy(value: string) {
+	function sortBy(value: string) {
 		const chosen = value as Sort;
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity
 		const next = new URLSearchParams(page.url.search);
-		// An address without a sort shows the remembered one: the entry one leaves names its own
-		// before another is remembered, so that "back" finds the list as it was.
-		if (!next.has('sort')) {
-			next.set('sort', sort);
-			const left = `?${next}`;
-			await gotoSearching(left, query, { replace: true, reset: false });
-			if (page.url.search !== left) return; // one went on elsewhere meanwhile
-		}
 		next.set('sort', chosen);
 		if (!isFieldSort(chosen)) next.delete('sort_field');
 		void go(next);

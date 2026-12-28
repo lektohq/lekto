@@ -25,7 +25,7 @@ export function pushEntry<K extends Key>(key: K, value: App.PageState[K]): void 
 }
 
 /** Change `key` in the same history entry. */
-export function replaceEntry<K extends Key>(key: K, value: App.PageState[K]): void {
+export function replaceEntry<K extends keyof App.PageState>(key: K, value: App.PageState[K]): void {
 	void goto(page.url.href, {
 		shallow: true,
 		replace: true,

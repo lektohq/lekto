@@ -40,7 +40,10 @@ describe('DocumentBackLink', () => {
 		render(DocumentBackLink, { inbox: true });
 		const way = (name: string) => screen.getByRole('link', { name }).getAttribute('href');
 		expect(way(m.nav_inbox())).toBe('/ui/inbox');
-		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '?status=review' }, '');
+		returnTo.rememberDocuments(
+			{ pathname: '/ui/documents', search: '?status=review' },
+			{ words: '' }
+		);
 		render(DocumentBackLink, { inbox: false });
 		expect(way(m.nav_documents())).toBe('/ui/documents?status=review');
 	});

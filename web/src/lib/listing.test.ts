@@ -31,6 +31,12 @@ describe('the sort of the document view', () => {
 		expect(sortOf(new URLSearchParams(), false)).toBe('title');
 		expect(sortOf(new URLSearchParams(), true)).toBe('-created_at');
 		expect(sortOf(new URLSearchParams('sort=document_date'), false)).toBe('document_date');
+		// The one the history entry kept stands between them.
+		expect(sortOf(new URLSearchParams(), false, '-title')).toBe('-title');
+		expect(sortOf(new URLSearchParams('sort=document_date'), false, '-title')).toBe(
+			'document_date'
+		);
+		expect(sortOf(new URLSearchParams(), false, 'relevance')).toBe('title');
 		// Relevance only where something is searched; nonsense counts as missing.
 		expect(sortOf(new URLSearchParams('sort=relevance'), false)).toBe('title');
 		expect(sortOf(new URLSearchParams('sort=size'), true)).toBe('-created_at');

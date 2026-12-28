@@ -18,6 +18,7 @@ import {
 	rememberFilters,
 	rememberFiltersCollapsed,
 	rememberLayout,
+	rememberSort,
 	rememberedFilters,
 	sortLabel,
 	sortOf
@@ -42,7 +43,7 @@ import {
 } from '#lib/testing/documents.ts';
 import { contactOf, fieldOf } from '#lib/testing/master-data.ts';
 import { pipelineOf } from '#lib/testing/pipeline.ts';
-import { leave } from '#lib/testing/leaving.ts';
+import { arrive, leave } from '#lib/testing/leaving.ts';
 import { followsReach } from '#lib/testing/reach.ts';
 import { reasonOf } from '#lib/testing/reasons.ts';
 import { filterConditionOf } from '#lib/testing/refs.ts';
@@ -132,6 +133,12 @@ vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 const searching = (words: string, options: object = { reset: false }) => ({
 	...options,
 	state: { words, by: OWNER },
+	persistState: true
+});
+/** Those of one that goes on listing, in the sort that shows. */
+const listing = (options: object = { reset: false }) => ({
+	...options,
+	state: { words: '', sort: '-document_date', by: OWNER },
 	persistState: true
 });
 
@@ -1261,7 +1268,7 @@ describe('the archive page', () => {
 		await waitFor(() => expect(patched).toHaveLength(1));
 		expect(patched[0]).toMatchObject({ filter: { tag_ids: ['t1', 't2'] }, query: null });
 		await user.click(screen.getByRole('button', { name: m.lens_discard() }));
-		expect(vi.mocked(goto)).toHaveBeenLastCalledWith('?lens=l1&tag=t1', searching(''));
+		expect(vi.mocked(goto)).toHaveBeenLastCalledWith('?lens=l1&tag=t1', listing());
 	});
 
 	it('shows the words of a search in its field, no chip beside it, their count by the title', async () => {
@@ -1475,7 +1482,7 @@ describe('the archive page', () => {
 			render(Page);
 			expect(vi.mocked(goto)).toHaveBeenCalledWith(
 				'?contact=c1&tag=t1',
-				searching('', { replace: true, reset: false })
+				listing({ replace: true, reset: false })
 			);
 		}
 	);
@@ -1543,7 +1550,7 @@ describe('the archive page', () => {
 		});
 		await user.click(chip);
 		await waitFor(() =>
-			expect(vi.mocked(goto)).toHaveBeenLastCalledWith('?conditions=r2', searching(''))
+			expect(vi.mocked(goto)).toHaveBeenLastCalledWith('?conditions=r2', listing())
 		);
 		const requests = calls(api);
 		expect(requests).toContain('POST /api/v1/documents/conditions');
@@ -1565,10 +1572,10 @@ describe('the archive page', () => {
 			})
 		);
 		expect(rememberedFilters(OWNER)).toEqual({ ...NO_FILTERS, contacts: ['c1'] });
-		expect(vi.mocked(goto)).toHaveBeenLastCalledWith('?contact=c1', searching(''));
+		expect(vi.mocked(goto)).toHaveBeenLastCalledWith('?contact=c1', listing());
 		await user.click(screen.getByRole('button', { name: m.filter_reset() }));
 		expect(rememberedFilters(OWNER)).toBeNull();
-		expect(vi.mocked(goto)).toHaveBeenLastCalledWith('/ui/documents', searching(''));
+		expect(vi.mocked(goto)).toHaveBeenLastCalledWith('/ui/documents', listing());
 	});
 
 	it('does not remember the filters of a lens', async () => {
@@ -1582,7 +1589,7 @@ describe('the archive page', () => {
 				name: m.filter_tag_remove({ name: 't1' })
 			})
 		);
-		expect(vi.mocked(goto)).toHaveBeenLastCalledWith('?lens=l1', searching(''));
+		expect(vi.mocked(goto)).toHaveBeenLastCalledWith('?lens=l1', listing());
 		expect(rememberedFilters(OWNER)).toBeNull();
 	});
 
@@ -2259,31 +2266,43 @@ describe('conditions let go shortly after one another', () => {
 });
 
 describe('the page in the link', () => {
-	/** The documents at `search`, each page of them a row that names it and its sort, with or
-	 * without words; the page goes where it navigates to. `lists` counts what it asked for rows. */
-	async function open(search: string) {
+	/** The documents at `search`, each page of them a row that names it, its tag and its sort,
+	 * with or without words; the page goes where it navigates to. `lists` counts what it asked for
+	 * rows. */
+	async function open(search: string, routes: Routes = {}) {
 		vi.mocked(goto).mockImplementation(fakeGoto);
 		onTestFinished(() => void vi.mocked(goto).mockReset());
 		goTo(`/ui/documents${search}`);
 		const row = (url: URL) => {
 			const page = Number(url.searchParams.get('offset')) / 50 + 1;
-			return listedOf({ id: `d${page}`, title: `Seite ${page}, ${url.searchParams.get('sort')}` });
+			const shown = ['tag_id', 'sort'].flatMap((name) => url.searchParams.get(name) ?? []);
+			return listedOf({ id: `d${page}`, title: [`Seite ${page}`, ...shown].join(', ') });
 		};
 		const api = archiveApi({
 			'GET /api/v1/documents': (_: Request, url: URL) => ({ items: [row(url)], next_cursor: null }),
 			'GET /api/v1/documents/count': () => ({ total: 200 }),
 			'POST /api/v1/documents/search': (_: Request, url: URL) =>
-				searchPageOf([row(url)], { estimated_total: 200 })
+				searchPageOf([row(url)], { estimated_total: 200 }),
+			...routes
 		});
 		vi.stubGlobal('fetch', api);
 		const user = userEvent.setup();
 		render(Page);
+		arrive();
 		const lists = () =>
 			calls(api).filter((call) => /documents(\/search)?\?.*offset=/.test(call)).length;
 		return { user, lists };
 	}
 
 	type User = Awaited<ReturnType<typeof open>>['user'];
+	const sortByTitle = () =>
+		takeFromMenu(
+			screen.getAllByRole('button', {
+				name: m.sort_current({ label: m.sort_document_date_desc() })
+			})[0],
+			m.sort_title_asc(),
+			'menuitemradio'
+		);
 
 	it.each([
 		[
@@ -2297,19 +2316,7 @@ describe('the page in the link', () => {
 					})
 				)
 		],
-		[
-			'the sort',
-			'?page=3',
-			['?sort=title', 'Seite 1, title'],
-			async () =>
-				takeFromMenu(
-					screen.getAllByRole('button', {
-						name: m.sort_current({ label: m.sort_document_date_desc() })
-					})[0],
-					m.sort_title_asc(),
-					'menuitemradio'
-				)
-		],
+		['the sort', '?page=3', ['?sort=title', 'Seite 1, title'], sortByTitle],
 		[
 			'the words',
 			'?page=3',
@@ -2332,34 +2339,78 @@ describe('the page in the link', () => {
 		async (_, ...rest) => {
 			const [from, [to, row], change] = rest;
 			const { user, lists } = await open(from);
-			await screen.findByText('Seite 3, -document_date');
+			await screen.findByText(/^Seite 3.*, -document_date$/);
 			await change(user);
 			expect(await screen.findByText(row)).toBeTruthy();
 			expect(testPage.url.search).toBe(to);
 			expect(lists()).toBe(2);
 			fakeBack();
-			expect(await screen.findByText('Seite 3, -document_date')).toBeTruthy();
+			expect(await screen.findByText(/^Seite 3.*, -document_date$/)).toBeTruthy();
 			await answered();
 			expect(testPage.url.searchParams.get('page')).toBe('3');
 			expect(lists()).toBe(3);
 		}
 	);
 
-	it('takes nobody back who went on elsewhere while another sort was set', async () => {
-		await open('?page=3');
-		await screen.findByText(/^Seite 3/);
-		vi.mocked(goto).mockClear();
-		vi.mocked(goto).mockImplementation(async () => goTo('/ui/documents/d3'));
-		await takeFromMenu(
-			screen.getAllByRole('button', {
-				name: m.sort_current({ label: m.sort_document_date_desc() })
-			})[0],
-			m.sort_title_asc(),
-			'menuitemradio'
-		);
+	it('goes back to every list in the sort it had, however one sorted since', async () => {
+		const { lists } = await open('?tag=t1&page=3');
+		await screen.findByText('Seite 3, t1, -document_date');
+		await fakeGoto('?tag=t2');
+		arrive();
+		await screen.findByText('Seite 1, t2, -document_date');
+		await sortByTitle();
+		await screen.findByText('Seite 1, t2, title');
+		fakeBack();
+		expect(await screen.findByText('Seite 1, t2, -document_date')).toBeTruthy();
+		fakeBack();
+		expect(await screen.findByText('Seite 3, t1, -document_date')).toBeTruthy();
 		await answered();
-		expect(testPage.url.pathname).toBe('/ui/documents/d3');
-		expect(goto).toHaveBeenCalledOnce();
+		expect(testPage.url.search).toBe('?tag=t1&page=3');
+		expect(lists()).toBe(5);
+	});
+
+	it('goes on from a list one came back to in the sort it has there', async () => {
+		const { user } = await open('?tag=t1');
+		await screen.findByText('Seite 1, t1, -document_date');
+		await sortByTitle();
+		await screen.findByText('Seite 1, t1, title');
+		await user.keyboard('{Escape}'); // the choice leaves its menu open
+		await left('menu');
+		fakeBack();
+		await screen.findByText('Seite 1, t1, -document_date');
+		await answered();
+		await user.click(screen.getByRole('button', { name: m.pagination_page({ page: '2' }) }));
+		expect(await screen.findByText('Seite 2, t1, -document_date')).toBeTruthy();
+		const chips = within(screen.getByRole('group', { name: m.filters_active() }));
+		await user.click(chips.getByRole('button', { name: m.filter_tag_remove({ name: 't1' }) }));
+		expect(await screen.findByText('Seite 1, -document_date')).toBeTruthy();
+		expect(returnTo.list?.sort).toBe('-document_date');
+		// Opened anew, the list stands in the sort chosen last.
+		await fakeGoto('/ui/documents');
+		arrive();
+		expect(await screen.findByText('Seite 1, title')).toBeTruthy();
+	});
+
+	it('writes no sort into the history entry of a link that names one', async () => {
+		await open('?sort=title');
+		await screen.findByText('Seite 1, title');
+		await answered();
+		expect(testPage.state.sort).toBeUndefined();
+	});
+
+	it('leaves a lens without a sort of its own as it was, once one goes back to it', async () => {
+		await open('?lens=l1&tag=t1', {
+			'GET /api/v1/lenses': () => [lensOf({ layout: 'list', filter: { tag_ids: ['t1'] } })]
+		});
+		await screen.findByText('Seite 1, t1, -document_date');
+		await sortByTitle();
+		await screen.findByText('Seite 1, t1, title');
+		expect(screen.getByText(m.lens_changed())).toBeTruthy();
+		fakeBack();
+		await screen.findByText('Seite 1, t1, -document_date');
+		await answered();
+		expect(testPage.url.search).toBe('?lens=l1&tag=t1');
+		expect(screen.queryByText(m.lens_changed())).toBeNull();
 	});
 
 	it('goes for the first when an admin switches the reach, in the same history entry', async () => {
@@ -2377,6 +2428,7 @@ describe('the page in the link', () => {
 
 	it('stays when the layout of a link gives way to another, and so does the choice', async () => {
 		const { user, lists } = await open('?layout=list&page=3');
+		rememberSort('title', false); // chosen meanwhile, in another tab
 		const title = 'Seite 3, -document_date';
 		await screen.findByText(title);
 		await user.click(screen.getAllByRole('button', { name: m.bulk_mode() })[0]);

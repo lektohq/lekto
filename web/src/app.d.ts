@@ -16,6 +16,8 @@ declare global {
 			by?: string;
 			/** The words of the documents' search (`lib/words.ts`), never in the address. */
 			words?: string;
+			/** The sort the documents' list stands in where its address names none (`lib/listing.ts`). */
+			sort?: string;
 			/** The open Beam (`lib/beam.svelte.ts`). */
 			beam?: import('#lib/beam.svelte.ts').BeamState;
 			/** Where one stood in the list this entry comes back to (`lib/list-place.svelte.ts`). */

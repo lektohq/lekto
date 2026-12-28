@@ -281,9 +281,7 @@
 		const source = returnTo.list;
 		if (!source) return;
 		const reach = scope.allUsers;
-		void listPlaces
-			.read(reach, () => placesOfList(source.url, source.words, reach, source.wordsOnly))
-			.catch(reportError);
+		void listPlaces.read(reach, () => placesOfList(source, reach)).catch(reportError);
 	}
 
 	// Opening the view counts as seen (a read through the API does not), from anywhere: the

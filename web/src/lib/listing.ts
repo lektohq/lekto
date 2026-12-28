@@ -111,8 +111,13 @@ export function sortFieldOf(params: URLSearchParams, searching: boolean): string
 	return isFieldSort(sortOf(params, searching)) ? params.get('sort_field') : null;
 }
 
-/** The sort of the view: from the URL, else remembered, else the default. */
-export function sortOf(params: URLSearchParams, searching: boolean): Sort {
+/** The sort of the view: from the URL, else the one its history entry `kept`, else remembered,
+ * else the default. */
+export function sortOf(
+	params: URLSearchParams,
+	searching: boolean,
+	kept: string | null = null
+): Sort {
 	const mode = searching ? 'search' : 'list';
 	const asked = params.get('sort') ?? '';
 	if (!searching && params.get('sort_field') && isFieldSort(asked as Sort)) {
@@ -120,6 +125,7 @@ export function sortOf(params: URLSearchParams, searching: boolean): Sort {
 	}
 	return (
 		valid(params.get('sort'), searching) ??
+		valid(kept, searching) ??
 		valid(stored(SORT_KEYS[mode]), searching) ??
 		DEFAULT[mode]
 	);

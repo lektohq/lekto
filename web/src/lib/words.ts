@@ -16,11 +16,12 @@ export function entryWords(): string | undefined {
 	return entryState().words?.trim();
 }
 
-/** Open `url` searching for `words` (empty: none). */
+/** Open `url` searching for `words` (empty: none); `sort`: the one the list stands in, where `url`
+ * names none (`sortOf`). */
 export function gotoSearching(
 	url: string,
 	words: string,
-	options: { replace?: boolean; reset?: boolean } = {}
+	{ sort, ...options }: { sort?: string; replace?: boolean; reset?: boolean } = {}
 ): Promise<void> {
-	return gotoWithState(url, { words }, options);
+	return gotoWithState(url, sort ? { words, sort } : { words }, options);
 }
