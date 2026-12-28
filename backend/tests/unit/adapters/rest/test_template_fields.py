@@ -116,11 +116,12 @@ async def test_the_documents_with_a_value_are_counted_for_who_may_delete_the_fie
         await api.client.patch(
             f"{PREFIX}/documents/{document}", json={"fields": {note["id"]: "3"}}, headers=o
         )
+    await api.client.delete(f"{PREFIX}/documents/{document}", headers=o)
     path = f"{PREFIX}/fields/{note['id']}/documents/count"
     # The admin reads neither of them.
     counted = await api.client.get(path, headers=a)
     assert counted.status_code == 200, counted.text
-    assert counted.json() == {"total": 2}
+    assert counted.json() == {"total": 2, "trashed": 1}
     assert (await api.client.get(path, headers=o)).status_code == 403
     missing = await api.client.get(f"{PREFIX}/fields/{uuid4()}/documents/count", headers=a)
     assert missing.status_code == 404

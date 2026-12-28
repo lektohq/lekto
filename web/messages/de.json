@@ -1590,6 +1590,7 @@
 	"field_delete_computed": "Das Feld verschwindet mit seinen Werten in {count} Dokumenten. Regeln, die es nennen, werden pausiert. Das lässt sich nicht rückgängig machen.",
 	"field_delete_computed_one": "Das Feld verschwindet mit seinem Wert in einem Dokument. Regeln, die es nennen, werden pausiert. Das lässt sich nicht rückgängig machen.",
 	"field_delete_computed_some": "Das Feld verschwindet mit allen seinen Werten; in wie vielen Dokumenten, ist nicht bekannt. Regeln, die es nennen, werden pausiert. Das lässt sich nicht rückgängig machen.",
+	"field_valued_trash": "Dokumente im Papierkorb zählen mit: {count}.",
 	"computed_values_title": "Berechnete Werte",
 	"computed_values_hint": "Ein Template-Feld liest kein Modell: Urteile wie „übernommen“ oder „korrigiert“ gibt es hier nicht. Jedes Dokument zeigt den Wert gesperrt, mit „berechnet“.",
 	"computed_values_seen": "Dokumente, die Du siehst",

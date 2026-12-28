@@ -1590,6 +1590,7 @@
 	"field_delete_computed": "The field goes with its values in {count} documents. Rules that name it are paused. This cannot be undone.",
 	"field_delete_computed_one": "The field goes with its value in one document. Rules that name it are paused. This cannot be undone.",
 	"field_delete_computed_some": "The field goes with all its values; in how many documents is not known. Rules that name it are paused. This cannot be undone.",
+	"field_valued_trash": "Documents in the trash are counted too: {count}.",
 	"computed_values_title": "Computed values",
 	"computed_values_hint": "No model reads a template field: there are no verdicts such as “taken” or “corrected” here. Every document shows the value locked, marked “computed”.",
 	"computed_values_seen": "Documents you see",

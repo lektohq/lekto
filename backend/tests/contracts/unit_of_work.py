@@ -1460,6 +1460,13 @@ class UnitOfWorkContract:
         kept = builders.document(alice, space, content="kept")
         first = builders.document(alice, space, content="first gone")
         second = builders.document(alice, space, content="second gone")
+        note = builders.field("Note", FieldType.TEXT)
+        async with uow_factory() as uow:
+            await uow.fields.add(note)
+            await uow.commit()
+        for document in (kept, first):
+            document.apply_changes(DocumentChanges(fields={note.id: "a"}), {note.id: note}, NOW)
+            document.pull_events()
         await store_documents(uow_factory, kept, first, second)
         reasons = {
             first.id: Trash(at=NOW, by=alice.id, reason=TrashReason.DELETED),
@@ -1517,6 +1524,8 @@ class UnitOfWorkContract:
                 assert await uow.documents.count_trash(None) == 2
                 assert await uow.documents.count_trash(alice.id, space=space.id) == 2
                 assert await uow.documents.count_trash(builders.user().id) == 0
+                assert await uow.documents.count_trash(None, field=note.id) == 1
+                assert await uow.documents.count_trash(None, field=FieldId(new_id())) == 0
                 of_space = await uow.documents.query_trash(None, space=space.id, limit=9)
                 assert [item.id for item in of_space] == [second.id, first.id]
                 elsewhere = SpaceId(new_id())

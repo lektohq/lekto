@@ -42,6 +42,7 @@
 	type DataType = components['schemas']['FieldType'];
 	type Assignment = components['schemas']['Assignment'];
 	type Switched = components['schemas']['FieldSwitchOut'];
+	type Valued = components['schemas']['FieldDocumentCountOut'];
 
 	/** Where a field's value comes from, as the choice offers it. */
 	const ORIGINS = [
@@ -102,11 +103,13 @@
 	let template = $state('');
 	// A saved template field's, null while not known: the documents with a value, whoever may read
 	// them, for who may delete the field; and those it applies to, of every user, for an admin.
-	let valued = $state<number | null>(null);
+	let valued = $state<Valued | null>(null);
 	let applies = $state<number | null>(null);
+	// Those with a value beside those of its types, which leave the trash out.
+	const inUse = $derived(valued && valued.total - valued.trashed);
 	// Saving a template asks first: how many documents have a value it replaces, whoever may read
 	// them (`replaced`), and what becomes of those the person may read (`switched`).
-	let replaced = $state(0);
+	let replaced = $state<Valued>({ total: 0, trashed: 0 });
 	let switched = $state<Switched | null>(null);
 	let asking = $state(false);
 	let recomputing = $state(false);
@@ -128,23 +131,31 @@
 		},
 		// A template field's: what Lekto computed, from the start.
 		...(initial?.assignment === 'template'
-			? [{ value: 'values', label: m.master_tab_values(), count: valued ?? undefined }]
+			? [{ value: 'values', label: m.master_tab_values(), count: inUse ?? undefined }]
 			: counted > 0
 				? [{ value: 'values', label: m.master_tab_values(), count: counted }]
 				: [])
 	]);
 
-	async function countValued(id: string): Promise<number> {
-		const { total } = await unwrap(
-			api.GET('/api/v1/fields/{id}/documents/count', { params: { path: { id } } })
-		);
-		return total;
+	const countValued = (id: string): Promise<Valued> =>
+		unwrap(api.GET('/api/v1/fields/{id}/documents/count', { params: { path: { id } } }));
+
+	/** `one` or `many` of the documents with a value, and how many of them lie in the trash,
+	 * where no list shows them. */
+	function told(
+		{ total, trashed }: Valued,
+		one: () => string,
+		many: (inputs: { count: string }) => string
+	): string {
+		const text = total === 1 ? one() : many({ count: formatNumber(total) });
+		if (trashed === 0) return text;
+		return `${text} ${m.field_valued_trash({ count: formatNumber(trashed) })}`;
 	}
 
 	async function loadValued({ id }: FieldDefinition) {
 		try {
-			const total = await countValued(id);
-			if (open && initial?.id === id) valued = total;
+			const found = await countValued(id);
+			if (open && initial?.id === id) valued = found;
 		} catch {
 			// The questions say that the number is not known.
 		}
@@ -233,12 +244,12 @@
 	// On how many of the documents with a value the question counts, where not on all: on those the
 	// person may read, and on the first ones of very many.
 	const countedOn = $derived.by(() => {
-		if (switched === null || switched.checked >= replaced) return null;
+		if (switched === null || switched.checked >= replaced.total) return null;
 		const { checked, documents } = switched;
-		if (documents >= replaced) {
+		if (documents >= replaced.total) {
 			return m.field_switch_checked({
 				checked: formatNumber(checked),
-				count: formatNumber(replaced)
+				count: formatNumber(replaced.total)
 			});
 		}
 		if (checked === 0) return m.field_switch_unread();
@@ -276,7 +287,7 @@
 	async function save() {
 		if (switching && initial) {
 			const { id } = initial;
-			const [total, found] = await Promise.all([
+			const [all, found] = await Promise.all([
 				countValued(id),
 				unwrap(
 					api.POST('/api/v1/fields/{id}/switch-preview', {
@@ -285,9 +296,9 @@
 					})
 				)
 			]);
-			if (total > 0) {
+			if (all.total > 0) {
 				// The editor stays (`stay`); the question saves and closes it.
-				replaced = total;
+				replaced = all;
 				switched = found;
 				asking = true;
 				return;
@@ -398,9 +409,7 @@
 		? m.master_delete_confirm()
 		: valued === null
 			? m.field_delete_computed_some()
-			: valued === 1
-				? m.field_delete_computed_one()
-				: m.field_delete_computed({ count: formatNumber(valued) })}
+			: told(valued, m.field_delete_computed_one, m.field_delete_computed)}
 	{tabs}
 	bind:tab
 	fixed
@@ -525,9 +534,7 @@
 					<Alert.Description>
 						{valued === null
 							? m.field_left_template_some()
-							: valued === 1
-								? m.field_left_template_one()
-								: m.field_left_template({ count: formatNumber(valued) })}
+							: told(valued, m.field_left_template_one, m.field_left_template)}
 					</Alert.Description>
 				</Alert.Root>
 			{/if}
@@ -609,7 +616,7 @@
 		{/if}
 	</fieldset>
 	{#if tab === 'values' && initial?.assignment === 'template'}
-		<ComputedValuesTab field={initial} {valued} {applies} />
+		<ComputedValuesTab field={initial} valued={inUse} {applies} />
 	{:else if tab === 'values' && values && initial}
 		<FieldValuesTab field={initial} {values} />
 	{/if}
@@ -624,9 +631,11 @@
 <ConfirmDialog
 	bind:open={asking}
 	title={wasTemplate ? m.field_switch_changed_title() : m.field_switch_title()}
-	description={replaced === 1
-		? m.field_switch_text_one({ name: initial?.name ?? '' })
-		: m.field_switch_text({ name: initial?.name ?? '', count: formatNumber(replaced) })}
+	description={told(
+		replaced,
+		() => m.field_switch_text_one({ name: initial?.name ?? '' }),
+		(inputs) => m.field_switch_text({ name: initial?.name ?? '', ...inputs })
+	)}
 	confirmLabel={wasTemplate ? m.field_switch_changed_confirm() : m.field_switch_confirm()}
 	destructive={false}
 	onconfirm={async () => {

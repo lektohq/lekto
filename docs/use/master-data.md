@@ -145,12 +145,12 @@ then computes it on every document and keeps it current; no person, rule or mode
 ([Template fields](../reference/templates.md#template-fields)). The template editor shows besides
 the document's values the **Series** (the document before it) and the **Related documents** by type.
 Saving a field that has values with a template, or with a new one, first says in how many documents:
-all of them, not only those you may read. For those you may read it counts how many values would
-change, become empty, or came from a person. **Switch** then replaces them all. Switched
-back to **Read** or **By hand**, the values stay. **Recompute all** (for who maintains the fields)
-computes the field anew on every document of its types; Lekto does this itself whenever something a
-template reads changes. Deleting a template field deletes its values, and says in how many
-documents: all of them, not only those you may read.
+all of them, also those you may not read and those in the trash. For those you may read it counts
+how many values would change, become empty, or came from a person. **Switch** then replaces them all;
+in the trash, once the document is restored. Switched back to **Read** or **By hand**, the values
+stay. **Recompute all** (for who maintains the fields) computes the field anew on every document of
+its types; Lekto does this itself whenever something a template reads changes. Deleting a template
+field deletes its values, and says in how many documents, counted the same way.
 
 The tab lists the fields in their order. Each row starts with the icon of its data type, in that
 type's colour, and shows what belongs in the field. Beside it stand the document types it applies

@@ -175,10 +175,14 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
         )
         return await self._entities((await self._tx.read(statement)).all())
 
-    async def count_trash(self, user: UserId | None, *, space: SpaceId | None = None) -> int:
+    async def count_trash(
+        self, user: UserId | None, *, space: SpaceId | None = None, field: FieldId | None = None
+    ) -> int:
         criteria: list[ColumnElement[bool]] = [] if user is None else [visible_to(user)]
         if space is not None:
             criteria.append(t.documents.c.space_id == space)
+        if field is not None:
+            criteria += _of_values(DocumentFilter(field=field))
         statement = select(func.count()).select_from(t.documents).where(_IN_TRASH, *criteria)
         return int((await self._tx.read(statement)).scalar_one())
 

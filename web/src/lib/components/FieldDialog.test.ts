@@ -285,7 +285,7 @@ describe('a field computed from a template', () => {
 		serve({
 			'GET /api/v1/fields': () => fields,
 			'GET /api/v1/fields/f4/values': noValues,
-			'GET /api/v1/fields/f4/documents/count': () => ({ total: 312 }),
+			'GET /api/v1/fields/f4/documents/count': () => ({ total: 312, trashed: 0 }),
 			'GET /api/v1/documents/count': () => ({ total: 340 }),
 			...previewRoutes(
 				{ rendered: '2026-11-25', read: '2026-11-25' },
@@ -305,7 +305,7 @@ describe('a field computed from a template', () => {
 	 * template would do to those the person may read. */
 	function serveValued(total: number, preview: Record<string, number>, more: Routes = {}) {
 		serveTemplates(FIELDS, {
-			'GET /api/v1/fields/f1/documents/count': () => ({ total }),
+			'GET /api/v1/fields/f1/documents/count': () => ({ total, trashed: 0 }),
 			'POST /api/v1/fields/f1/switch-preview': () => ({
 				documents: total,
 				checked: total,
@@ -435,6 +435,19 @@ describe('a field computed from a template', () => {
 			within(ask).getByText(`${m.field_switch_unread()} ${m.field_switch_after()}`)
 		).toBeTruthy();
 		expect(within(ask).queryByText(m.field_switch_changed())).toBeNull();
+		expect(calls(fetchMock)).not.toContain('PATCH /api/v1/fields/f1');
+	});
+
+	it('asks too where only a document in the trash has a value, and says so', async () => {
+		serveValued(
+			1,
+			{ changed: 1 },
+			{ 'GET /api/v1/fields/f1/documents/count': () => ({ total: 1, trashed: 1 }) }
+		);
+		await switchTo('RE-1');
+		const ask = await screen.findByRole('alertdialog', { name: m.field_switch_title() });
+		const said = m.field_switch_text_one({ name: NUMBER.name });
+		expect(within(ask).getByText(`${said} ${m.field_valued_trash({ count: 1 })}`)).toBeTruthy();
 		expect(calls(fetchMock)).not.toContain('PATCH /api/v1/fields/f1');
 	});
 
@@ -612,11 +625,37 @@ describe('a field computed from a template', () => {
 	});
 
 	it('speaks of one value in the singular when one would go with the field', async () => {
-		serveTemplates(undefined, { 'GET /api/v1/fields/f4/documents/count': () => ({ total: 1 }) });
+		serveTemplates(undefined, {
+			'GET /api/v1/fields/f4/documents/count': () => ({ total: 1, trashed: 0 })
+		});
 		const dialog = await edit();
 		await settled();
 		const ask = await askToDelete(dialog);
 		expect(within(ask).getByText(m.field_delete_computed_one())).toBeTruthy();
+	});
+
+	it('tells the values in the trash apart: they go or stay as well, and no list shows them', async () => {
+		serveTemplates(undefined, {
+			'GET /api/v1/fields/f4/documents/count': () => ({ total: 312, trashed: 4 }),
+			'GET /api/v1/fields/f4/computed': () => ({ latest: [] })
+		});
+		const dialog = await edit();
+		await userEvent.click(await within(dialog).findByText(m.master_tab_values()));
+		// Of 340 documents of its types in use, 308 have a value.
+		expect((await within(dialog).findAllByText('308')).length).toBe(2);
+		expect(within(dialog).getByText('32')).toBeTruthy();
+		await userEvent.click(within(dialog).getByText(m.master_tab_general()));
+		await userEvent.click(
+			within(dialog).getByRole('radio', { name: new RegExp(m.field_def_auto()) })
+		);
+		const trash = m.field_valued_trash({ count: 4 });
+		expect(
+			within(dialog).getByText(`${m.field_left_template({ count: 312 })} ${trash}`)
+		).toBeTruthy();
+		const ask = await askToDelete(dialog);
+		expect(
+			within(ask).getByText(`${m.field_delete_computed({ count: 312 })} ${trash}`)
+		).toBeTruthy();
 	});
 
 	it('names no smaller loss before the number is there', async () => {
@@ -624,7 +663,7 @@ describe('a field computed from a template', () => {
 		serveTemplates(undefined, { 'GET /api/v1/fields/f4/documents/count': slow.route });
 		const ask = await askToDelete(await edit());
 		expect(within(ask).getByText(m.field_delete_computed_some())).toBeTruthy();
-		slow.answer({ total: 312 });
+		slow.answer({ total: 312, trashed: 0 });
 		expect(await within(ask).findByText(m.field_delete_computed({ count: 312 }))).toBeTruthy();
 	});
 
@@ -640,7 +679,7 @@ describe('a field computed from a template', () => {
 		await waitFor(() => expect(late.asked).toBe(1));
 		masterDataDialogs.open('fields', other);
 		await screen.findByDisplayValue('Netto');
-		late.answer({ total: 312 });
+		late.answer({ total: 312, trashed: 0 });
 		await settled();
 		await userEvent.click(screen.getByRole('button', { name: m.master_delete({ name: 'Netto' }) }));
 		const ask = await screen.findByRole('alertdialog');

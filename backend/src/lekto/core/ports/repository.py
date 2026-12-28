@@ -906,9 +906,11 @@ class DocumentRepository(Repository[DocumentId, Document], Protocol):
         `offset`-th on, at most `limit`."""
         ...
 
-    async def count_trash(self, user: UserId | None, *, space: SpaceId | None = None) -> int:
-        """How many documents in the trash the user may read (None: every one), of `space`
-        if given."""
+    async def count_trash(
+        self, user: UserId | None, *, space: SpaceId | None = None, field: FieldId | None = None
+    ) -> int:
+        """How many documents in the trash the user may read (None: every one), of `space` and
+        with a value for `field` if given."""
         ...
 
     async def dated(

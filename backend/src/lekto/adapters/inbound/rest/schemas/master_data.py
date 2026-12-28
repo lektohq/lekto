@@ -61,6 +61,7 @@ from lekto.core.domain.template_fields import Cause
 from lekto.core.domain.validation import MAX_NAME, MAX_REFERENCES
 from lekto.core.ports.images import LOGO_SIZE
 from lekto.core.services.automation import FieldValue, FieldValues
+from lekto.core.services.master_data import ValuedDocuments
 from lekto.core.services.template_fields import (
     COMPUTED_SHOWN,
     MAX_PREVIEW,
@@ -921,6 +922,15 @@ class FieldSwitchIn(RequestBody):
     )
 
     template: FieldTemplate
+
+
+class FieldDocumentCountOut(BaseModel):
+    total: int = Field(description="How many documents have a value for the field.")
+    trashed: int = Field(description="How many of them lie in the trash.")
+
+    @classmethod
+    def of(cls, item: ValuedDocuments) -> FieldDocumentCountOut:
+        return cls(total=item.total, trashed=item.trashed)
 
 
 class FieldSwitchOut(BaseModel):

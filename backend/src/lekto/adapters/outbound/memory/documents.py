@@ -138,9 +138,15 @@ class MemoryDocumentRepository(MemoryRepository[DocumentId, Document], DocumentR
             ordered = [row for row in ordered if (_trashed_at(row), row.id) < (after.at, after.id)]
         return ordered[offset : offset + limit]
 
-    async def count_trash(self, user: UserId | None, *, space: SpaceId | None = None) -> int:
+    async def count_trash(
+        self, user: UserId | None, *, space: SpaceId | None = None, field: FieldId | None = None
+    ) -> int:
         rows = await self._trash_of(user)
-        return sum(space is None or row.space_id == space for row in rows)
+        return sum(
+            (space is None or row.space_id == space)
+            and (field is None or row.fields.get(field) is not None)
+            for row in rows
+        )
 
     async def dated(
         self,

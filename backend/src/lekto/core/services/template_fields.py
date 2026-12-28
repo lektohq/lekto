@@ -171,7 +171,8 @@ class TemplateFieldsService:
             values = await uow.documents.field_values(id)
             if not user.may(TokenRight.ADMIN_COUNT_ALL):
                 values = await _within_reach(uow, user.id, values)
-            documents = await uow.documents.find_many(list(values)[:MAX_PREVIEW])
+            # One in the trash is computed once it comes back.
+            documents = await uow.documents.find_many(list(values)[:MAX_PREVIEW], with_trash=True)
             names = await Names.load(uow)
             changed = emptied = by_person = 0
             for document in documents.values():

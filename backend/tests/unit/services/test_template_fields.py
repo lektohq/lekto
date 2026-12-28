@@ -550,6 +550,17 @@ async def test_who_maintains_the_fields_counts_only_documents_within_their_reach
     assert await service.recompute(setup.admin, double.id) == 2
 
 
+async def test_the_preview_computes_the_values_in_the_trash_too(setup: Setup) -> None:
+    """A document that comes back from there has the template's value then."""
+    note = await setup.field("Notiz")
+    document = await setup.document()
+    await setup.change(document, notiz=Decimal(7))
+    await setup.world.documents.delete(Actor(setup.owner.id), document.id)
+    preview = await setup.world.template_fields.preview_switch(setup.admin, note.id, "{{ 1 }}")
+    assert (preview.documents, preview.checked) == (1, 1)
+    assert (preview.changed, preview.by_person) == (1, 1)
+
+
 async def test_a_field_a_rule_sets_is_not_switched_to_a_template(setup: Setup) -> None:
     note = await setup.field("Notiz")
     api = all_(cond(ConditionField.CHANNEL, Operator.IS, "api"))

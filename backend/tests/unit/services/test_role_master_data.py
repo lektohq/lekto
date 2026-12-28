@@ -187,7 +187,7 @@ async def test_who_maintains_the_fields_hears_how_many_documents_have_a_value(
     me = Actor(clerk.id)
     with_value = DocumentFilter(field=note.id)
     assert await world.documents.count(me, with_value) == 0
-    assert await world.master_data.documents_with_value(me, note.id) == 2
+    assert (await world.master_data.documents_with_value(me, note.id)).total == 2
     with pytest.raises(PermissionDeniedError):
         await world.documents.count(me, with_value, all_users=True)
     with pytest.raises(NotFoundError):
