@@ -262,11 +262,11 @@ the missing value named; once it is through, it never waits for a template field
 
 Switching a field to a template is refused while a rule sets it. Then a job computes it on every
 document it applies to and replaces their values, by empty too; saving says before how many
-would change, become empty, or had their value from a person. Switched back, the values stay as
-they are. Who maintains fields computes one anew with **Recompute all**. Deleting a template field
-deletes its values; a field a template field reads cannot be deleted. The step **Fields** of a
-document's processing log lists each computation, and the field's tab **Values** the latest
-values ([Fields](../use/master-data.md#fields)).
+documents have a value, and how many of them would change, become empty, or had their value from a
+person. Switched back, the values stay as they are. Who maintains fields computes one anew with
+**Recompute all**. Deleting a template field deletes its values; a field a template field reads
+cannot be deleted. The step **Fields** of a document's processing log lists each computation, and
+the field's tab **Values** the latest values ([Fields](../use/master-data.md#fields)).
 
 ## Examples
 

@@ -1589,10 +1589,11 @@ shows. Its frame is `EditorShell` without an action of its own, so on a phone it
 screen like every editor. Its "Rollen" are chips that save at once: "Admin" (`ShieldCheck`) and
 each role, each with its ✕, then "+ Rolle" (`add`), a menu of the roles left, what each gives
 below its name. The roles the identity provider gives have no ✕ and the badge "vom
-Identitätsanbieter"; a line below says what follows from the roles. At the own account the ✕ of
-"Admin" and "Deaktivieren" ask first, for only another admin gives either back; then the app goes
-on without them, to the start page or to the sign-in page. The own password, second factor and
-link to the identity provider are left to the settings.
+Identitätsanbieter"; a line below says what follows from the roles. "Deaktivieren" asks first: it
+signs the person out everywhere, and the mail and folder rules that take something for them stay
+paused after "Aktivieren" too. At the own account the ✕ of "Admin" asks as well, for only another
+admin gives either back; then the app goes on without them, to the start page or to the sign-in
+page. The own password, second factor and link to the identity provider are left to the settings.
 
 The page "Nutzer" has a `TabBar` Nutzer · Rollen (`?tab=roles`) with their counts; the button
 in the head makes what the tab shows ("Neuer Nutzer", "Neue Rolle"). A user's line names
@@ -2091,12 +2092,14 @@ Template" (`Braces`). "Aus Template" shows the template (`TemplateInput` with `e
 what the template gives with the newest document of the field's types) and, for a saved field
 whose template is unchanged, "Alle neu berechnen" (`outline`, `RefreshCw`) with the documents of
 its types beside it: a `ConfirmDialog` (not `destructive`), then a toast with "Jobs ansehen".
-Saving a field with values switched to a template, or with a new one, first asks with the
-figures of `POST /fields/{id}/switch-preview` in the `ConfirmDialog` (`children`: a row per
-figure, the number `font-semibold tabular-nums` at the start). Leaving "Aus Template" says in an
-`Alert` `note` that the values stay. Deleting a template field names how many values go. Both
+Saving a field with values switched to a template, or with a new one, first asks: how many
+documents have a value, then the figures of `POST /fields/{id}/switch-preview` in the
+`ConfirmDialog` (`children`: a row per figure, the number `font-semibold tabular-nums` at the
+start) and on how many of them it counted, where not on all. Leaving "Aus Template" says in an
+`Alert` `note` that the values stay. Deleting a template field names how many values go. All three
 count every document with a value (`GET /fields/{id}/documents/count`), also for who reads only
-some of them; without the number they say that it is not known, never a smaller one.
+some of them, and name how many of them lie in the trash, where no list shows them. Without the
+number nothing is switched, and the other two say that it is not known, never a smaller one.
 
 **A field's values** stand in a third tab of its editor, "Werte" with the number of verdicts,
 where the field has any in the last 90 days (`FieldValuesTab`, `GET /fields/{id}/values`): what
