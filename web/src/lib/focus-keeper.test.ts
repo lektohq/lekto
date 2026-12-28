@@ -1,5 +1,5 @@
 // The keeper runs in every test, as in the app (`tests/setup.ts`).
-import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { settled } from './testing/time.ts';
 import { coarsePointer } from './touch.svelte.ts';
 
@@ -217,6 +217,56 @@ describe('the focus, once a layer over the page is gone', () => {
 		at('#yes').focus();
 		expect(await after(() => at('#menu').remove())).toBe('yes');
 		expect(await after(() => at('#dialog').remove())).toBe('jane-edit');
+	});
+
+	describe('where the layer below holds the focus itself, as bits-ui does', () => {
+		/** Its first control gets the focus once what had it there is gone. */
+		function trap(layer: string, had: string) {
+			const observer = new MutationObserver(() => {
+				if (!at(had)) at(`${layer} button`).focus();
+			});
+			observer.observe(at(layer), { childList: true, subtree: true });
+			onTestFinished(() => observer.disconnect());
+		}
+
+		beforeEach(() => {
+			draw(`<main id="page">${button('edit')}</main>`, '#edit');
+			document.body.insertAdjacentHTML(
+				'beforeend',
+				`<div role="dialog" id="tag">${button('export')}<div id="parent">${button('add')}</div></div>`
+			);
+			at('#add').focus();
+			trap('#tag', '#add');
+			document.body.insertAdjacentHTML(
+				'beforeend',
+				`<div role="dialog" id="choice">${button('house')}</div>`
+			);
+			at('#house').focus();
+		});
+		const chosen = () => void (at('#parent').innerHTML = button('chip'));
+
+		it('goes to what came in the place of what opened it, not to the first there', async () => {
+			expect(await after(chosen)).toBe('chip');
+		});
+
+		it('goes no further down, where what opened the layer below went too', async () => {
+			const both = () => {
+				at('#page').innerHTML = button('new');
+				chosen();
+			};
+			expect(await after(both)).toBe('chip');
+			expect(await after(() => at('#tag').remove())).toBe('new');
+		});
+
+		it('stays above while that is open, and goes there once it is gone', async () => {
+			const back = ({ target }: FocusEvent) => {
+				if (at('#choice') && !at('#choice').contains(target as Node)) at('#house').focus();
+			};
+			document.addEventListener('focusin', back);
+			onTestFinished(() => document.removeEventListener('focusin', back));
+			expect(await after(chosen)).toBe('house');
+			expect(await after(() => at('#choice').remove())).toBe('chip');
+		});
 	});
 
 	it('stays in a layer that is still open', async () => {

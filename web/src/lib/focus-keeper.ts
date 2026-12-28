@@ -205,12 +205,24 @@ function give(element: HTMLElement) {
 	handed = true;
 }
 
+/** What opened the layer of `above` is gone, and `below` names its heir. bits-ui then leads the
+ * focus of the layer below to its first control (`FocusScope`, right after this), though it stands
+ * above: an open layer takes it back itself, of one that closes the heir gets it. */
+function keepPlace(above: Stand, below: Stand) {
+	const { from } = above;
+	queueMicrotask(() => {
+		if (now?.layer === above.layer) now.from = from;
+		else if (now?.layer === below.layer) give(below.element);
+	});
+}
+
 function changed(records: MutationRecord[]) {
 	const stood = now?.element;
 	// What opened a layer may go while the layer is open: its heir waits in its place.
 	for (let stand = now; stand; stand = stand.from) {
 		if (stand.element.isConnected || (stand.layer && !stand.layer.isConnected)) continue;
 		stand.element = heirOf(stand.element, records) ?? stand.element;
+		if (now && stand !== now) keepPlace(now, stand);
 	}
 	while (now && !now.element.isConnected) now = now.from;
 	if (!now || !stood || !nowhere() || now.path !== location.pathname) return;
