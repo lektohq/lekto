@@ -20,6 +20,7 @@ import { reasonOf } from '#lib/testing/reasons.ts';
 import { choose } from '#lib/testing/select.ts';
 import { elapseUntil, settled } from '#lib/testing/time.ts';
 import { left } from '#lib/testing/layers.ts';
+import { leave } from '#lib/testing/leaving.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/app-navigation.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
@@ -457,6 +458,16 @@ describe('IdentifiersPanel', () => {
 		expect(testPage.state.beam).toBeUndefined();
 		expect(testPage.state.identifier).toBeTruthy();
 		history.back();
+		await left('dialog');
+	});
+
+	it('leaves the dialog in its entry as a jump leaves the page, for the way back; Escape closes it', async () => {
+		const { user } = await openCustomerNumber();
+		expect(leave(new URL('http://lekto/ui/documents/d1'), { type: 'goto' })).toBe(false);
+		expect(history.back).not.toHaveBeenCalled();
+		expect(testPage.state.identifier).toEqual({ kind: 'customer_number', ref: CUSTOMER.ref });
+		await user.keyboard('{Escape}');
+		expect(history.back).toHaveBeenCalledOnce();
 		await left('dialog');
 	});
 

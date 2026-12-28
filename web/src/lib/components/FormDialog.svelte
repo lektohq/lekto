@@ -22,6 +22,7 @@
 	// `ondelete` deletes what the dialog edits, which then closes.
 	let {
 		open = $bindable(false),
+		inEntry,
 		title,
 		description,
 		submitLabel,
@@ -38,6 +39,8 @@
 		children: fields
 	}: {
 		open?: boolean;
+		/** The history entry holds whether it is open (`GuardedDialog`). */
+		inEntry?: boolean;
 		title: string;
 		description?: string;
 		submitLabel: string;
@@ -87,6 +90,7 @@
 
 <GuardedDialog
 	bind:open
+	{inEntry}
 	held={run.busy}
 	dirty={guarded ? undefined : false}
 	ondelete={ondelete &&

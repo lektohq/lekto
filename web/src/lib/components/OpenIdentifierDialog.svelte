@@ -153,6 +153,7 @@
 
 <FormDialog
 	bind:open
+	inEntry
 	{title}
 	{description}
 	{submitLabel}

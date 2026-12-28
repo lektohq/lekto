@@ -32,6 +32,7 @@
 	// deleted the dialog stays open: `ondelete` closes it.
 	let {
 		open = $bindable(false),
+		inEntry = false,
 		held = false,
 		dirty,
 		ondelete,
@@ -41,6 +42,9 @@
 		children
 	}: {
 		open?: boolean;
+		/** The history entry holds whether it is open (`lib/history-state.ts`): leaving the page
+		 * leaves it there, and the way back finds it open. */
+		inEntry?: boolean;
 		/** Its action runs: nothing closes it, and nothing deletes what it saves. */
 		held?: boolean;
 		/** Whether it holds something unsaved; without it, whether something was typed. */
@@ -93,9 +97,9 @@
 <UnsavedGuard
 	bind:this={unsaved}
 	dirty={open && !held && (dirty ?? touched)}
-	onclose={() => {
+	onclose={(leaving) => {
 		if (held) return;
-		open = false;
+		if (!leaving || !inEntry) open = false;
 		deleting = false;
 	}}
 />
