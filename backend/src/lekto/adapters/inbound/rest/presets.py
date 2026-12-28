@@ -28,10 +28,10 @@ from lekto.core.services.presets import CATALOG_FOR
 router = APIRouter(prefix="/presets", tags=["presets"], dependencies=PROTECTED)
 
 RIGHTS = (
-    "Rights as for making each thing by hand: master data and global rules admins, a space "
-    "rule the space's editors, lenses and webhooks their owner; an API token needs the write "
-    "right of each kind it makes or changes. What the caller may not make is refused with "
-    "why, not the whole preset."
+    "Rights as for making each thing by hand: master data admins and whose role lets them create "
+    "or maintain the kind, global rules admins, a space rule the space's editors, lenses and "
+    "webhooks their owner; an API token needs the right to write each kind it makes or changes. "
+    "What the caller may not make is refused with why, not the whole preset."
 )
 FORMAT = (
     f"A preset holds the sections {listed(Section)}, each a list of things with the keys of "
