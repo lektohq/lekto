@@ -31,15 +31,24 @@ export function goTo(
 	entries = [{ url: testPage.url, state }];
 }
 
+// The navigation under way, the newest one.
+let newest = 0;
+
 /** A stand-in for `goto` of `$app/navigation` that keeps the history entries:
  * `vi.mock('$app/navigation', () => import('#lib/testing/app-navigation.ts'))`, with
- * `history.back` spied on by `fakeBack`. */
+ * `history.back` spied on by `fakeBack`. As with SvelteKit's router, a navigation takes a while,
+ * and a newer one, also one that only changes the entry (`shallow`), ends it unfinished. */
 export async function fakeGoto(
 	url: string | URL,
-	options: { state?: App.PageState; replace?: boolean } = {}
+	options: { state?: App.PageState; replace?: boolean; shallow?: boolean } = {}
 ): Promise<void> {
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity
-	testPage.url = new URL(String(url), testPage.url);
+	const to = new URL(String(url), testPage.url);
+	await Promise.resolve(); // finds the route
+	const mine = ++newest;
+	if (!options.shallow) await Promise.resolve(); // loads the page
+	if (mine !== newest) return;
+	testPage.url = to;
 	testPage.state = options.state ?? {};
 	if (options.replace) entries.pop();
 	entries.push({ url: testPage.url, state: testPage.state });

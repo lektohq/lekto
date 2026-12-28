@@ -17,7 +17,7 @@
 	import { SvelteMap } from 'svelte/reactivity';
 	import { toast } from 'svelte-sonner';
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
-	import { page } from '$app/state';
+	import { navigating, page } from '$app/state';
 	import { focusAfterDelete } from '#lib/after-delete.ts';
 	import { api } from '#lib/api/client.ts';
 	import { keepClear } from '#lib/clear-room.svelte.ts';
@@ -177,8 +177,17 @@
 	// An address without a sort shows the one chosen last. The history entry keeps the one it
 	// showed, as it keeps the words: "back" finds each list as it was, however one sorted since.
 	const unnamedSort = $derived(params.get('sort') === sort ? undefined : sort);
-	afterNavigate(() => {
+	function keepSort() {
+		// Whether a lens searches, and so its sort, shows once the lenses are read (`loadLenses`).
+		if (params.has('lens') && !lens) return;
 		if (unnamedSort && entryState().sort !== unnamedSort) replaceEntry('sort', unnamedSort);
+	}
+	// The remembered filters are on their way into the address (`onMount`), with the sort: a change
+	// of the entry now would end that navigation (`replaceEntry`).
+	let restoring = false;
+	afterNavigate(() => {
+		if (!restoring) keepSort();
+		restoring = false;
 	});
 	const sortField = $derived(sortFieldOf(params, searching));
 	// The search field follows the URL (back button, links) until the user types.
@@ -373,6 +382,9 @@
 			// Without lenses the documents stand as ever.
 			lenses = [];
 		}
+		// Not once the person goes on: that would end their navigation, or change the entry of the
+		// next page.
+		if (!gone && lens && !navigating.to) keepSort();
 		void loadLensCounts();
 	}
 
@@ -788,6 +800,7 @@
 		const plain = !isFiltered(filters) && !searching && selected.length === 0;
 		if (remembered && plain && !params.has('lens')) {
 			const next = writeFilters(new URLSearchParams(page.url.search), remembered);
+			restoring = true;
 			void go(next, query, { replace: true });
 		}
 		void pageLookup.load();

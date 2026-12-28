@@ -24,7 +24,8 @@ export function pushEntry<K extends Key>(key: K, value: App.PageState[K]): void 
 	});
 }
 
-/** Change `key` in the same history entry. */
+/** Change `key` in the same history entry. SvelteKit drops a navigation under way for it, as for
+ * any newer one: not while the page itself goes somewhere. */
 export function replaceEntry<K extends keyof App.PageState>(key: K, value: App.PageState[K]): void {
 	void goto(page.url.href, {
 		shallow: true,

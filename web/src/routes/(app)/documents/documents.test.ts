@@ -62,6 +62,7 @@ import {
 // The page loads it when it first opens; no test waits for that.
 import '#lib/components/LensEditor.svelte';
 import Page from './+page.svelte';
+import { navigating } from '#lib/testing/app-state.ts';
 import { FakeEventSource, streamEvents } from '#lib/testing/events.ts';
 import { fakeBack, fakeGoto, goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import {
@@ -1581,13 +1582,25 @@ describe('the archive page', () => {
 		'applies the filters this browser last set when opened without any (%s: %s)',
 		async (search) => {
 			rememberFilters({ ...NO_FILTERS, contacts: ['c1'], tags: ['t1'] }, OWNER);
-			testPage.url = new URL(`http://lekto/ui/documents${search}`);
+			vi.mocked(goto).mockImplementation(fakeGoto);
+			onTestFinished(() => void vi.mocked(goto).mockReset());
+			goTo(`/ui/documents${search}`);
 			vi.stubGlobal('fetch', archiveApi());
 			render(Page);
+			arrive();
 			expect(vi.mocked(goto)).toHaveBeenCalledWith(
 				'?contact=c1&tag=t1',
 				listing({ replace: true, reset: false })
 			);
+			await waitFor(() => expect(testPage.url.search).toBe('?contact=c1&tag=t1'));
+			arrive();
+			await answered();
+			expect(goto).toHaveBeenCalledOnce();
+			// The list a link leads to next keeps its sort in its entry again.
+			await fakeGoto('?tag=t2');
+			arrive();
+			await answered();
+			expect(testPage.state.sort).toBe('-document_date');
 		}
 	);
 
@@ -2373,10 +2386,10 @@ describe('the page in the link', () => {
 	/** The documents at `search`, each page of them a row that names it, its tag and its sort,
 	 * with or without words; the page goes where it navigates to. `lists` counts what it asked for
 	 * rows. */
-	async function open(search: string, routes: Routes = {}) {
+	async function open(search: string, routes: Routes = {}, entry: App.PageState = {}) {
 		vi.mocked(goto).mockImplementation(fakeGoto);
 		onTestFinished(() => void vi.mocked(goto).mockReset());
-		goTo(`/ui/documents${search}`);
+		goTo(`/ui/documents${search}`, {}, entry);
 		const row = (url: URL) => {
 			const page = Number(url.searchParams.get('offset')) / 50 + 1;
 			const shown = ['tag_id', 'sort'].flatMap((name) => url.searchParams.get(name) ?? []);
@@ -2399,11 +2412,9 @@ describe('the page in the link', () => {
 	}
 
 	type User = Awaited<ReturnType<typeof open>>['user'];
-	const sortByTitle = () =>
+	const sortByTitle = (before = m.sort_document_date_desc()) =>
 		takeFromMenu(
-			screen.getAllByRole('button', {
-				name: m.sort_current({ label: m.sort_document_date_desc() })
-			})[0],
+			screen.getAllByRole('button', { name: m.sort_current({ label: before }) })[0],
 			m.sort_title_asc(),
 			'menuitemradio'
 		);
@@ -2420,7 +2431,7 @@ describe('the page in the link', () => {
 					})
 				)
 		],
-		['the sort', '?page=3', ['?sort=title', 'Seite 1, title'], sortByTitle],
+		['the sort', '?page=3', ['?sort=title', 'Seite 1, title'], async () => sortByTitle()],
 		[
 			'the words',
 			'?page=3',
@@ -2515,6 +2526,33 @@ describe('the page in the link', () => {
 		await answered();
 		expect(testPage.url.search).toBe('?lens=l1&tag=t1');
 		expect(screen.queryByText(m.lens_changed())).toBeNull();
+	});
+
+	it.each<[string, App.PageState]>([
+		['a bookmark', {}],
+		['a reload or the back button', { sort: 'relevance', by: OWNER }]
+	])('sorts the hits of a lens by relevance, opened by %s', async (_, entry) => {
+		const lens = lensOf({ layout: 'list', query: 'Strom' });
+		await open('?lens=l1', { 'GET /api/v1/lenses': () => [lens] }, entry);
+		await screen.findByText('Seite 1, relevance');
+		await answered();
+		expect(testPage.state.sort).toBe('relevance');
+		await sortByTitle(m.sort_relevance());
+		await screen.findByText('Seite 1, title');
+		fakeBack();
+		expect(await screen.findByText('Seite 1, relevance')).toBeTruthy();
+	});
+
+	it('cuts nobody off who goes on before the lenses are read', async () => {
+		const slow = held();
+		await open('?lens=l1', { 'GET /api/v1/lenses': slow.route });
+		await screen.findByText('Seite 1, -document_date');
+		navigating.to = { url: new URL('http://lekto/ui/documents/d1') };
+		onTestFinished(() => void (navigating.to = null));
+		slow.answer([lensOf({ layout: 'list' })]);
+		await answered();
+		expect(screen.getAllByText('Zu bezahlen').length).toBeGreaterThan(0);
+		expect(goto).not.toHaveBeenCalled();
 	});
 
 	it('goes for the first when an admin switches the reach, in the same history entry', async () => {
