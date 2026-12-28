@@ -2844,6 +2844,25 @@ describe('the design system (web/DESIGN.md)', () => {
 		expect(over(dialog('writeClipboard(body);'))).toBeNull();
 	});
 
+	it('gives a date a column of its own: what it says stands below it, not beside it', () => {
+		// "Forms": in a row the text about a date typed in part would take the field its width.
+		const isDate = ({ type, name }: Node) => type === 'Component' && name === 'DateInput';
+		const row = (source: string) => {
+			const found = elementsOf(source).find((node) => {
+				const classes = classesOf(node, source).map(({ written }) => written);
+				if (!classes.includes('flex') || classes.includes('flex-col')) return false;
+				return nodesOf(node.fragment, isDate, ['RegularElement', 'Component']).length > 0;
+			});
+			return found ? tagOf(found, source) : null;
+		};
+		expect(offenders(row, { files: components })).toEqual([]);
+		const date = '{#if open}<DateInput label="Due" />{/if}';
+		expect(row(`<div class="flex gap-1">${date}</div>`)).toBe('<div class="flex gap-1">');
+		expect(
+			row(`<div class="flex gap-1"><div class="flex flex-col">${date}</div></div>`)
+		).toBeNull();
+	});
+
 	it('holds what a row runs by its own id, not one for all rows', () => {
 		// "Lists": with one `busy` the answer to one row lets go of another that still waits.
 		const shared = /\{busy === [\w.]+\.id\}/;

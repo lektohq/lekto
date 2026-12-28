@@ -437,14 +437,15 @@
 						/>
 					{/if}
 					{#if kind === 'date'}
-						<DateInput
-							label={valueLabel}
-							{invalid}
-							value={single}
-							onchange={stepInput}
-							{onunreadable}
-							class="min-w-0 flex-1"
-						/>
+						<div class="flex min-w-0 flex-1 flex-col gap-1">
+							<DateInput
+								label={valueLabel}
+								{invalid}
+								value={single}
+								onchange={stepInput}
+								{onunreadable}
+							/>
+						</div>
 					{:else if kind === 'number' || kind === 'text'}
 						<Input
 							type={kind === 'number' ? 'number' : 'text'}
