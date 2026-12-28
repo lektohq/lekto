@@ -1248,6 +1248,7 @@
 	"retention_inherit_line": "Without one, it takes the period of the tag above it.",
 	"retention_outlook": "Holds for {documents}.",
 	"retention_outlook_expired": "Expired at once: {documents}. That sets off no rule; a rule on the date “Retain until” finds them in its dry run.",
+	"retention_outlook_admins": "Only admins see how many documents this concerns.",
 	"retention_badge": "Kept: {period}",
 	"filter_hidden_too": "hidden ones too",
 	"review_read_anew": "Read anew",

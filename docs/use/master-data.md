@@ -115,9 +115,10 @@ the dates of its documents anew.
 
 A changed period of a type or tag that exists says before saving what it would mean today (in the
 server's time zone, `TZ`): for how many documents it holds, and how many of them would be expired at
-once. Only admins see this, since it counts every user's documents. It sets off no rule: a rule with
-the trigger **When a date is reached** on **Retain until** decides what happens to expired
-documents, and its dry run lists them. Lists of types and tags show a period as **Kept: …**.
+once. Only admins see these numbers, since they count every user's documents; the dialog tells
+everyone else so. A changed period sets off no rule: a rule with the trigger
+**When a date is reached** on **Retain until** decides what happens to expired documents, and its
+dry run lists them. Lists of types and tags show a period as **Kept: …**.
 
 ## Fields
 

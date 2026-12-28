@@ -743,6 +743,7 @@ describe('retention', () => {
 				await screen.findByText(m.retention_outlook({ documents: usageLabel(7) }))
 			).toBeTruthy();
 			expect(outlook).toHaveBeenCalledTimes(1);
+			expect(screen.queryByText(m.retention_outlook_admins())).toBeNull();
 			await user.click(screen.getByRole('button', { name: m.save() }));
 			expect((await sentTo(fetchMock, `PATCH /api/v1/${path}`)).retention).toEqual(
 				dateToApi(newPeriod())
@@ -770,6 +771,39 @@ describe('retention', () => {
 			await screen.findByText(m.retention_outlook_expired({ documents: usageLabel(4) }))
 		).toBeTruthy();
 		expect(screen.getByText(m.retention_outlook({ documents: usageLabel(120) }))).toBeTruthy();
+	});
+
+	it.each([
+		['a type', 'document-types', PAYSLIP, 'Lohnabrechnung', 'manage:document_types'],
+		['a document tag', 'tags', TAGS[1], 'Health', 'manage:tags']
+	] as const)(
+		'tells who maintains %s through a role that only admins see what a period would mean',
+		async (_, kind, item, name, right) => {
+			fakeTime();
+			signIn('user', { roles: [right] });
+			const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+			render(WithDialogs);
+			masterDataDialogs.open(kind, item as Item | string);
+			await elapseUntil(() => expect(screen.getByDisplayValue(name)).toBeTruthy());
+			expect(screen.queryByText(m.retention_outlook_admins())).toBeNull();
+			await forPeriod(user);
+			expect(screen.getByText(m.retention_outlook_admins())).toBeTruthy();
+			// Past the moment the outlook waits for a change to settle: Lekto would refuse it.
+			await elapse(1000);
+			expect(changes()).toEqual([]);
+			await user.click(screen.getByRole('button', { name: m.retention_none() }));
+			expect(screen.queryByText(m.retention_outlook_admins())).toBeNull();
+		}
+	);
+
+	it('says nothing of it for a new type, which holds for no document', async () => {
+		signIn('user', { roles: ['manage:document_types'] });
+		const user = userEvent.setup();
+		render(WithDialogs);
+		masterDataDialogs.open('document-types');
+		await screen.findByRole('group', { name: m.retention_section() });
+		await forPeriod(user);
+		expect(screen.queryByText(m.retention_outlook_admins())).toBeNull();
 	});
 
 	it('sends no period that stays', async () => {
