@@ -117,7 +117,7 @@
 			</div>
 		{/if}
 		<!-- It scrolls: a region the keyboard reaches, named by its file. -->
-		<CodeBlock label={name} class="max-h-80">{yaml}</CodeBlock>
+		<CodeBlock label={name} class="max-h-80 shrink-0">{yaml}</CodeBlock>
 		<p class="text-meta text-muted-foreground">
 			<span class="font-mono">{name}</span> · {size}
 		</p>
