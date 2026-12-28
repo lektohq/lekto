@@ -506,4 +506,4 @@ async def work_directory() -> AsyncIterator[Path]:
     try:
         yield path
     finally:
-        await asyncio.shield(asyncio.to_thread(shutil.rmtree, path, ignore_errors=True))
+        await asyncio.shield(asyncio.to_thread(lambda: shutil.rmtree(path, ignore_errors=True)))

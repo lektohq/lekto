@@ -32,7 +32,8 @@ def named(items: dict[str, dict[str, Any]], name: str) -> dict[str, Any]:
 
 
 def row(report: dict[str, Any], id: int) -> dict[str, Any]:
-    return next(d for d in report["documents"] if d["id"] == id)
+    documents: list[dict[str, Any]] = report["documents"]
+    return next(d for d in documents if d["id"] == id)
 
 
 # --- plan -------------------------------------------------------------------------------------
