@@ -133,18 +133,25 @@
 		}
 	}
 
-	const beginRefresh = latest();
-	async function refresh() {
-		const current = beginRefresh();
-		const [read] = await Promise.all([list.refresh(), count()]);
+	const beginFollow = latest();
+	/** Let go of what has left the list, once `reading` is through: whether it was read. */
+	async function follow(reading: Promise<boolean>) {
+		const current = beginFollow();
+		const read = await reading;
 		if (!current()) return; // the newer read tells what has left
 		const listed = list.items.map((item) => item.id);
 		chosen.keep(listed);
 		for (const id of [...restoring]) if (!read || !listed.includes(id)) restoring.delete(id);
 	}
+	function refresh() {
+		void follow(list.refresh());
+		void count();
+	}
+	// The next page may bring those shown anew (`PagedList.more`).
+	const more = () => void follow(list.more().then(() => list.error === null));
 	// An event reads the list again where it stands, at most once in a while; so do an action of
 	// the page, whose own event comes with it, and a reconnect of the event stream.
-	const refreshSoon = coalesced(() => void refresh(), LIST_PAUSE_MS);
+	const refreshSoon = coalesced(refresh, LIST_PAUSE_MS);
 	onChange(() => events.generation, refreshSoon);
 
 	$effect(() => {
@@ -500,7 +507,7 @@ box instead, which starts it: a tap chooses it. -->
 				</Table.Root>
 			</Card.Root>
 		{/if}
-		<LoadMore {list} />
+		<LoadMore {list} onmore={more} />
 	{/if}
 
 	{#if selecting && phone.current}{@render bar()}{/if}

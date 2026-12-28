@@ -33,6 +33,7 @@ import {
 	fakeApi,
 	held,
 	holdReads,
+	inTurn,
 	masterData,
 	noContent,
 	problem,
@@ -1063,6 +1064,25 @@ describe('choosing documents of the inbox to process them again', () => {
 		await settled();
 		expect(bar(2)).toBeTruthy();
 		expect([...boxes('Strom'), ...boxes('Abfall')]).toEqual([true, true]);
+	});
+
+	it('lets go of what has left the list with the next page asked for meanwhile', async () => {
+		const again = held();
+		const first = { items: REVIEW, next_cursor: 'c1' };
+		open('review', { routes: { 'GET /api/v1/inbox': inTurn(() => first, again.route) } });
+		await userEvent.click(await mode());
+		await pick(0, m.bulk_select_loaded());
+		expect(bar(2)).toBeTruthy();
+		events.generation += 1;
+		await waitFor(() => expect(again.asked).toBe(1));
+		await userEvent.click(screen.getByRole('button', { name: m.load_more() }));
+		again.answer(first, 0);
+		const water = inboxItem('review', { id: 'd3', title: 'Abfall' }, { group: 'document_type' });
+		again.answer({ items: [REVIEW[0], REVIEW[2], water], next_cursor: null }, 1);
+		await screen.findByText('Abfall');
+		expect(screen.queryByText('Strom')).toBeNull();
+		await waitFor(() => expect(bar(1)).toBeTruthy());
+		expect([...boxes('Gas'), ...boxes('Abfall')]).toEqual([true, true, false]);
 	});
 
 	it('keeps what is chosen while an action runs, and lets go of what it took', async () => {

@@ -23,6 +23,8 @@ export class PagedList<T> {
 	#generation = 0;
 	// The next page was asked for and is not there yet: on its way, or it failed.
 	#growing = false;
+	// The pages shown are being read again (`refresh`).
+	#refreshing = false;
 
 	constructor(load: (after: string | number | null) => Promise<Page<T>>) {
 		this.#load = load;
@@ -45,11 +47,13 @@ export class PagedList<T> {
 		await this.#fetch(null, true);
 	}
 
-	/** Load the next page, or once more the one that failed. */
+	/** Load the next page, or once more the one that failed. While the pages shown are read
+	 * again, with them: alone it would leave them as they were. */
 	async more(): Promise<void> {
 		if (this.next === null || this.loading) return;
 		this.#growing = true;
-		await this.#fetch(this.next, false);
+		if (this.#refreshing) await this.refresh();
+		else await this.#fetch(this.next, false);
 	}
 
 	/** Reload the pages shown so far without emptying the list (after an event), and with them
@@ -59,6 +63,7 @@ export class PagedList<T> {
 	async refresh(): Promise<boolean> {
 		const count = this.items.length + (this.#growing ? 1 : 0);
 		const generation = ++this.#generation;
+		this.#refreshing = true;
 		this.loading = !this.loaded || this.#growing;
 		let items: T[] = [];
 		let next: string | number | null = null;
@@ -83,12 +88,13 @@ export class PagedList<T> {
 			if (generation === this.#generation && this.loading) this.error = error;
 			return false;
 		} finally {
-			if (generation === this.#generation) this.loading = false;
+			if (generation === this.#generation) this.loading = this.#refreshing = false;
 		}
 	}
 
 	async #fetch(after: string | number | null, replace: boolean): Promise<void> {
 		const generation = ++this.#generation;
+		this.#refreshing = false;
 		this.loading = true;
 		this.error = null;
 		try {

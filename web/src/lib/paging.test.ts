@@ -79,13 +79,14 @@ describe('PagedList', () => {
 		expect(items.items).toEqual([1, 2]);
 	});
 
-	/** A list without an end, two numbers to a page; its API is `down` or not, `asked` for what. */
+	/** A list without an end, two numbers to a page, from `start` on; its API is `down` or not,
+	 * `asked` for what. */
 	function endless() {
-		const api = { down: false, asked: [] as (string | number | null)[] };
+		const api = { down: false, start: 0, asked: [] as (string | number | null)[] };
 		const items = new PagedList<number>(async (after) => {
 			api.asked.push(after);
 			if (api.down) throw new Error('boom');
-			const first = Number(after ?? 0);
+			const first = Number(after ?? api.start);
 			return { items: [first, first + 1], next: first + 2 };
 		});
 		return { api, items };
@@ -105,6 +106,36 @@ describe('PagedList', () => {
 		await items.more();
 		await items.refresh();
 		expect(items.items).toEqual([0, 1, 2, 3, 4, 5]);
+	});
+
+	it('reads the pages shown again with the next one asked for meanwhile', async () => {
+		const { api, items } = endless();
+		await items.reload();
+		api.start = 10;
+		const refreshed = items.refresh();
+		expect(items.loading).toBe(false);
+		const more = items.more();
+		expect(items.loading).toBe(true);
+		await Promise.all([refreshed, more]);
+		expect(items.loading).toBe(false);
+		expect(items.items).toEqual([10, 11, 12, 13]);
+		// Nothing is read again now: the next page comes alone.
+		api.asked.length = 0;
+		await items.more();
+		expect(api.asked).toEqual([14]);
+	});
+
+	it('starts over with the first page alone where it read the pages shown again', async () => {
+		const { api, items } = endless();
+		await items.reload();
+		await items.more();
+		const refreshed = items.refresh();
+		await items.reload();
+		expect(await refreshed).toBe(false);
+		api.asked.length = 0;
+		await items.more();
+		expect(api.asked).toEqual([2]);
+		expect(items.items).toEqual([0, 1, 2, 3]);
 	});
 
 	it('reads no further page for a refresh another one overtakes', async () => {

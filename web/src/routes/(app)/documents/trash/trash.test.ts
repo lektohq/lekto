@@ -433,6 +433,31 @@ describe('the trash', () => {
 		expect(screen.queryByText('Werbung')).toBeNull();
 	});
 
+	it('takes a restored document off the list with the next page asked for meanwhile', async () => {
+		signIn('user', { id: OWNER });
+		const there = { items: [trashed('d1', 'Werbung')], next_cursor: 'c1' };
+		const again = held();
+		const api = start(there.items, {
+			'GET /api/v1/documents/trash': inTurn(() => there, again.route),
+			'POST /api/v1/documents/d1/restore': () => documentOf({ id: 'd1' })
+		});
+		const name = m.trash_restore_named({ title: 'Werbung' });
+		const restore = await screen.findByRole('button', { name });
+		await settled(api);
+		fakeTime(); // the wait for a burst passes at once
+		await fireEvent.click(restore);
+		await elapse(LIST_PAUSE_MS);
+		expect(again.asked).toBe(1);
+		await fireEvent.click(screen.getByRole('button', { name: m.load_more() }));
+		again.answer(there, 0);
+		await elapse(0);
+		expect(restore.getAttribute('aria-disabled')).toBe('true');
+		again.answer({ items: [trashed('d2', 'Strom')], next_cursor: null }, 1);
+		await elapse(0);
+		expect(screen.getByText('Strom')).toBeTruthy();
+		expect(screen.queryByText('Werbung')).toBeNull();
+	});
+
 	it('offers to restore again what comes back to the trash', async () => {
 		signIn('user', { id: OWNER });
 		const send = streamEvents();

@@ -267,8 +267,11 @@
 	}
 
 	async function more() {
+		const before = loaded;
 		await list.more();
 		if (list.error instanceof ApiError && list.error.status === 422) await list.reload();
+		// The next page may bring those shown anew (`PagedList.more`).
+		chosen.follow(before, loaded, list.hasMore);
 	}
 
 	async function mark(id: string, seen: boolean) {
