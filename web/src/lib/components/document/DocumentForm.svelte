@@ -502,7 +502,7 @@
 
 	/** Saved or confirmed: the form starts from what it sent. What was typed since is the
 	 * person's, and not saved. */
-	function settle(from: Draft, result: Document | components['schemas']['DocumentOutOfReach']) {
+	function settle(from: Draft, result: Document | { id: string }) {
 		start = {
 			id: document.id,
 			draft: from,

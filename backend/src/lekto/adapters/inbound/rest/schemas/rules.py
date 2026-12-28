@@ -22,6 +22,7 @@ from lekto.adapters.inbound.schemas import (
     PeriodValue,
     ReasonOut,
     RequestBody,
+    ResponseBody,
     RuleEffectOut,
     RuleNoteOut,
     RuleReportOut,
@@ -427,7 +428,7 @@ class ConditionStepAction(BaseModel):
     conditions: AllGroup | AnyGroup = Field(description=STEP_CONDITIONS)
 
 
-class ConditionStepOut(BaseModel):
+class ConditionStepOut(ResponseBody):
     type: Literal["condition"]
     conditions: AllGroup | AnyGroup | None = Field(
         description=STEP_CONDITIONS
@@ -581,7 +582,7 @@ class RulePatch(RequestBody):
     enabled: bool
 
 
-class _RuleDefinitionOut(BaseModel):
+class _RuleDefinitionOut(ResponseBody):
     name: str
     priority: int
     triggers: list[Trigger]
@@ -731,7 +732,7 @@ class TemplatePreviewIn(RequestBody):
     )
 
 
-class RuleDatesOut(BaseModel):
+class RuleDatesOut(ResponseBody):
     time: str = Field(
         description="The time of day the rules with the trigger `date` run "
         "(`LEKTO_RULE_DATE_TIME`), `HH:MM`.",
@@ -767,7 +768,7 @@ class RuleDateSampleIn(RequestBody):
     )
 
 
-class RuleDateSampleOut(BaseModel):
+class RuleDateSampleOut(ResponseBody):
     document_id: UUID
     title: str
     day: date = Field(description="The document's date the trigger counts from (`trigger.day`).")
@@ -777,7 +778,7 @@ class RuleDateSampleOut(BaseModel):
     )
 
 
-class TemplatePreviewOut(BaseModel):
+class TemplatePreviewOut(ResponseBody):
     used: list[str] = Field(description="The values the template uses (`field.la_brutto`).")
     rendered: str | None = Field(
         description="The text for the document, whitespace collapsed as in a title; None "
@@ -826,7 +827,7 @@ class ApplyPreviewRequest(RequestBody):
     limit: int = Field(default=PAGE_SIZE, ge=1, le=PAGE_LIMIT)
 
 
-class ArrivalStepOut(BaseModel):
+class ArrivalStepOut(ResponseBody):
     """What the rules of one space did to the document when it entered the space."""
 
     space_id: UUID = Field(description="The space the document entered; its own rules ran.")
@@ -854,7 +855,7 @@ class ArrivalStepOut(BaseModel):
         )
 
 
-class ApplyOutcomeOut(BaseModel):
+class ApplyOutcomeOut(ResponseBody):
     """Where applying the rule leaves the document."""
 
     space_id: UUID = Field(description="The space the document ends up in.")
@@ -872,7 +873,7 @@ class ApplyOutcomeOut(BaseModel):
         )
 
 
-class TextHitOut(BaseModel):
+class TextHitOut(ResponseBody):
     """Where one text condition hits the document."""
 
     value: str = Field(description="The condition's text or pattern.")
@@ -885,11 +886,11 @@ class TextHitOut(BaseModel):
         )
 
 
-class TextHitsOut(BaseModel):
+class TextHitsOut(ResponseBody):
     hits: list[TextHitOut] = Field(description="One per text condition, in the rule's order.")
 
 
-class ApplyPreviewItemOut(BaseModel):
+class ApplyPreviewItemOut(ResponseBody):
     document_id: UUID
     title: str
     contact_id: UUID | None = Field(description="The document's contact, as it is now.")
@@ -925,7 +926,7 @@ class ApplyPreviewItemOut(BaseModel):
     )
 
 
-class ApplyPreviewOut(BaseModel):
+class ApplyPreviewOut(ResponseBody):
     rule_id: UUID
     version: int = Field(description="The version the preview used; pass it to apply.")
     items: list[ApplyPreviewItemOut]
@@ -977,7 +978,7 @@ class ApplyRequest(RequestBody):
     )
 
 
-class SkippedOut(BaseModel):
+class SkippedOut(ResponseBody):
     document_id: UUID
     reason: ReasonOut = Field(description="Why.")
 
@@ -986,7 +987,7 @@ class SkippedOut(BaseModel):
         return cls(document_id=id, reason=ReasonOut.of(reason))
 
 
-class RuleApplicationOut(BaseModel):
+class RuleApplicationOut(ResponseBody):
     id: UUID
     rule_id: UUID
     version: int

@@ -2,10 +2,12 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import Field
+
+from lekto.adapters.inbound.schemas import ResponseBody
 
 
-class Health(BaseModel):
+class Health(ResponseBody):
     status: Literal["ok", "degraded", "unavailable"] = Field(
         description="`degraded`: only an optional check failed, the API still works (`200`)."
     )

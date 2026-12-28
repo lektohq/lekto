@@ -128,15 +128,15 @@ describe('progress', () => {
 
 describe('durationSeconds', () => {
 	const now = new Date('2026-10-06T12:00:10Z');
-	const waiting = { node: 'ocr', status: 'waiting', outcome: null } as const;
+	const waiting = nodeState('ocr', null, 'waiting');
 
 	it('is unknown before the node started', () => {
-		expect(durationSeconds({ ...waiting, started_at: null, finished_at: null }, now)).toBeNull();
+		expect(durationSeconds(waiting, now)).toBeNull();
 	});
 
 	it('runs with the clock until the node finished', () => {
 		const started_at = '2026-10-06T12:00:03Z';
-		expect(durationSeconds({ ...waiting, started_at, finished_at: null }, now)).toBe(7);
+		expect(durationSeconds({ ...waiting, started_at }, now)).toBe(7);
 		const finished_at = '2026-10-06T12:00:05.500Z';
 		expect(durationSeconds({ ...waiting, started_at, finished_at }, now)).toBe(2.5);
 	});

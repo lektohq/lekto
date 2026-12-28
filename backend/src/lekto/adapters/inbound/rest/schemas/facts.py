@@ -3,11 +3,11 @@
 from collections.abc import Mapping
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 
 from lekto.adapters.inbound.rest.schemas.common import IdentifierKeyOut
 from lekto.adapters.inbound.rest.schemas.inbox import LocationOut
-from lekto.adapters.inbound.schemas import MoneyValue, RequestBody
+from lekto.adapters.inbound.schemas import MoneyValue, RequestBody, ResponseBody
 from lekto.core.domain.document_facts import (
     FactOrigin,
     FactState,
@@ -28,7 +28,7 @@ from lekto.core.services.documents import (
 from lekto.core.services.fact_decisions import FactAction, FactDecision
 
 
-class SpanOut(BaseModel):
+class SpanOut(ResponseBody):
     start: int = Field(description="First character, from 0.")
     end: int = Field(description="After the last character.")
     locations: list[LocationOut] = Field(
@@ -47,7 +47,7 @@ class SpanOut(BaseModel):
         )
 
 
-class NamedContactOut(BaseModel):
+class NamedContactOut(ResponseBody):
     contact_id: UUID
     name: str = Field(description="The contact's name or alias that stands there.")
     alias: bool
@@ -56,7 +56,7 @@ class NamedContactOut(BaseModel):
     spans: list[SpanOut] = Field(description="Where it stands in the text.")
 
 
-class HolderOut(BaseModel):
+class HolderOut(ResponseBody):
     """Whose an IBAN, an e-mail domain or a customer number (in bookings) is where it stands."""
 
     kind: HolderKind = Field(
@@ -76,7 +76,7 @@ class HolderOut(BaseModel):
         return cls(kind=holder.kind, name=holder.name, source=holder.source)
 
 
-class FoundIdentifierOut(BaseModel):
+class FoundIdentifierOut(ResponseBody):
     kind: IdentifierKind
     value: str = Field(description="Normalised, as a contact keeps it.")
     contact_id: UUID | None = Field(
@@ -157,7 +157,7 @@ class FoundIdentifierOut(BaseModel):
         )
 
 
-class DocumentNumberOut(BaseModel):
+class DocumentNumberOut(ResponseBody):
     """A fact kept for the document: a number that is no contact's identifier nor a person's
     alone (an invoice, order or file reference number, an IBAN, a licence plate); or one of
     another kind a person decided."""
@@ -185,7 +185,7 @@ class DocumentNumberOut(BaseModel):
         )
 
 
-class FoundPersonOut(BaseModel):
+class FoundPersonOut(ResponseBody):
     """A user the document names, with the kinds of evidence (never the values)."""
 
     user_id: UUID
@@ -202,7 +202,7 @@ class FoundPersonOut(BaseModel):
     spans: list[SpanOut] = Field(description="Where their names and identifiers stand.")
 
 
-class GiroCodeOut(BaseModel):
+class GiroCodeOut(ResponseBody):
     """The credit transfer of a GiroCode (EPC QR code)."""
 
     name: str = Field(description="The payee.")
@@ -212,7 +212,7 @@ class GiroCodeOut(BaseModel):
     purpose: str | None
 
 
-class CodeOut(BaseModel):
+class CodeOut(ResponseBody):
     """A code once for its format and text, however often the pages show it."""
 
     format: str = Field(examples=["QR Code", "Code 128", "Data Matrix"])
@@ -252,7 +252,7 @@ class CodeOut(BaseModel):
         )
 
 
-class FactsOut(BaseModel):
+class FactsOut(ResponseBody):
     model_config = ConfigDict(
         json_schema_extra={
             "examples": [

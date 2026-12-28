@@ -135,7 +135,8 @@ export function stateOf(node: Node, entries: readonly LogEntry[]): NodeState | n
 		status: 'done',
 		outcome: last.outcome,
 		started_at: last.started_at,
-		finished_at: finished.toISOString()
+		finished_at: finished.toISOString(),
+		deadline: null
 	};
 }
 

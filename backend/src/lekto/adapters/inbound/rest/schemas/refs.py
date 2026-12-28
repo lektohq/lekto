@@ -1,9 +1,9 @@
 """Opaque references to identifier values (`/identifiers/refs`, the `fact` filter, open
 identifiers): an address names a value by its reference, never as written."""
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 
-from lekto.adapters.inbound.schemas import RequestBody
+from lekto.adapters.inbound.schemas import RequestBody, ResponseBody
 from lekto.core.domain.document_facts import FactCriterion
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.identifiers import MAX_IDENTIFIER_VALUE, IdentifierKind
@@ -44,7 +44,7 @@ class RefIn(RequestBody):
     value: str = Field(min_length=1, max_length=MAX_IDENTIFIER_VALUE, description="As written.")
 
 
-class RefOut(BaseModel):
+class RefOut(ResponseBody):
     kind: IdentifierKind
     value: str = Field(description="Normalised, as Lekto compares it.")
     ref: str = Field(

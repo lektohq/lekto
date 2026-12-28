@@ -16,7 +16,7 @@ from lekto.adapters.inbound.rest.schemas.conditions import (
     seal_conditions,
 )
 from lekto.adapters.inbound.rest.schemas.refs import MAX_REF, fact_criterion, seal
-from lekto.adapters.inbound.schemas import RequestBody, maybe
+from lekto.adapters.inbound.schemas import RequestBody, ResponseBody, maybe
 from lekto.core.domain.document_facts import FactCriterion
 from lekto.core.domain.filters import Without
 from lekto.core.domain.identifiers import IdentifierKind
@@ -62,7 +62,7 @@ class FactFilterBody(BaseModel):
         return fact_criterion(refs, self.kind, self.ref)
 
 
-class FactFilterOut(BaseModel):
+class FactFilterOut(ResponseBody):
     """A fact the documents have, with its value and the value's reference."""
 
     kind: IdentifierKind
@@ -176,7 +176,7 @@ class LensFilterBody(BaseModel):
         )
 
 
-class LensFilterOut(BaseModel):
+class LensFilterOut(ResponseBody):
     """The filters of a lens as `LensFilterBody`, each fact with its value, the conditions with
     their reference."""
 
@@ -320,7 +320,7 @@ class LensOrder(RequestBody):
     )
 
 
-class LensOut(BaseModel):
+class LensOut(ResponseBody):
     id: UUID
     name: str
     position: int = Field(description="Where it stands among the user's lenses, from 0.")

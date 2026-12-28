@@ -281,7 +281,10 @@
 		color: null,
 		closed_at: null,
 		closed: false,
-		retention: null
+		retention: null,
+		document_count: null,
+		contact_count: null,
+		document_type_count: null
 	}));
 	let tagIds = $state<string[]>(['tag-0']);
 	let color = $state<string | null>(null);
@@ -424,11 +427,16 @@
 		first_lane: 'yellow',
 		page_count: 2,
 		confirmed_at: null,
+		space_confirmed_at: null,
 		processing: { status: 'completed', run: 1, vision: false, nodes: [] },
 		reviews: [],
+		resubmission: null,
+		retention: null,
+		hidden: null,
+		trash: null,
 		created_at: '2026-08-01T08:00:00Z',
 		updated_at: '2026-08-01T08:00:00Z'
-	} as components['schemas']['DocumentDetails'];
+	};
 	let aliases = $state<string[]>(['Stadtwerke', 'SWM']);
 	let folders = $state<string[]>(['INBOX']);
 	const FOLDERS = ['INBOX', 'Archiv', 'Rechnungen'].map((value) => ({ value, label: value }));
@@ -471,6 +479,14 @@
 	const source = (signal: Candidate['sources'][number]['signal'], names: boolean) => ({
 		signal,
 		names,
+		score: null,
+		threshold: null,
+		similarity: null,
+		votes: null,
+		found: null,
+		quote: null,
+		documents: [],
+		identifiers: [],
 		named_in_text: false,
 		recipient: false
 	});
@@ -1767,6 +1783,7 @@
 					id: '',
 					name: 'Rechnung',
 					created_at: '',
+					document_count: null,
 					description: 'Eine Rechnung mit Betrag und Fälligkeit.',
 					group_ids: [],
 					retention: null

@@ -2,15 +2,16 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
+from lekto.adapters.inbound.schemas import ResponseBody
 from lekto.core.domain.folder_intake import FolderOrigin
 from lekto.core.domain.mail_intake import MailOrigin, OriginRole
 from lekto.core.domain.mail_message import Address
 from lekto.core.domain.mail_traits import FlagColor, Importance
 
 
-class AddressOut(BaseModel):
+class AddressOut(ResponseBody):
     name: str = Field(description="The display name; empty where the mail gives none.")
     address: str
 
@@ -19,7 +20,7 @@ class AddressOut(BaseModel):
         return cls(name=address.name, address=address.address)
 
 
-class MailOriginOut(BaseModel):
+class MailOriginOut(ResponseBody):
     """The mail a document came with, as it was then (a mailbox renamed or deleted since keeps
     its name here)."""
 
@@ -70,7 +71,7 @@ class MailOriginOut(BaseModel):
         )
 
 
-class FolderOriginOut(BaseModel):
+class FolderOriginOut(ResponseBody):
     """The file in an intake folder a document came from, as it was then (a folder renamed or
     deleted since keeps its name here)."""
 
@@ -93,7 +94,7 @@ class FolderOriginOut(BaseModel):
         )
 
 
-class OriginOut(BaseModel):
+class OriginOut(ResponseBody):
     """Where a document came from: `mail` for one a mail brought, `folder` for one an intake
     folder brought; both null for any other."""
 

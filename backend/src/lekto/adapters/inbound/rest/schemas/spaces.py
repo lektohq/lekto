@@ -8,7 +8,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from lekto.adapters.inbound.rest.schemas.common import Name, NameIn
-from lekto.adapters.inbound.schemas import RequestBody
+from lekto.adapters.inbound.schemas import RequestBody, ResponseBody
 from lekto.core.domain.ids import UserId
 from lekto.core.domain.master_data import MAX_DESCRIPTION
 from lekto.core.domain.permissions import space_role
@@ -41,13 +41,16 @@ class MemberIn(RequestBody):
     )
 
 
-class MemberOut(BaseModel):
+class MemberOut(ResponseBody):
     user_id: UUID
     role: SpaceRole
 
 
-class SpaceMember(MemberOut):
+class SpaceMember(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+    user_id: UUID
+    role: SpaceRole
 
 
 class MemberDetails(MemberOut):
@@ -87,7 +90,7 @@ class SpacePatch(RequestBody):
     description: SpaceDescription | None = None
 
 
-class _SpaceNamed(BaseModel):
+class _SpaceNamed(ResponseBody):
     id: UUID
     name: str = Field(
         examples=["Household"],

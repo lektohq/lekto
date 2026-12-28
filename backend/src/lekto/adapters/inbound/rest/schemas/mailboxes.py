@@ -6,7 +6,7 @@ from enum import StrEnum
 from typing import Annotated, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from pydantic import ConfigDict, Field, SecretStr
 
 from lekto.adapters.inbound.rest.schemas.intake import (
     ChannelSettings,
@@ -20,7 +20,13 @@ from lekto.adapters.inbound.rest.schemas.intake import (
     minutes,
     status_head,
 )
-from lekto.adapters.inbound.schemas import DocumentRefOut, ReasonOut, RequestBody, maybe
+from lekto.adapters.inbound.schemas import (
+    DocumentRefOut,
+    ReasonOut,
+    RequestBody,
+    ResponseBody,
+    maybe,
+)
 from lekto.core.domain.changes import UNSET
 from lekto.core.domain.ids import DocumentTypeId
 from lekto.core.domain.intake import Fallback
@@ -149,7 +155,7 @@ class MailOAuthIn(RequestBody):
         )
 
 
-class MailOAuthOut(BaseModel):
+class MailOAuthOut(ResponseBody):
     """How the mailbox signs in with OAuth, without its secret and its tokens."""
 
     provider: OAuthProvider = Field(description=PROVIDER_HELP)
@@ -179,7 +185,7 @@ class MailOAuthOut(BaseModel):
         )
 
 
-class MailOAuthInfo(BaseModel):
+class MailOAuthInfo(ResponseBody):
     """What signing in to mailboxes with OAuth needs."""
 
     redirect_uri: str | None = Field(
@@ -325,7 +331,7 @@ class MailboxStatusOut(ChannelStatusOut):
     )
 
 
-class MailboxOut(BaseModel):
+class MailboxOut(ResponseBody):
     """A mailbox, without its password."""
 
     id: UUID
@@ -415,7 +421,7 @@ class ConnectionTestBody(RequestBody):
     )
 
 
-class ConnectionTestOut(BaseModel):
+class ConnectionTestOut(ResponseBody):
     """The folders the account has (`INBOX` first), the keywords its inbox knows and whether
     the server stores keywords of Lekto's own; or why signing in failed."""
 
@@ -440,7 +446,7 @@ class ConnectionTestOut(BaseModel):
         )
 
 
-class MailStepOut(BaseModel):
+class MailStepOut(ResponseBody):
     action: MailAction
     value: str | None
     failed: ReasonOut | None = Field(description="Why the server refused it; null: done.")
@@ -454,7 +460,7 @@ class MailStepOut(BaseModel):
         )
 
 
-class MailOut(BaseModel):
+class MailOut(ResponseBody):
     """A mail the mailbox fetched and what became of it."""
 
     id: UUID

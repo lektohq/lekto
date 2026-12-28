@@ -12,7 +12,7 @@ from lekto.adapters.inbound.rest.schemas.intake import (
     EditedRuleId,
     decider_help,
 )
-from lekto.adapters.inbound.schemas import ReasonOut, RequestBody, maybe
+from lekto.adapters.inbound.schemas import ReasonOut, RequestBody, ResponseBody, maybe
 from lekto.core.domain.changes import UNSET
 from lekto.core.domain.ids import DocumentTypeId, SpaceId, UserId
 from lekto.core.domain.intake import Decider
@@ -183,7 +183,7 @@ class MailRuleDryRun(MailRuleCreate):
     rule_id: EditedRuleId = None
 
 
-class _DryRunMail(BaseModel):
+class _DryRunMail(ResponseBody):
     """A mail fetched lately, as a dry run shows it."""
 
     id: UUID = Field(description="The record of the mail.")
@@ -226,7 +226,7 @@ class DryRunMailOut(DryRunOut, _DryRunMail):
         )
 
 
-class MailRuleOut(BaseModel):
+class MailRuleOut(ResponseBody):
     id: UUID
     mailbox_id: UUID
     name: str

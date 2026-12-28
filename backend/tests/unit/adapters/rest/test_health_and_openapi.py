@@ -29,6 +29,7 @@ from lekto.adapters.inbound.rest import (
 )
 from lekto.adapters.inbound.rest.app import DOCS_PATH, FAVICON_PATH, SWAGGER_PATH
 from lekto.adapters.inbound.schemas import FieldValueIn, RequestBody
+from tests.api_breaks import uses
 from tests.builders import PASSWORD, SECRET_KEY
 from tests.unit.adapters.rest.support import Api, api_with
 
@@ -353,6 +354,51 @@ async def test_every_json_field_of_a_form_is_a_request_body(api: Api) -> None:
     assert not lenient
 
 
+SPARSE = {("GET", f"{PREFIX}/users"), ("GET", f"{PREFIX}/users/{{id}}")}
+"""The operations whose answer leaves out what is null, as a problem does. The tests of the web UI
+hold their fake API to the same (`SPARSE` in `web/src/lib/testing/answers.ts`)."""
+
+MAY_LACK = {
+    "EventMessage": {"document_id"},  # some events are about no document
+    "Problem": {"type"},  # always sent, but RFC 9457 has a client take its absence as the default
+}
+
+
+async def test_an_answer_requires_every_field_it_always_has(api: Api) -> None:
+    """A field with a default is one of them (`ResponseBody`); one that may be null is not where
+    an answer leaves that out."""
+    document = {**await openapi(api), "webhooks": {}}
+    schemas = document["components"]["schemas"]
+    asked, answered = uses(document)
+    users = {
+        path: {method.lower(): document["paths"][path][method.lower()]} for method, path in SPARSE
+    }
+    _, sparse = uses({**document, "paths": users})
+    assert {"Problem", "ReasonOut", "UserOut", "AccountOut"} <= sparse
+    alone = {name for name in answered - asked if "properties" in schemas[name]}
+    assert len(alone) > 200
+    wrong = {}
+    for name in alone:
+        fields = schemas[name]["properties"]
+        may_lack = MAY_LACK.get(name, set()) | {
+            key
+            for key, field in fields.items()
+            if name in sparse and {"type": "null"} in field.get("anyOf", [])
+        }
+        if differs := (fields.keys() - set(schemas[name].get("required", []))) ^ may_lack:
+            wrong[name] = differs
+    assert not wrong, "a model of answers alone is a ResponseBody, unless one leaves out a field"
+
+
+async def test_requests_and_answers_name_a_model_alike(api: Api) -> None:
+    """FastAPI describes a model twice (`…-Input`, `…-Output`) that says more of an answer than of
+    a request, as a `ResponseBody` in a request does, and a generated client has two types for it.
+    The groups of conditions come so, as they refer to themselves."""
+    schemas = (await openapi(api))["components"]["schemas"]
+    twice = {name.split("_")[0] for name in schemas if name.endswith(("-Input", "-Output"))}
+    assert twice == {"AllGroup", "AnyGroup", "GroupItems"}
+
+
 async def test_errors_are_documented_as_problems_with_examples(api: Api) -> None:
     schema = await openapi(api)
     for path, item in schema["paths"].items():
@@ -462,8 +508,7 @@ async def test_bodies_and_answers_are_described(api: Api) -> None:
 
 
 def test_only_the_users_are_answered_without_what_is_null(api: Api) -> None:
-    """Every other answer has all its fields. The tests of the web UI hold their fake API to the
-    same (`SPARSE` in `web/src/lib/testing/answers.ts`)."""
+    """Every other answer has all its fields."""
     sparse = {
         (method, context.path_format)
         for context in iter_route_contexts(api.app.routes)
@@ -477,7 +522,7 @@ def test_only_the_users_are_answered_without_what_is_null(api: Api) -> None:
         )
         for method in sorted(context.methods or ())
     }
-    assert sparse == {("GET", f"{PREFIX}/users"), ("GET", f"{PREFIX}/users/{{id}}")}
+    assert sparse == SPARSE
 
 
 async def test_refusals_are_described(api: Api) -> None:

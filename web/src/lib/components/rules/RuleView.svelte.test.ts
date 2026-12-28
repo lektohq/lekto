@@ -20,6 +20,7 @@ function version(conditions: ReadDefinition['conditions']): ReadDefinition {
 		name: 'Tax',
 		priority: 100,
 		triggers: ['ingest'],
+		date: null,
 		conditions,
 		actions: [{ type: 'set_title', template: 'Tax' }]
 	};

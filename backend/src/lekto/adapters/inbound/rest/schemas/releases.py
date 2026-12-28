@@ -2,12 +2,13 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 
+from lekto.adapters.inbound.schemas import ResponseBody
 from lekto.core.domain.releases import Release
 
 
-class ReleaseOut(BaseModel):
+class ReleaseOut(ResponseBody):
     version: str = Field(examples=["0.16.0"])
     published_at: datetime
     url: str = Field(description="The release's page on GitHub, with its notes.")
@@ -17,7 +18,7 @@ class ReleaseOut(BaseModel):
         return cls(version=release.version, published_at=release.published_at, url=release.url)
 
 
-class VersionOut(BaseModel):
+class VersionOut(ResponseBody):
     model_config = ConfigDict(
         json_schema_extra={
             "examples": [

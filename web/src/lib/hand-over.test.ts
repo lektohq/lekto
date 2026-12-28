@@ -1,25 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { components } from '#lib/api/schema.ts';
 import { confirmHint, openFiling } from '#lib/filing.ts';
 import type { Space } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { suggestionText } from '#lib/space-suggestion.ts';
-import { lookupOf } from '#lib/testing/master-data.ts';
+import { openCheck } from '#lib/testing/documents.ts';
+import { lookupOf, memberOf } from '#lib/testing/master-data.ts';
 import { signIn } from '#lib/testing/session.ts';
 
 // The filing box and the inbox row tell a hand-over apart by the same rule as the API: another
 // user's personal space, whoever is a member of it or of where the document lies.
 
-type Check = components['schemas']['FieldCheckOut'];
-
 const ME = 'u-john';
-const member = (user_id: string, role: 'read' | 'edit' = 'edit') => ({
-	user_id,
-	username: user_id.slice(2),
-	role,
-	active: true
-});
+const member = (user_id: string, role: 'read' | 'edit' = 'edit') =>
+	memberOf(user_id, { username: user_id.slice(2), role });
 const personal = (user: string, ...others: ReturnType<typeof member>[]) => ({
 	id: `s-${user}`,
 	name: 'Personal',
@@ -71,7 +65,7 @@ describe('a suggested hand-over', () => {
 
 	it.each(CASES)('%s', (_, current, target, receiver, admin = false) => {
 		const viewer = { id: ME, admin };
-		const check = { field: 'space', suggestion: target } as unknown as Check;
+		const check = openCheck('space', null, { suggestion: target });
 		const filing = openFiling(check, current, lookup, viewer, []);
 		const box = filing.options[0];
 		const row = suggestionText(target, current, lookup, viewer);
@@ -104,7 +98,7 @@ describe('a suggested hand-over', () => {
 		(_, target, admin, hint, gone) => {
 			const viewer = { id: ME, admin };
 			const name = target.slice(2);
-			const check = { field: 'space', suggestion: target } as unknown as Check;
+			const check = openCheck('space', null, { suggestion: target });
 			const [{ consequence }] = openFiling(check, 's-house', lookup, viewer, []).options;
 			expect(consequence.includes(m.filing_hand_over_gone())).toBe(gone);
 			expect(consequence).toContain(m.filing_hand_over_new({ name }));
@@ -117,7 +111,7 @@ describe('a suggested hand-over', () => {
 
 	describe('says who finds it as new, who sees it anew and who no longer does', () => {
 		const said = (target: string, spaces: typeof lookup.spaces) => {
-			const check = { field: 'space', suggestion: target } as unknown as Check;
+			const check = openCheck('space', null, { suggestion: target });
 			const viewer = { id: ME, admin: false };
 			return openFiling(check, 's-house', { ...lookup, spaces }, viewer, []).options[0].consequence;
 		};
@@ -168,7 +162,7 @@ describe('a suggested hand-over', () => {
 
 		it('nothing of the others where the caller does not see either space', () => {
 			// An admin who loads only their own spaces.
-			const check = { field: 'space', suggestion: 's-max' } as unknown as Check;
+			const check = openCheck('space', null, { suggestion: 's-max' });
 			const viewer = { id: ME, admin: true };
 			const known = { ...lookup, spaces: [max(), archive] };
 			expect(openFiling(check, 's-house', known, viewer, []).options[0].consequence).toBe('');
@@ -189,7 +183,7 @@ describe('a suggested hand-over', () => {
 		});
 
 		it('an admin outside the space sees it still', () => {
-			const check = { field: 'space', suggestion: 's-erika' } as unknown as Check;
+			const check = openCheck('space', null, { suggestion: 's-erika' });
 			const spaces = [house(), personal('erika') as Space];
 			const viewer = { id: ME, admin: true };
 			const [option] = openFiling(check, 's-house', { ...lookup, spaces }, viewer, []).options;

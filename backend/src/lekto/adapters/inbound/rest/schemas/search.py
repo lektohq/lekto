@@ -3,12 +3,12 @@
 from collections.abc import Collection
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 
 from lekto.adapters.inbound.rest.schemas.common import ms
 from lekto.adapters.inbound.rest.schemas.documents import ListedDocument
 from lekto.adapters.inbound.rest.schemas.open_identifiers import OccurrenceOut
-from lekto.adapters.inbound.schemas import ReasonOut, RequestBody, maybe
+from lekto.adapters.inbound.schemas import ReasonOut, RequestBody, ResponseBody, maybe
 from lekto.core.domain.ids import RuleId
 from lekto.core.domain.lenses import MAX_QUERY_LENGTH
 from lekto.core.ports.search_index import MAX_CHECKED, MAX_HITS
@@ -24,7 +24,7 @@ class SearchIn(RequestBody):
     q: str = Field(min_length=1, max_length=MAX_QUERY_LENGTH, description="What to look for.")
 
 
-class SearchPlacesOut(BaseModel):
+class SearchPlacesOut(ResponseBody):
     """Where the words of a search stand in a document."""
 
     matched: int = Field(
@@ -49,12 +49,12 @@ class SearchPlacesOut(BaseModel):
         )
 
 
-class SnippetSegment(BaseModel):
+class SnippetSegment(ResponseBody):
     text: str
     match: bool = Field(description="Whether the words of this piece matched the query.")
 
 
-class SearchResultItem(BaseModel):
+class SearchResultItem(ResponseBody):
     document: ListedDocument
     score: float | None = Field(
         description="0 to 1, higher is better; only comparable within one result."
@@ -74,7 +74,7 @@ class SearchResultItem(BaseModel):
         )
 
 
-class SearchResultPage(BaseModel):
+class SearchResultPage(ResponseBody):
     items: list[SearchResultItem] = Field(
         description="Best first. A page can hold fewer items than `limit`: hits that the "
         "caller may no longer read, or that are gone, are left out."
@@ -126,7 +126,7 @@ class SearchResultPage(BaseModel):
     )
 
 
-class IndexStatsOut(BaseModel):
+class IndexStatsOut(ResponseBody):
     documents: int = Field(description="Documents in the index.")
     embedded: int = Field(description="Of them, those with vectors (of any model).")
     vectors: int = Field(description="Vectors in all, one per section of a text.")
@@ -134,7 +134,7 @@ class IndexStatsOut(BaseModel):
     size_bytes: int | None = Field(description="Its size on disk, if the index tells.")
 
 
-class JobTimesOut(BaseModel):
+class JobTimesOut(ResponseBody):
     count: int = Field(description="Index jobs done in the period.")
     median_ms: float
     p90_ms: float
@@ -146,7 +146,7 @@ class JobTimesOut(BaseModel):
         return cls(count=times.count, median_ms=ms(times.median), p90_ms=ms(times.p90))
 
 
-class SearchStatusOut(BaseModel):
+class SearchStatusOut(ResponseBody):
     documents: int = Field(description="Documents in the database.")
     index: IndexStatsOut
     running: int = Field(description="Index jobs running now.")
@@ -192,7 +192,7 @@ class SearchStatusOut(BaseModel):
         )
 
 
-class IndexCheckOut(BaseModel):
+class IndexCheckOut(ResponseBody):
     current: int = Field(description="Documents indexed as they are.")
     missing: int = Field(description="Documents not in the index.")
     outdated: int = Field(description="Indexed in another version or an older layout.")

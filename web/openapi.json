@@ -39034,7 +39034,8 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "all"
+          "all",
+          "not"
         ],
         "title": "AllGroup[ConditionSchema]"
       },
@@ -39070,7 +39071,8 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "all"
+          "all",
+          "not"
         ],
         "title": "AllGroup[FilterConditionSchema]"
       },
@@ -39106,7 +39108,8 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "all"
+          "all",
+          "not"
         ],
         "title": "AllGroup[FolderConditionBody]"
       },
@@ -39142,7 +39145,8 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "all"
+          "all",
+          "not"
         ],
         "title": "AllGroup[MailConditionBody]"
       },
@@ -39199,7 +39203,8 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "any"
+          "any",
+          "not"
         ],
         "title": "AnyGroup[ConditionSchema]"
       },
@@ -39235,7 +39240,8 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "any"
+          "any",
+          "not"
         ],
         "title": "AnyGroup[FilterConditionSchema]"
       },
@@ -39271,7 +39277,8 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "any"
+          "any",
+          "not"
         ],
         "title": "AnyGroup[FolderConditionBody]"
       },
@@ -39307,7 +39314,8 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "any"
+          "any",
+          "not"
         ],
         "title": "AnyGroup[MailConditionBody]"
       },
@@ -39485,7 +39493,10 @@
           "conflicts",
           "notes",
           "outcome",
-          "accepted"
+          "accepted",
+          "sends",
+          "sends_refused",
+          "reached"
         ],
         "title": "ApplyPreviewItemOut"
       },
@@ -40449,7 +40460,17 @@
         "type": "object",
         "required": [
           "signal",
-          "names"
+          "names",
+          "score",
+          "threshold",
+          "similarity",
+          "votes",
+          "found",
+          "quote",
+          "identifiers",
+          "documents",
+          "named_in_text",
+          "recipient"
         ],
         "title": "CandidateSourceOut",
         "description": "What one signal says about a candidate."
@@ -40526,6 +40547,13 @@
           }
         },
         "type": "object",
+        "required": [
+          "contact",
+          "document_type",
+          "topic",
+          "space",
+          "tags"
+        ],
         "title": "ClassesOut"
       },
       "ClassifierModelOut": {
@@ -41713,6 +41741,7 @@
           "id",
           "name",
           "created_at",
+          "document_count",
           "aliases",
           "identifiers",
           "group_ids",
@@ -42601,9 +42630,16 @@
           "first_lane",
           "page_count",
           "confirmed_at",
+          "space_confirmed_at",
           "processing",
+          "reviews",
+          "resubmission",
+          "retention",
+          "hidden",
+          "trash",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "rules"
         ],
         "title": "DocumentChanged",
         "examples": [
@@ -42964,7 +43000,13 @@
           "first_lane",
           "page_count",
           "confirmed_at",
+          "space_confirmed_at",
           "processing",
+          "reviews",
+          "resubmission",
+          "retention",
+          "hidden",
+          "trash",
           "created_at",
           "updated_at"
         ],
@@ -43283,7 +43325,9 @@
           "value",
           "written",
           "origins",
-          "spans"
+          "state",
+          "spans",
+          "holder"
         ],
         "title": "DocumentNumberOut",
         "description": "A fact kept for the document: a number that is no contact's identifier nor a person's\nalone (an invoice, order or file reference number, an IBAN, a licence plate); or one of\nanother kind a person decided."
@@ -43327,7 +43371,8 @@
         },
         "type": "object",
         "required": [
-          "id"
+          "id",
+          "access"
         ],
         "title": "DocumentOutOfReach",
         "description": "After a change: the rules filed the document where the caller can no longer read it.\nThe change is stored; nothing else about the document is shown."
@@ -43910,6 +43955,7 @@
           "id",
           "name",
           "created_at",
+          "document_count",
           "key",
           "description",
           "title_pattern",
@@ -45022,7 +45068,11 @@
           "contact_id",
           "named",
           "identifiers",
-          "codes"
+          "codes",
+          "numbers",
+          "decided",
+          "editable",
+          "persons"
         ],
         "title": "FactsOut",
         "examples": [
@@ -45272,11 +45322,17 @@
           "outcome",
           "confidence",
           "reason",
+          "reasons",
           "proposed",
           "evidence",
           "value",
           "suggestion",
-          "new_name"
+          "new_name",
+          "quote_shows_value",
+          "locations",
+          "candidates",
+          "label",
+          "unseen_by"
         ],
         "title": "FieldCheckOut",
         "description": "A field the model proposed, and its check.",
@@ -45573,8 +45629,10 @@
           "required_document_type_ids",
           "description",
           "assignment",
+          "template",
           "position",
-          "created_at"
+          "created_at",
+          "document_count"
         ],
         "title": "FieldOut",
         "examples": [
@@ -47451,11 +47509,17 @@
           "kind",
           "value",
           "contact_id",
+          "topic_id",
           "in_text",
           "in_code",
           "spans",
           "origins",
-          "other_contacts"
+          "state",
+          "kept",
+          "rejected_at",
+          "holder",
+          "other_contacts",
+          "other_contact_ids"
         ],
         "title": "FoundIdentifierOut"
       },
@@ -47584,7 +47648,8 @@
         "type": "object",
         "required": [
           "node",
-          "requires"
+          "requires",
+          "waits_for"
         ],
         "title": "GraphNodeOut"
       },
@@ -48338,7 +48403,8 @@
           "kind",
           "value",
           "source",
-          "topic_id"
+          "topic_id",
+          "user_id"
         ],
         "title": "IdentifierOut"
       },
@@ -48405,7 +48471,8 @@
         "required": [
           "how",
           "at",
-          "by"
+          "by",
+          "via_token"
         ],
         "title": "InboxDoneOut",
         "description": "How a document left the caller's inbox."
@@ -51194,7 +51261,13 @@
           "first_lane",
           "page_count",
           "confirmed_at",
+          "space_confirmed_at",
           "processing",
+          "reviews",
+          "resubmission",
+          "retention",
+          "hidden",
+          "trash",
           "created_at",
           "updated_at",
           "in_inbox"
@@ -51528,6 +51601,7 @@
           "run",
           "outcome",
           "reason",
+          "reasons",
           "confidence",
           "model_version",
           "by",
@@ -54009,6 +54083,7 @@
           "user_id",
           "role",
           "username",
+          "display_name",
           "active"
         ],
         "title": "MemberDetails"
@@ -54610,6 +54685,7 @@
           "run",
           "outcome",
           "reason",
+          "reasons",
           "model_version",
           "truncated",
           "fields"
@@ -54681,7 +54757,8 @@
           "status",
           "outcome",
           "started_at",
-          "finished_at"
+          "finished_at",
+          "deadline"
         ],
         "title": "NodeStateOut"
       },
@@ -55047,8 +55124,10 @@
           "written",
           "source",
           "contacts",
+          "person",
           "documents",
-          "last"
+          "last",
+          "recommendation"
         ],
         "title": "OpenIdentifierOut",
         "description": "An identifier no person has confirmed."
@@ -55106,6 +55185,7 @@
           "node",
           "outcome",
           "reason",
+          "reasons",
           "fields"
         ],
         "title": "OpenNodeOut",
@@ -58194,7 +58274,9 @@
           "title",
           "document_type_id",
           "contact_id",
-          "document_date"
+          "document_date",
+          "in_trash",
+          "hidden"
         ],
         "title": "RelatedDocumentOut",
         "description": "The document at the other end of a relation, as a list shows it."
@@ -59999,6 +60081,7 @@
           "name",
           "priority",
           "triggers",
+          "date",
           "conditions",
           "actions",
           "id",
@@ -60083,7 +60166,8 @@
           "name",
           "scope",
           "applied",
-          "notes"
+          "notes",
+          "sends"
         ],
         "title": "RuleReportOut",
         "description": "What one rule did."
@@ -60354,6 +60438,7 @@
           "name",
           "priority",
           "triggers",
+          "date",
           "conditions",
           "actions",
           "rule_id",
@@ -61112,6 +61197,7 @@
           "host",
           "version",
           "config_file",
+          "time_zone",
           "recorded_at"
         ],
         "title": "ServiceOut"
@@ -62522,6 +62608,7 @@
           "id",
           "name",
           "created_at",
+          "document_count",
           "scope",
           "parent_id",
           "path",
@@ -62531,7 +62618,9 @@
           "color",
           "closed_at",
           "closed",
-          "retention"
+          "retention",
+          "contact_count",
+          "document_type_count"
         ],
         "title": "TagOut",
         "examples": [
@@ -63012,7 +63101,11 @@
           "rendered",
           "missing",
           "error",
-          "values"
+          "error_reason",
+          "values",
+          "read",
+          "unreadable",
+          "undated"
         ],
         "title": "TemplatePreviewOut"
       },

@@ -4,11 +4,11 @@ from collections.abc import Mapping
 from typing import Annotated, Any, ClassVar, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, TypeAdapter
+from pydantic import Field, TypeAdapter
 
 from lekto.adapters.inbound.rest.schemas.common import FormFields
 from lekto.adapters.inbound.rest.schemas.documents import DocumentDetails
-from lekto.adapters.inbound.schemas import RequestBody
+from lekto.adapters.inbound.schemas import RequestBody, ResponseBody
 from lekto.core.domain.documents import MAX_DOCUMENT_PAGES
 from lekto.core.domain.editing import MAX_ADDED, MAX_MERGED, EditPart, PagePick
 
@@ -150,7 +150,7 @@ class EditFields(FormFields):
     )
 
 
-class EditedDocuments(BaseModel):
+class EditedDocuments(ResponseBody):
     documents: list[DocumentDetails] = Field(
         description=(
             "In the order of the parts: the document where a part replaces it, a new one for "
@@ -166,7 +166,7 @@ class EditedDocuments(BaseModel):
     )
 
 
-class PagePreviews(BaseModel):
+class PagePreviews(ResponseBody):
     pages: list[str] = Field(
         description=(
             "Each page of the file in its order, as large as a document's page images, as a "

@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from lekto.adapters.inbound.rest.schemas.documents import ReprocessNode
 from lekto.adapters.inbound.rest.schemas.rules import SkippedOut
-from lekto.adapters.inbound.schemas import FieldValueIn, RequestBody, maybe
+from lekto.adapters.inbound.schemas import FieldValueIn, RequestBody, ResponseBody, maybe
 from lekto.core.domain.bulk import MAX_IDS, BulkAction, BulkKind, BulkOperation
 from lekto.core.domain.documents import MAX_TAGS
 from lekto.core.domain.ids import ContactId, DocumentTypeId, FieldId, SpaceId, TagId
@@ -115,7 +115,7 @@ class BulkRequest(RequestBody):
     action: BulkActionIn
 
 
-class BulkOperationOut(BaseModel):
+class BulkOperationOut(ResponseBody):
     id: UUID
     kind: BulkKind
     status: ProgressStatus

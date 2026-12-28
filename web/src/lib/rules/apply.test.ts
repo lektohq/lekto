@@ -33,7 +33,10 @@ const item = (id: string, conflict = false): PreviewItem => ({
 		: [],
 	notes: [],
 	outcome: { space_id: 's0', chain: [] },
-	accepted: null
+	accepted: null,
+	sends: [],
+	sends_refused: [],
+	reached: null
 });
 
 const application = (status: Application['status'], done: number): Application => ({
@@ -203,7 +206,8 @@ const report = (
 	scope: 'space' as const,
 	applied,
 	// Without codes: the chain shows the API's text as it is (`reasons.test.ts` translates).
-	notes: notes.map((note) => ({ ...note, reasons: [] }))
+	notes: notes.map((note) => ({ ...note, reasons: [] })),
+	sends: []
 });
 
 describe('the chain of a rule applied to a document', () => {

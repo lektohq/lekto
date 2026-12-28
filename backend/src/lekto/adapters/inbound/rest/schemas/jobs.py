@@ -3,10 +3,10 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from lekto.adapters.inbound.rest.schemas.common import following_offset, ms
-from lekto.adapters.inbound.schemas import DocumentRefOut
+from lekto.adapters.inbound.schemas import DocumentRefOut, ResponseBody
 from lekto.core.domain.jobs import JobKind, JobState
 from lekto.core.domain.pipeline import Node
 from lekto.core.services.jobs import (
@@ -22,7 +22,7 @@ from lekto.core.services.jobs import (
 KIND = Field(description="What the job does; new kinds may come.", examples=["pipeline.node"])
 
 
-class KindSummaryOut(BaseModel):
+class KindSummaryOut(ResponseBody):
     kind: JobKind = KIND
     running: int = Field(description="Claimed by a worker now.")
     due: int = Field(description="Queued, their time has come: waiting for a worker.")
@@ -42,7 +42,7 @@ class KindSummaryOut(BaseModel):
         )
 
 
-class JobsSummaryOut(BaseModel):
+class JobsSummaryOut(ResponseBody):
     kinds: list[KindSummaryOut] = Field(description="By kind; kinds without jobs left out.")
     last_started_at: datetime | None = Field(
         description="When a worker last claimed a job; null if none did since the jobs keep "
@@ -64,7 +64,7 @@ class JobsSummaryOut(BaseModel):
         )
 
 
-class JobOut(BaseModel):
+class JobOut(ResponseBody):
     id: UUID
     kind: JobKind = KIND
     state: JobState
@@ -119,7 +119,7 @@ class JobOut(BaseModel):
         )
 
 
-class JobPageOut(BaseModel):
+class JobPageOut(ResponseBody):
     items: list[JobOut]
     total: int = Field(description="How many jobs match in all.")
     next_offset: int | None = Field(
@@ -135,7 +135,7 @@ class JobPageOut(BaseModel):
         )
 
 
-class KindDurationsOut(BaseModel):
+class KindDurationsOut(ResponseBody):
     kind: JobKind = KIND
     count: int = Field(description="Jobs done within the retention period.")
     wait_median_ms: float = Field(description="From due to started, median.")
@@ -155,7 +155,7 @@ class KindDurationsOut(BaseModel):
         )
 
 
-class JobDurationsOut(BaseModel):
+class JobDurationsOut(ResponseBody):
     kinds: list[KindDurationsOut] = Field(description="By kind; kinds without done jobs left out.")
     since: datetime = Field(description="The jobs done from then on count.")
 

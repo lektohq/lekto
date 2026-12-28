@@ -6,7 +6,7 @@ from enum import StrEnum
 from typing import Any, ClassVar, Literal, Self
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, Json, field_validator
+from pydantic import AwareDatetime, ConfigDict, Field, Json, field_validator
 
 from lekto.adapters.inbound.limits import listed
 from lekto.adapters.inbound.rest.schemas.common import FormFields
@@ -22,6 +22,7 @@ from lekto.adapters.inbound.schemas import (
     FieldValueIn,
     ReasonOut,
     RequestBody,
+    ResponseBody,
     RuleReportOut,
     field_json,
     maybe,
@@ -77,12 +78,12 @@ ExchangeNode = StrEnum(  # type: ignore[misc]
 """Nodes that ask a language model (OCR: the vision language model)."""
 
 
-class DocumentAccepted(BaseModel):
+class DocumentAccepted(ResponseBody):
     id: UUID
     status_url: str = Field(description="Where to follow the processing.")
 
 
-class NodeStateOut(BaseModel):
+class NodeStateOut(ResponseBody):
     node: Node
     status: NodeStatus = Field(
         description=(
@@ -114,7 +115,7 @@ class NodeStateOut(BaseModel):
         )
 
 
-class Processing(BaseModel):
+class Processing(ResponseBody):
     status: ProcessingStatus = Field(
         description=(
             "`processing`: nodes are due or running; `review`: stopped before filing until the "
@@ -191,7 +192,7 @@ _DOCUMENT_EXAMPLE: dict[str, Any] = {
 }
 
 
-class TrashOut(BaseModel):
+class TrashOut(ResponseBody):
     """Since when and why a document lies in the trash."""
 
     trashed_at: datetime
@@ -233,7 +234,7 @@ class TrashOut(BaseModel):
         )
 
 
-class RuleReviewOut(BaseModel):
+class RuleReviewOut(ResponseBody):
     """A review a rule asked of the document outside processing (a change, a date, applying the
     rule)."""
 
@@ -260,7 +261,7 @@ class RuleReviewOut(BaseModel):
         )
 
 
-class DocumentDetails(BaseModel):
+class DocumentDetails(ResponseBody):
     """A document's metadata and processing state, with the caller's access."""
 
     model_config = ConfigDict(json_schema_extra={"examples": [_DOCUMENT_EXAMPLE]})
@@ -470,14 +471,14 @@ class ListedDocument(DocumentDetails):
         )
 
 
-class DocumentPage(BaseModel):
+class DocumentPage(ResponseBody):
     items: list[ListedDocument]
     next_cursor: str | None = Field(
         description="Pass as `cursor` for the next page; null on the last page."
     )
 
 
-class TrashPage(BaseModel):
+class TrashPage(ResponseBody):
     items: list[DocumentDetails] = Field(
         description="The documents in the trash, the latest put there first, each with `trash`."
     )
@@ -486,34 +487,34 @@ class TrashPage(BaseModel):
     )
 
 
-class ValueCount(BaseModel):
+class ValueCount(ResponseBody):
     id: UUID | None = Field(description="The contact, type, topic or tag; null: without one.")
     count: int
 
 
-class MonthCount(BaseModel):
+class MonthCount(ResponseBody):
     month: str = Field(description="ISO 8601, `2026-09`.", examples=["2026-09"])
     count: int
 
 
-class YearCount(BaseModel):
+class YearCount(ResponseBody):
     year: int
     count: int
     months: list[MonthCount] = Field(description="Its months with documents, newest first.")
 
 
-class DocumentCountOut(BaseModel):
+class DocumentCountOut(ResponseBody):
     total: int = Field(description="How many documents.")
 
 
-class DocumentOrderOut(BaseModel):
+class DocumentOrderOut(ResponseBody):
     ids: list[UUID] = Field(
         description=f"The documents in the order of the list, the first {ORDER_LIMIT}."
     )
     total: int = Field(description="Documents that match the filter.")
 
 
-class FieldSumOut(BaseModel):
+class FieldSumOut(ResponseBody):
     field_id: UUID
     currency: str | None = Field(description="An amount's ISO 4217 code; none for a number.")
     total: str = Field(examples=["2931.40"], description="Decimal number as text, exact.")
@@ -529,7 +530,7 @@ class FieldSumOut(BaseModel):
         )
 
 
-class DocumentSumsOut(BaseModel):
+class DocumentSumsOut(ResponseBody):
     sums: list[FieldSumOut] = Field(
         description=(
             "By field and currency, in the order of `field_id`; a field without values in none."
@@ -537,7 +538,7 @@ class DocumentSumsOut(BaseModel):
     )
 
 
-class DocumentFacetsOut(BaseModel):
+class DocumentFacetsOut(ResponseBody):
     """How many documents of the filter have each value, for the filters of the document view.
     Contacts, types, groups, topics and the period combine as either-or and count without
     their own choice (what one more would add); tags count with the whole filter."""
@@ -756,7 +757,7 @@ class MoveRequest(RequestBody):
     space_id: UUID
 
 
-class DocumentTextOut(BaseModel):
+class DocumentTextOut(ResponseBody):
     """A piece of the text read from the archive; offsets and lengths count characters."""
 
     text: str
@@ -765,7 +766,7 @@ class DocumentTextOut(BaseModel):
     next_offset: int | None = Field(description="Where the next piece starts; null at the end.")
 
 
-class LogEntry(BaseModel):
+class LogEntry(ResponseBody):
     """One execution of one node."""
 
     node: Node
@@ -826,14 +827,14 @@ class LogEntry(BaseModel):
         )
 
 
-class AnswerPartOut(BaseModel):
+class AnswerPartOut(ResponseBody):
     """A part of a model's answer, in characters (Unicode code points) from 0."""
 
     start: int = Field(description="First character, from 0.")
     end: int = Field(description="After the last character.")
 
 
-class SentImageOut(BaseModel):
+class SentImageOut(ResponseBody):
     """A page image that went with a call: its page and size, not its content."""
 
     page: int = Field(description="The page, from 1.")
@@ -841,7 +842,7 @@ class SentImageOut(BaseModel):
     height: int = Field(description="Pixels, as sent.")
 
 
-class ModelCallOut(BaseModel):
+class ModelCallOut(ResponseBody):
     """One request to the language model and its answer. A call of the signal or the fields node
     (since `propose-6`, `extract-6`) sent `system`, `document`, `task` and, after an unfit
     answer, `retry`, each a message in this order; a call of one message has it in `user`."""
@@ -923,7 +924,7 @@ def _further_request(request: str) -> Literal["", "facts", "type"]:
     return TRIGGER_TYPE if request == TRIGGER_TYPE else ""
 
 
-class RunExchangeOut(BaseModel):
+class RunExchangeOut(ResponseBody):
     """What a node sent to the language model in one processing run."""
 
     run: int
@@ -957,7 +958,7 @@ class DocumentChanged(DocumentDetails):
     )
 
 
-class DocumentOutOfReach(BaseModel):
+class DocumentOutOfReach(ResponseBody):
     """After a change: the rules filed the document where the caller can no longer read it.
     The change is stored; nothing else about the document is shown."""
 
@@ -965,7 +966,7 @@ class DocumentOutOfReach(BaseModel):
     access: None = Field(default=None, description="The caller can no longer read the document.")
 
 
-class VisibilityOut(BaseModel):
+class VisibilityOut(ResponseBody):
     """Who sees the document: the members of its space; readers only once it is green."""
 
     space_id: UUID
@@ -983,7 +984,7 @@ class VisibilityOut(BaseModel):
         )
 
 
-class DocumentPreviewOut(BaseModel):
+class DocumentPreviewOut(ResponseBody):
     """What a change would do; nothing is stored."""
 
     document: DocumentDetails | None = Field(
@@ -1001,7 +1002,7 @@ class DocumentPreviewOut(BaseModel):
     )
 
 
-class PageReadingOut(BaseModel):
+class PageReadingOut(ResponseBody):
     page: int = Field(description="From 1.")
     words: int = Field(description="The words recognised on the page.")
     unsure: int = Field(
@@ -1028,7 +1029,7 @@ class PageReadingOut(BaseModel):
     )
 
 
-class ReadingOut(BaseModel):
+class ReadingOut(ResponseBody):
     model_config = ConfigDict(
         json_schema_extra={
             "examples": [

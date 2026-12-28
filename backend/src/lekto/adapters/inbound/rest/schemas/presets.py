@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from lekto.adapters.inbound.limits import listed
 from lekto.adapters.inbound.rest.schemas.common import Secret
-from lekto.adapters.inbound.schemas import ReasonOut, RequestBody, maybe
+from lekto.adapters.inbound.schemas import ReasonOut, RequestBody, ResponseBody, maybe
 from lekto.core.domain.preset_settings import Skipped
 from lekto.core.domain.presets import (
     MAX_PRESET_BYTES,
@@ -144,7 +144,7 @@ class PresetIn(RequestBody):
         return [decision.domain() for decision in self.decisions]
 
 
-class PresetNeedOut(BaseModel):
+class PresetNeedOut(ResponseBody):
     kind: PresetKind
     name: str
 
@@ -153,7 +153,7 @@ class PresetNeedOut(BaseModel):
         return cls(kind=need.kind, name=need.name)
 
 
-class PresetSkippedOut(BaseModel):
+class PresetSkippedOut(ResponseBody):
     """A setting not taken, and why."""
 
     setting: str
@@ -164,7 +164,7 @@ class PresetSkippedOut(BaseModel):
         return cls(setting=skipped.setting, reason=ReasonOut.of(skipped.reason))
 
 
-class PresetNoteOut(BaseModel):
+class PresetNoteOut(ResponseBody):
     """What a preset holds that is not taken (an unknown section, an entry without a name, a
     thing twice), and the catalog file it is in."""
 
@@ -176,7 +176,7 @@ class PresetNoteOut(BaseModel):
         return cls(reason=ReasonOut.of(note.reason), file=note.file)
 
 
-class PresetThingOut(BaseModel):
+class PresetThingOut(ResponseBody):
     """A thing of the preset as an import would take it."""
 
     kind: PresetKind
@@ -226,7 +226,7 @@ class PresetThingOut(BaseModel):
         )
 
 
-class PresetReferenceOut(BaseModel):
+class PresetReferenceOut(ResponseBody):
     """What things name that the preset does not hold."""
 
     kind: PresetKind
@@ -253,7 +253,7 @@ class PresetReferenceOut(BaseModel):
         )
 
 
-class PresetPreviewOut(BaseModel):
+class PresetPreviewOut(ResponseBody):
     things: list[PresetThingOut]
     references: list[PresetReferenceOut]
     notes: list[PresetNoteOut]
@@ -267,7 +267,7 @@ class PresetPreviewOut(BaseModel):
         )
 
 
-class PresetImportedOut(BaseModel):
+class PresetImportedOut(ResponseBody):
     kind: PresetKind
     name: str
     id: UUID
@@ -281,12 +281,12 @@ class PresetImportedOut(BaseModel):
         return cls(kind=imported.kind, name=imported.name, id=imported.id, action=imported.action)
 
 
-class PresetWebhookSecretOut(BaseModel):
+class PresetWebhookSecretOut(ResponseBody):
     name: str
     secret: Secret = Field(description="Shown this once, as when a webhook is created.")
 
 
-class PresetImportOut(BaseModel):
+class PresetImportOut(ResponseBody):
     things: list[PresetImportedOut]
     refused: list[PresetThingOut] = Field(description="The things not taken, each with why.")
     secrets: list[PresetWebhookSecretOut] = Field(description="Of each signed webhook it made.")
@@ -303,7 +303,7 @@ class PresetImportOut(BaseModel):
         )
 
 
-class PresetCatalogEntryOut(BaseModel):
+class PresetCatalogEntryOut(ResponseBody):
     """A preset of `lektohq/lekto-presets`."""
 
     path: str = Field(examples=["document-types/de/rechnung.yaml"])
@@ -329,5 +329,5 @@ class PresetCatalogEntryOut(BaseModel):
         )
 
 
-class PresetExportOut(BaseModel):
+class PresetExportOut(ResponseBody):
     yaml: str = Field(description="The preset: never an id, a URL or a secret.")

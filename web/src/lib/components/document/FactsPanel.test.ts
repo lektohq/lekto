@@ -30,9 +30,8 @@ const lookup = lookupOf({
 	users: []
 });
 
-const FACTS: Facts = {
+const FACTS = factsOf({
 	contact_id: UTILITY,
-	editable: false,
 	named: [
 		{
 			contact_id: UTILITY,
@@ -44,42 +43,17 @@ const FACTS: Facts = {
 		}
 	],
 	identifiers: [
-		{
-			kind: 'iban',
-			value: 'DE89370400440532013000',
+		foundOf('iban', 'DE89370400440532013000', {
 			contact_id: UTILITY,
-			in_text: true,
 			in_code: true,
 			origins: ['pattern', 'code'],
-			state: 'found',
-			kept: true,
-			spans: [{ start: 40, end: 67, locations: [] }],
-			other_contacts: 0
-		},
-		{
-			kind: 'customer_number',
-			value: '12345678',
-			contact_id: null,
-			in_text: true,
-			in_code: false,
-			origins: ['pattern'],
-			state: 'found',
-			kept: true,
-			spans: [{ start: 80, end: 89, locations: [] }],
-			other_contacts: 0
-		},
-		{
-			kind: 'iban',
-			value: 'DE02120300000000202051',
-			contact_id: null,
-			in_text: true,
-			in_code: false,
-			origins: ['pattern'],
-			state: 'found',
-			kept: true,
+			spans: [{ start: 40, end: 67, locations: [] }]
+		}),
+		foundOf('customer_number', '12345678', { spans: [{ start: 80, end: 89, locations: [] }] }),
+		foundOf('iban', 'DE02120300000000202051', {
 			spans: [{ start: 100, end: 127, locations: [] }],
 			other_contacts: 6
-		}
+		})
 	],
 	codes: [
 		{
@@ -109,7 +83,7 @@ const FACTS: Facts = {
 			fields: []
 		}
 	]
-};
+});
 
 let fetchMock: ReturnType<typeof fakeApi>;
 
@@ -258,26 +232,10 @@ describe('FactsPanel', () => {
 			...FACTS,
 			named: [],
 			codes: [],
-			identifiers: Array.from({ length: 45 }, (_, n) => ({
-				kind: 'iban',
-				value: `DE00123450000000000${pad(n)}`,
-				contact_id: null,
-				in_text: true,
-				in_code: false,
-				origins: ['pattern'],
-				state: 'found',
-				kept: true,
-				spans: [],
-				other_contacts: 0
-			})),
-			numbers: Array.from({ length: 25 }, (_, n) => ({
-				kind: 'customer_number',
-				value: `12345-${pad(n)}`,
-				written: `12345-${pad(n)}`,
-				origins: ['pattern'],
-				state: 'found',
-				spans: []
-			}))
+			identifiers: Array.from({ length: 45 }, (_, n) =>
+				foundOf('iban', `DE00123450000000000${pad(n)}`)
+			),
+			numbers: Array.from({ length: 25 }, (_, n) => numberOf('customer_number', `12345-${pad(n)}`))
 		};
 		const rows = (kind: () => string) =>
 			screen.queryAllByRole('button', { name: new RegExp(`^${kind()}`) }).length;

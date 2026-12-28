@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from lekto.adapters.inbound.problems import BlockingSpaceOut
 from lekto.adapters.inbound.rest.schemas.account import LinkOut, Password, UserOut
 from lekto.adapters.inbound.rest.schemas.common import each_once
-from lekto.adapters.inbound.schemas import RequestBody
+from lekto.adapters.inbound.schemas import RequestBody, ResponseBody
 from lekto.core.domain.identity import PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH
 from lekto.core.domain.ids import RoleId, SpaceId, UserId
 from lekto.core.domain.users import MAX_DISPLAY_NAME, MAX_USERNAME, Role, Settle, Settlement
@@ -86,7 +86,7 @@ class AccountOut(UserOut):
     )
 
 
-class UserRemovalOut(BaseModel):
+class UserRemovalOut(ResponseBody):
     """What stops deleting a user until the deletion settles it."""
 
     blocking_spaces: list[BlockingSpaceOut]

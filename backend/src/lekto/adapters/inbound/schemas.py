@@ -66,6 +66,15 @@ class RequestBody(BaseModel):
         return value if convert is None else maybe(convert, value)
 
 
+class ResponseBody(BaseModel):
+    """A JSON response body of the REST API, or a part of one, that always has all its fields: the
+    OpenAPI document calls each required, one with a default too. Not for a model that requests
+    take as well, nor for one with a field that an answer leaves out where it is null (a problem,
+    the users)."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+
 MAX_POSITION = 2**31 - 1
 """The largest offset into a list and the largest version number REST and MCP take: what a
 column `integer` holds on Postgres."""
@@ -124,7 +133,7 @@ def field_json(value: FieldValue) -> str | bool | MoneyValue | PeriodValue:
     return _FIELD_JSON.validate_python(field_to_json(value))
 
 
-class DocumentRefOut(BaseModel):
+class DocumentRefOut(ResponseBody):
     """A document as a list names it (one the caller may read)."""
 
     id: UUID
@@ -169,7 +178,7 @@ class ReasonOut(BaseModel):
         )
 
 
-class RuleEffectOut(BaseModel):
+class RuleEffectOut(ResponseBody):
     field: str = Field(
         description="`space`, `contact`, `document_type`, `topic`, `title`, `tags`, ..."
     )
@@ -181,7 +190,7 @@ class RuleEffectOut(BaseModel):
         return cls.model_validate(effect.to_json())
 
 
-class RuleNoteOut(BaseModel):
+class RuleNoteOut(ResponseBody):
     field: str
     kind: NoteKind = Field(
         description=(
@@ -205,7 +214,7 @@ class RuleNoteOut(BaseModel):
         )
 
 
-class RuleReportOut(BaseModel):
+class RuleReportOut(ResponseBody):
     """What one rule did."""
 
     rule_id: UUID

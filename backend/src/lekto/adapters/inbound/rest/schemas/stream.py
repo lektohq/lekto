@@ -4,9 +4,10 @@ from collections.abc import Mapping
 from datetime import date, datetime
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from lekto.adapters.inbound.rest.schemas.common import IdentifierKeyOut
+from lekto.adapters.inbound.schemas import ResponseBody
 from lekto.core.domain.documents import Document
 from lekto.core.domain.ids import DocumentId
 from lekto.core.domain.pipeline import Lane as DocumentLane
@@ -14,7 +15,7 @@ from lekto.core.domain.series import Cadence, SeriesState
 from lekto.core.services.stream import LIMIT, MAX_LANES, Lane, LaneKind, Stream
 
 
-class StreamDocumentOut(BaseModel):
+class StreamDocumentOut(ResponseBody):
     """A document as the stream shows it."""
 
     id: UUID
@@ -43,7 +44,7 @@ class StreamDocumentOut(BaseModel):
         )
 
 
-class ExpectedNextOut(BaseModel):
+class ExpectedNextOut(ResponseBody):
     """The document a series expects next: a placeholder at the end of its lane."""
 
     next_date: date
@@ -53,7 +54,7 @@ class ExpectedNextOut(BaseModel):
     spread_days: int
 
 
-class StreamLaneOut(BaseModel):
+class StreamLaneOut(ResponseBody):
     kind: LaneKind = Field(
         description="`series`; `branch` (documents that refer to one of a series or to its "
         "target, with the chain of theirs); `chain` (documents related only among themselves); "
@@ -110,7 +111,7 @@ class StreamLaneOut(BaseModel):
         )
 
 
-class StreamOut(BaseModel):
+class StreamOut(ResponseBody):
     lanes: list[StreamLaneOut]
     truncated: bool = Field(
         description=f"More documents than a stream shows ({LIMIT}, the newest): a narrower filter "

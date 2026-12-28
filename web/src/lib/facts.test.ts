@@ -15,20 +15,19 @@ import {
 	segmentsOf,
 	shown,
 	spanMarks,
-	strengthLabel,
-	type Facts
+	strengthLabel
 } from './facts.ts';
 import openapi from '../../openapi.json';
 import { knowRef } from '#lib/testing/refs.ts';
 import { fakeApi, problem } from '#lib/testing/api.ts';
+import { factsOf, foundOf } from '#lib/testing/facts.ts';
 import { isKind, kindLabel } from '#lib/identifiers.ts';
 import { m } from '#lib/paraglide/messages.js';
 
 const CONTACT = 'contact-1';
 
-const FACTS: Facts = {
+const FACTS = factsOf({
 	contact_id: CONTACT,
-	editable: false,
 	named: [
 		{
 			contact_id: CONTACT,
@@ -40,42 +39,15 @@ const FACTS: Facts = {
 		}
 	],
 	identifiers: [
-		{
-			kind: 'iban',
-			value: 'DE89370400440532013000',
+		foundOf('iban', 'DE89370400440532013000', {
 			contact_id: CONTACT,
-			in_text: true,
 			in_code: true,
 			origins: ['pattern', 'code'],
-			state: 'found',
-			kept: true,
 			spans: [{ start: 20, end: 47, locations: [] }],
 			other_contacts: null
-		},
-		{
-			kind: 'customer_number',
-			value: '55667788',
-			contact_id: 'contact-2',
-			in_text: true,
-			in_code: false,
-			origins: ['pattern'],
-			state: 'found',
-			kept: true,
-			spans: [],
-			other_contacts: null
-		},
-		{
-			kind: 'customer_number',
-			value: '12345678',
-			contact_id: null,
-			in_text: true,
-			in_code: false,
-			origins: ['pattern'],
-			state: 'found',
-			kept: true,
-			spans: [{ start: 60, end: 69, locations: [] }],
-			other_contacts: 0
-		}
+		}),
+		foundOf('customer_number', '55667788', { contact_id: 'contact-2', other_contacts: null }),
+		foundOf('customer_number', '12345678', { spans: [{ start: 60, end: 69, locations: [] }] })
 	],
 	codes: [
 		{
@@ -93,7 +65,7 @@ const FACTS: Facts = {
 			fields: []
 		}
 	]
-};
+});
 
 describe('pages and marks', () => {
 	it('finds where each page starts, as the text view splits it', () => {

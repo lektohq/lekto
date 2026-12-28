@@ -9,7 +9,7 @@ from uuid import UUID
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, SecretStr, model_validator
 
 from lekto.adapters.inbound.rest.schemas.common import Secret
-from lekto.adapters.inbound.schemas import RequestBody
+from lekto.adapters.inbound.schemas import RequestBody, ResponseBody
 from lekto.core.domain.identity import (
     MAX_TOKEN_NAME,
     PASSWORD_MAX_LENGTH,
@@ -132,7 +132,7 @@ class UserOut(BaseModel):
         )
 
 
-class LinkOut(BaseModel):
+class LinkOut(ResponseBody):
     """A link to an account at the identity provider."""
 
     issuer: str = Field(examples=["https://id.example.org/realms/home"])
@@ -144,7 +144,7 @@ class LinkOut(BaseModel):
         return cls(issuer=link.issuer, subject=link.subject, created_at=link.created_at)
 
 
-class SessionOut(BaseModel):
+class SessionOut(ResponseBody):
     """A new session; its token is in the cookie only."""
 
     user: UserOut
@@ -181,7 +181,7 @@ class OidcFailure(StrEnum):
     PROVIDER = "provider"
 
 
-class Me(BaseModel):
+class Me(ResponseBody):
     model_config = ConfigDict(
         json_schema_extra={
             "examples": [
@@ -287,11 +287,11 @@ class PasswordChange(RequestBody):
     )
 
 
-class SessionsEnded(BaseModel):
+class SessionsEnded(ResponseBody):
     ended: int
 
 
-class TotpSetupOut(BaseModel):
+class TotpSetupOut(ResponseBody):
     """Shown once. Confirm with a code to turn TOTP on."""
 
     secret: Secret = Field(examples=["JBSWY3DPEHPK3PXP"])
@@ -309,7 +309,7 @@ class CodeIn(RequestBody):
     code: Code = Field(description="A TOTP code; where noted, a recovery code works too.")
 
 
-class RecoveryCodes(BaseModel):
+class RecoveryCodes(ResponseBody):
     """Shown once; each works once instead of a TOTP code."""
 
     recovery_codes: list[str] = Field(examples=[["ABCD-EFGH-IJKL-MNOP"]])
@@ -351,7 +351,7 @@ class TokenCreate(RequestBody):
         return self.scope if self.scope is not None else frozenset(self.rights or ())
 
 
-class TokenOut(BaseModel):
+class TokenOut(ResponseBody):
     model_config = ConfigDict(
         json_schema_extra={
             "examples": [
@@ -416,14 +416,14 @@ class TokenCreated(TokenOut):
     )
 
 
-class OidcInfo(BaseModel):
+class OidcInfo(ResponseBody):
     enabled: bool
     display_name: str | None = Field(examples=["Single sign-on"])
 
 
-class AuthorizationUrl(BaseModel):
+class AuthorizationUrl(ResponseBody):
     authorization_url: str = Field(description="Send the browser there.")
 
 
-class Removed(BaseModel):
+class Removed(ResponseBody):
     removed: int

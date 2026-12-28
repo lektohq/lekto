@@ -9,7 +9,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, WithJsonSchema, field_validator
 from pydantic_core import PydanticCustomError
 
-from lekto.adapters.inbound.schemas import RequestBody
+from lekto.adapters.inbound.schemas import RequestBody, ResponseBody
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.validation import MAX_NAME
@@ -65,14 +65,14 @@ class NoFields(FormFields):
     """The form of a file alone, without text fields."""
 
 
-class NamedOut(BaseModel):
+class NamedOut(ResponseBody):
     """Something by its id and its name."""
 
     id: UUID
     name: str
 
 
-class IdentifierKeyOut(BaseModel):
+class IdentifierKeyOut(ResponseBody):
     """An identifier by its kind and its value."""
 
     kind: IdentifierKind
