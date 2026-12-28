@@ -102,7 +102,8 @@ class IntakeSpaceOut(_SpaceNamed):
     """A space as the rules of the intake see it."""
 
     editors: list[UUID] = Field(
-        description="The users who edit it: a mail or folder rule files into it for one of them."
+        description="The users who edit it: a mail or folder rule files into it for one of them, "
+        "or for an admin."
     )
 
     @classmethod

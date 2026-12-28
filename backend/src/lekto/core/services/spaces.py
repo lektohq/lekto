@@ -36,7 +36,7 @@ from lekto.core.services.rules.references import (
 @dataclass(frozen=True)
 class IntakeSpace:
     """What who manages the intake sees of a space, also of one that is not theirs: enough for a
-    mail or folder rule to file into it for one of its editors."""
+    mail or folder rule to file into it for one of its editors, or for an admin."""
 
     id: SpaceId
     name: str
