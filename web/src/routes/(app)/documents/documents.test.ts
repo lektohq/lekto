@@ -2506,6 +2506,19 @@ describe('the page in the link', () => {
 		expect(await screen.findByText('Seite 1, title')).toBeTruthy();
 	});
 
+	it('goes on from a search one came back to in the sort it has there', async () => {
+		const { user } = await open('', {}, { words: 'Strom', by: OWNER });
+		await screen.findByText('Seite 1, relevance');
+		await sortByTitle(m.sort_relevance());
+		await screen.findByText('Seite 1, title');
+		await user.keyboard('{Escape}'); // the choice leaves its menu open
+		await left('menu');
+		fakeBack();
+		await screen.findByText('Seite 1, relevance');
+		await user.click(screen.getByRole('button', { name: m.pagination_page({ page: '2' }) }));
+		expect(await screen.findByText('Seite 2, relevance')).toBeTruthy();
+	});
+
 	it('writes no sort into the history entry of a link that names one', async () => {
 		await open('?sort=title');
 		await screen.findByText('Seite 1, title');
@@ -2530,17 +2543,37 @@ describe('the page in the link', () => {
 
 	it.each<[string, App.PageState]>([
 		['a bookmark', {}],
-		['a reload or the back button', { sort: 'relevance', by: OWNER }]
+		['a reload or the back button', { hitsSort: 'relevance', by: OWNER }],
+		['the way back to it before it had words', { sort: '-document_date', by: OWNER }]
 	])('sorts the hits of a lens by relevance, opened by %s', async (_, entry) => {
 		const lens = lensOf({ layout: 'list', query: 'Strom' });
 		await open('?lens=l1', { 'GET /api/v1/lenses': () => [lens] }, entry);
 		await screen.findByText('Seite 1, relevance');
 		await answered();
-		expect(testPage.state.sort).toBe('relevance');
+		expect(testPage.state.hitsSort).toBe('relevance');
 		await sortByTitle(m.sort_relevance());
 		await screen.findByText('Seite 1, title');
 		fakeBack();
 		expect(await screen.findByText('Seite 1, relevance')).toBeTruthy();
+	});
+
+	it('lists a lens in the sort it had without words once it has lost them', async () => {
+		const entry = { sort: 'title', hitsSort: '-created_at', by: OWNER };
+		await open('?lens=l1', { 'GET /api/v1/lenses': () => [lensOf({ layout: 'list' })] }, entry);
+		await answered();
+		expect(await screen.findByText('Seite 1, title')).toBeTruthy();
+	});
+
+	it.each([
+		['is not there any more', () => []],
+		['cannot be read', () => problem(500)]
+	])('goes back to a list in the sort it had where its lens %s', async (_, lenses) => {
+		await open('?lens=l1', { 'GET /api/v1/lenses': lenses });
+		await screen.findByText('Seite 1, -document_date');
+		await sortByTitle();
+		await screen.findByText('Seite 1, title');
+		fakeBack();
+		expect(await screen.findByText('Seite 1, -document_date')).toBeTruthy();
 	});
 
 	it('cuts nobody off who goes on before the lenses are read', async () => {
@@ -2549,9 +2582,10 @@ describe('the page in the link', () => {
 		await screen.findByText('Seite 1, -document_date');
 		navigating.to = { url: new URL('http://lekto/ui/documents/d1') };
 		onTestFinished(() => void (navigating.to = null));
-		slow.answer([lensOf({ layout: 'list' })]);
+		vi.mocked(goto).mockClear();
+		slow.answer([lensOf({ layout: 'list', query: 'Strom' })]);
+		expect(await screen.findByText('Seite 1, relevance')).toBeTruthy();
 		await answered();
-		expect(screen.getAllByText('Zu bezahlen').length).toBeGreaterThan(0);
 		expect(goto).not.toHaveBeenCalled();
 	});
 

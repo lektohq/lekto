@@ -173,14 +173,15 @@
 	const searching = $derived(query !== '');
 	// The documents a link selected (an assistant's, `?ids=`); words search everything.
 	const selected = $derived(searching ? [] : selectionOf(params));
-	const sort = $derived(sortOf(params, searching, entryState().sort));
+	// Where the entry holds no words, those of its lens search, and it may get or lose them later:
+	// its hits keep a sort of their own.
+	const sortKey = $derived(searching && entryWords() === undefined ? 'hitsSort' : 'sort');
+	const sort = $derived(sortOf(params, searching, entryState()[sortKey]));
 	// An address without a sort shows the one chosen last. The history entry keeps the one it
 	// showed, as it keeps the words: "back" finds each list as it was, however one sorted since.
 	const unnamedSort = $derived(params.get('sort') === sort ? undefined : sort);
 	function keepSort() {
-		// Whether a lens searches, and so its sort, shows once the lenses are read (`loadLenses`).
-		if (params.has('lens') && !lens) return;
-		if (unnamedSort && entryState().sort !== unnamedSort) replaceEntry('sort', unnamedSort);
+		if (unnamedSort && entryState()[sortKey] !== unnamedSort) replaceEntry(sortKey, unnamedSort);
 	}
 	// The remembered filters are on their way into the address (`onMount`), with the sort: a change
 	// of the entry now would end that navigation (`replaceEntry`).
@@ -382,8 +383,8 @@
 			// Without lenses the documents stand as ever.
 			lenses = [];
 		}
-		// Not once the person goes on: that would end their navigation, or change the entry of the
-		// next page.
+		// Whether a lens searches shows only now. Not once the person goes on: that would end their
+		// navigation, or change the entry of the next page.
 		if (!gone && lens && !navigating.to) keepSort();
 		void loadLensCounts();
 	}

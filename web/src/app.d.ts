@@ -18,6 +18,8 @@ declare global {
 			words?: string;
 			/** The sort the documents' list stands in where its address names none (`lib/listing.ts`). */
 			sort?: string;
+			/** The same for the hits of a lens's words, where the entry holds none. */
+			hitsSort?: string;
 			/** The open Beam (`lib/beam.svelte.ts`). */
 			beam?: import('#lib/beam.svelte.ts').BeamState;
 			/** Where one stood in the list this entry comes back to (`lib/list-place.svelte.ts`). */
