@@ -289,7 +289,8 @@
 	// Opening the view counts as seen (a read through the API does not), from anywhere: the
 	// inbox, the archive, a search, a link. Seen while the document is processed does not count;
 	// it is reported again when the open document turns green. Opened from the inbox, after the
-	// inbox is known: the document keeps its place there until one steps on from it.
+	// inbox is known: the document keeps its place there until one steps on from it, and longer
+	// where a rule asks for its review: that stands open, seen or not.
 	let reported: { id: string; green: boolean } | null = null;
 	function reportSeen(loaded: Document) {
 		const green = loaded.lane === 'green';
@@ -300,7 +301,7 @@
 			.then(() => api.PUT('/api/v1/documents/{id}/seen', { params: { path: { id: loaded.id } } }))
 			.then(({ response }) => {
 				if (!response.ok) return;
-				if (green) inboxPlaces.leave(loaded.id);
+				if (green && loaded.reviews.length === 0) inboxPlaces.leave(loaded.id);
 				void inboxSummary.refresh();
 			})
 			.catch(() => {

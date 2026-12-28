@@ -20,6 +20,7 @@ import {
 	summaryOf,
 	processingOf,
 	reviewOf,
+	ruleReviewOf,
 	openNode,
 	checkOf,
 	nodeReviewOf,
@@ -527,6 +528,25 @@ describe('the inbox a document was opened from', () => {
 		expect(screen.getByText(position(1, 3))).toBeTruthy();
 		goTo('/ui/documents/doc-2?from=inbox', { id: 'doc-2' });
 		expect(await screen.findByText(position(1, 2))).toBeTruthy();
+	});
+
+	it('keeps a green document one steps on from while a rule asks for its review', async () => {
+		goTo('/ui/documents/doc-1?from=inbox', { id: 'doc-1' });
+		const asked = documentOf({ lane: 'green', reviews: [ruleReviewOf()] });
+		const api = serve(() => asked, {
+			...green('doc-2'),
+			'GET /api/v1/inbox/order': () => standing('review', 'doc-1', 'doc-2', 'doc-3')
+		});
+		render(Page);
+		await waitFor(() => expect(seen(api)).toHaveLength(1));
+		await settled();
+		goTo('/ui/documents/doc-2?from=inbox', { id: 'doc-2' });
+		expect(await screen.findByText(position(2, 3))).toBeTruthy();
+		await settled();
+		expect(screen.getByRole('link', { name: m.doc_previous() })).toHaveProperty(
+			'href',
+			expect.stringMatching(/\/ui\/documents\/doc-1\?from=inbox/)
+		);
 	});
 
 	it('steps past a document put in the trash elsewhere', async () => {
