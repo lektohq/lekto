@@ -80,7 +80,8 @@
 	let total = $state<number | null>(null);
 	let selectionMode = $state(false);
 	const chosen = new Chosen();
-	// The buttons of the documents being restored wait until these have left the list.
+	// The buttons of the documents being restored wait until these have left the list, or it could
+	// not be read: nothing reads it again then before the next event.
 	const restoring = new SvelteSet<string>();
 	let asking = $state(false);
 	const run = new BulkRun({
@@ -133,10 +134,10 @@
 	}
 
 	async function refresh() {
-		await Promise.all([list.refresh(), count()]);
+		const [read] = await Promise.all([list.refresh(), count()]);
 		const listed = list.items.map((item) => item.id);
 		chosen.keep(listed);
-		for (const id of [...restoring]) if (!listed.includes(id)) restoring.delete(id);
+		for (const id of [...restoring]) if (!read || !listed.includes(id)) restoring.delete(id);
 	}
 	// An event reads the list again where it stands, at most once in a while; so do an action of
 	// the page, whose own event comes with it, and a reconnect of the event stream.

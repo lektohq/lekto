@@ -14,7 +14,7 @@ import { phone } from '#lib/phone.svelte.ts';
 import { reasonText } from '#lib/reasons.ts';
 import { scope } from '#lib/scope.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi, held, masterData, problem } from '#lib/testing/api.ts';
+import { calls, fakeApi, held, inTurn, masterData, problem } from '#lib/testing/api.ts';
 import { documentOf, operationOf, OWNER, trashOf } from '#lib/testing/documents.ts';
 import { FakeEventSource, streamEvents } from '#lib/testing/events.ts';
 import { isOff } from '#lib/testing/greyed.ts';
@@ -381,6 +381,28 @@ describe('the trash', () => {
 		await userEvent.click(restore);
 		await waitFor(() => expect(refused).toHaveBeenCalledTimes(2));
 		expect(calls(api).filter((call) => call.startsWith('POST'))).toHaveLength(2);
+	});
+
+	it('gives the button of a restored document back where the list cannot be read anew', async () => {
+		signIn('user', { id: OWNER });
+		const api = start([trashed('d1', 'Werbung')], {
+			'GET /api/v1/documents/trash': inTurn(
+				() => ({ items: [trashed('d1', 'Werbung')], next_cursor: null }),
+				() => problem(500)
+			),
+			'POST /api/v1/documents/d1/restore': () => documentOf({ id: 'd1' })
+		});
+		const restore = await screen.findByRole('button', {
+			name: m.trash_restore_named({ title: 'Werbung' })
+		});
+		await settled(api);
+		fakeTime(); // the wait for a burst passes at once
+		await fireEvent.click(restore);
+		await elapse(100);
+		expect(restore.getAttribute('aria-disabled')).toBe('true');
+		await elapse(1000);
+		expect(calls(api).filter((call) => /^GET \S+\/trash(\?|$)/.test(call))).toHaveLength(2);
+		expect(restore.getAttribute('aria-disabled')).not.toBe('true');
 	});
 
 	it('offers to restore again what comes back to the trash', async () => {
