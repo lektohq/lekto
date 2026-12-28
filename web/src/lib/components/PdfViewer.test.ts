@@ -397,6 +397,22 @@ describe('the pages of a file', () => {
 		expect(second.drawings).toHaveLength(1);
 	});
 
+	it('all stay drawn where more than ten came near while the zoom moved', async () => {
+		fakeTime();
+		const pages = Array.from({ length: 12 }, () => paper(600, 800));
+		show(...pages);
+		await elapseUntil(() => expect(names()).toHaveLength(12));
+		await move(1, true); // it watches from here on
+		await fireEvent.keyDown(screen.getByRole('document'), { key: '-' });
+		for (const index of pages.keys()) await move(index + 1, true);
+		await elapse(200);
+		for (const { drawings } of pages) {
+			drawings.at(-1)!.done();
+			await elapse(0);
+		}
+		expect(canvases()).toEqual(pages.map(() => [800, 1066]));
+	});
+
 	it('are drawn no further once the viewer closed', async () => {
 		const page = paper(600, 800);
 		const { unmount } = show(page);

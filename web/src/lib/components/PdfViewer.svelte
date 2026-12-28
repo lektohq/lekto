@@ -201,6 +201,12 @@
 		for (const task of tasks.values()) task.cancel();
 		file?.close();
 	});
+
+	/** A page near the view: drawn at the size it has now, and kept while it is there. */
+	function show(number: number, node: HTMLElement) {
+		kept.show(number);
+		void draw(number, node);
+	}
 </script>
 
 <PageViewer
@@ -215,13 +221,10 @@
 	onretry={() => void open()}
 	{end}
 	{onpage}
-	onshow={(number, node) => {
-		kept.show(number);
-		void draw(number, node);
-	}}
+	onshow={show}
 	onhide={(number) => kept.hide(number)}
 	onsettle={(pages) => {
-		for (const { number, node } of pages) void draw(number, node);
+		for (const { number, node } of pages) show(number, node);
 	}}
 >
 	{#snippet page()}
