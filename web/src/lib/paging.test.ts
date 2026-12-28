@@ -80,16 +80,20 @@ describe('PagedList', () => {
 	});
 
 	/** A list without an end, two numbers to a page, from `start` on; its API is `down` or not,
-	 * `asked` for what. */
+	 * `asked` for what; `readings` are those of the pages shown it told of. */
 	function endless() {
 		const api = { down: false, start: 0, asked: [] as (string | number | null)[] };
-		const items = new PagedList<number>(async (after) => {
-			api.asked.push(after);
-			if (api.down) throw new Error('boom');
-			const first = Number(after ?? api.start);
-			return { items: [first, first + 1], next: first + 2 };
-		});
-		return { api, items };
+		const readings: Promise<boolean>[] = [];
+		const items = new PagedList<number>(
+			async (after) => {
+				api.asked.push(after);
+				if (api.down) throw new Error('boom');
+				const first = Number(after ?? api.start);
+				return { items: [first, first + 1], next: first + 2 };
+			},
+			(reading) => readings.push(reading)
+		);
+		return { api, items, readings };
 	}
 
 	it('brings the page on its way when a refresh overtakes it, and no page more', async () => {
@@ -141,6 +145,20 @@ describe('PagedList', () => {
 		expect([items.error, items.loading]).toEqual([null, true]);
 		await again;
 		expect(items.items).toEqual([10, 11, 12, 13]);
+	});
+
+	it('tells of each reading of the pages shown as it begins, whoever asked for it', async () => {
+		const { items, readings } = endless();
+		await items.reload();
+		await items.more();
+		expect(readings).toHaveLength(0);
+		void items.refresh();
+		expect(readings).toHaveLength(1);
+		void items.more();
+		expect(readings).toHaveLength(2);
+		expect(await Promise.all(readings)).toEqual([false, true]);
+		await items.more();
+		expect(readings).toHaveLength(2);
 	});
 
 	it('starts over with the first page alone where it read the pages shown again', async () => {

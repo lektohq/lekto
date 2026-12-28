@@ -5,7 +5,7 @@
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import X from '@lucide/svelte/icons/x';
 	import { onMount, type Snippet } from 'svelte';
-	import { SvelteSet } from 'svelte/reactivity';
+	import { SvelteMap } from 'svelte/reactivity';
 	import { toast } from 'svelte-sonner';
 	import { PAGES, documentHref } from '#lib/addresses.ts';
 	import { api } from '#lib/api/client.ts';
@@ -74,15 +74,16 @@
 			})
 		);
 		return { items: page.items, next: page.next_cursor };
-	});
+	}, follow);
 	const lookup = new PageLookup(reportError);
 	const uid = $props.id();
 	let total = $state<number | null>(null);
 	let selectionMode = $state(false);
 	const chosen = new Chosen();
-	// The buttons of the documents being restored wait until these have left the list, or it could
-	// not be read: nothing reads it again then before the next event.
-	const restoring = new SvelteSet<string>();
+	// The documents being restored, whose buttons wait: for the API (`false`), then (`true`) for the
+	// list, until it is read again, or could not be: nothing reads it again then before the next
+	// event.
+	const restoring = new SvelteMap<string, boolean>();
 	let asking = $state(false);
 	const run = new BulkRun({
 		// What was chosen while the action ran stays.
@@ -134,21 +135,19 @@
 	}
 
 	const beginFollow = latest();
-	/** Let go of what has left the list, once `reading` is through: whether it was read. */
+	/** Let go of what has left the list, once `reading` is through: whether it was read again. */
 	async function follow(reading: Promise<boolean>) {
 		const current = beginFollow();
+		const restored = [...restoring.keys()].filter((id) => restoring.get(id));
 		const read = await reading;
 		if (!current()) return; // the newer read tells what has left
-		const listed = list.items.map((item) => item.id);
-		chosen.keep(listed);
-		for (const id of [...restoring]) if (!read || !listed.includes(id)) restoring.delete(id);
+		if (read) chosen.keep(list.items.map((item) => item.id));
+		for (const id of restored) restoring.delete(id);
 	}
 	function refresh() {
-		void follow(list.refresh());
+		void list.refresh();
 		void count();
 	}
-	// The next page may bring those shown anew (`PagedList.more`).
-	const more = () => void follow(list.more().then(() => list.error === null));
 	// An event reads the list again where it stands, at most once in a while; so do an action of
 	// the page, whose own event comes with it, and a reconnect of the event stream.
 	const refreshSoon = coalesced(refresh, LIST_PAUSE_MS);
@@ -203,10 +202,11 @@
 	}
 
 	async function restore(document: Document) {
-		restoring.add(document.id);
+		restoring.set(document.id, false);
 		try {
 			await restoreDocument(document.id);
 			toast.success(m.trash_restored_one({ title: quoted(document.title) }));
+			restoring.set(document.id, true);
 			refreshSoon();
 		} catch (error) {
 			restoring.delete(document.id);
@@ -507,7 +507,7 @@ box instead, which starts it: a tap chooses it. -->
 				</Table.Root>
 			</Card.Root>
 		{/if}
-		<LoadMore {list} onmore={more} />
+		<LoadMore {list} />
 	{/if}
 
 	{#if selecting && phone.current}{@render bar()}{/if}

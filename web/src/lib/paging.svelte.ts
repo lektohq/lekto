@@ -25,9 +25,15 @@ export class PagedList<T> {
 	#growing = false;
 	// The pages shown are being read again (`refresh`), or could not be.
 	#refreshing = false;
+	#onrefresh: (reading: Promise<boolean>) => void;
 
-	constructor(load: (after: string | number | null) => Promise<Page<T>>) {
+	/** `onrefresh` hears of each `refresh` as it begins, whoever asked for it. */
+	constructor(
+		load: (after: string | number | null) => Promise<Page<T>>,
+		onrefresh: (reading: Promise<boolean>) => void = () => {}
+	) {
 		this.#load = load;
+		this.#onrefresh = onrefresh;
 	}
 
 	get hasMore(): boolean {
@@ -61,7 +67,13 @@ export class PagedList<T> {
 	 * the page asked for that is not there yet: an answer on its way to it is obsolete now.
 	 * Whether the list is what the API said now (not where it failed, or something else loaded
 	 * meanwhile). */
-	async refresh(): Promise<boolean> {
+	refresh(): Promise<boolean> {
+		const reading = this.#read();
+		this.#onrefresh(reading);
+		return reading;
+	}
+
+	async #read(): Promise<boolean> {
 		const count = this.items.length + (this.#growing ? 1 : 0);
 		const generation = ++this.#generation;
 		this.#refreshing = true;
