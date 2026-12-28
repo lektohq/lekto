@@ -25,11 +25,11 @@
 	import { phoneFrame } from '#lib/phone.svelte.ts';
 
 	// The dialog around a form (`FormDialog`, `EditorShell`) with the questions it asks: before
-	// Escape, a click beside it, its X or leaving the page closes it over what was typed
-	// (`UnsavedGuard`; "Abbrechen" and saving close it at once), and before deleting. `children`
-	// hand it what the fields hear (`changed`) and place the button that deletes (`remove`): at
-	// the start of the footer, on a phone at the end of the body, there named in full. Once
-	// deleted the dialog stays open: `ondelete` closes it.
+	// Escape, the back button, a click beside it, its X or leaving the page closes it over what was
+	// typed (`UnsavedGuard`; "Abbrechen" and saving close it at once), and before deleting.
+	// `children` hand it what the fields hear (`changed`) and place the button that deletes
+	// (`remove`): at the start of the footer, on a phone at the end of the body, there named in
+	// full. Once deleted the dialog stays open: `ondelete` closes it.
 	let {
 		open = $bindable(false),
 		inEntry = false,
