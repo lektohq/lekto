@@ -41,7 +41,10 @@
 	const decision = $derived(decisions.of(reference.kind, reference.name));
 	const named = $derived(`${KIND_NAMES[reference.kind]()} ${quoted(reference.name)}`);
 	const users = $derived(formatList(namedBy(preview, reference)));
-	const target = $derived<PresetTarget | null>(decision?.target ?? reference.target);
+	// One made and then left out after all is open again: what names it still needs one.
+	const target = $derived<PresetTarget | null>(
+		decision?.target === 'skip' ? null : (decision?.target ?? reference.target)
+	);
 	const targets = $derived(
 		[
 			reference.existing_id !== null

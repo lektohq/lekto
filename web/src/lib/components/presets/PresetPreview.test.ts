@@ -469,6 +469,24 @@ describe('the things of an import, decided one by one', () => {
 		).toBe(picker);
 	});
 
+	it.each([
+		['nothing decided', new Decisions()],
+		[
+			'made, then left out after all',
+			new Decisions([
+				{ kind: 'field', name: 'Betrag', target: 'skip', id: null, overwrite: false, enabled: true }
+			])
+		]
+	])('says that what it names is open: %s', (_, decisions) => {
+		const reference = presetReferenceOf({ kind: 'field', name: 'Betrag', placeholder: false });
+		shown(presetPreviewOf([], [reference]), decisions);
+		const row = screen.getByText(namedThing(reference)).closest('li')!;
+		expect(within(row).getByText(m.preset_state_open())).toBeTruthy();
+		for (const label of [m.preset_target_create(), m.preset_target_map()]) {
+			expect(within(row).getByRole('button', { name: label, pressed: false })).toBeTruthy();
+		}
+	});
+
 	it('takes the choice of one it names: the target, then the one here', async () => {
 		const reference = presetReferenceOf({
 			target: 'existing',
