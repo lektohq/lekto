@@ -1453,7 +1453,8 @@ above the footer, on the phone under the bar on top.
   where they are, and what they see now keeps its state; a toast says what became of it, an error
   too (`stillHere`, `lib/still-here.ts`). What is shown once and nobody saw (the secret of a
   webhook, a new token, recovery codes) is named there, with what shows a new one. In the source a
-  `goto` after an `await` stands behind `still()`, and whoever has a `SecretDialog` asks it too.
+  `goto` after an `await` stands behind `still()`, as does what leads to a page elsewhere (the
+  sign-in at a provider), and whoever has a `SecretDialog` asks it too.
 - **"Abbrechen" of a form that is a page is a link** to where one came from, with `data-discards`:
   followed, it drops the changes unasked. Opened in another tab it drops nothing, and every other
   link to the same address asks.

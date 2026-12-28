@@ -39,6 +39,7 @@
 	} from '#lib/profile.ts';
 	import { phone } from '#lib/phone.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
+	import { stillHere } from '#lib/still-here.ts';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
 	import PanelState from '#lib/components/PanelState.svelte';
 
@@ -88,7 +89,9 @@
 	// Linking asks for the password first.
 	let linking = $state(false);
 
+	const here = stillHere(() => tab);
 	async function link(password: string) {
+		const still = here();
 		const { authorization_url } = await unwrap(
 			api.POST('/api/v1/auth/oidc/link', {
 				params: { query: { next: settingsHref('sign-in') } },
@@ -101,7 +104,7 @@
 			toast.error(m.oidc_link_bad_url());
 			return;
 		}
-		window.location.assign(target);
+		if (still()) window.location.assign(target);
 	}
 
 	async function unlink() {

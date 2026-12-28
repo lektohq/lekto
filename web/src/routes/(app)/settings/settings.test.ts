@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi, holdReads, masterData, problem } from '#lib/testing/api.ts';
+import { calls, fakeApi, held, holdReads, masterData, problem } from '#lib/testing/api.ts';
 import { left } from '#lib/testing/layers.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { shortcutsDialog } from '#lib/shortcuts-dialog.svelte.ts';
@@ -220,6 +220,33 @@ describe('the settings', () => {
 			expect(assign).toHaveBeenCalledWith('https://idp.example/authorize?state=s')
 		);
 		expect(sent).toEqual([{ password: 'wrong' }, { password: 'right' }]);
+	});
+
+	it('sends nobody to the identity provider who left the tab while it was asked for', async () => {
+		const assign = vi.fn();
+		vi.stubGlobal('location', { ...window.location, assign });
+		const linking = held();
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				...masterData(),
+				'GET /api/v1/auth/me': () => ME,
+				'GET /api/v1/auth/me/profile': () => PROFILE,
+				'GET /api/v1/auth/oidc': () => ({ enabled: true, display_name: 'Muster ID' }),
+				'POST /api/v1/auth/oidc/link': linking.route
+			})
+		);
+		goTo('/ui/settings?tab=sign-in');
+		render(Page);
+		await userEvent.click(await screen.findByRole('button', { name: m.oidc_link() }));
+		const dialog = await screen.findByRole('dialog');
+		await userEvent.type(within(dialog).getByLabelText(m.password_current()), 'right');
+		await userEvent.click(within(dialog).getByRole('button', { name: m.oidc_link() }));
+		await waitFor(() => expect(linking.asked).toBe(1));
+		goTo('/ui/settings');
+		linking.answer({ authorization_url: 'https://idp.example/authorize?state=s' });
+		await settled();
+		expect(assign).not.toHaveBeenCalled();
 	});
 
 	it('sends the browser to no address of the provider that is no web address', async () => {

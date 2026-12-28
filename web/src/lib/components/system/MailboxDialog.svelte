@@ -3,6 +3,7 @@
 	import LogIn from '@lucide/svelte/icons/log-in';
 	import PlugZap from '@lucide/svelte/icons/plug-zap';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import { ChannelDialog } from '#lib/channel-dialog.svelte.ts';
@@ -50,6 +51,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { reasonText } from '#lib/reasons.ts';
 	import { serverDay } from '#lib/server-day.svelte.ts';
+	import { stillHere } from '#lib/still-here.ts';
 	import ChannelSchedule from './ChannelSchedule.svelte';
 	import { TONE_TEXT } from '#lib/tones.ts';
 
@@ -109,18 +111,20 @@
 		},
 		create: async (form) => {
 			const signs = signsIn;
+			const still = here();
 			const made = await unwrap(api.POST('/api/v1/mailboxes', { body: createBody(form) }));
-			if (signs) await signIn(made.id);
+			if (signs) await signIn(made, still);
 		},
 		patch: async (id, form) => {
 			const signs = signsIn;
+			const still = here();
 			const changed = await unwrap(
 				api.PATCH('/api/v1/mailboxes/{id}', {
 					params: { path: { id } },
 					body: patchBody(form)
 				})
 			);
-			if (signs) await signIn(id);
+			if (signs) await signIn(changed, still);
 			return changed;
 		},
 		remove: (id) => unwrap(api.DELETE('/api/v1/mailboxes/{id}', { params: { path: { id } } })),
@@ -187,10 +191,13 @@
 	const access = $derived(mailbox?.oauth?.provider === way ? mailbox.oauth : null);
 	const lost = $derived(accessLost(mailbox));
 
-	/** To the provider. The mailbox is stored by now: that it failed shows as a toast. */
-	async function signIn(id: string) {
+	const here = stillHere(() => open && (mailbox?.id ?? 'new'));
+	/** To the provider, unless the person went on meanwhile. The mailbox is stored by now: that
+	 * nobody signed in, or that it failed, shows as a toast. */
+	async function signIn({ id, name }: Pick<Mailbox, 'id' | 'name'>, still: () => boolean) {
 		try {
-			await signInAtProvider(id);
+			if (still() && (await signInAtProvider(id, still))) return;
+			toast.warning(m.mail_sign_in_left({ name }));
 		} catch (error) {
 			reportError(error);
 		}
@@ -200,10 +207,13 @@
 	/** "Neu anmelden" where the access still counts: what was typed is stored first. */
 	async function signInAgain() {
 		if (!mailbox) return;
+		const still = here();
+		const { id } = mailbox;
+		const { name } = dialog.form;
 		signingIn = true;
 		try {
 			await dialog.save();
-			await signInAtProvider(mailbox.id);
+			await signIn({ id, name }, still);
 		} catch (error) {
 			reportError(error);
 		} finally {

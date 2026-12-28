@@ -1,5 +1,6 @@
-import { render, screen, waitFor, within } from '@testing-library/svelte';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatDate, formatNumber } from '#lib/i18n.ts';
 import { reasonText } from '#lib/reasons.ts';
@@ -9,11 +10,13 @@ import { LIMITS, type ConnectionTest } from '#lib/mailboxes.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
+import { left } from '#lib/testing/layers.ts';
 import { choose, optionsOf } from '#lib/testing/select.ts';
-import { FAR_EAST, fixedDate } from '#lib/testing/time.ts';
+import { FAR_EAST, fixedDate, settled } from '#lib/testing/time.ts';
 import MailboxDialog from './MailboxDialog.svelte';
 import {
 	fakeApi,
+	held,
 	json,
 	noContent,
 	problem,
@@ -53,10 +56,8 @@ const FOUND: ConnectionTest = {
 	error: null
 };
 
-beforeEach(() => {
-	signIn('admin', { id: 'erika', username: 'erika' });
-	sent.length = 0;
-	// Each request is kept in `sent`.
+/** The API of the dialog, `more` before it; each request is kept in `sent`. */
+function serve(more: Routes = {}) {
 	const routes: Routes = {
 		'GET /api/v1/users': () => [
 			{ id: 'erika', username: 'erika', display_name: 'Erika', active: true }
@@ -67,9 +68,16 @@ beforeEach(() => {
 		'POST /api/v1/mailboxes/test': () => FOUND,
 		'POST /api/v1/mailboxes': () => json(STORED, 201),
 		[`PATCH /api/v1/mailboxes/${STORED.id}`]: () => STORED,
-		[`DELETE /api/v1/mailboxes/${STORED.id}`]: () => noContent()
+		[`DELETE /api/v1/mailboxes/${STORED.id}`]: () => noContent(),
+		...more
 	};
 	vi.stubGlobal('fetch', fakeApi(recording(routes, sent)));
+}
+
+beforeEach(() => {
+	signIn('admin', { id: 'erika', username: 'erika' });
+	sent.length = 0;
+	serve();
 });
 
 afterEach(() => {
@@ -495,6 +503,63 @@ describe('MailboxDialog', () => {
 			expect(sent.find((call) => call.method === 'PATCH')?.body).toMatchObject({
 				name: 'Haushalt 2'
 			});
+		});
+
+		it.each([
+			['it is saved', `PATCH /api/v1/mailboxes/${STORED.id}`, () => MICROSOFT],
+			['the address is asked for', SIGN_IN, () => ({ authorization_url: AT_PROVIDER })]
+		])(
+			'sends nobody to the provider who went on while %s, and says so',
+			async (_, route, answer) => {
+				const waiting = held();
+				serve({ [route]: waiting.route });
+				const said = vi.spyOn(toast, 'warning').mockImplementation(() => '');
+				const user = userEvent.setup();
+				open(MICROSOFT);
+				await user.click(await screen.findByRole('button', { name: m.mail_sign_in_again() }));
+				await waitFor(() => expect(waiting.asked).toBe(1));
+				cleanup();
+				waiting.answer(answer());
+				await settled();
+				expect(assign).not.toHaveBeenCalled();
+				expect(said).toHaveBeenCalledExactlyOnceWith(m.mail_sign_in_left({ name: MICROSOFT.name }));
+			}
+		);
+
+		it('sends nobody to the provider who closed the dialog while it is saved', async () => {
+			const saving = held();
+			serve({ [`PATCH /api/v1/mailboxes/${STORED.id}`]: saving.route });
+			vi.spyOn(toast, 'warning').mockImplementation(() => '');
+			const user = userEvent.setup();
+			open(MICROSOFT);
+			await user.click(await screen.findByRole('button', { name: m.mail_sign_in_again() }));
+			await waitFor(() => expect(saving.asked).toBe(1));
+			await user.keyboard('{Escape}');
+			await left('dialog');
+			saving.answer(MICROSOFT);
+			await settled();
+			expect(assign).not.toHaveBeenCalled();
+		});
+
+		it('sends nobody to the provider who went on while a new mailbox was made', async () => {
+			const making = held();
+			serve({ 'POST /api/v1/mailboxes': making.route });
+			const said = vi.spyOn(toast, 'warning').mockImplementation(() => '');
+			const user = userEvent.setup();
+			open(null);
+			await user.type(await screen.findByLabelText(m.field_name()), 'Büro');
+			await choose(user, screen.getByLabelText(m.mail_way()), 'Google');
+			await user.type(screen.getByLabelText(m.mail_username()), 'office@example.test');
+			await user.type(screen.getByLabelText(m.mail_client_id()), 'lekto-mail');
+			await user.type(screen.getByLabelText(m.mail_client_secret()), 'secret');
+			await user.click(submit(m.mail_create_and_sign_in({ provider: 'Google' })));
+			await waitFor(() => expect(making.asked).toBe(1));
+			cleanup();
+			making.answer(json(mailboxOf({ name: 'Büro' }), 201));
+			await settled();
+			expect(sent.some(({ path }) => path.endsWith('/oauth/sign-in'))).toBe(false);
+			expect(assign).not.toHaveBeenCalled();
+			expect(said).toHaveBeenCalledExactlyOnceWith(m.mail_sign_in_left({ name: 'Büro' }));
 		});
 
 		it('wants a new sign-in for another user, and no test before it', async () => {

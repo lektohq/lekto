@@ -467,6 +467,7 @@
 	"mail_save_and_sign_in": "Save and sign in",
 	"mail_save_and_sign_in_again": "Save and sign in again",
 	"mail_sign_in_bad_url": "The provider has an address that is no web address.",
+	"mail_sign_in_left": "“{name}” is saved. The sign-in is still outstanding.",
 	"mail_sign_in_done": "Signed in.",
 	"mail_sign_in_error_denied": "The provider did not sign you in. The mailbox is saved; sign in there once more.",
 	"mail_sign_in_error_failed": "The sign-in expired or did not match the mailbox. Sign in there once more.",

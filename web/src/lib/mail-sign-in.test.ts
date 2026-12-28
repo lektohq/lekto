@@ -35,7 +35,7 @@ describe('signInAtProvider', () => {
 			})
 		);
 		onTestFinished(() => unsaved.arrived());
-		await signInAtProvider('m1');
+		expect(await signInAtProvider('m1', () => true)).toBe(true);
 		expect(assign).toHaveBeenCalledExactlyOnceWith(provider);
 		expect(asks).toBe(false);
 	});
@@ -49,6 +49,6 @@ describe('signInAtProvider', () => {
 				})
 			})
 		);
-		await expect(signInAtProvider('m1')).rejects.toThrow(m.mail_sign_in_bad_url());
+		await expect(signInAtProvider('m1', () => true)).rejects.toThrow(m.mail_sign_in_bad_url());
 	});
 });

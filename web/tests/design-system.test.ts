@@ -2852,36 +2852,49 @@ describe('the design system (web/DESIGN.md)', () => {
 		expect('<Button busy={busy.has(item.document.id)} />').not.toMatch(shared);
 	});
 
-	it('takes nobody back: after an `await`, a `goto` stands behind `still()`', () => {
-		// "Saving and leaving": who went on while it waited stays where they are (`stillHere`).
+	it('takes nobody away: after an `await`, a `goto` stands behind `still()`', () => {
+		// "Saving and leaving": who went on while it waited stays where they are (`stillHere`), in
+		// the app as before a page elsewhere (`location.assign`, `unsaved.pass`).
 		const FUNCTIONS = ['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression'];
 		const calls = (names: string[], { type, callee }: Node) =>
 			type === 'CallExpression' && names.includes((callee as Node).name ?? '');
-		const goes = (node: Node) => calls(['goto', 'gotoWithState'], node);
+		const LEAVES = /^((window\.)?location\.(assign|replace)|unsaved\.pass)\(/;
 		/** The calls that go elsewhere after waiting and do not ask, as `source` writes them. */
-		const unasked = (source: string): string[] =>
-			nodesOf(treeOf(source), ({ type }) => FUNCTIONS.includes(type ?? '')).flatMap(({ body }) => {
-				const starts = (pick: (node: Node) => boolean) =>
-					nodesOf(body, pick, FUNCTIONS).map((node) => node.start as number);
-				const waits = starts(
-					({ type, argument }) => type === 'AwaitExpression' && !goes(argument as Node)
-				);
-				const asks = starts((node) => calls(['still'], node));
-				return nodesOf(body, goes, FUNCTIONS)
-					.filter(({ start }) => {
-						const waited = waits.findLast((at) => at < (start as number));
-						return (
-							waited !== undefined && !asks.some((at) => at > waited && at < (start as number))
-						);
-					})
-					.map(({ start, end }) => source.slice(start as number, end as number));
-			});
-		for (const sample of [
-			'async function remove() { await gone(); await goto(list); }',
-			'const remove = async () => { if (still()) await gone(); void goto(list); };',
-			'class Page { async remove() { try { await gone(); } finally { goto(list); } } }'
+		const unasked = (source: string): string[] => {
+			const written = ({ start, end }: Node) => source.slice(start as number, end as number);
+			const goes = (node: Node) =>
+				calls(['goto', 'gotoWithState'], node) ||
+				(node.type === 'CallExpression' && LEAVES.test(written(node)));
+			return nodesOf(treeOf(source), ({ type }) => FUNCTIONS.includes(type ?? '')).flatMap(
+				({ body }) => {
+					const starts = (pick: (node: Node) => boolean) =>
+						nodesOf(body, pick, FUNCTIONS).map((node) => node.start as number);
+					const waits = starts(
+						({ type, argument }) => type === 'AwaitExpression' && !goes(argument as Node)
+					);
+					const asks = starts((node) => calls(['still'], node));
+					return nodesOf(body, goes, FUNCTIONS)
+						.filter(({ start }) => {
+							const waited = waits.findLast((at) => at < (start as number));
+							return (
+								waited !== undefined && !asks.some((at) => at > waited && at < (start as number))
+							);
+						})
+						.map(written);
+				}
+			);
+		};
+		for (const [sample, way] of [
+			['async function remove() { await gone(); await goto(list); }', 'goto(list)'],
+			['const go = async () => { if (still()) await gone(); void goto(list); };', 'goto(list)'],
+			[
+				'class Page { async remove() { try { await gone(); } finally { goto(list); } } }',
+				'goto(list)'
+			],
+			['async function link() { await asked(); location.assign(at); }', 'location.assign(at)'],
+			['async function link() { await asked(); unsaved.pass(go); }', 'unsaved.pass(go)']
 		]) {
-			expect(unasked(asComponent(sample)), sample).toEqual(['goto(list)']);
+			expect(unasked(asComponent(sample)), sample).toEqual([way]);
 		}
 		for (const sample of [
 			'async function remove() { await gone(); if (still()) await goto(list); }',
@@ -2893,7 +2906,7 @@ describe('the design system (web/DESIGN.md)', () => {
 			expect(unasked(asComponent(sample)), sample).toEqual([]);
 		}
 		const found = Object.entries(product)
-			.filter(([, source]) => /\bgoto\w*\(/.test(source))
+			.filter(([, source]) => /\bgoto\w*\(|\blocation\.\w+\(|\bunsaved\.pass\(/.test(source))
 			.flatMap(([path, source]) =>
 				unasked(path.endsWith('.ts') ? asComponent(source) : source).map((way) => `${path}: ${way}`)
 			);
@@ -2907,7 +2920,8 @@ describe('the design system (web/DESIGN.md)', () => {
 			'/src/routes/(app)/rules/[id]/edit/+page.svelte: goto(savedRuleHref(saved.id))',
 			'/src/routes/(app)/rules/new/+page.svelte: goto(savedRuleHref(rule.id))',
 			// Signed in.
-			'/src/routes/login/+page.svelte: goto(data.next, { replace: true })'
+			'/src/routes/login/+page.svelte: goto(data.next, { replace: true })',
+			'/src/routes/login/+page.svelte: window.location.replace(data.next)'
 		]);
 	});
 

@@ -26,13 +26,16 @@ export function mailSignInError(code: string | null | undefined): string | null 
 }
 
 /** Send the browser to the provider of the stored mailbox; what its dialog holds is stored by
- * then, so nothing asks. */
-export async function signInAtProvider(id: string): Promise<void> {
+ * then, so nothing asks. Nobody goes who went on while the address was asked for (`still`);
+ * resolves to whether the browser leaves. */
+export async function signInAtProvider(id: string, still: () => boolean): Promise<boolean> {
 	const { authorization_url } = await unwrap(
 		api.POST('/api/v1/mailboxes/{id}/oauth/sign-in', { params: { path: { id } } })
 	);
 	// Only a web address: the browser is never sent to another scheme from an answer.
 	const target = httpUrl(authorization_url, location.origin);
 	if (!target) throw new Error(m.mail_sign_in_bad_url());
+	if (!still()) return false;
 	void unsaved.pass(() => window.location.assign(target));
+	return true;
 }

@@ -467,6 +467,7 @@
 	"mail_save_and_sign_in": "Speichern und anmelden",
 	"mail_save_and_sign_in_again": "Speichern und neu anmelden",
 	"mail_sign_in_bad_url": "Der Anbieter hat eine Adresse, die keine Webadresse ist.",
+	"mail_sign_in_left": "„{name}“ ist gespeichert. Die Anmeldung steht noch aus.",
 	"mail_sign_in_done": "Angemeldet.",
 	"mail_sign_in_error_denied": "Der Anbieter hat Dich nicht angemeldet. Das Postfach ist gespeichert, melde Dich dort noch einmal an.",
 	"mail_sign_in_error_failed": "Die Anmeldung ist abgelaufen oder passte nicht zum Postfach. Melde Dich dort noch einmal an.",
