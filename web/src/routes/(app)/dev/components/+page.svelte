@@ -382,7 +382,19 @@
 		needs: [{ kind: 'contact', name: 'Stadtwerke' }],
 		refused: { code: 'preset_unassigned', params: { kind: 'contact', name: 'Stadtwerke' } }
 	};
-	let presetDecisions = $state(new Decisions());
+	let presetDecisions = $state(
+		new Decisions([
+			{
+				kind: 'contact',
+				name: 'Stadtwerke',
+				target: 'map',
+				id: 's1',
+				overwrite: false,
+				enabled: true
+			}
+		])
+	);
+	let openDecisions = $state(new Decisions());
 	let presetTarget = $state('s2');
 	let importingPreset = $state(false);
 	// The editors of a type and a field an import makes, filled in from the preset.
@@ -1788,16 +1800,16 @@
 				<PresetThingRow
 					thing={PRESET_REFUSED}
 					preview={PRESET_PREVIEW}
-					decisions={presetDecisions}
+					decisions={openDecisions}
 					lookup={PRESET_LOOKUP}
-					ondecide={(decision) => (presetDecisions = presetDecisions.with(decision))}
+					ondecide={(decision) => (openDecisions = openDecisions.with(decision))}
 				/>
 				<PresetReferenceRow
 					reference={{ ...PRESET_PREVIEW.references[0], target: null, id: null }}
 					preview={PRESET_PREVIEW}
-					decisions={presetDecisions}
+					decisions={openDecisions}
 					lookup={PRESET_LOOKUP}
-					ondecide={(decision) => (presetDecisions = presetDecisions.with(decision))}
+					ondecide={(decision) => (openDecisions = openDecisions.with(decision))}
 				/>
 			</Card.Root>
 			<div class="max-w-sm">
