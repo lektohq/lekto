@@ -12,9 +12,10 @@ overwritten.
 An import carries out the plan in one transaction, through the services as a person would (their
 rights, checks and jobs; `PresetServices`). A thing they do not take is refused with their
 reason, and the others are carried out without it. A preview does the same and keeps nothing:
-it shows what an import would do. Rights as for making the thing by hand: master data and global
-rules admins, space rules the space's editors, lenses and webhooks their owner. Why it is built
-so: `.knowledge/plans/presets.md`.
+it shows what an import would do. Rights as for making the thing by hand: master data admins and
+whose role lets them create or maintain the kind, global rules admins, space rules the space's
+editors, lenses and webhooks their owner. Why it is built so:
+`.knowledge/architecture/presets-as-yaml.md`.
 """
 
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence

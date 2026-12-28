@@ -1248,6 +1248,7 @@
 	"retention_inherit_line": "Ohne eigene gilt die Frist des Tags darüber.",
 	"retention_outlook": "Gilt für {documents}.",
 	"retention_outlook_expired": "Sofort abgelaufen: {documents}. Das löst keine Regel aus; eine Regel auf das Datum „Aufbewahren bis“ findet sie im Probelauf.",
+	"retention_outlook_admins": "Wie viele Dokumente das betrifft, sehen nur Admins.",
 	"retention_badge": "Aufbewahren: {period}",
 	"filter_hidden_too": "auch ausgeblendete",
 	"review_read_anew": "Neu gelesen",

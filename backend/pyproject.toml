@@ -163,7 +163,7 @@ modules = [
     "lekto.adapters.outbound.webpush",
     "lekto.adapters.outbound.zxing",
 ]
-ignore_imports = [
+ignored_imports = [
     "lekto.adapters.outbound.ocrmypdf.engine -> lekto.adapters.outbound.pdfium",
     "lekto.adapters.outbound.zxing.reader -> lekto.adapters.outbound.pdfium.library",
     "lekto.adapters.outbound.zxing.reader -> lekto.adapters.outbound.pdfium.child",

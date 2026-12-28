@@ -1197,7 +1197,8 @@ the browser's clock (`tests/design-system.test.ts`, [Exceptions](#exceptions)).
   Frist · Frist · Unbefristet", below it `rules/DateTrigger` with `purpose` `retention` (the document
   date, the day it came in, date fields; the period in words, no run, no sample); a changed one
   of an item that exists says for how many documents it holds, a `warning` alert where some would
-  be expired at once. Lists show a period as a `muted` badge or a fact "Aufbewahren: 10 Jahre".
+  be expired at once; without being an admin, that only admins see it. Lists show a period as a
+  `muted` badge or a fact "Aufbewahren: 10 Jahre".
 - **The inbox**: while the resubmission is due, a review a rule on the resubmission asked
   (`by_resubmission`, a rule switched off since too) carries the clock and the day it was set,
   and "Später" (`outline`, `AlarmClock`) beside "Bestätigen" asks the day anew with the note kept,

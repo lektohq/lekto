@@ -201,7 +201,8 @@
 		keeps && keeping === 'period' ? checkDate(period, fields ?? []) : null
 	);
 	// What a changed period would mean today, for a type or tag that exists; asked a moment
-	// after the last change.
+	// after the last change. Only an admin may ask: it counts every user's documents.
+	const foreseeable = $derived(open && !!initial?.id && retentionChanged && !periodProblem);
 	let outlook = $state<Outlook | null>(null);
 	const beginOutlook = latest();
 	$effect(() => {
@@ -209,7 +210,7 @@
 		const body = { retention };
 		const current = beginOutlook();
 		outlook = null;
-		if (!open || !id || !retentionChanged || periodProblem) return;
+		if (!foreseeable || !id || !session.isAdmin) return;
 		const ask = coalesced(() => {
 			const asked =
 				kind === 'document-types'
@@ -771,6 +772,8 @@
 						{m.retention_outlook({ documents: usageLabel(outlook.documents) })}
 					</p>
 				{/if}
+			{:else if foreseeable && !session.isAdmin}
+				<p class="text-sm text-muted-foreground">{m.retention_outlook_admins()}</p>
 			{/if}
 		</div>
 	</div>
