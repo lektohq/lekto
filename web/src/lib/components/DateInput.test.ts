@@ -218,6 +218,31 @@ describe('DateInput', () => {
 			await waitFor(() => expect(onunreadable).toHaveBeenLastCalledWith(false));
 		});
 
+		it('holds up nobody once the field is gone (its row taken out of a rule)', async () => {
+			const onunreadable = vi.fn();
+			const { unmount } = render(DateInput, { value: '', label: 'Due', onunreadable });
+			await type('day', ['2', '6']);
+			await waitFor(() => expect(onunreadable).toHaveBeenLastCalledWith(true));
+			unmount();
+			expect(onunreadable).toHaveBeenLastCalledWith(false);
+		});
+
+		it('is no error while the person picks a day in the calendar', async () => {
+			render(DateInput, { value: '', label: 'Due' });
+			await type('day', ['2', '6']);
+			await fireEvent.click(screen.getByRole('button', { name: m.date_pick() }));
+			await waitFor(() => expect(document.querySelector('[data-bits-day]')).toBeTruthy());
+			await fireEvent.focusOut(part('day'), { relatedTarget: document.body });
+			await settled();
+			expect(typed()).toBeNull();
+			// Closed without a day, the focus is back at its button; then the field is left like that.
+			await fireEvent.keyDown(document.querySelector('[data-bits-day]')!, { key: 'Escape' });
+			await waitFor(() => expect(document.querySelector('[data-bits-day]')).toBeNull());
+			expect(typed()).toBeNull();
+			(document.activeElement as HTMLElement).blur();
+			await waitFor(() => expect(typed()).not.toBeNull());
+		});
+
 		it('is an error of the field once it is left', async () => {
 			render(DateInput, { value: '', label: 'Due', describedby: 'hint' });
 			const field = screen.getByRole('group', { name: 'Due' });

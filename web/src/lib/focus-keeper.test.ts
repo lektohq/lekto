@@ -43,6 +43,12 @@ describe('the focus, once what has it is gone', () => {
 		expect(await after(() => at('#john').remove())).toBe('max-delete');
 	});
 
+	it('goes to the row after, however it is drawn (chosen, greyed out)', async () => {
+		draw(people('jane', 'john', 'max'), '#john-delete');
+		at('#max').className = 'bg-secondary';
+		expect(await after(() => at('#john').remove())).toBe('max-delete');
+	});
+
 	it('goes to the same control of the row before, where none comes after', async () => {
 		draw(people('jane', 'john'), '#john-edit');
 		expect(await after(() => at('#john').remove())).toBe('jane-edit');

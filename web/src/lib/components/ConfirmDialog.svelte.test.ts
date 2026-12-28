@@ -84,6 +84,7 @@ describe('ConfirmDialog', () => {
 		expect(button('Delete').hasAttribute('aria-disabled')).toBe(false);
 		first.answer();
 		await settled();
-		expect(question()?.textContent).toContain('Delete “B”?');
+		// Not the dialog: one that closes stays in the page a moment longer.
+		expect(props.open).toBe(true);
 	});
 });
