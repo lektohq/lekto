@@ -249,9 +249,11 @@ function came({ target }: FocusEvent) {
 
 function left({ target, relatedTarget }: FocusEvent) {
 	if (relatedTarget) return;
-	// Let go of by the person or by the code, and still there: nothing went with it.
+	// Let go of by the person or by the code, and still there: nothing went with it. What is hidden
+	// lost it to the browser, and goes next (the box of an info tip).
 	setTimeout(() => {
-		if (now?.element === target && now.element.isConnected && nowhere()) now = null;
+		const stood = now?.element;
+		if (stood && stood === target && stood.isConnected && seen(stood) && nowhere()) now = null;
 	}, 0);
 }
 
