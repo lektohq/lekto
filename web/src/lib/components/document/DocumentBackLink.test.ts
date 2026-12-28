@@ -19,11 +19,11 @@ afterEach(() => {
 
 describe('DocumentBackLink', () => {
 	it('goes back in the history to the place a jump came from, naming it', async () => {
-		const back = vi.spyOn(history, 'back').mockImplementation(() => {});
+		const back = vi.spyOn(history, 'go').mockImplementation(() => {});
 		goTo('/ui/documents/a', {}, { from: { label: 'Eingang' } });
 		render(DocumentBackLink, { inbox: true });
 		await userEvent.click(screen.getByRole('link', { name: m.back_to({ place: 'Eingang' }) }));
-		expect(back).toHaveBeenCalledOnce();
+		expect(back).toHaveBeenCalledExactlyOnceWith(-1);
 		expect(goto).not.toHaveBeenCalled();
 	});
 

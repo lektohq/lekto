@@ -4,6 +4,7 @@
 	import { entryState } from '#lib/entry-state.ts';
 	import { gotoWithState } from '#lib/held-state.ts';
 	import { isNamedShortcut } from '#lib/key-shortcut.ts';
+	import { goInHistory } from '#lib/open-layers.svelte.ts';
 	import { SHORTCUTS } from '#lib/shortcuts.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { returnTo } from '#lib/return-to.svelte.ts';
@@ -20,7 +21,7 @@
 	function keydown(event: KeyboardEvent) {
 		if (!isNamedShortcut(event, SHORTCUTS.documentBack)) return;
 		event.preventDefault();
-		if (from) history.back();
+		if (from) goInHistory(-1);
 		else void gotoWithState(href, inbox ? returnTo.inboxState : returnTo.state);
 	}
 </script>
@@ -28,7 +29,7 @@
 <svelte:window onkeydown={keydown} />
 
 {#if from}
-	<BackLink {href} label={m.back_to({ place: from.label })} back={() => history.back()} />
+	<BackLink {href} label={m.back_to({ place: from.label })} back={() => goInHistory(-1)} />
 {:else}
 	<BackLink
 		{href}

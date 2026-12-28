@@ -72,7 +72,7 @@
 	}
 </script>
 
-<Dialog.Root open={wanted !== null} onOpenChange={(open) => !open && onclose()}>
+<Dialog.Root byEntry open={wanted !== null} onOpenChange={(open) => !open && onclose()}>
 	<Dialog.Content size="lg">
 		<Dialog.Header>
 			<Dialog.Title>{title}</Dialog.Title>

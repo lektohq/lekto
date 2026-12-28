@@ -24,6 +24,7 @@ import { goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { elapse, elapseUntil, fakeTime, settled } from '#lib/testing/time.ts';
 import { left } from '#lib/testing/layers.ts';
+import { stepStands } from '#lib/testing/back.ts';
 import { session } from '#lib/session.svelte.ts';
 import Beam from './Beam.svelte';
 
@@ -173,6 +174,13 @@ describe('Beam', () => {
 		expect(screen.queryByRole('dialog')).toBeNull();
 	});
 
+	it('closes with the step back itself, which leaves the entry it stands in', async () => {
+		goTo(LIST, {}, { beam: beam(0) });
+		render(Beam);
+		await screen.findByRole('dialog', { name: 'Stromrechnung März' });
+		expect(await stepStands()).toBe(true);
+	});
+
 	it('shows the archive PDF as the document view does, once it exists', async () => {
 		const api = fakeApi({
 			'GET /api/v1/documents/a': () =>
@@ -232,7 +240,7 @@ describe('Beam', () => {
 	});
 
 	it('leaves the entry it opened in before it opens the document, so the way back finds it closed', async () => {
-		const back = vi.spyOn(history, 'back').mockImplementation(() => {});
+		const back = vi.spyOn(history, 'go').mockImplementation(() => {});
 		goTo(LIST);
 		openBeam(['a', 'b'], 'a', 'Dokumente');
 		goTo(LIST, {}, { beam: beam(0) });
@@ -240,7 +248,7 @@ describe('Beam', () => {
 		await screen.findByRole('dialog', { name: 'Stromrechnung März' });
 		vi.mocked(goto).mockClear();
 		await userEvent.click(screen.getByRole('button', { name: m.beam_open_document() }));
-		expect(back).toHaveBeenCalledOnce();
+		expect(back).toHaveBeenCalledExactlyOnceWith(-1);
 		expect(goto).not.toHaveBeenCalled();
 		// The browser arrives at the place, then the jump leads on, in an entry of its own.
 		testPage.state = {};

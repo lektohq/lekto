@@ -964,7 +964,7 @@ list pages the same way (see [Lists](#lists)).
   (`ChangeDialog`, as a document's form asks before saving; see [Page stack](#page-stack)). A
   later step has "Zurück" (`ghost`) at the start of the footer, apart from "Abbrechen" and the
   primary action; on the phone "Zurück" stands instead of "Abbrechen" in the bar. Going back
-  keeps what was done.
+  keeps what was done; the browser's back button does the same.
 - **A field to work on:** an editor whose body is a field of things to work on ("PDF
   bearbeiten") keeps its tools in place: `EditorShell` `top` stands fixed under the title (a line
   below, `bg-card`), `bottom` fixed under the body, and only the body scrolls, on `bg-background`.
@@ -1450,6 +1450,15 @@ above the footer, on the phone under the bar on top.
   away otherwise (signing out, a new version of the app, the trash) asks before it does anything
   (`unsaved.before`). A session that has ended asks nothing: nothing could be saved without it,
   and the page would stay in sight.
+- **The back button does what Escape does.** It closes what is open over the page, the topmost
+  first (a dialog, a sheet, a menu, a choice, a calendar, the box of an info button opened by
+  hand), and leaves the page only once nothing is. The page, its address, its place and the focus
+  stay. What Escape does not close stays here too: typed text is asked about, a dialog whose action
+  runs waits for it, and over the question the button closes the question alone. What opens says so
+  with `closesOnBack` (`lib/open-layers.svelte.ts`), in the roots of `ui/` and wherever a component
+  takes one of the library itself. What stands in the history entry (the Beam) says `byEntry`: the
+  step closes it. The app's own steps in the history go through `goInHistory`. Forward and a jump
+  over several entries leave the page as a link does.
 - **An answer takes nobody back.** Who went on while something was saved, deleted or switched stays
   where they are, and what they see now keeps its state; a toast says what became of it, an error
   too (`stillHere`, `lib/still-here.ts`). What is shown once and nobody saw (the secret of a
@@ -1460,13 +1469,13 @@ above the footer, on the phone under the bar on top.
   followed, it drops the changes unasked. Opened in another tab it drops nothing, and every other
   link to the same address asks.
 - **A dialog with a form** (`FormDialog`, `EditorShell`, the template editor) asks the same
-  question before Escape, a click beside it, its X or leaving the page close it over what was
-  typed. With nothing typed it closes with the page. Typing counts, in a text field or an area; a
-  tick, a choice or a search does not. The work on the pages in "PDF bearbeiten" (turned, moved,
-  removed, cut, added) counts too, as long as there is something to undo. "Abbrechen" and the
-  phone's bar close at once, as "Abbrechen" of a page form does. An editor whose parts save
-  themselves says whether one holds something unsaved (`dirty`); a dialog whose text is nothing to
-  lose (a code) is `guarded={false}`.
+  question before Escape, the back button, a click beside it, its X or leaving the page close it
+  over what was typed. With nothing typed it closes with the page. Typing counts, in a text field
+  or an area; a tick, a choice or a search does not. The work on the pages in "PDF bearbeiten"
+  (turned, moved, removed, cut, added) counts too, as long as there is something to undo.
+  "Abbrechen" and the phone's bar close at once, as "Abbrechen" of a page form does. An editor
+  whose parts save themselves says whether one holds something unsaved (`dirty`); a dialog whose
+  text is nothing to lose (a code) is `guarded={false}`.
 - **A secret shown once** (`SecretDialog`) is guarded the same way until it was copied, in words of
   its own: "Hast Du es gesichert?" with "Ist gesichert", the button that also closes the dialog
   unasked. Beside a webhook's renewed secret, and on the webhook's page, stands until when the old

@@ -11,6 +11,7 @@
 	} from '$app/navigation';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import { gotoWithState, heldState } from '#lib/held-state.ts';
+	import { goInHistory } from '#lib/open-layers.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { unsaved, type Going } from '#lib/unsaved.svelte.ts';
 
@@ -94,7 +95,7 @@
 			unsaved.pass(() => {
 				if (delta === null) return held ? gotoWithState(target, held) : goto(target);
 				// SvelteKit went back to this entry when the navigation was cancelled: go again.
-				return history.go(delta);
+				return goInHistory(delta);
 			});
 	}
 </script>

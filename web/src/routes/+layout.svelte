@@ -4,6 +4,7 @@
 	import { ModeWatcher, mode } from 'mode-watcher';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { answerOpen } from '#lib/app-open.ts';
 	import { startAppUpdates } from '#lib/app-update.ts';
 	import LateTitle from '#lib/components/LateTitle.svelte';
@@ -13,6 +14,7 @@
 	import { getLocale } from '#lib/i18n.ts';
 	// Listens from the start for the browser's offer to install.
 	import '#lib/install.svelte.ts';
+	import { entryShown } from '#lib/open-layers.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { tendShares } from '#lib/shared-files.ts';
 	import { setThemeColor } from '#lib/theme-color.ts';
@@ -25,6 +27,14 @@
 
 	$effect(() => {
 		setThemeColor(mode.current === 'dark');
+	});
+
+	// Each page, and each state of its history entry, that the app shows: what the browser's back
+	// button closes (`lib/open-layers.svelte.ts`) counts from there.
+	$effect(() => {
+		void page.url;
+		void page.state;
+		entryShown();
 	});
 
 	// What was shared with the app stays on the device for an hour and for one person: looked

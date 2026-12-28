@@ -31,7 +31,7 @@ describe('the state of the Beam', () => {
 	});
 
 	it('pages in the same entry, and closes by going back to the entry before', () => {
-		const back = vi.spyOn(history, 'back').mockImplementation(() => {});
+		const back = vi.spyOn(history, 'go').mockImplementation(() => {});
 		goTo('/ui/documents');
 		openBeam(['a', 'b'], 'a', 'Dokumente');
 		testPage.state = { beam: { ids: ['a', 'b'], index: 0, from: 'Dokumente' } };
@@ -41,7 +41,7 @@ describe('the state of the Beam', () => {
 		beamTo(-1); // before the first: nothing
 		expect(goto).toHaveBeenCalledTimes(2);
 		closeBeam();
-		expect(back).toHaveBeenCalledOnce();
+		expect(back).toHaveBeenCalledExactlyOnceWith(-1);
 	});
 
 	it('shows the parts of an edit by a key, their images never in the history entry', () => {

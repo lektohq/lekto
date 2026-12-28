@@ -17,6 +17,7 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import { FormRun } from '#lib/form-run.svelte.ts';
+	import { closesOnBack } from '#lib/open-layers.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { phone, phoneFrame } from '#lib/phone.svelte.ts';
 	import { cn } from '#lib/utils.ts';
@@ -111,6 +112,12 @@
 	let scroller = $state<HTMLElement | null>(null);
 	const saving = new FormRun();
 	const close = () => void (open = false);
+	// The browser's back button leads to the step before, as "Zurück" does, and from the first out
+	// of the editor.
+	closesOnBack(
+		() => open && back !== undefined,
+		() => saving.busy || back?.()
+	);
 
 	$effect(() => {
 		void tab;

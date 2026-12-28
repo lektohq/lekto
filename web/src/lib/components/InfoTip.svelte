@@ -3,6 +3,7 @@
 	import Info from '@lucide/svelte/icons/info';
 	import { Popover } from 'bits-ui';
 	import type { Snippet } from 'svelte';
+	import { closesOnBack } from '#lib/open-layers.svelte.ts';
 	import { hideTip, mayOpenTip, showTip } from '#lib/tips.svelte.ts';
 	import { cn } from '#lib/utils.ts';
 
@@ -42,6 +43,11 @@
 	let byHand = $state(false);
 	let button = $state<HTMLElement | null>(null);
 	let timer: ReturnType<typeof setTimeout> | undefined;
+	// Back closes it where a person opened it, not where the mouse passes.
+	closesOnBack(
+		() => open && byHand,
+		() => (open = false)
+	);
 
 	// One box of help at a time (`tips.svelte.ts`): opening closes a tooltip or another info tip,
 	// and one of them opening closes this box.
