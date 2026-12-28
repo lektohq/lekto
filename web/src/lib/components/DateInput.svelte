@@ -174,8 +174,9 @@
 		aria-invalid={invalid || told || undefined}
 		aria-describedby={[describedby, told && partialId].filter(Boolean).join(' ') || undefined}
 		onfocusin={() => (within = true)}
-		onfocusout={(event) => {
-			const { currentTarget, relatedTarget } = event;
+		onfocusout={({ currentTarget, relatedTarget, target }) => {
+			// A window that loses the focus leaves it with the part: the person is not done here.
+			if (document.activeElement === target) return;
 			within = relatedTarget instanceof Node && currentTarget.contains(relatedTarget);
 		}}
 		class={cn(

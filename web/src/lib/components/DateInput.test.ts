@@ -239,6 +239,19 @@ describe('DateInput', () => {
 			await waitFor(() => expect(typed()).toBeNull());
 			expect(field.getAttribute('aria-invalid')).toBeNull();
 		});
+
+		it('is no error while the person looks something up in another window', async () => {
+			render(DateInput, { value: '', label: 'Due' });
+			await type('day', ['2', '6']);
+			// The window loses the focus, the part keeps it.
+			const at = document.activeElement as HTMLElement;
+			expect(at.dataset.segment).toBeTruthy();
+			await fireEvent.focusOut(at);
+			await settled();
+			expect(typed()).toBeNull();
+			at.blur();
+			await waitFor(() => expect(typed()).not.toBeNull());
+		});
 	});
 
 	it('takes nothing while it is off, and names its error to a screen reader', async () => {
