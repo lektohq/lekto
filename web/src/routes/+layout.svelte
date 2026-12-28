@@ -10,6 +10,7 @@
 	import LateTitle from '#lib/components/LateTitle.svelte';
 	import { Toaster } from '#lib/components/ui/sonner/index.ts';
 	import { BASE } from '#lib/base.ts';
+	import { entryState } from '#lib/entry-state.ts';
 	import { keepFocus } from '#lib/focus-keeper.ts';
 	import { getLocale } from '#lib/i18n.ts';
 	// Listens from the start for the browser's offer to install.
@@ -33,7 +34,7 @@
 	// button closes (`lib/open-layers.svelte.ts`) counts from there.
 	$effect(() => {
 		void page.url;
-		void page.state;
+		void entryState();
 		entryShown();
 	});
 
