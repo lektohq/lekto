@@ -302,6 +302,14 @@
 				kept.includes(key) || (before !== null && key in draft && same(key, draft, next));
 			if (!stays) put(draft, key, next[key]);
 		}
+		// What is being saved keeps up with them: nobody typed what they hold now.
+		const taken = Object.fromEntries(
+			draftKeys(next)
+				.filter((key) => !kept.includes(key))
+				.map((key) => [key, next[key]])
+		);
+		if (sent) sent = { ...sent, ...taken };
+		if (saving) saving = { ...saving, ...taken };
 		// The topic belongs to the document's contact, not to the one the person chose.
 		if (kept.includes('contact') && !kept.includes('topic')) chooseContact(draft.contact);
 		start = { id: document.id, draft: next, stored };
@@ -564,8 +572,7 @@
 		const still = here();
 		busy = true;
 		formError = null;
-		const from = $state.snapshot(draft) as Draft;
-		saving = from;
+		saving = $state.snapshot(draft) as Draft;
 		const enabling = session.may('manage:contacts') && enablesTopic;
 		try {
 			const body = buildConfirm();
@@ -576,7 +583,7 @@
 					body
 				})
 			);
-			settle(from, result);
+			settle(saving, result);
 			if (enabling) onenabled?.();
 			// Handed over, or into a space the caller only reads, where it is not green yet.
 			toast.success(

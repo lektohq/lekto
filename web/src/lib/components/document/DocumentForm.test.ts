@@ -2316,6 +2316,58 @@ describe('leaving the form', () => {
 			expect(heldBack('/ui/inbox')).toBe(false);
 		});
 
+		it('counts nothing as typed that was read anew while it is confirmed', async () => {
+			const slow = held();
+			serve({ [CONFIRM]: slow.route });
+			const onconfirmed = vi.fn();
+			const view = render(DocumentForm, props({ onconfirmed }));
+			await type('Strom');
+			await press(m.review_confirm());
+			// An event of something else, the title not yet stored; then the one of confirming comes
+			// before the answer: a rule gave the document a date.
+			await view.rerender({ document: { ...documentOf('review') } });
+			expect(heldBack('/ui/inbox')).toBe(false);
+			const confirmed = {
+				...green,
+				contact_id: CONTACT,
+				title: 'Strom',
+				document_date: '2026-04-01'
+			};
+			await view.rerender({ document: confirmed, review: null });
+			expect(title().value).toBe('Strom');
+			expect(heldBack('/ui/inbox')).toBe(false);
+			slow.answer(confirmed);
+			await waitFor(() => expect(onconfirmed).toHaveBeenCalledOnce());
+			expect(heldBack('/ui/documents/doc-2')).toBe(false);
+		});
+
+		it('shows what a rule set on saving, in a field read anew behind the open preview too', async () => {
+			const at = (number: string) => ({ ...green, fields: { ...green.fields, [NUMBER]: number } });
+			serve({
+				'POST /api/v1/documents/doc-1/dry-run': () => NOTHING,
+				'PATCH /api/v1/documents/doc-1': () => changedOf({ ...at('R-9'), title: 'Strom' })
+			});
+			const view = render(
+				DocumentForm,
+				props({
+					document: green,
+					review: null,
+					onsaved: (document: Document) => void view.rerender({ document })
+				})
+			);
+			await type('Strom');
+			await press(m.edit_review());
+			const save = await screen.findByRole('button', { name: m.edit_save() });
+			await view.rerender({ document: at('R-8') });
+			await userEvent.click(save);
+			await settled();
+			await waitFor(() => expect(title().value).toBe('Strom'));
+			expect(
+				screen.getByLabelText('Rechnungsnummer', { exact: false, selector: 'input' })
+			).toHaveProperty('value', 'R-9');
+			expect(heldBack('/ui/inbox')).toBe(false);
+		});
+
 		it.each([
 			['something', 'Strom 2026', true],
 			['nothing', 'Strom', false]
