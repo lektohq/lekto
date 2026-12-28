@@ -535,6 +535,18 @@ describe.each(PAGES)('the page of $name', (page) => {
 		expect(logReads(api, page)).toHaveLength(1);
 	});
 
+	it('takes the question about deleting the one before with it', async () => {
+		serve(page, channelApi(page, OTHER));
+		render(Page);
+		await userEvent.click(
+			await screen.findByRole('button', { name: page.deleteTitle(FIRST.name) })
+		);
+		await screen.findByRole('alertdialog', { name: page.deleteTitle(FIRST.name) });
+		move(page, OTHER);
+		await screen.findByText(OTHER.name);
+		await left('alertdialog');
+	});
+
 	it('says that the channel is deleted from its head, and goes back to the list', async () => {
 		const said = vi.spyOn(toast, 'success').mockImplementation(() => '');
 		const api = serve(page, { [`DELETE ${page.api}/c1`]: () => noContent() });
@@ -614,6 +626,23 @@ describe.each(INTAKE)('the page of $name, which runs', (page) => {
 		await settled();
 		expect(screen.queryByText(page.waitingText())).toBeNull();
 		expect(screen.getAllByRole('alert')).toHaveLength(1);
+	});
+
+	it('says nothing more of what waits once the channel is gone', async () => {
+		let gone = false;
+		serve(page, {
+			[`GET ${page.api}/c1`]: () => (gone ? problem(404) : page.channel('c1', FIRST.name)),
+			[`GET ${page.api}/c1/${page.items}/summary`]: () => ({
+				...page.summary,
+				waiting: [page.waiting]
+			})
+		});
+		render(Page);
+		expect(await screen.findByText(page.waitingText())).toBeTruthy();
+		gone = true;
+		events.generation += 1;
+		expect(await screen.findByText(page.notFoundText())).toBeTruthy();
+		expect(screen.queryByText(page.waitingText())).toBeNull();
 	});
 
 	it('reads the channel and its log again when a run of it ends, not when one of another does', async () => {

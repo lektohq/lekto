@@ -25,6 +25,7 @@
 	import { formatDate, formatNumber, formatMoment, quoted } from '#lib/i18n.ts';
 	import { rememberedPageSize } from '#lib/page-size.ts';
 	import { stillHere } from '#lib/still-here.ts';
+	import { onChange } from '#lib/watch.svelte.ts';
 	import LogCard from '#lib/components/LogCard.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.ts';
@@ -46,6 +47,11 @@
 	// with its document as far as the viewer may read it.
 	const id = $derived(page.params.id ?? '');
 	let renewing = $state(false);
+	// The question goes with the webhook it was asked about.
+	onChange(
+		() => id,
+		() => (renewing = false)
+	);
 	// The new secret to show once, with the webhook it is for: the page may show another by then;
 	// `oldUntil`: until when the old one still signs beside it.
 	let secret = $state<{

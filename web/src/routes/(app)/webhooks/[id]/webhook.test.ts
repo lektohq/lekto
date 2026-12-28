@@ -247,6 +247,30 @@ describe('the page of a webhook', () => {
 		expect(within(shown).getByTestId('secret').textContent).toBe('whsec_beispiel');
 	});
 
+	it('takes the question about the secret of the one before with it', async () => {
+		const other = webhookOf({ id: 'other', name: 'Archiv' });
+		vi.stubGlobal(
+			'fetch',
+			fakeApi(
+				Object.fromEntries(
+					[webhook, other].flatMap((each) => [
+						[`GET /api/v1/webhooks/${each.id}`, () => each],
+						[`GET /api/v1/webhooks/${each.id}/deliveries/summary`, () => summary],
+						[`GET /api/v1/webhooks/${each.id}/deliveries`, () => page([], 0)]
+					])
+				)
+			)
+		);
+		render(Page);
+		await userEvent.click(
+			await screen.findByRole('button', { name: m.webhook_renew({ name: webhook.name }) })
+		);
+		await screen.findByRole('alertdialog');
+		goTo('/ui/webhooks/other', { id: 'other' });
+		await waitFor(() => expect(document.querySelector('h1')?.textContent).toContain('Archiv'));
+		await left('alertdialog');
+	});
+
 	it('names a new secret nobody saw to who left the page meanwhile', async () => {
 		const secret = held();
 		vi.stubGlobal(

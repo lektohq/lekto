@@ -177,6 +177,12 @@ export class ChannelPage<
 		);
 	}
 
+	/** The question about deleting the one before goes with it. */
+	override forget(): void {
+		super.forget();
+		this.removing = false;
+	}
+
 	get summary(): Summary | null {
 		return this.log.summary;
 	}
