@@ -1,5 +1,6 @@
 import { flushSync } from 'svelte';
-import { entryShown } from '#lib/open-layers.svelte.ts';
+import { vi } from 'vitest';
+import { entryShown, goInHistory } from '#lib/open-layers.svelte.ts';
 
 /**
  * The browser's own history for tests of the back button: jsdom goes through its entries as a
@@ -35,10 +36,14 @@ export async function pressBack(): Promise<void> {
 	await arrived();
 }
 
-/** Whether the step of the next press stands, as nothing over the page takes it back. */
+/** Whether the next press is one step alone: nothing over the page takes it back or goes another. */
 export async function stepStands(): Promise<boolean> {
 	openPage();
+	openPage();
+	goInHistory(-1); // consumes one of the app's own that a test before sent nowhere
+	await arrived();
 	const here = openPage();
+	const go = vi.spyOn(history, 'go').mockClear();
 	await pressBack();
-	return entryNumber() === here - 1;
+	return entryNumber() === here - 1 && go.mock.calls.length === 0;
 }
